@@ -40,7 +40,7 @@ export function reviewerTokenMintOf(context: Context): TreeMint {
  * time; the steps of two starts now interleave, and git's own locks on the clone would refuse one of them (A11-379). `context` is the port's, `seat` names the clone, and `work` is the git work.
  */
 export async function onClone<T>(context: Context, seat: Seat, work: QueuedWork<T>): Promise<T> {
-  const turn = Promise.withResolvers<void>();
+  const turn: PromiseWithResolvers<void> = Promise.withResolvers();
   const earlier = lineUp(context, seat, turn.promise);
   try {
     await earlier;

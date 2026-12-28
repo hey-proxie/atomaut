@@ -224,7 +224,7 @@ test("A11-420: a run whose queueing is refused, or throws, still ends done with 
 });
 
 test("A11-420: a run stopped while its tickets are being read for the queue queues none: the board is told it is no longer wanted, and the stop's record stands", async () => {
-  const gate = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
   const wanted: boolean[] = [];
   let isAsked = false;
   const queueWritten = async (_keys: readonly string[], _after: QueueAfter, isStillWanted: StillWanted): Promise<QueuedWritten> => {

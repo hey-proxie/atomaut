@@ -94,7 +94,7 @@ async function queueWithRefusal(context: SweepContext, asked: Asked, { request, 
 
 function restoreTicket(context: SweepContext, asked: Asked, error: unknown): void {
   const { state, commit, deps } = context;
-  if (asked.before === undefined) delete state.tickets[asked.key];
+  if (asked.before === undefined) Reflect.deleteProperty(state.tickets, asked.key);
   else state.tickets[asked.key] = asked.before;
   commit();
   deps.log(`dependency updates: ${asked.key} was not asked for (${firstLine(error)}), so the next sweep asks again`);

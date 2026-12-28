@@ -98,7 +98,7 @@ async function releasedRound(waiting: HeldRequest[]): Promise<string[]> {
 const QUIET_TURNS = 20;
 
 async function untilQuiet(waiting: readonly HeldRequest[]): Promise<void> {
-  let sent = -1;
+  let sent: number;
   for (let quiet = 0; quiet < QUIET_TURNS; quiet = waiting.length === sent ? quiet + 1 : 0) {
     sent = waiting.length;
     await act(() => new Promise((turn) => setTimeout(turn, 1)));

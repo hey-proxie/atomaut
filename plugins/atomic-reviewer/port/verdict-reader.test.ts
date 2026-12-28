@@ -25,7 +25,7 @@ test("a short file says its first line alone, and forgetting one checkout keeps 
 
 test("a look at a checkout begins after the one before it has ended, though that one failed", async () => {
   const reader = verdictReader();
-  const held = Promise.withResolvers<void>();
+  const held: PromiseWithResolvers<void> = Promise.withResolvers();
   const seen: string[] = [];
   const first = reader.inTurn("tree", async () => {
     await held.promise;

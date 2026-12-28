@@ -1,6 +1,9 @@
 /** Records one call of an observed function, from the call's arguments. */
 export type CallRecorder = (arguments_: unknown[]) => void;
 
+/** A function the observer wraps: it hands on whatever arguments it is given. */
+export type ObservedFunction = (...given: unknown[]) => unknown;
+
 /** Receives an observed call's answer with its arguments: `undefined` as the answer when the call threw. */
 export type AnswerRecorder = (arguments_: unknown[], result: unknown) => void;
 

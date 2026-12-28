@@ -43,7 +43,7 @@ function contextOver(base: string, { endedKeys = [], listed = [], now = () => T0
 
 /** Seams whose first pause holds the loop until `release`. */
 function heldSeams() {
-  const gate = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
   return { ...fakeSeams({ onPause: () => gate.promise }), release: () => gate.resolve() };
 }
 

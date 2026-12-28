@@ -156,7 +156,7 @@ function declaredList(trackers: readonly TrackerRef[]): string {
 function chosenRow({ found, number, sessionLabel }: ChosenRowArguments): FoundRow | RefusedOutcome {
   if (found.length === 1) return found[0];
   const held = found.filter((one) => one.row.labels.includes(sessionLabel));
-  if (held.length !== 1) return refusal("ambiguous-row", `#${number} is a row in more than one tracker (${found.map((one) => `${spellRow(one.tracker, number)} ${one.row.state}`).join(" and ")}) and neither is the one your claim label \`${sessionLabel}\` names alone: say which, as \`${found.map((one) => spellRow(one.tracker, number)).join("\` or \`")}\``);
+  if (held.length !== 1) return refusal("ambiguous-row", `#${number} is a row in more than one tracker (${found.map((one) => `${spellRow(one.tracker, number)} ${one.row.state}`).join(" and ")}) and neither is the one your claim label \`${sessionLabel}\` names alone: say which, as \`${found.map((one) => spellRow(one.tracker, number)).join("` or `")}\``);
   return held[0];
 }
 

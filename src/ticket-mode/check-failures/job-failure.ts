@@ -4,7 +4,8 @@
  *
  * Only a line in the form of a failure names a test as failed: a file's path in any other line says nothing of how its tests went.
  */
-import { redactLeaks, stripAnsi } from "../pane-screen/pane-redact.ts";
+import { stripAnsi } from "../../lib/text/strip-ansi.ts";
+import { redactLeaks } from "../pane-screen/pane-redact.ts";
 import type { JobFailure, NamedTest } from "./job-failure.types.ts";
 import { TOKEN_PATTERNS } from "./token-patterns.ts";
 

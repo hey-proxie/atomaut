@@ -170,7 +170,7 @@ export function keyed(calls: TraceEvent[], events: TraceEvent[]): TraceEvent[] {
 function keyedBy(calls: TraceEvent[], following: TurnLookup): TraceEvent[] {
   return calls.map((call) => {
     const bare = { ...call };
-    for (const field of PLACEMENT) delete bare[field as keyof TraceEvent];
+    for (const field of PLACEMENT) Reflect.deleteProperty(bare, field);
     const turn = call.sessionId ? following(call.sessionId, call.at) : undefined;
     if (!turn) return { ...bare, session: "gh-ledger", row: null, pr: null, repo: null, keyedBy: "none", unkeyed: call.sessionId ? "no-turn" : "script" };
     return { ...bare, session: turn.session, row: turn.row, pr: turn.pr, repo: turn.repo, ...(turn.rows ? { rows: turn.rows } : {}), ...(turn.prs ? { prs: turn.prs } : {}), keyedBy: "session" as const };

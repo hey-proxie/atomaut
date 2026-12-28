@@ -78,8 +78,8 @@ export default async function setup(): Promise<FinishRun> {
   process.env[BASE_ENV] = base;
   process.env[RUN_ROOT_ENV] = runRoot;
   return async () => {
-    delete process.env[RUN_ROOT_ENV];
-    if (givenBase === undefined) delete process.env[BASE_ENV];
+    Reflect.deleteProperty(process.env, RUN_ROOT_ENV);
+    if (givenBase === undefined) Reflect.deleteProperty(process.env, BASE_ENV);
     else process.env[BASE_ENV] = givenBase;
     await finishRun({ runRoot, base });
   };

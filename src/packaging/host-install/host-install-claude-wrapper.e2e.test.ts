@@ -44,7 +44,7 @@ function world() {
   const run = (environment: Record<string, string>, ...commandArguments: string[]) => {
     const full: Record<string, string> = { PATH: process.env.PATH ?? "", A11Y_CLAUDE_REAL: real, A11Y_CLAUDE_SEATS: SEATS, HERDR_BIN_PATH: herdr,
       HERDR_WORKSPACE_ID: "w2", ...environment };
-    for (const key of Object.keys(full)) if (full[key] === "") delete full[key];
+    for (const [key, value] of Object.entries(full)) if (value === "") Reflect.deleteProperty(full, key);
     const ran = spawnSync("bash", [WRAPPER, ...commandArguments], { encoding: "utf8", env: full });
     return { status: ran.status, stderr: ran.stderr };
   };

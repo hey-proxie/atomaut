@@ -75,7 +75,7 @@ async function slowClaimPool({ hostView }: SlowPoolOptions = {}) {
 
 /** A promise and the call that resolves it. */
 function gate() {
-  const { promise, resolve } = Promise.withResolvers<void>();
+  const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { promise, resolve: () => resolve() };
 }
 

@@ -106,7 +106,7 @@ export type TestRenderPage = { kind: any; row: any; out: any };
 export type RenderPageFunction = (page: TestRenderPage) => void;
 
 /** The options of a test's publisher run: the renderer, the clock and the overrides. */
-export type GoOptions = { render: RenderPageFunction | (() => never); calls?: any[]; at?: number; over?: {} };
+export type GoOptions = { render: RenderPageFunction | (() => never); calls?: any[]; at?: number; over?: object };
 
 /** The overrides of a test's `pageStillHolds`. */
 export type HoldsOverrides = { wanted?: WantedRow; now?: number; stamp?: Stamp; out?: string };

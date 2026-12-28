@@ -323,7 +323,7 @@ function tagListing(repository: string, remoteTags: RemoteTagsReader): string {
   try {
     return remoteTags(repository);
   } catch (error) {
-    throw new Error(`could not list the release tags of ${repository}: ${String((error as Error).message).trim().split("\n", 1)[0]}`);
+    throw new Error(`could not list the release tags of ${repository}: ${String((error as Error).message).trim().split("\n", 1)[0]}`, { cause: error });
   }
 }
 

@@ -27,7 +27,7 @@ function outsideSlots(): string {
   const folder = slotDirectory();
   assert.ok(process.env[SLOT_DIR_ENV] !== undefined && folder !== HOST_FOLDER, `this test would take a slot of the host: ${SLOT_DIR_ENV} is not the run's own`);
   delete process.env.CI;
-  delete process.env[SLOT_ENV];
+  Reflect.deleteProperty(process.env, SLOT_ENV);
   return folder;
 }
 

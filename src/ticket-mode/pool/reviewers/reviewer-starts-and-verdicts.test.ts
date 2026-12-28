@@ -256,7 +256,7 @@ test("A11-91: a done that the tracker cannot complete hands the run to a person 
 
 test("A11-91: a done that another tick sees while the tracker is still completing it completes once", async () => {
   const made = doneTracker();
-  const held = Promise.withResolvers<void>();
+  const held: PromiseWithResolvers<void> = Promise.withResolvers();
   made.control.hold = held.promise;
   const { pool, entry } = await doneRun({ kind: "done", reason: "verified", evidence: ["e"] }, made);
   await pool.tick();

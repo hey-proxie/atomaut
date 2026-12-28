@@ -77,8 +77,8 @@ function createOrFailure({ plan, effects }: CreateOptions): CreateResult {
 
 function linkProblems({ child, plan, effects }: LinkOptions): string[] {
   const problems: string[] = [];
-  if (plan.blockedBy !== null) attempt(problems, "blocked-by edge", () => effects.blockBy(child, plan.blockedBy as number));
-  if (plan.parent !== null) attempt(problems, `sub-issue of #${plan.parent}`, () => effects.addSubIssue(child, plan.parent as number));
+  if (plan.blockedBy !== null) attempt(problems, "blocked-by edge", () => { effects.blockBy(child, plan.blockedBy as number); return null; });
+  if (plan.parent !== null) attempt(problems, `sub-issue of #${plan.parent}`, () => { effects.addSubIssue(child, plan.parent as number); return null; });
   attempt(problems, "board", () => effects.board(child));
   return problems;
 }

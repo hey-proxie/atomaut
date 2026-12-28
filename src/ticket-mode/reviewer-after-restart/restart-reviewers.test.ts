@@ -264,7 +264,7 @@ test("HEY-141: a second restart is looked at after the first has ended, never be
   const run = await world();
   const { url } = await startedPull(run, { turn: "gone" });
   const order: string[] = [];
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const review = async () => {
     order.push("start");
     await released;

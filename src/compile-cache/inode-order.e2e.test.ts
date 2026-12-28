@@ -71,6 +71,6 @@ function runThenRestore(act: Act, during: Variable, before: string | undefined):
 
 /** Sets the environment variable `name` back to `before`, which may be unset. */
 function restore(name: string, before: string | undefined): void {
-  if (before === undefined) delete process.env[name];
+  if (before === undefined) Reflect.deleteProperty(process.env, name);
   else process.env[name] = before;
 }

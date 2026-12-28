@@ -227,7 +227,8 @@ test("the reader is importable through the declared public interface, and not on
   const specifier = "atomaut/acceptance-file";
   const viaInterface = await import(specifier);
   assert.equal(typeof viaInterface.resolveAcceptanceSource, "function");
-  const viaCommands = await import("atomaut/acceptance-commands");
+  const commandsSpecifier = "atomaut/acceptance-commands";
+  const viaCommands = await import(commandsSpecifier);
   assert.equal(typeof viaCommands.acceptanceSourceOfThisPullRequest, "function");
 });
 

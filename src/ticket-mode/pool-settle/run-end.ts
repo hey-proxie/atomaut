@@ -246,7 +246,7 @@ async function restoredNote(restore: RestoreWorking, key: string, movedFrom: Sta
     const note = await restore(key, movedFrom);
     return note;
   } catch (error) {
-    throw new Error(`${key} could not be put back to ${movedFrom.from}: ${messageOf(error)}`);
+    throw new Error(`${key} could not be put back to ${movedFrom.from}: ${messageOf(error)}`, { cause: error });
   }
 }
 

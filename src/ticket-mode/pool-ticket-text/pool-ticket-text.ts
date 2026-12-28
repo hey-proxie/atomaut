@@ -421,7 +421,7 @@ async function copyAndDetachPlan(context: PoolContext, entry: Entry, stamp: Plan
     const copies = await copyThenDetach(context, entry, stamp);
     return copies;
   } catch (error) {
-    throw new Error(`its stale plan could not be written again: ${messageOf(error)}`);
+    throw new Error(`its stale plan could not be written again: ${messageOf(error)}`, { cause: error });
   }
 }
 

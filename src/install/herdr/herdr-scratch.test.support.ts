@@ -73,7 +73,7 @@ function enterHost(host: Host): Leave {
 
 /** Sets the variable `name` of this process's environment to `value`, or removes it when `value` is undefined. */
 function putBack(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
   else process.env[name] = value;
 }
 

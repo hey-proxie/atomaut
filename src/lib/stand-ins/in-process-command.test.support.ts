@@ -141,7 +141,7 @@ function overlaid(environment: Environment): Undo {
 
 function setAll(environment: Environment): void {
   for (const [name, value] of Object.entries(environment)) {
-    if (value === undefined) delete process.env[name];
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
     else process.env[name] = value;
   }
 }

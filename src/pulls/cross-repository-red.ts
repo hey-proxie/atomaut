@@ -3,6 +3,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf } from "../ticket-port/ci-reads.ts";
 import { isTicketKey } from "../ticket-mode/ticket-source/ticket-references.ts";
 import { byText } from "../lib/text/by-text.ts";
+import { stripAnsi } from "../lib/text/strip-ansi.ts";
 import { newestVerdictRun, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import type { Run, Leg, CrossRepositoryRedVerdict, DeclaredCodeRepository, CrossRepositoryRedInput, VerdictFromTrunkInput, FailedLegInput, FailedLegRead, DeclaredLegSourceRead, HeadLegRead, NewestTrunkReadInput, NewestTrunkRead, TrunkRunAndLeg, LegOwnFilesInput, LegOwnRead, InheritedArguments, InheritedAddedRead, InheritedFilesRead, PrBodyVerdictInput, FilesOfLegInput, LegFilesRead, DeclaredTickets } from "./cross-repository-red.types.ts";
 import type { TrunkSource } from "../trunk/trunk-red.types.ts";
@@ -22,7 +23,7 @@ export const DECLARATION = "Cross-repo-red";
  * printed as when the lab#81 leg was read through the host's `gh`, measured 2026-10-11). Stripped before any line is read, because
  * rstest paints the directory, the file name and the `>` separately.
  */
-const ANSI = /(?:\u{1b}|\^\[)\[[0-9;]*m/gu;
+const PRINTED_COLOUR = /\^\[\[[0-9;]*m/gu;
 /** `<timestamp> ` that `gh run view --log-failed` puts in front of every line: it has to come off before an anchored pattern can match. */
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/;
 /** ` FAIL  <file>` and then either ` > <test name>` or the end of the line (a file that failed to load has no test name). */
@@ -197,7 +198,7 @@ export function failingFilesFromRstestLog(logFailed: string, jobName: string): s
 }
 
 function addFailingFile(files: Set<string>, raw: string): void {
-  const line = raw.split("\t").slice(2).join("\t").replaceAll(ANSI, "").replace(TIMESTAMP, "");
+  const line = stripAnsi(raw.split("\t").slice(2).join("\t")).replaceAll(PRINTED_COLOUR, "").replace(TIMESTAMP, "");
   const file = FAIL_LINE.exec(line)?.[1];
   if (file !== undefined) files.add(file);
 }

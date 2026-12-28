@@ -1,15 +1,10 @@
 // @ts-check
 import { GENERIC_LEAK_PATTERNS } from "../../lib/guards/generic-leak-patterns.ts";
+import { stripAnsi } from "../../lib/text/strip-ansi.ts";
 import { readSafetyPrompt } from "./safety-prompt.ts";
 import type { PanePrompt } from "./safety-prompt.types.ts";
 import type { LeakPattern, Redaction, Redacted } from "./pane-redact.types.ts";
 import type { ErrorField } from "./pane-redact.types.ts";
-
-/** Every ANSI escape a terminal read can carry: CSI sequences (colour, cursor) and OSC sequences (titles, links). */
-const ANSI = /\u{1B}\[[0-?]*[ -/]*[@-~]|\u{1B}\][^\u{7}\u{1B}]*(?:\u{7}|\u{1B}\\)|\u{1B}[@-Z\\-_]/gu;
-
-/** `text` without its ANSI escapes. PURE. */
-export const stripAnsi = (text: string): string => text.replaceAll(ANSI, "");
 
 /**
  * The refusal `project-config.ts` throws when this process serves no project: its field is `ATOMAUT_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE.

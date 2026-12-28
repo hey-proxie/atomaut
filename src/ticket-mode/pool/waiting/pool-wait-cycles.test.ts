@@ -108,7 +108,7 @@ test("A11-272: when the ticket it waited on is done, the released run starts aga
 test("A11-272: a wait on a ticket that is in no cycle is still let go only once its first reading finds the ticket not done", async () => {
   const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
   const stateTypes = source.stateTypes!;
-  const reading = Promise.withResolvers<void>();
+  const reading: PromiseWithResolvers<void> = Promise.withResolvers();
   source.stateTypes = async (keys) => { await reading.promise; return stateTypes(keys); };
   const run = await incident({ paths: [], max: 1, source, settle: (pool) => untilOnly(pool, "the read of its declared wait") });
   assert.equal(run.entry(BLOCKER).phase, "queued", "held for the one slot, and on no file");

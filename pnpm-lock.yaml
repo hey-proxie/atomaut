@@ -34,10 +34,10 @@ importers:
         specifier: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.f6abef2.tgz
         version: file:vendor/hey-proxie-clean-code-lint-0.0.0-main.f6abef2.tgz(@typescript-eslint/parser@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-jsdoc@65.9.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-plugin-package-json@1.15.1(eslint@10.17.0(jiti@2.7.0)))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.76.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)
       '@rstest/core':
-        specifier: ^0.12.6
+        specifier: 0.12.6
         version: 0.12.6
       '@types/node':
-        specifier: ^25.9.13
+        specifier: 25.9.13
         version: 25.9.13
       eslint:
         specifier: 10.17.0

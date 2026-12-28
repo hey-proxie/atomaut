@@ -166,7 +166,7 @@ const defaultGit = (args) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: sandboxGitEnv() });
 `;
 
-test("#3363 (4) CONTROL: the parser finds the pre-#3363 \`defaultGit\` and reports it as naming no checkout", () => {
+test("#3363 (4) CONTROL: the parser finds the pre-#3363 `defaultGit` and reports it as naming no checkout", () => {
   const found = gitCallSites({ path: "src/x.ts", text: OLD_DEFAULT_GIT });
   assert.equal(found.length, 1);
   assert.equal(namesItsCheckout(found[0]), false);

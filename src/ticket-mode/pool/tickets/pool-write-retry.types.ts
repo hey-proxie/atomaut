@@ -4,7 +4,7 @@ import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import type { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 
 /** What one try of a write does: it fails when it throws, or it answers with a text. */
-export type WriteAttempt = (tryNumber: number) => string | void | Promise<string | void>;
+export type WriteAttempt = (tryNumber: number) => string | undefined | Promise<string | undefined>;
 
 /** The options of a run the write-retry tests end done. */
 export type DoneRunGiven = { tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker> };

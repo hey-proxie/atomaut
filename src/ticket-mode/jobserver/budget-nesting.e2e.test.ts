@@ -16,7 +16,7 @@ const BOUND_MS = 30_000;
 /** Run `script` in its own process group, bounded, with no budget variable and `directory` for a home; answers how it ended. */
 function runGroup(script: string, directory: string): Promise<GroupEnding> {
   const environment: NodeJS.ProcessEnv = { ...process.env, HOME: directory, XDG_STATE_HOME: directory, XDG_CACHE_HOME: directory };
-  for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV]) delete environment[name];
+  for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV]) Reflect.deleteProperty(environment, name);
   environment[RUN_UNIT_ENV] = "";
   const child = spawn("sh", [script], { detached: true, env: environment, stdio: ["ignore", "ignore", "pipe"] });
   const pid = child.pid!;

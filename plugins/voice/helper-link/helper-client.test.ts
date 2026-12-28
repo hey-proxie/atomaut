@@ -131,7 +131,7 @@ test("a reply is streamed as it arrives, as raw PCM at its rate, and the play en
 test("a play cut by its signal ends as stopped, and tells the helper to stop: a closed connection alone would let it play out what it has", async () => {
   const { client, helper } = world({ running: true, playMs: Infinity });
   const controller = new AbortController();
-  const released = Promise.withResolvers<void>();
+  const released: PromiseWithResolvers<void> = Promise.withResolvers();
   async function* endless() {
     yield PCM;
     await released.promise;

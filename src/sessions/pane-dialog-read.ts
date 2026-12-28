@@ -1,6 +1,7 @@
+import { stripAnsi } from "../lib/text/strip-ansi.ts";
 import type { Dialog, Line, DialogLines, MenuTail, OptionRun, OptionRunContext, QuestionParagraph, GapSeams } from "./pane-dialog-read.types.ts";
 
-/** Imports nothing at run time, on purpose, so ticket mode can read a pane without loading `worker-state.ts` and the GitHub ticket adapter behind it. */
+/** Imports only a leaf text module at run time, on purpose, so ticket mode can read a pane without loading `worker-state.ts` and the GitHub ticket adapter behind it. */
 
 /** The pane lines read: the dialog is at the bottom of the screen, so the tail is enough and a long scrollback is not parsed. */
 const WINDOW = 60;
@@ -10,7 +11,6 @@ const CHOICE_CHARS = 120;
 const MAX_CHOICES = 8;
 
 
-const ANSI = /\u{1B}\[[0-9;?]*[ -/]*[@-~]/gu;
 /** A line that is only a frame: box drawing, rules. Blank lines are `""` and are tested separately. */
 const FRAME = /^[\s─━═│┃┌┐└┘╭╮╰╯├┤┬┴┼\-_=+|]+$/;
 /** The footer a menu draws under its options. `esc to interrupt` is a WORKING pane, not a menu, and is deliberately absent. */
@@ -40,7 +40,7 @@ export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line
  *
  * @param pane the pane's text, as the terminal drew it
  */
-export const paneLines = (pane: string): string[] => pane.replaceAll(ANSI, "").split("\n").map(cleaned);
+export const paneLines = (pane: string): string[] => stripAnsi(pane).split("\n").map(cleaned);
 const isMenuTail = (line: string): boolean => line === "" || isFrame(line) || isHint(line);
 const isUnnumberedText = (line: Line | null): boolean => line !== null && line.number === null && !line.marker;
 const isParagraphLine = (line: string, parsedLine: Line | null): boolean => line !== "" && !isFrame(line)

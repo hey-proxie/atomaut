@@ -125,7 +125,7 @@ function withReply(verdict: "drop" | "withhold" | "refuse", reason: string) {
  */
 function doesHoldUnsureToken(text: string): boolean {
   if (new RegExp(RELEASE_PHRASE.source, "i").test(text)) return false;
-  return text.split(" ").some((word) => isPastedSecretShape(word.replace(/^["'`(\[<]+/, "").replace(/["'`)\]>.,;:]+$/, "")));
+  return text.split(" ").some((word) => isPastedSecretShape(word.replace(/^["'`([<]+/, "").replace(/["'`)\]>.,;:]+$/, "")));
 }
 
 function isPastedSecretShape(token: string): boolean {
@@ -180,7 +180,7 @@ function doesHoldValueFirst(text: string): boolean {
  * @param value the value as the sentence holds it
  */
 function bare(value: string): string {
-  return value.replace(/^["'`(\[<]+/, "").replace(/["'`)\]>.,;:?!]+$/, "");
+  return value.replace(/^["'`([<]+/, "").replace(/["'`)\]>.,;:?!]+$/, "");
 }
 
 /**

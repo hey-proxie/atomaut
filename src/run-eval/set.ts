@@ -46,7 +46,7 @@ function jsonOfSet(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Error(`the set is not JSON (${(error as Error).message})`);
+    throw new Error(`the set is not JSON (${(error as Error).message})`, { cause: error });
   }
 }
 

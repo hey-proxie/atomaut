@@ -46,7 +46,7 @@ function progressOf(error: unknown): ProgressMark {
   return (error as MaybeProgressing | null)?.progressing === true ? { progressing: true } : {};
 }
 
-export function requireReader(readers: Record<string, unknown>, name: string): Function {
+export function requireReader<Readers extends object, Name extends keyof Readers & string>(readers: Readers, name: Name): NonNullable<Readers[Name]> {
   const read = readers[name];
   if (typeof read !== "function") throw new TypeError(`no reader named \`${name}\` is wired`);
   return read;

@@ -119,7 +119,7 @@ export function requeueStopped(queue: Queue, key: string, { now, why, record, dr
   const entry = find(queue, key);
   if (entry === undefined || !isLive(entry)) return queue;
   const kept: Record<string, unknown> = { ...entry };
-  for (const field of [...runtimeFields, ...drops]) delete kept[field];
+  for (const field of [...runtimeFields, ...drops]) Reflect.deleteProperty(kept, field);
   const requeued = { ...kept, ...(session === undefined ? {} : { session }), ...record, phase: "queued", queuedAt: now, interruptedAt: now } as Entry;
   return logEvent({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? requeued : entry)) }, key, { at: now, body: { kind: "requeued", why } });
 }

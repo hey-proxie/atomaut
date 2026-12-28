@@ -67,7 +67,7 @@ describe("After writing", () => {
   });
 
   it("sends after queue and no model, effort or plan, and is disabled while the request is sending", async () => {
-    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
     const board = writerBoard([], { queue: { entries: [], paused: false } as unknown as QueueView, post: () => ({ runs: [] }) }, writingConfig({ choice: QUEUE_DEFAULTS }));
     const wrap = (base: Fetch): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? (async () => { await gate; return base(input, init); })() : base(input, init))) as Fetch, base);
     const { base } = await pageWith(standOn(board), { wrap });

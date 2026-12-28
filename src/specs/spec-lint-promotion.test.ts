@@ -312,7 +312,7 @@ function setShadowStateDirectory(state: string): ShadowStateRestore {
   const before = process.env[SHADOW_STATE_DIR_ENV];
   process.env[SHADOW_STATE_DIR_ENV] = state;
   return () => {
-    if (before === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
+    if (before === undefined) Reflect.deleteProperty(process.env, SHADOW_STATE_DIR_ENV);
     else process.env[SHADOW_STATE_DIR_ENV] = before;
   };
 }

@@ -57,9 +57,12 @@ export function baseNameRefusal(pr: number, base: string): ReviewRefusal | null 
   return isBranchName(base) ? null : { refusal: `no review diff for PR #${pr}: its base \`${base}\` is not a branch name this checkout fetches` };
 }
 
+/** A character no branch name holds: a space, a control character, or one of `~ ^ : ? * [ \\`. */
+const REFUSED_IN_A_BRANCH = /[\p{Cc} ~^:?*\[\\]/v;
+
 /** Whether `name` is one git takes as a branch, by `git check-ref-format`'s rules, read without running git. PURE. */
 export const isBranchName = (name: string): boolean =>
-  !/[\u{0}-\u{20}\u{7f}~^:?*[\\]|\.\.|@\{|\/\/|^[-./]|\/\.|[/.]$|\.lock(?:\/|$)/u.test(name) && name !== "@";
+  !REFUSED_IN_A_BRANCH.test(name) && !/\.\.|@\{|\/\/|^[-./]|\/\.|[/.]$|\.lock(?:\/|$)/u.test(name) && name !== "@";
 
 /**
  * The refusal for pull request `pr` when a git call of its review diff against `base` threw `error`. PURE.

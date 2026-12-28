@@ -43,7 +43,7 @@ test("A11-106: the sweep asks the code host about the open pull requests of a ru
   await context.pool.retargetStacked();
   assert.equal(asked.length, 2, "it is asked again on the next sweep");
   assert.deepEqual(context.entry("NBF-1").retargets, { [approvedPr.url]: note }, "the note the code host answered is the run's, and the board shows it");
-  delete notes[approvedPr.url];
+  Reflect.deleteProperty(notes, approvedPr.url);
   await context.pool.retargetStacked();
   assert.equal(context.entry("NBF-1").retargets, undefined, "once the host says nothing, the note is cleared");
 });

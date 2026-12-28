@@ -24,7 +24,7 @@ import type { StartCase } from "./work-under-way.types.ts";
 import type { WatchAction } from "../wait-on/wait-watch.types.ts";
 
 function held() {
-  const { promise: work, resolve: end } = Promise.withResolvers<void>();
+  const { promise: work, resolve: end }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { work, end };
 }
 

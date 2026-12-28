@@ -31,7 +31,7 @@ function sleptBy(reread: typeof confirmArmed): number[] {
 function withEnvironment<T>(value: string | undefined, body: OverrideBody<T>): T {
   const before = overrideWaitEnvironment(value);
   try { return body(); } finally {
-    if (before === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = before;
+    if (before === undefined) Reflect.deleteProperty(process.env, SWEEP_WAIT_ENV); else process.env[SWEEP_WAIT_ENV] = before;
   }
 }
 
@@ -41,7 +41,7 @@ function withEnvironment<T>(value: string | undefined, body: OverrideBody<T>): T
  */
 function overrideWaitEnvironment(value: string | undefined): string | undefined {
   const before = process.env[SWEEP_WAIT_ENV];
-  if (value === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = value;
+  if (value === undefined) Reflect.deleteProperty(process.env, SWEEP_WAIT_ENV); else process.env[SWEEP_WAIT_ENV] = value;
   return before;
 }
 

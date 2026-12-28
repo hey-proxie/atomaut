@@ -48,7 +48,7 @@ test("each malformed call is REFUSED BY NAME (twin: the well-formed call beside 
   assert.equal(refusalOf("blocked", "row-one", "why"), "bad-row");
   assert.equal(refusalOf("blocked", "460"), "missing-reason");
   assert.equal(refusalOf("blocked", "460", " ".repeat(3)), "missing-reason");
-  assert.equal(parseDeclaration(["done"], { session: null, now: T0 }).hasOwnProperty("refused"), true, "no session to declare as");
+  assert.equal(Object.hasOwn(parseDeclaration(["done"], { session: null, now: T0 }), "refused"), true, "no session to declare as");
   assert.equal((parseDeclaration(["done"], { session: null, now: T0 }) as RefusedParse).refused.refused, "no-session");
   assert.equal(refusalOf("done"), undefined);
   assert.equal(refusalOf("waiting-ci", "123"), undefined);

@@ -17,7 +17,7 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep 
 import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
-import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
+import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, ObservedFunction, Observation, ObservationHandlers, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
 import { projectRootOrRefuse } from "./state-files/settings-root.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
 import { DECLARER_BUILTINS, WHOLE_REPOSITORY, isUnboundedRead, namedSample, remedyFor } from "./walk-scope/allowlists-and-refusal.ts";
@@ -174,14 +174,14 @@ function* ownerObservations(owner: Observation[0], { read, list, glob }: Observa
  * @param record what to record of each call, before it is made
  * @param after receives the call's answer once it has returned or thrown: undefined when the call threw
  */
-function observedVersionOf(original: Function, record: CallRecorder, after?: AnswerRecorder): Function {
+function observedVersionOf(original: ObservedFunction, record: CallRecorder, after?: AnswerRecorder): ObservedFunction {
   const observed = observingWrapper(original, record, after);
   carryOwnProperties(observed, original);
   Object.defineProperty(observed, OBSERVED, { value: STATE });
   return observed;
 }
 
-function observingWrapper(original: Function, record: CallRecorder, after?: AnswerRecorder) {
+function observingWrapper(original: ObservedFunction, record: CallRecorder, after?: AnswerRecorder) {
     return function observed(this: unknown, ...arguments_: unknown[]) {
     record(arguments_);
     if (!after) return original.apply(this, arguments_);
@@ -193,7 +193,7 @@ function observingWrapper(original: Function, record: CallRecorder, after?: Answ
 
 const CARRIED_OVER_SKIPPED = new Set<PropertyKey>(["length", "name", "prototype"]);
 
-function carryOwnProperties(observed: Function, original: Function) {
+function carryOwnProperties(observed: ObservedFunction, original: ObservedFunction) {
   for (const key of Reflect.ownKeys(original)) {
     if (CARRIED_OVER_SKIPPED.has(key)) continue;
     Object.defineProperty(observed, key, (Object.getOwnPropertyDescriptor(original, key) as PropertyDescriptor));
@@ -208,7 +208,7 @@ function carryOwnProperties(observed: Function, original: Function) {
  * @param call.args the arguments of the call
  * @param call.after receives an undefined answer when the call threw
  */
-function applyReportingThrow(original: Function, bound: unknown, { args, after }: ThrowReport): unknown {
+function applyReportingThrow(original: ObservedFunction, bound: unknown, { args, after }: ThrowReport): unknown {
   try {
     return original.apply(bound, args);
   } catch (error) {

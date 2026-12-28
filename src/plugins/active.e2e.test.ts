@@ -56,6 +56,6 @@ function withBothPresent(check: ProbeCheck): void {
     for (const name of PROBE_VARIABLES) process.env[name] = "present";
     check();
   } finally {
-    for (const name of PROBE_VARIABLES) delete process.env[name];
+    for (const name of PROBE_VARIABLES) Reflect.deleteProperty(process.env, name);
   }
 }

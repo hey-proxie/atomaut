@@ -39,7 +39,7 @@ test("HEY-278: a run in which the job was skipped or did not run gives no durati
 test("HEY-278: an address that names no job, a refused read and an answer of another shape are null: could not ask", async () => {
   assert.equal(await readUsualDurations("https://ci.example/job/1", async () => assert.fail("no call is made for no job")), null);
   const partly = answers();
-  delete partly[`${API}/runs/1/jobs?per_page=100`];
+  Reflect.deleteProperty(partly, `${API}/runs/1/jobs?per_page=100`);
   assert.equal(await readUsualDurations(JOB, over(partly)), null, "one run whose jobs are refused");
   const unnamed = answers({ [`${API}/runs/51093527407`]: {} });
   assert.equal(await readUsualDurations(JOB, over(unnamed)), null, "a run that names no workflow");

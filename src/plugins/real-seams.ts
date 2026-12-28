@@ -84,7 +84,7 @@ function execOnce(file: string, commandArguments: readonly string[], options: Ex
 function environmentOf(options: ExecOptions): NodeJS.ProcessEnv {
   const environment = { ...process.env, ...options.env };
   const withoutEnvironment = options.withoutEnv ?? [];
-  for (const name of withoutEnvironment) delete environment[name];
+  for (const name of withoutEnvironment) Reflect.deleteProperty(environment, name);
   return environment;
 }
 

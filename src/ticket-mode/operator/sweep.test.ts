@@ -331,7 +331,7 @@ test("the sweep does not start over itself while a session is under way", async 
   const stateDirectory = boardDirectory();
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   let asks = 0;
-  const held = Promise.withResolvers<void>();
+  const held: PromiseWithResolvers<void> = Promise.withResolvers();
   const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async () => { asks += 1; await held.promise; return { status: 0, stdout: "", stderr: "" }; } });
   const first = sweep();
   await new Promise((done) => setTimeout(done, 20));

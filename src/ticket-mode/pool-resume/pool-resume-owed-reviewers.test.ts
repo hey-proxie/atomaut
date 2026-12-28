@@ -25,13 +25,13 @@ const ANSWERED = { replies: [{ author: "worker-bot", url: "https://example.test/
 /** A call held until the test lets it go; `reached` settles when it is made. */
 function held() {
   const inside = stuck();
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { reached: inside.reached, release: () => release(), wait: (): Promise<void> => { void inside.call(); return released; } };
 }
 
 /** A call of the first instance that never answers, as when the board is replaced during it; `reached` settles when it is made. */
 function stuck() {
-  const { promise: reached, resolve: arrive } = Promise.withResolvers<void>();
+  const { promise: reached, resolve: arrive }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { reached, call: (): Promise<never> => { arrive(); return new Promise<never>(() => {}); } };
 }
 

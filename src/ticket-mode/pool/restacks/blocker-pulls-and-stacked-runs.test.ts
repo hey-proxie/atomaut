@@ -24,7 +24,6 @@ import { PLAN_BODY, PLAN_NAME } from "../fixtures/plan-and-ci-fixture.test.suppo
 import { stackedRunOverStandIn, FINISHED_WATCHED, PULL } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { stackedRepositoryStandIn } from "../fixtures/stacked-repository-stand-in.test.support.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import type { Release } from "../index.types.ts";
 
 test("HEY-529: a run whose blocker has an open pull request in its planned repository starts at the next pass, told to build on its branch; one with no planned repository waits for the merge", async () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";
@@ -109,16 +108,15 @@ async function sweptAfterTheBlockerMoved(outcome: Outcome, file = "blocker.txt")
  * the recorded head was merged in by hand, which it does before it merges the newer one.
  */
 async function sweptWhileChanged(change: Record<string, unknown>) {
-  let changeRun: Release | undefined;
   const run = stackedRunOverStandIn((git) => (cwd, commandArguments) => {
-    if (commandArguments[0] === "merge-base" && commandArguments.at(-1) === "HEAD") changeRun?.();
+    if (commandArguments[0] === "merge-base" && commandArguments.at(-1) === "HEAD") changeRun();
     return git(cwd, commandArguments);
   });
   const own = run.repo.head();
   const stackBase = conflictedBase(run.branchedAt, run.moveBlocker("blocker.txt", "one\ntwo\n"));
   run.setRun({ ...FINISHED_WATCHED, stackBase });
   run.moveBlocker("blocker.txt", "one\ntwo\nthree\n");
-  changeRun = () => run.setRun(change);
+  const changeRun = () => run.setRun(change);
   await run.pool.rebaseStacked();
   return { ...run, own };
 }

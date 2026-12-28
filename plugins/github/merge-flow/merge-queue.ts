@@ -268,7 +268,7 @@ export function isPullRequestHeld(url: string, gh: Gh): boolean {
   try {
     return isHoldConfirmed(repository, number, gh);
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -372,7 +372,7 @@ export async function isPullRequestHeldAsync(url: string, gh: AsyncGh): Promise<
   try {
     return await isHoldConfirmedAsync(repository, number, gh);
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -423,7 +423,7 @@ function isLabelChangeConfirmed(url: string, { change, asked, gh }: HoldChange):
     change(repository, number);
     return asked(labelsOf(repository, number, gh));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -471,7 +471,7 @@ async function isLabelChangeConfirmedAsync(url: string, { change, asked, gh }: A
     await change(repository, number);
     return asked(await labelsOfAsync(repository, number, gh));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 

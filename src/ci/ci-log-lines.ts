@@ -1,14 +1,10 @@
 /**
- * What a red job's log says, read without the project. This file imports no code, only a type: ci-failure-class.ts reads the project's declaration when it is imported,
+ * What a red job's log says, read without the project. This file imports no code that reads the project: ci-failure-class.ts reads the project's declaration when it is imported,
  * and ticket mode's pool must answer a red check on a host that declares none.
  */
 
+import { stripAnsi } from "../lib/text/strip-ansi.ts";
 import type { LogReadFlags } from "./ci-log-lines.types.ts";
-
-/**
- * The escape character starts an ANSI control sequence: this is ECMA-48's whole CSI form, colour `ESC[31;1m` and cursor `ESC[?25l` alike.
- */
-const ANSI = /\u{1B}\[[0-?]*[ -/]*[@-~]/gu;
 
 /** The last lines of a job log that name its failure which a read keeps: a job's summary is at its end. */
 export const LOG_LINES_KEPT = 200;
@@ -28,7 +24,7 @@ export const LOG_TIMESTAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z\s*/;
  * A job log without its colour codes, which `gh api` only returns when told to allow them. PURE.
  * @param log the job's log text
  */
-export const withoutColour = (log: string): string => log.replaceAll(ANSI, "");
+export const withoutColour = (log: string): string => stripAnsi(log);
 
 /**
  * THE LINES OF A RED JOB'S LOG THAT NAME ITS FAILURE, as the board briefs a worker with them: colour codes and the runner's timestamps removed, the

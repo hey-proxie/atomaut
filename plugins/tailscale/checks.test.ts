@@ -126,14 +126,14 @@ test("the terminal's loopback port is the one tickets.terminal names, else the d
 
 test("A11-279: doctor fails the row of each configured tailnet port that is not served, the other port's row staying green, and the fix names its service", async () => {
   const noTerminal = served();
-  delete noTerminal.web[`${NAME}:9444`];
+  Reflect.deleteProperty(noTerminal.web, `${NAME}:9444`);
   const terminalGone = await tailnetByName(SETTINGS, dependenciesOf(noTerminal).deps);
   assert.equal(terminalGone["terminal tailnet entry"].ok, false);
   assert.equal(terminalGone["terminal tailnet entry"].detail, "nothing serves port 9444 on the tailnet");
   assert.equal(terminalGone["terminal tailnet entry"].fix, "run `atomaut start terminal`");
   assert.equal(terminalGone["ui tailnet entry"].ok, true, "the board's entry is still there");
   const noBoard = served();
-  delete noBoard.web[`${NAME}:9443`];
+  Reflect.deleteProperty(noBoard.web, `${NAME}:9443`);
   const boardGone = await tailnetByName(SETTINGS, dependenciesOf(noBoard).deps);
   assert.deepEqual([boardGone["ui tailnet entry"].ok, boardGone["terminal tailnet entry"].ok], [false, true]);
   const ports = { ...SETTINGS, tailnetPorts: { ui: 9500, terminal: 9501 } };

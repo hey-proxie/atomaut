@@ -156,7 +156,7 @@ export function requestStackMerge(request: StackMergeRequest, gh: Gh): void {
   try {
     gh(dispatchArguments(request));
   } catch (error) {
-    throw new Error(reasonOf(error));
+    throw new Error(reasonOf(error), { cause: error });
   }
 }
 
@@ -178,6 +178,6 @@ export async function requestStackMergeAsync(request: StackMergeRequest, gh: Asy
   try {
     await gh(dispatchArguments(request));
   } catch (error) {
-    throw new Error(reasonOf(error));
+    throw new Error(reasonOf(error), { cause: error });
   }
 }

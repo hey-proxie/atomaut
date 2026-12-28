@@ -14,7 +14,7 @@ const SCRIPT = fileURLToPath(new URL("../../update-primary.ts", import.meta.url)
 /** Runs the command with `arguments_` in `cwd`, its environment the shell's with `environment` laid over it (`undefined` removes a variable). */
 function run(cwd: string, arguments_: string[], environment: Record<string, string | undefined>) {
   const child: Record<string, string | undefined> = { ...process.env, ...environment };
-  for (const [key, value] of Object.entries(child)) if (value === undefined) delete child[key];
+  for (const [key, value] of Object.entries(child)) if (value === undefined) Reflect.deleteProperty(child, key);
   return spawnSync(process.execPath, [SCRIPT, ...arguments_], { cwd, env: child as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000 });
 }
 

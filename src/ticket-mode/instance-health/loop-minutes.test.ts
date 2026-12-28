@@ -282,7 +282,7 @@ function requestData(port: number, figures: unknown): RequestThreadData {
 /** A board thread that answers each forwarded request with a 200 and says when the request thread listens. */
 function standInBoard(): StandInBoard {
   let tell: MessageListener = noop;
-  const { promise: listening, resolve: heard } = Promise.withResolvers<void>();
+  const { promise: listening, resolve: heard }: PromiseWithResolvers<void> = Promise.withResolvers();
   const forwardedAnswer = (id: number) => tell({ kind: "answer", id, status: 200, value: {}, known: { tickets: [], claims: [] } });
   const port: BoardPort = {
     on: (_event, listener) => { tell = listener; },

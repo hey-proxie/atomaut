@@ -80,7 +80,7 @@ function json(text: string): any {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Error(`its answer was not JSON (${String((error as Error)?.message ?? error).trim().split("\n", 1)[0]})`);
+    throw new Error(`its answer was not JSON (${String((error as Error)?.message ?? error).trim().split("\n", 1)[0]})`, { cause: error });
   }
 }
 

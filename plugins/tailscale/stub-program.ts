@@ -91,10 +91,10 @@ class ServeConfig {
   stop(key: string, path: string): void {
     const entry = this.#web[key];
     if (entry === undefined) return;
-    delete entry.Handlers[path];
+    Reflect.deleteProperty(entry.Handlers, path);
     if (Object.keys(entry.Handlers).length > 0) return;
-    delete this.#web[key];
-    delete this.#funnel[key];
+    Reflect.deleteProperty(this.#web, key);
+    Reflect.deleteProperty(this.#funnel, key);
   }
 }
 
