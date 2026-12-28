@@ -21,14 +21,16 @@ test("HEY-512: a read that takes 2 s does not delay a timer of the same thread",
   execFileSync("mkfifo", [path]);
   let last = performance.now();
   let longest = 0;
-  const timer = setInterval(() => {
+  const tick = (): void => {
     longest = Math.max(longest, performance.now() - last);
     last = performance.now();
-  }, 20);
+  };
+  const timer = setInterval(tick, 20);
   const writer = new Worker(WRITER, { eval: true, workerData: { path, text: JSON.stringify({ kind: "ready-pr" }), delay: DELAY_MS } });
   const began = performance.now();
   await syncPullMerges(made.ctx);
   clearInterval(timer);
+  tick();
   await writer.terminate();
   assert.ok(performance.now() - began >= DELAY_MS - 100, "the pass waited for the read");
   assert.ok(longest < 500, `the timer had a gap of ${Math.round(longest)} ms`);

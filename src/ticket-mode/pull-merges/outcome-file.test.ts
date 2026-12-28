@@ -263,3 +263,12 @@ test("HEY-512: a stopping board begins no further outcome file", async () => {
   await duringBoardStop(() => syncPullMerges(made.ctx, files));
   assert.equal(calls.stat.length, 0);
 });
+
+test("HEY-512: a batch's run, whose file several tickets share, is not written", async () => {
+  const made = mergedBoard(1);
+  const queue = made.store.get();
+  made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, batch: "batch-1" })) });
+  const { files, calls } = counted();
+  await syncPullMerges(made.ctx, files);
+  assert.equal(calls.stat.length, 0);
+});

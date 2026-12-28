@@ -8,6 +8,8 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import { answerFixture } from "../pool/fixtures/pool-answer-fixture.ts";
 import { markResumed, unpark } from "../queue/queue-transitions.ts";
 import { rereadUnreadable, watchParked } from "./parked-runs.ts";
+import { quickWatch } from "./quick-look.ts";
+import { watch } from "./running-watch.ts";
 
 const ASKED = { kind: "needs-human", reason: "Which wording?", escalation: "reserved" };
 const NEWER = { kind: "checked", reason: "Read it: nothing to change." };
@@ -74,4 +76,27 @@ test("HEY-512: a parked run whose outcome file cannot be read stays parked, and 
   mkdirSync(path);
   await made.watch();
   assert.equal(made.entry("NBF-1").outcome?.kind, "needs-human");
+});
+
+test("HEY-512: a pass's watch has settled a parked run on its new outcome when it ends", async () => {
+  const made = await parked(JSON.stringify(NEWER));
+  made.status.set(herdrName("NBF-1"), "idle");
+  await watch(made.context);
+  assert.equal(made.entry("NBF-1").outcome?.kind, "checked");
+});
+
+test("HEY-512: a quick look has settled a parked run on its new outcome when it ends", async () => {
+  const made = await parked(JSON.stringify(NEWER));
+  made.status.set(herdrName("NBF-1"), "idle");
+  await quickWatch(made.context);
+  assert.equal(made.entry("NBF-1").outcome?.kind, "checked");
+});
+
+test("HEY-512: a pass's watch has settled an unreadable run on its corrected file when it ends", async () => {
+  const made = answerFixture();
+  await made.endsOn({ kind: "no such kind" });
+  made.store.set(unpark(made.store.get(), "NBF-1"));
+  writeFileSync(join(made.dir, "outcome.json"), JSON.stringify(NEWER));
+  await watch(newPoolContext(made.store, made.deps({ herdr: made.herdr.run })));
+  assert.equal(made.entry("NBF-1").outcome?.kind, "checked");
 });
