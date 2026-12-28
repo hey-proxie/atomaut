@@ -2,10 +2,10 @@
 /**
  * A lease whose run waits for a suite slot (HEY-506, `docs/adr/0038-a-run-gives-its-cores-back-while-it-waits-for-a-suite-slot.md`).
  *
- * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again. Only {@link Parking} keeps anything: who has each lease parked.
+ * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again: all of it, but for a wide one that named a least number of jobs, which comes back with the cores that are free (HEY-546). Only {@link Parking} keeps anything: who has each lease parked.
  */
-import type { Lease, Ledger, ShareAnswer } from "./index.types.ts";
-import type { Reply, Waiter } from "./desk.types.ts";
+import type { Lease, Ledger, ShareAnswer, Wanted } from "./index.types.ts";
+import type { Reply, Resumption, Waiter } from "./desk.types.ts";
 import { isWide } from "./ledger.ts";
 import { PASSED_OVER_MS } from "./reservation.ts";
 import type { ParkedWords } from "./parking.types.ts";
@@ -27,13 +27,24 @@ export const parkedWords = ({ name, jobs }: ParkedWords): string => `parked: ${n
 export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer => ({ ok: true, ...parked, reason: "its cores are given back while it waits for a suite slot: keep what you have" });
 
 /**
- * The ask that books the parked `lease` again, asked at `now`, which `reply` is told of. It asks for exactly what the lease had, since the command was told those numbers, and counts as passed over for long since the
- * lease began, so cores are kept for it at once (ADR 0029). PURE.
+ * The ask that books the parked `lease` again, asked at `now`, which `reply` is told of. It counts as passed over for long since the lease began, so cores are kept for it at once (ADR 0029). PURE.
  */
 export function resumingWaiter(lease: Lease, reply: Reply, now: number): Waiter {
-  const { id, pid, name, unit, at, service = null } = lease;
+  const { pid, name, unit, at, service = null } = lease;
   const patience = { from: Math.min(at, now - PASSED_OVER_MS), shortMs: 0 };
-  return { ask: { pid, name }, asker: { unit, pid }, reply, since: at, service, patience, resumes: { id, wanted: { ...lease.parked! } } };
+  const resumes = resumptionOf(lease);
+  const ask = { pid, name, ...(resumes.least === undefined ? {} : { wide: true as const }) };
+  return { ask, asker: { unit, pid }, reply, since: at, service, patience, resumes };
+}
+
+/**
+ * What booking the lease `id`, `parked`, again asks for, its `elastic` record saying which kind it is: exactly what it had, since its command was told those numbers. A wide one that named a least was told the workers to start and not its cores, so it asks for the cores
+ * it began with and takes no fewer than that least (HEY-546). Its memory is whole either way. PURE.
+ */
+function resumptionOf({ id, parked, elastic }: Lease): Resumption {
+  if (!isWide({ elastic }) || elastic!.least === undefined) return { id, wanted: { ...parked! } };
+  const jobs = elastic!.startedJobs;
+  return { id, wanted: { jobs, memoryBytes: parked!.memoryBytes }, least: Math.min(elastic!.least, jobs) };
 }
 
 /** Who has each lease parked. */
@@ -68,9 +79,9 @@ export function answeredAsSettled(waiter: Waiter, ledger: Ledger): boolean {
   return true;
 }
 
-/** Book the lease of `ledger` that the resuming `waiter` asks for again, tell it, and answer the lease. */
-export function bookResumed(waiter: Waiter, ledger: Ledger): Lease {
-  const lease = bookedAgain(ledger.find((each) => each.id === waiter.resumes?.id)!);
+/** Book the lease of `ledger` that the resuming `waiter` asks for again, with the `jobs` it is given now, tell it, and answer the lease. */
+export function bookResumed(waiter: Waiter, ledger: Ledger, { jobs }: Pick<Wanted, "jobs">): Lease {
+  const lease = { ...bookedAgain(ledger.find((each) => each.id === waiter.resumes?.id)!), jobs };
   waiter.reply({ ok: true, lease });
   return lease;
 }

@@ -16,8 +16,8 @@ export type Patience = { from: number; shortMs: number; shortAt?: number };
 /** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. */
 export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption }>;
 
-/** What an ask that books a parked lease again asks for: the lease, and exactly what it had. */
-export type Resumption = Readonly<{ id: string; wanted: Wanted }>;
+/** What an ask that books a parked lease again asks for: the lease, what it wants of it, and the `least` cores it takes when it takes fewer than it wants. */
+export type Resumption = Readonly<{ id: string; wanted: Wanted; least?: number }>;
 
 /** The fewest jobs an ask needs, and the cores it could take once leases end. */
 export type Bounds = Readonly<{ least: number; capacity: number }>;

@@ -1,3 +1,4 @@
+import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { command } from "./budget-command.test.support.ts";
 import type { BudgetRequest } from "./index.types.ts";
 import type { BudgetAnswer } from "./index.types.ts";
@@ -8,7 +9,7 @@ import type { Ask } from "./index.types.ts";
 export type Verb = (dependencies: CommandDependencies, request: BudgetRequest) => Promise<number>;
 
 /** A budget, with the `note` that says the board did not give it. */
-export type Answered = BudgetAnswer & Readonly<{ note?: string }>;
+export type Answered = BudgetAnswer & Readonly<{ note?: string; unleasedHolders?: readonly UnleasedHolder[] }>;
 
 /** A command's scope: its unit name, whether it can be held to a memory cap, and the `systemd-run` arguments that keep the command's words. */
 export type Scope = Readonly<{ name: string; isCapped: boolean; verbatim: readonly string[] }>;

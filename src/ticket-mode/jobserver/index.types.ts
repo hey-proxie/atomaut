@@ -1,3 +1,4 @@
+import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { GivingBack } from "./called-back.types.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 import type { ParkedWords } from "./parking.types.ts";
@@ -25,6 +26,8 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   cgroup: () => string | null;
   /** Name a wait for a lease to the suite slot this process may run in; the answer says it is over. */
   leaseWait?: () => Promise<LeaseAnswered>;
+  /** The holders of the host's suite slots that have no lease (HEY-546); left out, none is named. */
+  unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
   sliceMemoryEvents?: () => string | null;
   /** Run `argv` with `env`, and answer how it ended. */
