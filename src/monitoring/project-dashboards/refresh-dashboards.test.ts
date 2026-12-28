@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { marksFor } from "./annotations.ts";
-import { PROBLEMS_FILE, problemsIn } from "./problems.ts";
+import { PROBLEMS_FILE, problemsIn } from "./problem-record.ts";
 import { refreshDashboards } from "./refresh-dashboards.ts";
 import type { DashboardCode, Act, DashboardName, Broken, Listing, ListingRun, Marked, World } from "./project-dashboards.types.ts";
 
