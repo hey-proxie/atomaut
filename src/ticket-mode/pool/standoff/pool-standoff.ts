@@ -95,26 +95,26 @@ export async function recordRefusedRereview(context: PoolContext, reviewer: Revi
 }
 
 /**
- * Record the refused re-review of `rereview` once, when the door refused its verdict and the worker's replies can be read.
+ * Record the refused re-review of `rereview` once, when the door refused its verdict and the worker's replies can be read. The run is read again for the record, after the checkout and the replies were.
  * @param rereview what the sweep knows of the re-review
  */
 async function recordRefusal(rereview: Pending): Promise<void> {
   const held = heldBy(rereview.context, rereview.url);
   const began = { url: rereview.url, head: rereview.state.head, since: rereview.look.at };
   if (wasRecorded(rereview.context, held, began)) return markIfNotConvinced(rereview);
-  const refused = refusedVerdictOf(rereview.reviewer, { pr: rereview.url, head: rereview.state.head }, rereview.look.at);
+  const refused = await refusedVerdictOf(rereview.reviewer, { pr: rereview.url, head: rereview.state.head }, rereview.look.at);
   if (refused === null || !isRecordedNow(rereview.block, refused.verdict, held)) return;
   const said = await rereview.seams.repliesSince(rereview.block.at);
   if (said === null) return;
-  await recordAnswered(rereview, { refused, held, began, said });
+  await recordAnswered(rereview, { refused, held: heldBy(rereview.context, rereview.url), began, said });
 }
 
 /**
  * Mark the head's look over an earlier block, when the door's refusal over it is a not-convinced one.
  * @param rereview what the sweep knows of the re-review
  */
-function markIfNotConvinced(rereview: Pending): void {
-  if (rereview.block.over !== undefined && wasRefusedNotConvincedSince(rereview.reviewer, { pr: rereview.url, head: rereview.state.head }, rereview.look.at)) markBlockOver(rereview);
+async function markIfNotConvinced(rereview: Pending): Promise<void> {
+  if (rereview.block.over !== undefined && await wasRefusedNotConvincedSince(rereview.reviewer, { pr: rereview.url, head: rereview.state.head }, rereview.look.at)) markBlockOver(rereview);
 }
 
 /**
@@ -206,10 +206,13 @@ function noteNoCommentOnPull(context: PoolContext): void {
 }
 
 /** Whether the door refused a verdict of the `reviewer` for `ref` that was written since `since`: the head is then the stand-off's, and no unposted verdict of it (HEY-145). */
-export const wasRefusedSince = (reviewer: ReviewerPort, ref: VerdictRef, since: number): boolean => refusedVerdictOf(reviewer, ref, since) !== null;
+export const wasRefusedSince = async (reviewer: ReviewerPort, ref: VerdictRef, since: number): Promise<boolean> => await refusedVerdictOf(reviewer, ref, since) !== null;
 
 /** Whether the door refused a `not convinced` of the `reviewer` for `ref` that was written since `since`: the only refusal the board records over a block at an earlier commit (HEY-250). */
-export const wasRefusedNotConvincedSince = (reviewer: ReviewerPort, ref: VerdictRef, since: number): boolean => refusedVerdictOf(reviewer, ref, since)?.verdict === "not-convinced";
+export async function wasRefusedNotConvincedSince(reviewer: ReviewerPort, ref: VerdictRef, since: number): Promise<boolean> {
+  const refused = await refusedVerdictOf(reviewer, ref, since);
+  return refused?.verdict === "not-convinced";
+}
 
 /**
  * The verdict file the door refused, when it was written since the re-review began (`since`) and carries a verdict: its text and its word. Null otherwise. A reviewer's own file that the door never saw (it ended without calling it) is no refusal,
@@ -220,8 +223,8 @@ export const wasRefusedNotConvincedSince = (reviewer: ReviewerPort, ref: Verdict
  * @param ref.head the commit the re-review looked at
  * @param since when the re-review began
  */
-function refusedVerdictOf(reviewer: ReviewerPort, ref: VerdictRef, since: number): RefusedVerdict | null {
-  const file = reviewer.verdictFileOf(ref);
+async function refusedVerdictOf(reviewer: ReviewerPort, ref: VerdictRef, since: number): Promise<RefusedVerdict | null> {
+  const file = await reviewer.verdictFileOf(ref);
   return file === null || !basename(file).startsWith(REFUSED_PREFIX) ? null : readRefusedVerdict(file, since);
 }
 

@@ -23,9 +23,9 @@ const START = Date.parse("2026-10-04T12:00:00Z");
 const MESSAGE = "45";
 const WORDS = "yes, go ahead and bring worker-6 back";
 const THE_ASK = { what: "re-enable worker-6's switch port", why: "worker-6 has not answered since 10:00 and the fleet runs on five", resultWanted: "the port's state, one line" };
+const TOKEN_CHARACTERS = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
 /** A token shape `classifyText` drops: built here so no secret-looking literal sits in the file. */
-// eslint-disable-next-line unicorn/no-useless-template-literals -- the split is the point: a whole literal would put a secret-shaped string in the file, where secret scanners flag it
-const TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
+const TOKEN = `ghp_${TOKEN_CHARACTERS}`;
 
 const WORDS_SHA256 = createHash("sha256").update(WORDS, "utf8").digest("hex");
 

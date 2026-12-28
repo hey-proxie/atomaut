@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { ghSpawnReachedFrom } from "../../host-units/host-drift-findings-and-notes.ts";
-import { afterGlobString, ghSpawn, tree } from "./blank-comments-fixtures.ts";
+import { IMPORT, afterGlobString, ghSpawn, tree } from "./blank-comments-fixtures.ts";
 
 test("the closure requirements find a gh spawn after a /* in a string", () => {
   const root = tree({ "entry.ts": afterGlobString(ghSpawn) });
@@ -16,8 +16,7 @@ test("the closure requirements find a gh spawn after a /* in a string", () => {
 
 /** An entry that reaches a `gh` spawn only through an import written after a `/*` in a string (HEY-88). */
 function importAfterGlobString(): ImportAfterGlobTree {
-  // eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
-  const root = tree({ "spawner.ts": `${ghSpawn}\n`, "entry.ts": afterGlobString(`im${"port"} "./spawner.ts";`) });
+  const root = tree({ "spawner.ts": `${ghSpawn}\n`, "entry.ts": afterGlobString(`${IMPORT} "./spawner.ts";`) });
   return { entry: join(root, "entry.ts"), spawner: join(root, "spawner.ts") };
 }
 

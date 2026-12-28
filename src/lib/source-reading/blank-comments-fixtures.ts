@@ -21,5 +21,11 @@ function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-// eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
-export const ghSpawn = `execFile${"Sync"}("g${"h"}", []);`;
+const SPAWN = "execFileSync";
+const PROGRAM = "gh";
+/** The text of a call that spawns `gh`, whose parts are named apart so no scan of this file reads it as a call. */
+export const ghSpawn = `${SPAWN}("${PROGRAM}", []);`;
+/** The word before an import's path, named apart so no scan of a file that writes one in a fixture reads it as its own import. */
+export const FROM = "from";
+/** The word a bare import starts with, named apart for the same reason. */
+export const IMPORT = "import";

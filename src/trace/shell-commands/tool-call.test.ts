@@ -4,6 +4,7 @@ import { eventsOfTranscript } from "../store.ts";
 import type { TraceEvent } from "../store.ts";
 import type { Carry } from "../ingest/ingest-state.types.ts";
 import type { Block } from "./tool-call.types.ts";
+import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 
 const order = (second: number) => JSON.stringify({ type: "user", timestamp: stamp(second), message: { role: "user", content: '\n\n<pasted_content id="1">\nYou are `worker-9001` -- go.\n</pasted_content>' } });
 const stamp = (second: number) => new Date(Date.parse("2026-10-04T10:00:00Z") + second * 1000).toISOString();
@@ -18,8 +19,7 @@ const result = (second: number, thread: "main" | "side" = "main") => JSON.string
 
 const read = (lines: string[], carry?: Carry, now?: number) => eventsOfTranscript({ text: lines.join("\n"), file: "t.jsonl", ledger: [], rowRepo: "a11ign/a11ign", carry, now });
 /** What the next run is handed: `carry` as the state file holds it. */
-// eslint-disable-next-line unicorn/prefer-structured-clone -- the state file is JSON, so the round trip through JSON is what the next run is handed
-const saved = (carry: Carry): Carry => JSON.parse(JSON.stringify(carry));
+const saved = (carry: Carry): Carry => readBackFromJson(carry);
 const turn = (events: TraceEvent[], id: string) => events.find((event) => event.id === `turn:${id}`);
 
 const CHECK = [order(0), message(5, { id: "m1", content: bash("cd x && pnpm run check:changed 2>&1 | tail") }), result(65), message(70, { id: "m2", content: said }), result(71)];

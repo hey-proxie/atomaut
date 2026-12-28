@@ -86,8 +86,8 @@ export const isRepeatSince = (context: PoolContext, began: Began): boolean => co
 function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
   const { url, head, since } = began;
   const isPosted = (reviews: readonly Review[]): boolean => isReviewPostedSince(reviews, head, since);
-  const fileOf = (): string | null => fileWrittenSince(on.reviewer, { pr: url, head }, since);
-  return { since, answered: look.rereview, posted: isPosted, fileOf, handedOver: () => isHandedOver(on, began, fileOf()) };
+  const fileOf = (): Promise<string | null> => fileWrittenSince(on.reviewer, { pr: url, head }, since);
+  return { since, answered: look.rereview, posted: isPosted, fileOf, handedOver: async () => isHandedOver(on, began, await fileOf()) };
 }
 
 /**
@@ -97,17 +97,17 @@ function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
  * @param context.reviewer The reviewer.
  * @param context.ctx The pool context.
  */
-function isHandedOver({ ctx: context, reviewer, state }: PullAtHead, began: Began, file: string | null): boolean {
+async function isHandedOver({ ctx: context, reviewer, state }: PullAtHead, began: Began, file: string | null): Promise<boolean> {
   const isRepeat = doesRepeatStandingQuestion(file, state);
   if (isRepeat) context.refusedHeads.add(repeatedKey(began));
-  const over = isRepeat || wasRefusedSince(reviewer, { pr: began.url, head: began.head }, began.since);
+  const over = isRepeat || await wasRefusedSince(reviewer, { pr: began.url, head: began.head }, began.since);
   if (over) context.refusedHeads.add(handedKey(began));
   return over;
 }
 
 /** The verdict file of the `reviewer` for `ref` when it was written at `since` or after, else null. A file that has gone since it was listed is none. */
-export function fileWrittenSince(reviewer: ReviewerPort, ref: ReviewerRef, since: number): string | null {
-  const file = reviewer.verdictFileOf(ref);
+export async function fileWrittenSince(reviewer: ReviewerPort, ref: ReviewerRef, since: number): Promise<string | null> {
+  const file = await reviewer.verdictFileOf(ref);
   if (file === null) return null;
   const written = attempt(() => statSync(file).mtimeMs);
   return written.ok && written.value >= since ? file : null;

@@ -43,6 +43,13 @@ const dependencies = (over: Partial<LintDependencies> = {}): LintDependencies =>
   ...over,
 });
 
+/**
+ * Writes a spec's cases as their fields' names and values, in order: an object with a field called `then` reads as a promise.
+ * @param field the name of the field being written
+ * @param value the field's value
+ */
+const casesAsPairs = (field: string, value: unknown): unknown => (field === "cases" ? (value as object[]).map((each) => Object.entries(each)) : value);
+
 const parsed = (text: string): SpecValue => {
   const result = parseSpec(text);
   if (!result.ok) throw new Error(`fixture does not parse, line ${result.line}: ${result.reason}`);
@@ -82,10 +89,12 @@ test("the reader reads mappings, lists, `- key:` items, quoted values, booleans,
     "flag: true",
     "off: false",
   ].join("\n").replace("then: `x` is returned", "then: \"`x` is returned\""));
-  assert.deepEqual(structuredClone(value), {
+  assert.deepEqual(JSON.parse(JSON.stringify(value, casesAsPairs)), {
     files: ["src/a.ts", "src/b, c.ts"],
-    // eslint-disable-next-line unicorn/no-thenable -- `then` is the spec's own field name, the data this test compares, not a promise
-    tests: { path: "src/a.test.ts", cases: [{ given: "it's one", when: "two\tthree", then: "`x` is returned" }, { given: "a", when: "b", then: null }] },
+    tests: { path: "src/a.test.ts", cases: [
+      [["given", "it's one"], ["when", "two\tthree"], ["then", "`x` is returned"]],
+      [["given", "a"], ["when", "b"], ["then", null]],
+    ] },
     empty: null, flag: true, off: false,
   });
 });

@@ -17,27 +17,32 @@ import type { AnsweredQuestionAt, LookedQuestion, JudgedLook } from "./pool-answ
 /**
  * The pool's reads with what a person owes on each open pull request of `entry` judged now: a read made before the answer still carries the question. `context` is the pool.
  */
-export function judgedReads(context: PoolContext, entry: ViewEntry): PoolContext["pullReads"] {
-  const reads = new Map(context.pullReads);
+export async function judgedReads(context: PoolContext, entry: ViewEntry): Promise<PoolContext["pullReads"]> {
+  const judged = new Map<string, PullRead>();
   for (const { url } of openPulls(entry)) {
-    const judged = judgedRead(context, url);
-    if (judged !== undefined) reads.set(url, judged);
+    const read = await judgedRead(context, url);
+    if (read !== undefined) judged.set(url, read);
   }
-  return reads;
+  return new Map([...context.pullReads, ...judged]);
 }
 
-/** The pool's read of the pull request at `url`, in `context`, with its question judged now, or undefined when the read has none. */
-function judgedRead(context: PoolContext, url: string): PullRead | undefined {
+/** The pool's read of the pull request at `url`, in `context`, with its question judged now, or undefined when the read has none, or was replaced while its checkout was read: the standing is of the question before. */
+async function judgedRead(context: PoolContext, url: string): Promise<PullRead | undefined> {
   const read = context.pullReads.get(url);
-  const standing = standingOfRead(context, url);
-  if (standing === undefined || read?.question === undefined) return undefined;
+  const standing = await standingOfRead(context, url);
+  if (standing === undefined || read?.question === undefined || context.pullReads.get(url) !== read) return undefined;
   const rest = withoutKeys(read, "decision", "late");
   return { ...rest, ...owedPartOf(read.question, standing) };
 }
 
 /** Whether an open pull request of `entry` has a question that waits for its re-review, under which a stale block calls nobody. `context` is the pool. */
-export const isAwaitingAnsweredRereview = (context: PoolContext, entry: ViewEntry): boolean =>
-  openPulls(entry).some(({ url }) => standingOfRead(context, url)?.state === "awaiting");
+export async function isAwaitingAnsweredRereview(context: PoolContext, entry: ViewEntry): Promise<boolean> {
+  for (const { url } of openPulls(entry)) {
+    const standing = await standingOfRead(context, url);
+    if (standing?.state === "awaiting") return true;
+  }
+  return false;
+}
 
 /** The part of a pull request's read that says what a person owes on the `question`, which stands as `standing` says: the decision, unless it waits for its re-review. */
 export function owedPartOf(question: Question, standing: QuestionStanding): Pick<PullRead, "decision" | "late"> {
@@ -46,7 +51,7 @@ export function owedPartOf(question: Question, standing: QuestionStanding): Pick
 }
 
 /** Where the question the pool `context` read of the pull request at `url` stands now, or undefined when the read has none. */
-function standingOfRead(context: PoolContext, url: string): QuestionStanding | undefined {
+async function standingOfRead(context: PoolContext, url: string): Promise<QuestionStanding | undefined> {
   const read = context.pullReads.get(url);
   if (read?.question === undefined) return undefined;
   const isLive = read.reviewing && context.reviewerRereviewed.has(`${url}@${read.head}`);
@@ -54,25 +59,26 @@ function standingOfRead(context: PoolContext, url: string): QuestionStanding | u
 }
 
 /**
- * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool.
+ * Where the question of `asked` stands now, at its head of its pull request, with `isLive` saying a re-review of that head is under way. `context` is the pool. The look is taken again for the write, and a look of another start, made while the checkout was read, is not written on.
  */
-export function judgeQuestion(context: PoolContext, asked: AnsweredQuestionAt): QuestionStanding {
+export async function judgeQuestion(context: PoolContext, asked: AnsweredQuestionAt): Promise<QuestionStanding> {
   const key = `${asked.url}@${asked.head}`;
+  const judged = context.reviewerMemory.looks.get(key);
+  const standing = await standingFrom(context, { ...asked, look: judged });
   const look = context.reviewerMemory.looks.get(key);
-  const standing = standingFrom(context, { ...asked, look });
-  if (look !== undefined) keepAnsweredAt(context, { key, look, standing });
+  if (look !== undefined && look.at === judged?.at) keepAnsweredAt(context, { key, look, standing });
   return standing;
 }
 
 /** Where the question of `looked` stands, from the facts the pool `context` holds of it. */
-function standingFrom(context: PoolContext, looked: LookedQuestion): QuestionStanding {
+async function standingFrom(context: PoolContext, looked: LookedQuestion): Promise<QuestionStanding> {
   const { url, head, question, isLive, look } = looked;
   const isStartedSince = look !== undefined && isStartedAfter(look, question);
   const isRepeated = isStartedSince && isRepeatSince(context, { url, head, since: look.at });
+  const isRefused = !isRepeated && isStartedSince && context.reviewer !== undefined && await wasRefusedSince(context.reviewer, { pr: url, head }, startOfLook(look));
   return standingOfQuestion({
-    question, look, isLive, isRepeated,
+    question, look, isLive, isRepeated, isRefused,
     isAnswerNew: isAnswerNew(context, looked),
-    isRefused: !isRepeated && isStartedSince && context.reviewer !== undefined && wasRefusedSince(context.reviewer, { pr: url, head }, startOfLook(look)),
     finishedAt: heldBy(context, url)?.finishedAt,
     now: context.now(),
   });

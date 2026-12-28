@@ -64,11 +64,11 @@ function openPr(body: any, dependencies?: Partial<OpenPrReaders>) {
   const sent: any[] = [];
   const error: any[] = [];
   const out: any[] = [];
-  const code = prOpen(["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
+  const code = prOpen({ argv: ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], dependencies: {
     run: (a) => { sent.push(a); }, git: gitAddingAcceptance, readFile: () => body, prHead: () => ({ ref: "x", oid: "x" }),
     runAcceptance: () => 0, runMutation: () => 0, owner: () => "ceo", out: (line) => { out.push(line); }, err: (line) => { error.push(line); },
     ...(dependencies ?? { rowLabels }),
-  });
+  } });
   return { code, sent, said: [...out, ...error].join("") };
 }
 

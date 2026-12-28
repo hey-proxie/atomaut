@@ -1,6 +1,6 @@
 // @ts-check
 /** What a command is given as a whole, whatever jobs it could have (HEY-434, HEY-467): a `single` process takes its whole peak, and a command whose total was learnt is given it on any number of free cores. PURE. */
-import { allowedPerJob, bookedAt, bookedBytes, isElasticAsk, isTakingLearntTotal, learntTotal, totalBooking } from "./booking.ts";
+import { allowedPerJob, bookedAt, bookedBytes, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, mostThatFit, totalBooking, totalFor } from "./booking.ts";
 import { budgetFor, BYTES_PER_GB, gigabytes, heldToHost, memoryRoom, singleBytes } from "./budget.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sizing, Waiter } from "./desk.types.ts";
@@ -8,6 +8,20 @@ import type { Ask, Budget, Look, Wanted } from "./index.types.ts";
 
 /** What the lone job of an empty ledger is given of the `perJob` bytes it takes: the `memoryBytes` its budget has when that is less, though not under a gigabyte, so that it waits rather than start in none (HEY-249). PURE. */
 export const loneBytes = (perJob: number, { memoryBytes }: Budget): number => Math.min(perJob, Math.max(memoryBytes, BYTES_PER_GB));
+
+/** What `waiter`, which asks anew, asks for on `look` by the learnt `peaks`: the whole command, else the jobs it declared, cut to those whose booking fits the free memory (HEY-246). PURE. */
+export function sizedByAsk(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
+  const { ask } = waiter;
+  const budget = budgetFor(waiter.asker, look);
+  const room = roomFor(budget, look);
+  const whole = wholeCommand(ask, { peaks, budget, look, room });
+  if (whole !== null) return whole;
+  const free = Math.max(1, budget.jobs);
+  const declared = isElasticAsk(ask) ? Math.max(ask.minJobs ?? 1, Math.min(ask.jobs ?? free, free)) : (ask.jobs ?? free);
+  if (ask.jobs === undefined && ask.memoryBytes !== undefined) return totalFor(peaks, ask, { total: ask.memoryBytes, declared });
+  const fits = mostThatFit(declared, (jobs) => bookedBytes(peaks, ask, { jobs, basis: free }) <= room);
+  return fits >= 1 ? cutTo(peaks, ask, { jobs: fits, basis: free }) : oneThatDoesNotFit(ask, { peaks, budget, look, room });
+}
 
 /** What `ask` is given as a whole on what `sizing` says; null for one sized by its jobs. PURE. */
 export function wholeCommand(ask: Ask, sizing: Sizing): Wanted | null {

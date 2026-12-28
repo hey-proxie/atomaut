@@ -12,6 +12,7 @@ import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 import type { ExportedValue, NativeModule } from "./inbound-brand.types.ts";
+import { readBackFromJson } from "../lib/values/read-back-from-json.test.support.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
@@ -79,8 +80,7 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     const [brand] = Object.getOwnPropertySymbols(accepted);
     const forgeries = {
       spread: { ...accepted },
-      // eslint-disable-next-line unicorn/prefer-structured-clone -- the JSON round trip is the forgery this test names; structuredClone would keep what JSON drops
-      json: JSON.parse(JSON.stringify(accepted)),
+      json: readBackFromJson(accepted),
       assign: Object.assign({}, accepted),
       prototype: Object.create(accepted),
       byHand: { kind: "message", text: "hi", userId: CHAIRMAN.userId, chatId: CHAIRMAN.chatId },

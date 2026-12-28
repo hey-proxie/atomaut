@@ -30,9 +30,9 @@ test("(11) pr:open: a create with no nameable owner is REFUSED before anything i
   const sent: string[][] = [];
   const error: string[] = [];
   const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses: none -- a test fixture\n";
-  const open = (owner: string | null) => prOpen(["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], { run: (a) => { sent.push(a); }, ...withAcceptanceFile(body),
+  const open = (owner: string | null) => prOpen({ argv: ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], dependencies: { run: (a) => { sent.push(a); }, ...withAcceptanceFile(body),
     prHead: () => ({ ref: "x", oid: "x" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => owner, rowLabels: () => [],
-    labelExists: () => false, out: () => {}, err: (line) => { error.push(line); } });
+    labelExists: () => false, out: () => {}, err: (line) => { error.push(line); } } });
   assert.equal(open(null), EXIT_NOTHING_SENT);
   assert.equal(sent.length, 0, "nothing reached gh");
   assert.match(error.join(""), /pr-open: REFUSED -- no session could be named/);
@@ -46,9 +46,9 @@ test("A11-464: the person's interactive session opens a draft with no Draft-beca
   const open = (owner: string | null, argv: string[]) => {
     const sent: string[][] = [];
     const error: string[] = [];
-    const code = prOpen(["create", ...argv, "--body", body], { run: (a) => { sent.push(a); }, ...withAcceptanceFile(body),
+    const code = prOpen({ argv: ["create", ...argv, "--body", body], dependencies: { run: (a) => { sent.push(a); }, ...withAcceptanceFile(body),
       prHead: () => ({ ref: "x", oid: "x" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => owner, rowLabels: () => [],
-      labelExists: () => true, out: () => {}, err: (line) => { error.push(line); } });
+      labelExists: () => true, out: () => {}, err: (line) => { error.push(line); } } });
     return { code, sent, said: error.join("") };
   };
   const draft = open("interactive", ["--draft"]);

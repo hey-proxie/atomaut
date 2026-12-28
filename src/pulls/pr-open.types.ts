@@ -30,9 +30,13 @@ export type MainSeams = {
           verifyStamp?: (body: string) => import("../specs/verify-stamp.types.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repository: string, branch: string) => string | null;
           openPulls?: (repository: string) => OpenPull[] | null;
+          /** A ticket run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run. */
           ticket?: TicketContext;
           out?: (line: string) => void; err?: (line: string) => void;
 };
+
+/** What `main` runs with: the arguments after the script, this process's own by default, and the reads and writes to use in place of the real ones. */
+export type MainOptions = Readonly<{ argv?: string[]; dependencies?: MainSeams }>;
 
 /** The seams of a run, with the output defaults that `main` applies when a caller names none. */
 export type Seams = MainSeams & { out: (line: string) => void; err: (line: string) => void; runMutation: (command: string) => number; };

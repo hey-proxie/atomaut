@@ -60,7 +60,7 @@ test("a verdict file that names another head, or no verdict, is not posted", asy
 test("HEY-82: a `needs a decision` verdict file is found and posted again with the door's word `needs-decision`", async () => {
   await loadReviewerGate();
   const { tree, file } = verdictTree("reviewer-asks-", `${verdictLine(H1, "needs a decision")}\n\nReading 1 and Reading 2\n`);
-  assert.equal(verdictFileIn(tree, 7, H1), file);
+  assert.equal(await verdictFileIn(tree, 7, H1), file);
   const doorCalls: string[][] = [];
   const made = verdictPort(tree, { door: async (_path, arguments_) => { doorCalls.push(arguments_); } });
   assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { posted: true });

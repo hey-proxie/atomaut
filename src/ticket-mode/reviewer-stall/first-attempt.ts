@@ -55,13 +55,15 @@ async function seeToQuietTurn(head: Head, turns: Map<string, QuietTurn>, output:
   const known = turns.get(key);
   const turn = known?.output === output ? known : { output, since: Math.max(ctx.now(), startedAt(head) + SETTLING_IN_MS), isSeenTo: false };
   turns.set(key, turn);
-  if (turn.isSeenTo || isStillSettling(head, turn)) return;
+  if (turn.isSeenTo || await isStillSettling(head, turn)) return;
   if (await wasSeenTo(head)) turns.set(key, { ...turn, isSeenTo: true });
 }
 
 /** Whether the turn of `head` may still be going on: a pane still there, showing `output` `since` a time, whose quiet or verdict file is too new. */
-function isStillSettling(head: Head, { output, since }: QuietTurn): boolean {
-  return output !== GONE && head.ctx.now() - Math.max(since, verdictWrittenAt(head)) < QUIET_TURN_MS;
+async function isStillSettling(head: Head, { output, since }: QuietTurn): Promise<boolean> {
+  if (output === GONE) return false;
+  const writtenAt = await verdictWrittenAt(head);
+  return head.ctx.now() - Math.max(since, writtenAt) < QUIET_TURN_MS;
 }
 
 /** When the reviewer of `head` started, as the pool `ctx` kept it under `key`, or 0 when the pool did not keep it. */
@@ -71,8 +73,8 @@ function startedAt({ ctx, key }: Head): number {
 }
 
 /** When the verdict file the `reviewer` wrote for `ref` was last written, or 0 when there is none. */
-function verdictWrittenAt({ reviewer, ref }: Head): number {
-  const file = reviewer.verdictFileOf(ref);
+async function verdictWrittenAt({ reviewer, ref }: Head): Promise<number> {
+  const file = await reviewer.verdictFileOf(ref);
   if (file === null) return 0;
   const written = attempt(() => statSync(file).mtimeMs);
   return written.ok ? written.value : 0;
