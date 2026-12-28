@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { waitForQuiet } from "../../../scripts/host-tests/wait-for-quiet-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { leaseTrace, recordPeak } from "../../trace/reports/memory-share.ts";
 import type { TraceShareDependencies } from "../../trace/reports/memory-share.types.ts";
@@ -34,6 +35,10 @@ const READER_BYTES = 3.2 * BYTES_PER_GB;
 const READERS = 8;
 const MAP_BYTES = 2.9 * BYTES_PER_GB;
 const WAIT_MS = 120_000;
+
+/** The kernel's reading of how busy the disk is, and how many looks a lease waits for it to be quiet: two minutes of them. The jobserver rightly lets nothing start while the disk is pressed. */
+const DISK_PRESSURE = "/proc/pressure/io";
+const QUIET_LOOKS = 24;
 
 /** 64 MB every 250 ms up to the bytes of its argument, each written so the kernel holds it. It ends by itself after five minutes, and asks the kernel to kill it before anything else. */
 const ALLOCATOR = `
@@ -146,6 +151,7 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   });
   await jobserver.start();
   const client = await connectJobserver(jobserverSocket(stateDirectory));
+  await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
   const reading = await startReading(context, { client, slice, stamp });
   children.push(reading.child);
   await sleep(10_000);
@@ -159,6 +165,7 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   await client.release(reading.lease);
   client.close();
   await sleep(10_000);
+  await waitForQuiet(DISK_PRESSURE, QUIET_LOOKS);
   const late = await leaseTrace("trace-publish", dependencies);
   assert.ok("close" in late, "putOff" in late ? late.putOff : "");
   context.diagnostic(`map granted with ${gigabytes(available())} available`);
