@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
 const CONFIG_PATH = fileURLToPath(new URL("../../scripts/rstest/rstest.config.ts", import.meta.url));
 const isOwnConfig = process.env.NODE_OPTIONS?.includes("test-host/offline-fetch-preload.ts") === true;
@@ -16,4 +17,11 @@ test("LIVE: this worker runs without V8's WebAssembly code collection, and still
   assert.ok(process.execArgv.includes("--no-wasm-code-gc"), process.execArgv.join(" "));
   const hook = process.execArgv.findIndex((argument) => argument.endsWith("register-node-test-alias.mjs"));
   assert.equal(process.execArgv[hook - 1], "--import", process.execArgv.join(" "));
+});
+
+test("the flag is added to the toolchain's pool, whose type and worker cap stay", { skip: liveSkip }, async () => {
+  const { default: config } = await import(pathToFileURL(CONFIG_PATH).href);
+  const { pool } = defineToolchainConfig({ root: fileURLToPath(new URL("../../", import.meta.url)), include: [] });
+  assert.ok(typeof pool === "object");
+  assert.deepEqual(config.pool, { ...pool, execArgv: [...pool.execArgv!, "--no-wasm-code-gc"] });
 });
