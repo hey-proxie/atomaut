@@ -73,7 +73,7 @@ export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAll
   const declared = elastic?.workers ?? asked;
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
   const again: Ask = { pid, name, ...(command === undefined ? {} : { command }), ...(single === true ? { single } : {}), ...(declared === undefined ? {} : { jobs: declared }), ...(isAskedElastic ? { elastic: true } : {}) };
-  const jobs = declared ?? lease.jobs;
+  const jobs = declared ?? (coresUsed?.wasFixed === true ? lease.elastic!.startedJobs : lease.jobs);
   const isTotal = single === true || isTakingLearntTotal(peaks, again);
   const wanted = isTotal ? learntTotal(peaks, again)! : jobs * allowedPerJob(peaks, again, jobs);
   const nextBytes = heldToHost(wanted, sample);

@@ -1,4 +1,5 @@
 /** HEY-526: who is counted, who gives how much, and what `atomaut budget` says of it */
+import { madeUpDesk } from "./desk.test.support.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
@@ -115,4 +116,18 @@ test("HEY-526: a parked lease that resumes calls for what it had, not for its --
   const waiter = { ask: { pid: 1, name: "suite", jobs: 8, minJobs: 1 }, asker: { unit: null }, service: null, since: 0, resumes: {} } as unknown as Waiter;
   const called = calledBy(read, { rounds: [], waiters: [waiter], now: 60_000, owedTo: () => ({ jobs: 3, memoryBytes: 0 }), peaks: {} });
   assert.deepEqual([...called.most], [...calledBack(read, [caller("suite", 3)]).most]);
+});
+
+/** Who a lease that gives back says it waits for, when the ask `replay` of the process `pid` has waited a minute, beside an elastic lease, where process 5 is of a service. */
+function callerNamed(pid: number): string | undefined {
+  const { desk, world } = madeUpDesk();
+  Object.assign(world, { services: { 5: "x.service" } });
+  desk.acquire({ pid: 1, name: "check", elastic: true, minJobs: 1 }, () => {});
+  desk.acquire({ pid, name: "replay", jobs: 8, wait: true }, () => {});
+  Object.assign(world, { now: world.now + 60_000 });
+  return desk.givingBack()[0]?.caller;
+}
+
+test("HEY-541: a lease that gives back names a waiting ask by its ticket, or by its service", () => {
+  assert.deepEqual([callerNamed(2), callerNamed(5)], ["replay (HEY-2)", "replay (x.service)"]);
 });

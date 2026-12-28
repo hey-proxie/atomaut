@@ -41,3 +41,14 @@ test("HEY-541: `atomaut budget` says which lease gave cores back and which named
   await main(["--json"], deps);
   assert.deepEqual(JSON.parse(out.at(-1)!).idleCores.map((each: Named) => each.name), ["py-tests", "replay"]);
 });
+
+test("HEY-541: one idle lease alone is said too", async () => {
+  const { desk, deps, out, world } = await command();
+  world.sample = hostSample({ inUse: 0.1, scopes: [scopeSample({ unit: UNIT_A, scope: scopes[0]!, bytes: GB, cores: 0.9 })] });
+  desk.hold({ pid: 1, name: "py-tests", jobs: 6, memoryBytes: GB, at: 0, scope: scopes[0]! });
+  desk.sweep();
+  world.now += 180_000;
+  desk.sweep();
+  await main([], deps);
+  assert.match(out.at(-1)!, /py-tests \(HEY-1\) gave back 4 of its 6 cores/);
+});

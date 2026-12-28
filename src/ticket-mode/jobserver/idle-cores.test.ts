@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import type { HostSample } from "../host-pressure/sample.types.ts";
+import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
 import { UNIT_A } from "./desk.test.support.ts";
 import { idleCoresWords, idleLeases, IDLE_WINDOW_MS, keptCores, watchedUse } from "./idle-cores.ts";
 import type { Hosted } from "./idle-cores.test.types.ts";
@@ -113,4 +113,104 @@ test("HEY-541: a lease that named its cores is said to be mostly idle when half 
   assert.deepEqual(words(4.2), []);
   const early = look(named, host(), 0);
   assert.deepEqual(idleLeases([early]), []);
+});
+
+test("HEY-541: a host that cannot be read changes no lease", () => {
+  const ledger = [fixed()];
+  assert.deepEqual(watchedUse({ sample: { unavailable: "no /proc" }, ledger, now: 0, log: () => {} }), ledger);
+});
+
+test("HEY-541: a look with no figure for the scope forgets the window under way and keeps the rest of the record", () => {
+  const unfigured = host({ cores: undefined });
+  assert.deepEqual(look(fixed(), unfigured, 0), fixed());
+  const seen = look(fixed(), host(), 0);
+  assert.deepEqual(look(seen, unfigured, 1000), { ...seen, coresUsed: { jobs: 12, since: undefined, most: undefined } });
+});
+
+test("HEY-541: a fixed lease that gives back keeps what it was: its jobs as what it started with, its workers and the most it has held", () => {
+  const gave = windowed(fixed(), host());
+  assert.deepEqual(gave.elastic, { startedJobs: 12, perJobBytes: GB, workers: 12, most: 2 });
+  assert.equal(gave.mostJobs, 12);
+  assert.deepEqual(gave.coresUsed, { jobs: 12, since: IDLE_WINDOW_MS, most: 1, last: 1, gaveBack: { of: 12, used: 1 }, wasFixed: true });
+});
+
+test("HEY-541: a wide lease that gives back keeps what it started with and the most it held, and is not marked as fixed", () => {
+  const wide = fixed({ mostJobs: 14, elastic: { startedJobs: 1, perJobBytes: GB, workers: 14, most: 14 } });
+  const gave = windowed(wide, host());
+  assert.deepEqual([gave.elastic, gave.mostJobs, gave.coresUsed?.wasFixed], [{ startedJobs: 1, perJobBytes: GB, workers: 14, most: 2 }, 14, undefined]);
+});
+
+test("HEY-541: one idle core is given back, and a second give-back still counts from what the lease first held", () => {
+  const first = windowed(fixed(), host({ over: { inUse: 0.93 } }));
+  assert.equal(first.elastic?.most, 11);
+  const shrunk = look({ ...first, jobs: 11 }, host(), IDLE_WINDOW_MS + 1000);
+  const second = look(shrunk, host(), 2 * IDLE_WINDOW_MS + 1000);
+  assert.deepEqual([second.elastic?.most, second.coresUsed?.gaveBack], [2, { of: 12, used: 1 }]);
+});
+
+test("HEY-541: what was given back is remembered while the lease holds less than that, and forgotten once it has it all", () => {
+  const gave = { ...windowed(fixed(), host()), jobs: 2 };
+  const shrunk = look(gave, host(), IDLE_WINDOW_MS + 1000);
+  assert.deepEqual(shrunk.coresUsed, { jobs: 2, resizedAt: IDLE_WINDOW_MS + 1000, since: IDLE_WINDOW_MS + 1000, most: 1, gaveBack: { of: 12, used: 1 }, wasFixed: true });
+  const kept = look(shrunk, host(), IDLE_WINDOW_MS + 2000);
+  assert.deepEqual(kept.coresUsed?.gaveBack, { of: 12, used: 1 });
+  assert.equal(look({ ...kept, jobs: 12 }, host(), IDLE_WINDOW_MS + 3000).coresUsed?.gaveBack, undefined);
+});
+
+test("HEY-541: a whole window of a lease that named its cores keeps the most of it and begins the next", () => {
+  const seen = look(fixed({ asked: 12 }), host({ cores: 1 }), 0);
+  assert.deepEqual(look(seen, host({ cores: 0.5 }), IDLE_WINDOW_MS).coresUsed, { jobs: 12, since: IDLE_WINDOW_MS, most: 0.5, last: 1 });
+});
+
+/** A host where the scope of the lease is busy on 2 cores, with `over` for what its scopes are. */
+const busy = (over: Partial<ScopeSample> = {}): HostSample => host({ cores: 2, ...over });
+
+/** The lease that gave back, at 2 cores since `resizedAt`. */
+const shrunkSince = (resizedAt: number): Lease => ({ ...windowed(fixed(), host()), jobs: 2, coresUsed: { jobs: 2, resizedAt, gaveBack: { of: 12, used: 1 }, wasFixed: true } });
+
+test("HEY-541: a lease grows 30 s after its size changed, with its window begun anew", () => {
+  assert.equal(look(shrunkSince(1000), busy(), 30_999).elastic?.most, 2);
+  const grown = look(shrunkSince(1000), busy(), 31_000);
+  assert.equal(grown.elastic?.most, 4);
+  assert.deepEqual(grown.coresUsed, { jobs: 2, resizedAt: 1000, since: 31_000, most: 2, gaveBack: { of: 12, used: 1 }, wasFixed: true });
+});
+
+test("HEY-541: another scope that its quota stops does not make a lease grow", () => {
+  const other = scopeSample({ unit: UNIT_A, scope: "agent-org-run-HEY_1-cmd-9.scope", bytes: GB, throttledShare: 1 });
+  const { scopes } = host({ cores: 0.5 });
+  assert.equal(look(shrunkSince(0), host({ over: { scopes: [...scopes, other] } }), 60_000).elastic?.most, 2);
+});
+
+test("HEY-541: a busy lease that already may use all its workers is not said to grow", () => {
+  const lines: string[] = [];
+  const wide = fixed({ elastic: { startedJobs: 12, perJobBytes: GB, workers: 12, most: 12 } });
+  watchedUse({ sample: busy({ cores: 12 }), ledger: [wide], now: 0, log: (line) => {
+    lines.push(line);
+  } });
+  assert.deepEqual(lines, []);
+});
+
+test("HEY-541: a lease that keeps its cores uses none of what stands idle", () => {
+  const second = "agent-org-run-HEY_1-cmd-2.scope";
+  const scopes = [scopeSample({ unit: UNIT_A, scope: SCOPE, bytes: GB, cores: 12 }), scopeSample({ unit: UNIT_A, scope: second, bytes: GB, cores: 1 })];
+  const ledger = [fixed(), fixed({ id: "lease-2", scope: second })];
+  assert.equal(ledgerWindowed(ledger, hostSample({ inUse: 0.37, scopes }))[1]!.elastic?.most, 2);
+});
+
+test("HEY-541: once its command made scopes of its own, a lease stays left alone though they are gone, with nothing else of it changed", () => {
+  const part = scopeSample({ unit: UNIT_A, scope: "agent-org-run-HEY_1-cmd-12-break-check.scope", bytes: GB, cores: 4 });
+  const { scopes } = host();
+  const withPart = host({ over: { scopes: [...scopes, part] } });
+  assert.deepEqual(look(fixed(), withPart, 0), { ...fixed(), coresUsed: { jobs: 12, hasParts: true } });
+  const shrunk = { ...windowed(fixed(), host()), jobs: 2 };
+  const restored = look(shrunk, withPart, IDLE_WINDOW_MS + 1);
+  assert.deepEqual(restored, { ...shrunk, jobs: 12, elastic: { ...shrunk.elastic!, most: 12 }, coresUsed: { jobs: 2, hasParts: true, wasFixed: true } });
+  assert.equal(windowed(restored, host()).elastic?.most, 12);
+});
+
+test("HEY-541: a lease never looked at is not listed, and one of a service is named by it", () => {
+  assert.deepEqual(idleLeases([fixed()]), []);
+  const gave = { ...windowed(fixed({ unit: null, service: "x.service" }), host()), jobs: 2 };
+  assert.deepEqual(idleLeases([gave]).map(idleCoresWords), ["py-tests (x.service) gave back 10 of its 12 cores: it used at most 1 in 3 min and named no --jobs"]);
+  assert.equal(idleLeases([gave])[0]!.service, "x.service");
 });
