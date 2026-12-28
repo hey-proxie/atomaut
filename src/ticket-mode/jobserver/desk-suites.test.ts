@@ -69,17 +69,65 @@ test("HEY-552: under pressure no suite starts, and the first does once the host 
   assert.equal(first.answers[1]?.ok, true);
 });
 
-test("HEY-552: the first asked is served first, also when only a later one fits", () => {
+test("HEY-552: the first asked is asked first at every change", () => {
   const made = madeUpDesk();
-  const held = asked(made.desk, { pid: 2, jobs: 8 });
-  const large = suite(made, 3, { jobs: 8, minJobs: 8 });
-  const small = suite(made, 4, { jobs: 3 });
-  assert.equal(leaseOf(made, 4), undefined);
-  assert.match(reasonOf(small), /waits its turn behind suite-3 \(agent-org-run-HEY_3\), which asked 0 min ago/);
+  const held = asked(made.desk, { pid: 2, jobs: 12 });
+  suite(made, 3, { jobs: 3 });
+  suite(made, 4, { jobs: 3 });
   assert.ok(held.answers[0]!.ok);
   made.desk.release(held.answers[0]!.lease.id);
-  assert.equal(large.answers[1]?.ok, true);
-  assert.equal(small.answers.length, 2);
+  assert.deepEqual(made.desk.leases().map(({ pid }) => pid), [3, 4]);
+});
+
+/** A host with 4.6 GB to lease beside a lease of 3 GB, of which a suite that needs 6.9 GB waits first. */
+function shortFirst(): MadeDesk & { first: AskedDesk; running: AskedDesk } {
+  const made = madeUpDesk();
+  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 9.6 * GB } as typeof made.world.sample;
+  const running = asked(made.desk, { pid: 2, jobs: 2, memoryBytes: 3 * GB });
+  return { ...made, running, first: suite(made, 3, { jobs: 3, memoryBytes: 6.9 * GB }) };
+}
+
+test("HEY-552: with 4.6 GB free, a 3.4 GB suite behind a 6.9 GB one starts at once", () => {
+  const made = shortFirst();
+  assert.match(reasonOf(made.first), /waits for memory: needs about 6\.9 GB, 4\.6 GB free/);
+  const second = suite(made, 4, { jobs: 3, memoryBytes: 3.4 * GB });
+  assert.equal(second.answers[0]?.ok, true);
+});
+
+test("HEY-552: the first suite is passed over for 5 minutes in all, and then what is freed is kept for it", () => {
+  const made = shortFirst();
+  assert.equal(suite(made, 4, { jobs: 3, memoryBytes: GB }).answers[0]?.ok, true);
+  made.world.now += 299_000;
+  assert.equal(suite(made, 5, { jobs: 3, memoryBytes: GB }).answers[0]?.ok, true);
+  made.world.now += 1000;
+  const late = suite(made, 6, { jobs: 1, memoryBytes: GB });
+  assert.equal(leaseOf(made, 6), undefined);
+  assert.match(reasonOf(late), /passed over for 5 min|cores are kept for suite-3/);
+  assert.ok(made.running.answers[0]!.ok);
+  made.desk.release(made.running.answers[0]!.lease.id);
+  made.desk.release(leaseOf(made, 4)!.id);
+  made.desk.release(leaseOf(made, 5)!.id);
+  assert.equal(leaseOf(made, 3)?.jobs, 3);
+});
+
+test("HEY-552: no cores are kept for a suite that waits for memory no lease's end would free", () => {
+  const made = madeUpDesk();
+  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 6.6 * GB } as typeof made.world.sample;
+  suite(made, 3, { jobs: 3, memoryBytes: 6.9 * GB });
+  suite(made, 4, { jobs: 3, memoryBytes: GB });
+  made.world.now += 301_000;
+  made.desk.sweep();
+  assert.equal(suite(made, 5, { jobs: 3, memoryBytes: GB }).answers[0]?.ok, true);
+  assert.equal(made.desk.waiting()[0]!.reserved, undefined);
+});
+
+test("HEY-552: no cores are kept for any ask that waits for memory no lease's end would free", () => {
+  const made = madeUpDesk();
+  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 6.6 * GB } as typeof made.world.sample;
+  asked(made.desk, { pid: 3, jobs: 3, memoryBytes: 6.9 * GB, wait: true });
+  made.world.now += 240_000;
+  made.desk.sweep();
+  assert.equal(asked(made.desk, { pid: 4, jobs: 3, memoryBytes: 3.4 * GB, wait: true }).answers[0]?.ok, true);
 });
 
 test("HEY-552: a suite keeps the turn of when it first asked, and one that says a later time than now asked now", () => {
@@ -118,15 +166,17 @@ test("HEY-552: an earlier suite that the live leases leave no room for holds nob
 
 test("HEY-552: an earlier suite that has been short of memory for 10 minutes holds nobody back", () => {
   const made = madeUpDesk();
-  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 10 * GB } as typeof made.world.sample;
-  suite(made, 3, { jobs: 3, memoryBytes: 20 * GB });
-  suite(made, 4, { jobs: 3 });
-  made.world.now += 599_000;
+  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 22 * GB } as typeof made.world.sample;
+  asked(made.desk, { pid: 2, jobs: 2, memoryBytes: 12 * GB });
+  suite(made, 3, { jobs: 3, memoryBytes: 18 * GB });
+  assert.equal(suite(made, 4, { jobs: 1, memoryBytes: GB }).answers[0]?.ok, true);
+  made.world.now += 300_000;
   made.desk.sweep();
-  assert.equal(leaseOf(made, 4), undefined);
-  made.world.now += 1000;
+  suite(made, 5, { jobs: 1, memoryBytes: GB });
+  assert.equal(leaseOf(made, 5), undefined);
+  made.world.now += 300_000;
   made.desk.sweep();
-  assert.equal(leaseOf(made, 4)?.jobs, 3);
+  assert.equal(leaseOf(made, 5)?.jobs, 1);
 });
 
 test("HEY-552: --jobs=1 gets 1, and --min-jobs=1 --jobs=8 gets at least 3 or waits", () => {

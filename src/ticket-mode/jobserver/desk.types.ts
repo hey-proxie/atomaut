@@ -8,8 +8,8 @@ export type Reply = (answer: Answer) => void;
 /** A request that waits: withdrawn by `withdraw`. */
 export type Pending = Readonly<{ withdraw: () => void }>;
 
-/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), and when it was last seen so (`shortAt`). */
-export type Patience = { from: number; shortMs: number; shortAt?: number };
+/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), when it was last seen so (`shortAt`), and, for a suite, when a later one first started past it (`passedAt`, HEY-552). */
+export type Patience = { from: number; shortMs: number; shortAt?: number; passedAt?: number };
 
 /** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. `below` marks a suite that waits only for the host, beside one already running under its lease (HEY-552). */
 export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption; below?: true }>;

@@ -4,7 +4,8 @@
  *
  * A SUITE STARTS ON THE CORES THAT ARE FREE, AT LEAST ITS LEAST, and all above that is lent from the start: its `elastic` record says it started on its least and gives back down to it, so the next suite has cores at the next look.
  *
- * AMONG SUITES THE ONE THAT ASKED FIRST IS SERVED FIRST, within the two groups of HEY-523. One that cannot start while the live leases stay, or that has been short of memory for long (`canStart`), holds nobody back.
+ * AMONG SUITES THE ONE THAT ASKED FIRST IS ASKED FIRST at every change, within the two groups of HEY-523. A later one that fits what it cannot use starts, until it has been passed over for {@link SUITE_PASSED_MS}; from
+ * then what is freed is kept for it. One that cannot start while the live leases stay, that has been short of memory for long (`canStart`), or whose memory no lease's end would free, holds nobody back.
  */
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
@@ -25,6 +26,17 @@ import { minutesWords } from "./waiting.ts";
  * this it gets as a loan.
  */
 export const SUITE_LEAST_CORES = 3;
+
+/** How long later suites may start past one that asked before them, in all. */
+export const SUITE_PASSED_MS = 300_000;
+
+/** Whether the suite of `waiter` has been passed over for all the time it may be, at `now`. PURE. */
+export const isPassedEnough = ({ patience }: Waiter, now: number): boolean => now - (patience.passedAt ?? now) >= SUITE_PASSED_MS;
+
+/** Note at `now` that the ask `granted` starts past each suite before it in `inOrder`, the asks in serving order. */
+export function notePassed(granted: Waiter, inOrder: readonly Waiter[], now: number): void {
+  for (const each of inOrder.slice(0, inOrder.indexOf(granted)).filter(isWaitingSuite)) each.patience.passedAt ??= now;
+}
 
 /** The least cores of the suite that `ask` names on the host of `sample`: {@link SUITE_LEAST_CORES}, or a larger `--min-jobs`, but never over the most a run could be given there, nor over the `--jobs` it named, and 1 for one `single` process. PURE. */
 export function suiteLeast({ jobs = Infinity, minJobs = 0, single }: LeaseNeeds, sample: Sample): number {
@@ -49,16 +61,16 @@ export function suitesInTurn(waiters: readonly Waiter[], rank: (waiter: Waiter) 
   return waiters.map((waiter) => (isWaitingSuite(waiter) ? suites[next++]! : waiter));
 }
 
-/** The first suite among `inOrder`, the asks in serving order, whose turn comes before that of `waiter` and that could start (`canStart`), when `waiter` is a suite. PURE. */
-export function suiteAhead(waiter: Waiter, inOrder: readonly Waiter[], canStart: (each: Waiter) => boolean): Waiter | undefined {
+/** The first suite among `inOrder`, the asks in serving order, whose turn comes before that of `waiter` and that no later one may pass now (`isKeptFor`), when `waiter` is a suite. PURE. */
+export function suiteAhead(waiter: Waiter, inOrder: readonly Waiter[], isKeptFor: (each: Waiter) => boolean): Waiter | undefined {
   if (!isWaitingSuite(waiter)) return undefined;
   const at = inOrder.indexOf(waiter);
-  return inOrder.slice(0, at === -1 ? inOrder.length : at).find((each) => isWaitingSuite(each) && canStart(each));
+  return inOrder.slice(0, at === -1 ? inOrder.length : at).find((each) => isWaitingSuite(each) && isKeptFor(each));
 }
 
 /** Why a suite waits its turn behind the ask `first`. PURE. */
 export const turnWords = (first: Pick<WaitingAsk, "name" | "unit" | "service" | "waitedMs">): string =>
-  `waits its turn behind ${first.name} (${holderWords(first)}), which asked ${minutesWords(first.waitedMs)} ago: suites start in the order they asked`;
+  `waits its turn behind ${first.name} (${holderWords(first)}), which asked ${minutesWords(first.waitedMs)} ago and has been passed over for ${minutesWords(SUITE_PASSED_MS)}: what is freed is kept for it`;
 
 /** `sized`, what a suite's `ask` asks for, with no fewer jobs and workers than its `least`, and the memory of them by the `peaks` where that is booked for each. PURE. */
 export function suiteSized(sized: Wanted, { ask, least, peaks }: SuiteSizing): Wanted {
