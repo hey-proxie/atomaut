@@ -14,7 +14,7 @@ import type { Act, ActLater, Call, Disposable, Fs, Given, InstallOptions, Link, 
 const fs: Fs = require("fs");
 const path: NodePath = require("path");
 const moduleApi: ModuleApi = require("module");
-const utility: Utility = require("util");
+const { promisify }: Utility = require("util");
 
 /** Read as the preload loads: a program's fake timers replace `process.nextTick`, and must not hold back a callback of ours. */
 const { nextTick } = process;
@@ -146,7 +146,7 @@ async function answerLinked(link: ActLater, { onLinked, onFailed }: MadeAnswers)
  * @param links what makes and removes a link
  */
 function asPromised(links: LinkCalls): LinkCalls["promises"] {
-  return { symlink: utility.promisify(links.symlink), rmdir: utility.promisify(links.rmdir), unlink: links.promises.unlink };
+  return { symlink: promisify(links.symlink), rmdir: promisify(links.rmdir), unlink: links.promises.unlink };
 }
 
 /**
