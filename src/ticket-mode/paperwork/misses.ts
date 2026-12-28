@@ -12,10 +12,11 @@ import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
 import { hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
 import { partialLineOf } from "../board-view/plan-steps.ts";
 import { isLeavingTicketOpen } from "../brief-text/closing-word.ts";
+import { stepRegionName, stepRegionOf } from "../plan-claims/step-region.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { absentTestFiles } from "./absent-tests.ts";
 import type { HeadTree } from "./absent-tests.types.ts";
-import type { Miss, Paperwork, PaperworkFacts } from "./misses.types.ts";
+import type { Miss, OutsideWords, Paperwork, PaperworkFacts } from "./misses.types.ts";
 
 
 const OUTSIDE_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Outside-Region:/i;
@@ -32,7 +33,7 @@ export function paperworkOf(facts: PaperworkFacts): Paperwork {
 
 function regionMisses(facts: PaperworkFacts): Paperwork {
   const { body, ticket, root, tree, changed } = facts;
-  const regionText = ticket?.regionText ?? body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
+  const { regionText, step } = stepRegionOf(body, ticket?.regionText ?? withoutEscapes(body), ticket?.stepPaths);
   const declared = declaredRegionFiles(regionText, root);
   if (declared === null) return { misses: [], unchecked: ["no Region is declared, so no changed path was checked against one"] };
   const unread = unreadRegionItems(regionText, root);
@@ -40,14 +41,18 @@ function regionMisses(facts: PaperworkFacts): Paperwork {
   const scope = regionScopeOf(tree, declared, body);
   const outside = changed.filter((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }) === "outside");
   const ignored = scope.malformed.length === 0 ? "" : ` (ignored, an em dash and a reason are required: ${scope.malformed.join("; ")})`;
-  return { misses: outside.map((file) => outsideMiss(file, ignored, unread)), unchecked: [] };
+  return { misses: outside.map((file) => outsideMiss(file, { step, ignored, unread })), unchecked: [] };
 }
 
-/** The miss of a changed `file` outside the Region, with the `ignored` escape lines and the `unread` items it lies under. PURE. */
-function outsideMiss(file: string, ignored: string, unread: readonly UnreadRegionItem[]): Miss {
+/** `body` without its `Outside-Region:` lines, which declare no Region. PURE. */
+const withoutEscapes = (body: string): string => body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
+
+/** The miss of a changed `file` outside the Region: the `step` whose paths the Region is, the `ignored` escape lines and the `unread` items it lies under. PURE. */
+function outsideMiss(file: string, { step, ignored, unread }: OutsideWords): Miss {
+  const of = step === null ? "" : ` (${stepRegionName(step)})`;
   const over = unread.filter(({ paths }) => paths.some((path) => isUnder(file, path)));
   const path = isPlainPath(file) ? file : `\`${file}\``;
-  return { kind: "region", what: `${file} is outside the Region and no line says why${ignored}${unreadWords(over)}`, add: `Outside-Region: ${path} — <reason>` };
+  return { kind: "region", what: `${file} is outside the Region${of} and no line says why${ignored}${unreadWords(over)}`, add: `Outside-Region: ${path} — <reason>` };
 }
 
 /** Whether `file` is `path` or lies under it, a repository key on `path` left aside. PURE. */

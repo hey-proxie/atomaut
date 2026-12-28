@@ -9,7 +9,7 @@ import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { readTicketContext } from "./pr-open-ticket.ts";
+import { readTicketContext, ticketPaperworkOf } from "./pr-open-ticket.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -82,6 +82,19 @@ test("A11-125: a plan with only a Paths section is the Region pr:open checks, re
   assert.equal(noPaths.regionFrom, "the ticket's `## Region`");
 }));
 
+test("HEY-527: the step paths are read from the attached plans, the first plan that lists a step giving them, for pr:open and for the paperwork check", () => withScratchDirectory("pr-open-ticket-steps-", async (directory) => {
+  const settings = planHost(directory);
+  const tracker = createFakeTracker([{ key: KEY, title: "t", description: "Fix the thing.", url: "https://linear.app/x", branch: BRANCH, status: "Todo", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null }]);
+  tracker.attach(KEY, `attachment-1-${KEY}-0001-plan-x.md`, step(1, "first"));
+  tracker.attach(KEY, `attachment-2-${KEY}-0002-plan-x.md`, `${step(1, "later")}\n${step(2, "second")}`);
+  const expected = { "1": ["agent-org:src/first.ts"], "2": ["agent-org:src/second.ts"] };
+
+  const read = await readTicketContext({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH }, { settings, git: gitFor(), exists: () => false, source: () => tracker });
+  assert.deepEqual(read.stepPaths, expected);
+  const paperwork = await ticketPaperworkOf(KEY, settings(), () => tracker);
+  assert.deepEqual(paperwork.stepPaths, expected);
+}));
+
 test("A11-125: pr:open's pass line says which section the Region came from", () => {
   const result = open(["--body", BODY, "--title", "fix: the thing"], { ticket: ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\n```\n", regionFrom: "the plan's `## Paths`" }) });
   assert.equal(result.code, 0, result.refused);
@@ -99,6 +112,11 @@ test("A11-74: the run's folder and drafts setting come from the host file named 
   assert.equal(placed.readyRun, true, "the ready mark beside the run's outcome file is the drafts setting");
   assert.equal(placed.hasChangesets, false);
 }));
+
+/** The plan's section for step `number` of 2, whose one path is the source file named `file`. */
+function step(number: number, file: string): string {
+  return `### Step ${number} of 2: part\n\n- \`agent-org:src/${file}.ts\`\n`;
+}
 
 async function withScratchDirectory(prefix: string, body: ScratchBody): Promise<void> {
   const directory = mkdtempSync(join(tmpdir(), prefix));
