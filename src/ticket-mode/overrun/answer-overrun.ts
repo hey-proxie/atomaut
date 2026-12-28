@@ -65,10 +65,20 @@ async function overlongOf(watched: WatchedPull, check: RunningCheck): Promise<Ov
   if (detailsUrl === null || repository === null || !isLate(ranMs)) return [];
   const longestMs = await longestDuration(ctx, { repository, name, detailsUrl }, (longest) => isOverlong(ranMs, longest));
   if (longestMs === null || !isOverlong(ranMs, longestMs)) return [];
-  const progress = await progressOf(ctx, detailsUrl);
-  if (!isQuiet(progress, ctx.now())) return [];
-  const found = { name, ranMs, longestMs, detailsUrl };
-  return [progress === null ? found : { ...found, quietMs: progress.finishedAt === null ? ranMs : ctx.now() - progress.finishedAt, step: progress.step }];
+  return unlessProgressing(ctx, { name, ranMs, longestMs, detailsUrl });
+}
+
+/**
+ * The overlong check `found`, with what its steps said, in a list of its own, or an empty list when they show progress.
+ * @param context the pool context whose code host and clock are read
+ */
+async function unlessProgressing(context: PoolContext, found: OverlongCheck): Promise<OverlongCheck[]> {
+  const progress = await progressOf(context, found.detailsUrl);
+  const now = context.now();
+  if (!isQuiet(progress, now)) return [];
+  if (progress === null) return [found];
+  const { finishedAt, step } = progress;
+  return [{ ...found, quietMs: finishedAt === null ? found.ranMs : now - finishedAt, ...(step !== null && { step }) }];
 }
 
 /**

@@ -4,7 +4,7 @@ import type { CheckHead } from "./view-types-and-filters.ts";
 export type FlakeCandidate = Readonly<{ test: string; check: string; run: string }>;
 
 /** A check that ran too long at one attempt: how long it had run when the board saw it, its longest healthy run, how long no step of it had finished and in which one (times in milliseconds; `usualMs` is what a record written before HEY-548 has instead), and the address of its job. */
-export type OverlongCheck = Readonly<{ name: string; ranMs: number; detailsUrl: string; longestMs?: number; quietMs?: number; step?: string | null; usualMs?: number }>;
+export type OverlongCheck = Readonly<{ name: string; ranMs: number; detailsUrl: string; longestMs?: number; quietMs?: number; step?: string; usualMs?: number }>;
 
 /**
  * The checks that ran too long at a head (HEY-278). `stopping` is from the moment the board decided to stop their runs until those runs have ended and it acted on that; `reran` is after. `checks` are the ones of the newest overrun and `first` those of the one before the rerun.

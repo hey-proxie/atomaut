@@ -51,33 +51,35 @@ test("HEY-278: an address that names no job, a refused read and an answer of ano
   assert.equal(await readUsualDurations(JOB, async () => "not json"), null);
 });
 
-/** A world of `runs`, each with one `ui` job of `jobMinutes(id)` minutes. */
-const worldOf = (runs: ReturnType<typeof run>[], jobMinutes: (id: number) => number) =>
-  answers({ [LIST]: { workflow_runs: runs }, ...Object.fromEntries(runs.map(({ id }) => [`${API}/runs/${id}/jobs?per_page=100`, { jobs: [job("ui", jobMinutes(id))] }])) });
+/** A world of `runs`, each with one `ui` job: the run at each place took `jobMinutes` of that place, or the last of them. */
+const worldOf = (runs: ReturnType<typeof run>[], jobMinutes: readonly number[]) =>
+  answers({ [LIST]: { workflow_runs: runs }, ...Object.fromEntries(runs.map(({ id }, at) => [`${API}/runs/${id}/jobs?per_page=100`, { jobs: [job("ui", jobMinutes[at] ?? jobMinutes.at(-1)!)] }])) });
 const jobReads = (calls: string[]): string[] => calls.filter((call) => call.endsWith("/jobs?per_page=100"));
 
 test("HEY-548: a full run older than the newest 20 is found, and reading stops once no run left is longer than the longest job", async () => {
   const calls: string[] = [];
   const runs = Array.from({ length: 40 }, (_, at) => run(at + 1, at === 30 ? 9 : 1));
-  const durations = await readUsualDurations(JOB, over(worldOf(runs, (id) => (id === 31 ? 9 : 1)), calls));
+  const jobMinutes = Array.from(runs, (_, at) => (at === 30 ? 9 : 1));
+  const durations = await readUsualDurations(JOB, over(worldOf(runs, jobMinutes), calls));
   assert.equal(Math.max(...durations!), 9 * 60_000);
   assert.equal(jobReads(calls).length, 5, "the long run first, then only as many as make five durations");
 });
 
 test("HEY-548: a run longer than the longest job found is read though five durations are in, and one no longer than it ends the reading", async () => {
   const calls: string[] = [];
-  const runs = [1, 2, 3, 4, 5, 6].map((id) => run(id, 8)).concat(run(7, 3));
-  await readUsualDurations(JOB, over(worldOf(runs, () => 3), calls));
+  const runs = [...[1, 2, 3, 4, 5, 6].map((id) => run(id, 8)), run(7, 3)];
+  await readUsualDurations(JOB, over(worldOf(runs, [3]), calls));
   assert.equal(jobReads(calls).length, 6, "six runs could hold a longer job than 3 minutes; the seventh could not");
 });
 
 test("HEY-548: at most 25 runs are read", async () => {
   const calls: string[] = [];
   const runs = Array.from({ length: 40 }, (_, at) => run(at + 1, 9));
-  await readUsualDurations(JOB, over(worldOf(runs, () => 1), calls));
+  await readUsualDurations(JOB, over(worldOf(runs, [1]), calls));
   assert.equal(jobReads(calls).length, 25);
 });
 
 test("HEY-548: a listed run that does not say how long it took is an answer of another shape", async () => {
-  assert.equal(await readUsualDurations(JOB, over(answers({ [LIST]: { workflow_runs: [{ id: 2 }] } }))), null);
+  const untimed = answers({ [LIST]: { workflow_runs: [{ id: 2 }] } });
+  assert.equal(await readUsualDurations(JOB, over(untimed)), null);
 });

@@ -13,13 +13,18 @@ import type { Step } from "./check-progress.types.ts";
  */
 export async function readCheckProgress(detailsUrl: string, gh: AsyncGh): Promise<CheckProgress | null> {
   const job = jobOfDetails(detailsUrl);
-  if (job === null) return null;
   try {
-    const { steps } = JSON.parse(await gh(["api", `repos/${job.repo}/actions/jobs/${job.jobId}`]));
-    return Array.isArray(steps) ? progressOf(steps) : null;
+    if (job === null) return null;
+    return progressIn(await gh(["api", `repos/${job.repo}/actions/jobs/${job.jobId}`]));
   } catch {
     return null;
   }
+}
+
+/** The progress in the job GitHub printed as `text`, or null for one that lists no steps. THROWS for text that is not JSON. PURE. */
+function progressIn(text: string): CheckProgress | null {
+  const { steps } = JSON.parse(text);
+  return Array.isArray(steps) ? progressOf(steps) : null;
 }
 
 /** What the `steps` of a job say of its progress. A skipped step ends without the job having done anything. PURE. */

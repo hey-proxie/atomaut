@@ -26,6 +26,9 @@ const listed = (items: readonly string[]): string => (items.length < 2 ? items.j
 /** The names of `checks`. */
 const namesOf = (checks: readonly OverlongCheck[]): string => listed(checks.map(({ name }) => name));
 
+/** How long `check` ran and what it was judged by, after `subject`. */
+const ranClause = (subject: string, check: OverlongCheck): string => `${subject} ran ${minutes(check.ranMs)} min, ${judgedBy(check)}`;
+
 /** What `check` was judged by beside how long it ran: its progress and its longest healthy run. A record written before HEY-548 has only what was usual. */
 function judgedBy(check: OverlongCheck): string {
   const { usualMs, longestMs, quietMs, step } = check;
@@ -35,9 +38,6 @@ function judgedBy(check: OverlongCheck): string {
   const inStep = step ? ` (in "${step}")` : "";
   return `with no step finished for ${minutes(quietMs)} min${inStep}, and ${longest}`;
 }
-
-/** How long `check` ran and what it was judged by, after `subject`. */
-const ranClause = (subject: string, check: OverlongCheck): string => `${subject} ran ${minutes(check.ranMs)} min, ${judgedBy(check)}`;
 
 /** A clause for each of `checks`, with its own figures. */
 const ranClauses = (checks: readonly OverlongCheck[]): string => checks.map((check) => ranClause(check.name, check)).join("; ");

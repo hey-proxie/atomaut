@@ -12,15 +12,20 @@ import type { ChecksScope } from "./code-host-fake-checks.types.ts";
  */
 export function checksAndClaimsOf(state: FakeChecksAndClaims, calls: string[]): Pick<CodeHost, "readCheckLog" | "rerunFailedChecks" | "rerunRuns" | "runsInProgress" | "cancelRuns" | "readUsualDurations" | "readCheckProgress" | "readReviewClaims" | "writeReviewClaim"> {
   const scope: ChecksScope = { state, calls };
-  return { ...checkReadsOf(scope), ...rerunsOf(scope), ...runsInProgressOf(scope), ...cancelRunsOf(scope), ...claimReadsOf(scope), ...claimWritesOf(scope) };
+  return { ...checkReadsOf(scope), ...historyReadsOf(scope), ...rerunsOf(scope), ...runsInProgressOf(scope), ...cancelRunsOf(scope), ...claimReadsOf(scope), ...claimWritesOf(scope) };
 }
 
-function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckLog" | "readUsualDurations" | "readCheckProgress"> {
+function checkReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readCheckLog"> {
   return {
     async readCheckLog(detailsUrl) {
       calls.push(`readCheckLog ${detailsUrl}`);
       return state.logs.get(detailsUrl) ?? null;
     },
+  };
+}
+
+function historyReadsOf({ state, calls }: ChecksScope): Pick<CodeHost, "readUsualDurations" | "readCheckProgress"> {
+  return {
     async readUsualDurations(detailsUrl) {
       calls.push(`readUsualDurations ${detailsUrl}`);
       return state.usualDurations.get(detailsUrl) ?? null;

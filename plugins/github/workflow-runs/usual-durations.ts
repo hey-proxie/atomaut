@@ -39,13 +39,23 @@ async function durationsLike(job: JobAddress, read: ActionsRead): Promise<readon
   const { workflow_id: workflow } = await read(`runs/${job.runId}`);
   if (typeof name !== "string" || !Number.isSafeInteger(workflow)) throw new TypeError("the job names no workflow");
   const { workflow_runs: runs } = await read(`workflows/${workflow}/runs?status=success&per_page=${RUNS_LISTED}`);
+  return durationsOf(longestFirst(runs).slice(0, RUNS_READ), name, read);
+}
+
+/** The durations of the jobs called `name` in `runs`, which are read in turn through `read` until no run left can hold a longer one. THROWS what a read throws. */
+async function durationsOf(runs: readonly TimedRun[], name: string, read: ActionsRead): Promise<readonly number[]> {
   const durations: number[] = [];
-  for (const { id, ms } of longestFirst(runs).slice(0, RUNS_READ)) {
+  for (const { id, ms } of runs) {
     if (durations.length >= DURATIONS_WANTED && ms <= Math.max(...durations)) break;
-    const page = await read(`runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`);
-    durations.push(...durationsIn(page.jobs, name));
+    durations.push(...(await durationsOfRun(id, name, read)));
   }
   return durations;
+}
+
+/** The durations of the jobs called `name` in the run `id`, asked through `read`. THROWS what the read throws. */
+async function durationsOfRun(id: unknown, name: string, read: ActionsRead): Promise<number[]> {
+  const page = await read(`runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`);
+  return durationsIn(page.jobs, name);
 }
 
 /** `runs` with how long each took as a whole, the longest first. THROWS for a run that does not say when it began and ended. PURE. */
