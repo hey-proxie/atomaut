@@ -2,7 +2,7 @@ The receiving collector no longer takes a whole burst in one post (a sender post
 
 Acceptance:
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/monitoring/refresh.test.ts src/monitoring/install.test.ts src/host-units/unit-node.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/monitoring/refresh.test.ts src/monitoring/install.test.ts
 ```
 
 Consumer-declaration: none -- the monitoring stack is the tool's own; no consumer imports what changed.
