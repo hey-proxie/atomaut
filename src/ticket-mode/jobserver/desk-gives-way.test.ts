@@ -124,6 +124,20 @@ test("HEY-523: a filled run's elastic lease gives back what it was lent to a per
 
 test("HEY-523: a filled run's elastic lease gives back what it was lent to an ask of its own run", () => assertLentIsReturnedTo(FILLED));
 
+/** What a grown elastic lease of the filled run is told once a person's ask waits, with the asks of the processes `others` for 3 jobs beside it. */
+function toldBesidePerson(others: readonly number[]): number {
+  const made = withFilled();
+  Object.assign(made.world, { filled: [UNIT_A, UNIT_B] });
+  const { lease, jobs } = grownElastic(made, FILLED);
+  assert.ok(isWaiting(asked(made.desk, { pid: SHELL, name: "person", jobs: 6, minJobs: 6, wait: true })));
+  for (const pid of others) assert.ok(isWaiting(asked(made.desk, { pid, name: "held", jobs: 3, minJobs: 3, wait: true })));
+  return shareOf(made, { ...lease, jobs });
+}
+
+test("HEY-523: a filled ask that is held back takes no core from a filled run's elastic lease", () => {
+  assert.equal(toldBesidePerson([PERSON]), toldBesidePerson([]));
+});
+
 /** Assert that a grown elastic lease of the filled run is told fewer jobs once an ask of the process `waiting` waits. */
 function assertLentIsReturnedTo(waiting: number): void {
   const made = withFilled();
@@ -148,6 +162,8 @@ test("HEY-523: a filled run's elastic lease is not listed as small while it may 
   const blocker = granted(asked(made.desk, { pid: SHELL, name: "blocker", jobs: 12 }));
   granted(asked(made.desk, { pid: FILLED, name: "filled", jobs: 12, elastic: true }));
   granted(asked(made.desk, { pid: PERSON, name: "person", jobs: 1 }));
+  Object.assign(made.world.units, { 4: UNIT_A });
+  made.desk.hold({ pid: 4, name: "fixed", jobs: 1, memoryBytes: GB, at: 0 });
   made.desk.release(blocker.id);
   made.desk.sweep();
   made.world.now += 3_600_000;
@@ -155,6 +171,7 @@ test("HEY-523: a filled run's elastic lease is not listed as small while it may 
   assert.ok(smallNames(made).includes("filled"), "it is listed while nobody waits");
   assert.ok(isWaiting(asked(made.desk, { pid: SHELL, name: "wide", jobs: 13, minJobs: 13, wait: true })));
   assert.ok(!smallNames(made).includes("filled"));
+  assert.ok(smallNames(made).includes("fixed"), "a fixed lease grows at no ask, so it stays listed");
 });
 
 /** What a grown elastic lease of the person's run is told once an ask of the process `waiting` waits for the cores it was lent, and what it had. */
