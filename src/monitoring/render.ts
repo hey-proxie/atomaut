@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { parse, stringify } from "yaml";
 import { MONITORING_DIR } from "./journal.ts";
 import type { SecretPattern } from "./journal.types.ts";
-import type { Ports, ProvisioningFile, ReceiveConfigOptions, ShouldRun, TunnelLogin, TunnelScript } from "./render.types.ts";
+import type { Collector, Ports, ProvisioningFile, ReceiveConfigOptions, ShouldRun, TunnelLogin, TunnelScript } from "./render.types.ts";
 
 export const INGEST_PORTS = { logs: 9428, metrics: 8428 } as const;
 /** The store's write-only ports, which the tunnel carries a shipping host's `INGEST_PORTS` to. */
@@ -34,6 +34,17 @@ export function receiveConfig({ ports = INGEST_PORTS, receive = RECEIVE_PORTS }:
 export function holdsNoSecret(patterns: readonly SecretPattern[]): string {
   const regexes = patterns.map((pattern) => `r'${pattern.ignoreCase ? "(?i)" : ""}${pattern.regex}'`);
   return `!match_any(string(.message) ?? encode_json(.message), [${regexes.join(", ")}])`;
+}
+
+/**
+ * The collector's unit, for its folder `directory`. One that `isReceiving` other hosts' lines runs `receive.yaml` too and takes their posts apart in memory, so its limit is the larger (HEY-542).
+ * @param collector the collector the unit is for
+ * @param collector.directory its folder
+ * @param collector.isReceiving whether it has the door for a shipping host
+ */
+export function collectorUnit({ directory, isReceiving }: Collector): string {
+  const receive = isReceiving ? ` --config "${directory}/receive.yaml"` : "";
+  return serviceText("monitoring-vector.service", { DIR: directory, RECEIVE: receive, MEMORY: isReceiving ? "256M" : "128M" });
 }
 
 export function serviceText(name: "monitoring-vector.service" | "monitoring-tunnel.service", values: Record<string, string>): string {

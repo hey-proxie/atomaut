@@ -6,7 +6,7 @@ if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
   echo "prepare-runner: refused outside GitHub Actions, since it makes units with the live board's names" >&2
   exit 1
 fi
-group="${1:?the group: services, memory, alerts or shipping}"
+group="${1:?the group: services, memory, alerts, shipping or stores}"
 
 missing() { echo "::error::prepare-runner: this runner lacks $1"; exit 1; }
 
@@ -35,7 +35,7 @@ if [ "$group" = "memory" ]; then
   node "$(dirname "$0")/wait-for-quiet.ts" /proc/pressure/io 60
 fi
 
-if [ "$group" = "shipping" ]; then
+if [ "$group" = "shipping" ] || [ "$group" = "stores" ]; then
   # The version and sum `src/monitoring/install-program.ts` pins.
   version=0.64.0
   sha256=1f686cb0a3765cf1603e6520805b8101760307a21d0fe5acc503777e8fda57a3

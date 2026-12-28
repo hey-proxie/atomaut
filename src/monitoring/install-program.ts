@@ -2,7 +2,7 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) and the dashboards (`project-dashboards/`) up to date, and only those.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ import { parseArgs } from "node:util";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
-import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
+import { INGEST_PORTS, collectorUnit, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { scanJournal } from "./scan-program.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
@@ -235,10 +235,15 @@ function replaceServices(options: Options, place: Place, seams: Seams): void {
   const units = unitsOf(options);
   const dropped = installedUnits(place).filter((unit) => !units.includes(unit));
   if (dropped.length > 0) removeServices(dropped, place, seams);
-  const receive = options.tunnelTo === null ? "" : ` --config "${place.dir}/receive.yaml"`;
-  for (const unit of units) writeFileSync(join(place.unitDir, unit), serviceText(unit, { DIR: place.dir, RECEIVE: receive, TARGET: options.tunnelTo ?? "" }));
+  for (const unit of units) writeFileSync(join(place.unitDir, unit), unitText(unit, options, place));
   seams.run("systemctl", ["--user", "daemon-reload"]);
   for (const unit of units) enableAndRestart(unit, seams);
+}
+
+/** What the file of `unit` holds for an install with `options` in `place`. */
+function unitText(unit: Unit, options: Options, place: Place): string {
+  if (unit === "monitoring-vector.service") return collectorUnit({ directory: place.dir, isReceiving: options.tunnelTo !== null });
+  return serviceText(unit, { DIR: place.dir, TARGET: options.tunnelTo ?? "" });
 }
 
 function unitsOf(options: Options): Unit[] {

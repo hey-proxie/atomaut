@@ -131,6 +131,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/monitoring/refresh.ts": "the default of `RefreshSeams.run` is called only with the literal \"systemctl\" and the Vector binary the installer put at `<dir>/vector`; neither is git",
   "src/monitoring/tunnel.host.test.ts": "a host test nothing runs without ATOMAUT_HOST_TESTS; the one command that is not a literal is a shell script the test itself writes, or /bin/sleep",
   "src/monitoring/vector.host.test.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run as `vector test <file>`; a host test nothing runs without it",
+  "src/monitoring/collector-restart-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal logger",
   "src/monitoring/idle-connections-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal docker",
   "src/install/shell-command/shell-command.ts": "the commands are the person's login shell (`$SHELL`, run as `-lic 'type agent-org'` or `-n <file>`), which is a shell and never git",
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",

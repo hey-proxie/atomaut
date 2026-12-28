@@ -10,8 +10,8 @@ import type { Place, Seams } from "./install.types.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
-import { holdsNoSecret, receiveConfig, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
-import type { ComposeFile, Dashboard, ReceiveConfig, Rule, RuleDeletions, RuleFile, Service, VectorConfigShape } from "./install.types.ts";
+import { collectorUnit, holdsNoSecret, receiveConfig, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
+import type { BatchedConfig, ComposeFile, Dashboard, ReceiveConfig, Rule, RuleDeletions, RuleFile, Service, VectorConfigShape } from "./install.types.ts";
 
 /** A Vector run that refuses every configuration, as Vector does when it finds one invalid. */
 const throwingRun = () => { throw new Error("invalid configuration"); };
@@ -26,6 +26,7 @@ const failingIsActiveRun = (command: string, arguments_: readonly string[]) => {
 const compose = parse(readFileSync(join(MONITORING_DIR, "compose.yaml"), "utf8"), { merge: true }) as ComposeFile;
 const services = Object.values(compose.services);
 const megabytesOf = (limit: string): number => Number(/^(\d+)[mM]$/.exec(limit)?.[1] ?? NaN);
+const memoryOf = (unit: string): string => /^MemoryMax=(\S+)$/m.exec(unit)?.[1] ?? "";
 
 test("every published port is on 127.0.0.1", () => {
   const ports = services.flatMap((service) => service.ports);
@@ -46,12 +47,25 @@ test("the metrics store's limit is at least twice the measured figure written ab
   assert.ok(Number(figure) > 0 && megabytesOf(limit) >= 2 * Number(figure), `${limit} for ${figure} MiB`);
 });
 
-test("the memory limits of the stack and Vector add up to what line 2 says, at most 1664 MB, with no swap beyond them", () => {
-  const vector = /^MemoryMax=(\S+)$/m.exec(serviceText("monitoring-vector.service", { DIR: "/d", RECEIVE: "" }))?.[1] ?? "";
+test("the memory limits of the stack and Vector add up to what line 2 says, at most 1792 MB, with no swap beyond them", () => {
+  const vector = memoryOf(collectorUnit({ directory: "/d", isReceiving: true }));
   const total = services.reduce((sum, service) => sum + megabytesOf(service.mem_limit), megabytesOf(vector));
-  assert.ok(total <= 1664, `${total} MB`);
+  assert.ok(total <= 1792, `${total} MB`);
   assert.equal(/add up to (\d+) MB/.exec(composeText)?.[1], String(total));
   for (const service of services) assert.equal(service.memswap_limit, service.mem_limit);
+});
+
+test("the collector that receives has 256M and the door for a shipper, and one that only sends keeps 128M (HEY-542)", () => {
+  const [receiving, sending] = [collectorUnit({ directory: "/d", isReceiving: true }), collectorUnit({ directory: "/d", isReceiving: false })];
+  assert.deepEqual([memoryOf(receiving), memoryOf(sending)], ["256M", "128M"]);
+  assert.deepEqual([receiving.includes('--config "/d/receive.yaml"'), sending.includes("receive.yaml")], [true, false]);
+});
+
+test("a sender posts at most 1,000 lines, which fill the receiver's batch at once, and it waits a second for fewer (HEY-542)", () => {
+  const sending = parse(vectorConfig("/d", secretPatterns())) as BatchedConfig;
+  const receiving = parse(receiveConfig()) as BatchedConfig;
+  assert.deepEqual(sending.sinks.logs?.batch, { timeout_secs: 10, max_events: 1000 });
+  assert.deepEqual(receiving.sinks.relayed_logs?.batch, { max_events: 1000, timeout_secs: 1 });
 });
 
 test("the log store's memory is set together with how many queries it runs at once", () => {
@@ -168,7 +182,9 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.deepEqual(script.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", "127.0.0.1:8428:127.0.0.1:8429"], "the shipper reaches the write-only ports, never the stores");
   assert.ok(tunnel.includes(`ExecStart=/bin/sh "${place.dir}/tunnel.sh"`));
   assert.match(readFileSync(join(place.dir, "receive.yaml"), "utf8"), /address: "127\.0\.0\.1:9429"[\s\S]*address: "127\.0\.0\.1:8429"/);
-  assert.match(readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8"), /--config "[^"]+\/receive\.yaml"$/m);
+  const unit = readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8");
+  assert.equal(unit, collectorUnit({ directory: place.dir, isReceiving: true }));
+  assert.equal(tunnel, serviceText("monitoring-tunnel.service", { DIR: place.dir, TARGET: "agents" }));
   assert.match(ran[0] ?? "", /^ssh-keygen -q -t ed25519 -N {2}-C atomaut-monitoring-tunnel -f .*monitoring-tunnel_ed25519$/);
   assert.match(ran[1] ?? "", /^sh .*tunnel\.sh check$/, "the way in is proven before Vector or the stack is touched");
   assert.ok(ran.some((line) => line.startsWith(`${place.dir}/vector.new validate`)));
@@ -193,7 +209,7 @@ test("the store's install says the setting that lists its alerts on the board, a
 test("a shipper gets Vector only", async () => {
   const { place, ran, seams } = fakeHost();
   await install(optionsOf(["--role=shipper"]), place, seams);
-  assert.ok(existsSync(join(place.unitDir, "monitoring-vector.service")));
+  assert.equal(readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8"), collectorUnit({ directory: place.dir, isReceiving: false }));
   assert.ok(!existsSync(join(place.unitDir, "monitoring-tunnel.service")));
   assert.ok(ran.every((line) => !line.startsWith("docker")));
 });

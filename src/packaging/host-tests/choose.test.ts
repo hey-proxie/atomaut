@@ -23,8 +23,8 @@ test("a changed host test selects itself", () => {
   assert.deepEqual(chosen("src/monitoring/tunnel.host.test.ts"), ["src/monitoring/tunnel.host.test.ts"]);
 });
 
-test("a change under host/monitoring/ selects both monitoring groups and no other", () => {
-  assert.deepEqual(chosen("host/monitoring/compose.yaml"), [...GROUPS.alerts, ...GROUPS.shipping]);
+test("a change under host/monitoring/ selects the three monitoring groups and no other", () => {
+  assert.deepEqual(chosen("host/monitoring/compose.yaml"), [...GROUPS.alerts, ...GROUPS.shipping, ...GROUPS.stores]);
 });
 
 test("a change to how the host tests run selects every one", () => {

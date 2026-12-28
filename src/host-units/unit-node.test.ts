@@ -17,7 +17,7 @@ import { hostProbes } from "../lib/stand-ins/host-probes.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultPlace } from "../monitoring/install-program.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
-import { serviceText, vectorConfig } from "../monitoring/render.ts";
+import { collectorUnit, vectorConfig } from "../monitoring/render.ts";
 import type { ManagerCall } from "./unit-node.types.ts";
 
 after(standInForFile(hostProbes));
@@ -135,7 +135,7 @@ test("an update's upkeep step replaces the installed collector's old rules (HEY-
   const place = defaultPlace(temporaryDirectory("unit-node-monitoring-"));
   mkdirSync(place.dir, { recursive: true });
   mkdirSync(place.unitDir, { recursive: true });
-  writeFileSync(join(place.unitDir, "monitoring-vector.service"), serviceText("monitoring-vector.service", { DIR: place.dir, RECEIVE: "", TARGET: "" }));
+  writeFileSync(join(place.unitDir, "monitoring-vector.service"), collectorUnit({ directory: place.dir, isReceiving: false }));
   writeFileSync(join(place.dir, "vector.yaml"), "old rules");
   const seams = { run: () => {}, say: () => {}, settle: () => {} };
   const steps = upkeepSteps({ monitoring: { place, seams } }).filter(({ name }) => name === "the monitoring rules");
