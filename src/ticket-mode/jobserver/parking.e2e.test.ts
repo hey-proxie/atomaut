@@ -58,19 +58,22 @@ function takeCores(desk: Desk): EndLease {
   return () => void desk.release(other.ok ? other.lease.id : "");
 }
 
-/** A private slot folder with both slots held, and how to free them and hold them again. */
+/**
+ * A private slot folder with both slots held, and how to free them and hold them again. Whether `/proc/locks` lists a lock is asked once: it starts a shell, and a wait that asked at every poll would start more of them the slower its programs end.
+ */
 async function fullSlots(): Promise<FullSlots> {
   const directory = fresh("slots");
   mkdirSync(directory, { recursive: true });
+  const isListed = locksAreListed(directory);
   let lockers: ReturnType<typeof spawn>[] = [];
   const hold = async (): Promise<void> => {
     lockers = [0, 1].map((index) => spawn("flock", [lockFileOf(directory, index), "sleep", "60"], { stdio: "ignore", detached: true }));
     started.push(...lockers);
-    await until("both slots to be locked", () => [0, 1].every((index) => existsSync(lockFileOf(directory, index))) && (!locksAreListed(directory) || lockedSlots(directory, [0, 1]) === 2));
+    await until("both slots to be locked", () => [0, 1].every((index) => existsSync(lockFileOf(directory, index))) && (!isListed || lockedSlots(directory, [0, 1]) === 2));
   };
-  const free = async (): Promise<void> => {
+  const free = async (isTakenAgain = (): boolean => false): Promise<void> => {
     for (const locker of lockers) process.kill(-locker.pid!, "SIGKILL");
-    await until("both slots to be free", () => !locksAreListed(directory) || lockedSlots(directory, [0, 1]) === 0);
+    await until("both slots to be free", () => !isListed || isTakenAgain() || lockedSlots(directory, [0, 1]) === 0);
   };
   await hold();
   return { directory, free, hold };
@@ -130,7 +133,7 @@ for (const [way, start] of Object.entries(WAYS)) {
     endOther();
     await until("the lease to be parked again", () => host.desk.held().jobs === 0 && host.mine().parked !== undefined);
     assert.equal(run.hasSlot(), false);
-    await host.slots.free();
+    await host.slots.free(run.hasSlot);
     await until("the run to have its slot", run.hasSlot);
     assert.equal(host.mine().jobs, 8);
     await run.done();

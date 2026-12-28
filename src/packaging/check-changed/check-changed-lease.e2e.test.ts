@@ -150,9 +150,10 @@ test("a run whose parent holds a slot asks for no lease: it is inside that slot"
   const slots = fresh("held");
   const lock = lockFileOf(slots, 0);
   started.push(spawn("flock", [lock, "sleep", "30"], { stdio: "ignore" }));
-  await until("the slot to be locked", () => existsSync(lock) && (!locksAreListed(slots) || lockedSlots(slots, [0]) === 1));
+  const isListed = locksAreListed(slots);
+  await until("the slot to be locked", () => existsSync(lock) && (!isListed || lockedSlots(slots, [0]) === 1));
   writeFileSync(lock, `${process.ppid}\t0\tx\n`);
-  if (!locksAreListed(slots)) return;
+  if (!isListed) return;
   const asked: unknown[] = [];
   const start = async (argv: readonly string[]) => {
     asked.push(argv);
