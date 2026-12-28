@@ -19,7 +19,7 @@ import type { Board, StoreRecord, StoreRestartSeams } from "./store-restarts.typ
 const SOURCE = "store-restarts";
 
 /** The boards whose read of Docker fails now, so that it is logged once until a read works. */
-const unread = new WeakSet<Board>();
+const dockerFailing = new WeakSet<Board>();
 
 /** The file the record is kept in, in the board's `stateDirectory`. */
 export const storeRecordPath = (stateDirectory: string): string => join(stateDirectory, `${SOURCE}.json`);
@@ -32,15 +32,15 @@ export const storeRecordPath = (stateDirectory: string): string => join(stateDir
 export async function syncStoreRestarts(context: Board, seams: Partial<StoreRestartSeams> = {}): Promise<void> {
   const all = { ...liveSeams, ...seams };
   if (!(await isThere(all.composeFile))) return write(context.settings.stateDir, []);
-  await listLooked(context, all);
+  await lookOrStand(context, all);
 }
 
 /** Look at the store of `context`'s board through `seams` and list what it gave, or, when Docker cannot be read, what still stands. */
-async function listLooked(context: Board, seams: StoreRestartSeams): Promise<void> {
+async function lookOrStand(context: Board, seams: StoreRestartSeams): Promise<void> {
   const record = loadRecord(context.settings.stateDir);
   try {
-    await listNow(context, record, seams);
-    unread.delete(context);
+    await listLook(context, record, seams);
+    dockerFailing.delete(context);
   } catch (error) {
     sayUnread(context, seams, error);
     listStanding(context, record);
@@ -54,15 +54,15 @@ function listStanding(context: Board, record: StoreRecord | null): void {
 }
 
 /** List what one look through `seams` at the store of `context`'s board adds to its `record`. THROWS when Docker cannot be read. */
-async function listNow(context: Board, record: StoreRecord | null, seams: StoreRestartSeams): Promise<void> {
-  const rises = await lookNow(context, record, seams);
+async function listLook(context: Board, record: StoreRecord | null, seams: StoreRestartSeams): Promise<void> {
+  const rises = await recordLook(context, record, seams);
   write(context.settings.stateDir, signalsOf(rises));
 }
 
 /** Say through `say`, the seams', that the store of `context`'s board could not be read for `error`, once until a read works. */
 function sayUnread(context: Board, { say }: StoreRestartSeams, error: unknown): void {
-  if (!unread.has(context)) say(`store restarts: the store's containers could not be read: ${messageOf(error)}`);
-  unread.add(context);
+  if (!dockerFailing.has(context)) say(`store restarts: the store's containers could not be read: ${messageOf(error)}`);
+  dockerFailing.add(context);
 }
 
 /**
@@ -72,7 +72,7 @@ function sayUnread(context: Board, { say }: StoreRestartSeams, error: unknown): 
  * @param record what it remembers, or null on its first look
  * @param seams what the look runs through
  */
-async function lookNow(context: Board, record: StoreRecord | null, seams: StoreRestartSeams): Promise<StoreRecord["rises"]> {
+async function recordLook(context: Board, record: StoreRecord | null, seams: StoreRestartSeams): Promise<StoreRecord["rises"]> {
   const at = context.now();
   const containers = await containersOf(seams);
   const kernel = record !== null && isKernelReadNeeded(record, containers) ? await kernelLinesSince(seams, linesFrom(record)) : { lines: [] };
