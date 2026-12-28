@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { stripAnsi } from "../lib/text/strip-ansi.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { onboardOutput } from "./onboard/onboard-output.ts";
 import { Screen } from "./screen-fixture.ts";
@@ -213,7 +214,7 @@ test("the lists draw plain lines with no bar down the left, and the hint beside 
   assert.match(drawn(), /Found 2 repositories in ~\/repos/);
   assert.match(drawn(), /alpha/);
   assert.match(drawn(), /a11ign\/alpha {2}~\/repos\/alpha/);
-  assert.ok(!/[│┃|]/.test(drawn().replaceAll(/\u{1B}\[[0-9;?]*[A-Za-z]/gu, "")), "no guide bar");
+  assert.doesNotMatch(stripAnsi(drawn()), /[│┃|]/, "no guide bar");
 });
 
 test("the whole flow over the fake code host and the real prompts: both steps, and the transcript the pull request shows", async () => {

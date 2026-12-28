@@ -72,7 +72,7 @@ test("A11-163: GET /api/plugins answers every concern in order with each plugin'
   assert.equal(status, 200);
   assert.deepEqual(view.concerns.map(({ concern }) => concern), ["tracker", "codeHost", "publisher", "reviewer", "exposure", "messaging"]);
   assert.deepEqual(["linear", "github", "tailscale", "local", "slack"].map((name) => { const plugin = entryOf(view, name); return [name, plugin.version, plugin.contract, plugin.state]; }),
-    [["linear", "v1.2.3", "1.16", "enabled"], ["github", "v1.2.3", "5.12", "enabled"], ["tailscale", "v1.2.3", "1.2", "enabled"], ["local", "v1.2.3", "1.1", "not installed"], ["slack", "v1.2.3", "1.1", "not installed"]]);
+    [["linear", "v1.2.3", "1.16", "enabled"], ["github", "v1.2.3", "5.14", "enabled"], ["tailscale", "v1.2.3", "1.2", "enabled"], ["local", "v1.2.3", "1.1", "not installed"], ["slack", "v1.2.3", "1.1", "not installed"]]);
   assert.equal(view.concerns.find(({ concern }) => concern === "publisher")?.empty?.text, "None");
   assert.deepEqual(Object.keys(view.bases), ["host.json"], "this machine declares no project, so only the host file has a base");
   assert.equal(view.note, null);
@@ -81,7 +81,7 @@ test("A11-163: GET /api/plugins answers every concern in order with each plugin'
 
 test("A11-163: the Plugins call does not wait on the rest of the page: /api/settings answers while the plugins are still loading, and fails alone", async () => {
   const served = pluginsBoard(FRESH_BLOCKS);
-  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const stuck = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, load: async () => { await gate; return { loaded: [], unbuilt: [], refusals: [] }; } } } });
   const pending = stuck.api("GET", "/api/plugins", { body: {} });
   const [status] = await stuck.api("GET", "/api/settings", { body: {} }) as [number, unknown];
@@ -118,7 +118,7 @@ test("A11-161: the Settings page lists slack and atomic with their folders and s
   const served = pluginsBoard({ ...FRESH_BLOCKS, publish, reviewer: { provider: "atomic" } });
   const view = await readPlugins(served);
   assert.deepEqual(["slack", "atomic"].map((name) => { const plugin = entryOf(view, name); return [name, plugin.where, plugin.contract, plugin.state]; }),
-    [["slack", "plugins/slack", "1.1", "enabled"], ["atomic", "plugins/atomic-reviewer", "2.7", "enabled"]]);
+    [["slack", "plugins/slack", "1.1", "enabled"], ["atomic", "plugins/atomic-reviewer", "2.8", "enabled"]]);
   const hostBlock = (block: string) => JSON.parse(readFileSync(served.hostPath, "utf8")).tickets.providers[block];
   const off = await saidBy(served, { action: "disable", name: "slack", base: view.bases["host.json"] });
   assert.match(off, /^disabled slack: the board publishes nothing, and its settings are kept for `enable`$/);

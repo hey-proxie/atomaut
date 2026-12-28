@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { flakesView } from "../pull-reading/flakes.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -12,6 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Act, FakeHost, FinishedRunOptions, WatchablePool, WorldOptions } from "./merge-queue-fixture.types.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const REPO = "a11ign/announcement-emulator";
 export const URL = `https://github.com/${REPO}/pull/18`;
@@ -55,9 +57,7 @@ export const NOW = 1_000_000;
 export const PR = { repo: "announcement-emulator", url: URL };
 
 /** Let the tick that a round `watchFeedback` queues wakes, which it does not wait for, finish: left running it writes the run's state folder after the test removed it. */
-export const settled = async () => {
-  for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve));
-};
+export const settled = () => poolWorkSettled();
 /**
  * Watch the run's pull requests once, and wait for the tick that wakes.
  * @param pool the pool whose pull requests are watched
@@ -157,7 +157,7 @@ export function world(over: WorldOptions = {}) {
   for (const [n, run] of runs.entries()) setRun(host, n, run);
   const logs = over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) };
   for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
-  return { host, clock, recorded, ctx: { codeHost: over.readsRuns === true ? host : { ...host, readCiRun: undefined }, now: () => clock.at, flakes, settings: { stateDir: "/nonexistent-state" } } as unknown as PoolContext };
+  return { host, clock, recorded, ctx: { codeHost: over.readsRuns === true ? host : { ...host, readCiRun: undefined }, now: () => clock.at, flakes, ownLogin: { value: null }, settings: { stateDir: temporaryDirectory("merge-queue-world-") } } as unknown as PoolContext };
 }
 
 function setRun(host: FakeHost, n: number, run: QueueFailure | null): void {

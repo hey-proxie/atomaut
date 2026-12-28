@@ -226,7 +226,7 @@ test("a batch's run is answered at its own folder's trust dialog, and a QUESTION
 
 test("a batch's ticket queued again while a pass reads blockers waits for the next pass's read, so it never starts before the order it was just given", async () => {
   const { tracker, relations } = batchTracker();
-  const { promise: orderRecorded, resolve: recorded } = Promise.withResolvers<void>();
+  const { promise: orderRecorded, resolve: recorded }: PromiseWithResolvers<void> = Promise.withResolvers();
   const racing: TicketSource = {
     ...tracker,
     addBlockers: async (key, keys) => { await tracker.addBlockers!(key, keys); recorded(); },

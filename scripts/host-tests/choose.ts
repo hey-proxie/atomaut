@@ -8,7 +8,7 @@ import type { GroupName } from "./groups.types.ts";
 const RUNS_EVERY_GROUP = /^(scripts\/host-tests\/|\.github\/workflows\/host-tests\.yml$)/;
 /** The installed monitoring files are read by a path the import graph cannot see. */
 const MONITORING = /^host\/monitoring\//;
-const MONITORING_GROUPS: ReadonlySet<GroupName> = new Set<GroupName>(["alerts", "shipping"]);
+const MONITORING_GROUPS: ReadonlySet<GroupName> = new Set<GroupName>(["alerts", "shipping", "stores"]);
 
 /**
  * The files of `group` to run for the change.

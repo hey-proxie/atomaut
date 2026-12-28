@@ -1,6 +1,7 @@
 /** Test support: run a command's own entry function in this process and read what a program would have shown, its two streams and its exit code, so that no program is started. */
 import { fileURLToPath } from "node:url";
 import { format } from "node:util";
+import { serialize } from "node:v8";
 import type { CommandRun, CrashingRun, Environment, Ran, ProgramRun, ProgramStart, Said, Undo } from "./in-process-command.test.support.types.ts";
 
 /**
@@ -97,7 +98,13 @@ function directory(cwd: string): Undo {
   return () => process.chdir(before);
 }
 
-/** Sends both streams, and `console`'s writers, into `said`; returns what puts them back. */
+/** The two bytes node's V8 serializer begins with, taken from this node so that a new serializer version is followed. */
+const SERIALIZER_HEADER = serialize(undefined).subarray(0, 2);
+
+/** The bytes before a report frame's body: the header, then the body's length in four bytes, big-endian. */
+const FRAME_BODY_START = SERIALIZER_HEADER.length + 4;
+
+/** Sends both streams, and `console`'s writers, into `said`, but lets the test runner's frames through to stdout; returns what puts them back. */
 function capture(said: Said): Undo {
   const { log, error, warn } = console;
   const out = process.stdout.write;
@@ -105,9 +112,21 @@ function capture(said: Said): Undo {
   const into = (stream: keyof Said) => (chunk: unknown) => (said[stream].push(String(chunk)), true);
   const line = (stream: keyof Said) => (...words: unknown[]) => void said[stream].push(`${format(...words)}\n`);
   Object.assign(console, { log: line("stdout"), error: line("stderr"), warn: line("stderr") });
-  process.stdout.write = into("stdout") as typeof process.stdout.write;
+  const keptAsOutput = into("stdout");
+  process.stdout.write = ((...words: Parameters<typeof out>) => (isRunnerFrame(words[0]) ? out.apply(process.stdout, words) : keptAsOutput(words[0]))) as typeof out;
   process.stderr.write = into("stderr") as typeof process.stderr.write;
   return () => (Object.assign(console, { log, error, warn }), (process.stdout.write = out), void (process.stderr.write = stderrWrite));
+}
+
+/**
+ * Whether `chunk` is a frame `node --test` reports a result in: under process isolation a test file's process writes them to its own stdout, so one can arrive while a command runs here.
+ * @param chunk what was handed to `process.stdout.write`
+ */
+function isRunnerFrame(chunk: unknown): boolean {
+  if (!(chunk instanceof Uint8Array)) return false;
+  const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+  if (bytes.length < FRAME_BODY_START || !bytes.subarray(0, SERIALIZER_HEADER.length).equals(SERIALIZER_HEADER)) return false;
+  return bytes.readUInt32BE(SERIALIZER_HEADER.length) === bytes.length - FRAME_BODY_START;
 }
 
 /**
@@ -122,7 +141,7 @@ function overlaid(environment: Environment): Undo {
 
 function setAll(environment: Environment): void {
   for (const [name, value] of Object.entries(environment)) {
-    if (value === undefined) delete process.env[name];
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
     else process.env[name] = value;
   }
 }

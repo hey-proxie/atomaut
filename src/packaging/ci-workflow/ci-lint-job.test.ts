@@ -139,7 +139,7 @@ test("the real files pass every lint check: the lint jobs, gate, the pins and th
  */
 function assertSetupBreakagesSeen(name: LintJob): void {
   const noJob = clone(ci);
-  delete noJob.jobs[name];
+  Reflect.deleteProperty(noJob.jobs, name);
   assert.match(lintJobProblems(noJob).join("\n"), new RegExp(`no \`${name}\` job`));
 
   const conditional = clone(ci);

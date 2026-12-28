@@ -14,13 +14,14 @@ import type { SessionAsksView } from "../../session-asks/session-asks.types.ts";
 import { withAsks } from "../../merge-holds/ask.ts";
 import type { Holds } from "../../merge-holds/decide.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const ASK = "run `atomaut update` on the Mac; a pass reads installed 0.312.0";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 /** A run whose worker is at work again when the session answers its ask, so the board has read nothing of it. */
 async function answeredAtWork() {

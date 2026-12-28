@@ -36,6 +36,7 @@ import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/state-files/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
 import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { markRunRefused } from "./run-refusal.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
@@ -50,6 +51,11 @@ const TICKET_HOST_ENV = "ATOMAUT_TICKET_HOST";
  * `ATOMAUT_TICKET` runs `project-config.ts` in ticket-only mode, and one that finds `GH_CONFIG_DIR` runs its `gh` as the workers' account.
  */
 const TICKET_RUN_ENV = [TICKET_HOST_ENV, "ATOMAUT_TICKET", "GH_CONFIG_DIR"] as const;
+/**
+ * WHAT `atomaut budget run` TELLS ITS COMMAND (HEY-546), taken out of the environment of a run as it is laid. CI has none of it, and a whole run is now under a lease however it was started: a test that found these
+ * took itself to be inside that lease. They are taken out only when a host is laid, so that a test may still give them to a process of its own.
+ */
+const BUDGET_RUN_ENV = [RUN_ENV, JOBS_ENV, CORES_ENV, MEMORY_ENV, SHARE_ENV] as const;
 /**
  * WHAT THE `gh` WRAPPER ROUTES BY BESIDES `GH_CONFIG_DIR` (HEY-133), taken out of the run's environment the same way. On the agents host the `gh` first on `PATH` is
  * `plugins/github/wrapper/gh`: a call with no `GH_CONFIG_DIR` goes to the workers' App when `HERDR_WORKSPACE_ID` is set, and `ATOMAUT_GH_ROLE` names a role's App
@@ -242,7 +248,13 @@ function layTestHostIn(scratch: string, environment: NodeJS.ProcessEnv, git: Git
   giveRunHome(environment, join(scratch, "user-home"));
   giveRunStateDirectory(environment, hostFile, join(scratch, "state"));
   Object.assign(environment, { [SLOT_DIR_ENV]: join(scratch, "slots") });
+  dropRunVariables(environment);
+}
+
+/** Take out of `environment` what an agent's run carries, and what a `budget run` told its command. */
+function dropRunVariables(environment: NodeJS.ProcessEnv): void {
   dropAgentRunVariables(environment);
+  for (const name of BUDGET_RUN_ENV) Reflect.deleteProperty(environment, name);
 }
 
 /**

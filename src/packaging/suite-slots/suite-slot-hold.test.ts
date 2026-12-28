@@ -128,7 +128,7 @@ function slotDirectoryNamed(directory: string): Restore {
   const before = process.env[SLOT_DIR_ENV];
   process.env[SLOT_DIR_ENV] = directory;
   return () => {
-    if (before === undefined) delete process.env[SLOT_DIR_ENV];
+    if (before === undefined) Reflect.deleteProperty(process.env, SLOT_DIR_ENV);
     else process.env[SLOT_DIR_ENV] = before;
   };
 }
@@ -235,7 +235,7 @@ describe("the runs that hold no slot", () => {
 describe("where the slot is taken", () => {
   test("the label names the ticket, or says there is none", () => {
     assert.equal(labelWithTicket("rstest", { ATOMAUT_TICKET: "HEY-1" }), "ticket HEY-1 · rstest");
-    assert.equal(labelWithTicket("rstest", {}), "no ticket · rstest");
+    assert.equal(labelWithTicket("rstest", {}, "/no-proc"), "no ticket · rstest");
   });
 
   for (const config of CONFIGS) {

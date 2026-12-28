@@ -40,7 +40,7 @@ async function overHeld(more: Parameters<typeof writerBoard>[1]) {
 
 /** Holds `POST /api/writer` until `release` is called, so the request can be looked at while it is out. */
 function held() {
-  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const wrap = (base: ReturnType<typeof import("../../test/fixtures.ts").standFetch>): Fetch => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" && String(input).endsWith("/api/writer") ? (async () => { await gate; return base(input, init); })() : base(input, init))) as Fetch, base);
   return { wrap, release };
 }

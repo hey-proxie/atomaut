@@ -16,7 +16,8 @@ export async function quickWatch(context: PoolContext): Promise<void> {
   if (listed === null) return;
   const before = runsUnderWay(context.store.get());
   await watchRunning(context, listed.status, { resumed: new Set(), quick: true });
-  watchParked(context, { status: listed.status, quick: true });
+  const parked = watchParked(context, { status: listed.status, quick: true });
+  if (parked !== null) await parked;
   await watchBoardRuns(context, { status: listed.status, quick: true });
   const after = new Set(runsUnderWay(context.store.get()));
   if (before.some((run) => !after.has(run))) context.wake.run();

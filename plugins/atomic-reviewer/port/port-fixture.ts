@@ -7,7 +7,7 @@ import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import type { DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
-import { atomicReviewerPort as portOver, verdictFileIn as verdictFileOver } from "../port.ts";
+import { atomicReviewerPort as portOver, verdictFileIn as verdictFileOver, verdictReader } from "../port.ts";
 import type { CheckConclusion, PortOptions, ReviewInput, Reviewed, Status, StartingPortOptions, TokenMint, VerdictTree, HeldPull } from "./port-fixture.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 
@@ -21,8 +21,8 @@ export const refusalOf = (answer: object | null): string => answer !== null && "
  * @param number the pull request's number, as the file names it
  * @param head the commit the verdict must be at
  */
-export const verdictFileIn = (tree: string, number: number, head: string): string | null => verdictFileOver(tree, { number, head, verdict:
-  reviewingHelpers({ session: "tickets", run: () => "", runAsync: async () => "", codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map() }).board().verdict });
+export const verdictFileIn = (tree: string, number: number, head: string): Promise<string | null> => verdictFileOver(tree, { number, head, verdict:
+  reviewingHelpers({ session: "tickets", run: () => "", runAsync: async () => "", codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map() }).board().verdict }, { reader: verdictReader(), since: null });
 
 export const review = ({ login, state, commit, ms }: ReviewInput) => ({ author: { login }, state, commit: { oid: commit }, submittedAt: at(ms) });
 

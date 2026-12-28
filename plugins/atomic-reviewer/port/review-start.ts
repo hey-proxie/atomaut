@@ -8,6 +8,7 @@ import { postingOrder } from "../posting-order.ts";
 import { boardOf, checkoutPathOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
 import { claimOf, releaseClaim } from "./review-claims.ts";
+import { markReady } from "./checkout-ready.ts";
 import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
 import { forgetIdle } from "./reviewer-status.ts";
 import { pullOf, rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
@@ -52,7 +53,7 @@ async function closeEarlierWorkspace(board: ReviewerBoard, label: string, agents
 
 async function startInCheckout(context: Context, plan: StartPlan): ReturnType<ReviewerPort["start"]> {
   const { ref: { pr, head }, start: { brief, seat, claimWaits }, state } = plan;
-  const tree = await onClone(context, seat, () => checkoutSeam(context)({ pr: seat.number, session: seat.label, trust: gateOf(context).trust.INSIDE, ...expectedHeadOf(state.view, head), ...rootOf(seat) }));
+  const tree = await readyCheckoutOf(context, plan);
   if ("refusal" in tree) return tree;
   const diff = await reviewDiffOf(context, seat, { view: state.view, head: tree.head });
   if ("refusal" in diff) return { refusal: `no reviewer for ${pr}: ${diff.refusal}` };
@@ -61,6 +62,13 @@ async function startInCheckout(context: Context, plan: StartPlan): ReturnType<Re
   const claimed = await claimOf(context, seat, { pr, head, tree: tree.path, rereview: brief?.rereview !== undefined, claimWaits });
   if ("refusal" in claimed) return claimed;
   return spawnAndPrompt(context, { ...plan, tree, diff, claimed });
+}
+
+/** The checkout of the `seat` for the `head` of the pull request `state` describes, as `ref` and `start` name them, made through `context`, and recorded as ready where it keeps such records (HEY-535). */
+async function readyCheckoutOf(context: Context, { ref: { head }, start: { seat }, state }: StartPlan) {
+  const tree = await onClone(context, seat, () => checkoutSeam(context)({ pr: seat.number, session: seat.label, trust: gateOf(context).trust.INSIDE, ...expectedHeadOf(state.view, head), ...rootOf(seat) }));
+  if (!("refusal" in tree) && context.seams.ready !== undefined) await markReady(context.seams.ready, { label: seat.label, head: tree.head, isReviewedBefore: boardOf(context).heads.get(seat.label) === tree.head });
+  return tree;
 }
 
 /** The checkout's `expected` for the head `head` of the pull request `view` describes, so it can be fetched from its branch (HEY-262): none when the view names no branch. PURE. */

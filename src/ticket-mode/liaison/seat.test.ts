@@ -17,7 +17,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSeat, createOf, logged, projectBoard, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
 import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnvironment, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
-
+import { until } from "../pool-settle/pool-settled-fixture.ts";
 const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
 
 /**
@@ -240,7 +240,7 @@ test("scenario 1: sweeps are a minute apart", async () => {
 });
 
 test("scenario 1: a pass that finds a sweep still out begins none, so the seat is not started twice", async () => {
-  const held = Promise.withResolvers<void>();
+  const held: PromiseWithResolvers<void> = Promise.withResolvers();
   const board = boardSeat({ holding: held.promise });
   keepLiaisonSeat(board.ctx);
   board.advance(LIAISON_EVERY_MS);
@@ -254,7 +254,7 @@ test("scenario 1: the pool's pass starts the seat, beside the pass and not await
   const board = boardSeat();
   const pool = board.restart({ hostFile: board.hostFile, trustDirs: () => {} });
   await pool.tick();
-  for (let spin = 0; spin < 200 && startOf(board.calls()).length === 0; spin++) await new Promise((resolve) => setImmediate(resolve));
+  await until(() => startOf(board.calls()).length > 0, "the start of the seat");
   assert.deepEqual(startOf(board.calls()).slice(0, 5), ["--session", SESSION, "agent", "start", LIAISON_SEAT]);
 });
 

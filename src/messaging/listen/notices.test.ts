@@ -166,7 +166,7 @@ describe("A11-502: the listener retries on a timer", () => {
 
   test("A11-502: stopping waits for a pass already under way, so its line is written before the stop returns", async () => {
     const world = await refusedUnsent();
-    const gate = Promise.withResolvers<void>();
+    const gate: PromiseWithResolvers<void> = Promise.withResolvers();
     const slow = async () => { await gate.promise; return { messageRef: "900" }; };
     const controller = new AbortController();
     const stop = startNoticeRetries({ ledger: world.ledger, send: slow, now: world.now, log: () => {}, signal: controller.signal, every: 60_000 });

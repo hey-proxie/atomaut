@@ -1,4 +1,25 @@
 [
+  "@typescript-eslint/consistent-type-imports",
+  "@typescript-eslint/no-explicit-any",
+  "@typescript-eslint/no-non-null-assertion",
+  "@typescript-eslint/no-require-imports",
   "clean-code/filename-matches-module",
-  "clean-code/max-files-per-directory"
+  "clean-code/max-files-per-directory",
+  "no-duplicate-imports",
+  "no-regex-spaces",
+  "package-json-order/order-properties",
+  "package-json/sort-collections",
+  "simple-import-sort/exports",
+  "simple-import-sort/imports",
+  "unicorn/consistent-conditional-object-spread",
+  "unicorn/consistent-json-file-read",
+  "unicorn/escape-case",
+  "unicorn/import-style",
+  "unicorn/no-barrel-files",
+  "unicorn/no-leading-empty-lines",
+  "unicorn/no-zero-fractions",
+  "unicorn/numeric-separators-style",
+  "unicorn/prefer-type-literal-last",
+  "unicorn/relative-url-style",
+  "unicorn/switch-case-braces"
 ]

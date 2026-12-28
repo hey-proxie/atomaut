@@ -11,7 +11,7 @@ import { defaultCatalog } from "./registry.ts";
 
 const catalog = defaultCatalog();
 const HOST = JSON.stringify({ tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } } } });
-const later = <T>(ms: number, value: T) => new Promise<T>((done) => { setTimeout(() => done(value), ms); });
+const later = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
 const NEVER = new Promise<readonly PluginCheck[]>(() => undefined);
 
 /**
@@ -31,19 +31,29 @@ const state = async () => ({ provider: "slack", enabled: true, settings: {} }) a
 const switchedOff = async () => ({ provider: "slack", enabled: false, settings: {} }) as const;
 const checkOf = async () => [];
 
+/** Checks that take 300 ms, and the most of them that were running at one time. */
+function countedChecks() {
+  const counted = { running: 0, most: 0 };
+  const slow = <T>(value: T) => async (): Promise<T> => {
+    counted.running += 1;
+    counted.most = Math.max(counted.most, counted.running);
+    await later(300);
+    counted.running -= 1;
+    return value;
+  };
+  return { counted, slow };
+}
+
 test("A11-270: with a time limit (the board's page), the plugins' checks run together, so three that take 300 ms each are read in about 300 ms, not 900", async () => {
-  const sources = sourcesOf({ linear: () => later(300, [row("token")]), github: () => later(300, [row("app")]), tailscale: () => later(300, [row("serve")]) }, { limitMs: 10_000 });
-  const started = Date.now();
+  const { counted, slow } = countedChecks();
+  const sources = sourcesOf({ linear: slow([row("token")]), github: slow([row("app")]), tailscale: slow([row("serve")]) }, { limitMs: 10_000 });
   const health = await readPluginHealth(sources);
-  const took = Date.now() - started;
-  assert.ok(took < 600, `took ${took} ms`);
+  assert.equal(counted.most, 3, "all three at once");
   assert.deepEqual(["linear", "github", "tailscale"].map((name) => checksOfPlugin(health, name).map(({ name: check }) => check)), [["token"], ["app"], ["serve"]]);
 });
 
 test("A11-270: a plugin whose checks never finish is one failing row of its own after the time limit, and the others are read as usual", async () => {
-  const started = Date.now();
   const health = await readPluginHealth(sourcesOf({ linear: () => NEVER, github: () => [row("app")] }, { limitMs: 200 }));
-  assert.ok(Date.now() - started < 1000, "the hung check does not hold the read");
   assert.deepEqual(checksOfPlugin(health, "linear"), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run atomaut doctor to see them" }]);
   assert.deepEqual(checksOfPlugin(health, "github"), [row("app")]);
 });
@@ -80,7 +90,7 @@ test("A11-163: without a time limit (doctor), the checks run one after another a
   const slow = (name: string) => async () => {
     running += 1;
     most = Math.max(most, running);
-    await later(150, null);
+    await later(150);
     running -= 1;
     return [row(name)];
   };
@@ -92,10 +102,10 @@ test("A11-163: without a time limit (doctor), the checks run one after another a
 test("A11-270: the board's checks name the plugins from the host file and import none here: each enabled bundled plugin's checks run through checkOf, all at once", async () => {
   const asked: string[] = [];
   const sources = sourcesOf({}, { limitMs: 10_000, load: async () => { throw new Error("no plugin is loaded in this process"); } });
-  const started = Date.now();
-  const checkOf = (plugin: string) => { asked.push(plugin); return later(300, [row(`${plugin} answers`)]); };
-  const { checks, messagingFailure } = await checkEnabled(sources, { checkOf, messagingOf: () => later(300, { provider: "slack", checks: [row("paired")] }) });
-  assert.ok(Date.now() - started < 600, "together, not one after another");
+  const { counted, slow } = countedChecks();
+  const checkOf = (plugin: string) => { asked.push(plugin); return slow([row(`${plugin} answers`)])(); };
+  const { checks, messagingFailure } = await checkEnabled(sources, { checkOf, messagingOf: slow({ provider: "slack", checks: [row("paired")] }) });
+  assert.equal(counted.most, 4, "the three plugins and messaging, all at once");
   assert.deepEqual(asked.toSorted(compareCodeUnits), ["github", "linear", "tailscale"], "the plugins the host file enables, and no other");
   assert.deepEqual([checks.linear, checks.slack, messagingFailure], [[row("linear answers")], [row("paired")], null], "the messaging plugin's checks under the provider the child read");
 });

@@ -18,7 +18,7 @@ const at = (id: number): number => Date.parse(run(id, null).created_at);
 
 const refusal = (status: number): GhFailure => new GhFailure(["api"], { status: 1, stdout: "", stderr: `gh: refused (HTTP ${status})\n` });
 
-const failedJob = (runId: number) => ({ name: "release / version", step: null, detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/6` });
+const failedJob = (runId: number) => ({ name: "release / version", step: null, detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/6`, unstarted: { cause: null } });
 const read = (runs: unknown, asked?: string[]) => readWorkflowStanding(REPOSITORY, "release.yml", ghOver(runs, asked));
 
 /** A `gh` of a repository whose default branch is `trunk`, answering the workflow's runs with `runs` (newest first) and each run's jobs with one failed job and one that passed; every path asked is added to `asked`. */

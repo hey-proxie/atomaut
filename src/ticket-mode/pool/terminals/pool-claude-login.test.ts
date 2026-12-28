@@ -15,6 +15,7 @@ import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Login, RequeueEvent } from "./pool-claude-login.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const T0 = Date.UTC(2026, 11, 15, 18, 20, 0);
 const MIN = 60_000;
@@ -37,7 +38,7 @@ async function board(keys: readonly string[], max: number, login: Partial<Login>
   };
   const made = poolFixture({ keys, max, now: () => clock });
   const pool = made.restart({ claudeLoginReads: reads });
-  const advance = async (ms: number) => { clock += ms; await pool.tick(); await pool.claudeLoginSettled(); await new Promise<void>((resolve) => { setImmediate(resolve); }); };
+  const advance = async (ms: number) => { clock += ms; await pool.tick(); await poolWorkSettled(); };
   const entries = (): readonly Entry[] => made.store.get().entries;
   const phases = (): string[] => entries().map((entry) => `${entry.ticket.key}:${entry.phase}`);
   const requeues = (key: string) => (made.store.get().runLog?.[key] ?? []).filter((event) => event.kind === "requeued") as RequeueEvent[];

@@ -174,8 +174,7 @@ export function newestMergedPulls({ run }: RunCarrying): MergedPull[] | null {
 }
 
 /** The arguments that list the open pull requests, newest `limit` first, with the JSON fields `fields` names. The gate runs them through its own executor, which folds and memoises by them. */
-// eslint-disable-next-line unicorn/name-replacements -- the name is the code host contract's member (`openPullListArgs`), which callers and the conformance list call by name
-export const openPullListArgs = (limit: number, fields: string): string[] => ["pr", "list", "--state", "open", "--limit", String(limit), "--json", fields];
+export const openPullListArguments = (limit: number, fields: string): string[] => ["pr", "list", "--state", "open", "--limit", String(limit), "--json", fields];
 
 /**
  * The file names of a pull request past the 100 its listing carries, all pages. THROWS when the read is refused.

@@ -11,13 +11,15 @@ import { end, isRoundBeingChecked } from "../../pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
 import { escalationReason } from "../../decisions/escalation.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
-import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { isSamePull } from "../../board-view/pull-url.ts";
 import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
 import { recordFed, recordOpened, recordReviewWait } from "../../queue/queue-wait-pulls.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { isAskingForChanges, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
+import { MERGED_SIG } from "../../wait-on/merged-pull.ts";
+import { didTellMerged } from "./pool-wait-merged.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
 import type { DeclaredMove, FedJudgement, FeedbackReadGiven, JudgedRun, KeptReviewWait, PullAccount, PullRead, PullReads, ReplyAnswer, StandingBlockGiven, StandingPull, Troubles, WatchedPull, WorkerTellOutcome } from "./pool-wait-pulls.types.ts";
 import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
@@ -100,7 +102,7 @@ export function watchWaitedPulls(context: PoolContext, entry: Entry, seen: strin
   if (!isIdleOnWorkingNote(entry, seen)) return;
   const place = runPlace(context, entry);
   const last = pullReadAt.get(place.name);
-  if (waitReading.has(place.name) || !hasPullsToRead(entry) || wasReadRecently(last, now())) return;
+  if (waitReading.has(place.name) || !hasPullsToRead(entry, context.store.get().entries) || wasReadRecently(last, now())) return;
   pullReadAt.set(place.name, now());
   waitReading.add(place.name);
   settleReading(context, entry, place.name);
@@ -125,22 +127,34 @@ async function settleReading(context: PoolContext, entry: Entry, name: string): 
 }
 
 /**
- * Whether an idle run has a pull request to look at: one the watch reads, or one of its own that may be held for paperwork (HEY-415).
+ * Whether an idle run has a pull request to look at: one the watch reads over the runs `entries`, or one of its own that may be held for paperwork (HEY-415).
  * @param entry the running run
+ * @param entries the board's runs
  */
-const hasPullsToRead = (entry: Entry): boolean => watchedPulls(entry).size > 0 || openPulls(entry).length > 0;
+const hasPullsToRead = (entry: Entry, entries: readonly Entry[]): boolean => watchedPulls(entry, entries).size > 0 || openPulls(entry).length > 0;
 
 /**
  * The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end.
  * So is every pull request of a review round that asks the person's session about a finding it cannot meet (`contradicts`): the block is what it asked about, so the board neither prompts it for that block nor ends it for standing on it.
+ * One it waits on to merge that is a blocker's ({@link blockerPulls}) is not watched: its review and checks are the blocker's run's to answer (HEY-529).
  * @param entry the running run
+ * @param entries the board's runs
  */
-function watchedPulls(entry: Entry): ReadonlyMap<string, WatchedPull> {
+function watchedPulls(entry: Entry, entries: readonly Entry[]): ReadonlyMap<string, WatchedPull> {
   const waits = entry.working?.waits ?? [];
   const asked = entry.review !== undefined && waits.some((wait) => wait.kind === "session" && wait.escalation === "contradicts");
-  const waited = waits.flatMap((wait) => (wait.kind === "pullRequest" ? [[wait.url, { reviewIsTheWait: asked || wait.until === "reviewed" }] as const] : []));
+  const blockers = blockerPulls(entry, entries);
+  const waited = waits.flatMap((wait) => (wait.kind === "pullRequest" && !(wait.until === "merged" && blockers.has(wait.url)) ? [[wait.url, { reviewIsTheWait: asked || wait.until === "reviewed" }] as const] : []));
   const opened = openPulls({ opened: entry.opened }).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
   return new Map([...opened.map(({ url }) => [url, { reviewIsTheWait: asked }] as const), ...waited]);
+}
+
+/** The pull requests of the blockers of the run `entry`: those last read with its blockers, and those of a blocker's run among `entries`, which may have opened since this run started. */
+function blockerPulls(entry: Entry, entries: readonly Entry[]): ReadonlySet<string> {
+  const { blockers = [] } = entry;
+  const listed = blockers.flatMap(({ pulls = {} }) => Object.keys(pulls));
+  const runs = entries.filter(({ ticket }) => blockers.some(({ key }) => key === ticket.key));
+  return new Set([...listed, ...runs.flatMap((run) => pullsOf(run)).map(({ url }) => url)]);
 }
 
 /**
@@ -158,6 +172,11 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
   const entry = context.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(context, entry)) return;
   startOwedReviews(context, entry, troubles.reads);
+  if (!(await didTellMerged(context, entry, troubles.reads))) await actOnTroubles(context, entry, troubles);
+}
+
+/** Tell the worker of `entry` its `troubles`, act on a review that has stood too long, and else say what paperwork holds it, all on `context`. */
+async function actOnTroubles(context: PoolContext, entry: Entry, troubles: Troubles): Promise<void> {
   const { fed, prompted } = await tellWorkerAndRecord(context, entry, troubles);
   const isActed = await endOnStandingBlock({ context, entry, troubles, fed });
   if (prompted || isActed) return;
@@ -368,7 +387,7 @@ function standingReason(url: string, record: FedTrouble): string {
 }
 
 /**
- * What the board recorded for each trouble after this pass: the time it first saw the same trouble kept, the delivery of its prompt kept or made now, and a refusal said. A pull request that could not be read keeps the record it had, so a
+ * What the board recorded for each trouble after this pass, and every record of a merge the worker was told of, which has no trouble: the time it first saw the same trouble kept, the delivery of its prompt kept or made now, and a refusal said. A pull request that could not be read keeps the record it had, so a
  * read that failed neither tells the worker again nor starts the hour over.
  * @param troubles the read of the run's pull requests
  * @param troubles.found the trouble found for each pull request
@@ -382,7 +401,7 @@ function fedAfter(
   { found, unread }: Pick<Troubles, "found" | "unread">,
   { before, now, delivery }: FedJudgement,
 ): Record<string, FedTrouble> {
-  const kept = Object.entries(before).filter(([url]) => unread.has(url));
+  const kept = Object.entries(before).filter(([url, record]) => unread.has(url) || record.sig === MERGED_SIG);
   return Object.fromEntries([...kept, ...[...found].map(([url, trouble]) => {
     const earlier = before[url]?.sig === trouble.sig ? before[url] : undefined;
     const told = wasTold(earlier, trouble) ? earlier?.told : (delivery.told ? now : undefined);
@@ -401,7 +420,7 @@ async function troublesOf(context: PoolContext, entry: Entry, self: string): Pro
   const found = new Map<string, PullTrouble>();
   const unread = new Set<string>();
   const reads = new Map<string, PullFeedback>();
-  for (const [url, wait] of watchedPulls(entry)) {
+  for (const [url, wait] of watchedPulls(entry, context.store.get().entries)) {
     const read = await readOrLogFailure({ context, entry, url, self });
     sortRead({ found, unread, reads }, { url, read, trouble: read === null ? null : troubleOf(url, read, wait) });
   }

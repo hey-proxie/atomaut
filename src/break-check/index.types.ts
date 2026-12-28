@@ -1,5 +1,7 @@
 import type ts from "typescript";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import type { RunWait, ScopeWatch } from "./copy-watch.types.ts";
+import type { CopyKind, CopyPart, Held, Shares, TakePart } from "./held-cores.types.ts";
 
 /** One run of changed lines: the new file's lines `from` to `to`, both counted, and the text the old file had in their place. */
 export type Hunk = Readonly<{ from: number; to: number; removed: string }>;
@@ -72,6 +74,10 @@ export type RunEnd = Readonly<{
   exit?: number;
   /** The exit code decided, and the output is of no runner break-check knows. */
   isUnknownRunner?: boolean;
+  /** The time limit the run was held to, where it had one. */
+  timeLimitMs?: number;
+  /** The time limit was reached by a run that more copies than cores ran beside, and that stalled for at least half of its time, so it says nothing (HEY-533). */
+  isCrowded?: boolean;
 }>;
 
 /** One run of the tests: of `files`, in the copy of job `job`, with `fault` or without one. */
@@ -81,12 +87,12 @@ export type Run = (request: RunRequest) => Promise<RunEnd>;
 
 export type Clock = () => number;
 
-/** What a fault came to. */
+/** What a fault came to. The `unverdicted` of a `partial` one counts the test files the change adds or changes that reach it and gave no verdict. */
 export type Outcome =
   | Readonly<{ kind: "caught"; exit?: number; isUnknownRunner?: boolean }>
   | Readonly<{ kind: "limit"; limit: "memory" | "time"; limitMs: number }>
   | Readonly<{ kind: "not-caught"; isSkipped: boolean }>
-  | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean }>
+  | Readonly<{ kind: "partial"; ran: number; of: number; isSkipped: boolean; unverdicted: number }>
   | Readonly<{ kind: "no-test" }>
   | Readonly<{ kind: "not-run"; why: string }>;
 
@@ -101,10 +107,26 @@ export type Trials = Readonly<{
   deadline: number;
   now: Clock;
   run: Run;
+  /** The test files the change adds or changes, which are tried first. */
+  changed?: ReadonlySet<string>;
   /** The command is run as it stands, so its one unbroken run decides every fault. */
   isWholeCommand?: boolean;
-  /** Told of each fault as it settles. */
-  onSettled?: (tried: Tried) => void;
+  /** Told of each fault as it settles, and of the copies under way where further ones may be started. */
+  onSettled?: OnSettled;
+  /** What starts further jobs beside the first `jobs` (HEY-533); left out, none is. */
+  helpers?: Helpers;
+}>;
+
+/** The jobs of a trial: the faults that wait for one, the jobs under way, and how to start a further one. */
+export type Team = Readonly<{ waiting: () => number; live: () => number; add: () => void }>;
+
+export type Helpers = Readonly<{
+  /** Told once the first jobs run how to start further ones; the answer says that none is wanted any more. */
+  join: (team: Team) => () => void;
+  /** Whether a further job may take another batch. */
+  isWanted: () => boolean;
+  /** Make ready the copy of the further job `job`; false when none can be made. */
+  prepare: (job: number) => Promise<boolean>;
 }>;
 
 /** An unbroken run that can be compared with, or why there is none. */
@@ -125,11 +147,26 @@ export type SharedTrials = Trials & Readonly<{
   problems: Set<string>;
 }>;
 
-/** One fault under trial: `of` test files reach it, `ran` of them have passed with it, and `isSkipped` says one was skipped. */
-export type Attempt = Readonly<{ fault: Fault; of: number; ran: number; isSkipped: boolean }>;
+/** One fault under trial: `of` test files reach it, `ran` of them have passed with it, `isSkipped` says one was skipped, and `unverdicted` of the change's own have given no verdict yet. `setAside` is why a run of those could not be used. */
+export type Attempt = Readonly<{ fault: Fault; of: number; ran: number; isSkipped: boolean; unverdicted: number; setAside?: string }>;
+
+/** What puts a source's tests in order: the source `file`, and the test files the change adds or changes. */
+export type Ordering = Readonly<{ file?: string; changed?: ReadonlySet<string> }>;
+
+/** A run of `files` that said nothing, `isOfChanged` when they are the change's own. */
+export type Passing = Readonly<{ files: readonly string[]; isOfChanged: boolean }>;
+
+/** The run of `files` that came to `verdict`. */
+export type BatchRun = Readonly<{ files: readonly string[]; verdict: Verdict | Outcome | Unmade }>;
+
+/** A run that could not be made, since its run without a fault cannot be compared with. */
+export type Unmade = Readonly<{ kind: "unusable"; why: string }>;
 
 /** A fault, numbered `at`, with the batches of tests still to try it against. */
-export type Waiting = Readonly<{ at: number; attempt: Attempt; batches: readonly string[][] }>;
+export type Waiting = Readonly<{ at: number; attempt: Attempt; batches: readonly string[][]; isRetry?: boolean }>;
+
+/** A run whose time limit says nothing, since the host was too busy. */
+export type Crowded = Readonly<{ kind: "crowded" }>;
 
 /** A fault a job is trying. */
 export type Turn = Readonly<{ job: number; fault: Fault }>;
@@ -147,6 +184,8 @@ export type TrialResults = Readonly<{
   isEveryRow?: boolean;
   /** The command given after `--` cannot be used without a fault: none was tried or settled. */
   broken?: Broken;
+  /** How long the runs that were looked at waited, where the copies were looked at. */
+  waits?: readonly RunWait[];
 }>;
 
 /** The words of each kind of outcome, or null for one that gets no row. */
@@ -182,12 +221,14 @@ export type Ended = Readonly<{ code: number | null; signal: NodeJS.Signals | nul
 export type RunnerSetup = Readonly<{
   /** The run's own directory, for the reports and the list of scopes. */
   directory: string;
-  /** One copy for each job. */
+  /** One copy for each job; a further job's is added when it is made. */
   copies: readonly string[];
+  /** Told of each run's scope, where the copies are looked at. */
+  watch?: ScopeWatch;
   selection: Selection;
   memoryBytes: number;
-  /** The CPU quota of each run's scope, as percent of one core. */
-  quotaPercent?: number;
+  /** Takes each run's part of the cores held: its quota, and what its environment is told beside the usual. */
+  takePart: TakePart;
   /** What `systemd-run` is given beside a scope's name and properties. */
   scopeOptions?: readonly string[];
   /** For each job, what its test commands are started through, which keeps them from acting on this host. */
@@ -198,20 +239,12 @@ export type RunnerSetup = Readonly<{
   signal: AbortSignal;
   /** The folder of a copy that the command runs in, from the copy's root; "" for the root. */
   folder: string;
-  /** What each run's environment is given beside the usual. */
-  extra: NodeJS.ProcessEnv;
 }>;
 
 export type ScopeName = (count: number) => string;
 
 /** A file that holds `text` while something runs, and `original` afterwards. */
 export type Rewritten = Readonly<{ path: string; text: string; original: string }>;
-
-/** How the part of break-check that `budget run` starts went. */
-export type Granted =
-  | Readonly<{ kind: "ran"; code: number }>
-  | Readonly<{ kind: "busy" }>
-  | Readonly<{ kind: "refused" }>;
 
 export type Options = Readonly<{
   base: string;
@@ -235,6 +268,8 @@ export type Found = Readonly<{
   selector: string | null;
   options: Options;
   faults: readonly Fault[];
+  /** The files the change adds or changes, which a selector's test files are ordered by; none with a command. */
+  changed: readonly string[];
   /** The folder the command runs in, from the root; "" for the root. */
   folder: string;
   /** What is linked into each copy. */
@@ -271,6 +306,8 @@ export type BreakCheckDependencies = Readonly<{
   canSandbox: SandboxProbe;
   /** How long a suite slot is waited for before the host counts as busy; left out, 3 minutes. */
   slotWaitMs?: number;
+  /** How an elastic lease is asked for its cores. */
+  shares?: Shares;
 }>;
 
 /** A checkout, and the commit its change is measured from. */
@@ -283,9 +320,6 @@ export type RunInCopy = () => Promise<RunEnd>;
 
 /** The scope of one run, where one can be made, and where its report is written. */
 export type Made = Readonly<{ scope: string | null; report: string }>;
-
-/** A look, now and then, for whether the host was too busy to give a share. */
-export type ShareWait = Readonly<{ look: NodeJS.Timeout; isBusy: () => boolean }>;
 
 /** Whether a test is skipped that would have said whether a fault is caught. */
 export type Skipping = Readonly<{ isSkipped: boolean }>;
@@ -336,9 +370,6 @@ export type Journal = Readonly<{
 /** A destructured name with a default. */
 export type NamedDefault = Readonly<{ name: ts.Identifier; initializer: ts.Expression }>;
 
-/** What was seen of the part under `budget run`: how it exited, whether it was told to stop, given up on, or had its share. */
-export type Waited = Readonly<{ code: number; isStopped: boolean; isBusy: boolean; isGranted: boolean }>;
-
 export type SandboxProbe = () => Promise<boolean>;
 
 /** What is done while a suite slot is held, to its exit code. */
@@ -351,7 +382,7 @@ export type Isolated = Readonly<{ directory: string; root: string; job: number; 
 export type CopyOptions = Readonly<{ linked: Linked; leftOut: string | null; folder: string }>;
 
 /** Where the faults are tried, what stops them, and who is told of each as it settles. */
-export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: (tried: Tried) => void }>;
+export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: OnSettled; tree?: string }>;
 
 /** What a trial in copies printed, and whether its command could not be used without a fault. */
 export type Reported = Readonly<{ report: string; isBroken: boolean }>;
@@ -362,8 +393,11 @@ export type Asked = Readonly<{ found: Found; before: readonly Tried[] }>;
 /** Where a copy's links are made from and to. */
 export type Places = Readonly<{ root: string; realRoot: string; into: string }>;
 
-/** A runner's setup, with which runner its run without a fault showed. */
-export type Seeing = RunnerSetup & Readonly<{ seen: Set<"unittest"> }>;
+/** A runner's setup, with which runner its run without a fault showed, and the part of the cores of the run under way. */
+export type Seeing = RunnerSetup & Readonly<{ seen: Set<"unittest">; part: CopyPart }>;
+
+/** Where one run goes: its scope, and the quota each unbroken run had, by its test files. */
+export type Placed = Readonly<{ scope: string | null; unbrokenQuotas: Map<string, number>; kind: CopyKind }>;
 
 /** The last of what a command printed, once it ended. */
 export type KeptOutput = () => Promise<string>;
@@ -383,6 +417,9 @@ export type Wanted = Readonly<{ memoryBytes: number; most: number }>;
 /** The faults of a trial that are still to be tried, and those an earlier run settled. */
 export type Remaining = Readonly<{ before: readonly Tried[]; left: readonly Fault[]; journal: Journal }>;
 
+/** A run that ended in a watched scope, and whether the host was too busy for its time limit. */
+export type Watched = Readonly<{ end: LimitedEnd; isCrowded: boolean }>;
+
 /** A run that ended, and what was made for it. */
 export type Ran = Readonly<{ end: LimitedEnd; made: Made }>;
 
@@ -393,7 +430,7 @@ export type Listed = Readonly<{ faults: readonly Fault[]; links: readonly string
 export type Refused = Readonly<{ why: string }>;
 
 /** The copies of a run under its `directory`, and what ends its runs. */
-export type Copied = Readonly<{ directory: string; copies: readonly string[]; signal: AbortSignal }>;
+export type Copied = Readonly<{ directory: string; copies: readonly string[]; isolations: ReadonlyArray<readonly string[]>; held: Held; watch: ScopeWatch | undefined; signal: AbortSignal }>;
 
 /** How a journal is opened: `isFresh` removes what it held. */
 export type Opening = Readonly<{ isFresh: boolean }>;
@@ -402,9 +439,9 @@ export type Opening = Readonly<{ isFresh: boolean }>;
 export type StoppedAt = Readonly<{ done: number; total: number; isFresh: boolean }>;
 
 /** What keeping the faults as they settle needs. */
-export type Keeping = Readonly<{ journal: Journal; settled: Tried[]; stop: AbortSignal; say: () => void }>;
+export type Keeping = Readonly<{ journal: Journal; settled: Tried[]; stop: AbortSignal; say: (underWay?: number) => void }>;
 
-export type OnSettled = (tried: Tried) => void;
+export type OnSettled = (tried: Tried, underWay?: number) => void;
 
 export type Append = (line: string) => void;
 

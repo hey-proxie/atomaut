@@ -1,25 +1,36 @@
 /** The faults tried in copies of the checkout, which are gone when the trying ends, however it ends. */
 import { execFile } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { MEMORY_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
+import { CopyUse, readCopyUnder } from "./copy-use.ts";
+import { CopyWatch } from "./copy-watch.ts";
+import { FurtherCopies } from "./further-copies.ts";
+import { heldBy } from "./held-cores.ts";
+import type { Held } from "./held-cores.types.ts";
 import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
-import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Tried, TrialResults, Trying } from "./index.types.ts";
+import type { ReadCopy } from "./copy-use.types.ts";
+import type { Leave } from "./copy-watch.types.ts";
+import type { Copying, Jobs, LookNow } from "./in-copies.types.ts";
+import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Team, Tried, TrialResults, Trying } from "./index.types.ts";
 import { openJournal } from "./journal.ts";
 import { scopeProperties } from "./limited-run.ts";
 import { isOwnForm } from "./options.ts";
 import { WHOLE_COMMAND } from "./output-verdict.ts";
 import { runnerOf } from "./runner.ts";
 import { scopeNameOf } from "./scope-name.ts";
-import { copyShare } from "./share.ts";
+import { heldJobs } from "./share.ts";
 import { progressWords, reportOf, stoppedWords } from "./table.ts";
 import { runTrials } from "./trials.ts";
 
 const MS_PER_MINUTE = 60_000;
+const LOOK_EVERY_MS = 5000;
+const CGROUPS = "/sys/fs/cgroup";
 const MOST_OUTPUT = 64 * 1024 * 1024;
 const SIGNALLED_EXIT = 130;
 /** The command given after `--` failed or ran no test with no fault, so none was tried. */
@@ -137,8 +148,17 @@ async function tried(trial: CopyTrial, directory: string, stop: AbortSignal): Pr
   const { plan } = trial;
   const first = resolve(directory, "copy-0");
   await makeCopy(plan.root, first, plan);
-  if (!isOwnForm(plan.options)) return triedInCopies(trial, { directory, stop });
-  return resumed(trial, { directory, stop }, await remainingOf(trial, first));
+  const tree = readerOf(trial) === null ? undefined : await treeOfCopy(first);
+  const trying = { directory, stop, tree };
+  return isOwnForm(plan.options) ? resumed(trial, trying, await remainingOf(trial, first)) : triedInCopies(trial, trying);
+}
+
+/** What reads the copies, or null where they cannot be looked at: without scopes, which `scopeName` names, or without break-check's own cgroup, beside which theirs are, that `dependencies` says. */
+function readerOf({ dependencies, scopeName }: CopyTrial): ReadCopy | null {
+  if (scopeName === null) return null;
+  const own = dependencies.cgroup?.();
+  if (!own) return null;
+  return dependencies.shares?.read ?? readCopyUnder(join(CGROUPS, dirname(own)));
 }
 
 /** What the journal of the `plan`, whose tree the copy `first` holds, leaves to be tried; `dependencies` says where the journal is. */
@@ -154,7 +174,7 @@ async function resumed(trial: CopyTrial, trying: Trying, { journal, before, left
   const { dependencies, plan } = trial;
   const jobs = Math.max(1, Math.min(plan.jobs, left.length));
   const settled = [...before];
-  const onSettled = keeping({ journal, settled, stop: trying.stop, say: () => dependencies.complain(progressWords(settled.length, plan.faults.length, jobs)) });
+  const onSettled = keeping({ journal, settled, stop: trying.stop, say: (underWay = jobs) => dependencies.complain(progressWords(settled.length, plan.faults.length, underWay)) });
   const results = await triedInCopies({ ...trial, plan: { ...plan, jobs, faults: left } }, { ...trying, onSettled });
   const all = new Map((trying.stop.aborted ? settled : [...before, ...results.tried]).map((each) => [each.fault, each]));
   return { ...results, tried: plan.faults.flatMap((fault) => all.get(fault) ?? []) };
@@ -162,25 +182,62 @@ async function resumed(trial: CopyTrial, trying: Trying, { journal, before, left
 
 /** What is done with each fault as it settles, until `stop` says so: it is kept in the `journal` and among the `settled`, and `say` tells how far the run is. */
 function keeping({ journal, settled, stop, say }: Keeping): OnSettled {
-  return (each) => {
+  return (each, underWay) => {
     if (stop.aborted) return;
     journal.keep(each);
     settled.push(each);
-    say();
+    say(underWay);
   };
 }
 
-/** One copy for each job of `trial` beside the first under `directory`, and its faults tried in them until the time ends or `stop` says so; `onSettled` is told of each. */
-async function triedInCopies(trial: CopyTrial, { directory, stop, onSettled }: Trying): Promise<TrialResults> {
+/** One copy for each job of `trial` beside the first under `directory`, and its faults tried in them until the time ends or `stop` says so; `onSettled` is told of each. `tree` is the first copy's, where the copies are looked at. */
+async function triedInCopies(trial: CopyTrial, { directory, stop, tree, onSettled }: Trying): Promise<TrialResults> {
   const { plan, selection } = trial;
   if (plan.faults.length === 0) return { tried: [], alreadyFailing: [], problems: [] };
   const copies = Array.from({ length: plan.jobs }, (_, job) => resolve(directory, `copy-${job}`));
   for (const copy of copies.slice(1)) await makeCopy(plan.root, copy, plan);
   const deadline = plan.since + plan.options.minutes * MS_PER_MINUTE;
-  const run = await runnerIn(trial, { directory, copies, signal: endingAt(deadline, stop) });
+  const jobs = await jobsIn(trial, { directory, copies, tree, signal: endingAt(deadline, stop) });
   const now = (): number => (stop.aborted ? Infinity : Date.now());
   const faults = plan.faults.filter((fault) => fault.unrunnable !== undefined || selection.files[fault.file] !== undefined);
-  return runTrials({ faults, tests: selection.files, isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run, onSettled });
+  const results = await runTrials({ faults, tests: selection.files, changed: new Set(plan.changed), isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run: jobs.run, onSettled, helpers: jobs.helpers });
+  return ended(jobs, results);
+}
+
+/** The `results` of a trial, with what the looks of its `watch` saw, once `settle` has left the lease as it was named. */
+async function ended({ settle, watch }: Jobs, results: TrialResults): Promise<TrialResults> {
+  await settle?.();
+  return watch === undefined ? results : { ...results, waits: watch.waits() };
+}
+
+/** What runs the jobs of `trial` in the `copies` under `directory`, until `signal` ends them, and, where the copies can be looked at, what starts further ones in copies of `tree`. */
+async function jobsIn(trial: CopyTrial, { directory, copies, tree, signal }: Copying): Promise<Jobs> {
+  const { dependencies, plan } = trial;
+  const held = heldBy({ ...dependencies.shares, environment: dependencies.environment, copies: plan.jobs, say: dependencies.complain });
+  const watch = watchOf(trial, held);
+  const isolations = await Promise.all(copies.map((_, job) => isolationIn(trial, directory, job)));
+  const run = runnerIn(trial, { directory, copies, isolations, held, watch, signal });
+  if (watch === undefined) return { run };
+  const further = new FurtherCopies({ plan, directory, tree: tree!, copies, isolations, isolationOf: (job) => isolationIn(trial, directory, job), say: dependencies.complain, isWanted: () => !signal.aborted && watch.isWanted(), onRefused: () => watch.refuse() });
+  const helpers = { join: (team: Team) => watch.join(team), isWanted: () => watch.isWanted(), prepare: (job: number) => further.prepare(job) };
+  return { run, watch, helpers, settle: () => held.settle() };
+}
+
+const isolationIn = ({ plan, isSandboxed }: CopyTrial, directory: string, job: number): Promise<string[]> => isolationOf({ ...plan, directory, job, isSandboxed });
+
+/** What watches the copies of `trial` as they share the cores `held`, where they can be looked at. */
+function watchOf(trial: CopyTrial, held: Held): CopyWatch | undefined {
+  const read = readerOf(trial);
+  if (read === null) return undefined;
+  const { dependencies: { environment, complain, shares = {} } } = trial;
+  const { lookEveryMs = LOOK_EVERY_MS, now = Date.now, every = onTimer } = shares;
+  const booked = Number(environment[MEMORY_ENV] ?? 0) / heldJobs(environment);
+  return new CopyWatch({ use: new CopyUse({ read, now, everyMs: lookEveryMs }), held, say: complain, bookedBytesPerCore: booked, everyMs: lookEveryMs, every });
+}
+
+function onTimer(ms: number, look: LookNow): Leave {
+  const timer = setInterval(look, ms);
+  return () => clearInterval(timer);
 }
 
 /** What aborts at `deadline`, or when `stop` does. */
@@ -189,11 +246,9 @@ function endingAt(deadline: number, stop: AbortSignal): AbortSignal {
   return AbortSignal.any([stop, AbortSignal.timeout(left)]);
 }
 
-/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, sandboxed where `isSandboxed`, over `dependencies`. */
-async function runnerIn({ dependencies, plan, selection, scopeName, scopeOptions, isSandboxed }: CopyTrial, { directory, copies, signal }: Copied): Promise<Run> {
-  const isolations = await Promise.all(copies.map((_, job) => isolationOf({ ...plan, directory, job, isSandboxed })));
-  const { quotaPercent, told } = copyShare(dependencies.environment, plan.jobs);
-  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, extra: told, quotaPercent, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
+/** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, each with a part of the cores `held`, through its `isolations`, told to `watch`, over `dependencies`. */
+function runnerIn({ dependencies, plan, selection, scopeName, scopeOptions }: CopyTrial, { directory, copies, isolations, held, watch, signal }: Copied): Run {
+  return runnerOf({ directory, copies, selection, isolations, folder: plan.folder, takePart: held.take, watch, memoryBytes: plan.options.memoryBytes, scopeName, scopeOptions, control: dependencies.control, signal });
 }
 
 /** What the reader has to know beside the table: how the run went, which `scopeName` says, and the files of `faults` that are not among `files`. */

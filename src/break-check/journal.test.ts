@@ -26,7 +26,7 @@ async function keepingA(directory: string): Promise<void> {
 test("HEY-489: caught, limit and not-caught faults are kept, by their path, place and text; not-run and partial ones are tried again", async () => {
   const directory = temporaryDirectory("journal-");
   const first = await openJournal(directory, parts, KEPT);
-  const outcomes: Outcome[] = [CAUGHT, { kind: "limit", limit: "time", limitMs: 3 }, { kind: "not-caught", isSkipped: false }, { kind: "not-run", why: "x" }, { kind: "partial", ran: 1, of: 2, isSkipped: false }];
+  const outcomes: Outcome[] = [CAUGHT, { kind: "limit", limit: "time", limitMs: 3 }, { kind: "not-caught", isSkipped: false }, { kind: "not-run", why: "x" }, { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0 }];
   for (const [at, outcome] of outcomes.entries()) first.keep({ fault: fault(String(at)), outcome });
   const second = await openJournal(directory, parts, KEPT);
   assert.deepEqual(outcomes.map((_, at) => second.outcomeOf({ ...fault(String(at)), words: "renamed" })), [...outcomes.slice(0, 3), undefined, undefined]);

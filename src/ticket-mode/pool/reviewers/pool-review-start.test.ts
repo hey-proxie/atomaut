@@ -14,6 +14,7 @@ import { REVIEW_START_MS } from "../../server.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { EndedRunGiven } from "./pool-review-start.types.ts";
 import type { Release, StderrAct } from "../index.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -25,7 +26,7 @@ const stamped = (lines: string[]) => lines.map((line) => `2026-10-26T18:00:00.12
 const SUITE_LOG = stamped(["not ok 3 - the push is the end of the round", "AssertionError: expected 1 to equal 2", "##[error]Process completed with exit code 1."]);
 
 /** Lets what the pool started and did not wait for (the round a watch queued and the tick it kicked) finish. */
-const settled = async (): Promise<void> => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = async (): Promise<void> => poolWorkSettled();
 
 /**
  * The full sweep `later` ms after the host stopped refusing to start a reviewer: the lines it logged.

@@ -1,6 +1,7 @@
 import type { DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import type { regionScopeOf } from "../../pulls/pr-open-region.ts";
 import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
+import type { StepPaths } from "../plan-claims/step-region.types.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { Keywords, Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { GitSync } from "./index.types.ts";
@@ -23,6 +24,8 @@ export type TicketContext = Readonly<{
   regionText: string;
   /** Which section the Region in `regionText` came from, as the pass line says: a plan's `## Paths`, or a `## Region`. */
   regionFrom: string;
+  /** The paths each step of the plans lists, which a plan step's pull request is checked against instead (HEY-527). Absent is none. */
+  stepPaths?: StepPaths;
   /** Whether the machine opens pull requests ready (`tickets.drafts: false`), which the pool marks beside the run's outcome file. */
   readyRun: boolean;
   /** The pre-PR review skill the machine names (`tickets.prReview`), which the body must say ran, or null for none. */
@@ -61,7 +64,7 @@ export type TicketReadDependencies = Readonly<{
 }>;
 
 /** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */
-export type TicketRegion = Pick<TicketContext, "regionText" | "regionFrom" | "afterMerge">;
+export type TicketRegion = Pick<TicketContext, "regionText" | "regionFrom" | "stepPaths" | "afterMerge">;
 
 /** What the ticket's files are read from: the tracker, the ticket, the plan's pattern, and the folder the files are downloaded into. */
 export type RegionFilesInputs = { tracker: TicketSource; ticket: Ticket; plan: string | null; directory: string };
@@ -82,7 +85,7 @@ export type StepCheck = () => StepVerdict;
 export type TicketChecks = { refusal: string | null; notes: string[] };
 
 /** What the ticket's checks are made on: the ticket run's body and context, the git reads and the diff the checks use. */
-export type TicketChecksInputs = { body: string; ticket: TicketContext; git: GitSync; base: string; diff: DiffReading; rootFiles?: Set<string> };
+export type TicketChecksInputs = { body: string; ticket: TicketContext; git: GitSync; base: string; diff: DiffReading; rootFiles?: Set<string>; isSettled?: boolean };
 
 /** What the local review step is made on: the `gh pr` subcommand, the body, the run's context, the git read, and the base. */
 export type LocalReviewStepInputs = { mode: string; body: string; ticket: TicketContext; git: GitSync; base: string };
@@ -94,7 +97,7 @@ export type RegionCheckInputs = { git: GitSync; base: string; rootFiles?: Set<st
 export type DiffNames = { ok: true; files: string[] } | { ok: false; why: string };
 
 /** What the Region's verdict is made on: the ticket run, its base, the Region's declared files, its scope and the changed files. */
-export type RegionVerdictInputs = { ticket: TicketContext; base: string; declared: string[]; scope: ReturnType<typeof regionScopeOf>; changed: string[] };
+export type RegionVerdictInputs = { ticket: TicketContext; from: string; base: string; declared: string[]; scope: ReturnType<typeof regionScopeOf>; changed: string[] };
 
 /** The repository's changeset facts the changeset check reads. */
 export type ChangesetOptions = { hasChangesets: boolean };

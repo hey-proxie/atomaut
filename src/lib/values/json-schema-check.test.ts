@@ -15,6 +15,7 @@ const ANSWER: JsonSchema = {
 const CASES: readonly Case[] = [
   { name: "type", schema: { type: "string" }, passes: "a", fails: 1, problem: "$: expected string" },
   { name: "type integer", schema: { type: "integer" }, passes: 2, fails: 2.5, problem: "$: expected integer" },
+  { name: "type integer, past what a number holds exactly", schema: { type: "integer" }, passes: Number.MAX_SAFE_INTEGER, fails: Number.MAX_SAFE_INTEGER + 1, problem: "$: expected integer" },
   { name: "type number", schema: { type: "number" }, passes: 2.5, fails: NaN, problem: "$: expected number" },
   { name: "type boolean", schema: { type: "boolean" }, passes: false, fails: 0, problem: "$: expected boolean" },
   { name: "type array", schema: { type: "array" }, passes: [], fails: {}, problem: "$: expected array" },

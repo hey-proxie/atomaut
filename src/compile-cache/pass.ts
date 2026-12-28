@@ -7,13 +7,29 @@ import { opendirSync, unlinkSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { cacheFolderOf } from "./cache-root.ts";
 import { Tally } from "./tally.ts";
+import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { EntryStream, EntryTaker, Pass, SweepOptions } from "./pass.types.ts";
 
 /** A pass of `options` that has found nothing yet. */
 export function newPass(options: SweepOptions): Pass {
-  const tally = new Tally();
-  for (const why of options.nodes.unsure) tally.note(`no folder is taken whole: ${why}`);
-  return { options, tally };
+  const pass = { options, tally: new Tally() };
+  nodesNow(pass);
+  return pass;
+}
+
+/** The Nodes in use, searched for now: a run lasts hours, and one may be installed meanwhile. Why the search cannot be trusted is noted once in the `pass`. */
+export function nodesNow(pass: Pass): NodesInUse {
+  const nodes = pass.options.nodes();
+  for (const why of nodes.unsure) {
+    pass.tally.distrustNodes();
+    noteOnce(pass, `no folder is taken whole: ${why}`);
+  }
+  return nodes;
+}
+
+/** Notes `text` in the `pass` unless it says it already. */
+function noteOnce(pass: Pass, text: string): void {
+  if (!pass.tally.notes().includes(text)) pass.tally.note(text);
 }
 
 /** Hands each entry of `directory` to `take`, one at a time, while the `pass` has time. */
@@ -40,7 +56,7 @@ export function didRemoveEntry(pass: Pass, folder: string, path: string): boolea
     throw new Error(`refused at the delete: ${path} is not inside a version folder of ${root}`);
   }
   const isGone = doesGoOn(pass) && didUnlink(pass, path);
-  if (isGone) pace.removed();
+  if (isGone) pace.removed(pass.pacing);
   return isGone;
 }
 

@@ -144,7 +144,7 @@ function reviewPull(look: Readonly<PullLook>): Promise<Readonly<PullReading> | n
 export async function keepUnseenBlock(on: ReviewedHead): Promise<boolean> {
   const { ctx: context, reviewer, url, state } = on;
   if (isReviewBlocked(context, url, state.head)) return true;
-  if (hasWrittenVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
+  if (await hasWrittenVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
   const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
   return shouldKeepBlock(on, look !== undefined && isReviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
 }

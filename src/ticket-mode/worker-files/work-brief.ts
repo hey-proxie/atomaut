@@ -122,7 +122,7 @@ ${ticketCommentsText({ comments, ticket, audience: "pull request" })}
 ## Files from the ticket
 
 ${filesText(attachments)}
-${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText({ bases: stackedOn, worktreeCommand, opening: stackOpening, overlap: overlapStack })}${stepsText(steps, { base: stepBase, worktreeCommand, opening: stackOpening })}${continuesText(continues, ticket.key, keywords.closing)}${openedText(opened)}${closedWorkText(closed, "pull request")}
+${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText({ bases: stackedOn, worktreeCommand, overlap: overlapStack })}${stepsText(steps, { base: stepBase, worktreeCommand, opening: stackOpening })}${continuesText(continues, ticket.key, keywords.closing)}${openedText(opened)}${closedWorkText(closed, "pull request")}
 `;
 }
 

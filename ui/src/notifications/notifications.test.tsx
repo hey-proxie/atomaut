@@ -190,7 +190,7 @@ describe("clearing all", () => {
   });
 
   it("waits on an item's Clear button while its dismiss is out", async () => {
-    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
     const { base } = await panelOver([finished()], { more: (view) => ({ post: keeping(view) }), page: "tickets", wrap: (base) => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? (async () => { await held; return base(input, init); })() : base(input, init))) as Fetch, base) });
     const clear = inPanel().getByRole("button", { name: "Clear notification: done, 2 min ago" }) as HTMLButtonElement;
     fireEvent.click(clear);

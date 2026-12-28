@@ -3,7 +3,8 @@
  * The board's side of a change hint: what it holds open, and the reads it makes for it (HEY-287).
  */
 import { attempt } from "../../lib/attempt.ts";
-import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { isSamePull, repositorySlugOf } from "../board-view/pull-url.ts";
+import { runPlace } from "../pool/pool-state.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { FollowedPull } from "../followed-pulls/store.types.ts";
@@ -15,13 +16,16 @@ import { recordPullStandingNow } from "../pull-merges/sweep.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { HeldPull } from "./read-requests.types.ts";
 import type { PoolReads } from "./pool-reads.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /**
  * The reads of `ctx` for hints. A read drops what the code host remembers first, so it is a fresh one, and drops all of it before the first look, so the looks share one query.
  * @param context the pool
  */
 export function hintedReadsOf(context: PoolContext): PoolReads {
-  return { openPulls: () => openPullsOf(context), recordStanding: (url) => recordStanding(context, url), readPulls: (urls) => readPulls(context, urls), listening: listeningOf(context) };
+  const standing = (url: string): Promise<void> => underWay(context, `a hinted read of how ${url} stands`, recordStanding(context, url));
+  const pulls = (urls: readonly string[]): Promise<void> => underWay(context, `a hinted read of ${urls.join(", ")}`, readPulls(context, urls));
+  return { openPulls: () => openPullsOf(context), recordStanding: standing, readPulls: pulls, listening: listeningOf(context) };
 }
 
 /**
@@ -83,7 +87,19 @@ function headsOf(context: PoolContext, url: string): string[] {
  */
 async function recordStanding(context: PoolContext, url: string): Promise<void> {
   context.codeHost.refreshPull?.(url);
+  watchHoldersAtOnce(context, url);
   await recordPullStandingNow(context, url);
+}
+
+/**
+ * Has the watch read each running run that opened the pull request at `url` in a pass asked for now, inside its minute (HEY-530): a merge may end the run's wait.
+ * @param context the pool
+ * @param url the pull request's address
+ */
+function watchHoldersAtOnce(context: PoolContext, url: string): void {
+  const holders = context.store.get().entries.filter((entry) => entry.phase === "running" && (entry.opened ?? []).some((pull) => isSamePull(pull.url, url)));
+  for (const entry of holders) context.pullReadAt.delete(runPlace(context, entry).name);
+  if (holders.length > 0) context.wake.run();
 }
 
 /**

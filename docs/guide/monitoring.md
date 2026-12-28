@@ -4,14 +4,16 @@ A ready-made, self-hosted stack that reads each host's journal and shows the fai
 
 | Part | Runs on | Does | Memory limit |
 | --- | --- | --- | --- |
-| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives, temperature and the boot time | 128 MB |
+| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, processor time, memory, pressure, drives, temperature and the boot time | 128 MB, or 256 MB on a host that receives |
 | VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
-| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
+| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 512 MB |
 | Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
 
 The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
 
 VictoriaLogs runs two queries at a time, with four readers each, and a third waits its turn. It does not count all the memory a query takes: given more memory and no such limit, it was killed by ten `atomaut errors` at once. Change its memory (`-memory.allowedBytes` and the container's limit) and these two flags together, in [`compose.yaml`](../../host/monitoring/compose.yaml), and run `src/monitoring/log-store-memory.host.test.ts` as that file says.
+
+The collector of a store with a tunnel takes each post of a shipper apart in memory, so its limit is the larger one. On 2026-12-28 it was killed at 128 MB: it stood at 111 to 127 MB, level over 75 minutes, and one shipper wrote 9,687 lines (3.5 MB) in ten seconds, which raised it by about 30 MB when they were replayed. So a collector now posts at most 1,000 lines at a time, and the receiving one passes them on as soon as it holds 1,000, or after a second. In trials with two Vectors the same burst then peaked at 118 MB where it had peaked at 138, and three times the burst at 135 MB where it had peaked at 207. `src/monitoring/collector-restart.host.test.ts` holds the bound, and that no line is lost when the receiving collector is killed or stopped.
 
 **The store** is one host with Docker Compose and disk to spare. **A shipper** is any other host. Every port listens on 127.0.0.1 only: Grafana 3300, VictoriaLogs 9428, VictoriaMetrics 8428. A shipper's lines travel through an SSH tunnel that the store opens to the shipper's own loopback, so nothing is sent in the clear and the store needs no open port. The tunnel ends at two write-only ports of the store's Vector (9429 and 8429): a shipper can add lines and numbers, and can read or delete none. VictoriaLogs and VictoriaMetrics themselves ask for no sign-in, so any user of the store host can read them.
 
@@ -83,7 +85,7 @@ Wait about a minute after an install before you look for numbers: the first figu
 
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`.
 
-`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`) than the installed one, the installed Vector validates the new files, they take the old ones' place and the collector is restarted if it runs. The replaced file is kept as `<name>.yaml.bak`. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). Everything else stays as installed until you run the installer again: the alert rules, the containers, the tunnel and Vector itself.
+`atomaut update` brings the collector's rules up to date on a host that has `monitoring-vector.service` installed and where the update also installs atomaut's units (not a ticket-only host): where the release renders another `vector.yaml` (or `receive.yaml`, or `monitoring-vector.service`) than the installed one, the installed Vector validates the new yaml files, they take the old ones' place and the collector is restarted if it runs. A replaced file is kept as `<name>.bak` beside it. When the unit is replaced, systemd reads it again before the restart, and a memory limit set by hand with `systemctl --user set-property --runtime` is removed, since it would stay above the unit's own until the host restarts. A change made by hand in the unit's file itself is replaced too. A collector that does not stay up gets the old files back. A file Vector refuses changes nothing, and the update says `COULD NOT INSTALL the monitoring rules`. The same update replaces an installed `release-tunnel.sh` that is not the release's. On the store host it also brings the dashboards up to date (see [A project's dashboards](#a-projects-dashboards)). On the store host it also applies the release's `compose.yaml` where it is not the installed one and the store has containers, stopped ones too: Compose checks the new file and fetches missing images while the old containers run, then recreates only the containers whose settings changed. The volumes stay, an unchanged file starts nothing, and the replaced file is kept as `compose.yaml.bak`. A store that does not stay up on the new file gets the old one back, and the update says `COULD NOT INSTALL the store's settings`; that file is not tried again until a release ships another or you run the installer. Everything else stays as installed until you run the installer again: the alert rules, the tunnel (its unit too) and Vector itself.
 
 Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
 
@@ -145,13 +147,17 @@ A queued ticket is counted under one reason, the first of these that applies:
 | 5 | Something else: see Queued tickets by reason | a queued ticket is held by the board |
 | 0 | Nothing: queued work is starting | none of these |
 
+**Free cores a run could have held** sums, over each minute or more, the free cores that leases could have held at the moment they were sent, for wide leases and fixed ones apart. It is 0 unless the host is calm. **Oldest 'could hold' line** is how long the oldest such line of `atomaut budget` has stood, again for the two kinds apart, with a mark at 5 minutes.
+
 **Who holds the cores** and **Booked memory** stack what each lease name has booked, the cores live runs hold outside leases, the cores heavy services hold, and what is free. A host that cannot be read shows the booked figures only. **Commands waiting for cores** counts commands short of cores, or held because cores are kept for an older one; those that wait for anything else are one line without a name. **Longest wait for cores** is the longest of the first kind.
 
 **Tickets that wait** counts each ticket once. "On another ticket" is a queued ticket that another one holds, or a run that waits on a ticket or on another ticket's pull request. "On something outside the board" is any other run in a wait: a fleet job or lease, a CI run, another pull request, a session ask or background work. A run on a dialog question is in neither.
 
 A lease's `--name` is free text, so it is cleaned before it is sent: lower-cased and split on everything but letters and digits, it loses the parts that are numbers, letters followed by two or more digits, or the team prefix of a ticket on the queue, and is cut to 40 characters (`unnamed` when nothing is left). Each figure has at most 20 names a send, the rest added up as `other`. A name that has gone is sent once more as 0, beside those 20. Other words of a `--name` are sent as written.
 
-The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued`, `atomaut_tickets_held{reason}`, `atomaut_cores_total`, `atomaut_cores_free`, `atomaut_cores_runs`, `atomaut_cores_services`, `atomaut_cores_leased{name}`, `atomaut_memory_free_bytes`, `atomaut_memory_leased_bytes{name}`, `atomaut_core_waits{name}`, `atomaut_core_wait_longest_seconds{name}`, `atomaut_commands_waiting_otherwise`, `atomaut_tickets_waiting_on_tickets`, `atomaut_tickets_waiting_outside` and `atomaut_bottleneck`, each with the label `host`. No ticket key, title or description is sent.
+The figures are `atomaut_slots_used`, `atomaut_slots_total`, `atomaut_runs{state}`, `atomaut_tickets_queued`, `atomaut_tickets_held{reason}`, `atomaut_cores_total`, `atomaut_cores_free`, `atomaut_cores_runs`, `atomaut_cores_services`, `atomaut_cores_leased{name}`, `atomaut_memory_free_bytes`, `atomaut_memory_leased_bytes{name}`, `atomaut_core_waits{name}`, `atomaut_core_wait_longest_seconds{name}`, `atomaut_commands_waiting_otherwise`, `atomaut_tickets_waiting_on_tickets`, `atomaut_tickets_waiting_outside` and `atomaut_bottleneck`, each with the label `host`, and, with the labels `host` and `lease` (`wide` or `fixed`), `atomaut_cores_could_hold` and `atomaut_could_hold_seconds`. No ticket key, title or description is sent.
+
+The suite slots are sent on the same minute (HEY-506), each with the label `host`: `atomaut_suite_slots_total`, `atomaut_suite_slots_held`, `atomaut_suite_slot_waits` (runs that wait for one), and, with the label `slot`, `atomaut_suite_slot_held_seconds` and `atomaut_suite_slot_holder_cores` (the cores the holder's processes used since the last send; a holder seen for the first time has none). A free slot reads 0 in both. A run ended for holding a slot and doing nothing is logged at `level=error`, with or without a metrics store, naming its ticket, command and slot.
 
 ## How work flows
 
@@ -217,16 +223,34 @@ A project puts its Grafana dashboards in a `grafana/` folder at the root of its 
 
 Every `atomaut update` on the store host that installs atomaut's units (about every 10 minutes; not on a ticket-only host), and the store's install at its end, reads the files directly in `grafana/` of each repository, at its default branch, as the GitHub account the update runs under. So a merged dashboard is in Grafana within about 10 minutes, under its own title. Each file goes to `grafana/dashboards/projects/<owner>/<name>/` in `~/.local/share/atomaut-monitoring`, a folder that is the tool's alone. No container is restarted. An installed file also gets the deploy and restart marks, for all hosts (see [How work flows](#how-work-flows)); an annotation of the same name that it already holds is left as it is. The same update replaces atomaut's own dashboards when the release holds others, and removes one that an earlier update or install put there and the release no longer holds.
 
+A file kept elsewhere, or on another branch, is named on its own:
+
+```json
+"tickets": {
+  "monitoring": {
+    "dashboardFiles": [
+      { "repository": "example/shop", "path": "ops/shop.dashboard.json", "branch": "main" }
+    ]
+  }
+}
+```
+
+`branch` is optional and means the default branch. A repository is in `dashboards` or in `dashboardFiles`, not both, and two files of one repository cannot end in the same name, since each is installed as `projects/<owner>/<name>/<file name>`. These files are judged and installed like the others, after those of `dashboards`, in the setting's order. One that cannot be fetched keeps its installed copy, also when the answer is that there is no such file, since a wrong path, a wrong branch and lost access say the same. Its copy is removed when its entry leaves the setting.
+
 The update's output says each file it installs, replaces or removes, and says nothing when nothing changed. A file is refused, with the repository, the file and the reason, and the update says `COULD NOT INSTALL the dashboards`, when:
 
 - its name is not letters, digits, `.`, `_` and `-` ending in `.json`, or it is larger than 1 MB;
 - it is not a JSON object with a `panels` list;
 - it has no `uid` of at most 40 letters, digits, `-` and `_`, or no `title`;
-- its uid or its title is used by one of atomaut's dashboards, by a file somebody copied into the dashboards folder (the line names the file to delete), or by a file that comes before it: repositories in the setting's order, files by name. Grafana saves no dashboard of the folder while one uid or title is used twice.
+- its uid or its title is used by one of atomaut's dashboards, by a file somebody copied into the dashboards folder (the line names the file to delete), or by a file that comes before it: repositories in the setting's order, files by name, then `dashboardFiles` in its order. Grafana saves no dashboard of the folder while one uid or title is used twice.
 
-An installed file stays when its repository cannot be read (a `level=warn` line says so) or when its new version is refused. It is removed when it is gone from the repository, when the repository is gone from the setting, or when a file that comes before it now has its uid or title. A private repository the account cannot read is one that cannot be read, and so is one whose file tree is too large for GitHub to list whole.
+An installed file of a `grafana/` folder stays when its repository cannot be read (a `level=warn` line says so) or when its new version is refused. It is removed when it is gone from the repository, when the setting no longer names it, or when a file that comes before it now has its uid or title. A private repository the account cannot read is one that cannot be read, and so is one whose file tree is too large for GitHub to list whole.
+
+Each file the last update could not install, or could not read, is an item of the Health lane of `needs_attention` on the store host's board, which says why and whether an older copy stays. It goes once an update takes the file. The update leaves this list in `dashboard-problems.json` in `~/.local/share/atomaut-monitoring`.
 
 ## On the board
+
+A container of the store that restarted, or was killed for memory, is said on the board of the store host, with its name, how often in the last 24 hours (or since the board last looked, when that is over a day ago) and why: at the container's own limit, while the host was out of memory, or not for memory (read `docker logs`). `needs_attention` lists it in its Health lane, `check_in` counts it under `health:`, and `check_in` also says it on a `Store:` line when the board found it inside the check-in's window. The board reads `docker inspect` and the kernel's lines (`journalctl -k`) at each tracker refresh, which needs no privilege its user does not have; a kill inside a test's own limit names no container of the store and is not counted. The board's first look only takes the restart counts down (HEY-511).
 
 When the board's own host has I/O `full avg10` at 10% or more, the board looks every 5 s for threads of its user's processes that wait for a forced save (`jbd2_log_wait_commit` in `/proc/<pid>/task/<tid>/wchan`), and `check_in` names them under `Pressure:`, by program and run, over the last minute (HEY-487):
 
@@ -278,7 +302,7 @@ On the store, while the stack runs:
 node ~/.atomaut/tool/current/src/monitoring/load.ts --minutes=30
 ```
 
-It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit.
+It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit. The metrics store's limit has the figure it was set against written above it in [`compose.yaml`](../../host/monitoring/compose.yaml): on 2026-12-27 it used at most 194 MiB with 973 series and every dashboard's queries asked once a minute.
 
 ## Remove it
 

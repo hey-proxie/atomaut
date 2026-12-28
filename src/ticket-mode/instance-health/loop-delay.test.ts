@@ -21,8 +21,8 @@ function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDependencies> 
   let endWindow = noWindow;
   let windowMs = 0;
   let isStopped = false;
-  // eslint-disable-next-line unicorn/consistent-function-scoping -- the stand-in monitor's callbacks share this test's own clock, window and stop state, so they cannot move out
-  const monitor = startLoopMonitor({ histogram: () => histogram, now: () => clock, every: (run, ms) => { endWindow = run; windowMs = ms; return () => { isStopped = true; }; }, merge: mergeInto, keepHour: true, ...over });
+  const stop = () => { isStopped = true; };
+  const monitor = startLoopMonitor({ histogram: () => histogram, now: () => clock, every: (run, ms) => { endWindow = run; windowMs = ms; return stop; }, merge: mergeInto, keepHour: true, ...over });
   return { monitor, histogram, asked, tick: (ms: number) => { clock += ms; }, endWindow: () => endWindow(), windowMs: () => windowMs, stopped: () => isStopped };
 }
 

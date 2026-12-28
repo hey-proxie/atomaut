@@ -17,7 +17,10 @@ A command was told how many jobs it may run and nothing held it to them, so a pr
 - While the board is away the quotas stay as they were last written.
 - When the host is full, an agent shares its run's one core with a bare command it started.
 - A command that makes scopes of its own is outside its scope's quota, so it must divide the quota among them, as break-check does among its copies, and name each after its own scope (HEY-501).
+- A command that named no cores gives back those it does not use, and its quota follows ([ADR 0041](0041-cores-a-command-did-not-name-go-back-while-it-runs.md)).
 - The quota holds a scope's share; the CPU weight only orders who yields while cores are fought for. Checks have a low one.
+
+- A recognised test run is started with more workers than cores, and this quota is what holds it to its lease ([ADR 0040](0040-a-test-run-starts-with-more-workers-than-cores.md)). Its quota is left alone for its first 10 seconds.
 
 ## Measured on agents
 

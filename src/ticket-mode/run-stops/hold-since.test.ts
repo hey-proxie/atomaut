@@ -3,6 +3,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PreflightAnswer } from "./hold-since.types.ts";
 import type { PreflightExec } from "../pool/preflight.types.ts";
 import assert from "node:assert/strict";
+import { until } from "../pool-settle/pool-settled-fixture.ts";
 
 const AT = Date.parse("2026-12-04T20:58:00Z");
 const MINUTE = 60_000;
@@ -70,7 +71,7 @@ test("a pass that would start runs shows no ended hold while it asks the preflig
   host.load = UNDER;
   clock.at += MINUTE;
   const passing = pool.tick();
-  for (let turn = 0; turn < 50 && answer.pass === undefined; turn += 1) await new Promise((next) => setImmediate(next));
+  await until(() => answer.pass !== undefined, "the preflight the pass asks");
   assert.ok(answer.pass, "the pass asks the preflight");
   assert.deepEqual([pool.figures().runs.holding, pool.figures().runs.holdingForMs], [null, undefined], "the load hold ended with this pass, before its preflight answers");
   answer.pass();

@@ -101,7 +101,8 @@ async function settleLook(on: ReviewedHead, { carried, posted, unposted, started
   const unclaimed = unclaimedNoteOf(started, reviewing ? context.reviewerMemory.unclaimed.get(`${url}@${state.head}`) : undefined);
   const dialog = await dialogOf(on, { reviewing, posted });
   keepFirstDecisions(context, url, state);
-  context.pullReads.set(url, pullReadOf(on, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog }));
+  const read = await pullReadOf(on, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog });
+  context.pullReads.set(url, read);
   await sayOfLook(on, unclaimed);
 }
 
@@ -183,7 +184,7 @@ async function dialogOf(on: ReviewedHead, { reviewing, posted }: ReviewingAndPos
  * The pool's read of the head of `on`, as the board shows it: the head's word, verdict and refusals, the carried approval, the unposted verdict line, and
  * what `found` carries from the look -- whether a reviewer is live, what was started, the took-over and unclaimed notes, and the dialog.
  */
-function pullReadOf(on: ReviewedHead, found: PullFound): PullRead {
+async function pullReadOf(on: ReviewedHead, found: PullFound): Promise<PullRead> {
   const { ctx: context, url, state } = on;
   const head = state.head;
   const { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
@@ -192,7 +193,7 @@ function pullReadOf(on: ReviewedHead, found: PullFound): PullRead {
   return {
     head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
     ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(context).get(url) ?? null), unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
-    ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...decisionOwed(context, { url, state, reviewing }),
+    ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...(await decisionOwed(context, { url, state, reviewing })),
   };
 }
 
@@ -208,11 +209,11 @@ function whyUnreviewed(on: ReviewedHead, refused: string | null): Pick<PullRead,
  * The decision asked over the head of `state`, as a part of the pool's read (HEY-82): the reviewer's `needs a decision` verdict ({@link decisionAskedOf}), and what a person owes on it now ({@link judgeQuestion}, HEY-466). Nothing for a head with no such verdict.
  * `context` is the pool, `url` the pull request, and `reviewing` whether a reviewer is live for the head of `state`.
  */
-function decisionOwed(context: PoolContext, { url, state, reviewing }: ReviewingAt): DecisionPart {
+async function decisionOwed(context: PoolContext, { url, state, reviewing }: ReviewingAt): Promise<DecisionPart> {
   const question = decisionAskedOf(context, url, state);
   if (question === null) return {};
   const isLive = reviewing && context.reviewerRereviewed.has(`${url}@${state.head}`);
-  const standing = judgeQuestion(context, { url, head: state.head, question, isLive });
+  const standing = await judgeQuestion(context, { url, head: state.head, question, isLive });
   return { question, ...owedPartOf(question, standing) };
 }
 
@@ -372,7 +373,7 @@ async function closeAnsweredReviewer(on: ReviewedHead): Promise<void> {
 async function isAwaitingOwnVerdict(on: ReviewedHead, verdict: Verdict | null): Promise<boolean> {
   const { ctx: context, reviewer, url, state } = on;
   const rereviewed = context.reviewerRereviewed.has(`${url}@${state.head}`);
-  return rereviewed && canBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || isKeptForItsVerdict(on));
+  return rereviewed && canBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || await isKeptForItsVerdict(on));
 }
 
 async function closeOwnReviewer(context: PoolContext, reviewer: ReviewerPort, ref: ReviewerRef): Promise<void> {
@@ -386,12 +387,12 @@ async function closeOwnReviewer(context: PoolContext, reviewer: ReviewerPort, re
 }
 
 /** Whether the ended re-reviewer of the head of `on` is still to be asked for its verdict (HEY-145): it owes one, and no retry, which would replace it, is scheduled. */
-function isKeptForItsVerdict(on: ReviewedHead): boolean {
+async function isKeptForItsVerdict(on: ReviewedHead): Promise<boolean> {
   const { ctx: context, url, state } = on;
   const key = `${url}@${state.head}`;
   const owed = unpostedRereviewOf(on);
   if (owed === null || context.reviewerReposts.get(key)?.retryAt !== undefined) return false;
-  return !isAwaitingAnswer(context, url, key) && !owed.handedOver();
+  return !isAwaitingAnswer(context, url, key) && !await owed.handedOver();
 }
 
 /**

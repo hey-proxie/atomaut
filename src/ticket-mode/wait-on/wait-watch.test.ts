@@ -41,7 +41,7 @@ test("A11-245: one read per unfinished item a minute; a finished item is not rea
 
 test("A11-245: a read under way is not started twice, and a reading belongs to the note it was taken for", async () => {
   const polls: WaitPolls = new Map();
-  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const asked: string[] = [];
   const stubs: WaitSeams = { codeHost: {} as WaitSeams["codeHost"], source: {}, fleetJobStatus: async (id) => { asked.push(id); await held; return JSON.stringify({ state: "done" }); } };
   const one = note({ waits: [{ kind: "fleetJob", id: "fj-1" }] });

@@ -22,6 +22,7 @@ import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { publishDirectory } from "../pool/pool-paths.ts";
 import type { FailureThrower, StderrRun } from "./failed-retry.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
@@ -122,9 +123,7 @@ test("A11-494: a first loss in a restart keeps the fallbacks the ticket has take
 });
 
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
-};
+const settle = (): Promise<void> => poolWorkSettled();
 
 test("A11-494: a quick writer run past its time with no tickets is queued again once, as its own run that names what it retries", async () => {
   const made = await working({});

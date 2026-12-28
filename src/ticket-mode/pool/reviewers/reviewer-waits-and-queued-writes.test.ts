@@ -26,6 +26,7 @@ import { agentIs, source } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { NotQueuedNote, StillWanted, StopRun } from "./reviewer-waits-and-queued-writes.types.ts";
 import type { QueueAfter } from "../../queue/queue-after-writing.types.ts";
 import assert from "node:assert/strict";
+import { releasingAfter } from "../../pool-settle/pool-settled-fixture.ts";
 
 test("a reviewer still working is left alone: no repost, prompt or line on the run, and a review already at the head triggers nothing", async () => {
   const working = unpostedReviewer({ settled: "working" });
@@ -223,18 +224,22 @@ test("A11-420: a run whose queueing is refused, or throws, still ends done with 
 });
 
 test("A11-420: a run stopped while its tickets are being read for the queue queues none: the board is told it is no longer wanted, and the stop's record stands", async () => {
-  const gate = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
   const wanted: boolean[] = [];
+  let isAsked = false;
   const queueWritten = async (_keys: readonly string[], _after: QueueAfter, isStillWanted: StillWanted): Promise<QueuedWritten> => {
+    isAsked = true;
     await gate.promise;
     wanted.push(isStillWanted());
     return isStillWanted() ? { queued: 1 } : { refused: "stopped" };
   };
   const fixture = writing({ request: { id: "q9", queueAfter: QUEUE_AFTER }, tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueWritten });
-  await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
-  assert.equal(fixture.run().phase, "running", "the run waits on its queueing");
-  fixture.pool.stopWriterRun("q9");
-  gate.resolve();
+  await releasingAfter(gate.resolve, async () => {
+    await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done", heldAt: () => isAsked });
+    assert.equal(fixture.run().phase, "running", "the run waits on its queueing");
+    assert.ok(fixture.pool.workNames().includes("the end of the new-ticket run q9"), fixture.pool.workNames().join("; "));
+    fixture.pool.stopWriterRun("q9");
+  });
   await writerSettled();
   assert.deepEqual(wanted, [false], "asked after the stop, it is no longer wanted");
   assert.deepEqual([fixture.run().failure, fixture.run().afterWriting], ["stopped on the board", { notQueued: "Written, but not queued: the request was stopped on the board. They are in the backlog." }]);

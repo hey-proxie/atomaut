@@ -48,7 +48,7 @@ function standaloneTree(): string {
  */
 function readIn(source: string, host: string | undefined): Reading {
   const environment = { ...process.env };
-  delete environment[HOST_ENV];
+  Reflect.deleteProperty(environment, HOST_ENV);
   if (host !== undefined) environment[HOST_ENV] = host;
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", PRINT_LABELS, source],{ env: environment, cwd: scratch(), encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   return { status: child.status, stdout: child.stdout, stderr: child.stderr };

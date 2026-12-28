@@ -123,12 +123,15 @@ async function clearKeyboardIn(wire: Wire, chatId: number | string, messageRef: 
 }
 
 async function editIn(wire: Wire, chatFor: ChatFor, { messageRef, text, audience }: EditRequest): Promise<EditOutcome> {
-  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- an unknown audience and a bad message reference must be refused before the text is checked, so the order of the refusals is kept
   const chat = chatFor[knownAudience(audience)];
-  if (typeof text !== "string" || text === "") throw new RangeError("telegram: text is empty");
-  if (text.length > TELEGRAM_MAX_MESSAGE) throw new RangeError(`telegram: an edit is one message and ${text.length} characters exceeds ${TELEGRAM_MAX_MESSAGE}`);
+  refuseUnsendableEdit(text);
   const messageId = messageIdOf(messageRef);
   return editText(wire, { chat_id: chat, message_id: messageId, text }, messageRef);
+}
+
+function refuseUnsendableEdit(text: string): void {
+  if (typeof text !== "string" || text === "") throw new RangeError("telegram: text is empty");
+  if (text.length > TELEGRAM_MAX_MESSAGE) throw new RangeError(`telegram: an edit is one message and ${text.length} characters exceeds ${TELEGRAM_MAX_MESSAGE}`);
 }
 
 async function pinIn(wire: Wire, chatFor: ChatFor, { messageRef, audience }: PinRequest): Promise<PinOutcome> {

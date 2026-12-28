@@ -8,8 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-// eslint-disable-next-line unicorn/name-replacements -- the script exports the type as CheckDeps, and .github/ is outside this change, so the export keeps its name
-import { LABEL, UNLOAD_POLLS, UNLOAD_POLL_MS, runLaunchdCheck, type CheckDeps, type RunResult } from "../../../.github/scripts/launchd-macos-check.ts";
+import { LABEL, UNLOAD_POLLS, UNLOAD_POLL_MS, runLaunchdCheck, type CheckDependencies, type RunResult } from "../../../.github/scripts/launchd-macos-check.ts";
 import type { Faults } from "./launchd-macos-check.test.types.ts";
 
 const UID = 501;
@@ -101,7 +100,7 @@ function fakeMac(faults: Faults = {}) {
     return ok();
   }
 
-  const dependencies: CheckDeps = {
+  const dependencies: CheckDependencies = {
     run, node: NODE, uid: UID, user: "runner", home: HOME, root: ROOT, tempDir: TEMP,
     copyTree: (from, to) => { copies.push(`${from} -> ${to}`); },
     readFile: (path) => files.get(path) ?? null,

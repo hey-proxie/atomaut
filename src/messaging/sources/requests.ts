@@ -168,7 +168,7 @@ function handActProblem(body: string, walk: Walk | null): string | null {
  * @param text the text to flatten, as the brief wrote it
  */
 function plainLine(text: string): string {
-  const flat = text.replaceAll(/[\u{0}-\u{1f}\u{7f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, " ").replaceAll(/\*\*|__|`/g, "").replaceAll(/\s+/g, " ").trim();
+  const flat = text.replaceAll(/[\p{Cc}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gv, " ").replaceAll(/\*\*|__|`/g, "").replaceAll(/\s+/g, " ").trim();
   return flat.length <= MAX_QUOTED_LINE ? flat : `${flat.slice(0, MAX_QUOTED_LINE - 1)}${ELLIPSIS}`;
 }
 

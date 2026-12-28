@@ -94,14 +94,15 @@ function boardShare(seams: ShareSeams, ask: Ask, { client, answer }: Asked): Sha
 function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic }: Lease): Omit<Share, "close"> {
   const held = allowedBytes === undefined ? { memoryBytes } : { memoryBytes: allowedBytes, bookedBytes: memoryBytes };
   const perJob = elastic === undefined ? {} : { perJobBytes: elastic.perJobBytes, ...(elastic.allowedPerJobBytes === undefined ? {} : { allowedPerJobBytes: elastic.allowedPerJobBytes }) };
-  return { lease: id, ...(coreCut === undefined ? {} : { coreCut }), jobs, ...held, ...perJob };
+  const workers = elastic?.workers === undefined ? {} : { workers: elastic.workers };
+  return { lease: id, ...(coreCut === undefined ? {} : { coreCut }), jobs, ...workers, ...held, ...perJob };
 }
 
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */
 function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
   const { pid, command, scope } = ask;
-  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes } = lease;
-  return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, ...(allowedBytes === undefined ? {} : { allowedBytes }), at, ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...(elastic === undefined ? {} : { elastic }), baselineBytes };
+  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack } = lease;
+  return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, ...(allowedBytes === undefined ? {} : { allowedBytes }), at, ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...(elastic === undefined ? {} : { elastic }), baselineBytes, ...(givesBack === undefined ? {} : { givesBack }) };
 }
 
 /** The board's answer to `ask` through `seams`, on the connection that holds it, telling `onWaiting` when it says the ask waits. REJECTS when the board does not answer, its connection closed: left open it would keep this process alive, and hold a late grant. */
@@ -130,7 +131,7 @@ function localShare(seams: ShareSeams, ask: Ask, estimate: Estimate): Share {
 function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
   if (ask.single === true) return { jobs: 1, memoryBytes: ask.memoryBytes ?? singleBytes(budget.memoryBytes) };
   const free = Math.max(1, budget.jobs);
-  const declared = ask.elastic === true ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
+  const declared = ask.elastic === true ? Math.max(ask.minJobs ?? 1, Math.min(ask.jobs ?? free, free)) : (ask.jobs ?? free);
   const perJob = ask.jobs === undefined || ask.memoryBytes === undefined ? BYTES_PER_GB : ask.memoryBytes / ask.jobs;
   const jobs = Math.max(1, Math.min(declared, Math.floor(budget.memoryBytes / perJob)));
   const named = ask.memoryBytes ?? Math.max(BYTES_PER_GB, budget.memoryBytes);
@@ -139,19 +140,14 @@ function estimatedFigures(ask: Ask, budget: Estimate["budget"]): JobsAndMemory {
 
 /** What the holder of the local `share` of `ask` tells the board once it answers; `why` it did not. */
 function heldAsEstimated(ask: Ask, share: Share, why: string): HoldAsk {
-  const { pid, name, command, scope, jobs: asked, single, elastic } = ask;
+  const { pid, name, command, scope, jobs: asked, single, elastic, memoryBytes: named } = ask;
   const { jobs, memoryBytes } = share;
-  const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked === undefined ? {} : { most: asked }) } } : {};
-  return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, at: Date.now(), ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...kept, estimated: why.slice(0, REASON_LIMIT) };
+  const kept = elastic === true ? { elastic: { startedJobs: jobs, perJobBytes: memoryBytes / jobs, ...(asked === undefined ? {} : { most: asked }), ...(ask.minJobs === undefined ? {} : { least: ask.minJobs }) } } : {};
+  return { pid, name, ...(command === undefined ? {} : { command }), ...(scope === undefined ? {} : { scope }), jobs, memoryBytes, at: Date.now(), ...(asked === undefined ? {} : { asked }), ...(single === undefined ? {} : { single }), ...kept, ...(named === undefined ? { givesBack: true } : {}), estimated: why.slice(0, REASON_LIMIT) };
 }
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */
 export async function onConnection<T>(seams: ShareSeams, act: ClientAct<T>): Promise<T> {
-  const client = await seams.connect();
-  // eslint-disable-next-line unicorn/prefer-dispose -- the connection is closed in the finally below, after the act settles, and the client is not a Disposable that `using` could close
-  try {
-    return await act(client);
-  } finally {
-    client.close();
-  }
+  using client = await seams.connect();
+  return await act(client);
 }

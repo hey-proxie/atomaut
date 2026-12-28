@@ -17,6 +17,8 @@ export type WaitSeams = Readonly<{
   fleetJobStatus: (id: string) => Promise<string>;
   /** The text `lease list --json` prints, for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
   fleetLeases?: () => Promise<string>;
+  /** The keys of the run's own tickets: a box on their trial is free for the run. None when absent. */
+  ownKeys?: readonly string[];
   /** What the person's session answered to an ask, or null while it has not. It THROWS when the board's record of answers cannot be read. Absent where the board keeps no answers. */
   sessionResult?: (ask: string) => string | null;
   /** How long the tracker may take to answer, in milliseconds. {@link READ_TIMEOUT_MS} when absent. */

@@ -158,7 +158,7 @@ class HostDraft {
     if (old === "github.identity") return this.#takeIdentity();
     const { holder, key } = this.#holderOf(old);
     const value = holder[key];
-    delete holder[key];
+    Reflect.deleteProperty(holder, key);
     return value;
   }
 

@@ -18,6 +18,7 @@ import type { HoldFacts, ReadBranchCi, ReadOfRepositories, RepositoryNames, Repo
 import { isClosedOrGone } from "../pool-start/pool-drain.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { DEFAULT_CADENCE_MS } from "../repeated-reads/repeated-reads.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
 const sweeping = new WeakSet<PoolContext>();
@@ -81,7 +82,7 @@ export async function watchCiSpend(context: PoolContext): Promise<void> {
   const { readBranchCi } = codeHost;
   if (readBranchCi === undefined) return sayOnce(context, "no-host", "the code host reads no branch's CI (contract 1.22), so what pushes cost is not counted and no budget is kept");
   sweeping.add(context);
-  await sweepOnce(context, readBranchCi.bind(codeHost));
+  await underWay(context, "the CI spend watch", sweepOnce(context, readBranchCi.bind(codeHost)));
 }
 
 async function sweepOnce(context: PoolContext, readBranchCi: ReadBranchCi): Promise<void> {

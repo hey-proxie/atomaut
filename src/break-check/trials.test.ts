@@ -1,8 +1,8 @@
 /** HEY-439: what each fault comes to, over made-up runs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Fault, Run, RunEnd, RunRequest, TestReport, Tried } from "./index.types.ts";
-import type { Faulty, TrialOf, WholeCommandOf } from "./trials.test.types.ts";
+import type { Fault, Helpers, Run, RunEnd, RunRequest, TestReport, Tried } from "./index.types.ts";
+import type { ChangedTrial, Faulty, HelpingWith, TrialOf, WholeCommandOf } from "./trials.test.types.ts";
 import { batchesOf, runTrials } from "./trials.ts";
 
 const FAULT: Fault = { file: "src/a.ts", line: 1, words: "invert `a`", start: 0, end: 1, text: "b" };
@@ -15,6 +15,13 @@ const ended = (end: Partial<RunEnd> & Pick<RunEnd, "report">): RunEnd => ({ stop
 /** The unbroken runs pass, and a faulty one ends as `faulty` says. */
 const running = (faulty: Faulty): Run => async (request: RunRequest): Promise<RunEnd> =>
   (request.fault === null ? ended({ report: report(request.files) }) : faulty(request));
+
+/** The outcome of one fault whose faulty runs end as `ends` in turn, and how many there were. */
+async function crowdedOutcome(ends: ReadonlyArray<Partial<RunEnd>>) {
+  let count = 0;
+  const run = running(({ files }) => ended({ report: report(files), ...ends[count++] }));
+  return { outcome: await outcomeOf({ run }), count };
+}
 
 /** The outcome of one fault that `tests` reach, with the clock `now` and the `run` of each request. */
 async function outcomeOf({ run, tests = [NEAR], now = () => 0 }: TrialOf) {
@@ -39,6 +46,11 @@ test("HEY-439: a run stopped by its own memory or time limit is caught, with thr
   for (const limit of ["memory", "time"] as const) {
     assert.deepEqual(await outcomeOf({ run: running(() => ended({ stopped: limit, report: null })) }), { kind: "limit", limit, limitMs: 3000 });
   }
+});
+
+test("HEY-508: the time limit the run was held to is the one in the outcome", async () => {
+  const run = running(() => ended({ stopped: "time", report: null, timeLimitMs: 12_000 }));
+  assert.deepEqual(await outcomeOf({ run }), { kind: "limit", limit: "time", limitMs: 12_000 });
 });
 
 test("HEY-439: a run that dies before its first test, or whose test file does not load, is NOT RUN", async () => {
@@ -88,7 +100,7 @@ test("HEY-439: the nearest tests passing before the time ends is NOT CAUGHT by K
     return ended({ report: report(files) });
   });
   const tests = [NEAR, { test: "src/far.test.ts", distance: 3 }];
-  assert.deepEqual(await outcomeOf({ run, tests, now: () => clock }), { kind: "partial", ran: 1, of: 2, isSkipped: false });
+  assert.deepEqual(await outcomeOf({ run, tests, now: () => clock }), { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 0 });
 });
 
 test("HEY-439: the changed and directly importing tests run first, then the rest by distance, eight to a run", () => {
@@ -177,4 +189,184 @@ test("HEY-505: a usable command is run once without a fault, and a run with no r
   const unrunnable = await wholeCommand({ end: { report: null }, faults: [{ ...FAULT, unrunnable: "does not parse" }] });
   assert.deepEqual(unrunnable.asked, []);
   assert.deepEqual(unrunnable.results.tried[0]!.outcome, { kind: "not-run", why: "does not parse" });
+});
+
+const FAR = { test: "src/far.test.ts", distance: 9 };
+const nears = (count: number, distance = 1) => Array.from({ length: count }, (_, index) => ({ test: `src/near-${index}.test.ts`, distance }));
+
+test("HEY-515: a changed test is in the first run however far it is, and shares it with no unchanged one", () => {
+  const batches = batchesOf([...nears(9), FAR], { file: "src/a.ts", changed: new Set([FAR.test, "src/unreached.test.ts"]) });
+  assert.deepEqual(batches[0], [FAR.test]);
+  assert.deepEqual(batches.map((batch) => batch.length), [1, 8, 1]);
+});
+
+test("HEY-515: the changed tests are nearest first among themselves, eight to a run", () => {
+  const changed = [FAR, ...nears(8, 2)];
+  const batches = batchesOf([NEAR, ...changed], { changed: new Set(changed.map(({ test }) => test)) });
+  assert.deepEqual(batches.map((batch) => batch.length), [8, 1, 1]);
+  assert.deepEqual(batches[1], [FAR.test]);
+});
+
+test("HEY-515: the test named after the source and beside it is tried with the near ones, one of its name elsewhere is not", () => {
+  const middle = nears(1, 2);
+  for (const name of ["src/publish.test.ts", "src/publish.test.tsx"]) {
+    const batches = batchesOf([...middle, { test: name, distance: 5 }, NEAR], { file: "src/publish.ts" });
+    assert.deepEqual(batches, [[NEAR.test, name], ["src/near-0.test.ts"]]);
+  }
+  const elsewhere = batchesOf([...middle, { test: "src/other/publish.test.ts", distance: 5 }, NEAR], { file: "src/publish.ts" });
+  assert.deepEqual(elsewhere, [[NEAR.test], ["src/near-0.test.ts", "src/other/publish.test.ts"]]);
+});
+
+/** The one fault of a trial that `tests` reach, whose changed test is `FAR`: it ends as `unbroken` without the fault, and the time ends after `ends` runs with it. */
+async function changedOutcome({ unbroken = "pass", ends = Infinity, tests = [NEAR, FAR] }: ChangedTrial) {
+  let runs = 0;
+  const run: Run = async ({ fault, files }) => {
+    if (fault === null) return ended({ report: unbroken === "none" && files.includes(FAR.test) ? { tests: [] } : report(files, files.includes(FAR.test) ? unbroken : "pass") });
+    runs += 1;
+    return ended({ report: report(files) });
+  };
+  const { tried, problems } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": tests }, changed: new Set([FAR.test]), jobs: 1, deadline: 10, now: () => (runs >= ends ? 10 : 0), run });
+  return { outcome: tried[0]!.outcome, problems };
+}
+
+test("HEY-515: a row cut short says how many changed tests gave no verdict, and none once they all did", async () => {
+  const more = [FAR, ...nears(9)];
+  const { outcome } = await changedOutcome({ ends: 1, tests: more });
+  assert.deepEqual(outcome, { kind: "partial", ran: 1, of: 10, isSkipped: false, unverdicted: 0 });
+  const blind = await changedOutcome({ unbroken: "skip", ends: 2, tests: more });
+  assert.deepEqual(blind.outcome, { kind: "partial", ran: 8, of: 10, isSkipped: true, unverdicted: 1 });
+});
+
+test("HEY-515: a changed test whose run without the fault cannot be used does not settle the fault: the others are still tried", async () => {
+  const { outcome, problems } = await changedOutcome({ unbroken: "none" });
+  assert.deepEqual(outcome, { kind: "partial", ran: 1, of: 2, isSkipped: false, unverdicted: 1 });
+  assert.deepEqual(problems, ["the unbroken run of src/far.test.ts gave no test result"]);
+});
+
+test("HEY-515: where only the changed tests reach the file and cannot be used, the fault is NOT RUN with why", async () => {
+  const { outcome } = await changedOutcome({ unbroken: "none", tests: [FAR] });
+  assert.deepEqual(outcome, { kind: "not-run", why: "the unbroken run of src/far.test.ts gave no test result" });
+});
+
+test("HEY-515: after an unusable changed run, others that all cannot say anything leave the fault NOT RUN with the first why", async () => {
+  const run: Run = async ({ fault, files }) => {
+    if (fault === null && files.includes(FAR.test)) return ended({ report: { tests: [] } });
+    return ended({ report: report(files, "skip") });
+  };
+  const { tried } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": [NEAR, FAR] }, changed: new Set([FAR.test]), jobs: 1, deadline: 10, now: () => 0, run });
+  assert.deepEqual(tried[0]!.outcome, { kind: "not-run", why: "the unbroken run of src/far.test.ts gave no test result" });
+});
+
+test("HEY-515: an unchanged test whose run without the fault cannot be used settles the fault at once", async () => {
+  const run: Run = async ({ fault, files }) => ended({ report: fault === null && files.includes(NEAR.test) ? { tests: [] } : report(files, fault === null ? "pass" : "fail") });
+  assert.deepEqual(await outcomeOf({ run, tests: [NEAR, FAR] }), { kind: "not-run", why: "the unbroken run of src/a.test.ts gave no test result" });
+});
+
+test("HEY-515: the test beside the fault's file is in its first run, however far it is", async () => {
+  const firsts: Array<readonly string[]> = [];
+  const run: Run = async ({ fault, files }) => {
+    if (fault !== null) firsts.push(files);
+    return ended({ report: report(files, fault === null ? "pass" : "fail") });
+  };
+  await outcomeOf({ run, tests: [{ test: "src/a.test.ts", distance: 4 }, { test: "src/between.test.ts", distance: 2 }] });
+  assert.deepEqual(firsts, [["src/a.test.ts"]]);
+});
+
+/** Helpers that add `adding` further jobs as the trial starts, want them while `isWanted` says, and make their copies by `prepare`. */
+function helping({ adding = 2, isWanted = () => true, prepare = async (_job: number) => true }: HelpingWith = {}) {
+  const left: string[] = [];
+  const leaving = (): void => void left.push("left");
+  const helpers: Helpers = {
+    join: (team) => {
+      for (let count = 0; count < adding; count++) team.add();
+      return leaving;
+    },
+    isWanted, prepare,
+  };
+  return { helpers, left };
+}
+
+const TWO_NEARS = { "src/a.ts": [NEAR] };
+const faults = (count: number): Fault[] => Array.from({ length: count }, (_, at) => ({ ...FAULT, words: `fault ${at}` }));
+
+/** The jobs that ran a fault, over a trial of `count` faults with one first job and `helpers`, by `run` where one is given, and what came of each. */
+async function jobsWith(count: number, helpers: Helpers, run?: Run) {
+  const jobs: number[] = [];
+  const underWay: Array<number | undefined> = [];
+  const passing: Run = running(({ files, job }) => {
+    jobs.push(job);
+    return ended({ report: report(files) });
+  });
+  const { tried } = await runTrials({ faults: faults(count), tests: TWO_NEARS, jobs: 1, deadline: 10, now: () => 0, run: run ?? passing, helpers, onSettled: (_tried, live) => void underWay.push(live) });
+  return { jobs, tried, underWay };
+}
+
+const failingInTheFurtherJob: Run = async ({ job, files }) => {
+  if (job === 1) throw new Error("no copy");
+  return ended({ report: report(files) });
+};
+
+const slowInTheFurtherJob: Run = async ({ job, files }) => {
+  if (job === 1) await new Promise((done) => setTimeout(done, 20));
+  return ended({ report: report(files) });
+};
+
+test("HEY-533: further jobs are started beside the first, take one fault each at a time, and every fault is settled", async () => {
+  const { helpers, left } = helping();
+  const { jobs, tried, underWay } = await jobsWith(9, helpers);
+  assert.deepEqual([[...new Set(jobs)].toSorted((a, b) => a - b), tried.length, left], [[0, 1, 2], 9, ["left"]]);
+  assert.equal(underWay[0], 3);
+});
+
+test("HEY-533: a further job that is no longer wanted ends, and the first one takes what waits", async () => {
+  const asked: boolean[] = [true, true, false];
+  const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
+  const { jobs, tried } = await jobsWith(6, helpers);
+  assert.deepEqual([jobs.filter((job) => job === 1).length, tried.length], [1, 6]);
+});
+
+test("HEY-533: a further job whose copy cannot be made takes no fault, and each is still tried", async () => {
+  const { helpers } = helping({ prepare: async () => false });
+  const { jobs, tried } = await jobsWith(4, helpers);
+  assert.deepEqual([[...new Set(jobs)], tried.map(({ outcome }) => outcome.kind)], [[0], Array.from({ length: 4 }, () => "not-caught")]);
+});
+
+test("HEY-533: an error in a further job ends the check as one in a first job does", async () => {
+  const { helpers } = helping({ adding: 1 });
+  await assert.rejects(jobsWith(5, helpers, failingInTheFurtherJob), /no copy/);
+});
+
+test("HEY-533: a fault a further job puts back after the first one is gone is still tried", async () => {
+  const asked: boolean[] = [true, true];
+  const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
+  const far = { test: "src/far.test.ts", distance: 9 };
+  const { tried } = await runTrials({ faults: faults(2), tests: { "src/a.ts": [NEAR, far] }, jobs: 1, deadline: 10, now: () => 0, run: slowInTheFurtherJob, helpers });
+  assert.deepEqual(tried.map(({ outcome }) => outcome.kind), ["not-caught", "not-caught"]);
+});
+
+const CROWDED: Partial<RunEnd> = { stopped: "time", report: null, isCrowded: true };
+
+test("HEY-533: a time limit on a crowded host is tried once more, and a second one is NOT RUN", async () => {
+  assert.deepEqual(await crowdedOutcome([CROWDED, CROWDED]), { outcome: { kind: "not-run", why: "the host was too busy for its time limit" }, count: 2 });
+  assert.deepEqual(await crowdedOutcome([CROWDED, {}]), { outcome: { kind: "not-caught", isSkipped: false }, count: 2 });
+});
+
+test("HEY-533: a time limit on a host that was not crowded is caught as before", async () => {
+  assert.deepEqual(await crowdedOutcome([{ stopped: "time", report: null }]), { outcome: { kind: "limit", limit: "time", limitMs: 3000 }, count: 1 });
+});
+
+test("HEY-533: after a crowded run, the next batch of tests has its own second try", async () => {
+  const tests = [NEAR, { test: "src/far.test.ts", distance: 9 }];
+  let count = 0;
+  const ends = [CROWDED, {}, CROWDED, {}];
+  const run = running(({ files }) => ended({ report: report(files), ...ends[count++] }));
+  assert.deepEqual(await outcomeOf({ run, tests }), { kind: "not-caught", isSkipped: false });
+  assert.equal(count, 4);
+});
+
+test("HEY-533: a further job that is no longer wanted by the time its copy is made takes no fault", async () => {
+  const asked: boolean[] = [true, false];
+  const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
+  const { jobs, tried } = await jobsWith(3, helpers);
+  assert.deepEqual([[...new Set(jobs)], tried.length], [[0], 3]);
 });

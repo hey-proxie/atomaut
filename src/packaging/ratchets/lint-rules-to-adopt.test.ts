@@ -8,13 +8,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import cleanCode from "@hey-proxie/clean-code-lint";
 import config from "../../../eslint.config.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { RuleSettings } from "./lint-rules-to-adopt.test.types.ts";
 
 const LIST = "lint-rules-to-adopt.json";
 const toAdopt: string[] = JSON.parse(readFileSync(new URL(`../../../${LIST}`, import.meta.url), "utf8"));
 
+/** The rules the lint package turns on or off in any of its configs. */
+const packageRules = new Set(Object.values(cleanCode.configs).flat().flatMap((entry) => Object.keys(entry.rules ?? {})));
+
 test("each rule on the list is one the lint package turns on, named once", () => {
-  const turnedOn = new Set(Object.values(cleanCode.configs).flat().flatMap((entry) => Object.keys(entry.rules ?? {})));
-  assert.deepEqual(toAdopt.filter((rule) => !turnedOn.has(rule)), []);
+  assert.deepEqual(toAdopt.filter((rule) => !packageRules.has(rule)), []);
   assert.equal(new Set(toAdopt).size, toAdopt.length);
 });
 
@@ -24,8 +28,11 @@ test("each rule on the list is one the lint package turns on, named once", () =>
  */
 const isOff = (setting: unknown): boolean => setting === "off" || setting === 0;
 
+/** The rules that some entry of `entries` turns off. */
+const turnedOffBy = (entries: readonly RuleSettings[]): string[] => entries.flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([, setting]) => isOff(setting)).map(([rule]) => rule);
+
 test("the config turns off the rules on the list and no other", () => {
-  const off = config.flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([rule, setting]) => /^(unicorn|clean-code)\//.test(rule) && isOff(setting)).map(([rule]) => rule);
-  const exemptInTests = new Set(Object.values(cleanCode.configs).flat().flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([, setting]) => isOff(setting)).map(([rule]) => rule));
-  assert.deepEqual([...new Set(off)].filter((rule) => !exemptInTests.has(rule)).toSorted((a, b) => (a < b ? -1 : Number(a > b))), toAdopt.filter((rule) => !exemptInTests.has(rule) && rule.includes("/")).toSorted((a, b) => (a < b ? -1 : Number(a > b))));
+  const offInThePackage = new Set(turnedOffBy(Object.values(cleanCode.configs).flat()));
+  const own = (rules: readonly string[]): string[] => [...new Set(rules)].filter((rule) => packageRules.has(rule) && !offInThePackage.has(rule)).toSorted(compareCodeUnits);
+  assert.deepEqual(own(turnedOffBy(config)), own(toAdopt));
 });

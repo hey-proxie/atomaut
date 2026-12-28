@@ -8,20 +8,26 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
     "src/ticket-mode/host-pressure/watch.host.test.ts",
     "src/ticket-mode/host-pressure/confined-load.host.e2e.test.ts",
     "src/break-check/copies.host.e2e.test.ts",
+    "src/break-check/more-copies.host.e2e.test.ts",
   ],
   memory: ["src/ticket-mode/host-pressure/ramp.host.test.ts", "src/ticket-mode/jobserver/memory-replay.host.test.ts"],
   alerts: ["src/monitoring/replay.host.test.ts", "src/monitoring/stays-failed.host.test.ts", "src/monitoring/silence-rule.host.test.ts"],
   shipping: [
     "src/monitoring/tunnel.host.test.ts",
     "src/monitoring/vector.host.test.ts",
+  ],
+  stores: [
+    "src/monitoring/collector-restart.host.test.ts",
     "src/monitoring/idle-connections.host.test.ts",
     "src/monitoring/log-store-memory.host.test.ts",
+    "src/monitoring/store-settings/store-settings.host.test.ts",
   ],
 };
 
 /** Files CI cannot run, for a reason of the runner and not of the code: each is printed when a change reaches it. */
 export const HOST_ONLY: Readonly<Record<string, string>> = {
   "src/ticket-mode/cpu-limits/limits.host.e2e.test.ts": "it needs at least 8 CPUs, to set 16 busy processes against 3 booked cores, and a GitHub runner has 4",
+  "src/ticket-mode/jobserver/wide-lease.host.e2e.test.ts": "it needs at least 8 CPUs, to grow a lease of 6 workers beside another lease, and a GitHub runner has 4",
 };
 
 export const isGroupName = (name: string): name is GroupName => Object.hasOwn(GROUPS, name);

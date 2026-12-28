@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { toolVerdict } from "../hook.ts";
+import type { Work } from "../../lib/thread-cpu-fixture.types.ts";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 
 const EVERY_CONNECTOR = [/^mcp__.*/];
 
@@ -116,16 +118,29 @@ testEach("a command that only names the server's files or another mcp command is
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
+/** The least CPU this thread spends on `run` in three tries, in ms. */
+function leastCpuMs(run: Work): number {
+  return Math.min(...[1, 2, 3].map(() => threadCpuMs(run)));
+}
+
+/**
+ * How often each shape repeats when it is first judged. The steps of the word reader are counted in `shell-handoffs.test.ts`; a pattern's cannot be, so one that reads a word two ways, whose time multiplies several
+ * times with each two repeats, must be over the bound here, where it fails the test and does not hang it (HEY-539).
+ */
+const SMALL = 24;
+const LONG = 1000;
+
 testEach("a long run of wrapper words that leads to no refused command does not stall the hook", [
-  { name: "env -u over and over", command: `env${" -u".repeat(1000)} true` },
-  { name: "env and an assignment over and over", command: `${"env A=1 ".repeat(1000)}true` },
-  { name: "assignments that end in a wrapper's path", command: `${"A=/bin/env ".repeat(1000)}true` },
-  { name: "options that look like a wrapper's path", command: `env${" -/env".repeat(1000)} true` },
-  { name: "env and its option's value over and over", command: `${"env -a x ".repeat(500)}true` },
+  { name: "env -u over and over", command: (times: number) => `env${" -u".repeat(times)} true` },
+  { name: "env and an assignment over and over", command: (times: number) => `${"env A=1 ".repeat(times)}true` },
+  { name: "assignments that end in a wrapper's path", command: (times: number) => `${"A=/bin/env ".repeat(times)}true` },
+  { name: "options that look like a wrapper's path", command: (times: number) => `env${" -/env".repeat(times)} true` },
+  { name: "env and its option's value over and over", command: (times: number) => `${"env -a x ".repeat(times / 2)}true` },
 ], ({ command }) => {
-  const started = performance.now();
-  assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
-  assert.ok(performance.now() - started < 1000);
+  const judged = (times: number): void => assert.deepEqual(toolVerdict("Bash", { command: command(times) }), { code: 0, say: [] });
+  const cpuMs = leastCpuMs(() => judged(SMALL));
+  assert.ok(cpuMs < 100, `${SMALL} repeats took ${cpuMs} ms of CPU`);
+  judged(LONG);
 });
 
 testEach("every tool of the server, registered as atomaut, is refused to a run whatever tickets.connectors allows", MCP_TOOL_NAMES.map((tool) => ({ name: tool, toolName: `mcp__atomaut__${tool}` })), ({ toolName }) => {

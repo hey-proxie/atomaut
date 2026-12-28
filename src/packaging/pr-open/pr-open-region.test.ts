@@ -71,7 +71,7 @@ function drive(argv: string[], { rows, changed, origin }: RegionDriveOptions): D
   let acceptance = 0;
   const out: string[] = [];
   const error: string[] = [];
-  const code = main(argv, {
+  const code = main({ argv, dependencies: {
     run: (arguments_: string[]) => { if (arguments_[0] !== "fake-label") sent.push(arguments_); },
     git: gitFor(changed, origin),
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
@@ -83,7 +83,7 @@ function drive(argv: string[], { rows, changed, origin }: RegionDriveOptions): D
     login: () => "a11ign-ai-workers",
     out: (line: string) => { out.push(line); },
     err: (line: string) => { error.push(line); },
-  });
+  } });
   return { code, sent, acceptance, out: out.join(""), err: error.join("") };
 }
 
@@ -295,7 +295,7 @@ test("#2417: a body whose `Closes` is missing is left to checkBody's own refusal
 });
 
 test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `main` runs the check before checkBody", () => {
-  assert.match(PR_OPEN_SOURCE, /return main\(process\.argv\.slice\(2\), \{ rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,/,
+  assert.match(PR_OPEN_SOURCE, /return run\(\{ argv: process\.argv\.slice\(2\), dependencies: \{ rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,/,
     "without it the guard is off in the CLI, which is the only place it matters (the row seams are `runFromCli`'s, A11-74)");
   const start = PR_OPEN_SOURCE.indexOf("export function main(");
   const before = PR_OPEN_SOURCE.indexOf("beforeBodyCheck({ mode, rest, body", start);

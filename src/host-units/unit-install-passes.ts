@@ -16,6 +16,7 @@ import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
 import { refreshRules, refreshReleaseScript } from "../monitoring/refresh.ts";
+import { refreshStoreSettings } from "../monitoring/store-settings/store-settings.ts";
 import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dashboards.ts";
 import { defaultGit, defaultSystemctl, orphanedUnits } from "./host-drift-findings-and-notes.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
@@ -91,9 +92,21 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
-    { name: "the monitoring rules", run: () => refreshRules({ place: dependencies.monitoring?.place, seams: dependencies.monitoring?.seams }) },
-    { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
-    { name: "the dashboards", run: () => refreshDashboards({ place: dependencies.monitoring?.place, seams: dependencies.monitoring?.dashboards }) },
+    ...monitoringSteps(dependencies),
+  ];
+}
+
+/**
+ * The steps that bring an installed monitoring up to date, each doing nothing on a host without it.
+ * @param dependencies the seams the collector and the store are placed with
+ */
+function monitoringSteps(dependencies: UnitsInstallDependencies): UpkeepStep[] {
+  const { place, seams, store, dashboards } = dependencies.monitoring ?? {};
+  return [
+    { name: "the monitoring rules", run: () => refreshRules({ place, seams }) },
+    { name: "the store's settings", run: () => refreshStoreSettings({ place, seams: store }) },
+    { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(place, seams) },
+    { name: "the dashboards", run: () => refreshDashboards({ place, seams: dashboards }) },
   ];
 }
 

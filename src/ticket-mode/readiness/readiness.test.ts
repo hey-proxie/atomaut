@@ -119,7 +119,7 @@ async function assertMalformedRecordFailsClosed(what: string, record: unknown, w
     await assertFailsClosed(directory, why);
     await assertFailsClosed(directory, /bad record for A11-1/);
   } catch (error) {
-    throw new Error(`${what}: ${(error as Error).message}`);
+    throw new Error(`${what}: ${(error as Error).message}`, { cause: error });
   }
 }
 

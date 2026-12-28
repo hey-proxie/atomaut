@@ -60,9 +60,9 @@ test("A11-171: a batch's brief tells its planner that a person may answer in the
 
 test("A11-77: a batch's brief teaches the wait field: stacking for code that builds on the blocker's diff, merged for work that needs its change live", () => {
   const brief = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones: { a: "/a" }, run: "plan {keys} into {dir}" });
-  for (const part of ["\"wait\": \"merged\"", "A ticket waits until every ticket in its `after` has merged, in the same repository or another, and then starts on the default branch.",
-    "GitHub will not auto-merge a pull request stacked on another's (HEY-184), so the board starts no stacked run, and `wait` no longer changes that.",
-    "and its worker starts only once they are done, or, where it stacks on one, on that one's branch."]) {
+  for (const part of ["With no `wait`, a ticket starts once the branch of the ticket in its `after` is pushed, when both land in the same repository",
+    "With more than one of them unfinished, it waits until one is left.", "With `\"wait\": \"merged\"` it waits until that ticket has merged.",
+    "A ticket in another repository is always waited for until it merges.", "and its worker starts only once they are done, or, where it stacks on one, on that one's branch."]) {
     assert.ok(brief.includes(part), part);
   }
 });
@@ -119,7 +119,7 @@ test("A11-82: both planner briefs tell the planner the ## Paths section, and a b
 
 function assertPathsSection(brief: string): void {
   assert.ok(brief.includes("Each plan file ends with a `## Paths` section listing every file or directory its work will change"), "the section");
-  assert.ok(brief.includes("`- \`<repo>:<path>\``"), "its bullet form");
+  assert.ok(brief.includes("`- `<repo>:<path>``"), "its bullet form");
   assert.ok(brief.includes("That one section is what the board's overlap wait and `pr:open` both read"));
 }
 
@@ -152,9 +152,9 @@ test("A11-175: both planner briefs tell the planner to give each step of a numbe
 });
 
 function assertStepSectionsKept(brief: string): void {
-  assert.ok(brief.includes("A plan delivered in numbered steps, one pull request each, gives each step a `### Step <N> of <M>: <title>` section that ends with that step's own `- \`<repo>:<path>\`` bullets"));
+  assert.ok(brief.includes("A plan delivered in numbered steps, one pull request each, gives each step a `### Step <N> of <M>: <title>` section that ends with that step's own `- `<repo>:<path>`` bullets"));
   assert.ok(brief.includes("the board holds only the current step's paths and its open pull requests' files, and gives a reviewer that step's section"));
-  assert.ok(brief.includes("`## Paths` still lists every path of every step, because `pr:open` reads it as the Region."));
+  assert.ok(brief.includes("`## Paths` still lists every path of every step, because a pull request that finishes the ticket is checked against it; a step's pull request is checked against that step's own paths."));
 }
 
 test("the planner's and the publisher's instructions take each value as written, with its dollar signs and its braces", () => {

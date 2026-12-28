@@ -11,6 +11,7 @@ import type { ErrorSource, FailureSource } from "./pool-crash-retry.types.ts";
 import { logOf } from "../queue/run-log.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
@@ -136,7 +137,7 @@ async function startWrites(failures: number, failure: unknown) {
     claim: async (key, claimant) => { tries.claim += 1; if (tries.claim <= failures) throw failure; return tracker.claim!(key, claimant); } };
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => START, tickets: { workingState: "In Progress" } });
   await made.pool.tick();
-  for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  await poolWorkSettled();
   return { ...made, tracker, tries };
 }
 

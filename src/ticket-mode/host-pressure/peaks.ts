@@ -6,7 +6,9 @@
  * NOT `memory.peak` (HEY-290): the kernel counts page cache in it, which it takes back when others need memory, so a run that read and wrote many files looked far larger than it was.
  *
  * A RUN IS ITS OWN SCOPES TOGETHER: a heavy command's scope sits beside its run's, not inside it, and is learnt under `cmd:<name>` and reserved by its lease, so the run's peak leaves it out (HEY-172): it is the
- * most its own scopes held together at one look, never a sum over looks. A command is its own scope. A scope seen but once has a memory peak and no CPU figure.
+ * most its own scopes held together at one look, never a sum over looks. A command is its own scope, and the parts of it that live at
+ * the same look, as a break check's copies do (HEY-520). The jobs of break-check's own lease are no more than the most copies seen at one look: it may hold more cores than it has copies, and the next check starts a copy for
+ * each core. A scope seen but once has a memory peak and no CPU figure.
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,6 +16,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
+import { BREAK_CHECK_LEASE, isPartOfLease } from "../jobserver/lease-parts.ts";
 import type { ScopeSample } from "./sample.types.ts";
 import type { Peak, Peaks, Expected, PeakKeys, PeakRecord, Tracked, Seen, Look } from "./peaks.types.ts";
 import type { WithJobs, PeakFigure, SampleLook, LookName } from "./peaks.types.ts";
@@ -169,7 +172,8 @@ function looked(tracked: Tracked | undefined, seen: Seen, look: Look & Readonly<
   const named = tracked === undefined || tracked.keys.length === 0 ? look.keys(look.name) : tracked.keys;
   const memoryBytes = Math.max(tracked?.memoryBytes ?? 0, seen.memoryBytes);
   const jobs = look.jobs?.(look.name) ?? tracked?.jobs;
-  return { keys: named, ...(jobs === undefined ? {} : { jobs }), memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
+  const parts = Math.max(tracked?.parts ?? 0, seen.parts);
+  return { keys: named, ...(jobs === undefined ? {} : { jobs }), parts, memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
 }
 
 /** The CPU time of each scope of `tracked`, brought up to the `scopes` seen. PURE. */
@@ -181,17 +185,25 @@ function cpuAfter(tracked: Tracked | undefined, { scopes }: Seen): Tracked["cpu"
   return cpu;
 }
 
-/** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` its lease held and each scope's `cpu`, gone `at` a time. PURE. */
-function peakOf({ memoryBytes, from, to, cpu, jobs }: Tracked, at: number): Peak {
+/** The peak of `tracked`, a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` that made it and each scope's `cpu`, gone `at` a time. PURE. */
+function peakOf(tracked: Tracked, at: number): Peak {
+  const { memoryBytes, from, to, cpu } = tracked;
+  const jobs = jobsOf(tracked);
   const usec = cpu.values().reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;
   return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs }) };
 }
 
+/** The jobs that made the memory of `tracked`: the `jobs` its lease held, but for break-check's own lease, told by its `keys`, no more than the copies it had (`parts`), when any were seen. PURE. */
+function jobsOf({ keys, jobs, parts }: Tracked): number | undefined {
+  const isByCopy = parts > 0 && keys.includes(commandKey(BREAK_CHECK_LEASE));
+  return jobs !== undefined && isByCopy ? Math.min(jobs, parts) : jobs;
+}
+
 /** The runs of the `scopes` of one look: the run's own scopes of each unit, and what they hold together. A heavy command's scope is left out (HEY-172). PURE. */
 function runsOf(scopes: readonly ScopeSample[]): Map<string, Seen> {
   const own = scopes.filter((scope) => !isCommandScope(scope));
-  return new Map([...groupBy(own, (scope) => scope.unit)].map(([unit, all]) => [unit, { scopes: all, memoryBytes: heldTogether(all) }]));
+  return new Map([...groupBy(own, (scope) => scope.unit)].map(([unit, all]) => [unit, { scopes: all, memoryBytes: heldTogether(all), parts: 0 }]));
 }
 
 /** What the `scopes` of one run or command hold now, swapped pages counted. PURE. */
@@ -200,9 +212,12 @@ const heldTogether = (scopes: readonly ScopeSample[]): number => scopes.reduce((
 /** Whether `scope`, of the run `unit`, is a heavy command's and not the run's own. PURE. */
 const isCommandScope = ({ scope, unit }: ScopeSample): boolean => scope.startsWith(`${unit}-cmd-`);
 
-/** The heavy commands of the `scopes` of one look, each by its scope. PURE. */
-const commandsOf = (scopes: readonly ScopeSample[]): Map<string, Seen> =>
-  new Map(scopes.filter(isCommandScope).map((scope) => [scope.scope, { scopes: [scope], memoryBytes: heldTogether([scope]) }]));
+/** The heavy commands of the `scopes` of one look, each by its own scope's name, with the parts of it and what they hold together. A part whose owner is not in the look is by itself. PURE. */
+function commandsOf(scopes: readonly ScopeSample[]): Map<string, Seen> {
+  const commands = scopes.filter(isCommandScope);
+  const ownerOf = ({ scope }: ScopeSample): string => commands.find((owner) => isPartOfLease(scope, owner.scope))?.scope ?? scope;
+  return new Map([...groupBy(commands, ownerOf)].map(([name, all]) => [name, { scopes: all, memoryBytes: heldTogether(all), parts: all.length - 1 }]));
+}
 
 async function removedAfter(landed: Promise<void>, path: string): Promise<void> {
   await landed;

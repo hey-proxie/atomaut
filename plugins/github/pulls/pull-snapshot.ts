@@ -45,7 +45,7 @@ const AUTHOR = "author { login __typename }";
 export const HOLD_WINDOW = 100;
 
 /** HEY-305: what a person's hold is read from, in a connection of its own: `queueOf` reads every node of the other one. */
-const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, PULL_REQUEST_REVIEW]) { nodes {
+const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, PULL_REQUEST_REVIEW, AUTO_MERGE_ENABLED_EVENT, AUTO_SQUASH_ENABLED_EVENT, AUTO_REBASE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes {
     __typename
     ... on ConvertToDraftEvent { createdAt actor { login } }
     ... on ReadyForReviewEvent { createdAt actor { login } }
@@ -53,6 +53,10 @@ const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: 
     ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }
     ... on HeadRefForcePushedEvent { createdAt }
     ... on PullRequestReview { state commit { oid } }
+    ... on AutoMergeEnabledEvent { createdAt actor { login } }
+    ... on AutoSquashEnabledEvent { createdAt actor { login } }
+    ... on AutoRebaseEnabledEvent { createdAt actor { login } }
+    ... on AutoMergeDisabledEvent { createdAt actor { login } }
   } }`;
 
 /** What is asked of each check of a head's rollup, on its first page and on every later one. */
@@ -138,6 +142,7 @@ export function createPullSnapshots({ gh, now = Date.now, ttlMs = SNAPSHOT_TTL_M
     snapshot: (repository) => snapshotOfEntry(state, repository),
     pull: (repository, number) => pullFromSnapshot(state, repository, number),
     invalidate: (repository) => invalidateSnapshot(state, repository),
+    forget: (repository, number) => forgetPull(state, repository, number),
     headHoldsMergeBot: headBotReader(gh, now),
     moreFiles: state.reads.files,
   };
@@ -157,7 +162,7 @@ function snapshotStateOf({ gh, now, ttlMs }: SnapshotStateOptions): SnapshotStat
   return {
     reads: readsOf(gh, now), now, ttlMs,
     entries: new Map(), loading: new Map(), oneLoading: new Map(),
-    dropped: new Map(), failedUntil: new Map(), notOpen: new Map(),
+    dropped: new Map(), failedUntil: new Map(), notOpen: new Map(), forgotten: new Map(),
   };
 }
 
@@ -201,8 +206,10 @@ async function readUnlisted(state: SnapshotState, { repository, number, entry }:
   const key = `${repository}#${number}`;
   const remembered = state.notOpen.get(key);
   if (remembered !== undefined && state.now() < remembered.until) return remembered.read;
+  const forgottenBefore = state.forgotten.get(key);
   const read = await oneOf(state, repository, number);
-  if (read === null) return null;
+  const isOvertaken = state.forgotten.get(key) !== forgottenBefore;
+  if (read === null || isOvertaken) return read;
   if (read.node.state === "OPEN") entry.opened.set(number, read.node);
   else remember(state.notOpen, key, { read, until: state.now() + TERMINAL_TTL_MS });
   return read;
@@ -217,6 +224,14 @@ function invalidateSnapshot(state: SnapshotState, repository: string): void {
   state.failedUntil.delete(repository);
   state.loading.delete(repository);
   state.dropped.set(repository, (state.dropped.get(repository) ?? 0) + 1);
+}
+
+/** Forgets what `state` holds of pull request `number` of `repository` once it is no longer open, which {@link invalidateSnapshot} keeps: a body edited after the merge is read anew, and the repository's other merged pull requests stay remembered. */
+function forgetPull(state: SnapshotState, repository: string, number: number): void {
+  const key = `${repository}#${number}`;
+  state.notOpen.delete(key);
+  state.oneLoading.delete(key);
+  remember(state.forgotten, key, (state.forgotten.get(key) ?? 0) + 1);
 }
 
 /**

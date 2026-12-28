@@ -261,8 +261,7 @@ async function runWithStderrSaidTo(said: string[], run: AsyncStep): Promise<void
 /** Makes the process's stderr write into `said`, and returns the write it replaced. */
 function captureStderrInto(said: string[]): typeof process.stderr.write {
   const write = process.stderr.write.bind(process.stderr);
-  // eslint-disable-next-line unicorn/no-useless-coercion -- a write to stderr may be a Buffer, which String turns into the text the test reads
-  process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((text: string | Uint8Array) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
   return write;
 }
 

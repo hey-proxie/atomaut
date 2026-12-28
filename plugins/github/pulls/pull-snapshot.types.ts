@@ -22,6 +22,8 @@ export type PullSnapshots = Readonly<{
   pull(repository: string, number: number): Promise<PullRead | null>;
   /** Drops the snapshot of `repository`: the next read of it is a fresh one. Call it after a write to the repository. */
   invalidate(repository: string): void;
+  /** Forgets the remembered read of pull request `number` of `repository` once it is no longer open, and keeps a read of it in flight from being kept: the next read of it is a fresh one. */
+  forget(repository: string, number: number): void;
   /**
    * Whether the head `head` of pull request `number` holds the merge bot (`merge-flow/merge-flow.ts`): read once per head.
    * @param repository the repository, as `owner/name`
@@ -61,6 +63,8 @@ export type SnapshotState = {
   dropped: Map<string, number>;
   failedUntil: Map<string, number>;
   notOpen: Map<string, { read: PullRead; until: number }>;
+  /** How often each pull request was forgotten: what a read in flight is compared with. */
+  forgotten: Map<string, number>;
 };
 
 /** The options the snapshot cache is made with. */

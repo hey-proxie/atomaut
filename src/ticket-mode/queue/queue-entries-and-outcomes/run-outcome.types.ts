@@ -24,7 +24,7 @@ export type Outcome =
   | Readonly<{ kind: "ready-pr"; prs: readonly PullRequest[]; partial?: string }>
   | Readonly<{ kind: "reviewed"; prs: readonly PullRequest[] }>
   | Readonly<{ kind: "planned" }>
-  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string }>
+  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string; onlyAfterMerge?: boolean }>
   | Readonly<{ kind: "done"; reason: string; evidence: readonly string[]; edit?: ProposedEdit }>
   | Readonly<{ kind: "wrong-repo"; where: string }>
   | Readonly<{ kind: "needs-human"; reason: string; edit?: ProposedEdit; unreadable?: true; escalation?: string; refused?: string; holdsMerge?: false }>
@@ -76,4 +76,6 @@ export type WorkingNote = Readonly<{
   fed?: Readonly<Record<string, FedTrouble>>;
   /** The stuck CI runs the worker was told of, by run and attempt (HEY-264): kept through its newer notes, so each attempt is told once. */
   stuckTold?: readonly string[];
+  /** The boxes the run was given when it was woken from a box wait, and when (HEY-532): kept from the other runs for a while, and through its newer notes. */
+  boxesGiven?: Readonly<{ boxes: readonly string[]; at: number }>;
 }>;

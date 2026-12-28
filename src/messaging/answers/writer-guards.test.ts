@@ -5,6 +5,7 @@ import { answerComment, buttonData, STEPS } from "../answers.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, foldLedger } from "../ledger/ledger.ts";
 import { acceptedOf, ANSWER_LABEL, answersFromJs, CHAIRMAN, KEY, fixtureGithub, harness, press, scratch, stepsDone } from "./answers-fixture.test.support.ts";
+import { readBackFromJson } from "../../lib/values/read-back-from-json.test.support.ts";
 
 describe("the writer refuses what the inbound did not mint (done-when 5)", () => {
   test("a plain object, a copy of a minted value, a JSON round trip, and a value minted for other ids are all refused, and nothing is read or written", async () => {
@@ -16,8 +17,7 @@ describe("the writer refuses what the inbound did not mint (done-when 5)", () =>
     const unbranded = [
       { kind: "button", data: buttonData("A"), messageId: 501, chatId: CHAIRMAN.chatId, callbackQueryId: "x" },
       { ...minted },
-      // eslint-disable-next-line unicorn/prefer-structured-clone -- the JSON round trip is the case under test: a copy that keeps what JSON drops would not be the same value
-      JSON.parse(JSON.stringify(minted)),
+      readBackFromJson(minted),
       acceptedOf(foreign),
       null,
       "ans:A",

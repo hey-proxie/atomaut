@@ -7,9 +7,9 @@
  * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
 import type { Ledger, Lease } from "./index.types.ts";
-import type { Lent } from "./ledger.types.ts";
+import type { Lent, LeaseHolder } from "./ledger.types.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
-import type { HostSample } from "../host-pressure/sample.types.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { floorOf } from "./floor.ts";
 import { isOfLease } from "./lease-parts.ts";
@@ -35,28 +35,44 @@ export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "ser
 export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runCores: number): number =>
   cores - runCores - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
 
+/** Whether `lease` is a wide one: its `elastic` record names its `workers` (HEY-528). PURE. */
+export const isWide = (lease: Pick<Lease, "elastic">): boolean => lease.elastic?.workers !== undefined;
+
 /** `ledger` with no lease counted past the jobs it started with: what an elastic lease holds above them is lent, and a waiting ask and the start of a run may count on it (HEY-291). PURE. */
 export const heldFirm = (ledger: Ledger): Ledger => ledger.map((lease) => (lease.elastic === undefined ? lease : { ...lease, jobs: Math.min(lease.jobs, lease.elastic.startedJobs) }));
 
 /** `ledger` as it is once every elastic lease has given back what it has on loan, its jobs and their memory: what an ask that waits is sized by (HEY-291). PURE. */
-export const loansReturned = (ledger: Ledger): Ledger =>
-  ledger.map((lease) => (lease.elastic === undefined || lease.jobs <= lease.elastic.startedJobs ? lease : { ...lease, jobs: lease.elastic.startedJobs, memoryBytes: Math.round(lease.elastic.startedJobs * lease.elastic.perJobBytes) }));
+export const loansReturned = (ledger: Ledger): Ledger => ledger.map(returned);
+
+/** `lease` with what it has on loan given back: a wide one gives back cores and keeps its memory (HEY-528). PURE. */
+function returned(lease: Lease): Lease {
+  const { elastic, jobs } = lease;
+  if (elastic === undefined || jobs <= elastic.startedJobs) return lease;
+  const memory = isWide(lease) ? {} : { memoryBytes: Math.round(elastic.startedJobs * elastic.perJobBytes) };
+  return { ...lease, ...memory, jobs: elastic.startedJobs };
+}
 
 
-/** What the leases of `ledger` have on loan. PURE. */
+/** What the leases of `ledger` have on loan. A wide lease lends cores and no memory (HEY-528). PURE. */
 export function lentBy(ledger: Ledger): Lent {
-  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes }));
+  const loans = ledger.flatMap(({ jobs, elastic }) => (elastic === undefined || jobs <= elastic.startedJobs ? [] : { jobs: jobs - elastic.startedJobs, perJobBytes: elastic.perJobBytes, isLendingMemory: !isWide({ elastic }) }));
+  const paying = loans.filter((loan) => loan.isLendingMemory);
   return {
     jobs: loans.reduce((sum, loan) => sum + loan.jobs, 0),
-    memoryBytes: loans.reduce((sum, loan) => sum + loan.jobs * loan.perJobBytes, 0),
-    leastPerJobBytes: Math.min(...loans.map((loan) => loan.perJobBytes)),
+    memoryBytes: paying.reduce((sum, loan) => sum + loan.jobs * loan.perJobBytes, 0),
+    leastPerJobBytes: Math.min(...paying.map((loan) => loan.perJobBytes)),
   };
 }
 
-/** The reserved memory of the leases of `ledger` that their scopes, among the `scopes` sampled, do not use yet. PURE. */
-function unusedInScopes(ledger: Ledger, { scopes }: HostSample): number {
-  const used = (scope: string): number => scopes.filter((each) => isOfLease(each.scope, scope)).reduce((sum, each) => sum + each.bytes, 0);
-  return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - used(lease.scope))), 0);
+/** The reserved memory of the leases of `ledger` that their scopes, among those of the `sample`, do not use yet. PURE. */
+function unusedInScopes(ledger: Ledger, sample: HostSample): number {
+  return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - (scopeBytes(lease.scope, sample) ?? 0))), 0);
+}
+
+/** What `scope`, with its parts, uses among the `scopes` sampled; null when none of it is seen. PURE. */
+export function scopeBytes(scope: string, { scopes }: Pick<HostSample, "scopes">): number | null {
+  const own = scopes.filter((each) => isOfLease(each.scope, scope));
+  return own.length === 0 ? null : own.reduce((sum, each) => sum + each.bytes, 0);
 }
 
 /** The reserved memory of the leases of `ledger` with no scope of their own that their holders do not use yet in `sample`, each holder's together. PURE. */
@@ -87,4 +103,10 @@ export const holderOf = ({ unit, pid }: Pick<Lease, "unit" | "pid">): string => 
 export function holderBytes(ledger: Ledger, sample: Pick<HostSample, "scopes">, unit: string | null): number {
   const isLeased = (scope: string): boolean => ledger.some((lease) => isOfLease(scope, lease.scope));
   return sample.scopes.filter((scope) => scope.unit === unit && !isLeased(scope.scope)).reduce((sum, scope) => sum + scope.bytes, 0);
+}
+
+/** What the holder of a new lease uses now, by `sample`: its `service`'s memory, else the scopes of its run `unit` that no lease of `ledger` names; nothing on a host that cannot be read. PURE. */
+export function usedNow(ledger: Ledger, sample: Sample, { unit, service }: LeaseHolder): number {
+  if ("unavailable" in sample) return 0;
+  return service === null ? holderBytes(ledger, sample, unit) : serviceBytes(sample, service);
 }

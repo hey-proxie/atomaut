@@ -247,6 +247,7 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
     ...(entry.working?.resumed === true ? { resumed: true } : {}),
     ...(entry.working?.fed === undefined ? {} : { fed: entry.working.fed }),
     ...(entry.working?.stuckTold === undefined ? {} : { stuckTold: entry.working.stuckTold }),
+    ...(entry.working?.boxesGiven === undefined ? {} : { boxesGiven: entry.working.boxesGiven }),
     ...repeatOf(entry.working, waits),
   };
 }

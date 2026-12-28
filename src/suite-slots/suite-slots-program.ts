@@ -14,7 +14,8 @@
  * **THE LOCK TRAVELS WITH THE COMMAND AND NOT WITH THIS PROCESS.** The command is `exec`ed by a shell that took the lock on its own fd (`HOLDER_SCRIPT`), so the process holding the lock IS
  * the suite, a signal this module forwards reaches the suite, and killing this wrapper's parent does not free a slot a suite is still using.
  *
- * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender polls every `WAIT_POLL_MS`, prints once at the start which slots are
+ * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** The third contender looks every `WAIT_POLL_MS`, starting no program
+ * while the slots are held (HEY-506, `suite-slot-looks.ts`). It prints once at the start which slots are
  * held, by what and for how long, and then every `WAIT_REPORT_MS`. It is not FIFO: whoever polls first after a release takes the slot, which is fair enough at two slots and a
  * minute-scale suite, and a queue would need a second piece of state a killed waiter could leave behind.
  *
@@ -36,6 +37,8 @@
  * other), and the full atomaut suite, `node src/suite-slots/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slots/suite-slot-hold.ts`, HEY-55).
  */
 
+import { startLeased } from "./leased-start.ts";
+import { bookBeforeTry, slotLease } from "./parked-lease.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { constants as osConstants } from "node:os";
@@ -45,15 +48,14 @@ import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
 import { waitReport } from "./suite-slot-wait-report.ts";
-import type { WaitReport } from "./suite-slot-wait-report.types.ts";
-import { SLOT_DIR_ENV, labelWithTicket, lockFileOf, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+import { SlotLooks } from "./suite-slot-looks.ts";
+import { labelWithTicket, lockFileOf, recordRun, SLOT_COUNT, SLOT_ENV, slotDirectory, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { IDLE_MS } from "./idle-holder.ts";
 import { endAtCeiling } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
-import type { CloseHolderInput, Closing, PreparedWait, RecordWaitOptions, RunAsIsOptions, RunUnderSlotOptions, SlotAttempt, SlotTools, SlotTries, SlotWork, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome, WaitSetup } from "./suite-slots.types.ts";
+import type { CloseHolderInput, Closing, PreparedWait, RecordWaitOptions, RunAsIsOptions, RunUnderSlotOptions, SlotAttempt, SlotTools, SlotTries, SlotWork, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome, Waited, WaitSetup } from "./suite-slots.types.ts";
 export { overrunMessage, watchArguments, WATCH_SCRIPT, type Start } from "./hold-ceiling.ts";
 
-/** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
-export const SLOT_COUNT = 2;
 /** `nice -n`: added to the caller's own niceness, so a suite is always at least this far behind the gate. */
 export const NICE_LEVEL = 15;
 /** `ionice -c`: 3 is the idle class, which gets the disk only when nobody else wants it. */
@@ -69,15 +71,10 @@ export const WAIT_REPORT_MS = 60_000;
 export const MAX_HOLD_MS = 3_600_000;
 /** How long a run that is being ended has after `SIGTERM` before it is sent `SIGKILL`. */
 export const END_GRACE_MS = 30_000;
+export { IDLE_MS } from "./idle-holder.ts";
 export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
-export { SLOT_DIR_ENV, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+export { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record.ts";
 
-/**
- * The one place every caller on the host can write, which is why the slots live there: a reviewer's `codex sandbox` with `writable_roots = ["/tmp"]` has a read-only home, so slots under
- * `~/.cache` refused it (`Read-only file system`, a11ign/a11ign#3935, found on #3932). A LITERAL `/tmp`, never `os.tmpdir()`: that honours `TMPDIR`, and a caller that points `TMPDIR` at a private
- * directory (a sandbox must) would get a private slot directory and so a limit of its own, which is the one thing the slots exist to prevent.
- */
-const SHARED_TMP = "/tmp";
 /** `flock`'s own exit code for "the lock is held" (`--conflict-exit-code`): a command that exits it is still told apart, because `held` is read from the command having started, not from this code. */
 export const CONFLICT_EXIT = 200;
 /** What the holder script exits when the lock file cannot be opened: a refusal, and not a held slot. */
@@ -150,12 +147,18 @@ async function statusOf(sub: string | undefined, rest: string[]): Promise<number
 }
 
 async function commandStatus(sub: string | undefined, rest: string[]): Promise<number | null> {
-  if (sub === "suite" && rest.length === 0) return await runUnderSlot({ ...SUITE_COMMAND, label: "atomaut suite" });
+  if (sub === "suite" && rest.length === 0) return await runLeased({ ...SUITE_COMMAND, label: "atomaut suite" });
   const split = rest.indexOf("--");
   const flags = sub === "run" && split !== -1 && rest[split + 1] !== undefined ? rest.slice(0, split) : null;
   if (flags === null || flags.some((flag) => !flag.startsWith("--label="))) return null;
   const label = flags.find((flag) => flag.startsWith("--label="))?.slice("--label=".length);
-  return await runUnderSlot({ command: rest[split + 1], args: rest.slice(split + 2), label });
+  return await runLeased({ command: rest[split + 1], args: rest.slice(split + 2), label });
+}
+
+/** {@link runUnderSlot} of `options`, with this command line started again under a lease first when it has none (HEY-546). */
+async function runLeased(options: RunUnderSlotOptions): Promise<number> {
+  const leased = await startLeased({ name: "suite" });
+  return leased ?? (await runUnderSlot(options));
 }
 
 function refusedStatus(refusal: SuiteSlotRefusal): number {
@@ -166,24 +169,38 @@ function refusedStatus(refusal: SuiteSlotRefusal): number {
 /**
  * Run `command` in one of the host's slots, at `nice -n 15 ionice -c 3`, and resolve with its exit status (128 + n for a signal). The caller's environment reaches the command with
  * `SLOT_ENV` added. On a runner (`CI` set) it just runs the command. When every slot is held it WAITS, and says so at the start and then every `reportMs`. A command still running
- * at `maxHoldMs` is ended with everything it started (HEY-147), and its status is never 0.
+ * at `maxHoldMs` is ended with everything it started (HEY-147), as is one that does nothing for `idleMs` (HEY-506), and its status is never 0. A command whose ancestor holds
+ * a slot of the same directory is inside it and runs as it is.
  *
  * `now` and `sleep` are for a test, which must not wait a minute to see the minute's message. The `dir` is the slot directory, `slots` how many run at once, and `write` and `output` say where the
- * run's words and the command's output go. `pollMs`, `reportMs`, `maxHoldMs` and `graceMs` are the test's waits and ceilings, as `args`, `env`, `cwd` and `label` are the command's own.
+ * run's words and the command's output go. `pollMs`, `reportMs`, `maxHoldMs`, `idleMs` and `graceMs` are the test's waits and ceilings, as `args`, `env`, `cwd` and `label` are the command's own.
  * `start` starts the holder of a slot and the watcher behind it, and is a test's way to decide the wait and the records with no shell.
  *
- * @param options the options: `command`, `args`, `env`, `cwd`, `label`, `slots`, `dir`, `write`, `output`, `now`, `sleep`, `pollMs`, `reportMs`, `maxHoldMs`, `graceMs` and `start`, as {@link RunUnderSlotOptions} names them
+ * @param options the options: `command`, `args`, `env`, `cwd`, `label`, `slots`, `dir`, `write`, `output`, `now`, `sleep`, `pollMs`, `reportMs`, `maxHoldMs`, `idleMs`, `graceMs` and `start`, as {@link RunUnderSlotOptions} names them
  * @returns
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, before anything runs
  */
 export async function runUnderSlot(options: RunUnderSlotOptions): Promise<number> {
   const { command, args: arguments_ = [], env: environment = process.env, cwd, label, slots = SLOT_COUNT, dir: directory, write = (text) => process.stderr.write(text),
     output = "inherit", now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), pollMs = WAIT_POLL_MS, reportMs = WAIT_REPORT_MS,
-    maxHoldMs = MAX_HOLD_MS, graceMs = END_GRACE_MS, start = spawn } = options;
-  if (isOnRunner(environment)) return await runAsIs({ command, args: arguments_, env: environment, cwd, output });
+    maxHoldMs = MAX_HOLD_MS, idleMs = IDLE_MS, graceMs = END_GRACE_MS, start = spawn } = options;
+  const unslotted = environmentWithNoSlot(environment, directory, slots);
+  if (unslotted !== null) return await runAsIs({ command, args: arguments_, env: unslotted, cwd, output });
   const tools = requiredTools(environment);
   const { slotDir, named, wait } = prepareWait({ command, args: arguments_, env: environment, dir: directory, label, slots, write, reportMs, now });
-  return await listeningForSignals(wait, (interrupts) => waitForSlot({ tools, slotDir, slots, command, args: arguments_, named, env: environment, cwd, output, write, now, sleep, pollMs, maxHoldMs, graceMs, wait, interrupts, start }));
+  const lease = slotLease(environment, { directories: [slotDir, slotDirectory({})], slots, write });
+  const looks = new SlotLooks({ directory: slotDir, flock: tools.flock });
+  return await listeningForSignals({ wait, lease, looks }, (interrupts) => waitForSlot({ looks, lease, tools, slotDir, slots, command, args: arguments_, named, env: environment, cwd, output, write, now, sleep, pollMs, maxHoldMs, idleMs, graceMs, wait, interrupts, start }));
+}
+
+/**
+ * The environment of a command that takes no slot of its own, or null for one that does: on a runner it is `environment` as it is; below a holder of one of the `slots` of
+ * `directory`, it says which slot it is in.
+ */
+function environmentWithNoSlot(environment: Record<string, string | undefined>, directory: string | undefined, slots: number): Record<string, string | undefined> | null {
+  if (isOnRunner(environment)) return environment;
+  const held = slotHeldByAncestor(directory ?? slotDirectory(environment), slots);
+  return held === null ? null : { ...environment, [SLOT_ENV]: String(held) };
 }
 
 function prepareWait({ command, args, env, dir, label, slots, write, reportMs, now }: WaitSetup): PreparedWait {
@@ -195,18 +212,28 @@ function prepareWait({ command, args, env, dir, label, slots, write, reportMs, n
 }
 
 /**
- * The answer of `work`, run while this process listens for the signals that end a slot run, which it stops listening for, and whose wait `wait` it ends, when `work` is over however it ends.
- * @param wait the run's wait for a slot
+ * The answer of `work`, run while this process listens for the signals that end a slot run, which it stops listening for, when `work` is over however it ends. The wait of `held` for a slot is ended then, and its lease let go.
+ * @param held the run's wait for a slot, its looks at the slots, and the lease it runs under
+ * @param held.wait the wait
+ * @param held.lease the lease, or null
+ * @param held.looks the looks
  * @param work what runs, given the signals' listener
  */
-async function listeningForSignals(wait: WaitReport, work: SlotWork): Promise<number> {
+async function listeningForSignals({ wait, lease, looks }: Waited, work: SlotWork): Promise<number> {
   const interrupts = new Interrupts();
   try {
     return await work(interrupts);
   } finally {
     interrupts.stop();
-    wait.taken();
+    endWait({ wait, lease, looks });
   }
+}
+
+/** End the `wait` for a slot and its `looks`, and let the `lease` go. */
+function endWait({ wait, lease, looks }: Waited): void {
+  wait.taken();
+  looks.stop();
+  lease?.drop();
 }
 
 /**
@@ -225,15 +252,46 @@ async function waitForSlot(tries: SlotTries): Promise<number> {
  * @param tries what the wait is made of
  */
 async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
+  const isBooked = await bookCores(tries);
   const interrupted = tries.interrupts.received();
   if (interrupted !== null) return signalStatus(interrupted);
-  for (let index = 0; index < tries.slots; index += 1) {
-    const taken = await trySlotInTurn(tries, index);
-    if (taken !== null) return taken;
-  }
+  const ran = isBooked ? await tryEachSlot(tries) : null;
+  if (ran !== null) return ran;
   tries.wait.say();
+  await tries.lease?.park();
   await tries.sleep(tries.pollMs);
   return null;
+}
+
+/**
+ * Each slot tried once: the status of the run of the one that was taken, or null when all are held.
+ * @param tries what the wait is made of
+ */
+async function tryEachSlot(tries: SlotTries): Promise<number | null> {
+  for (let index = 0; index < tries.slots; index += 1) {
+    const taken = await tries.looks.attempt(index, () => trySlotInTurn(tries, index));
+    if (taken !== null) return taken;
+  }
+  return null;
+}
+
+/**
+ * {@link bookBeforeTry} for this run, whose lease a signal lets go, which ends a wait for its cores.
+ * @param tries what the wait is made of: its `lease`, the `looks` at its `slots`, and the `interrupts`
+ */
+async function bookCores(tries: SlotTries): Promise<boolean> {
+  if (tries.interrupts.received() !== null) return false;
+  const stopDropping = tries.interrupts.during(() => tries.lease?.drop());
+  return bookThenStop(tries, stopDropping);
+}
+
+/** {@link bookBeforeTry} of `lease` for the `looks` at the `slots`, then `stop`, however it ends. */
+async function bookThenStop({ lease, looks, slots }: SlotTries, stop: StopHanding): Promise<boolean> {
+  try {
+    return await bookBeforeTry(lease, looks, slots);
+  } finally {
+    stop();
+  }
 }
 
 /**
@@ -257,9 +315,11 @@ async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | 
 function startSlot(tries: SlotTries, index: number, pid: number): CeilingEnd {
   const waited = tries.wait.waited();
   tries.wait.taken();
+  tries.looks.stop();
+  tries.lease?.drop();
   if (waited !== null) recordWait({ slotDir: tries.slotDir, index, waited, label: tries.named, cwd: tries.cwd, at: tries.now(), write: tries.write });
   recordRun({ slotDir: tries.slotDir, slot: index, slots: tries.slots, pid, label: tries.named, at: tries.now(), write: tries.write });
-  return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write, start: tries.start });
+  return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, idleMs: tries.idleMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write, start: tries.start });
 }
 
 /**
@@ -298,17 +358,6 @@ export function recordWait({ slotDir, index, waited, label, cwd, at, write }: Re
   } catch (error) {
     write(`suite-slots: could not record this wait in ${join(slotDir, WAITS_LOG)}: ${(error as Error).message}\n`);
   }
-}
-
-/**
- * The directory holding the slots: the SAME path for every caller on the host, whatever its `HOME`, `XDG_CACHE_HOME` or `TMPDIR`, because a path that varies with them is a limit per caller and
- * not per host (#3536). Per user (the uid in the name) so one user's directory, made 0700, cannot refuse another's; the agent host runs everything as one.
- * @param environment @returns {string}
- */
-export function slotDirectory(environment: Record<string, string | undefined> = process.env): string {
-  const override = environment[SLOT_DIR_ENV];
-  if (override) return override;
-  return join(SHARED_TMP, `agent-org-suite-slots-${process.getuid?.() ?? "shared"}`);
 }
 
 /** @param environment @returns {{ flock: string, nice: string, ionice: string }} @throws {SuiteSlotRefusal} naming every tool that is missing */
@@ -375,7 +424,8 @@ function spawnHolder({ lockFile, since, label, tools, command, args, env, index,
     lockFile, String(since), label, tools.flock, tools.nice, String(NICE_LEVEL), tools.ionice, String(IONICE_CLASS), command, ...args],
   { cwd, env: { ...env, [SLOT_ENV]: String(index) }, stdio: [output, output, output, "pipe"] });
   child.stdio[3]?.on("data", () => {
-    started.close ??= onStart(child.pid as number);
+    if (started.close !== undefined) return;
+    started.close = onStart(child.pid as number);
   });
   return { child, started };
 }

@@ -13,8 +13,8 @@ export type Answered = BudgetAnswer & Readonly<{ note?: string }>;
 /** A command's scope: its unit name, whether it can be held to a memory cap, and the `systemd-run` arguments that keep the command's words. */
 export type Scope = Readonly<{ name: string; isCapped: boolean; verbatim: readonly string[] }>;
 
-/** A command to run under a share: what to ask for, the command, whether it is a run's, the scope it gets, if any, and, when it was read as one that runs one process, the words that name it (HEY-434). */
-export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null; oneProcess?: string }>;
+/** A command to run under a share: what to ask for, the command, whether it is a run's, the scope it gets, if any, when it was read as one that runs one process, the words that name it (HEY-434), and whether the caller itself asked for an elastic lease (HEY-526). */
+export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null; oneProcess?: string; askedElastic?: true }>;
 
 /** A callback that runs when a `systemctl` change of a scope's cap is made. */
 export type OnRaise = () => void;
@@ -31,8 +31,14 @@ export type CouldHoldLease = Readonly<{ couldHold: number }>;
 /** A command as a test made it. */
 export type Made = Awaited<ReturnType<typeof command>>;
 
-/** Whether a command is held to a memory cap. */
-export type Capping = Readonly<{ isCapped: boolean }>;
+/** Whether a command is held to a memory cap, and whether what it does not use goes back. */
+export type Capping = Readonly<{ isCapped: boolean; goesBack?: boolean }>;
+
+/** What the words of a granted share are worked out from: what was asked, and whether it is held to a cap. */
+export type Told = Readonly<{ ask: Ask; capping: Capping }>;
 
 /** What was asked, with the `oom` count of the parent slice from before the command started, null when it could not be read, and whether SIGTERM ended it after a memory kill. */
 export type Killed = Shared & Readonly<{ oomBefore: number | null; isTerminated: boolean }>;
+
+/** Under what `name` a run asks, and the `scope` it gets, if any. */
+export type Asking = Readonly<{ name: string; scope: Scope | null }>;

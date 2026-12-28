@@ -24,7 +24,7 @@ const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes
 
 /** The names of the figures a board with a lease, a command that waits for cores and a readable host sends. */
 function boardSends(): string[] {
-  const host = { sample: hostSample(), state: null, ledger: [lease({})], peaks: {}, runs: 1 };
+  const host = { sample: hostSample(), state: null, ledger: [lease({})], peaks: {}, runs: 1, couldHold: { cores: { wide: 0, fixed: 0 }, seconds: { wide: 0, fixed: 0 } } };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
   const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
   return [...boardFigures("h", reads), ...flow].map((sample) => sample.labels.__name__!);
@@ -49,6 +49,15 @@ test("HEY-496: the top line has words for every code, a no-figures text, and sit
   assert.deepEqual(Object.values(words).map(({ text }) => text), ["Nothing: queued work is starting", "No work queued", "Cores", "Slots", "Tickets waiting on tickets", "Something else: see Queued tickets by reason"]);
   assert.equal(top.fieldConfig!.defaults.noValue, "This host's board sends no figures");
   assert.ok(top.gridPos.y + top.gridPos.h <= dashboard.panels.find((panel) => panel.type === "row")!.gridPos.y);
+});
+
+test("HEY-528: a panel each shows the free cores a run could have held and the oldest 'could hold' line", () => {
+  const cores = panelTitled("Free cores a run could have held")!;
+  const age = panelTitled("Oldest 'could hold' line")!;
+  assert.ok(cores && age);
+  const asked = queried();
+  for (const name of ["atomaut_cores_could_hold", "atomaut_could_hold_seconds"]) assert.ok(asked.includes(name), name);
+  for (const panel of [cores, age]) assert.equal(panel.fieldConfig!.defaults.noValue, "This host's board sends no figures");
 });
 
 test("HEY-338: every metric the dashboard queries is one that Vector or the board sends", () => {

@@ -98,7 +98,7 @@ export type ViewEntry = PlacedRepositories & Readonly<{
   trackerState?: string; pullStates?: Readonly<Record<string, string>>; queuedAt?: number; startedAt?: number; finishedAt?: number; workspace?: string;
   pane?: string; blockers?: readonly ViewBlocker[]; model?: string; effort?: string;
   /** The blockers the run no longer waits on, because the planner broke a wait cycle at them (A11-497), with the planner's reason. */
-  brokenBlockers?: readonly Readonly<{ key: string; reason: string; by?: "decision" }>[];
+  brokenBlockers?: readonly Readonly<{ key: string; reason: string; by?: "decision" | "step" }>[];
   /** Set while the run is the planner's round for a wait cycle (A11-497): the cycle it decides on. It waits on no blocker. */
   cycleRound?: Readonly<{ id: string }>;
   /** Why the plan of a queued run could not be downloaded, which holds it back (A11-125). */
@@ -137,7 +137,7 @@ export type ViewEntry = PlacedRepositories & Readonly<{
   /** Set on a queued round or talk session held back by the working agent of an earlier session: what it waits for (A11-154). */
   sessionWait?: string;
   /** Set on a queued run that does not fit the host now (HEY-143): why it waits. */
-  fitWait?: Readonly<{ wait: string; brief: string; on?: WaitOn }>;
+  fitWait?: Readonly<{ wait: string; brief: string; on?: WaitOn; givesWay?: true }>;
   /** Set on a round or talk session started after the board closed the leftover of an earlier session beside it: what it closed (A11-154). */
   sessionNote?: string;
   /** Set when a person started the run past the overlap it was Blocked on: the run it overlapped, and where (A11-125). */

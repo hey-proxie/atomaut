@@ -2,11 +2,13 @@
  * Where the program a command runs stands, past its wrappers and their options (HEY-332): an option that takes no value leaves the next word to be the program.
  */
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { canWriteBoardFile } from "./board-file-writes.ts";
 import { pushesOf } from "./git-commands.ts";
-import { programAt } from "./shell-handoffs.ts";
+import { handedScripts, programAt } from "./shell-handoffs.ts";
 import { readCommand, writtenBy } from "./unread-commands.ts";
+import type { CommandShape, WordReader } from "./shell-handoffs.types.ts";
 
 const program = (command: string): string | undefined => {
   const words = command.split(" ");
@@ -63,3 +65,45 @@ testEach("a cd behind time -p moves the calls after it", [{ name: "time -p cd", 
 
 testEach("an -o of a wrapper after time is not taken for the file time writes", ["time stdbuf -oL cat x", "time -p stdbuf -o L cat x"].map((command) => ({ name: command, command })), ({ command }) =>
   assert.deepEqual(written(command), []));
+
+/** What `command`'s words hand on, each script once, a remote one marked. */
+const handed = (command: string): string[] => [...new Set(handedScripts(command.split(" ")).map(({ text, remote }) => (remote ? `remote: ${text}` : text)))];
+
+testEach("HEY-539: the scripts handed on by the program, its wrappers and their arguments", [
+  { name: "env -S", command: "env -S true", expected: ["true"] },
+  { name: "env before env -S", command: "env A=1 env -S true", expected: ["true"] },
+  { name: "env --split-string=", command: "env --split-string=true x", expected: ["true"] },
+  { name: "flock -c", command: "flock f -c true", expected: ["true"] },
+  { name: "su -c as a user named env", command: "su env -c true", expected: ["true"] },
+  { name: "a user named env before env -S", command: "sudo -u env env -S true", expected: ["true"] },
+  { name: "two options, two scripts", command: "flock f -c env -S true", expected: ["env", "true"] },
+  { name: "an option with no value", command: "env -S", expected: [] },
+  { name: "ssh", command: "ssh host rm x", expected: ["remote: rm x"] },
+  { name: "eval", command: "sudo -n eval rm x", expected: ["rm x"] },
+], ({ command, expected }) => assert.deepEqual(handed(command), expected));
+
+test("HEY-539: a script that several wrappers lead to is handed on once", () => {
+  assert.deepEqual(handedScripts("env A=1 env env -S true".split(" ")), [{ text: "true", remote: false }]);
+});
+
+/** How often `read` reads a word of `words` by its index. */
+function wordReads(words: readonly string[], read: WordReader): number {
+  let reads = 0;
+  read(new Proxy(words, { get: (target, key, receiver) => { if (typeof key === "string" && /^\d+$/.test(key)) reads += 1; return Reflect.get(target, key, receiver) as unknown; } }));
+  return reads;
+}
+
+const SHAPES: readonly CommandShape[] = [
+  { name: "env -u over and over", of: (times) => `env${" -u".repeat(times)} true` },
+  { name: "env and an assignment over and over", of: (times) => `${"env A=1 ".repeat(times)}true` },
+  { name: "assignments that end in a wrapper's path", of: (times) => `${"A=/bin/env ".repeat(times)}true` },
+  { name: "options that look like a wrapper's path", of: (times) => `env${" -/env".repeat(times)} true` },
+  { name: "env and its option's value over and over", of: (times) => `${"env -a x ".repeat(times)}true` },
+];
+
+testEach("HEY-539: twice the words take at most about twice the reads, so a long command does not stall the hook",
+  SHAPES.flatMap(({ name, of }) => [{ name: `handedScripts, ${name}`, of, read: handedScripts }, { name: `programAt, ${name}`, of, read: programAt }]),
+  ({ of, read }) => {
+    const [once, twice] = [100, 200].map((times) => wordReads(of(times).split(" "), read)) as [number, number];
+    assert.ok(once > 0 && twice <= once * 2.2, `${once} reads for 100 repeats, ${twice} for 200`);
+  });

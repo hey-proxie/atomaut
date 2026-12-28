@@ -184,11 +184,11 @@ function open(ticket: TicketContext, arguments_: string[], { mode = "create", ve
   const sent: string[][] = [];
   const refused: string[] = [];
   const said: string[] = [];
-  const code = main([mode, ...arguments_], {
+  const code = main({ argv: [mode, ...arguments_], dependencies: {
     ticket, verifyStamp, git: gitFor, run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     prHead: () => ({ ref: BRANCH, oid: "abc1234" }), rootFiles: new Set<string>(), lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     out: (line) => { said.push(line); }, err: (line) => { refused.push(line); },
-  });
+  } });
   const argv = sent[0] ?? [];
   return { code, sent, refused: refused.join(""), said: said.join(""), argv, body: argv[argv.indexOf("--body") + 1] ?? "" };
 }

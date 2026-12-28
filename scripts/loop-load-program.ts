@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { signalGroup, isGroupStopped } from "../src/lib/processes/stop-child.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
-import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, throwaway } from "./loop-load-stand-ins.ts";
+import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, PASS_SETTLED, PASS_START, SWEEP_MS, memoryBaseIn, removeEmptyMemoryBase, throwaway } from "./loop-load-stand-ins.ts";
 import type { AnsweredRead, Condition, Health, PortPair, PortPicker, ReadAnswer, ReadTimes, Result, RoundLimits, RoundsRead, RouteTimes, SignalHandler, SpawnedInstance, Starter, StartFailureFacts, StartOptions, StartWait, Stopper, StopperInput, Throwaway, Unfollow } from "./loop-load.types.ts";
 import type { RequestHealthView } from "../src/ticket-mode/health-route.types.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";
@@ -233,6 +233,7 @@ export async function waitFor(what: string, isMet: Condition): Promise<void> {
  * @param options.gated whether every `gh` call waits until `releaseGh()`
  * @param options.holdsBoardThread whether the instance loads the preload that holds the board thread
  * @param options.quiet whether the instance makes no background checks and sees a calm host
+ * @param options.passes `asked` for an instance that makes a pass only when `startPass()` asks
  */
 export function startThrowawayInstance(directory: string, options: StartOptions = {}): Promise<Throwaway> {
   return onOtherPortsWhenTaken(async () => startOnPorts(directory, await freePorts(), options));
@@ -252,17 +253,30 @@ export async function onOtherPortsWhenTaken<Started>(start: Starter<Started>, tr
   }
 }
 
-async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gated = false, holdsBoardThread = false, quiet = false }: StartOptions): Promise<Throwaway> {
+async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gated = false, holdsBoardThread = false, quiet = false, passes }: StartOptions): Promise<Throwaway> {
   const gate = join(directory, "gh.gate");
   const ghDoneLog = join(directory, "gh.done.log");
-  forgetLastStart([gate, ghDoneLog]);
-  const { env, ghLog, herdrLog } = await throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null, quiet });
+  forgetLastStart([gate, ghDoneLog, join(directory, PASS_START), join(directory, PASS_SETTLED)]);
+  const { env, ghLog, herdrLog } = await throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null, quiet, passes });
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
-  const holdBoardThread = () => { writeFileSync(join(directory, "board-thread.start"), ""); };
+  const controls = controlsOf(directory);
   const { instance, output, unfollow } = spawnInstance(env);
-  const stop = stopperOf({ instance, releaseGh, unfollow });
+  const stop = stopperOf({ instance, env, releaseGh, unfollow });
   await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
-  return { port, key: BOARD_KEY, dir: directory, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, output: () => output.text(), stop };
+  return { port, key: BOARD_KEY, dir: directory, env, ghLog, herdrLog, ghDoneLog, releaseGh, ...controls, output: () => output.text(), stop };
+}
+
+/**
+ * What a test asks of the board in `directory` while it runs, each through a file there that a preload reads or writes.
+ * @param directory the throwaway folder
+ */
+export function controlsOf(directory: string): Pick<Throwaway, "holdBoardThread" | "startPass" | "hasSettled"> {
+  const settled = join(directory, PASS_SETTLED);
+  return {
+    holdBoardThread: () => { writeFileSync(join(directory, "board-thread.start"), ""); },
+    startPass: () => { writeFileSync(join(directory, PASS_START), ""); },
+    hasSettled: (when) => existsSync(settled) && readFileSync(settled, "utf8") === when,
+  };
 }
 
 /**
@@ -288,11 +302,12 @@ function spawnInstance(environment: NodeJS.ProcessEnv): SpawnedInstance {
   return { instance, output, unfollow };
 }
 
-function stopperOf({ instance, releaseGh, unfollow }: StopperInput): Stopper {
+function stopperOf({ instance, env, releaseGh, unfollow }: StopperInput): Stopper {
   return async (): Promise<void> => {
     releaseGh();
     unfollow();
-    if (!(await isGroupStopped(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
+    if (await isGroupStopped(instance, STOP_GRACE_MS)) removeEmptyMemoryBase(memoryBaseIn(env));
+    else process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
 }
 

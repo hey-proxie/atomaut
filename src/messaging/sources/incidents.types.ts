@@ -1,3 +1,4 @@
+import type { FixRowReader } from "./stall.types.ts";
 /**
  * `failed` is the unit's own failed state and `failedAt` when it entered it; `lastRecordAt` is when a tick last COMPLETED (the record the tick writes at the
  *   end of `main()`), and `lastRunAt` when the unit last RAN, which a tick that died moves as well as one that finished
@@ -32,3 +33,17 @@ export type CrashReason = { at: number; why: string; };
 
 /** The times and the limit that decide whether ticks are silent. */
 export type SilentTicksQuery = { lastRecordAt: number; lastRunAt: number; now: number; staleAfter: number; };
+
+/** What a reader gives: its reading, or a promise of it. */
+export type Reading<T> = () => T | Promise<T>;
+
+/** One reader for each incident kind, and the two optional reads a message's words come from. */
+export type IncidentReaders = {
+  readTrunkRuns?: Reading<Record<string, any>[]>;
+  readGateUnit?: Reading<GateUnitReading>;
+  readFleetState?: Reading<FleetDownReading>;
+  readCiRuns?: Reading<Record<string, any>[]>;
+  readFleetDrift?: Reading<FleetDriftReading>;
+  readFixRow?: FixRowReader;
+  readEpisodeStart?: (key: string) => Promise<number | null> | number | null;
+};

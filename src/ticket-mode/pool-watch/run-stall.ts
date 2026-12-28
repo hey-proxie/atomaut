@@ -7,7 +7,8 @@ import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-
 import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
-import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
+import { judgedWait, judgedWithKept, pollWhenDue } from "../wait-on/wait-watch.ts";
+import { keptByOthers } from "../wait-on/box-wait.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
 import { subjectOf, isReadingFleetClient } from "../wait-on/wait-types.ts";
 import { isBackgroundShown } from "../background-work/background-work.ts";
@@ -17,9 +18,11 @@ import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
 import { HERDR_READ_MS } from "./herdr-listing.ts";
 import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
-import type { StallNotes, BackgroundInput, WokenMark, UnreadableSaid } from "./run-stall.types.ts";
+import type { StallNotes, BackgroundInput, WokenMark, UnreadableSaid, JudgedForRun } from "./run-stall.types.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 
 /**
@@ -31,16 +34,44 @@ import { ciSinceOf } from "../ci-spend/view.ts";
  * @param seen the pane's status as it was read
  */
 export async function watchStall(context: PoolContext, entry: Entry, seen: string): Promise<void> {
-  const { now, stallMs, waitPolls } = context;
+  const { now, stallMs } = context;
   const { name } = runPlace(context, entry);
   const before = workingNoteOf(context, entry);
-  const wasResumed = before?.resumed === true;
   const background = await backgroundForStall(context, { entry, seen, before });
-  if (before !== undefined && isStoppedWorking(seen)) pollWhenDue(waitPolls, name, { note: before, clock: now, seams: waitSeamsOf(context, entry, before), say: (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })) });
-  const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
+  if (before !== undefined && isStoppedWorking(seen)) readDeclaredWait(context, entry, before);
   const at = now();
-  updateEach(context, runMembers(context, entry), (queue, member) => watchWorking(queue, member, { status: seen, now: at, stallMs, background, judged }));
-  await sayStallNotes(context, { entry, before, note: workingNoteOf(context, entry), wasResumed, judged });
+  const members = runMembers(context, entry);
+  const judged = before === undefined ? null : judgedForRun(context, { name, note: before, members, at });
+  updateEach(context, members, (queue, member) => watchWorking(queue, member, { status: seen, now: at, stallMs, background, judged }));
+  await sayStallNotes(context, { entry, before, note: workingNoteOf(context, entry), judged });
+}
+
+/**
+ * Starts the read of the wait `note` declares when one is due, off the tick, and holds it as work the pool has under way.
+ * @param context the pool
+ * @param entry the run that declared the wait
+ * @param note its working note
+ */
+function readDeclaredWait(context: PoolContext, entry: Entry, note: WorkingNote): void {
+  const { waitPolls, now } = context;
+  const { name } = runPlace(context, entry);
+  const who = entry.batch ?? entry.ticket.key;
+  const read = pollWhenDue(waitPolls, name, { note, clock: now, seams: waitSeamsOf(context, entry, note), say: (wait, why) => log(unreadableLine({ who, wait, why, until: deadlineOf(note) })) });
+  if (read !== undefined) void underWay(context, `${who}: the read of its declared wait`, read);
+}
+
+/**
+ * The latest reading of a run's wait, judged with the boxes other running runs were given taken away. Nothing may be awaited between this and the queue update that records the wake, or two runs get one box.
+ * @param context the pool
+ * @param wanted the run's name, its working note, its tickets and the time
+ * @param wanted.name the run's herdr name
+ * @param wanted.note the run's working note
+ * @param wanted.members the run's tickets
+ * @param wanted.at the time now, in ms
+ */
+function judgedForRun(context: PoolContext, { name, note, members, at }: JudgedForRun): Judged | null {
+  const kept = keptByOthers(context.store.get().entries, members.map((member) => member.ticket.key), at);
+  return judgedWithKept(judgedWait(context.waitPolls, name, note), kept, at);
 }
 
 function workingNoteOf(context: PoolContext, entry: Entry): WorkingNote | undefined {
@@ -59,11 +90,11 @@ async function backgroundForStall(context: PoolContext, { entry, seen, before }:
  * @param notes.entry the run as the queue holds it
  * @param notes.before the working note before the watch
  * @param notes.note the working note after the watch
- * @param notes.wasResumed whether the note was already resumed before the watch
  * @param notes.judged the wait's latest completed reading, or null
  */
 async function sayStallNotes(context: PoolContext, notes: StallNotes): Promise<void> {
-  const { entry, before, note, wasResumed, judged } = notes;
+  const { entry, before, note, judged } = notes;
+  const wasResumed = before?.resumed === true;
   if (before?.stalled !== true && note?.stalled === true) log(stallLine(entry.batch ?? entry.ticket.key, note, context.settings.stallMinutes));
   if (!wasResumed && note?.resumed === true) await promptBackgroundGone(context, entry);
   if (note !== undefined && isNewWake(before, note)) await wakeWorker(context, { entry, note, woke: note.woke, judged });
@@ -107,7 +138,7 @@ function waitSeamsOf(context: PoolContext, entry: Entry, note: WorkingNote): Wai
   const { codeHost, source, deps, settings, fleetReads } = context;
   const keys = runMembers(context, entry).map((member) => member.ticket.key);
   return {
-    codeHost, source, now: context.now, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
+    codeHost, source, now: context.now, ownKeys: keys, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
     sessionResult: sessionResultsFrom(settings.stateDir, keys, { at: note.at, since: ciSinceOf(entry) }),
     ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };

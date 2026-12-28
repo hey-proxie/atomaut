@@ -1,18 +1,16 @@
 /**
  * module: what the board records of a conflict's base when the listing of its files cannot read it (A11-374). The git is the stand-in, so no program is started.
  */
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import type { Repository } from "../pool/fixtures/git-stand-in.test.support.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { logged, nextStepQueue, REPOSITORY, URL, until } from "../fixtures/pool-base-merge-fixture.ts";
 import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 
-afterEach(wokenPassFinished);
 
 const HEAD = "a".repeat(40);
 const MAIN = "b".repeat(40);

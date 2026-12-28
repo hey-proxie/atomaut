@@ -29,13 +29,17 @@ const causeOf = (cause: unknown): string => {
 };
 
 /**
+ * The number a version's part starts with, such as 1 for `1-beta`, or 0 when it starts with none.
+ * @param part one part of a `major.minor.patch` version
+ */
+const leadingNumberOf = (part: string): number => Number(/^\d+/.exec(part)?.[0] ?? 0);
+/**
  * The newer of two `major.minor.patch` strings by number.
  * @param first a `major.minor.patch` version
  * @param second the version to compare it with
  */
 const newer =(first: string, second: string): string => {
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- parseInt reads the leading digits of a part such as "1-beta", which Number would read as no number at all
-  const [firstParts, secondParts] = [first, second].map((v) => v.split(".").map((n) => Number.parseInt(n, 10) || 0));
+  const [firstParts, secondParts] = [first, second].map((v) => v.split(".").map(leadingNumberOf));
   for (let i = 0; i < 3; i += 1) if ((firstParts[i] ?? 0) !== (secondParts[i] ?? 0)) return (firstParts[i] ?? 0) > (secondParts[i] ?? 0) ? first : second;
   return first;
 };
@@ -320,7 +324,7 @@ function versionReading(tool: Tool, read: ReadVersion): string {
   try {
     return read();
   } catch (error) {
-    throw new Error(`${tool}: ${causeOf(error)}`);
+    throw new Error(`${tool}: ${causeOf(error)}`, { cause: error });
   }
 }
 

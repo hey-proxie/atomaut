@@ -265,6 +265,8 @@ sinks:
       enabled: false
     batch:
       timeout_secs: 10
+      # The receiving collector takes each post apart in memory, and one of a burst's 9,687 lines got it killed at its limit (HEY-542). Its own `relayed_logs` batch in `receive.yaml` holds as many, so change the two together.
+      max_events: 1000
     acknowledgements:
       enabled: true
   metrics:

@@ -104,7 +104,7 @@ function runThenRestore(runSweep: Tool["runSweep"], restore: Restore): number {
 
 function putBack(before: Record<string, string | undefined>): void {
   for (const [name, value] of Object.entries(before)) {
-    if (value === undefined) delete process.env[name];
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
     else process.env[name] = value;
   }
 }

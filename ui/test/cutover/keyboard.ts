@@ -88,8 +88,7 @@ function nameOf({ words, tag, type, id, className }: Focused): string {
  * @param focused.boxShadow its shadow
  */
 function hasRing({ focusVisible, outlineStyle, outlineWidth, boxShadow }: Focused): boolean {
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- the width is read as "2px", which Number() takes for NaN, so parseFloat keeps the number
-  const isOutlined = outlineStyle !== "none" && Number.parseFloat(outlineWidth) > 0;
+  const isOutlined = outlineStyle !== "none" && Number(outlineWidth.replace("px", "")) > 0;
   return focusVisible && (isOutlined || boxShadow !== "none");
 }
 
@@ -113,13 +112,12 @@ export async function fromTop(page: Page, within = "body"): Promise<void> {
 
 const unreachedIn = (within: string): string[] => {
   const controls = [...(document.querySelector(within) ?? document.body).querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]")];
-  // eslint-disable-next-line unicorn/consistent-function-scoping -- page.evaluate serializes unreachedIn alone, so isShown must live inside it
-  const isShown = (element: HTMLElement): boolean => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden" && element.closest("[inert], [hidden], [aria-hidden='true']") === null;
   const radios = controls.filter((element): element is HTMLInputElement => element instanceof HTMLInputElement && element.type === "radio");
   const groupOf = (radio: HTMLInputElement): HTMLInputElement[] => radios.filter((other) => other.name === radio.name && other.form === radio.form);
   const isStopOfGroup = (radio: HTMLInputElement): boolean => radio === (groupOf(radio).find((other) => other.checked) ?? groupOf(radio)[0]);
   return controls
-    .filter((element) => !(element instanceof HTMLInputElement && element.type === "hidden") && !(element as HTMLButtonElement).disabled && element.tabIndex >= 0 && isShown(element))
+    .filter((element) => !(element instanceof HTMLInputElement && element.type === "hidden") && !(element as HTMLButtonElement).disabled && element.tabIndex >= 0)
+    .filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden" && element.closest("[inert], [hidden], [aria-hidden='true']") === null)
     .filter((element) => !(element instanceof HTMLInputElement && element.type === "radio") || isStopOfGroup(element as HTMLInputElement))
     .filter((element) => element.dataset.kbSeen === undefined)
     .map((element) => (element.getAttribute("aria-label") ?? element.textContent ?? element.tagName).trim().replaceAll(/\s+/g, " ").slice(0, 60));

@@ -8,11 +8,14 @@ atomaut budget run --elastic --name=replay --jobs=14 --memory=10G -- <command>
 atomaut budget share --running=2 --jobs=40      # stdout: 9
 ```
 
-Use `--elastic` when the work is many items that can start at any time. A command that does not use it keeps the lease it was given.
+Use `--elastic` when the work is many items that can start at any time. A command that does not use it keeps the lease it was given, unless it starts wide.
+
+A test runner settles its worker count once, as it starts, so it cannot ask between items. `budget run` starts it wide: with all its workers, held to the free cores by its scope's CPU quota, and the board moves the lease ([how commands are held](services.md)). It does so on its own for the test commands it recognises; pass `--wide` for a suite that a script or a shell starts. `--wide` cannot be used with `--elastic`, `--single` or `budget acquire`.
 
 ## The rules
 
 - `--jobs` on `run` is the most the command can ever use, and `--memory` is the memory for that many jobs. Both are optional. The command starts with what is free now (`$ATOMAUT_BUDGET_JOBS`) and does not wait for all of `--jobs`.
+- `--min-jobs=<n>` on `run`, optional, is the fewest jobs the command will do with. It starts only once that many cores and their memory are free, and it opts the lease into giving cores back below what it started with (see [giving cores back](#giving-cores-back)).
 - `--running=<n>` is the number of items still under way, not counting the one that just ended. 0 is allowed.
 - `--jobs=<n>` on `share`, optional, is the most the command can use from now on, such as the items left. Name it: the memory one job takes is learnt as the peak over the most jobs the lease held, so a command told more than it has items for looks lighter than it is.
 - Stdout is one whole number of at least 1, and the reason goes to stderr. Start items while fewer than that number are under way, and never stop an item to get down to it.
@@ -21,11 +24,26 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 - When the board does not answer, the number is the one the command started with.
 - A command that grows well past its lease is stopped with exit code 137, and stderr says why. Every `budget run` that ends with 137 gets a line: the reason, or else what could not be read (HEY-483). The cap is on what the command named (or its measured figure for a job when that is more), also when the lease is booked under it (HEY-446), and the headroom is half of that, at least 2 GB and at most 4 GB.
 - The memory cap rises with the number `budget share` prints, before it prints it. It never falls. When it cannot rise, the number is the one the command started with.
+- For a command that named no `--memory`, the figure booked for each job falls towards what the command uses (HEY-525); what each job is allowed, and so the cap, does not.
 - While cores are kept for an ask that has waited long ([who waits](services.md)), no lease grows: `cores are kept for an ask that waits: no growth`. What a lease holds above its start is still given back to those who wait.
 - Ask at most once every 5 seconds: the board looks at the host that often.
 - The CPU limit follows the lease within one look. An elastic command starts with no limit of its own, so a pool sized at its start can still grow, and the board holds its scope from its next look to the lease's jobs and its part of the free cores ([how commands are held](services.md)).
 
-`atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more.
+`atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more. For an elastic lease, "could hold" is no more than its next ask would be given: a core kept for or owed to an ask that waits is not counted.
+
+`atomaut break-check` takes its own lease this way, with `--min-jobs=1`, and asks before each copy (HEY-508) and, while they run, every 5 seconds. Copies that only wait make room for more, and the lease gives back the cores they cannot use (HEY-533, [development](development.md)).
+
+## Giving cores back
+
+An elastic lease that named `--min-jobs` gives cores back to what waits for them (HEY-526):
+
+- A round on an open pull request that waits for CPU calls at once. Any other ask calls once it has waited 60 seconds. Rounds come first.
+- The lease gives what the callers need beyond what is free after the cores kept for short work, down to its `--min-jobs`. When several wait, it keeps at least an equal part among the callers and the leases that give. A caller it could not satisfy is passed over.
+- Nothing is stopped. The next `budget share` prints the smaller number, and the cores come back as the items under way end. The number does not grow again while the caller still waits.
+- `--min-jobs` bounds only what waiting work takes: when short work or runs use the cores kept for them, a lease still shrinks to 1.
+- `atomaut budget` says it: `break-check (A11-1076) gives back 3 cores after its running copies: A11-1046 waits`, and `--json` has it as `givingBack`.
+
+A `budget run` around `atomaut break-check` that names `--min-jobs` is made elastic, so that it can give back too; without `--min-jobs` its lease stays fixed.
 
 ## A thread pool in Python
 

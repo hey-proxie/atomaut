@@ -19,6 +19,8 @@ import type { Case, RunShape } from "./pool-outcome-send-back.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import assert from "node:assert/strict";
+import { poolWorkSettled } from "./pool-settled-fixture.ts";
+import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
@@ -114,9 +116,8 @@ test("A11-489: a prompt herdr refuses parks the run at once with today's reason"
 
 test("A11-489: a pass that reads the same outcome while its send-back is in flight leaves the run running, not parked", async () => {
   const held = heldPrompts();
-  const run = await liveRun({ kind: "reviewed" }, { over: held.over });
-  await run.write({ kind: "reviewed" });
-  held.release();
+  const run = await liveRun({ kind: "reviewed" }, { over: held.over, holds: true });
+  await releasingAfter(held.release, () => run.write({ kind: "reviewed" }));
   await settled();
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.prompts().length], ["running", undefined, 1]);
 });
@@ -213,7 +214,8 @@ async function liveRun(outcome: Record<string, unknown>, shape: RunShape = {}) {
   made.status.set(herdrName(KEY), "working");
   await pool.tick();
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => (entry.ticket.key === KEY ? (shape.as ?? ((same) => same))(entry) : entry)) });
-  const write = async (written: Record<string, unknown>) => { clock.now += MS_PER_SECOND; writeOutcome(directory, written, clock.now); made.status.set(herdrName(KEY), "idle"); await pool.tick(); await settled(); };
+  const settle = shape.holds === true ? () => untilOnly(pool, "the send-back of its refused outcome") : settled;
+  const write = async (written: Record<string, unknown>) => { clock.now += MS_PER_SECOND; writeOutcome(directory, written, clock.now); made.status.set(herdrName(KEY), "idle"); await pool.tick(); await settle(); };
   const tick = async () => { clock.now += MS_PER_SECOND; await pool.tick(); await settled(); };
   await write(outcome);
   return { ...made, dir: directory, write, tick, prompts: () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))).filter((text) => SENT_BACK.test(text)) };
@@ -278,5 +280,5 @@ function writeOutcome(directory: string, outcome: Record<string, unknown>, now: 
 
 /** Let the pool's settle, which a tick starts and does not wait for, finish. */
 async function settled(): Promise<void> {
-  for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  await poolWorkSettled();
 }

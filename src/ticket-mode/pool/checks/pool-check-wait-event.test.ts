@@ -9,6 +9,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const HOUR = 60 * 60_000;
 const START = 10 * HOUR;
@@ -17,7 +18,7 @@ const PULL = `https://github.com/${REPOSITORY}/pull/232`;
 const OWN_MERGE: RunEvent = { kind: "merged", url: "https://github.com/a11ign/control/pull/9", at: START - 2 * HOUR };
 const EVENT: RunEvent = { kind: "merged", url: PULL, commit: "abc", at: START + 1_000 };
 
-const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settledAll = async (): Promise<void> => poolWorkSettled();
 
 const check: CheckRecord = { id: "HEY-33#1", key: "HEY-33", url: null, line: "The doctor shows one version.", owner: null, runner: "agent", listedAt: 1_000, state: "open" };
 

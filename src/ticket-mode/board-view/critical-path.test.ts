@@ -85,15 +85,22 @@ test("A11-442: a blocker the run was stopped for stays on the path while that wa
   assert.deepEqual(paths([entry("A-1", { phase: "running" }), entry("A-2", stopped)]), { "A-1": ["A-1", "A-2"], "A-2": ["A-1", "A-2"] });
 });
 
+test("HEY-529: a queued run that only plans waits on nothing, and keeps its place on the path behind its blocker", () => {
+  const unplanned = entry("A-2", { plan: true, ...after("A-1") });
+  const entries = [entry("A-1", { phase: "running" }), unplanned];
+  assert.deepEqual(waitsOn(unplanned, entries), []);
+  assert.deepEqual(paths(entries), { "A-1": ["A-1", "A-2"], "A-2": ["A-1", "A-2"] });
+});
+
 const PULL = "https://github.com/a11ign/agent-org/pull/7";
 const MEMBER = "https://github.com/a11ign/agent-org/pull/8";
 
-test("HEY-184: a run recorded as stacked on its blocker is still after it on the path: it started on the blocker's open pull request, but merges after it; one not stacked waits, and is after it as well", () => {
+test("HEY-184: a run recorded as stacked on its blocker is still after it on the path: it started on the blocker's open pull request, but merges after it; one not yet recorded is stacked too, and is after it as well", () => {
   const base = entry("A-1", { phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: PULL }] } });
   const blockers = [{ key: "A-1", state: "started", status: "In Review", branch: "a-1", pulls: { [PULL]: "open" } }];
   const fresh = entry("A-2", { plannedRepo: "agent-org", blockers });
-  assert.deepEqual(stackedOn(fresh, [base, fresh]), [], "a run not stacked yet is not started stacked (HEY-184)");
-  assert.deepEqual(waitsOn(fresh, [base, fresh]).map(({ key }) => key), ["A-1"], "it waits for A-1 to merge");
+  assert.deepEqual(stackedOn(fresh, [base, fresh]).map(({ key }) => key), ["A-1"], "a run not stacked yet is started stacked (HEY-529)");
+  assert.deepEqual(waitsOn(fresh, [base, fresh]), []);
   assert.deepEqual(paths([base, fresh]), { "A-1": ["A-1", "A-2"], "A-2": ["A-1", "A-2"] });
   const member = entry("A-2", { plannedRepo: "agent-org", blockers, stackBase: { key: "A-1", repo: "agent-org", branch: "a-1", sha: "abc" } });
   const entries = [base, member];

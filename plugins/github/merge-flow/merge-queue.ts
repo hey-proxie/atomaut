@@ -1,4 +1,6 @@
 import { pullOf } from "../pulls/pull-feedback.ts";
+import { hasNoOwnStep, isCutShort, withCauses } from "./unstarted-jobs.ts";
+import type { AnnotatedRun, RunJobs } from "./unstarted-jobs.types.ts";
 import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
 import type { ArmState, AsyncHoldChange, ChangeAddress, GroupRun, HoldChange, JobStep, JobsRun } from "./merge-queue.types.ts";
 import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
@@ -81,12 +83,20 @@ function failureOfRuns(repository: string, runs: GroupRun[] | null, gh: Gh): Que
   if (runs === null) return null;
   const failed = runs.filter((run) => FAILED.has(run.conclusion));
   const first = failed[0] ?? runs[0];
-  const jobs = failed.flatMap((run) => {
+  const read = failed.map((run) => {
     const text = gh(jobsArguments(repository, run.id));
-    return failedJobsIn(repository, run, text);
+    return { jobs: failedJobsIn(repository, run, text), cut: isCutShort(text) };
   });
-  return { runId: first.id, runUrl: first.html_url, jobs };
+  return { runId: first.id, runUrl: first.html_url, jobs: jobsOfRuns(read) };
 }
+
+/** The failed jobs of every run `read`. When one run's list was cut short, no job is said to be unstarted: what it left out could be a real failure. */
+function jobsOfRuns(read: readonly RunJobs[]): QueueFailureJob[] {
+  const jobs = read.flatMap((run) => run.jobs);
+  return read.some((run) => run.cut) ? jobs.map(unmarked) : jobs;
+}
+
+const unmarked = ({ name, step, detailsUrl }: QueueFailureJob): QueueFailureJob => ({ name, step, detailsUrl });
 
 /**
  * The runs of a merge group as the first answer gives them, or null when they are not a list of at least one run.
@@ -120,7 +130,8 @@ export function failedJobsIn(repository: string, run: JobsRun, text: string): Qu
   return jobs.filter((job) => FAILED.has(job?.conclusion) && typeof job.name === "string" && Number.isSafeInteger(job.id)).map((job) => {
     const steps: JobStep[] = Array.isArray(job.steps) ? job.steps : [];
     const failing = steps.filter((step) => FAILED.has(step.conclusion) && typeof step.name === "string").toSorted((a, b) => Number(a.number) - Number(b.number))[0];
-    return { name: job.name, step: failing === undefined ? null : String(failing.name), detailsUrl: `https://github.com/${repository}/actions/runs/${run.id}/job/${job.id}` };
+    const unstarted = hasNoOwnStep(job) ? { unstarted: { cause: null } } : {};
+    return { name: job.name, step: failing === undefined ? null : String(failing.name), detailsUrl: `https://github.com/${repository}/actions/runs/${run.id}/job/${job.id}`, ...unstarted };
   });
 }
 
@@ -161,12 +172,18 @@ async function failureOfRunsAsync(repository: string, runs: GroupRun[] | null, g
   if (runs === null) return null;
   const failed = runs.filter((run) => FAILED.has(run.conclusion));
   const first = failed[0] ?? runs[0];
-  const jobs: QueueFailureJob[] = [];
-  for (const run of failed) {
-    const text = await gh(jobsArguments(repository, run.id));
-    jobs.push(...failedJobsIn(repository, run, text));
-  }
-  return { runId: first.id, runUrl: first.html_url, jobs };
+  const read: RunJobs[] = [];
+  for (const run of failed) read.push(await jobsWithCauses({ repository, runId: run.id, gh }));
+  return { runId: first.id, runUrl: first.html_url, jobs: jobsOfRuns(read) };
+}
+
+/** The failed jobs of the run `asked` names, with the causes of those that never started, unless its list was cut short. */
+async function jobsWithCauses(asked: AnnotatedRun): Promise<RunJobs> {
+  const { repository, runId, gh } = asked;
+  const text = await gh(jobsArguments(repository, runId));
+  const cut = isCutShort(text);
+  const listed = failedJobsIn(repository, { id: runId }, text);
+  return { jobs: cut ? listed : await withCauses(listed, text, asked), cut };
 }
 
 /**
@@ -251,7 +268,7 @@ export function isPullRequestHeld(url: string, gh: Gh): boolean {
   try {
     return isHoldConfirmed(repository, number, gh);
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -355,7 +372,7 @@ export async function isPullRequestHeldAsync(url: string, gh: AsyncGh): Promise<
   try {
     return await isHoldConfirmedAsync(repository, number, gh);
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -406,7 +423,7 @@ function isLabelChangeConfirmed(url: string, { change, asked, gh }: HoldChange):
     change(repository, number);
     return asked(labelsOf(repository, number, gh));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 
@@ -454,7 +471,7 @@ async function isLabelChangeConfirmedAsync(url: string, { change, asked, gh }: A
     await change(repository, number);
     return asked(await labelsOfAsync(repository, number, gh));
   } catch (error) {
-    throw new Error(firstLine(error));
+    throw new Error(firstLine(error), { cause: error });
   }
 }
 

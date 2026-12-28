@@ -1,8 +1,14 @@
 /** What break-check prints: Markdown that can be pasted into a pull request body. PURE. */
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
+import type { RunWait } from "./copy-watch.types.ts";
 import type { Broken, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, Tried, TrialResults } from "./index.types.ts";
 
+/** The runs with the longest waits that the line names. */
+const NAMED_WAITS = 3;
+
 const skippedWords = ({ isSkipped }: Skipping): string => (isSkipped ? " (a test was skipped with it)" : "");
+
+const unverdictedWords = (count: number): string => (count === 0 ? "" : ` (${count} of the test files this change adds or changes gave no verdict)`);
 
 const UNKNOWN_RUNNER = "The test command's output is not one break-check knows, so its exit code decides: a fault whose tests did not run may count as caught. `--report <NAME>` compares test by test.";
 
@@ -10,7 +16,7 @@ const WORDS: ResultWords = {
   caught: () => null,
   limit: ({ limit, limitMs }, memoryBytes) => `caught (${limit === "memory" ? `memory limit, ${gigabytes(memoryBytes)}` : `time limit, ${Math.round(limitMs / 100) / 10} s`})`,
   "not-caught": (outcome) => `NOT CAUGHT${skippedWords(outcome)}`,
-  partial: (outcome) => `NOT CAUGHT by ${outcome.ran} of ${outcome.of} test files${skippedWords(outcome)}`,
+  partial: (outcome) => `NOT CAUGHT by ${outcome.ran} of ${outcome.of} test files${skippedWords(outcome)}${unverdictedWords(outcome.unverdicted)}`,
   "no-test": () => "NO TEST",
   "not-run": ({ why }) => `NOT RUN: ${why}`,
 };
@@ -26,8 +32,22 @@ export function reportOf(results: TrialResults, memoryBytes: number, notes: read
   const failing = results.alreadyFailing.length === 0 ? [] : [`Left out, failing with no fault: ${results.alreadyFailing.join("; ")}`];
   const problems = results.problems.map((problem) => `${problem[0]!.toUpperCase()}${problem.slice(1)}${problem.endsWith("\n```") ? "" : "."}`);
   const unknown = results.tried.some(({ outcome }) => outcome.kind === "caught" && outcome.isUnknownRunner) ? [UNKNOWN_RUNNER] : [];
-  return [...notes, ...unknown, ...failing, ...problems, ...tableOf(results, memoryBytes), countWords(results.tried)].join("\n");
+  return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...tableOf(results, memoryBytes), countWords(results.tried)].join("\n");
 }
+
+/** One line when the runs of `waits`, those looked at, waited for at least half of their time together (HEY-533): the test files of those that waited longest. */
+function waitLineOf(waits: readonly RunWait[]): string[] {
+  const waited = waits.reduce((sum, { waitedMs }) => sum + waitedMs, 0);
+  const over = waits.reduce((sum, { overMs }) => sum + overMs, 0);
+  if (over === 0 || waited < over / 2) return [];
+  const longest = waits.toSorted((a, b) => b.waitedMs - a.waitedMs);
+  const named = longest.slice(0, NAMED_WAITS).map(waitWords).join("; ");
+  const rest = longest.length > NAMED_WAITS ? `; and ${longest.length - NAMED_WAITS} more runs` : "";
+  return [`Tests mostly wait (${Math.round((100 * waited) / over)}% of their time), and more cores do not make them faster: ${named}${rest}. Use a fake clock, or wait for the event itself.`];
+}
+
+/** The `files` of a run, which a command given whole names `the test command`, with how long of `overMs` it waited, `waitedMs`. */
+const waitWords = ({ files, waitedMs, overMs }: RunWait): string => `${files.join(", ")} (${Math.round(waitedMs / 1000)} s of ${Math.round(overMs / 1000)} s)`;
 
 const brokenWords = ({ why, tail }: Broken): string[] => [
   `break-check: no fault was tried: ${why}.`,

@@ -13,7 +13,8 @@ test("HEY-439: each result has its words, and a catch by a failing test has none
   assert.equal(words({ kind: "limit", limit: "memory", limitMs: 9000 }), "caught (memory limit, 4.0 GB)");
   assert.equal(words({ kind: "limit", limit: "time", limitMs: 12_040 }), "caught (time limit, 12 s)");
   assert.equal(words({ kind: "not-caught", isSkipped: true }), "NOT CAUGHT (a test was skipped with it)");
-  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: false }), "NOT CAUGHT by 8 of 40 test files");
+  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: false, unverdicted: 0 }), "NOT CAUGHT by 8 of 40 test files");
+  assert.equal(words({ kind: "partial", ran: 8, of: 40, isSkipped: true, unverdicted: 2 }), "NOT CAUGHT by 8 of 40 test files (a test was skipped with it) (2 of the test files this change adds or changes gave no verdict)");
   assert.equal(words({ kind: "no-test" }), "NO TEST");
   assert.equal(words({ kind: "not-run", why: "the host was busy" }), "NOT RUN: the host was busy");
 });
@@ -47,4 +48,22 @@ test("HEY-505: a command that cannot run puts its reason first, then what it pri
   const results = { tried: [], alreadyFailing: [], problems: [], broken: { why: "it failed", tail: "a\nb" } };
   assert.equal(reportOf(results, 4 * GB, ["A note."]), "break-check: no fault was tried: it failed.\nThe last lines it printed:\n\n```\na\nb\n```\nA note.");
   assert.equal(reportOf({ ...results, broken: { why: "it failed", tail: "" } }, 4 * GB, []), "break-check: no fault was tried: it failed.\nIt printed nothing.");
+});
+
+const wait = (files: string[], waitedS: number, overS: number) => ({ files, waitedMs: waitedS * 1000, overMs: overS * 1000 });
+
+/** The line about waiting in a report of runs that waited as `waits` say. */
+const waitLine = (waits: ReturnType<typeof wait>[]): string | undefined =>
+  reportOf({ tried: [], alreadyFailing: [], problems: [], waits }, 4 * GB, []).split("\n").find((line) => line.startsWith("Tests mostly wait"));
+
+test("HEY-533: the report says in one line which test files mostly wait, and how long, the three longest first", () => {
+  const waits = [wait(["src/b.test.ts", "src/c.test.ts"], 30, 33), wait(["src/a.test.ts"], 41, 42), wait(["d"], 5, 5), wait(["e"], 4, 4), wait(["f"], 3, 3)];
+  assert.equal(waitLine(waits), "Tests mostly wait (95% of their time), and more cores do not make them faster: src/a.test.ts (41 s of 42 s); src/b.test.ts, src/c.test.ts (30 s of 33 s); d (5 s of 5 s); and 2 more runs. Use a fake clock, or wait for the event itself.");
+});
+
+test("HEY-533: the line stands above the table, a command given whole is the test command, and just under half there is none", () => {
+  const report = reportOf({ tried: [tried({ kind: "not-caught", isSkipped: false })], alreadyFailing: [], problems: [], waits: [wait(["the test command"], 5, 10)] }, 4 * GB, []);
+  assert.match(report, /^Tests mostly wait \(50% of their time\).*the test command \(5 s of 10 s\)\. .*\n\| Where/);
+  assert.equal(waitLine([wait(["a"], 4.9, 10)]), undefined);
+  assert.equal(waitLine([]), undefined);
 });

@@ -2,6 +2,9 @@
  * The start-up check of the installed `gh` wrapper (A11-84): the child program that checks it, and the runner that starts that child, so the instance never stops silent.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
+import { hasBareShape, hasTicketOnlyShape } from "../settings/ticket-only-shape.ts";
 import type { GhWrapperCheckOptions, ProgramOutcome, ProgramOutcomeHandler } from "./start-up-check.types.ts";
 
 /**
@@ -45,14 +48,27 @@ function reportEnd(child: ChildProcess, done: ProgramOutcomeHandler, timeoutMs: 
  * THE `gh` WRAPPER AT START-UP (A11-84): the installed wrapper is checked before the pool is made, because every worker's `gh` and the reviewer's token mint depend on
  * it. The check logs a divergence LOUDLY and re-renders the wrapper through the one guarded writer, and a refused re-render is logged and the instance starts anyway.
  * A child that cannot be run at all is logged here, so the instance never runs silent.
+ * A host file that declares no project (ticket-only or bare) is not checked and logs nothing: the child's reader requires a project, so it would report an error on a valid host (HEY-522).
  *
- * @param given the check's optional writer of its report, and its optional runner of the start-up program
+ * @param given the check's optional host file, writer of its report and runner of the start-up program
+ * @param given.hostPath the host file the instance's settings come from
  * @param given.err where each line of the report is written
  * @param given.run runs the start-up program and answers how it ended
  */
-export async function checkGhWrapperAtStart({ err: writeLine = (line: string) => process.stderr.write(line), run = runStartupProgram }: GhWrapperCheckOptions = {}): Promise<void> {
+export async function checkGhWrapperAtStart({ hostPath = hostFilePath(), err: writeLine = (line: string) => process.stderr.write(line), run = runStartupProgram }: GhWrapperCheckOptions = {}): Promise<void> {
+  if (await isHostWithoutProject(hostPath)) return;
   const child = await run(STARTUP_PROGRAM);
   if (child.error === undefined && child.status === 0) return;
   const why = child.error?.message ?? `the check exited ${child.status}`;
   writeLine(`ERROR gh wrapper: cannot be checked (${why.split("\n", 1)[0]}), so the instance does not know its App identity is in place\n`);
+}
+
+/** Whether the host file at `hostPath` declares no project. A file that cannot be read or parsed is not known to, so the check runs and reports it. */
+async function isHostWithoutProject(hostPath: string): Promise<boolean> {
+  try {
+    const host: unknown = JSON.parse(await readFile(hostPath, "utf8"));
+    return hasTicketOnlyShape(host) || hasBareShape(host);
+  } catch {
+    return false;
+  }
 }

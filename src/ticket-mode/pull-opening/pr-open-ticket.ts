@@ -14,6 +14,8 @@ import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
+import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
+import { stepRegionName, stepRegionOf } from "../plan-claims/step-region.ts";
 import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
@@ -65,8 +67,8 @@ export async function ticketPaperworkOf(key: string, host: TicketSettings, sourc
   const tracker = await source(host);
   const ticket = await tracker.read(key);
   if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
-  const { regionText, afterMerge = [] } = await regionOf(tracker, ticket, host.plan);
-  return { regionText, afterMerge, keywords: tracker.keywords ?? DEFAULT_KEYWORDS };
+  const { regionText, stepPaths, afterMerge = [] } = await regionOf(tracker, ticket, host.plan);
+  return { regionText, stepPaths, afterMerge, keywords: tracker.keywords ?? DEFAULT_KEYWORDS };
 }
 
 async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | null): Promise<TicketRegion> {
@@ -86,6 +88,7 @@ async function regionFilesOf({ tracker, ticket, plan, directory }: RegionFilesIn
   return {
     regionText: [...derived, ticket.description, ...texts].join("\n\n"),
     regionFrom: derived.length > 0 ? "the plan's `## Paths`" : "the ticket's `## Region`",
+    stepPaths: Object.assign({}, ...texts.map(stepPathsOf).toReversed()),
     afterMerge: afterMergeRunsOf(ticket.description, texts),
   };
 }
@@ -111,6 +114,7 @@ function ticketPlaceOf({ key, branch, host, tree, region }: TicketPlaceInputs) {
     treeKey: tree === null ? null : treeKeyUnder(ticketFolder(host, key), tree),
     regionText: region.regionText,
     regionFrom: region.regionFrom,
+    stepPaths: region.stepPaths,
     prReview: host.prReview,
   };
 }
@@ -182,11 +186,13 @@ const firstLine = (error: unknown): string => (Error.isError(error) ? error.mess
  * @param given.base the `origin/<base>` the diff is read against
  * @param given.diff the local tree's changed files, read the way the body's checks read them
  * @param given.rootFiles the files at the root of the tree, when the caller has listed them
+ * @param given.isSettled the pull request is merged or closed, so no check that reads its diff is made (HEY-543)
  */
 export function ticketChecks(mode: string, rest: string[], given: TicketChecksInputs): TicketChecks {
   const { body, ticket, git, base, diff, rootFiles } = given;
   const early = ownerRefusal(ticket, git) ?? ticketDraftRefusal(mode, rest, ticket) ?? ticketBaseRefusal(mode, rest, git);
   if (early !== null) return { refusal: early, notes: [] };
+  if (given.isSettled) return { refusal: null, notes: [] };
   return firstRefusal([
     () => localReviewStep({ mode, body, ticket, git, base }),
     () => regionCheck(body, ticket, { git, base, rootFiles }),
@@ -283,6 +289,7 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * THE REGION (#2417's rule, for a ticket): the Region the ticket's description and plan files declare, read through `declaredRegionFiles`, then each
  * changed path checked against it. A bare entry is this tree's, and a `<repo>:` entry is that repository's; an `Outside-Region:` line clears a path
  * for this tree only in the same way. A ticket with no Region section is not checked, and says so.
+ * A plan step's pull request is checked against that step's paths (`stepRegionOf`, HEY-527).
  * The owner check refused a tree with no key before this runs, so the empty key is never read as a repository.
  * @param body the ticket run's body, whose `Outside-Region:` lines clear paths
  * @param ticket the ticket run whose description and plan files declare the Region
@@ -292,13 +299,15 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
  */
 function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: RegionCheckInputs): StepVerdict {
-  const declared = declaredRegionFiles(ticket.regionText, readTreeRoot(git, ["HEAD", base], rootFiles));
+  const { regionText, step } = stepRegionOf(body, ticket.regionText, ticket.stepPaths);
+  const declared = declaredRegionFiles(regionText, readTreeRoot(git, ["HEAD", base], rootFiles));
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
   const scope = regionScopeOf(ticket.treeKey ?? "", declared, body);
   const diff = readDiffNames(git, base);
   if (!diff.ok) return { refusal: `pr-open: REFUSED -- could not read the diff ${base}...HEAD (${diff.why}), so ${ticket.key}'s Region cannot be checked. `
       + "Nothing was sent to GitHub (A11-74).", note: null };
-  return regionVerdict({ ticket, base, declared, scope, changed: diff.files });
+  const from = step === null ? ticket.regionFrom : stepRegionName(step);
+  return regionVerdict({ ticket, from, base, declared, scope, changed: diff.files });
 }
 
 function readDiffNames(git: GitSync, base: string): DiffNames {
@@ -309,13 +318,13 @@ function readDiffNames(git: GitSync, base: string): DiffNames {
   }
 }
 
-function regionVerdict({ ticket, base, declared, scope, changed }: RegionVerdictInputs): StepVerdict {
+function regionVerdict({ ticket, from, base, declared, scope, changed }: RegionVerdictInputs): StepVerdict {
   const standing = changed.map((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }));
   const outside = changed.filter((_file, index) => standing[index] === "outside");
   if (outside.length > 0) {
-    return { refusal: regionRefusalText({ rows: ticket.key, outside, region: declared, base, malformed: scope.malformed }), note: null };
+    return { refusal: `${regionRefusalText({ rows: ticket.key, outside, region: declared, base, malformed: scope.malformed })}\nThe Region is read from ${from}.`, note: null };
   }
-  return { refusal: null, note: `${regionPassLine({ rows: ticket.key, changed, standing, base })} The Region is read from ${ticket.regionFrom}.` };
+  return { refusal: null, note: `${regionPassLine({ rows: ticket.key, changed, standing, base })} The Region is read from ${from}.` };
 }
 
 /** A `no-release:` line, which names why a pull request carries no changeset. The brief's own `<reason>` placeholder is not a reason. */

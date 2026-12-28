@@ -4,6 +4,9 @@ import { createConnection, type Socket } from "node:net";
 import type { Answer, ShareAnswer, StoppedAnswer } from "./index.types.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
+import type { IdleCores } from "./idle-cores.types.ts";
+import type { GivingBack } from "./called-back.types.ts";
+import type { ParkedWords } from "./parking.types.ts";
 import type { Budget, BudgetAnswer, Held, JobserverClient, Released } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
 import type { Message } from "./index.types.ts";
@@ -24,7 +27,6 @@ export async function connectJobserver(path: string, answerMs: number = ANSWER_M
 
 /** The client that sends over `socket` with `send`. */
 function clientOf(socket: Socket, send: Send): JobserverClient {
-  const closed = new Promise<void>((done) => void socket.once("close", () => done()));
   return {
     budget: async (pid) => budgetOf(await send({ op: "budget", pid })),
     share: async (ask) => (await send({ op: "share", ...ask })) as ShareAnswer,
@@ -32,13 +34,26 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
     release: async (lease) => (await send({ op: "release", lease })) as Released,
     hold: async (ask) => (await send({ op: "hold", ...ask })) as Released,
     stopped: async (ask) => (await send({ op: "stopped", ...ask })) as StoppedAnswer,
-    closed, close: () => void socket.end(),
+    ...parkingOf(send), ...closingOf(socket),
   };
 }
 
-/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack` and its `waiting` asks when it names any. PURE. */
-const budgetOf = ({ budget, held, small, heldBack, waiting }: Message): BudgetAnswer =>
-  ({ ...(budget as Budget), ...(held === undefined ? {} : { held: held as Held }), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(heldBack === undefined ? {} : { heldBack: heldBack as HeldBack[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
+/** The end of the connection over `socket`: when it comes, and how to ask for it. */
+function closingOf(socket: Socket): Pick<JobserverClient, "closed" | "close" | typeof Symbol.dispose> {
+  const closed = new Promise<void>((done) => void socket.once("close", () => done()));
+  const close = () => void socket.end();
+  return { closed, close, [Symbol.dispose]: close };
+}
+
+/** The calls that park a lease and book it again, sent with `send`. */
+const parkingOf = (send: Send): Pick<JobserverClient, "park" | "resume"> => ({
+  park: async (pid) => (await send({ op: "park", pid })) as Released,
+  resume: async (pid, onWaiting) => (await send({ op: "resume", pid }, onWaiting)) as Answer,
+});
+
+/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack`, its `idleCores`, `parked` or `givingBack` and its `waiting` asks when it names any. PURE. */
+const budgetOf = ({ budget, held, small, heldBack, waiting, parked, givingBack, idleCores }: Message): BudgetAnswer =>
+  ({ ...(idleCores === undefined ? {} : { idleCores: idleCores as IdleCores[] }), ...(givingBack === undefined ? {} : { givingBack: givingBack as GivingBack[] }), ...(parked === undefined ? {} : { parked: parked as ParkedWords[] }), ...(budget as Budget), ...(held === undefined ? {} : { held: held as Held }), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(heldBack === undefined ? {} : { heldBack: heldBack as HeldBack[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {

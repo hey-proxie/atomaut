@@ -189,7 +189,7 @@ async function quotaAfter(directory: string, held: Lease): Promise<string> {
 /** Write the board's limits for `leases` over the slice at `directory`, with one ask waiting, so nothing is free. */
 async function boardLimits(directory: string, leases: Lease[]): Promise<void> {
   const limits = new CpuLimits({ busctl: liveScopeSeams().busctl, isLoaded: isUnitLoaded, log: (line) => assert.fail(line) });
-  await limits.apply({ leases, waiting: 1, sample: await sampleOf(directory) });
+  await limits.apply({ leases, waiting: 1, now: Date.now(), sample: await sampleOf(directory) });
 }
 
 /** The sample of the host that reads the slice at `directory` alone. */

@@ -1,4 +1,4 @@
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,12 +9,10 @@ import type { CheckHead, ViewEntry } from "../board-view/view-types-and-filters.
 import { readFlakes, flakesPath } from "../pull-reading/flakes.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OverrunSetup } from "./overrun-pool.types.ts";
 
-afterEach(wokenPassFinished);
 
 const MINUTE = 60_000;
 const START = Date.parse("2026-12-22T15:17:47Z");
@@ -191,7 +189,7 @@ test("HEY-278: a check that is not late, not three times its usual, queued, with
   await leftAlone(unasked, 60, runningUi(1, START));
   const without = (operation: string): World => {
     const older = world();
-    delete (older.host as unknown as Record<string, unknown>)[operation];
+    Reflect.deleteProperty(older.host, operation);
     return older;
   };
   for (const operation of ["cancelRuns", "readUsualDurations"]) await leftAlone(without(operation), 60, runningUi(1, START));

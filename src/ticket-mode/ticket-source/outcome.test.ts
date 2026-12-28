@@ -149,7 +149,7 @@ test("A11-245: a declared wait is refused by name when an item is not one of the
   assert.match(refusal(declared([{ fleetJob: "fj-1", until: "done" }])), /^working waitingOn\[0\] \(fleetJob\) has until, which it does not take; until goes only with pullRequest and ticket$/);
   assert.match(refusal(declared([{ pullRequest: "https://github.com/a11ign/agent-org/pull/7" }])), /^working waitingOn\[0\] pullRequest needs until: one of merged or reviewed, you wrote nothing$/);
   assert.match(refusal(declared([{ fleetJob: "fj-1" }, { ciRun: "not-a-run" }])), /^working waitingOn\[1\] ciRun needs <owner>\/<repo>#<run id>/);
-  assert.match(refusal(declared([{ jira: "X-1" }])), /^working waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, you wrote jira$/);
+  assert.match(refusal(declared([{ jira: "X-1" }])), /^working waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, fleetBoxes, you wrote jira$/);
   assert.match(refusal(declared([{ fleetJob: "fj-1" }], { until: "2026-02-31T10:00:00Z" })), /^working until needs an ISO time/, "a day that does not exist is not rolled into March");
   const example = OUTCOME_EXAMPLES.working;
   assert.ok(Array.isArray(example.waitingOn), "the brief's working example is the declared form");
@@ -237,6 +237,7 @@ test("HEY-171: an invalid done the board rewrote names only what is wrong, not t
 test("HEY-273: a checked says whether its ticket is finished, and what is left and who acts when it is not", () => {
   assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: true })), { kind: "checked", reason: "r", finished: true });
   assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: false, left: " the reading ", who: " the Owner " })), { kind: "checked", reason: "r", finished: false, left: "the reading", who: "the Owner" });
+  assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: false, left: "l", who: "w", onlyAfterMerge: true })), { kind: "checked", reason: "r", finished: false, left: "l", who: "w", onlyAfterMerge: true }, "HEY-385");
 });
 
 /** A `checked` that wrote `written` beside its reason is a near miss with `problem`, read as a plain checked. */
@@ -253,5 +254,8 @@ test("HEY-273: a checked that does not say, or leaves out left or who, is a near
     [{ finished: false, who: "w" }, "checked needs left: a string saying what is left to do, you wrote no left"],
     [{ finished: false, left: " ", who: "w" }, "checked needs left: a string saying what is left to do, you wrote an empty string"],
     [{ finished: false, left: "l" }, "checked needs who: a string saying who acts on it, you wrote no who"],
+    [{ finished: false, left: "l", onlyAfterMerge: true }, "checked needs who: a string saying who acts on it, you wrote no who"],
+    [{ finished: true, onlyAfterMerge: "true" }, "checked needs onlyAfterMerge: true or false, you wrote a string"],
+    [{ finished: false, left: "l", who: "w", onlyAfterMerge: "true" }, "checked needs onlyAfterMerge: true or false, you wrote a string"],
   ] as const) assertPlainChecked(written, problem);
 });

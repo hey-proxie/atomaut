@@ -107,8 +107,7 @@ const ALWAYS: Record<string, ProviderCheck> = {
     const caps = provider.capabilities;
     expect({ condition: caps !== null && typeof caps === "object" }, "capabilities must be an object");
     expectBooleanFlags(caps);
-      // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- a count above 2^53 is still a positive integer here, and the check must keep accepting what it accepted before
-    expect({ condition: Number.isInteger(caps.maxText) && caps.maxText > 0 }, "capabilities.maxText must be a positive integer");
+    expect({ condition: Number.isSafeInteger(caps.maxText) && caps.maxText > 0 }, "capabilities.maxText must be a positive integer");
     expect({ condition: caps.ratePerSecond === undefined || (Number.isFinite(caps.ratePerSecond) && caps.ratePerSecond > 0) },
       "capabilities.ratePerSecond, when declared, must be a positive number");
     expect({ condition: caps.destinations === undefined || (Number.isSafeInteger(caps.destinations) && caps.destinations >= 1 && caps.destinations <= MAX_DESTINATIONS) },

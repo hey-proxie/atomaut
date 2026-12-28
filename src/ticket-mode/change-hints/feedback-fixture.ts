@@ -3,10 +3,10 @@
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { readsSettled, wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
-import { settled, T0 } from "./fixture.ts";
+import { T0 } from "./fixture.ts";
 import type { RunGiven, Host } from "./feedback-fixture.types.ts";
 
 export { T0 } from "./fixture.ts";
@@ -21,13 +21,12 @@ const SELF = "worker-bot";
  */
 export async function settledHint(board: Board, number: number): Promise<void> {
   await board.pool.hintedReads().readPulls([board.url(number)]);
-  await asked(board);
+  await asked();
 }
 
-/** The reads nothing waited for, and the pass a queued round woke, finished, on `board`. */
-export async function asked(board: Board): Promise<void> {
-  await settled();
-  await Promise.all([readsSettled(), wokenPassFinished(), board.pool.startReadsSettled()]);
+/** The reads nothing waited for, and the pass a queued round woke, finished, on every board. */
+export async function asked(): Promise<void> {
+  await poolWorkSettled();
 }
 
 export type Board = Awaited<ReturnType<typeof finishedRuns>>;
@@ -148,6 +147,6 @@ async function heldUntil<Answer>(gate: ReturnType<typeof latch>, reached: Return
 
 /** A promise, and what resolves it. */
 function latch() {
-  const { promise: opened, resolve: open } = Promise.withResolvers<void>();
+  const { promise: opened, resolve: open }: PromiseWithResolvers<void> = Promise.withResolvers();
   return { opened, open };
 }

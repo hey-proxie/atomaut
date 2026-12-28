@@ -2,6 +2,7 @@
 
 /** How a run is ended and held: the end of a run and what its end starts, the refusal of an outcome, and the restore of a ticket the board moved. */
 import { readEach } from "./pool-reads.ts";
+import { MERGED_SIG } from "../wait-on/merged-pull.ts";
 import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
@@ -23,6 +24,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { RefusedOutcome } from "./pool-outcome-send-back.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /**
  * Runs `work` while the run holds its place in `attaching`, so a tick that sees the same outcome file meanwhile does not start it twice. Does nothing when the run is held already.
@@ -51,7 +53,8 @@ async function workWhileHeld(attaching: Set<string>, name: string, work: HeldWor
  * be made) the run ends `needs-human` with the refusal's words, as it always did (A11-489). The `refused` mark of a kind `parseOutcome` refused is not recorded.
  */
 export function refuseOnce(context: PoolContext, entry: Entry, refused: RefusedOutcome): void {
-  void sendBackBeforeParking(context, entry, { ...refused, park: (current) => end(context, current, { kind: "needs-human", reason: refused.refusal }) }).catch(settleFailed(entry));
+  const sendBack = sendBackBeforeParking(context, entry, { ...refused, park: (current) => end(context, current, { kind: "needs-human", reason: refused.refusal }) });
+  void underWay(context, `${entry.ticket.key}: the send-back of its refused outcome`, sendBack).catch(settleFailed(entry));
 }
 
 /**
@@ -113,9 +116,11 @@ function endedMember(queue: Queue, key: string, { context, ends, record, ending 
 
 function afterEnding(context: PoolContext, entry: Entry, { outcome, movedTo, ends, name }: AfterEndingArguments): void {
   appendOutcomes(context, ends);
-  if (movedTo !== undefined) context.wake.run();
-  void recordPullsAtEnd(context, entry, outcome).catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
-  if (!HANDED_BACK.has(outcome.kind)) for (const member of runMembers(context, entry)) void restoreAndLog(context, member.ticket.key);
+  if (movedTo === undefined) tellMergedEnd(context, entry, toldMergedOf(entry));
+  else context.wake.run();
+  const recording = underWay(context, `${entry.ticket.key}: the reads of its pull requests at its run's end`, recordPullsAtEnd(context, entry, outcome));
+  void recording.catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
+  if (!HANDED_BACK.has(outcome.kind)) for (const { ticket } of runMembers(context, entry)) void underWay(context, `${ticket.key}: the restore of its ticket`, restoreAndLog(context, ticket.key));
   forgetRun(context, name);
 }
 
@@ -141,7 +146,22 @@ async function recordPullsAtEnd(context: PoolContext, entry: Entry, outcome: Out
   for (const { url } of pulls) codeHost.refreshPull?.(url);
   const readable = await readPullsAtEnd(context, pulls, self);
   if (readable === null) return noteUnreadAtEnd(context, entry);
+  recordPullsRead(context, entry, { outcome, readable });
+}
+
+/** Records on `context` the `outcome` of the run `entry` and its `readable` pull requests, as read when it ended, and tells of the merged ones. */
+function recordPullsRead(context: PoolContext, entry: Entry, { outcome, readable }: Pick<ReadPullsRecord, "outcome" | "readable">): void {
   recordReadPulls(context, { key: entry.ticket.key, outcome, readable });
+  tellMergedEnd(context, entry, readable.filter(({ read }) => read.state === "merged").map(({ url }) => url));
+}
+
+/** The pull requests the worker of `entry` was told had merged. PURE. */
+const toldMergedOf = (entry: Entry): string[] => Object.entries(entry.working?.fed ?? {}).filter(([, record]) => record.sig === MERGED_SIG).map(([url]) => url);
+
+/** Tells the pool of `context` that each ticket of the run `entry` ended with the pull requests at `urls` merged, when there is one (HEY-530): the next step then waits for no timer. */
+function tellMergedEnd(context: PoolContext, entry: Entry, urls: readonly string[]): void {
+  if (urls.length === 0) return;
+  for (const member of runMembers(context, entry)) context.mergedEnd.run(member.ticket.key, urls);
 }
 
 /** Tells the rule of repeated reads of `context` that the pull requests of `entry` could not be read at its run's end: the next watch reads them, and counts its own failures. */
@@ -226,7 +246,7 @@ async function restoredNote(restore: RestoreWorking, key: string, movedFrom: Sta
     const note = await restore(key, movedFrom);
     return note;
   } catch (error) {
-    throw new Error(`${key} could not be put back to ${movedFrom.from}: ${messageOf(error)}`);
+    throw new Error(`${key} could not be put back to ${movedFrom.from}: ${messageOf(error)}`, { cause: error });
   }
 }
 

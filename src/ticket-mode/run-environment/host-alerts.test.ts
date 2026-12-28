@@ -205,7 +205,7 @@ test("A11-279: the hang settings alert says what differs on a host that has the 
 });
 
 test("A11-279: the tick does not wait for the host's reads: a slow listing of /tmp leaves the pass to run on, and the alert appears when the read answers", async () => {
-  const gate = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
   const run = watched({ tmp: 5_000, gate: gate.promise });
   await run.pool.tick();
   assert.deepEqual(run.pool.hostAlerts(), [], "the pass ended with the read still out");

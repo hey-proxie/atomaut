@@ -76,7 +76,7 @@ describe("a run's own read", () => {
   const STEPS_HEADING = /What it will do/;
 
   it("draws the run from the list before it answers, and its steps and timeline in place when it does", async () => {
-    const gate = Promise.withResolvers<void>();
+    const gate: PromiseWithResolvers<void> = Promise.withResolvers();
     const base = standFetch(detailStand("running"));
     const held = async (path: string) => { await gate.promise; return base(path); };
     const fetchWith = wrapped((path) => (isRun(path) ? held(path) : null));

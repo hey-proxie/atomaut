@@ -41,7 +41,7 @@ function failRunNotOnBoard(context: SweepContext, key: string, entry: Requested)
 
 function dropRequestOfMissingRun(context: SweepContext, key: string, entry: Requested): void {
   const { deps, state, commit } = context;
-  delete state.tickets[key];
+  Reflect.deleteProperty(state.tickets, key);
   commit();
   deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so the next sweep asks again`);
 }

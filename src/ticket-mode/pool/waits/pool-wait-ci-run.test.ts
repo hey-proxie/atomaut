@@ -8,6 +8,7 @@ import type { CiJob, CiRun } from "../../../plugins/contracts/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -17,7 +18,7 @@ const REPO = "a11ign/announcement-emulator";
 const KEY = `${REPO}#9`;
 const ARTIFACT = "keep-darwin-arm64";
 const at = (minutes: number): string => new Date(T0 + minutes * MIN).toISOString();
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 const job = (name: string, status: CiJob["status"], conclusion: string | null = null): CiJob => ({ name, status, conclusion, queuedAt: at(0) });
 const DEMO = job("demo", "queued");

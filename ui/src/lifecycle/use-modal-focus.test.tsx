@@ -35,7 +35,7 @@ function Dialog({ close }: TestDialogProps) {
 
 describe("useModalFocus", () => {
   it("gives the focus back to the button that opened the dialog, though that button was disabled while the dialog was being asked for", async () => {
-    const { promise, resolve } = Promise.withResolvers<void>();
+    const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers();
     render(<Asker answer={promise} />);
     const ask = screen.getByRole("button", { name: "Ask" });
     ask.focus();

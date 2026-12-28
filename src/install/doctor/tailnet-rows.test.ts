@@ -175,6 +175,6 @@ async function restoringProcessEnvironment(saved: Record<string, string | undefi
  * @param value the value it had before, or undefined when it had none
  */
 function restoreVariable(name: string, value: string | undefined): void {
-  if (value === undefined) delete process.env[name];
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
   else process.env[name] = value;
 }

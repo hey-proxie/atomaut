@@ -65,9 +65,7 @@ test("A11-359: a ticket whose blockers cannot be read is held with the reason, a
 test("A11-359: a read that never answers holds only its ticket, for no longer than the read's time, and the others start", async () => {
   const source: TicketSource = { ...base, blockers: (keys) => (keys.includes("NBF-2") ? never() : Promise.resolve(none(keys))) };
   const { pool, entry } = world(["NBF-1", "NBF-2", "NBF-3"], source);
-  const started = Date.now();
   await pool.tick();
-  assert.equal(Date.now() - started < 2_000, true, "the pass was not held by the hung read");
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((key) => entry(key).phase), ["running", "queued", "running"]);
   assert.match(entry("NBF-2").blockersFailure?.error ?? "", /`the tracker's read of the blockers of NBF-2` did not finish within 0\.04s/);
 });

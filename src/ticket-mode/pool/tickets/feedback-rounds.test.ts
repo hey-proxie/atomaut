@@ -44,11 +44,13 @@ test("feedback from before the run's last round ended, from the workers' own acc
   await eachCaseAsync(([
     ["older than the round", { 1: feedbackPull({ comments: [{ createdAt: at(50), author: { login: "alice" } }] }) }],
     ["the workers' own", { 1: feedbackPull({ comments: [{ createdAt: at(500), author: { login: "worker-bot" } }] }) }],
-    ["merged since", { 1: feedbackPull({ state: "MERGED", comments: [{ createdAt: at(500), author: { login: "alice" } }] }) }],
+    ["merged since", { 1: feedbackPull() }, { 1: feedbackPull({ state: "MERGED", comments: [{ createdAt: at(500), author: { login: "alice" } }] }) }],
     ["could not ask", {}],
-  ] as const), async ([why, pulls]) => {
+  ] as const), async ([why, atEnd, since]) => {
+    const pulls: Record<number, unknown> = { ...atEnd };
     const gh = ghFor(pulls);
     const { pool, entry } = await readyRun(gh);
+    Object.assign(pulls, since);
     const logged = await captureStderr(async () => { await pool.watchFeedback(); await roundStarted(); });
     assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").rounds], ["finished", undefined], why);
     const said = logged.some((line) => line.includes(`NBF-1: the feedback on ${approvedPr.url} could not be read, so it was not checked`));
@@ -114,7 +116,9 @@ test("A11-82: a conflict on a run awaiting review is a round too, and a draft's 
 });
 
 test("A11-82: a merged pull request that reads conflicting gets no round, and a run at its cap gives a conflict to the cap round's deciding agent, not a person (A11-495)", async () => {
-  const merged = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED", mergeable: "CONFLICTING" }) }));
+  const mergedPulls: Record<number, unknown> = { 1: feedbackPull() };
+  const merged = await readyRun(ghFor(mergedPulls));
+  mergedPulls[1] = feedbackPull({ state: "MERGED", mergeable: "CONFLICTING" });
   await merged.pool.watchFeedback();
   await roundStarted();
   assert.deepEqual([merged.entry("NBF-1").phase, merged.entry("NBF-1").rounds], ["finished", undefined], "merged: nothing to resolve");
@@ -162,8 +166,9 @@ test("A11-89: a parked run whose pull request is clear, unknown, or has only new
 });
 
 test("A11-89: a parked run whose conflicting pull request merged, or whose run was stopped, gets no round", async () => {
-  const gh = ghFor({ 1: feedbackPull({ state: "MERGED", mergeable: "CONFLICTING" }) });
-  const merged = await parkedOnQuestion(gh);
+  const pulls: Record<number, unknown> = { 1: feedbackPull() };
+  const merged = await parkedOnQuestion(ghFor(pulls));
+  pulls[1] = feedbackPull({ state: "MERGED", mergeable: "CONFLICTING" });
   await watchRound(merged.pool);
   assert.deepEqual([merged.entry("NBF-1").phase, merged.entry("NBF-1").rounds], ["finished", undefined], "merged: nothing to resolve");
 

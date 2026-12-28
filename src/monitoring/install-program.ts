@@ -2,27 +2,29 @@
  * `node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--host-key=<key>] [--tunnel-key=<key>] [--dry-run] [--uninstall]`
  *
  * Installs the monitoring files of `host/monitoring/` on this host: Vector as a user service on both roles, and on the store the Compose stack and, with `--tunnel-to`, the SSH tunnel that
- * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules (`refresh.ts`) and the dashboards (`project-dashboards/`) up to date, and only those.
+ * carries a shipping host's lines in. See `docs/guide/monitoring.md`. Atomaut's own unit install has no part in the install, and atomaut works the same without it. An update brings the collector's rules and its unit (`refresh.ts`), the store's `compose.yaml` (`store-settings/`) and the dashboards (`project-dashboards/`) up to date, and only those.
  * @module
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
+import { PROJECT } from "./place.ts";
+import { INGEST_PORTS, collectorUnit, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { scanJournal } from "./scan-program.ts";
+import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
 import type { ReadyTunnel } from "./tunnel.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import type { Downloader, GivenKeys, Options, Place, PutFilesInput, Prepared, Seams, Spawner, VectorArchive } from "./install.types.ts";
 
-export const PROJECT = "atomaut-monitoring";
+export { defaultPlace, PROJECT } from "./place.ts";
+
 export const VECTOR_VERSION = "0.64.0";
 
 /** The release archives of Vector, with the SHA-256 its release lists for each. */
@@ -61,10 +63,6 @@ function keysOf({ role, tunnelTo, hostKey, tunnelKey }: GivenKeys): Pick<Options
     hostKey: hostKey === undefined ? null : publicKey(hostKey, "--host-key"),
     tunnelKey: tunnelKey === undefined ? null : publicKey(tunnelKey, "--tunnel-key"),
   };
-}
-
-export function defaultPlace(home: string = homedir()): Place {
-  return { dir: join(home, ".local/share", PROJECT), unitDir: join(home, ".config/systemd/user"), sshDir: join(home, ".ssh"), hostKeyFile: "/etc/ssh/ssh_host_ed25519_key.pub" };
 }
 
 export async function install(options: Options, place: Place, seams: Seams): Promise<void> {
@@ -167,7 +165,7 @@ function describe(options: Options, place: Place, seams: Seams): void {
   const configs = options.tunnelTo === null ? "vector.yaml" : "vector.yaml, receive.yaml (the write-only door for the shipper)";
   const tunnel = options.tunnelTo === null ? [] : [`make ${join(place.sshDir, KEY_NAME)} if it is missing, and put the tunnel's script, SSH settings and pinned host key in ${place.dir}`];
   const release = options.role === "shipper" ? [`put the tunnel's release script in ${place.dir}`] : [];
-  const dashboards = options.role === "store" ? ["take the dashboards of the repositories tickets.monitoring.dashboards names"] : [];
+  const dashboards = options.role === "store" ? ["take the dashboards tickets.monitoring.dashboards and dashboardFiles name"] : [];
   const lines = [`put Vector ${VECTOR_VERSION} and ${configs} in ${place.dir}`, ...tunnel, ...release, ...store, ...dashboards, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
   seams.say(["--dry-run: nothing was changed. It would:", ...lines.map((line) => `  ${line}`)].join("\n"));
 }
@@ -194,6 +192,7 @@ function writeConfigs(options: Options, place: Place): string[] {
 function startStore(place: Place, seams: Seams): void {
   writeStoreFiles(place.dir, seams.uid);
   seams.run("docker", [...composeArguments(place), "up", "--detach", "--force-recreate"]);
+  clearStoreSettingsRecord(place.dir);
 }
 
 /**
@@ -226,8 +225,9 @@ function writeAdminPassword(path: string): void {
   chmodSync(path, 0o600);
 }
 
-function composeArguments(place: Place): string[] {
-  return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", join(place.dir, "compose.yaml")];
+/** What every `docker compose` call on the store in `place` starts with, reading `file`: the installed one, or one staged beside it. */
+export function composeArguments(place: Place, file: string = join(place.dir, "compose.yaml")): string[] {
+  return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", file];
 }
 
 function replaceServices(options: Options, place: Place, seams: Seams): void {
@@ -235,10 +235,15 @@ function replaceServices(options: Options, place: Place, seams: Seams): void {
   const units = unitsOf(options);
   const dropped = installedUnits(place).filter((unit) => !units.includes(unit));
   if (dropped.length > 0) removeServices(dropped, place, seams);
-  const receive = options.tunnelTo === null ? "" : ` --config "${place.dir}/receive.yaml"`;
-  for (const unit of units) writeFileSync(join(place.unitDir, unit), serviceText(unit, { DIR: place.dir, RECEIVE: receive, TARGET: options.tunnelTo ?? "" }));
+  for (const unit of units) writeFileSync(join(place.unitDir, unit), unitText(unit, options, place));
   seams.run("systemctl", ["--user", "daemon-reload"]);
   for (const unit of units) enableAndRestart(unit, seams);
+}
+
+/** What the file of `unit` holds for an install with `options` in `place`. */
+function unitText(unit: Unit, options: Options, place: Place): string {
+  if (unit === "monitoring-vector.service") return collectorUnit({ directory: place.dir, isReceiving: options.tunnelTo !== null });
+  return serviceText(unit, { DIR: place.dir, TARGET: options.tunnelTo ?? "" });
 }
 
 function unitsOf(options: Options): Unit[] {

@@ -11,12 +11,13 @@ import { workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import type { LeaseReply, ReplyText } from "./pool-wait-lease.types.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 21, 16, 0, 0);
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 const lease = (over: Record<string, unknown> = {}) => ({ id: "l-1", holder: "fleet-jobs:fj-9", kind: "capture", boxes: ["a11y-worker-1", "a11y-worker-2"], label: "A11-794", takenAt: "2026-12-21T15:00:00Z", ...over });
 const listing = (...leases: object[]): string => JSON.stringify({ at: "2026-12-21T16:00:00Z", leases, queue: [] });

@@ -16,13 +16,14 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CapturedAct } from "./pool-settled-drop.types.ts";
 import type { NoCompleteOptions } from "./pool-settle-no-complete.types.ts";
 import type { Restore } from "./pool-settled-drop.types.ts";
+import { poolWorkSettled } from "./pool-settled-fixture.ts";
 
 const KEY = "NBF-1";
 const DONE = { kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] } as const;
 const HOUR = 3_600_000;
 /** The pool's clock starts ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + HOUR;
-const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const settled = () => poolWorkSettled();
 
 /**
  * NBF-1's run, held In Progress, ended `done` over `source`: a tracker with no `complete`. The first tick after the outcome is written settles it.

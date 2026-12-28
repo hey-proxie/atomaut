@@ -202,10 +202,19 @@ function sayPlugin({ plugin, answers, installed }: PluginSayInput, say: OnboardO
  * @param say where the lines are said
  */
 function sayEachStep(answers: readonly StepResult[], say: OnboardOutput): void {
-  for (const answer of answers) {
-    if (answer.summary !== undefined) (answer.ok ? say.done(answer.summary, answer.detail) : say.failed(answer.summary, answer.detail));
-    else if (answer.ok) say.detail(answer.detail);
-  }
+  for (const answer of answers) sayStep(answer, say);
+}
+
+/**
+ * Says one step's line.
+ * @param answer what the step said
+ * @param say where the line is said
+ */
+function sayStep(answer: StepResult, say: OnboardOutput): void {
+  if (answer.summary === undefined) {
+    if (answer.ok) say.detail(answer.detail);
+  } else if (answer.ok) say.done(answer.summary, answer.detail);
+  else say.failed(answer.summary, answer.detail);
 }
 
 /**

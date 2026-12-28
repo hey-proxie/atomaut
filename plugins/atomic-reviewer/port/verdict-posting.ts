@@ -22,7 +22,7 @@ const FINAL_DOOR_EXITS: ReadonlySet<number> = new Set([2, 3, 5]);
 export async function repostReviewerVerdict(context: Context, { pr, head }: ReviewerRef, file: string): Promise<RepostAnswer> {
   const seat = seatOf(context, pr);
   if ("refusal" in seat) return { refusal: seat.refusal, final: true };
-  const word = verdictWordOf(context, file, head);
+  const word = await verdictWordOf(context, file, head);
   if (word === null) return { refusal: `the verdict file ${file} does not open with a verdict for ${head.slice(0, 8)}`, final: true };
   const tree = checkoutPathOf(context, seat.label);
   const minted = await mintOf(context, tree);

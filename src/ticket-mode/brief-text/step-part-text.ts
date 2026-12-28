@@ -38,5 +38,5 @@ const finishingText = ({ step, of }: PlanStep, { key, closing }: TicketWords): s
 
 /** How the run ends when the earlier parts leave nothing of the step `step` of `of` to build. */
 const nothingLeftText = ({ step, of }: PlanStep): string => `The merged pull requests leave nothing of step ${step} to build: open no pull request and report none of those above, and end with ${step === of
-  ? "a \`checked\` outcome with \`\"finished\": true\`."
+  ? "a `checked` outcome with `\"finished\": true`."
   : `a \`checked\` outcome with \`"finished": false\` and a \`left\` that says step ${step} is built and which steps remain.`}`;

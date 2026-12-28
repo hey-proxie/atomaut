@@ -1,7 +1,7 @@
 import { TICK_INTERVAL_MS, instant, observe, requireReader, span, withMeaning } from "./stall.ts";
-import type { FixRowReader, Observation } from "./stall.types.ts";
+import type { Observation } from "./stall.types.ts";
 import type {
-  CrashReason, FleetDownReading, FleetDriftDifference, FleetDriftReading, GateUnitReading, RunPredicate, SilentTicksQuery, UncheckedFleetState,
+  CrashReason, FleetDownReading, FleetDriftDifference, FleetDriftReading, GateUnitReading, IncidentReaders, RunPredicate, SilentTicksQuery, UncheckedFleetState,
 } from "./incidents.types.ts";
 
 const MINUTE_MS = 60_000;
@@ -35,11 +35,7 @@ const hasPermissionAnnotation = (run: Record<string, any>): boolean =>
 
 type IncidentOptions = {
         now: () => number; config?: Partial<typeof DEFAULT_INCIDENT_CONFIG>; log?: (line: string) => void;
-        readers: {
-            readTrunkRuns?: Function; readGateUnit?: Function; readFleetState?: Function; readCiRuns?: Function; readFleetDrift?: Function;
-            readFixRow?: FixRowReader;
-            readEpisodeStart?: (key: string) => Promise<number | null> | number | null;
-        };
+        readers: IncidentReaders;
     };
 
 type IncidentContext = Readonly<{ readers: IncidentOptions["readers"]; now: () => number; log: (line: string) => void; config: typeof DEFAULT_INCIDENT_CONFIG }>;

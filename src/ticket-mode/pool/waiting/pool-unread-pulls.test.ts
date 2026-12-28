@@ -7,11 +7,12 @@ import { boardSignalsPath, loadSignals } from "../../board-signals/store.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { UNREAD_WATCHES } from "./pool-unread-pulls.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
+import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 5, 10, 0, 0);
 const TOOLCHAIN = "a11ign/toolchain";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const flush = () => poolWorkSettled();
 
 /** A finished run of NBF-1 whose one open pull request the host can be told not to answer for, and a watch of its feedback every 5 minutes. */
 function finishedRun() {

@@ -18,10 +18,21 @@ export type MutationReport = { lines: string[]; warned: boolean; };
 /** The line one mutation command prints, and whether it warns. */
 export type MutationVerdict = { line: string; warned: boolean; };
 
+/** The state of pull request `number` of `repository`, or null when the answer names none. */
+export type PullStateReader = (repository: string, number: string) => string | null;
+
+/** Whether the pull request an invocation names is merged or closed. */
+export type Settlement = { isSettled: boolean };
+
+/** The CLI entry's seams, which a test replaces to see what is wired. */
+export type CliSeams = { run?: (options: MainOptions) => number; readTicket?: (environment: NodeJS.ProcessEnv) => Promise<TicketContext | number> };
+
 /** The seams `main` takes: the readers and writers a test injects, and the output lines. */
 export type MainSeams = {
           run?: (arguments_: string[]) => void; git?: (arguments_: string[]) => string;
           prHead?: (repository: string, number: string) => { ref: string; oid: string; } | null;
+          /** Reads the state of the pull request an `edit` names; absent, it is taken for open. */
+          pullState?: PullStateReader;
           runAcceptance?: (command: string) => number; runMutation?: (command: string) => number;
           owner?: () => string | null; rowBody?: (number: number, repository?: string) => string; rootFiles?: Set<string>;
           rowLabels?: (number: number, repository: string) => string[]; labelExists?: (name: string, repository?: string) => boolean;
@@ -30,9 +41,13 @@ export type MainSeams = {
           verifyStamp?: (body: string) => import("../specs/verify-stamp.types.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repository: string, branch: string) => string | null;
           openPulls?: (repository: string) => OpenPull[] | null;
+          /** A ticket run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run. */
           ticket?: TicketContext;
           out?: (line: string) => void; err?: (line: string) => void;
 };
+
+/** What `main` runs with: the arguments after the script, this process's own by default, and the reads and writes to use in place of the real ones. */
+export type MainOptions = Readonly<{ argv?: string[]; dependencies?: MainSeams }>;
 
 /** The seams of a run, with the output defaults that `main` applies when a caller names none. */
 export type Seams = MainSeams & { out: (line: string) => void; err: (line: string) => void; runMutation: (command: string) => number; };
@@ -57,16 +72,18 @@ export type HeadRefusalDependencies = {
 export type AcceptanceStepDependencies = {
   mode: string; body: string; rest: string[]; git?: (arguments_: string[]) => string; runAcceptance?: (command: string) => number;
   readFile?: (path: string) => string; rowLabels?: (number: number, repository: string) => string[]; ticket?: TicketContext; out: (line: string) => void; err: (line: string) => void;
+  isSettled: boolean;
 };
 
 export type BeforeBodyCheckInput = {
+    isSettled: boolean;
     mode: string; rest: string[]; body: string;
     ticket?: TicketContext; git?: (arguments_: string[]) => string; rootFiles?: Set<string>; rowBody?: (number: number, repository?: string) => string;
     code?: readonly { key: string; repo: string; }[]; openPulls?: (repository: string) => OpenPull[] | null; claimedRows?: (prRepository: string) => ClaimedRow[] | ClaimedRows | null;
     out: (line: string) => void; err: (line: string) => void;
 };
 
-export type TicketBodyCheckInput = { mode: string; rest: string[]; body: string; ticket: TicketContext; git?: (arguments_: string[]) => string; rootFiles?: Set<string>; out: (line: string) => void; err: (line: string) => void; };
+export type TicketBodyCheckInput = { isSettled: boolean; mode: string; rest: string[]; body: string; ticket: TicketContext; git?: (arguments_: string[]) => string; rootFiles?: Set<string>; out: (line: string) => void; err: (line: string) => void; };
 
 /** Runs one command of an acceptance section, and gives its exit code. */
 export type CommandRunner = (command: string) => number;

@@ -1,6 +1,6 @@
 // @ts-check
 /** PURE, and it uses no Node API, since the Runs page runs it in the browser. */
-import { runStatus, stackedOn, waitsOn } from "./pull-status-and-notes.ts";
+import { blockersHolding, runStatus, stackedOn } from "./pull-status-and-notes.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { stackWaitNote } from "./stack-wait.ts";
 import type { Graph, KeyLength } from "./critical-path.types.ts";
@@ -108,7 +108,7 @@ function unseenWaits(waits: ReadonlyMap<string, readonly string[]>, seen: Set<st
 }
 
 /**
- * The keys of the runs in `open` that `entry` cannot finish before, in key order, read with the board's own rules: the blockers it waits on (`waitsOn`, which drops a done or canceled one and keeps
+ * The keys of the runs in `open` that `entry` cannot finish before, in key order, read with the board's own rules: the blockers that hold it, or would if it were not planning (`blockersHolding`, which drops a done or canceled one and keeps
  * one it was stopped for until that wait ends), the blockers it starts stacked on (`stackedOn`), and the run its open pull request is built on while that pull request still waits on it
  * (`stackWaitNote`). A stacked run is not held from starting, but its pull request merges only after its base's, so its base still decides when the set finishes.
  * A planned batch's order is written to the tracker as blockers (`batch-order.ts`), and a run that starts alone leaves its batch, so the blockers are what still joins a batch's runs once they start.
@@ -119,7 +119,7 @@ function unseenWaits(waits: ReadonlyMap<string, readonly string[]>, seen: Set<st
  */
 function blockersIn(entry: ViewEntry, entries: readonly ViewEntry[], open: ReadonlySet<string>): string[] {
   const built = entry.stackBase === undefined || stackWaitNote(entry, entries) === null ? [] : [entry.stackBase.key];
-  const keys = [...waitsOn(entry, entries), ...stackedOn(entry, entries)].map(({ key }) => key);
+  const keys = [...blockersHolding(entry, entries), ...stackedOn(entry, entries)].map(({ key }) => key);
   return [...new Set([...keys, ...built])].filter((key) => key !== entry.ticket.key && open.has(key)).toSorted(compareCodeUnits);
 }
 

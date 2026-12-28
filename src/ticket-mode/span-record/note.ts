@@ -48,8 +48,8 @@ export async function flushSpans(context: PoolContext): Promise<void> {
   clearTimeout(TIMERS.get(context));
   TIMERS.delete(context);
   const held = HELD.get(context) ?? new Map<string, Held>();
-  // eslint-disable-next-line unicorn/no-useless-spread -- the loop awaits, and a check added meanwhile must not be read by it, so the entries are copied first
-  for (const [check, each] of [...held]) {
+  const heldNow = [...held];
+  for (const [check, each] of heldNow) {
     const change = await written(context, each);
     held.set(check, { ...(held.get(check) ?? each), ...change });
   }

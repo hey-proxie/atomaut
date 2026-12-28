@@ -1,3 +1,4 @@
+import { boxDetail } from "./box-wait.ts";
 import { ciDetail } from "./ci-run-judge.ts";
 import { failedWord, heldWords, isReadingFleetClient, subjectOf } from "./wait-types.ts";
 import type { Progress, Reading, Wait } from "./index.types.ts";
@@ -34,6 +35,7 @@ function detailOf(reading: Reading, now: number): string {
   if ("run" in reading) return ciDetail(reading);
   if ("pull" in reading) return pullDetail(reading);
   if ("held" in reading) return reading.status === "finished" ? (reading.wait.kind === "fleetLease" ? "no longer held" : "free") : heldWords(reading.held);
+  if ("rows" in reading) return boxDetail(reading);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";
   return reading.status === "finished" ? "done" : (reading.status === "failed" ? failedWord(reading.stateType) : reading.stateType);
 }

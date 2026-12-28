@@ -177,7 +177,7 @@ function pullSignalOf(sweep: Sweep, url: string): BoardSignal[] {
   if (state === null || event === null) return last.filter(({ target }) => target === url);
   const holder = heldBy(context, url);
   if (state.trust !== "inside" || state.view.isDraft === true || isLeftToOthers(sweep, url, holder)) return [];
-  const signal = pullStall({ url, key: holder?.ticket.key ?? null, last: event }, { now: context.now(), hours: context.settings.stallTimeoutHours.pull });
+  const signal = pullStall({ url, holder: holder ?? null, last: event }, { now: context.now(), hours: context.settings.stallTimeoutHours.pull });
   return signal === null ? [] : [signal];
 }
 

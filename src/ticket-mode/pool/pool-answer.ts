@@ -192,7 +192,7 @@ async function writeDecisions(source: TicketSource, key: string, description: st
   try {
     await source.updateTicketText?.(key, { description });
   } catch (error) {
-    throw new Error(`${key}'s Decisions could not be written (${String((error as Error)?.message ?? error).split("\n", 1)[0]}): nothing was sent to the run`);
+    throw new Error(`${key}'s Decisions could not be written (${String((error as Error)?.message ?? error).split("\n", 1)[0]}): nothing was sent to the run`, { cause: error });
   }
 }
 

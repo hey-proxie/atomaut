@@ -9,6 +9,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { ESCAPE_CHARACTER, stripAnsi } from "../lib/text/strip-ansi.ts";
 import type { FixtureOptions, InstallInput, ReleaseCommit, StubInput, TerminalInstallInput } from "./install-sh-fixture.types.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
@@ -99,12 +100,10 @@ export const launch = (home: string, path: string, arguments_: string[] = []) =>
 export const currentOf = (home: string, agentOrgHome = join(home, ".atomaut")) => readlinkSync(join(agentOrgHome, "tool", "current"));
 
 export const lastLine = (text: string) => text.trimEnd().split("\n").at(-1) ?? "";
-/** The escape character that starts a terminal control sequence. */
-const ESCAPE_CHARACTER = "\u{1B}";
 export const ESCAPE = `${ESCAPE_CHARACTER}[`;
 
 /** What a terminal shows of `text`: no carriage returns, no colour codes. */
-export const shown = (text: string) => text.replaceAll("\r", "").replaceAll(/\u{1B}\[[0-9;]*m/gu, "");
+export const shown = (text: string) => stripAnsi(text.replaceAll("\r", ""));
 
 /** install.sh with a terminal for stdout, through util-linux `script`; null where this machine's `script` is not that one. */
 export const IS_SCRIPT_UTIL_LINUX = /util-linux/.test(spawnSync("script", ["--version"], { encoding: "utf8" }).stdout ?? "");

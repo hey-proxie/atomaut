@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
 import { ticket, clones, review } from "./brief-fixture.ts";
+import { declare } from "../queue/queue-declarations.ts";
 import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";
 
 const briefWithClosingKeywords = (keywords?: ClosingSentences) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...(keywords ? { keywords } : {}) });
@@ -34,6 +35,7 @@ test("A11-91: the worker's brief says when to write done and when checked, lists
     [/Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`/, "checked: not done"],
     [/say whether the ticket is finished.*"finished": true.*"finished": false.*"left".*"who"/, "HEY-273: checked says whether the ticket is finished"],
     [/a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets/, "checked: why it is not finished"],
+    [/only the ticket's After-merge lines are left, add `"onlyAfterMerge": true` beside `"finished": false`/, "checked: the one case the board closes (HEY-385)"],
     [/"edit": \{ "title": "<the title it should have>", "description": "<the whole description it should have>", "why": "<what is wrong, and what shows it>" \}/, "the edit field"],
     [/A ticket's own title or description may be what is wrong/, "when to propose an edit"],
   ] as const) assert.match(brief, pattern, why);
@@ -66,7 +68,7 @@ test("A11-236: the brief tells a worker to write the job and the time before a l
 
 test("A11-245: the brief tells a worker to declare a wait on a fleet job, a CI run, a pull request or a ticket, end its turn, and write no wait loop", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  assert.ok(brief.includes("\"waitingOn\": [ { \"fleetJob\": \"<id>\" } | { \"ciRun\": \"<owner/repo>#<runId>\" } | { \"pullRequest\": \"<url>\", \"until\": \"merged|reviewed\" } | { \"ticket\": \"<KEY>\", \"until\": \"done\" } | { \"fleetLease\": \"<holder or label>\" } | { \"fleet\": \"free\" } ], \"until\": \"<ISO time>\" }` and END YOUR TURN"), "the shape, then end the turn");
+  assert.ok(brief.includes("\"waitingOn\": [ { \"fleetJob\": \"<id>\" } | { \"ciRun\": \"<owner/repo>#<runId>\" } | { \"pullRequest\": \"<url>\", \"until\": \"merged|reviewed\" } | { \"ticket\": \"<KEY>\", \"until\": \"done\" } | { \"fleetLease\": \"<holder or label>\" } | { \"fleet\": \"free\" } | { \"fleetBoxes\": 1 } ], \"until\": \"<ISO time>\" }` and END YOUR TURN"), "the shape, then end the turn");
   for (const narrower of ["\"job\": \"<job name>\"", "\"artifact\": \"<artifact name>\""]) assert.ok(brief.includes(`{ "ciRun": "<owner/repo>#<runId>", ${narrower} }`), narrower);
   assert.match(brief, /The board reads each event itself and prompts you once, when all of them have finished or any has failed, saying what happened \(a job's state and results path, a run's conclusion\), and once more if `until` passes with some still pending/);
   assert.match(brief, /Never write a loop, a `sleep`, an `until` or `while` poll or a `pgrep -f` to wait for any of these/);
@@ -77,6 +79,8 @@ test("HEY-248: the brief names both lease items and says to wait on the lease, n
   assert.match(brief, /\{ "fleetLease": "A11-794" \}` is over when no lease has that exact holder/);
   assert.match(brief, /`\{ "fleet": "free" \}` when no `capture` or `maintain` lease is held \(`read` leases are shared and do not count\)/);
   assert.match(brief, /wait on its lease, not on the ticket/);
+  assert.ok(brief.includes("Need one or a few boxes: `{ \"fleetBoxes\": 1 }`"), "the box wait is named");
+  assert.ok(brief.includes("`{ \"fleet\": \"free\" }` is only for work that needs the whole fleet with nothing else running"));
 });
 
 test("A11-85: the brief says how to wait on a process started detached: a Monitor on its PID or its log, never a bare claim of working", () => {
@@ -90,6 +94,16 @@ test("A11-168: every brief tells the worker to begin a numbered plan's Partial l
   assert.ok(brief.includes("When the plan has numbered steps, the `Partial:` line begins `step <N> of <M>`, and the last step's pull request names the ticket `Closes NBF-1270` and has no `Partial:` line."));
   assert.ok(brief.includes("has no `Partial:` line. When a step takes more than one pull request, each one but the one that finishes it names in its `Partial:` line the last step finished (`step 0 of <M>` before any is) and also has a line `Part-of: step <K> of <M>` naming the step it is part of, so the reviewer judges it against that step."), "HEY-323");
   assert.ok(brief.includes("When the plan has numbered steps, `partial` begins `step <N> of <M>`: the board queues step N + 1 when that pull request merges."));
+});
+
+test("HEY-524: the brief's wording for pull requests that finish a step together is one `declare` reads as finishing it", () => {
+  const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+  assert.ok(brief.includes("When your pull requests finish step <K> together (the last step too), each names the ticket `Refs NBF-1270`, has that `Part-of:` line and a `Partial:` line that reads `step <K-1> of <M>; step <K> finishes when <the other pull requests> have merged`, naming each one by its web address or as `<owner>/<repo>#<n>`, and the board finishes the step once all of them have merged."));
+  const template = /a `Partial:` line that reads `([^`]+)`/.exec(brief)![1];
+  const other = "https://github.com/a11ign/agent-org/pull/2";
+  const remains = template.replace("<K-1>", "1").replaceAll("<K>", "2").replaceAll("<M>", "2").replace("<the other pull requests>", () => other);
+  const read = [{ url: "https://github.com/a11ign/agent-org/pull/1", declaration: { kind: "partial" as const, remains }, partOf: { step: 2, of: 2 } }];
+  assert.equal(declare(read, 2, new Set([other])).kind, "closes");
 });
 
 test("A11-173: rule 6 and the outcome section say partial is build work a later run does, After-merge lines are not partial, and a run's sibling pull requests say Refs with no partial", () => {

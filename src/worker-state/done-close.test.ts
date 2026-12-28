@@ -130,7 +130,7 @@ function countingHost(): CountingHost {
   const countRowsAsked = (): undefined => { loads += 1; return; };
   Object.defineProperty(host, "rows", { get: countRowsAsked });
   substituteCodeHost(host);
-  return { loads: () => loads, directory, restore: () => { if (prior === undefined) delete process.env[SHADOW_STATE_DIR_ENV]; else process.env[SHADOW_STATE_DIR_ENV] = prior; rmSync(directory, { recursive: true, force: true }); } };
+  return { loads: () => loads, directory, restore: () => { if (prior === undefined) Reflect.deleteProperty(process.env, SHADOW_STATE_DIR_ENV); else process.env[SHADOW_STATE_DIR_ENV] = prior; rmSync(directory, { recursive: true, force: true }); } };
 }
 
 test("`main` writes a declaration that reads nothing of GitHub on a code host that has no rows, and never asks the host for them", async () => {

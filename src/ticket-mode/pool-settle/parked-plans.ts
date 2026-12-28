@@ -23,7 +23,8 @@ import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { whileHolding, settleFailed } from "./run-end.ts";
 import { attachTaken } from "./plan-writes.ts";
 import { narrowingStop } from "../narrowed-lines/narrowing-check.ts";
-import { entryOf, ATTACH_FAILED, NO_PLANS } from "./plan-attach.ts";
+import { entryOf } from "./plan-attach.ts";
+import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
 import type { HandedBackOutcome, MovedFiles } from "./plan-attach.types.ts";
 import type { RefusedOnRelease } from "./parked-plans.types.ts";
 

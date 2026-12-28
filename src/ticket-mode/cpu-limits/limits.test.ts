@@ -29,7 +29,7 @@ const lease = (name: string, jobs: number): Lease =>
 /** The limit of each of `scopes` on a host of 16 cores, with the ledger `leases` and `waiting` asks. */
 function limits(leases: Lease[], scopes: ScopeSample[], waiting = 0): Record<string, number | null> {
   const sample = hostSample({ scopes });
-  return Object.fromEntries(cpuLimits({ leases, waiting, sample }).map((each) => [each.scope, each.cores]));
+  return Object.fromEntries(cpuLimits({ leases, waiting, sample, now: 60_000 }).map((each) => [each.scope, each.cores]));
 }
 
 test("HEY-477: leases that fill the host give a hog with a budget of 1 and the booked work their shares exactly", () => {
@@ -80,4 +80,21 @@ test("HEY-477: an elastic lease that grew or shrank changes its limit", () => {
 
 test("HEY-477: a lease that holds no job still leaves its command 1 core", () => {
   assert.equal(limits([lease(HOG, 0), lease(BOOKED, 16)], [scope(HOG, 0)])[HOG], 1);
+});
+
+test("HEY-528: a wide lease's quota is left alone for its first 10 seconds, and no other lease's", () => {
+  const wide = { ...lease(HOG, 1), at: 50_001, elastic: { startedJobs: 1, perJobBytes: 1, workers: 6 } };
+  const young = { ...lease(BOOKED, 3), at: 50_001 };
+  const scopes = [scope(HOG, 1), scope(BOOKED, 3)];
+  const limited = (first: typeof wide): string[] => Object.keys(limits([first, young], scopes));
+  assert.deepEqual(limited(wide), [BOOKED]);
+  assert.deepEqual(limited({ ...wide, at: 50_000 }), [HOG, BOOKED]);
+});
+
+test("HEY-528: with cores called back nothing is free, so a lease's scope is held to its cores", () => {
+  assert.deepEqual(limits([lease(HOG, 3)], [scope(HOG, 3)], 1), { [HOG]: 3 });
+});
+
+test("HEY-541: a lease that gave its cores back holds its scope to them while another ask waits", () => {
+  assert.equal(limits([{ ...lease(HOG, 2), mostJobs: 12, coresUsed: { jobs: 2, gaveBack: { of: 12, used: 1 } } }], [scope(HOG, 1)], 1)[HOG], 2);
 });

@@ -13,8 +13,17 @@ import { isRemovedWithin } from "./bounded-removal.ts";
 import { BOARD_SET_ASIDE_PREFIX, openOwnDirectory } from "../../lib/state-files/set-aside.ts";
 import type { LegacyTemporary, LegacySweepState, Pass, LegacySweepOptions, OpenEntriesRead, OpenEntriesMemo, OpenEntryNote, TakeOneOptions, LegacyJudge, IdleCheck, NamesRead, NamesReadOptions, NameReadOptions, KeptName, Taken } from "./legacy-temporary.types.ts";
 
+/** A throwaway board names a legacy root of its own here, so that its sweep never takes an entry of the host's `/tmp`. The host never sets it. */
+export const LEGACY_TMP_ROOT_ENV = "ATOMAUT_LEGACY_TMP_ROOT";
+
+/**
+ * The legacy root `environment` names, or `/tmp` when it names none or an empty one. PURE.
+ * @param environment the process environment
+ */
+export const legacyRootOf = (environment: Readonly<NodeJS.ProcessEnv>): string => environment[LEGACY_TMP_ROOT_ENV] || "/tmp";
+
 /** The shared temporary directory of the host, which every session used before it had a private one. */
-export const LEGACY_TMP_ROOT = "/tmp";
+export const LEGACY_TMP_ROOT = legacyRootOf(process.env);
 
 /** How long an entry must have gone unmodified before the sweep takes it. */
 export const LEGACY_MIN_AGE_MS = 24 * 60 * 60_000;

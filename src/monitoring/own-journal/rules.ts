@@ -66,7 +66,7 @@ export const SHAPE_RULES = {
 /** The expressions of the `memory_kills` transform (HEY-439): the line with which the kernel names the cgroup whose limit was reached, and that of a cgroup break-check held a faulty run in. */
 export const KILL_RULES = {
   namesCgroup: /^oom-kill:constraint=CONSTRAINT_MEMCG,/,
-  stoppedOnPurpose: /,oom_memcg=[^,]*\/(atomaut-break-check-[^\/,]*|[^\/,]*-cmd-\d+-break-check)\.scope,/,
+  stoppedOnPurpose: /,oom_memcg=[^,]*\/(atomaut-break-check-[^/,]*|[^/,]*-cmd-\d+-break-check)\.scope,/,
 } as const;
 
 /** How long after the kernel names a cgroup its kill lines are still of that cgroup, as Vector's `memory_kill_episodes` waits. They follow at once, and the kernel leaves the naming line out when kills come fast, so it is short. */
@@ -188,9 +188,7 @@ function isNoFailure(unit: string, line: string): boolean {
 
 function priorityOf(written: unknown): number {
   const text = String(written);
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- parseInt reads the leading digits of any text and Number reads all of it or nothing, and this keeps the reading the rules were tested with
-  const priority = Number.parseInt(text, 10);
-  return Number.isNaN(priority) ? INFO_PRIORITY : priority;
+  return /^\d+$/.test(text) ? Number(text) : INFO_PRIORITY;
 }
 
 /** The store's own expression for a line's code tail, in JavaScript's spelling of a named group. */

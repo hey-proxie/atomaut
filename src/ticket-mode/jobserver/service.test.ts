@@ -10,7 +10,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
-import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B } from "./desk.test.support.ts";
+import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B, until } from "./desk.test.support.ts";
 import type { Alive, Host } from "./service.types.ts";
 import { Jobserver, isProcessLive, serviceOfProcess, unitOfProcess } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
@@ -355,4 +355,95 @@ test("HEY-467: a stop told over the socket is handed on for the run's log", asyn
   await client.acquire({ pid: 1, name: "sw", jobs: 1, scope: "s.scope" }, () => {});
   await client.stopped({ pid: 1, scope: "s.scope", peakBytes: 5, capBytes: 5 });
   assert.deepEqual(stopped, [`${UNIT_A} sw`]);
+});
+
+test("HEY-526: a round that waits for CPU in the queue reaches the desk, which calls a core back for it", async () => {
+  const round = { phase: "queued", ticket: { key: "A11-1046", description: "", labels: [] }, review: [{ url: "https://github.com/me/atomaut/pull/1" }], fitWait: { wait: "waits for CPU", brief: "needs 1 core", on: "load" } };
+  const queue = { entries: [ENTRY, round] } as unknown as Queue;
+  const stateDirectory = socketStateDirectory();
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue, clones: ["atomaut"], plans: false }), log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0 });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const answer = await client.acquire({ pid: 1, name: "break-check", jobs: 8, minJobs: 1, elastic: true }, () => {});
+  assert.ok(answer.ok);
+  const { givingBack } = await client.budget(1);
+  assert.deepEqual(givingBack?.map(({ caller, cores }) => [caller, cores]), [["A11-1046", 1]]);
+});
+
+const entryOf = (key: string) => ({ ...ENTRY, ticket: { ...ENTRY.ticket, key } });
+const queuedAs = (mark: object) => [{ at: 1, kind: "queued", ...mark }];
+
+test("HEY-523: the jobserver reads from the board's queue whose asks go last", async () => {
+  const queue = { entries: [entryOf("HEY-1"), entryOf("HEY-2")], runLog: { "HEY-1": queuedAs({ by: "board", reason: "idle-fill" }), "HEY-2": queuedAs({}) } } as unknown as Queue;
+  const stateDirectory = socketStateDirectory();
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue, clones: [], plans: false }), log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: (pid) => [null, UNIT_A, UNIT_B][pid] ?? null, isAlive: () => true, settleMs: 0 });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const connected = async () => {
+    const client = await connectJobserver(jobserverSocket(stateDirectory));
+    closedAfter(() => client.close());
+    return client;
+  };
+  const [holder, person, filled] = [await connected(), await connected(), await connected()];
+  const wide = { jobs: 4, minJobs: 4, wait: true };
+  const blocker = await holder.acquire({ pid: 3, name: "blocker", jobs: 4 }, () => {});
+  assert.ok(blocker.ok);
+  const asked: string[] = [];
+  void person.acquire({ pid: 2, name: "person", ...wide }, (reason) => { asked.push(reason); }).catch(() => {});
+  await until(() => asked.length > 0);
+  const reasons: string[] = [];
+  void filled.acquire({ pid: 1, name: "filled", jobs: 1, wait: true }, (reason) => { reasons.push(reason); }).catch(() => {});
+  await until(() => reasons.length > 0);
+  assert.match(reasons[0]!, /waits behind person/);
+});
+
+test("HEY-528: a round that cores are called back for waits beside the asks, so the limits leave nothing free", async () => {
+  const round = { phase: "queued", ticket: { key: "A11-1046", description: "", labels: [] }, review: [{ url: "https://github.com/me/atomaut/pull/1" }], fitWait: { wait: "waits for CPU", brief: "needs 1 core", on: "load" } };
+  const queue = { entries: [ENTRY, round] } as unknown as Queue;
+  const stateDirectory = socketStateDirectory();
+  const looks: LimitsLook[] = [];
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: () => ({ queue, clones: ["atomaut"], plans: false }), log: () => {}, seams: seams({ some: 0, scopes: {}, clock: 0 }), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0,
+    limits: async (look) => void looks.push(look) });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  await client.acquire({ pid: 1, name: "suite", jobs: 8, minJobs: 1, scope: "s.scope", wide: true }, () => {});
+  await jobserver.tick();
+  assert.equal(looks.at(-1)?.waiting, 1);
+});
+
+test("HEY-528: a look says what the leases could hold and how long the line has stood, and hands the limits the time", async () => {
+  const host = { some: 0, scopes: {}, clock: 0, cores: 16 };
+  const stateDirectory = socketStateDirectory();
+  const looks: LimitsLook[] = [];
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 0, limits: async (look) => void looks.push(look) });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const other = await client.acquire({ pid: 1, name: "other", jobs: 12 }, () => {});
+  const build = await client.acquire({ pid: 1, name: "build", jobs: 8, minJobs: 1 }, () => {});
+  assert.ok(other.ok && build.ok);
+  await client.release(other.lease.id);
+  const tickAt = async (clock: number) => {
+    host.clock = clock;
+    await jobserver.tick();
+    return jobserver.hostView().couldHold;
+  };
+  await tickAt(660_000);
+  const seen = await tickAt(720_000);
+  assert.ok(seen!.cores.fixed > 0, JSON.stringify(seen));
+  assert.deepEqual(seen!.seconds, { wide: 0, fixed: 60 });
+  assert.equal(looks.at(-1)?.now, 720_000);
+});
+
+test("HEY-528: a host that cannot be read says nothing of what its leases could hold", async () => {
+  const { jobserver } = made({ some: 0, scopes: {}, clock: 0, broken: true });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  await jobserver.tick();
+  assert.equal(jobserver.hostView().couldHold, undefined);
 });

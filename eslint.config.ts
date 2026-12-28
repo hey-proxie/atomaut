@@ -1,7 +1,7 @@
 /**
  * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `ai`, `jsdoc` and `package-json` configs,
  * vendored as `vendor/hey-proxie-clean-code-lint-*.tgz` until the package is published. `recommended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
- * package was adopted are named in `lint-rules-to-adopt.json` and are off until their reports are fixed, a group at a time. That list only shrinks, and so does
+ * package was adopted are named in `lint-rules-to-adopt.json` and are off until their reports are fixed, a group at a time. That list only shrinks, except when the package itself is upgraded, and so does
  * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. This run reads no types. The rules that need them are in `eslint.types.config.ts`, which `npm run lint:types` runs.
  * This is a .ts file because a new .js file is script source to the mjs ratchet, and the repository's new code is TypeScript. ESLint loads it through `jiti`, pinned beside it.
  */
@@ -117,18 +117,34 @@ const STORED_FILE_NAME: Linter.Config = {
  * `no-token:`: a test is judged by running it, with a `gh` that refuses real calls, and not by what it says about itself.
  * `requires:` and `writes:`: what a test needs is read from its code. `slow-core:`: the files whose programs end on time are listed in `scripts/slow-core/ends-on-time.ts`.
  */
-const NO_COMMENT_AS_DATA: Linter.Config = {
-  files: ["**/*.ts", "**/*.tsx"],
-  rules: { "no-warning-comments": ["error", { terms: ["command:", "no-token:", "requires:", "slow-core:", "writes:"], location: "start", decoration: ["*"] }] },
+const COMMENTS_AS_DATA = ["command:", "no-token:", "requires:", "slow-core:", "writes:"];
+
+/** Comments that hide a report of ESLint or TypeScript. `noInlineConfig` makes ESLint's do nothing, but only warns that they are there, and it does not reach TypeScript's. */
+const IGNORE_COMMENTS = ["eslint-disable", "eslint-enable", "@ts-expect-error", "@ts-ignore", "@ts-nocheck"];
+
+const REFUSED_COMMENTS: Linter.Config = {
+  files: ["**/*.{js,mjs,ts,tsx,astro}"],
+  rules: { "no-warning-comments": ["error", { terms: [...COMMENTS_AS_DATA, ...IGNORE_COMMENTS], location: "start", decoration: ["*"] }] },
 };
+
+/**
+ * The package's limit is 200 lines. This stays at the 500 the repository already keeps until the longer files are split, so that no file grows past 500 meanwhile.
+ * `docs/lint-burndown.md` counts the files that are left.
+ */
+const LONGEST_FILE: Linter.Config = { files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,astro}"], rules: { "max-lines": ["error", { max: 500 }] } };
+
+/** No comment turns a rule off: a rule that is wrong for some files is set in this file, where a reviewer sees it. */
+const NO_IGNORE_COMMENTS: Linter.Config = { linterOptions: { noInlineConfig: true } };
 
 export default [
   NOT_SOURCE,
+  NO_IGNORE_COMMENTS,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
   PLAIN_HTTP,
   STORED_FILE_NAME,
-  NO_COMMENT_AS_DATA,
+  REFUSED_COMMENTS,
+  LONGEST_FILE,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,

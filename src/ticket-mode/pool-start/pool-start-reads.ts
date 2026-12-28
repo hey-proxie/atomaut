@@ -15,6 +15,7 @@ import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { AwaitedWork } from "./index.types.ts";
 import type { BesideRead, DueReads, KeysReadFailure, ReadFailure } from "./pool-start-reads.types.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /** What `reading` holds for the blockers of the run `key`, and for its plan. */
 const blockersReading = (key: string): string => `blockers:${key}`;
@@ -42,8 +43,8 @@ export function refreshStartReads(context: PoolContext, wake: AwaitedWork): void
   const keys = dueBlockerKeys(queue, at).filter((key) => !reading.has(blockersReading(key)));
   const plans = (queue.paused ? [] : duePaths(queue, at)).filter(({ ticket }) => !reading.has(planReading(ticket.key)));
   const isRemote = source.blockers !== undefined || source.projectSummaries !== undefined;
-  if (!isRemote && keys.length > 0) void readBlockersAndHeads(context, keys).catch((error) => log(`the blockers of ${keys.join(", ")} could not be recorded: ${whyOf(error)}`));
-  if (plans.length > 0 && settings.plan === null) void readPaths(context, plans).catch((error) => log(`the plans of the queued runs could not be recorded: ${whyOf(error)}`));
+  if (!isRemote && keys.length > 0) void underWay(context, `the local read of the blockers of ${keys.join(", ")}`, readBlockersAndHeads(context, keys)).catch((error) => log(`the blockers of ${keys.join(", ")} could not be recorded: ${whyOf(error)}`));
+  if (plans.length > 0 && settings.plan === null) void underWay(context, "the local read of the plans of the queued runs", readPaths(context, plans)).catch((error) => log(`the plans of the queued runs could not be recorded: ${whyOf(error)}`));
   readDueBeside(context, { keys, plans, remote: isRemote, wake });
   readOtherBeside(context, wake);
 }

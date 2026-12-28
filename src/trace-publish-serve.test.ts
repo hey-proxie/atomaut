@@ -100,8 +100,8 @@ test("the server listens on loopback only, and the port the tailnet mount proxie
 
 test("a directory that does not exist yet answers 404 to everything and does not stop the server", async () => {
   const absent = await serveTracePages({ root: join(base, "not-yet-published"), port: 0 });
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the using declaration closes the server when the test ends, and nothing reads it
-  using _closeAbsent = { [Symbol.dispose]: () => absent.close() };
+  using atTheEnd = new DisposableStack();
+  atTheEnd.defer(() => absent.close());
   await assertAbsentAnswers404(absent);
 });
 

@@ -93,7 +93,7 @@ function planNamesIn(directory: string): string[] | null {
     return readdirSync(directory).toSorted(compareCodeUnits);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new Error(`its plan folder could not be read (${messageOf(error)})`);
+    throw new Error(`its plan folder could not be read (${messageOf(error)})`, { cause: error });
   }
 }
 
@@ -105,7 +105,7 @@ function readPlanFile(path: string): string | null {
   try {
     return statSync(path).size > PLAN_FILE_BYTES ? null : readFileSync(path, "utf8");
   } catch (error) {
-    throw new Error(`its plan file ${basename(path)} could not be read (${messageOf(error)})`);
+    throw new Error(`its plan file ${basename(path)} could not be read (${messageOf(error)})`, { cause: error });
   }
 }
 

@@ -23,7 +23,7 @@ writeFileSync(hostFile, JSON.stringify({
   gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
 }));
 Object.assign(process.env, { HOME: FIXTURE_HOME, ATOMAUT_HOST: hostFile });
-delete process.env[SHADOW_STATE_DIR_ENV];
+Reflect.deleteProperty(process.env, SHADOW_STATE_DIR_ENV);
 const vocabulary = await import("../../work-gate/vocabulary.ts");
 const queue = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
 

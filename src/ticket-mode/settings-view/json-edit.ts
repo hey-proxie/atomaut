@@ -32,7 +32,7 @@ function applied(root: Record<string, unknown>, edit: Edit): Record<string, unkn
   if (holder === undefined) return copy;
   const { path } = edit;
   const last = path.at(-1)!;
-  if ("remove" in edit) delete holder[last];
+  if ("remove" in edit) Reflect.deleteProperty(holder, last);
   else holder[last] = edit.value;
   return copy;
 }

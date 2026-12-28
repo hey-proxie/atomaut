@@ -9,7 +9,7 @@ import type { StackBase } from "./blocker-stacking.types.ts";
 /**
  * What a run stacks on for `blocker`, or null when it waits for it. A blocker is stackable in the run's repository when its branch is pushed there (`head`) or
  * it has an open pull request there, since a pull request is not needed for a branch to be built on. It is not when the planner said to wait for it to merge
- * (`waitMerged`), when it is canceled or a duplicate (it holds nothing, and its branch is not built on: the run starts on the default branch), when its pull requests have all merged (its work is on the default branch), or when no
+ * (`waitMerged`), when the run neither lists it as a blocker nor is stacked on it already, when it is canceled or a duplicate (it holds nothing, and its branch is not built on: the run starts on the default branch), when its pull requests have all merged (its work is on the default branch), or when no
  * repository is planned or defaulted for the run. A blocker BETWEEN PLAN STEPS (A11-557, `chained-step.ts`) has merged pull requests for its earlier steps, which do not let it go: its current step's branch is stacked on. Given `entries`, the board's runs,
  * a blocker that is itself stacked on an unmerged pull request is not stacked on either, since a stack is at most two deep. PURE.
  * @param entry the run
@@ -17,15 +17,15 @@ import type { StackBase } from "./blocker-stacking.types.ts";
  * @param entries the board's runs
  */
 export function stackBaseOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[] = []): StackBase | null {
-  if (!isStackedOn(entry, blocker)) return null;
+  if (!isStackedOn(entry, blocker) && !isListed(entry, blocker)) return null;
   return isTooDeepFor(entry, blocker, entries) ? null : buildableBase(entry, blocker, entries);
 }
 
-/**
- * Whether the run `entry` is already stacked on `blocker`, by its recorded base or by the run it overlaps (HEY-184). A run's pull request is based on the default branch, since GitHub will not auto-merge a stacked one, so the board starts no new stack: a run
- * that is not stacked on a blocker waits for it to merge, and a run recorded as stacked before keeps its stack until it drains. PURE.
- */
-const isStackedOn = (entry: ViewEntry, blocker: ViewBlocker): boolean => entry.stackBase?.key === blocker.key || entry.overlapStack?.key === blocker.key;
+/** Whether the run `entry` is already stacked on `blocker`, by its recorded base or by the run it overlaps: it keeps that stack until it drains, whatever else it waits on. PURE. */
+export const isStackedOn = (entry: ViewEntry, blocker: ViewBlocker): boolean => entry.stackBase?.key === blocker.key || entry.overlapStack?.key === blocker.key;
+
+/** Whether the run `entry` lists `blocker` as one of its blockers: a run that only shares files with it does not (HEY-184). PURE. */
+const isListed = (entry: ViewEntry, blocker: ViewBlocker): boolean => (entry.blockers ?? []).some(({ key }) => key === blocker.key);
 
 /** Whether a stack on `blocker` would be three deep for the run `entry`, over the runs `entries` (A11-557): the blocker is stacked on an unmerged pull request, and the run is not stacked on it already (its recorded base, or the run it overlaps), which it keeps. PURE. */
 const isTooDeepFor = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>

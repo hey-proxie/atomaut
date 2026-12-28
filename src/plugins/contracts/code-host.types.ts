@@ -31,8 +31,8 @@ export type DefaultBranchRed = Readonly<{ branch: string; head: string; failing:
  */
 export type UpdateBranchResult = Readonly<{ kind: "updated" }> | Readonly<{ kind: "conflict" }> | Readonly<{ kind: "up-to-date" }> | Readonly<{ kind: "refused"; reason: string }>;
 
-/** One job of a failed `merge_group` run (contract 1.21): its name, its first failing step (null when the host names none) and the address of its page, which names the log to read as a check's does. */
-export type QueueFailureJob = Readonly<{ name: string; step: string | null; detailsUrl: string }>;
+/** One job of a failed `merge_group` run (contract 1.21): its name, its first failing step (null when the host names none) and the address of its page, which names the log to read as a check's does. `unstarted` (5.14, OPTIONAL): it ended before its first own step, with the host's words for why (null: none). */
+export type QueueFailureJob = Readonly<{ name: string; step: string | null; detailsUrl: string; unstarted?: Readonly<{ cause: string | null }> }>;
 
 /** The failing `merge_group` run behind one removal (contract 1.21): its id and address, and every job of it that failed or timed out. */
 export type QueueFailure = Readonly<{ runId: number; runUrl: string; jobs: readonly QueueFailureJob[] }>;
@@ -472,7 +472,7 @@ export interface CodeHost extends CodeHostPort, CodeHostReleases {
   readCallCounts?(): GithubCallCounts;
   /**
    * Drops what the host holds of the repository of the pull request at `url`, so the next read of any of its pull requests is a fresh one (contract 2.1). A host reads a repository's pull requests once per sweep and shares the reading, so a read can be as old
-   * as the sweep; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
+   * as the sweep, and may remember one that merged for longer, which this forgets for the one named; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
    */
   refreshPull?(url: string): void;
   /**

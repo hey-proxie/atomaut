@@ -7,8 +7,9 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { marksFor } from "./annotations.ts";
+import { PROBLEMS_FILE, problemsIn } from "./problem-record.ts";
 import { refreshDashboards } from "./refresh-dashboards.ts";
-import type { DashboardCode, Act, DashboardName, Marked, World } from "./project-dashboards.types.ts";
+import type { DashboardCode, Act, DashboardName, Broken, Listing, ListingRun, Marked, World } from "./project-dashboards.types.ts";
 
 const SHOP = "example/shop";
 const BLOG = "example/blog";
@@ -75,7 +76,7 @@ function store() {
   for (const name of readdirSync(RELEASE)) writeFileSync(join(folder, name), readFileSync(join(RELEASE, name)));
   const run = (world: World, named: readonly string[] = Object.keys(world), release = RELEASE) => {
     const said: string[] = [];
-    const failure = failureOf(() => refreshDashboards({ place, seams: { release, repositories: () => named, code: () => codeOf(world), say: (line) => void said.push(line) } }));
+    const failure = failureOf(() => refreshDashboards({ place, seams: { release, repositories: () => named, files: () => [], code: () => codeOf(world), say: (line) => void said.push(line) } }));
     assertOwnUntouched(folder, release);
     return { said, failure };
   };
@@ -184,7 +185,7 @@ test("a file gone from the repository, and a repository gone from the setting, a
   run({ [SHOP]: { "a.json": BOXES, "b.json": dashboard("b", "B") } });
   assert.deepEqual(run({ [SHOP]: { "b.json": dashboard("b", "B") } }).said, [`removed the dashboard "The boxes" of ${SHOP}: it is gone from the repository`]);
   assert.equal(read(SHOP, "a.json"), null);
-  assert.deepEqual(run({}, []).said, [`removed the dashboard "B" of ${SHOP}: its repository is not in tickets.monitoring.dashboards`]);
+  assert.deepEqual(run({}, []).said, [`removed the dashboard "B" of ${SHOP}: neither tickets.monitoring.dashboards nor tickets.monitoring.dashboardFiles names it now`]);
   assert.equal(existsSync(join(folder, "projects/example")), false);
 });
 
@@ -218,9 +219,9 @@ test("a dashboard a later release drops is removed and said, and a copied-in fil
 test("with no repository named the code host is not asked for, and a host that is no store does nothing", () => {
   const { place, folder } = store();
   const asked = () => assert.fail("the code host was asked for");
-  refreshDashboards({ place, seams: { repositories: () => [], code: asked, say: asked } });
+  refreshDashboards({ place, seams: { repositories: () => [], files: () => [], code: asked, say: asked } });
   writeFileSync(join(folder, "hosts-and-failures.json"), "old");
-  for (const needed of [join(place.unitDir, "monitoring-vector.service"), join(place.dir, "compose.yaml")]) without(needed, () => refreshDashboards({ place, seams: { repositories: asked, code: asked, say: asked } }));
+  for (const needed of [join(place.unitDir, "monitoring-vector.service"), join(place.dir, "compose.yaml")]) without(needed, () => refreshDashboards({ place, seams: { repositories: asked, files: asked, code: asked, say: asked } }));
   assert.equal(readFileSync(join(folder, "hosts-and-failures.json"), "utf8"), "old");
 });
 
@@ -284,4 +285,109 @@ test("adding the marks keeps what else the file says of its annotations", () => 
   const { run, read } = store();
   run({ [SHOP]: { "plain.json": unmarked("plain", "Plain", { annotations: { enable: true } }) } });
   assert.equal((JSON.parse(read(SHOP, "plain.json")!) as Marked).annotations.enable, true);
+});
+
+const MONITOR = "ops/shop.dashboard.json";
+const FILE = "shop.dashboard.json";
+const ENTRY = { repository: SHOP, path: MONITOR };
+
+/** A store that takes single files. `run` refreshes it from `texts`, by `repository:path@branch`, at the time `at`, and gives what was said, what was thrown and the record. */
+function listing() {
+  const { place, folder, read } = store();
+  const run = (texts: Record<string, string>, { files = [ENTRY], at = 1 }: ListingRun = {}) => {
+    const said: string[] = [];
+    const code: DashboardCode = { run: () => "", rows: {
+      treeFilesOf: () => assert.fail("a listed file needs no listing"),
+      rawFileTextOf: ({ repo, path, ref }) => texts[`${repo}:${path}${ref === undefined ? "" : `@${ref}`}`] ?? assert.fail("HTTP 404: Not Found"),
+    } };
+    const failure = failureOf(() => refreshDashboards({ place, seams: { repositories: () => [], files: () => files, now: () => at, code: () => code, say: (line) => void said.push(line) } }));
+    assertOwnUntouched(folder, RELEASE);
+    return { said, failure, problems: problemsIn(readFileSync(join(place.dir, PROBLEMS_FILE), "utf8")) };
+  };
+  return { place, run, read: () => read(SHOP, FILE) };
+}
+
+const at = (text: string): Record<string, string> => ({ [`${SHOP}:${MONITOR}`]: text });
+
+test("HEY-534: a merged change of a listed file is installed, and a broken one is not: the last good copy stays and the record says why", () => {
+  const { run, read } = listing();
+  assert.deepEqual(run(at(BOXES)).said, [`installed the dashboard "The boxes" of ${SHOP}`]);
+  const merged = dashboard("the-boxes", "The boxes, merged");
+  assert.deepEqual(run(at(merged)).problems, []);
+  assert.equal(read(), merged);
+  const broken = [["{", /not a JSON object/], [JSON.stringify({ title: "A", panels: [] }), /no uid/], [dashboard("a", ""), /no title/]] as const;
+  for (const [text, why] of broken) assertNotInstalled({ run, read }, { text, why, stands: merged });
+});
+
+/** The listed file's next version `text` is refused for `why` by `run`: what `read` gives is still what `stands`, and the record says so. */
+function assertNotInstalled({ run, read }: Pick<Listing, "run" | "read">, { text, why, stands }: Broken): void {
+  const { failure, problems } = run(at(text));
+  assert.equal(read(), stands);
+  assert.match(failure, new RegExp(`${SHOP} ${MONITOR} is refused`));
+  assert.deepEqual(problems.map(({ repository, file, installed }) => [repository, file, installed]), [[SHOP, MONITOR, true]]);
+  assert.match(problems[0]!.reason, why);
+}
+
+test("HEY-534: a listed file that cannot be fetched keeps its copy and is recorded since it first failed, until it is read", () => {
+  const { place, run, read } = listing();
+  run(at(BOXES));
+  const first = run({}, { at: 10 });
+  assert.deepEqual([first.failure, read()], ["", BOXES]);
+  assert.deepEqual(first.problems, [{ repository: SHOP, file: MONITOR, reason: "it cannot be read: HTTP 404: Not Found", installed: true, since: 10 }]);
+  const record = join(place.dir, PROBLEMS_FILE);
+  utimesSync(record, 1, 1);
+  assert.equal(run({}, { at: 20 }).problems[0]!.since, 10);
+  assert.equal(statSync(record).mtimeMs, 1000);
+  assert.deepEqual(run(at(BOXES), { at: 30 }).problems, []);
+});
+
+test("HEY-534: a listed file never fetched is recorded with no copy, and one with a uid of atomaut's own is refused", () => {
+  const { run, read } = listing();
+  assert.equal(run({}).problems[0]!.installed, false);
+  const { failure, problems } = run(at(dashboard(OWN.uid, "Mine")));
+  assert.match(failure, /is used by atomaut's own hosts-and-failures.json/);
+  assert.deepEqual([read(), problems[0]!.installed], [null, false]);
+});
+
+test("HEY-534: the branch named is the branch read, and an entry taken out of the setting has its file removed", () => {
+  const { run, read } = listing();
+  const released = dashboard("the-boxes", "Released");
+  run({ ...at(BOXES), [`${SHOP}:${MONITOR}@release`]: released }, { files: [{ ...ENTRY, branch: "release" }] });
+  assert.equal(read(), released);
+  run(at(BOXES));
+  assert.equal(read(), BOXES);
+  assert.deepEqual(run({}, { files: [] }).said, [`removed the dashboard "The boxes" of ${SHOP}: neither tickets.monitoring.dashboards nor tickets.monitoring.dashboardFiles names it now`]);
+  assert.equal(read(), null);
+});
+
+test("HEY-534: listed files claim uids in the setting's order, after the repositories of dashboards", () => {
+  const { run, read } = listing();
+  const other = { repository: BLOG, path: "a.json" };
+  const texts = { ...at(BOXES), [`${BLOG}:a.json`]: BOXES };
+  assert.match(run(texts, { files: [ENTRY, other] }).failure, new RegExp(`${BLOG} a.json is refused: its uid "the-boxes" is used by ${SHOP}'s ${MONITOR}`));
+  assert.equal(read(), BOXES);
+});
+
+test("HEY-534: a repository of dashboards that cannot be read, and a file of one, are recorded too", () => {
+  const { run, place } = store();
+  const problems = () => problemsIn(readFileSync(join(place.dir, PROBLEMS_FILE), "utf8")).map(({ file, installed }) => [file, installed]);
+  run({ [SHOP]: { "a.json": BOXES } });
+  run({ [SHOP]: "refused" });
+  assert.deepEqual(problems(), [["grafana/", true]]);
+  run({ [SHOP]: { "a.json": BOXES, "b.json": "refused" } });
+  assert.deepEqual(problems(), [["grafana/b.json", false]]);
+});
+
+test("HEY-534: an unreadable folder whose only copy gives way to an earlier file is recorded with no copy", () => {
+  const { run, place } = store();
+  run({ [SHOP]: { "a.json": BOXES } });
+  run({ [BLOG]: { "c.json": BOXES }, [SHOP]: "refused" }, [BLOG, SHOP]);
+  const unlisted = problemsIn(readFileSync(join(place.dir, PROBLEMS_FILE), "utf8")).find(({ file }) => file === "grafana/");
+  assert.equal(unlisted?.installed, false);
+});
+
+test("HEY-534: a record that cannot be read is replaced by the next refresh", () => {
+  const { place, run, read } = listing();
+  writeFileSync(join(place.dir, PROBLEMS_FILE), "{");
+  assert.deepEqual([run(at(BOXES)).problems, read()], [[], BOXES]);
 });

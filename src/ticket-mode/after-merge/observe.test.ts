@@ -86,6 +86,13 @@ test("A11-277: a merge in the repository on a run with no person's action passes
   assert.equal(observedRuns(check, { "A11-270": [typed, merged(ours, LISTED + 1)] }), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a line the board typed is no person's (HEY-141)");
 });
 
+/** A board whose one run was woken after the watch began, on `item`. */
+const wokenOn = (item: object) => {
+  const board = woken(LISTED + 5);
+  const [entry] = board.entries;
+  return { entries: [{ ...entry, working: { ...entry?.working, ended: [item] } }] } as typeof board;
+};
+
 test("A11-277: the board waking a worker on its finished or failed wait after it began to watch passes the check; a late wake, an earlier one, or another kind of wait does not", () => {
   assert.equal(observedIn(watching({ kind: "wake" }), woken(LISTED + 5)), "A11-275 woken by the board on fleet job fj-1");
   assert.equal(observedIn(watching({ kind: "wake", wait: "fleetJob" }), woken(LISTED + 5, "failed")), "A11-275 woken by the board on fleet job fj-1");
@@ -160,4 +167,14 @@ test("HEY-196: a check may watch the run log for a dropped round, by its cause",
   assert.ok(sighted !== null && "close" in sighted && sighted.close.result === "passed" && sighted.close.evidence.includes("A11-254: round-dropped decisions"), JSON.stringify(sighted));
   const other = step({ ...dropped, cause: "feedback", reason: "lint is red" });
   assert.ok(other === null || !("close" in other), "a round dropped for another cause is not a Decisions drop");
+});
+
+test("HEY-532: a `fleetFree` wake check is met by a wait for the whole fleet and not by a box wait, on the note and in the log", () => {
+  const spec = watching({ kind: "wake", wait: "fleetFree" });
+  const logged = (wait: string) => observedRuns(spec, { "A11-275": [wakeEvent({ wait })] });
+  assert.match(logged("fleetFree") ?? "", /^A11-275 woken/);
+  assert.equal(logged("fleetBoxes 1"), null);
+  const noted = (item: object) => observedIn(spec, wokenOn(item));
+  assert.match(noted({ kind: "fleetFree" }) ?? "", /^A11-275 woken/);
+  assert.equal(noted({ kind: "fleetFree", boxes: 1 }), null);
 });

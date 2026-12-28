@@ -98,7 +98,7 @@ function realTree(checkout: string, author: string): StampProject {
 function stampOf(head: string, over: StampOver): Stamp {
   const steps = Object.fromEntries(STEPS.map((id) => [id, { status: over.steps?.[id] ?? "pass", ms: 1 }]));
   const overridden = Object.entries(over.steps ?? {});
-  for (const [id, status] of overridden) if (status === "") delete steps[id];
+  for (const [id, status] of overridden) if (status === "") Reflect.deleteProperty(steps, id);
   return { head, dirty: false, bodyHash: over.bodyHash ?? sha256(over.body ?? BODY), steps };
 }
 

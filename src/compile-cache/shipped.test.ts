@@ -7,6 +7,7 @@ import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declaratio
 import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
+import { TIMER_RUN_MS } from "./command-program.ts";
 import { reportLines } from "./report.ts";
 import { Tally } from "./tally.ts";
 import type { DashboardFile } from "./shipped.test.types.ts";
@@ -21,12 +22,14 @@ const DEPS = { host: HOST, units: parseUnitsDeclaration(JSON.stringify({ units: 
 
 const unit = (name: string): string => shippedUnitText(name, DEPS) ?? "";
 
-test("the service runs the janitor's pass, niced and idle, with a backstop past its own 40 minutes", () => {
+test("the service runs the janitor's pass, niced and idle, with a backstop past its own 5 h 50 min", () => {
   const service = unit("acme-compile-cache-prune.service");
   assert.match(service, /^ExecStart=.*compile-cache\/command\.ts --timer$/m);
   assert.match(service, /^Nice=19$/m);
   assert.match(service, /^IOSchedulingClass=idle$/m);
-  assert.match(service, /^TimeoutStartSec=45min$/m);
+  assert.match(service, /^TimeoutStartSec=6h$/m);
+  assert.equal(TIMER_RUN_MS, 21_000_000);
+  assert.ok(TIMER_RUN_MS < 6 * 60 * 60 * 1000, "the program ends itself before the unit is stopped");
 });
 
 test("run from the installed tool, the service is told the atomaut home its installer had, where the permission and the figures are", () => {

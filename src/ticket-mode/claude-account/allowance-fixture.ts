@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import type { ClockNow, Role, SaidLine } from "./allowance-fixture.types.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 export const MIN = 60_000;
 /** 13:00 UTC: the board's clock when the worker is refused. */
@@ -56,7 +57,7 @@ export async function liveRuns(keys: readonly string[], max: number) {
   const advance = async (ms: number) => {
     clock += ms;
     await made.pool.tick();
-    await nextTurn();
+    await poolWorkSettled();
   };
   const prompts = () => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" || arguments_[3] === "send-keys");
   return { ...made, menu, say, write, status: (key: string, value: string) => made.status.set(herdrName(key), value), advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };
@@ -105,8 +106,4 @@ function transcriptFileOf(directory: string, key: string): string {
 function writeStamped(file: string, text: string, at: number): void {
   writeFileSync(file, text);
   utimesSync(file, new Date(at), new Date(at));
-}
-
-function nextTurn(): Promise<void> {
-  return new Promise<void>((resolve) => { setImmediate(resolve); });
 }

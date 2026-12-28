@@ -9,7 +9,7 @@ import type { AsyncGh } from "../index.types.ts";
 import type { AnnotationRead, CreatedJob, KeptAnswer, KeptJobList, ListedJob, ListedJobCreation, ListedJobLabels, UnstartedAsk } from "./unacquired-jobs.types.ts";
 
 /** GitHub's annotation on a job no runner took: "The job was not acquired by Runner of type hosted even after multiple attempts". */
-const NOT_ACQUIRED = /was not acquired by Runner of type\b/i;
+export const NOT_ACQUIRED = /was not acquired by Runner of type\b/i;
 
 /** The ways such a job ends. */
 const ENDED_UNSTARTED: ReadonlySet<string> = new Set(["cancelled", "failure"]);

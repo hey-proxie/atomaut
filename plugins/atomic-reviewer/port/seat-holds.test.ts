@@ -17,7 +17,7 @@ async function until(done: StepCheck): Promise<void> {
 test("A11-379: a start in flight holds its seat: a second start is refused and runs no seam, close answers busy and retire a refusal; once the first settles the seat is free again", async () => {
   await loadReviewerGate();
   const herd = herdr(new Map());
-  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const spawned: unknown[] = [];
   const checkedOut: unknown[] = [];
   const removed: unknown[] = [];
@@ -44,7 +44,7 @@ test("A11-379: a start in flight holds its seat: a second start is refused and r
 test("A11-379: the checkouts of two starts in one repository do not overlap: the second waits for the git work of the first, as it did when a start was one block", async () => {
   await loadReviewerGate();
   const other = `https://github.com/${REPO}/pull/8`;
-  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const events: string[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(ghFor({ head: "h1" })), exists: () => false,
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
@@ -61,7 +61,7 @@ test("A11-379: the checkouts of two starts in one repository do not overlap: the
 
 test("A11-375: a reprompt while the seat is being retired is refused and fetches nothing, so the retire's dropped base ref is not fetched back", async () => {
   await loadReviewerGate();
-  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   let isRemoving = false;
   const diff = answeredReviewDiff();
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, ...claiming(ghFor({ head: "h1", base: "main" })), heads: new Map([["reviewer-7", "h1"]]),
@@ -79,7 +79,7 @@ test("A11-379: a close or a retire under way holds the seat: a second close answ
   await loadReviewerGate();
   const listed = new Map([["reviewer-7", "idle"]]);
   const herd = herdr(listed);
-  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  const { promise: held, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const heads = new Map([["reviewer-7", "h1"]]);
   let reached = 0;
   const port = portOver(reviewingHelpers({ session: "tickets", run: herd.run, codeHost: () => ghFor({ head: "h1" }).codeHost, clones: {}, instance: "work", heads,

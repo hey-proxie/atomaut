@@ -23,6 +23,7 @@ import { retryCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { recoverCrashed } from "../pool-resume/pool-crash-recovery.ts";
 import { watch } from "./running-watch.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
+import { underWay } from "../pool/work-under-way.ts";
 
 /** One pass: watch the live runs, then fill free slots. Passes never overlap; a call during a pass runs one more pass after it.
  * @param context the pool
@@ -34,7 +35,7 @@ export async function tick(context: PoolContext): Promise<void> {
     return;
   }
   pass.busy = true;
-  await passUntilQuiet(context);
+  await underWay(context, "a pass", passUntilQuiet(context));
 }
 
 async function passUntilQuiet(context: PoolContext): Promise<void> {

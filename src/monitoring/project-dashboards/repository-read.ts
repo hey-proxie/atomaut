@@ -1,8 +1,9 @@
 /**
- * The `*.json` files directly in the `grafana/` folder of a repository's default branch, read through the code host's rows: no core file calls `gh` (ADR 0012).
+ * The dashboard files a repository is asked for, read through the code host's rows: no core file calls `gh` (ADR 0012).
  * @module
  */
 import { rows } from "../../plugins/rows.ts";
+import type { DashboardFile } from "../../ticket-mode/settings/monitoring-settings.types.ts";
 import { isDashboardFileName } from "./dashboard-rules.ts";
 import type { DashboardCode, FetchedFile, FetchedRepository } from "./project-dashboards.types.ts";
 
@@ -38,13 +39,20 @@ function filesOf(repository: string, code: DashboardCode): Map<string, FetchedFi
 
 /** The file `name` of `repository`, read through `code`. One whose name is refused is not asked for, since the name would go into the address. */
 function fileOf(repository: string, name: string, code: DashboardCode): FetchedFile {
-  return isDashboardFileName(name) ? readFile(repository, name, code) : { text: "" };
+  return isDashboardFileName(name) ? readFile({ repository, path: `grafana/${name}` }, code) : { text: "" };
 }
 
-/** The text of `name` of `repository`, read through `code`, or why it could not be read. */
-function readFile(repository: string, name: string, code: DashboardCode): FetchedFile {
+/**
+ * The text of the file at `path` of `repository` on `branch`, the default branch when none is named, read through `code`, or why it could not be read.
+ * @param file the repository, the path and the branch
+ * @param file.repository the repository, as `owner/name`
+ * @param file.path the file's path from the root
+ * @param file.branch the branch that is read
+ * @param code what it is read through
+ */
+export function readFile({ repository, path, branch }: DashboardFile, code: DashboardCode): FetchedFile {
   try {
-    return { text: code.rows.rawFileTextOf({ repo: repository, path: `grafana/${name}`, run: code.run }) };
+    return { text: code.rows.rawFileTextOf({ repo: repository, path, ...(branch === undefined ? {} : { ref: branch }), run: code.run }) };
   } catch (error) {
     return { unreadable: oneLineOf(error) };
   }

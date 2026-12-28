@@ -22,7 +22,7 @@ export function indexOf(state: State, folder: string): Files {
   const index = { ...filesAt(state, headSha(state, folder)) };
   const staging = state.staged.get(realLocation(folder)) ?? [];
   for (const [path, text] of staging) {
-    if (text === undefined) delete index[path];
+    if (text === undefined) Reflect.deleteProperty(index, path);
     else index[path] = text;
   }
   return index;

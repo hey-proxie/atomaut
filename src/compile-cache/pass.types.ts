@@ -1,5 +1,7 @@
 import type { Dirent } from "node:fs";
+import type { BatchLister } from "./inode-order.types.ts";
 import type { Pace } from "./pace.ts";
+import type { Pacing } from "./pace.types.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { Tally } from "./tally.ts";
 
@@ -16,7 +18,11 @@ export type SetAsideFolder = Readonly<{ folder: string; indexBytes: number }>;
 export type SweepOptions = Readonly<{
   root: string;
   uid: number;
-  nodes: NodesInUse;
+  nodes: () => NodesInUse;
+  /** Lists a batch of a set-aside folder with its inode numbers; `python3` where this is not given. */
+  listBatch?: BatchLister;
+  /** Writes one line to the run's output at once. */
+  say: (line: string) => void;
   pace: Pace;
   now: number;
   /** Entries and unused folders from before this are the pile. */
@@ -35,7 +41,12 @@ export type SweepOptions = Readonly<{
 }>;
 
 /** A pass over the cache: its options and what it has found so far */
-export type Pass = Readonly<{ options: SweepOptions; tally: Tally }>;
+export type Pass = Readonly<{
+  options: SweepOptions;
+  tally: Tally;
+  /** How its removals are paced where not as entries that go by age are: set while a set-aside folder is emptied. */
+  pacing?: Pacing;
+}>;
 
 /** Takes one entry of a folder */
 export type EntryTaker = (entry: Entry) => void;

@@ -198,7 +198,7 @@ test("A11-124: the brief names the board's mode, and says it wins over the instr
 function assertNamesMode(mode: TicketWriterMode): void {
   const brief = briefIn(mode);
   assert.match(brief, /^## The mode$/m);
-  assert.match(brief, new RegExp(`whatever the instruction under "What to do" says: \`${mode}\`\.`));
+  assert.match(brief, new RegExp(`whatever the instruction under "What to do" says: \`${mode}\`.`));
 }
 
 test("A11-124: a {mode} placeholder in the instruction is filled with the board's mode, and the instruction names no mode of its own", () => {

@@ -14,15 +14,15 @@ export type SpendWithSessions = Spend & { bySession: Record<string, Spend>; };
 export type PhaseOfOptions = { runs: Run[]; exclusive: number; turns: TraceEvent[]; repeats: Repeat[]; };
 
 /** A test row's record options. */
-export type RecordOptions = { extra?: {}; subject?: { pr: number } };
+export type RecordOptions = { extra?: object; subject?: { pr: number } };
 /** A test review's options. */
 export type ReviewOptions = { headSha: string };
 /** A test check run's options. */
 export type RunOptions = { started: string; completed: string; headSha: string };
 /** A test turn's options. */
-export type TurnOptions = { end: string; costUsd: number|null; extra?: {} };
+export type TurnOptions = { end: string; costUsd: number|null; extra?: object };
 /** A test wake's options. */
-export type WakeOptions = { causeKey: string; extra?: {} };
+export type WakeOptions = { causeKey: string; extra?: object };
 
 /** The waterfall as a test reads it. */
 export type PhaseOfInput = { start: number | null; end: number | null; open?: boolean; whole?: { wallClockMs: number; workingMs: number; waits: Wait[]; unexplainedMs: number; }; phases: any; between?: Phase; spend?: Spend&{ bySession: Record<string,Spend>; }; repeats?: Repeat[]; rows?: number[]; };

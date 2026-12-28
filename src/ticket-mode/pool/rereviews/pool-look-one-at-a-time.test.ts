@@ -16,7 +16,7 @@ test("A11-356: a sweep called while it is under way joins the one under way, and
   const running = new WeakMap<object, Promise<void>>();
   const owner = {};
   let passes = 0;
-  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const { promise: gate, resolve: release }: PromiseWithResolvers<void> = Promise.withResolvers();
   const pass = async () => { passes += 1; await gate; };
   const first = joinRunning(running, owner, pass);
   const second = joinRunning(running, owner, pass);

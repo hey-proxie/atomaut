@@ -14,8 +14,14 @@ import type { HeldWhy, HeldEntry, HeldGroup, Likeness } from "./held.types.ts";
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
 
-/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, a finding about another board's repository, a try the tracker did not take, which the board makes again, or a request the ticket writer has no room for yet (HEY-265). */
-export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer"] as const;
+/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, one that names no rule and was seen on one page or in one reading only (HEY-523), a finding about another board's repository, a try the tracker did not take, which the board makes again, or a request the ticket writer has no room for yet (HEY-265). */
+export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer", "one-page", "one-reading"] as const;
+
+/**
+ * Whether a filing held for `why` names no rule and was seen once, so that a person decides it (HEY-523).
+ * @param why why it is held
+ */
+export const isSeenOnce = (why: HeldWhy): boolean => why === "one-page" || why === "one-reading";
 
 /** What joins two held titles. A constant, not a setting: tuned on the 51 titles a host held on 2026-12-17 (`held.test.ts`). */
 export const HELD_LIKENESS: Likeness = { sharedTokens: 3, similarity: 0.45 };
@@ -78,7 +84,7 @@ const isSameFinder = (entry: HeldEntry, other: HeldEntry): boolean => entry.runK
  */
 function classOf(entry: HeldEntry): string {
   if (entry.runKey === null || entry.id.startsWith(WRITER_REQUEST_PREFIX)) return entry.id;
-  return entry.why === "escalation" || entry.why === "moved" ? entry.why : "waiting";
+  return entry.why === "escalation" || entry.why === "moved" || isSeenOnce(entry.why) ? entry.why : "waiting";
 }
 
 /**

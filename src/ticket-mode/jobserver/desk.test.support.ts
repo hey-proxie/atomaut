@@ -50,6 +50,8 @@ function readsOf(world: World): Omit<DeskSeams, "newId" | "log" | "learn" | "sto
     serviceOf: (pid) => world.services[pid] ?? null,
     isAlive: (pid) => !world.dead.has(pid),
     now: () => world.now,
+    starts: () => world.starts ?? [],
+    isFilled: (unit) => world.filled?.includes(unit) === true,
   };
 }
 

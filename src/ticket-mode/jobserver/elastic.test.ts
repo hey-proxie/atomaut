@@ -13,6 +13,8 @@ const seen = ({ lease = {}, over = {}, look = {} }: SeenOptions = {}): SmallSeen
   look: { sample: hostSample(), state: CALM, ledger: [{ ...LEASE, ...lease }], runCores: 2, ...look },
   settled: true,
   now: 600_000,
+  owed: 0,
+  kept: false,
   ...over,
 });
 

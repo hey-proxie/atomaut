@@ -5,7 +5,7 @@
  *
  * - `needs-you`: a person must decide or act: a session ask, a trust defect, a Needs-you card, an After-merge check that waits on a person, the host's Claude login, a repository the board holds, a new-ticket request that failed for good, a pull request a person handed the board (`follow_pr`) that is red, conflicts, or has a review that asks for changes or a decision (one red on its description alone, edited since, is watching until its rerun fails or does not start, HEY-369), and a finding held for an escalation item, and a pull request a review sent back that could not be taken out of the merge queue, or merged anyway.
  * - `findings-waiting`: every other held filing, which the board files itself or a person releases.
- * - `health`: the board or its tracker is not working as it should.
+ * - `health`: the board, its tracker or its monitoring store is not working as it should.
  * - `watching`: every other kind, which the managing agent acts on with the tool the item names, and a kind a newer board serves that this version does not know.
  */
 import type { AttentionItem } from "../needs-attention.types.ts";
@@ -17,8 +17,8 @@ export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-wai
 /** The kinds of item that wait on a person. */
 const NEEDS_YOU: ReadonlySet<string> = new Set(["session-ask", "trust-defect", "needs-you", "person-check", "claude-login", "repo-held", "request-failed", "followed-pull", "review-hold-failed"]);
 
-/** The kinds of item that say the board or its tracker is not working as it should. */
-const HEALTH: ReadonlySet<string> = new Set(["tracker-full", "workflow-not-starting", "not-starting", "run-frozen", "reviewer-missing"]);
+/** The kinds of item that say the board, its tracker or its monitoring store is not working as it should. */
+const HEALTH: ReadonlySet<string> = new Set(["tracker-full", "workflow-not-starting", "not-starting", "run-frozen", "reviewer-missing", "store-restarted", "dashboard-not-installed"]);
 
 /** The words a held finding's reason holds when it is held for an escalation item, as the filing pass words it: the lane of an item read from a board that does not serve the held filings (`/api/filings`). */
 const ESCALATION_HOLD = "in the escalation list's";

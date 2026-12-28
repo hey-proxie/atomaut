@@ -227,7 +227,8 @@ test("the reader is importable through the declared public interface, and not on
   const specifier = "atomaut/acceptance-file";
   const viaInterface = await import(specifier);
   assert.equal(typeof viaInterface.resolveAcceptanceSource, "function");
-  const viaCommands = await import("atomaut/acceptance-commands");
+  const commandsSpecifier = "atomaut/acceptance-commands";
+  const viaCommands = await import(commandsSpecifier);
   assert.equal(typeof viaCommands.acceptanceSourceOfThisPullRequest, "function");
 });
 
@@ -245,10 +246,10 @@ const mainWith = (body: string, { added, written, mode = "create", onBase = [], 
     }
     return "deadbeef";
   };
-  const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/example-1"]), "--body", body], {
+  const code = main({ argv: [mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/example-1"]), "--body", body], dependencies: {
     run: (commandArguments) => { sent.push(commandArguments); }, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
     write: (path, text) => { written.push([path, text]); }, readFile: () => acceptanceText(PASSING), out: () => {}, err: (line) => { error.push(line); },
-  });
+  } });
   return { code, err: error.join(""), sent };
 };
 
@@ -321,7 +322,7 @@ test("freeAcceptanceFile: skips every taken suffix, and returns the branch's fil
 
 test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main` runs the file step before `checkBody`", () => {
   const source = readFileSync(fileURLToPath(new URL("../pulls/pr-open.ts", import.meta.url)), "utf8");
-  assert.match(source, /labelExists: defaultLabelExists, write: writeAcceptanceFile \}\);/, "without it the refusal is off in the CLI, which is the only place it matters");
+  assert.match(source, /labelExists: defaultLabelExists, write: writeAcceptanceFile \} \}\);/, "without it the refusal is off in the CLI, which is the only place it matters");
   const start = source.indexOf("export function main(");
   const step = source.indexOf("acceptanceFileStep(body", start);
   assert.ok(step > 0 && source.indexOf("checkBody(body", start) > step, "the file step precedes checkBody inside main()");
@@ -329,10 +330,10 @@ test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main`
 
 const runWithoutWriter = (git: GitSeam) => {
   const printed: string[] = [];
-  const code = main(["edit", "7", "--body", `${acceptanceText(PASSING)}\n${CLOSES}\n`], {
+  const code = main({ argv: ["edit", "7", "--body", `${acceptanceText(PASSING)}\n${CLOSES}\n`], dependencies: {
     run: () => {}, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
     readFile: () => acceptanceText(PASSING), out: (line) => { printed.push(line); }, err: (line) => { printed.push(line); },
-  });
+  } });
   return { code, err: printed.join("") };
 };
 

@@ -1,0 +1,1445 @@
+{
+ "run": {
+  "id": 52299569802,
+  "html_url": "https://github.com/hey-proxie/atomaut/actions/runs/52299569802",
+  "head_sha": "0e3009ecc52a886eb445250f13bc8ada979f5078",
+  "conclusion": "failure"
+ },
+ "jobs": {
+  "total_count": 18,
+  "jobs": [
+   {
+    "id": 161742793601,
+    "run_id": 52299569802,
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+     },
+     {
+      "name": "Install from the lockfile, which holds the types the program imports (typescript, @types/node, yaml) and the toolchain",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+     },
+     {
+      "name": "tsc --noEmit over tsconfig.json",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "The layout check -- a single-package repository has its package at the root, with no workspace that lists packages",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+     },
+     {
+      "name": "The program still holds the files it was added to check",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+     },
+     {
+      "name": "Post Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 17
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 18
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 19
+     }
+    ]
+   },
+   {
+    "id": 161742793879,
+    "run_id": 52299569802,
+    "name": "suite (1)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Every path a workflow names exists in this repository",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+     },
+     {
+      "name": "Leak scan -- refuses a private LAN IPv4 address or a named SSH key file anywhere in the tree",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+     },
+     {
+      "name": "The fixture project the suite runs against, and the host declaration that names it",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "pnpm, which installs the lockfile, and through which `packaging/installed-layout/installed-layout.e2e.test.ts` installs the tool as a project would (a runner image carries npm, not pnpm)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+     },
+     {
+      "name": "Install the tool's dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+     },
+     {
+      "name": "The declared Closes matches what GitHub will actually close, for this repository's own pull requests (agent-org#863)",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Run actions/cache@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     },
+     {
+      "name": "rstest build cache HIT or MISS, printed so the run log can be quoted",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+     },
+     {
+      "name": "Every test file is run by rstest",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13
+     },
+     {
+      "name": "The tool's suite under rstest -- this shard's share of every *.test.ts and *.test.mjs, run from this checkout's root, with --trace",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "rstest build cache must hold files after the tests",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     },
+     {
+      "name": "The trace summary, archived",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+     },
+     {
+      "name": "Post Run actions/cache@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 30
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 31
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 32
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 33
+     }
+    ]
+   },
+   {
+    "id": 161742793921,
+    "run_id": 52299569802,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+     },
+     {
+      "name": "Install from the lockfile, so the ESLint tree installed is the one that was reviewed",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+     },
+     {
+      "name": "npm run lint -- eslint over src/, scripts/, plugins/, ui/, package.json and eslint.config.ts, with the Clean Code plugin's rules",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "the ignore list holds no count that is too high for a file this pull request changes",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Post Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 17
+     }
+    ]
+   },
+   {
+    "id": 161742793955,
+    "run_id": 52299569802,
+    "name": "host-tests (services)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A draft, a merge queue or a push run runs no host test",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Which host test files of this group does the change reach?",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Install from the lockfile",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Make the runner able to run the group",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 9
+     },
+     {
+      "name": "The host tests the change reaches, then what they left behind",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     }
+    ]
+   },
+   {
+    "id": 161742793988,
+    "run_id": 52299569802,
+    "name": "suite (2)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Every path a workflow names exists in this repository",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Leak scan -- refuses a private LAN IPv4 address or a named SSH key file anywhere in the tree",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "The fixture project the suite runs against, and the host declaration that names it",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "pnpm, which installs the lockfile, and through which `packaging/installed-layout/installed-layout.e2e.test.ts` installs the tool as a project would (a runner image carries npm, not pnpm)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+     },
+     {
+      "name": "Install the tool's dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+     },
+     {
+      "name": "The declared Closes matches what GitHub will actually close, for this repository's own pull requests (agent-org#863)",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Run actions/cache@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     },
+     {
+      "name": "rstest build cache HIT or MISS, printed so the run log can be quoted",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+     },
+     {
+      "name": "Every test file is run by rstest",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 13
+     },
+     {
+      "name": "The tool's suite under rstest -- this shard's share of every *.test.ts and *.test.mjs, run from this checkout's root, with --trace",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "rstest build cache must hold files after the tests",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     },
+     {
+      "name": "The trace summary, archived",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+     },
+     {
+      "name": "Post Run actions/cache@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 30
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 31
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 32
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 33
+     }
+    ]
+   },
+   {
+    "id": 161742794054,
+    "run_id": 52299569802,
+    "name": "release-dry-run",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Does the change touch what the release installs from?",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "The release's version step, dry-run on a scratch clone -- install, changeset version, lockfile refresh",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "The consumer's install of the candidate tree -- what a11ign's agent-org-newest-tag runs on a tag",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 17
+     }
+    ]
+   },
+   {
+    "id": 161742794060,
+    "run_id": 52299569802,
+    "name": "ui",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+     },
+     {
+      "name": "Install the UI from its own lockfile",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+     },
+     {
+      "name": "Chromium, the build playwright-core is pinned to",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "Download Chromium again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Say that the download server failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 9
+     },
+     {
+      "name": "pnpm ui:typecheck -- astro check and tsc --noEmit",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10
+     },
+     {
+      "name": "pnpm ui:build -- static files in ui/dist",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     },
+     {
+      "name": "Pack the UI asset -- atomaut-ui-<tag>.tar.gz and its sha256",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+     },
+     {
+      "name": "pnpm ui:test -- components, dev proxy and page checks, with the shell's screenshots",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13
+     },
+     {
+      "name": "The dry run's UI asset, archived",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "The shell's screenshots, archived",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     },
+     {
+      "name": "Post Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 28
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 29
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 30
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 31
+     }
+    ]
+   },
+   {
+    "id": 161742794086,
+    "run_id": 52299569802,
+    "name": "lint-types",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5
+     },
+     {
+      "name": "Install from the lockfile, so the ESLint tree installed is the one that was reviewed",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6
+     },
+     {
+      "name": "npm run lint:types -- the rules that read types, over the same source files",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "Post Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     }
+    ]
+   },
+   {
+    "id": 161742794100,
+    "run_id": 52299569802,
+    "name": "suite (3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "failure",
+      "number": 1
+     }
+    ]
+   },
+   {
+    "id": 161742794183,
+    "run_id": 52299569802,
+    "name": "suite (4)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Every path a workflow names exists in this repository",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Leak scan -- refuses a private LAN IPv4 address or a named SSH key file anywhere in the tree",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "The fixture project the suite runs against, and the host declaration that names it",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     },
+     {
+      "name": "pnpm, which installs the lockfile, and through which `packaging/installed-layout/installed-layout.e2e.test.ts` installs the tool as a project would (a runner image carries npm, not pnpm)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+     },
+     {
+      "name": "Install the tool's dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9
+     },
+     {
+      "name": "The declared Closes matches what GitHub will actually close, for this repository's own pull requests (agent-org#863)",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Run actions/cache@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     },
+     {
+      "name": "rstest build cache HIT or MISS, printed so the run log can be quoted",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12
+     },
+     {
+      "name": "Every test file is run by rstest",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 13
+     },
+     {
+      "name": "The tool's suite under rstest -- this shard's share of every *.test.ts and *.test.mjs, run from this checkout's root, with --trace",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "rstest build cache must hold files after the tests",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     },
+     {
+      "name": "The trace summary, archived",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16
+     },
+     {
+      "name": "Post Run actions/cache@v6",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 30
+     },
+     {
+      "name": "Post Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 31
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 32
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 33
+     }
+    ]
+   },
+   {
+    "id": 161742794189,
+    "run_id": 52299569802,
+    "name": "release-age",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Does the change touch a lockfile?",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Every entry a lockfile adds is older than the release-age window",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Post Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15
+     }
+    ]
+   },
+   {
+    "id": 161742794218,
+    "run_id": 52299569802,
+    "name": "slow-core",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A draft, a merge queue or a push run compares nothing",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Which end-to-end test files does the change affect?",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "The fixture project the tests run against, and the host declaration that names it",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Install the tool's dependencies, and pnpm, as `suite` does",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "The affected files, run normally, with programs ended late and on a slow core",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 9
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10
+     }
+    ]
+   },
+   {
+    "id": 161742794363,
+    "run_id": 52299569802,
+    "name": "test-titles",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A merge queue or push run compares nothing",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Every test title is still there, or the body says why not",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8
+     }
+    ]
+   },
+   {
+    "id": 161742794517,
+    "run_id": 52299569802,
+    "name": "changeset / changeset-required",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A merge-group entry is not evaluated here",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "A push is not evaluated here",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "The script, from the commit this workflow was read from",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "The pull request's changed files",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "A releasable change needs a changeset or a no-release line",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7
+     }
+    ]
+   },
+   {
+    "id": 161742794590,
+    "run_id": 52299569802,
+    "name": "host-tests (shipping)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A draft, a merge queue or a push run runs no host test",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Which host test files of this group does the change reach?",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Install from the lockfile",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Make the runner able to run the group",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 9
+     },
+     {
+      "name": "The host tests the change reaches, then what they left behind",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     }
+    ]
+   },
+   {
+    "id": 161742794595,
+    "run_id": 52299569802,
+    "name": "host-tests (alerts)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A draft, a merge queue or a push run runs no host test",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Which host test files of this group does the change reach?",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Install from the lockfile",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Make the runner able to run the group",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 9
+     },
+     {
+      "name": "The host tests the change reaches, then what they left behind",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     }
+    ]
+   },
+   {
+    "id": 161742795012,
+    "run_id": 52299569802,
+    "name": "host-tests (memory)",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "A draft, a merge queue or a push run runs no host test",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2
+     },
+     {
+      "name": "Run actions/checkout@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 3
+     },
+     {
+      "name": "Check out again when the first try stalled or failed",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 4
+     },
+     {
+      "name": "Run actions/setup-node@v7",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 5
+     },
+     {
+      "name": "Which host test files of this group does the change reach?",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 6
+     },
+     {
+      "name": "Run pnpm/action-setup@v6",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 7
+     },
+     {
+      "name": "Install from the lockfile",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 8
+     },
+     {
+      "name": "Make the runner able to run the group",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 9
+     },
+     {
+      "name": "The host tests the change reaches, then what they left behind",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 10
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11
+     }
+    ]
+   },
+   {
+    "id": 161746023761,
+    "run_id": 52299569802,
+    "name": "gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [
+     {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1
+     },
+     {
+      "name": "The suite, the typecheck, the two lints, the UI, the changeset check, the release dry run, the release-age hold, the test-titles check, the slow-core check and the host tests all succeeded",
+      "status": "completed",
+      "conclusion": "failure",
+      "number": 2
+     },
+     {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3
+     }
+    ]
+   }
+  ]
+ },
+ "annotations": {
+  "161742794100": [
+   {
+    "annotation_level": "failure",
+    "message": "Failed to download archive 'https://codeload.github.com/actions/setup-node/tar.gz/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce' after 3 attempts."
+   },
+   {
+    "annotation_level": "failure",
+    "message": "Action 'https://codeload.github.com/actions/setup-node/tar.gz/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce' download has timed out. Error: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing. "
+   },
+   {
+    "annotation_level": "warning",
+    "message": "Back off 15.324 seconds before retry."
+   },
+   {
+    "annotation_level": "warning",
+    "message": "Failed to download action 'https://codeload.github.com/actions/setup-node/tar.gz/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'. Error: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing. "
+   },
+   {
+    "annotation_level": "warning",
+    "message": "Back off 13.36 seconds before retry."
+   },
+   {
+    "annotation_level": "warning",
+    "message": "Failed to download action 'https://codeload.github.com/actions/setup-node/tar.gz/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'. Error: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing. "
+   }
+  ]
+ }
+}

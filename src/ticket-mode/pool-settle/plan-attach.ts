@@ -22,6 +22,7 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { didReplanOnce } from "./pool-replan-once.ts";
 import type { Refused } from "./plan-file-checks.types.ts";
 import type { AttachFailure, CheckedAttach, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";
+import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
 
 /**
  * The entry of the ticket `key`, as the queue has it now: the planning run's own, which holds the text it was briefed with.
@@ -149,12 +150,6 @@ const contradictsOutcome = (refusal: string): HandedBackOutcome => ({ kind: "nee
  * @param back the send-backs made to the planner
  */
 export const isEndingWhenUnsent = (back: readonly FormatRefusal[]): boolean => !hasAfterMergeRefusal(back);
-
-/** How a single-ticket planning run ends when the tracker refused or failed the attach of its plan ({@link attachFailed}). */
-export const ATTACH_FAILED = "the plan could not be attached";
-/** How a planning run ends on a tracker that takes no plans. */
-export const NO_PLANS = "this tracker takes no plans";
-
 
 /** A batch member handed back with `reason`, after one fresh planning run of its own (A11-492). PURE. */
 export const replanThen = (reason: string): HandBack => ({ outcome: { kind: "needs-human", reason }, replan: true });

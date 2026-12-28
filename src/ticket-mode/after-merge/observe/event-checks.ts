@@ -206,9 +206,12 @@ function wakeNoted({ wait }: WakeSpec, { from }: Watch, facts: ObserveFacts): st
 function wokenItemsOf(entry: Entry, from: number, wait: Wait["kind"] | undefined): Wait[] | null {
   const note = entry.working;
   if (note?.woke === undefined || note.woke.why === "late" || note.woke.at < from) return null;
-  const items = (note.ended ?? note.waits ?? []).filter((item) => wait === undefined || item.kind === wait);
+  const items = (note.ended ?? note.waits ?? []).filter((item) => wait === undefined || isOfKindNamed(item, wait));
   return wait !== undefined && items.length === 0 ? null : items;
 }
+
+/** Whether an `item` is of the `kind` a check names. A box wait (HEY-532) is stored as `fleetFree` and is not one: a `fleetFree` check is for the whole fleet. PURE. */
+const isOfKindNamed = (item: Wait, kind: Wait["kind"]): boolean => (item.kind !== "fleetFree" || item.boxes === undefined) && item.kind === kind;
 
 /** A run whose log in `facts` has a `wake` event after the watch's `from` for a finished or failed wait (of the spec's `wait` kind, when it names one). The log outlasts the `working` note, so a run whose card was dismissed still counts (HEY-43). A prompt herdr refused woke nobody. */
 function wakeLogged({ wait }: WakeSpec, { from }: Watch, facts: ObserveFacts): string | null {
@@ -223,7 +226,7 @@ function wakeLogged({ wait }: WakeSpec, { from }: Watch, facts: ObserveFacts): s
 
 /** Whether a wake is known to have ended on an item of kind `wait`, from its `why` and the items its `wait` field `declared`: a finished wait ended every one, and a failed one ended some, which the event does not name, so then every item must be of the kind. PURE. */
 function isEndedOn({ why, wait: declared }: WakeLogged, wait: Wait["kind"]): boolean {
-  const isOfKind = (item: string): boolean => item.startsWith(`${wait} `);
+  const isOfKind = (item: string): boolean => item === wait || item.startsWith(`${wait} `);
   const items = declared.split(WAIT_ITEM_SEPARATOR);
   return why === "finished" ? items.some(isOfKind) : items.every(isOfKind);
 }

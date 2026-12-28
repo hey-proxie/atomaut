@@ -17,6 +17,7 @@ import { parseTicketSettings, TicketSettingsRefusal } from "../settings/settings
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 
 const HEAD = "c0ffee12".padEnd(40, "0");
 const LATER = "deadbeef".padEnd(40, "0");
@@ -218,7 +219,7 @@ test("A11-440: a feedback round, whose brief does not ask for the local review, 
   clock.ms += 5 * MIN;
   pool.watchFeedback();
   await pool.tick();
-  for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  await poolWorkSettled();
   const entry = fixture.store.get().entries[0];
   assert.ok(entry.review !== undefined && entry.rounds === 1, "the round is a review round");
   assert.equal(existsSync(join(directory, LOCAL_REVIEW_FILE)), false, "the first start's mark is removed for the round");

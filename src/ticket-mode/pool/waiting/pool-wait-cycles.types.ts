@@ -1,5 +1,6 @@
 import type { WaitCycle, WaitEdge } from "../../board-view/wait-cycles.types.ts";
 import type { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
+import type { Named } from "../../pool-settle/pool-settled-fixture.types.ts";
 
 /** A cycle that was told: when, and the key of the ticket the comment is on. */
 export type Told = Readonly<{ at: number; on: string }>;
@@ -44,7 +45,7 @@ export type NoticeParts = Readonly<{ cycle: WaitCycle; outcome: Outcome; left: L
 export type LeftParts = Readonly<{ cycle: WaitCycle; outcome: Outcome; lifted: readonly WaitEdge[] }>;
 
 /** The options an incident of the wait-cycle tests is built with: its files, its limit of tries and its tracker. */
-export type IncidentOptions = Readonly<{ paths?: readonly string[]; max?: number; source?: ReturnType<typeof createFakeTracker> }>;
+export type IncidentOptions = Readonly<{ paths?: readonly string[]; max?: number; source?: ReturnType<typeof createFakeTracker>; settle?: (pool: Named) => Promise<void> }>;
 
 /** The told record of the wait-cycle tests, by cycle, as the ledger file holds it. */
 export type ToldCycles = Record<string, Pick<Told, "on">>;

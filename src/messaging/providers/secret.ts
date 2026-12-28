@@ -1,3 +1,4 @@
+import { RedactedFetchError } from "./redacted-fetch-error.ts";
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
@@ -158,7 +159,5 @@ export function redactingFetch<F extends AnyAsyncFunction>(fetchImpl: F, secret:
 }
 
 function redactedError(error: unknown, secret: Secret): Error {
-  const message = secret.scrub(describeError(error));
-  // eslint-disable-next-line unicorn/no-error-property-assignment -- the thrown error must read RedactedFetchError as before, and an Error takes no name option, so it is set on the instance
-  return Object.assign(new Error(message), { name: "RedactedFetchError" });
+  return new RedactedFetchError(secret.scrub(describeError(error)));
 }

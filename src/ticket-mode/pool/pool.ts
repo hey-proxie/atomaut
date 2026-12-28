@@ -28,6 +28,7 @@ import { tick, quickWatch, watchFeedback } from "../pool-watch/pool-watch.ts";
 import { watchKeptPulls } from "../pool-base-merge/pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "../pool-start/pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { refreshAfterMergedEnd, serialRefresh } from "../pool-tracker/merged-end-refresh.ts";
 import { hostAlertsSettled } from "../run-environment/host-alerts.ts";
 import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
@@ -42,7 +43,9 @@ import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
+import { contextWorkNames, contextWorkSettled, underWay } from "./work-under-way.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { endingWith } from "../../lib/running-work.ts";
 import type { Answer } from "./pool-answer.types.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
@@ -94,6 +97,9 @@ export function createPool(store: QueueStore, dependencies: PoolDependencies) {
 function newBoard(store: QueueStore, dependencies: PoolDependencies): PoolContext {
   const context = newPoolContext(store, dependencies);
   context.wake.run = () => queueMicrotask(() => wakePass(context));
+  const refresh = serialRefresh(() => underWay(context, "the tracker refresh", refreshTracker(context)), () => context.now());
+  context.trackerRefresh.run = refresh.timed;
+  context.mergedEnd.run = (key, urls) => refreshAfterMergedEnd(context, key, { urls, refresh: refresh.owed });
   context.looks.fit({ pass: context.tickState, look: () => quickWatch(context), runPass: () => wakePass(context), log });
   return context;
 }
@@ -149,7 +155,7 @@ function watchActions(context: PoolContext) {
 
 function trackerActions(context: PoolContext) {
   return {
-    refreshTracker: () => refreshTracker(context),
+    refreshTracker: () => context.trackerRefresh.run(),
     retargetStacked: () => retargetStacked(context),
     rebaseStacked: () => rebaseStacked(context),
     cloneMissing: () => cloneMissing(context),
@@ -163,10 +169,18 @@ function hostSignals(context: PoolContext) {
     hostAlerts: () => context.hostAlerts.alerts,
     hostAlertsSettled: () => hostAlertsSettled(context),
     claudeLoginSettled: () => claudeLoginSettled(context),
-    startReadsSettled: () => startReadsSettled(context),
+    ...workReads(context),
     held: () => context.gate.held(),
     holdsForPressure: () => context.deps.hostView?.().state?.state === "pressure",
     heldForFit: () => heldForFit(context),
+  };
+}
+
+function workReads(context: PoolContext) {
+  return {
+    startReadsSettled: () => startReadsSettled(context),
+    workSettled: () => contextWorkSettled(context),
+    workNames: () => contextWorkNames(context),
   };
 }
 
@@ -244,13 +258,15 @@ async function endedPass(context: PoolContext, done: PassDone): Promise<void> {
  * which takes the run out of `finished`, and the watch leaves it alone. The restack is idempotent per merged member (its pull requests are read again, and nothing is restacked or asked twice), so it still runs on its own timer too. A restack that throws is said, and the watch runs.
  * A conflict is a state, not an event, so a pull request that conflicts is feedback on every watch until a round clears it.
  * A run is not ready because its round ended: it is ready once its pull requests are approved at their head and green there.
+ * The watch left running is tracked through `endingWith`: {@link underWay} hears its end, and a failure nobody awaits must still be reported as unhandled.
  * @param context the board
  */
 async function restackThenWatch(context: PoolContext): Promise<void> {
   const restacked = await attemptAsync(() => retargetStacked(context));
   if (!restacked.ok) log(`the stacked pull requests could not be restacked before the feedback watch: ${(Error.isError(restacked.error) ? restacked.error.message : String(restacked.error)).split("\n", 1)[0]}`);
   await watchFeedback(context);
-  context.keptSweep.track(tickIfKeptQueued(context));
+  const watching = underWay(context, "the watch of the kept pull requests", tickIfKeptQueued(context));
+  context.keptSweep.track(endingWith(watching, () => {}));
 }
 
 /**

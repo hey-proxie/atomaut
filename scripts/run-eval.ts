@@ -134,7 +134,7 @@ const runTests: RunEvalDependencies["test"] = async ({ cwd, command, env }) => {
     await runAsync("sh", ["-c", command], { cwd, env, timeout: HOUR, maxBuffer: BIG_BUFFER });
     return true;
   } catch (error) {
-    if ((error as ExecFileException).killed === true) throw new Error("the tests ran past an hour");
+    if ((error as ExecFileException).killed === true) throw new Error("the tests ran past an hour", { cause: error });
     return false;
   }
 };

@@ -311,7 +311,9 @@ test("a restarted pool retires a merged pull request from the memory read off di
 
 test("a reviewer the session lists with no memory of it is retired once its pull request has merged", async () => {
   const { port, retired, starts } = reviewerWith({ listedPulls: () => [approvedPr.url] });
-  const context = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED" }) }), { tickets: REVIEWING, reviewerPort: port });
+  const pulls: Record<number, unknown> = { 1: feedbackPull() };
+  const context = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port });
+  pulls[1] = feedbackPull({ state: "MERGED" });
   await context.pool.releaseReviewers();
   assert.deepEqual(retired, [approvedPr.url], "a reviewer a ticket:review start left is retired");
   assert.deepEqual(starts, [], "and nothing is started");
@@ -319,7 +321,9 @@ test("a reviewer the session lists with no memory of it is retired once its pull
 
 test("a reviewer is not started for a pull request that has merged, even one the pool has forgotten and the tracker still shows open", async () => {
   const { port, starts } = reviewerWith();
-  const context = await readyRun(ghFor({ 1: feedbackPull({ state: "MERGED" }) }), { tickets: REVIEWING, reviewerPort: port });
+  const pulls: Record<number, unknown> = { 1: feedbackPull() };
+  const context = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port });
+  pulls[1] = feedbackPull({ state: "MERGED" });
   await context.pool.watchFeedback();
   await roundStarted();
   assert.deepEqual(starts, [], "no reviewer is started for a merged pull request");

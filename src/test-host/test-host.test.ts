@@ -136,6 +136,16 @@ test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by
   assert.deepEqual(Object.keys(agentRun).filter((name) => Object.hasOwn(laid, name)), []);
 });
 
+test("HEY-546: what `budget run` told its command is taken out as a host is laid, and kept for a process a test gives it to", async () => {
+  const told = { ATOMAUT_BUDGET_RUN: "1:check:changed", ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_CORES: "2", ATOMAUT_BUDGET_MEMORY: "1", ATOMAUT_BUDGET_SHARE: "{}" };
+  const laying: NodeJS.ProcessEnv = { ...told };
+  layTestHost(laying, git)();
+  assert.deepEqual(Object.keys(told).filter((name) => Object.hasOwn(laying, name)), []);
+  const laid: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...told };
+  await preloadTestHost(laid);
+  assert.deepEqual(Object.keys(told).filter((name) => laid[name] === undefined), []);
+});
+
 test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
   const environment: NodeJS.ProcessEnv = {};
   const remove = layTestHost(environment, git);
