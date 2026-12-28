@@ -37,7 +37,8 @@ async function limitsWith(quotas: readonly number[]) {
   const limits: Array<number | undefined> = [];
   const fault = { file: "a.py", line: 1, words: "w", start: 0, end: 3, text: "two" };
   written(directory, { "copy-0/a.py": "one = 1\n" });
-  await run({ job: 0, files: ["t"], fault: null, timeLimitMs: null, bail: false });
+  const unbroken = await run({ job: 0, files: ["t"], fault: null, timeLimitMs: null, bail: false });
+  assert.equal(unbroken.timeLimitMs, undefined, "an unbroken run has no time limit");
   for (let count = 1; count < quotas.length; count++) {
     const end = await run({ job: 0, files: ["t"], fault, timeLimitMs: 3000, bail: false });
     limits.push(end.timeLimitMs);

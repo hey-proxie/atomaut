@@ -139,6 +139,28 @@ test("HEY-508: a fixed lease is never asked, and each copy has an equal part of 
   assert.deepEqual(quotas(...parts), [50, 50]);
 });
 
+test("HEY-508: left to itself it asks the board of its environment, and one that does not answer leaves what it started with", async () => {
+  const environment = { ...process.env, ATOMAUT_BUDGET_JOBS: "2", ATOMAUT_BUDGET_SHARE: JSON.stringify({ startedJobs: 2, most: 4 }) };
+  const part = await heldCoresOf({ environment, copies: 1, say: () => assert.fail("nothing changed") })();
+  assert.equal(part.quotaPercent, 200);
+});
+
+/** What the board answers an elastic lease of 4 on a calm host that is told it can use `jobs`. */
+async function shareOfALeaseToldItCanUse(jobs: number): Promise<number> {
+  const made = await command({ scopes: false });
+  let given = 0;
+  const run: CommandDependencies["run"] = async (_argv, environment) => {
+    given = await askerOver({ ...made.deps, env: environment })(0, jobs);
+    return 0;
+  };
+  assert.equal(await main(["run", "--elastic", "--jobs=4", "--name=break-check", "--", "check"], { ...made.deps, run }), 0);
+  return given;
+}
+
+test("HEY-508: the board is told the --jobs that the lease names", async () => {
+  assert.equal(await shareOfALeaseToldItCanUse(2), 2);
+});
+
 /** Take a copy's cores as break-check does, inside a caller's elastic lease that names no `--jobs`, held to one core by another lease, which is released once the check has ended: what the caller's next ask is given. */
 async function callersShareAfterACheck(): Promise<number> {
   const made = await command({ scopes: false });
