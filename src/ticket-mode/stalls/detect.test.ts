@@ -67,7 +67,7 @@ test("A11-552: a running run with no idleSince is busy, and is not listed whatev
   const idle = queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 4 * HOUR, workspace: "w1" })], log);
   assert.deepEqual(signalOf(idle, "A11-5"), {
     kind: "stalled", key: "A11-5", target: "A11-5", since: NOW - 4 * HOUR, reason: "A11-5 has had no new event for 4 h 0 min (stall timeout 3 h): last pane active at 08:00Z",
-    act: "pane(key: \"A11-5\") shows where it sits; pane_input(key: \"A11-5\", text: \"continue\", confirm: true) sends it on, or stop(key: \"A11-5\", confirm: true) ends it",
+    act: "pane(key: \"A11-5\") shows where it sits; with no dialog there, pane_input(key: \"A11-5\", text: \"continue\", confirm: true) sends it on, or stop(key: \"A11-5\", confirm: true) ends it",
   });
 });
 
@@ -82,6 +82,7 @@ test("HEY-519: the act of a queued run with an open pull request names no remove
   const stopOnly = "no terminal is open on it: stop(key: \"A11-1\", confirm: true) ends it";
   assert.equal(actOf("starting", { workspace: "w1" }), stopOnly);
   assert.equal(actOf("running", { idleSince: NOW - 4 * HOUR }), stopOnly);
+  assert.equal(actOf("running", { workspace: "w1", waiting: true }), "pane(key: \"A11-1\") shows the dialog it sits at, which pane_input answers by choice or keys; or stop(key: \"A11-1\", confirm: true) ends it");
 });
 
 test("A11-552: a run with a declared wait whose until is 1 h ahead is not listed however old its last event; once until has passed it is", () => {

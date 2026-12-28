@@ -20,6 +20,7 @@ const STATES: readonly State[] = [
   { name: "a queued run with a pull request open", over: WITH_PULL, calls: ["board_status"] },
   { name: "a starting run", over: { phase: "starting" }, calls: ["stop"] },
   { name: "a running run", over: { phase: "running", idleSince: 0, ...LIVE }, calls: ["pane", "pane_input", "stop"] },
+  { name: "a running run at a dialog", over: { phase: "running", waiting: true, ...LIVE }, calls: ["pane", "stop"] },
   { name: "a running run with no workspace", over: { phase: "running", idleSince: 0 }, calls: ["stop"] },
   { name: "a run between passes", over: MERGED, calls: ["queue", "dismiss"] },
   { name: "a run between passes with nothing to queue", over: { ...MERGED, declared: { kind: "closes", urls: [URL] } }, calls: ["dismiss"] },

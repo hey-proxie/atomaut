@@ -223,12 +223,13 @@ function betweenPassesAct(entry: Entry): string {
   return `no worker is on its next pass: queue(keys: ["${key}"]) starts what remains, or ${dismiss}`;
 }
 
-/** What acts on `entry`, a stalled live run: `pane_input` is refused for a run that is starting or holds no workspace. PURE. */
+/** What acts on `entry`, a stalled live run: `pane_input` is refused for a run that is starting or holds no workspace, and a text of its for a pane at a dialog, so no text is named for a run the board holds at one. PURE. */
 function liveAct(entry: Entry): string {
   const key = entry.ticket.key;
   const stop = `stop(key: "${key}", confirm: true) ends it`;
   if (entry.phase !== "running" || entry.workspace === undefined) return `no terminal is open on it: ${stop}`;
-  return `pane(key: "${key}") shows where it sits; pane_input(key: "${key}", text: "continue", confirm: true) sends it on, or ${stop}`;
+  if (entry.waiting === true) return `pane(key: "${key}") shows the dialog it sits at, which pane_input answers by choice or keys; or ${stop}`;
+  return `pane(key: "${key}") shows where it sits; with no dialog there, pane_input(key: "${key}", text: "continue", confirm: true) sends it on, or ${stop}`;
 }
 
 /**
