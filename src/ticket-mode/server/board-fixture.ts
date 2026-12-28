@@ -4,6 +4,7 @@
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -162,7 +163,7 @@ function epicTickets(): Map<string, Ticket> {
 
 function epicSource(tickets: Map<string, Ticket>, reads: string[], blockers: TicketSource["blockers"] | null): TicketSource {
   return {
-    assigned: async () => [tickets.get("A11-24")!, tickets.get("A11-25")!, tickets.get("A11-30")!],
+    assigned: async () => [present(tickets.get("A11-24"), "the ticket A11-24 in the board fixture"), present(tickets.get("A11-25"), "the ticket A11-25 in the board fixture"), present(tickets.get("A11-30"), "the ticket A11-30 in the board fixture")],
     read: async (key) => { reads.push(key); return tickets.get(key) ?? null; },
     download: async () => [],
     ...(blockers && { blockers }),

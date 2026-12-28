@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { loadSignals } from "../../board-signals/store.ts";
 import { loadHeld } from "../held.ts";
 import { loadMarks, saveMarks, withReleased } from "../marks.ts";
@@ -18,7 +19,7 @@ test("HEY-324: a third-generation security finding and a data-loss one are filed
   const made = chainBoard();
   const [second] = await made.run("HEY-257", [IN_HEAD]);
   const [third] = await made.run(second, [WRONG_NAME]);
-  made.tracker.seed({ ...made.tracker.ticketOf(third)!, description: `${made.tracker.ticketOf(third)!.description}\n\n${NO_MORE_DECISION}` });
+  made.tracker.seed({ ...present(made.tracker.ticketOf(third), "the tracker ticket of the third key"), description: `${present(made.tracker.ticketOf(third), "the tracker ticket of the third key").description}\n\n${NO_MORE_DECISION}` });
   const access = { ...SECURITY, title: "blankComments token handling", escalation: "access" };
   const filed = await made.run(third, [SECURITY, LOSS, access]);
   assert.equal(filed.length, 2, made.said.join("\n"));

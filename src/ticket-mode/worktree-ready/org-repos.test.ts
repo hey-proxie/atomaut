@@ -3,6 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Git } from "./index.types.ts";
@@ -20,11 +21,21 @@ function machine() {
   const calls: string[][] = [];
   const git: Git = async (cwd, arguments_) => {
     calls.push([cwd, ...arguments_]);
-    if (arguments_[0] === "clone") checkout(arguments_.at(-1)!, /github\.com\/(.+?)\.git$/.exec(arguments_.at(-2)!)![1]);
+    if (arguments_[0] === "clone") cloneAsked(arguments_);
     return "";
   };
   const recordClone = (key: string, path: string): void => { clones[key] = path; };
   return { root, clones, recordClone, host, hostFile, git, calls };
+}
+
+/**
+ * What the fake git does for a `clone`: a checkout of the repository the URL names, at the destination asked for.
+ * @param arguments_ the arguments of the git call, which end in the URL and the destination
+ */
+function cloneAsked(arguments_: readonly string[]): void {
+  const destination = present(arguments_.at(-1), "the destination folder of the git clone");
+  const url = present(arguments_.at(-2), "the URL of the git clone");
+  checkout(destination, present(/github\.com\/(.+?)\.git$/.exec(url), "the owner and repo of the clone URL")[1]);
 }
 
 /** A checkout of `fullName` at `path`: a folder whose `.git/config` names its origin, which is all the board reads of a clone. */
@@ -197,7 +208,7 @@ test("a clone that stalls is given up on after the time it is given, but its fol
   const { clones, recordClone, host, hostFile, git, calls, root } = machine();
   const staging = join(root, "repos", ".corpus.cloning");
   const ends: StallHandle = { stop: () => undefined };
-  const stalled: Git = async (_cwd, arguments_) => { checkout(arguments_.at(-1)!, "acme/corpus"); return new Promise<string>((resolve) => { ends.stop = () => { resolve(""); }; }); };
+  const stalled: Git = async (_cwd, arguments_) => { checkout(present(arguments_.at(-1), "the destination folder of the git clone"), "acme/corpus"); return new Promise<string>((resolve) => { ends.stop = () => { resolve(""); }; }); };
   const repository = { name: "corpus", fullName: "acme/corpus" };
   await assert.rejects(ensureCloned(repository, { clones, recordClone, hostFile, codeHost: host, git: stalled, timeoutMs: 20 }), /the clone of acme\/corpus took more than 20 ms/);
   assert.equal(clones.corpus, undefined);

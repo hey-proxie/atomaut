@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
@@ -51,7 +52,7 @@ function creating(): TicketSource {
  * @param tickets the tickets the run filed, each with its key, its address and whether the Pick view lists it
  */
 function filedBy(b: ReturnType<typeof board>, tickets: readonly FiledTicket[]) {
-  b.store.set({ ...b.store.get(), writers: b.store.get().writers!.map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets })) });
+  b.store.set({ ...b.store.get(), writers: present(b.store.get().writers, "the writer runs in the board store").map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets })) });
 }
 
 test("a new-ticket request is queued as a run of the writer and shown with its status, and is refused by name when it cannot be", async () => {
@@ -196,7 +197,7 @@ test("A11-420: a request is stamped with the saved queue defaults only when it a
   await served.api("POST", "/api/choice", { body: { model: "opus", effort: "max" } });
   await served.api("POST", "/api/writer", { body: { request: "Queue these too", after: "queue" } });
   await served.api("POST", "/api/writer", { body: { request: "Keep these", after: "backlog" } });
-  served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run, at) => (at === 0 ? { ...run, phase: "finished" as const, finishedAt: 4 } : run)) });
+  served.store.set({ ...served.store.get(), writers: present(served.store.get().writers, "the writer runs in the served store").map((run, at) => (at === 0 ? { ...run, phase: "finished" as const, finishedAt: 4 } : run)) });
   const [, view] = await served.api("POST", "/api/writer", { body: { request: "Keep these too" } }) as [number, any];
   assert.deepEqual(served.store.get().writers?.map((run) => run.queueAfter ?? null), [{ model: "sonnet", effort: "high", plan: true }, { model: "opus", effort: "max", plan: true }, null, null],
     "the queue's model and effort, not the planner's or the writer's, read when each request was made; backlog, or no choice, stamps nothing");
@@ -268,14 +269,14 @@ test("POST /api/writer/dismiss-finished clears every finished request in one wri
   const served = writerBoard();
   await served.api("POST", "/api/writer", { body: { request: "First" } });
   await served.api("POST", "/api/writer", { body: { request: "Second" } });
-  served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run, at) => (at === 0 ? { ...run, id: "wdone", phase: "finished" as const, finishedAt: 4, tickets: [] } : run)) });
+  served.store.set({ ...served.store.get(), writers: present(served.store.get().writers, "the writer runs in the served store").map((run, at) => (at === 0 ? { ...run, id: "wdone", phase: "finished" as const, finishedAt: 4, tickets: [] } : run)) });
   const [status, left] = await served.api("POST", "/api/writer/dismiss-finished", { body: {} }) as [number, any];
   assert.equal(status, 200);
   assert.equal(left.runs.length, 1, "the answer is the writers view after the clear");
   assert.deepEqual(served.store.get().writers?.map((run) => run.phase), ["queued"], "the finished one is gone from the persisted queue, the queued one stays");
   const [, again] = await served.api("POST", "/api/writer/dismiss-finished", { body: {} }) as [number, any];
   await served.api("POST", "/api/writer", { body: { request: "Third" } });
-  served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run, at) => ({ ...run, id: `wf${at}`, phase: "finished" as const, finishedAt: 5, tickets: [] })) });
+  served.store.set({ ...served.store.get(), writers: present(served.store.get().writers, "the writer runs in the served store").map((run, at) => ({ ...run, id: `wf${at}`, phase: "finished" as const, finishedAt: 5, tickets: [] })) });
   const [, named] = await served.api("POST", "/api/writer/dismiss-finished", { body: { ids: ["wf0"] } }) as [number, any];
   assert.deepEqual(named.runs.map((run: any) => run.id), ["wf1"], "a body naming ids clears those finished runs only, so one the page was not shown stays");
   assert.equal(again.runs.length, 1, "clearing with nothing finished is no error and changes nothing");
@@ -373,7 +374,7 @@ test("A11-255: the board's dependency sweep asks the writer for a major, records
   assert.equal(writing.runs[0].team, "A11", "the request carries the epic's team (A11-267)");
   const dependencyTickets = JSON.parse(readFileSync(join(served.dir, "dependency-tickets.json"), "utf8"));
   assert.equal(dependencyTickets.tickets["o/r:@x/y@2"].state, "requested");
-  served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets: [{ key: "NBF-101", url: null, inPick: true }] })) });
+  served.store.set({ ...served.store.get(), writers: present(served.store.get().writers, "the writer runs in the served store").map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets: [{ key: "NBF-101", url: null, inPick: true }] })) });
   await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
   await sweep();
   const [, queue] = await served.api("GET", "/api/queue", { body: {} }) as [number, any];

@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { present } from "../../lib/present.ts";
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
@@ -436,8 +437,8 @@ test("HEY-528: a look says what the leases could hold and how long the line has 
   };
   await tickAt(660_000);
   const seen = await tickAt(720_000);
-  assert.ok(seen!.cores.fixed > 0, JSON.stringify(seen));
-  assert.deepEqual(seen!.seconds, { wide: 0, fixed: 60 });
+  assert.ok(present(seen, "the look taken at twelve minutes").cores.fixed > 0, JSON.stringify(seen));
+  assert.deepEqual(present(seen, "the look taken at twelve minutes").seconds, { wide: 0, fixed: 60 });
   assert.equal(looks.at(-1)?.now, 720_000);
 });
 

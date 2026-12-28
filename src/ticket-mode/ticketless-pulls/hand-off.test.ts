@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
@@ -52,7 +53,7 @@ test("HEY-157: a case is due once it has held for longer than 20 minutes", () =>
 test("HEY-157: the ticket for changes requested names the pull request, quotes the whole review, and carries a 45 minute budget and its search line", () => {
   const body = "Missing tests.\n\nAdd a case for the empty list.";
   const state = stateOf([review("CHANGES_REQUESTED", 30 * MIN)], [body]);
-  const found = handOffCase({ url: URL, state, feedback: feedbackOf() })!;
+  const found = present(handOffCase({ url: URL, state, feedback: feedbackOf() }), "the hand-off case of the review pull");
   const { title, description, decision } = handOffTicket({ url: URL, state, feedback: feedbackOf() }, found);
   assert.equal(title, "fix(announcement-emulator): answer the changes requested on a11ign/announcement-emulator #113");
   assert.equal(decision, "filed by the board from a ticketless pull request: changes-requested");
@@ -67,7 +68,7 @@ test("HEY-157: the ticket for changes requested names the pull request, quotes t
 test("HEY-157: the ticket for a conflict names the base and the approver, and tells the worker to merge the base, never rebase", () => {
   const state = stateOf([review("APPROVED", 40 * MIN, { author: "dana" })]);
   const feedback = feedbackOf({ conflicting: true, approvedAtHead: true });
-  const { title, description, decision } = handOffTicket({ url: URL, state, feedback }, handOffCase({ url: URL, state, feedback })!);
+  const { title, description, decision } = handOffTicket({ url: URL, state, feedback }, present(handOffCase({ url: URL, state, feedback }), "the hand-off case of the conflicting pull"));
   assert.equal(title, "fix(announcement-emulator): resolve the merge conflict on a11ign/announcement-emulator #113");
   assert.equal(decision, "filed by the board from a ticketless pull request: conflict");
   assert.match(description, /> Approved by dana at abcdef1, and it conflicts with `main` \(GitHub: CONFLICTING or DIRTY\)\./);
@@ -78,8 +79,9 @@ test("HEY-157: the ticket for a conflict names the base and the approver, and te
 
 test("HEY-157: a review body is quoted whole up to 10,000 characters, and the title is cut to the tracker's limit", () => {
   const state = stateOf([review("CHANGES_REQUESTED", 30 * MIN)], ["x".repeat(12_000)]);
-  const { description } = handOffTicket({ url: URL, state, feedback: null }, handOffCase({ url: URL, state, feedback: null })!);
-  assert.equal(description.match(/x+/)![0].length, 10_000);
+  const { description } = handOffTicket({ url: URL, state, feedback: null }, present(handOffCase({ url: URL, state, feedback: null }), "the hand-off case of the long body"));
+  assert.equal(present(description.match(/x+/), "the quoted body run in the description")[0].length, 10_000);
   const long = `https://github.com/a11ign/${"r".repeat(300)}/pull/1`;
-  assert.equal(handOffTicket({ url: long, state, feedback: null }, handOffCase({ url: long, state, feedback: null })!).title.length, 200);
+  const longUrlHandOffCase = present(handOffCase({ url: long, state, feedback: null }), "the hand-off case of the long url");
+  assert.equal(handOffTicket({ url: long, state, feedback: null }, longUrlHandOffCase).title.length, 200);
 });

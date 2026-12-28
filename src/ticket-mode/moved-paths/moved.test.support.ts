@@ -1,6 +1,7 @@
 /** A stand-in clone and a pool over it, shared by the tests of moved paths (HEY-444). No program is started. */
 import { readFileSync } from "node:fs";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -63,9 +64,9 @@ export const movedGit = (branch: Branch): Git => async (cwd, commandArguments) =
 function answered(branch: Branch, commandArguments: readonly string[]): string {
   const command = commandArguments[0] === "--literal-pathspecs" ? commandArguments[1] : commandArguments[0];
   if (command === "rev-parse") return `${branch.head}\n`;
-  if (command === "ls-tree") return listed(branch, commandArguments.at(-1)!);
+  if (command === "ls-tree") return listed(branch, present(commandArguments.at(-1), "the last argument of the git command"));
   if (command === "log") return logged(branch, commandArguments);
-  if (command === "diff") return diffed(branch, commandArguments.at(-1)!);
+  if (command === "diff") return diffed(branch, present(commandArguments.at(-1), "the last argument of the git command"));
   throw new Error(`refused: git ${commandArguments.join(" ")}`);
 }
 
@@ -74,8 +75,8 @@ const listed = (branch: Branch, path: string): string => ([...branch.present].so
 
 /** What `log` prints over `branch`: the newest commit since the `--since` of `commandArguments` that removed their last argument. */
 function logged(branch: Branch, commandArguments: readonly string[]): string {
-  const since = Date.parse(commandArguments.find((each) => each.startsWith("--since="))!.slice("--since=".length));
-  const path = commandArguments.at(-1)!;
+  const since = Date.parse(present(commandArguments.find((each) => each.startsWith("--since=")), "the since argument of the log command").slice("--since=".length));
+  const path = present(commandArguments.at(-1), "the last argument of the git command");
   const found = branch.commits.find((commit) => Date.parse(commit.at) >= since && commit.rows.some((row) => doesRemove(row, path)));
   return found === undefined ? "" : `${found.commit}\0${found.at}\0${found.subject}\n`;
 }
@@ -85,7 +86,7 @@ const doesRemove = ({ status, path }: DiffRow, claimed: string): boolean =>
   (status === "D" || status === "R") && (claimed.endsWith("/") ? path.startsWith(claimed) : path === claimed);
 
 /** What `diff --name-status -z` prints of the commit `id` of `branch`. */
-const diffed = (branch: Branch, id: string): string => branch.commits.find(({ commit }) => commit === id)!.rows.map(printedRow).join("");
+const diffed = (branch: Branch, id: string): string => present(branch.commits.find(({ commit }) => commit === id), "the commit of the branch with that id").rows.map(printedRow).join("");
 
 /** One row, its `status`, `path` and new path `to`, as `-z` prints it. */
 const printedRow = ({ status, path, to }: DiffRow): string => [status, path, ...(to === undefined ? [] : [to]), ""].join("\0");
@@ -111,7 +112,7 @@ export function movedPool(branch: Branch, plans: Readonly<Record<string, readonl
   const store = { get: () => queue, set: (next: typeof queue) => { queue = next; } };
   const context = { store, settings: { clones: { [REPO]: CLONE }, planner: {} }, source: { detachPlan: async () => {} }, codeHost: refusingHost,
     git: movedGit(branch), readMs: 10_000, now: () => clock.at, recordSaid: new Set<string>() } as unknown as PoolContext;
-  const entry = (key: string): Entry => store.get().entries.find((each) => each.ticket.key === key)!;
+  const entry = (key: string): Entry => present(store.get().entries.find((each) => each.ticket.key === key), "the queue entry of the ticket key");
   return { context, clock, store, entry };
 }
 

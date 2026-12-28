@@ -2,6 +2,7 @@
 /** module: the board the tests of a person's review ask share (HEY-5): a pool over the in-memory code host and reviewer, with the finished run NBF-1 holding pull request 11, and the states of its review they start from */
 import assert from "node:assert/strict";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -63,7 +64,7 @@ export async function board(dependencies: Partial<PoolDependencies> = {}, login:
   const pool = restart();
   const file = reviewerMemoryPath(fixture.settings.stateDir);
   const memory = () => readReviewerMemory(file).memory;
-  return { ...seeded, ...askersOf(seeded, pool), pool, pull: host.pullAt(url)!, memory, file, restartBoard: restart, ref: { pr: url, head: HEAD } };
+  return { ...seeded, ...askersOf(seeded, pool), pool, pull: present(host.pullAt(url), "the pull request at the fixture url"), memory, file, restartBoard: restart, ref: { pr: url, head: HEAD } };
 }
 
 /** The code host, reviewer and pool fixture of {@link board}, with the finished run holding its pull request and the reviewer posting as `login`. */

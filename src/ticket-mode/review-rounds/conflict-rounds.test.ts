@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictRound, feedbackRound, hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
@@ -29,7 +30,7 @@ const parked = (over: Record<string, unknown> = {}): Entry => run("A11-1", {
   phase: "finished", finishedAt: 5, outcome: { kind: "needs-human", reason: "which colour?" }, review: [PULL], pullStates: { [URL_A]: "open" }, ...over });
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 4, paused: false }) as unknown as Queue;
-const at = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-1")!;
+const at = (queue: Queue): Entry => present(queue.entries.find((entry) => entry.ticket.key === "A11-1"), "the queue entry of ticket A11-1");
 const on = (base: string | null, url = URL_A) => ({ [url]: { base } });
 
 test("A11-374: a conflict round does not use up the cap: a run at its 3 rounds still gets one, and its rounds are as they were", () => {

@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -32,8 +33,8 @@ async function startWithMemory(order: Partial<Parameters<typeof spawnReviewerAsy
   const place = { base: temporaryDirectory("reviewer-memory-"), preload: "/state/preloads/memory-folder-1.cjs" };
   const answer = await spawnReviewerAsync({ ...ORDER, ...order }, [], { run: herdr.later, cwd: temporaryDirectory("reviewer-memory-tree-"), tmpBase: temporaryDirectory("reviewer-memory-tmp-"), memoryFolders: place });
   assert.ok("label" in answer, JSON.stringify(answer));
-  const create = herdr.calls.find((arguments_) => arguments_.includes("create"))!;
-  const start = herdr.calls.find((arguments_) => arguments_.includes("start"))!;
+  const create = present(herdr.calls.find((arguments_) => arguments_.includes("create")), "the herdr create call of the reviewer");
+  const start = present(herdr.calls.find((arguments_) => arguments_.includes("start")), "the herdr start call of the reviewer");
   return { create, start, folder: join(place.base, runTemporaryName(ORDER.session)), place };
 }
 
@@ -214,7 +215,7 @@ const isMintStart = ({ file, args: commandArguments }: Asked): boolean => comman
 
 /** The mint that succeeds: the token is written into the directory its `environment` names (`A11Y_APP_TOKEN_DIR`). */
 const writesToken: MintRun = (environment) => {
-  writeFileSync(join(environment.A11Y_APP_TOKEN_DIR!, "reviewer.token"), "9999999999 ghs_token\n");
+  writeFileSync(join(present(environment.A11Y_APP_TOKEN_DIR, "the token directory the mint environment names"), "reviewer.token"), "9999999999 ghs_token\n");
   return {};
 };
 
@@ -415,5 +416,5 @@ test("HEY-487: a reviewer whose memory folder could not be made is started witho
   const notADirectory = join(temporaryDirectory("reviewer-memory-refused-"), "file");
   writeFileSync(notADirectory, "");
   await spawnReviewerAsync(ORDER, [], { run: herdr.later, cwd: temporaryDirectory("reviewer-memory-tree-"), tmpBase: temporaryDirectory("reviewer-memory-tmp-"), memoryFolders: { base: notADirectory, preload: "/p.cjs" } });
-  assert.ok(!herdr.calls.find((arguments_) => arguments_.includes("start"))!.includes("--add-dir"));
+  assert.ok(!present(herdr.calls.find((arguments_) => arguments_.includes("start")), "the herdr start call of the reviewer").includes("--add-dir"));
 });

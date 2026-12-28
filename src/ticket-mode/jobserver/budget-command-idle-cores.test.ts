@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
@@ -34,13 +35,14 @@ test("HEY-541: `atomaut budget` says which lease gave cores back and which named
   world.now += 180_000;
   desk.sweep();
   await main([], deps);
-  const said = out.at(-1)!.split("\n").filter((line) => line.includes("used at most"));
+  const said = present(out.at(-1), "the last line the budget command printed").split("\n").filter((line) => line.includes("used at most"));
   assert.deepEqual(said, [
     "py-tests (HEY-1) gave back 4 of its 6 cores: it used at most 0.9 in 3 min and named no --jobs",
     "replay (HEY-2) named --jobs=6 and keeps them, but used at most 0.9 in 3 min",
   ]);
   await main(["--json"], deps);
-  assert.deepEqual(JSON.parse(out.at(-1)!).idleCores.map((each: Named) => each.name), ["py-tests", "replay"]);
+  const lastLine = present(out.at(-1), "the last line the budget command printed");
+  assert.deepEqual(JSON.parse(lastLine).idleCores.map((each: Named) => each.name), ["py-tests", "replay"]);
 });
 
 test("HEY-541: one idle lease alone is said too", async () => {
@@ -51,5 +53,5 @@ test("HEY-541: one idle lease alone is said too", async () => {
   world.now += 180_000;
   desk.sweep();
   await main([], deps);
-  assert.match(out.at(-1)!, /py-tests \(HEY-1\) gave back 4 of its 6 cores/);
+  assert.match(present(out.at(-1), "the last line the budget command printed"), /py-tests \(HEY-1\) gave back 4 of its 6 cores/);
 });

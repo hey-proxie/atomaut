@@ -1,3 +1,4 @@
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, type Entry, find, type Outcome, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
@@ -45,4 +46,4 @@ export function finishedWith(key: string, outcome: Outcome, options: FinishedWit
  * @param queue the queue to search
  * @param key the ticket's key
  */
-export const entryOf = (queue: Queue, key: string): Entry => find(queue, key)!;
+export const entryOf = (queue: Queue, key: string): Entry => present(find(queue, key), "the queue entry of the ticket key");

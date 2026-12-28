@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import { fakeBoard } from "../../../mcp/board/fake-board.test.support.ts";
 import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { filedUnqueued } from "../../operator/filed.ts";
@@ -18,7 +19,7 @@ async function offered(made: ReturnType<typeof chainBoard>, onBoard: ReadonlySet
   const keys = ["FAKE-1", "FAKE-2", "FAKE-3", "FAKE-4", "FAKE-5", "FAKE-6"];
   const board = fakeBoard(Object.fromEntries(keys.map((key) => [`GET /api/search?q=${key}`, found(key)])));
   const { items } = await filedUnqueued({ board, stateDir: made.stateDir, onBoard, now: made.now(), notOpen: new Map() });
-  return items.map((item) => item.key!).toSorted(compareCodeUnits);
+  return items.map((item) => present(item.key, "the key of the filed item")).toSorted(compareCodeUnits);
 }
 
 /**
@@ -41,7 +42,7 @@ test("HEY-324: HEY-257's finds are offered to be queued, and the later ones of t
   assert.deepEqual([first.length, later.length, last.length], [2, 2, 2], made.said.join("\n"));
   assert.deepEqual(await offered(made), [...first].toSorted(compareCodeUnits));
   assert.deepEqual(made.descentOf(last[0])?.line, [later[1], first[1], "HEY-257"]);
-  assert.match(made.tracker.ticketOf(later[0])!.description, new RegExp(String.raw`Found by ${first[0]}'s worker outside its ticket's Region\.\n\nLine of descent: ${first[0]}, HEY-257\n`));
+  assert.match(present(made.tracker.ticketOf(later[0]), "the tracker ticket of the first later find").description, new RegExp(String.raw`Found by ${first[0]}'s worker outside its ticket's Region\.\n\nLine of descent: ${first[0]}, HEY-257\n`));
   assert.equal(beforeLast.length, 1, "one line for both of HEY-269's and HEY-270's finds");
   assert.match(beforeLast[0].reason, new RegExp(String.raw`2 generations deep on one subject; 2 wait in the backlog and are not queued: ${later.join(", ")}\.`));
   const lines = chainLines(made);
@@ -78,6 +79,6 @@ test("HEY-324: a parked ticket that ended in the tracker leaves the line at the 
 
 /** The chain lines `needs_attention` lists, of `made`, with the board's keys as `onBoard`. */
 function chainLines(made: ReturnType<typeof chainBoard>, onBoard: ReadonlySet<string> = new Set()) {
-  const [, view] = filingsRoute({ stateDir: made.stateDir, now: made.now, onBoard: () => onBoard }, { method: "GET", path: "/api/filings" })!;
+  const [, view] = present(filingsRoute({ stateDir: made.stateDir, now: made.now, onBoard: () => onBoard }, { method: "GET", path: "/api/filings" }), "the filings answer with the board keys");
   return attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, filings: view as FilingsView }, made.now()).filter(({ target }) => target?.startsWith("chain:"));
 }

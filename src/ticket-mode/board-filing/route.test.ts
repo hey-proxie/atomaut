@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { setSignals } from "../board-signals/store.ts";
@@ -51,7 +52,7 @@ function boardOf(entries: readonly HeldEntry[] = REAL_HELD) {
 }
 
 const escalationOfHey77 = (): HeldEntry => REAL_HELD.find((entry) => entry.runKey === "HEY-77" && entry.why === "escalation") as HeldEntry;
-const pnpmGroup = (view: FilingsView) => view.groups.find(({ members }) => members.length > 1)!;
+const pnpmGroup = (view: FilingsView) => present(view.groups.find(({ members }) => members.length > 1), "the group of several members in the view");
 
 test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four pnpm 12 findings as one, and held is the default", () => {
   const board = boardOf();

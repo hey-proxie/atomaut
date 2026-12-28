@@ -1,6 +1,7 @@
 /** Test support: the modules a thread loads, followed from its entry modules over their relative imports. */
 import { posix } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import type { Walking, WalkOptions, WalkResult } from "./import-walk.types.ts";
 
 const IMPORT = /^\s*(?:import|export)\s+(?!type\b)([^'"]*?)from\s+["'](\.[^"']+\.ts)["']/gms;
@@ -21,7 +22,7 @@ export function walkImports(seeds: readonly string[], options: WalkOptions): Wal
 }
 
 function visitNextModule({ waiting, reached, cut }: Walking, { read, cuts = {} }: WalkOptions): void {
-  const file = waiting.pop()!;
+  const file = present(waiting.pop(), "the file taken off the waiting list");
   if (reached.has(file)) return;
   const text = read(file);
   if (text === null) return;

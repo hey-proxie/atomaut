@@ -6,6 +6,7 @@ import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { healthOf, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
@@ -76,7 +77,7 @@ async function board({ held = true } = {}) {
   const ref = { pr: url, head: HEAD };
   await look();
   assert.equal(reviewer.started.length, 1);
-  return { clock, host, url, ref, reviewer, fixture, live, reload, entry, look, signals, pull: host.pullAt(url)! };
+  return { clock, host, url, ref, reviewer, fixture, live, reload, entry, look, signals, pull: present(host.pullAt(url), "the pull request at the url") };
 }
 
 /** How often the reviewer of `run` was started and prompted so far. */
@@ -364,7 +365,7 @@ const PRIVATE_ADDRESS = ["192", "168", "1", "20"].join(".");
 
 test("the reviewer's words are put on one line, redacted and cut", async () => {
   const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `${ESCAPE}[31mtwo\nlines${ESCAPE}[0m at ${PRIVATE_ADDRESS} ${"r".repeat(600)}` });
-  const blocked = run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)!.blocked!;
+  const blocked = present(present(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`), "the reviewer's repost of the run's pull").blocked, "the blocked part of the reviewer's repost");
   assert.deepEqual([blocked.command.length, blocked.reason.length], [200, 500]);
   assert.match(blocked.reason, /^two lines at \[redacted: [^\]]+\] r+…$/);
   assert.ok(run.entry().verdictNotPosted?.startsWith(blockedLine(blocked)));

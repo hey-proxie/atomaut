@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostDiskBytes } from "./host-disk.ts";
 import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from "./run-processes.ts";
@@ -90,8 +91,8 @@ test("HEY-159: the processes of each run's scopes are read, nested cgroups inclu
   assert.deepEqual(byPid.keys().toArray().toSorted((a, b) => a - b), [10, 12, 40, 50], "pid 11 ended before it was read, and 'not-a-pid' is no pid");
   assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, readBytes: 1_000_000, cpuTicks: 10, reapedTicks: 5, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
   assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, readBytes: 7, cpuTicks: 10, reapedTicks: 5, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
-  assert.equal(byPid.get(50)!.command, "sleep", "with no cmdline the name stands in");
-  assert.equal(byPid.get(50)!.unit, "agent-org-run-HEY_2");
+  assert.equal(present(byPid.get(50), "the process with pid 50").command, "sleep", "with no cmdline the name stands in");
+  assert.equal(present(byPid.get(50), "the process with pid 50").unit, "agent-org-run-HEY_2");
 });
 
 test("HEY-159: a scope that is gone, or is no run's, is left out and nothing rejects", async () => {

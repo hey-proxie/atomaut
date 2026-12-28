@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import { runsOf } from "./store.ts";
 import { ciViewOf } from "./view.ts";
@@ -42,7 +43,7 @@ test("HEY-201: a run that never completes is read for a day after the merge, the
   await rig.sweep();
   rig.merged();
   await rig.sweep();
-  const closed = rig.record()!.closedReadAt!;
+  const closed = present(present(rig.record(), "the record of the watched ticket").closedReadAt, "the closing read time of the record");
   assert.ok(closed > 0, "the closing read is recorded");
   const asked = rig.fake.branchCi.asked.length;
   rig.advance(CLOSING_READS_MS - 2 * MINUTE);
@@ -80,7 +81,7 @@ test("HEY-201: a closing read the code host could not answer is made again after
   await rig.sweep();
   rig.advance(MINUTE);
   rig.merged();
-  const answer = rig.fake.branchCi.runs.get(branchCiKey(REPOSITORY, BRANCH))!;
+  const answer = present(rig.fake.branchCi.runs.get(branchCiKey(REPOSITORY, BRANCH)), "the branch CI run of the watched branch");
   rig.fake.branchCi.runs.delete(branchCiKey(REPOSITORY, BRANCH));
   await rig.sweep();
   assert.equal(rig.record()?.closedReadAt, undefined, "a failed read sets nothing");

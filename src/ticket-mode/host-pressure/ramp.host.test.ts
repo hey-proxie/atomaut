@@ -16,6 +16,7 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attemptAsync } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
@@ -101,7 +102,7 @@ const systemctl = (...arguments_: string[]): string => execFileSync("systemctl",
 
 const boardState = (): string[] => BOARD.map((unit) => `${unit} ${systemctl("show", "-p", "ActiveState", "-p", "MainPID", unit).replaceAll('\n', " ")}`);
 
-const oomKills = (text: string): number => Number(/^oom_kill (\d+)$/m.exec(text)![1]);
+const oomKills = (text: string): number => Number(present(/^oom_kill (\d+)$/m.exec(text), "the oom kill count in the text")[1]);
 
 const hostOomKills = (): number => oomKills(readFileSync("/proc/vmstat", "utf8"));
 
@@ -140,8 +141,8 @@ async function allocating({ unit, slice, stamp }: Readonly<Allocation>, upTo: re
 async function inScope({ unit, slice, properties = [] }: Readonly<ScopeOptions>, command: readonly string[]): Promise<Readonly<StartedScope>> {
   const set = properties.flatMap((property) => ["-p", property]);
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, ...set, "--", ...command], { stdio: "ignore" });
-  await until(`${unit} has its process`, () => cgroupOf(child.pid!).endsWith(`/${unit}`), UNIT_WAIT_MS);
-  return { child, dir: cgroupOf(child.pid!) };
+  await until(`${unit} has its process`, () => cgroupOf(present(child.pid, "the process id of the unit child")).endsWith(`/${unit}`), UNIT_WAIT_MS);
+  return { child, dir: cgroupOf(present(child.pid, "the process id of the unit child")) };
 }
 
 /** Wait until `holds`, for at most `ms`, and fail naming `what` when it never does. */
@@ -152,7 +153,8 @@ async function until(what: string, holds: Condition, ms: number): Promise<void> 
 /** The cgroup directory of the process `pid`, or "" when it cannot be read. */
 function cgroupOf(pid: number): string {
   try {
-    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]);
+    const cgroupPath = present(/^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8")), "the cgroup path of the process");
+    return join(CGROUP_ROOT, cgroupPath[1]);
   } catch {
     return "";
   }
@@ -187,7 +189,7 @@ function safetyNet(context: TestContext, slice: string, runs: readonly Ramped[])
   const started = Date.now();
   const watch = setInterval(() => {
     const meminfo = readFileSync("/proc/meminfo", "utf8");
-    const figure = (name: string): number => Number(new RegExp(String.raw`^${name}:\s+(\d+)`, "m").exec(meminfo)![1]);
+    const figure = (name: string): number => Number(present(new RegExp(String.raw`^${name}:\s+(\d+)`, "m").exec(meminfo), "the meminfo line with the given name")[1]);
     if (figure("MemAvailable") >= figure("MemTotal") * UNSAFE_SHARE && Date.now() - started < RAMP_LIMIT_MS) return;
     context.diagnostic("safety net: ending the ramp");
     void clearAway(slice, runs);
@@ -274,20 +276,20 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
     systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`, PARENT_SLICE);
   });
   const childOf = (): number => Number(readFileSync(`/proc/${shell.pid}/task/${shell.pid}/children`, "utf8").trim().split(" ", 1)[0]);
-  await until("the shell has its child", () => cgroupOf(shell.pid!).includes("/app.slice/") && childOf() > 0, UNIT_WAIT_MS);
+  await until("the shell has its child", () => cgroupOf(present(shell.pid, "the process id of the test shell")).includes("/app.slice/") && childOf() > 0, UNIT_WAIT_MS);
   const child = childOf();
 
-  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: shell.pid! }), null);
-  const made = cgroupOf(shell.pid!);
+  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: present(shell.pid, "the process id of the test shell") }), null);
+  const made = cgroupOf(present(shell.pid, "the process id of the test shell"));
   assert.match(made, /\/agent-org-runs\.slice\/agent-org-run-HOSTTEST_9-\d+\.scope$/);
   assert.deepEqual(limitsOf(made), ["max", "max"]);
   assert.equal(cgroupOf(child), made, "the child born before the move was moved too");
-  for (const pid of [shell.pid!, child]) assert.equal(readFileSync(`/proc/${pid}/oom_score_adj`, "utf8").trim(), "500");
+  for (const pid of [present(shell.pid, "the process id of the test shell"), child]) assert.equal(readFileSync(`/proc/${pid}/oom_score_adj`, "utf8").trim(), "500");
 
   const capped = limitsOf(old.dir);
   assert.match(capped[0], /^\d+$/);
   assert.equal(capped[1], "0");
-  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_8", at: stamp, shellPid: old.child.pid! }), null);
+  assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_8", at: stamp, shellPid: present(old.child.pid, "the process id of the older child") }), null);
   assert.deepEqual(limitsOf(old.dir), ["max", "max"]);
   context.diagnostic(`new scope ${limitsOf(made).join("/")}; earlier scope ${capped.join("/")} -> ${limitsOf(old.dir).join("/")}`);
 });

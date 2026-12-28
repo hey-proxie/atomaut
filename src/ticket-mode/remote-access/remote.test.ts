@@ -3,6 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { SshConnection } from "./connections.types.ts";
 import { createRemotes, localTerminal, parseRemoteInfo, processRunner, redact, terminalPort, tunnelArgv } from "./remote.ts";
 import type { Action, FakeTimer, FakeTunnel, RetryOptions, Runner, Schedule, TunnelLookup, UpAnswer } from "./remote.types.ts";
@@ -115,7 +116,7 @@ test("a tunnel that drops is marked down with why, and it is opened again later 
   await openThenDrop(harness, "Connection to agents closed by remote host.\n");
   assert.deepEqual(harness.removed, ["/private/s1/board.sock"], "the socket's directory is removed with its tunnel");
   assert.deepEqual(harness.timers.map((t) => t.ms), [500], "A11-270: the first try again is half a second after the drop");
-  assert.match(harness.logs.at(-1)!, /^ticket:ui: cannot reach personal over SSH: the tunnel dropped: .*Trying again, up to every 5 seconds$/);
+  assert.match(present(harness.logs.at(-1), "the last line logged by the harness"), /^ticket:ui: cannot reach personal over SSH: the tunnel dropped: .*Trying again, up to every 5 seconds$/);
   harness.timers[0].fn();
   await settle();
   const again = await harness.remotes.reach("personal");
@@ -131,7 +132,7 @@ test("A11-270: a remote that keeps failing is tried again later each time, never
   const harness = remotes({ info: { code: 255, stdout: "", stderr: "ssh: Could not resolve hostname agents: nodename nor servname provided\n" } });
   await assert.rejects(harness.remotes.reach("personal"), /Could not resolve hostname agents/);
   for (let attempt = 0; attempt < 7; attempt++) {
-    harness.timers.at(-1)!.fn();
+    present(harness.timers.at(-1), "the last retry timer set").fn();
     await settle();
   }
   assert.deepEqual(harness.timers.map((t) => t.ms), [500, 1000, 2000, 4000, 5000, 5000, 5000, 5000]);
@@ -205,7 +206,7 @@ function breakable() {
   const failing = { value: false };
   let tunnelOf: TunnelLookup = noTunnel;
   const harness = remotes({ up: () => { if (failing.value) tunnelOf().drop({ code: 255, stderr: "Broken pipe\n" }); return true; } });
-  tunnelOf = () => harness.tunnels.at(-1)!;
+  tunnelOf = () => present(harness.tunnels.at(-1), "the last tunnel opened");
   return { ...harness, failing };
 }
 
@@ -250,10 +251,10 @@ test("A11-270: a request that finds the tunnel down with its retry more than 3 s
   const far = remotes({ info: { code: 255, stdout: "", stderr: "agents: Connection refused\n" } });
   await settledOrFailure(far.remotes.reach("personal"));
   for (let attempt = 0; attempt < 4; attempt++) {
-    far.timers.at(-1)!.fn();
+    present(far.timers.at(-1), "the last retry timer of the far remote").fn();
     await settle();
   }
-  assert.equal(far.timers.at(-1)!.ms, 5000);
+  assert.equal(present(far.timers.at(-1), "the last retry timer of the far remote").ms, 5000);
   far.clock.ms = 1000;
   const runs = far.runs.length;
   await assert.rejects(far.remotes.reach("personal"), /Connection refused/, "a retry 4 s off is not waited for");
@@ -311,7 +312,7 @@ test("a tunnel that ends before it opens, or never opens, is a reason, and one t
 
 test("a listener that answers just as the tunnel ends is not taken as the tunnel", async () => {
   let tunnelOf: TunnelLookup | null = null;
-  const harness = remotes({ up: () => { tunnelOf!().drop({ code: 255, stderr: "lost\n" }); return true; } });
+  const harness = remotes({ up: () => { present(tunnelOf, "the function that finds the tunnel")().drop({ code: 255, stderr: "lost\n" }); return true; } });
   tunnelOf = () => harness.tunnels[0];
   await assert.rejects(harness.remotes.reach("personal"), /lost/);
 });

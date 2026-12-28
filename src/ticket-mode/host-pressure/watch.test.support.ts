@@ -1,5 +1,6 @@
 // @ts-check
 /** The made-up host the watch's tests run on: its panes, its processes, and a {@link PressureWatch} over them. */
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { RunProcess } from "./run-processes.types.ts";
@@ -23,7 +24,7 @@ export const CPU_SOME: Partial<HostSample> = { psi: { memory: stall(), cpu: stal
  */
 export function heavyA(host: ReturnType<typeof rig>): Undo {
   host.put(...pane(FIRST, 10, { command: "ugrep -rli foresay .", diskBytes: 5 * GB }), ...pane(SECOND, 20));
-  return () => { const reader = host.table.get(13)!; host.table.set(13, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
+  return () => { const reader = present(host.table.get(13), "the reader process with pid 13"); host.table.set(13, { ...reader, diskBytes: reader.diskBytes + 300 * MB }); };
 }
 
 /**
@@ -135,7 +136,7 @@ export function oneAfterAnother(host: ReturnType<typeof rig>): Grow {
  * @param pid the process
  */
 export function end(host: ReturnType<typeof rig>, pid = 13): void {
-  host.state.zombies.set(pid, host.table.get(pid)!);
+  host.state.zombies.set(pid, present(host.table.get(pid), "the process with the given pid"));
   host.table.delete(pid);
 }
 
@@ -145,7 +146,7 @@ export function end(host: ReturnType<typeof rig>, pid = 13): void {
  * @param host the made-up host the process is on
  */
 export function reap(host: ReturnType<typeof rig>, pid = 13): void {
-  const { ppid, diskBytes } = (host.table.get(pid) ?? host.state.zombies.get(pid))!;
+  const { ppid, diskBytes } = present((host.table.get(pid) ?? host.state.zombies.get(pid)), "the process or zombie with the given pid");
   host.table.delete(pid);
   host.state.zombies.delete(pid);
   move(host, ppid, diskBytes);
@@ -159,7 +160,7 @@ export function reap(host: ReturnType<typeof rig>, pid = 13): void {
  * @param by the bytes it moves
  */
 export function move(host: ReturnType<typeof rig>, pid: number, by: number): void {
-  const each = host.table.get(pid)!;
+  const each = present(host.table.get(pid), "the process with the given pid");
   host.table.set(pid, { ...each, diskBytes: each.diskBytes + by });
 }
 
@@ -191,7 +192,7 @@ export function wrappedOneAfterAnother(host: ReturnType<typeof rig>): Grow {
 export function burnersOneAfterAnother(host: ReturnType<typeof rig>): Grow {
   return successive({
     start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 12, unit: FIRST })),
-    work: (nth) => host.put({ ...host.table.get(100 + nth)!, cpuTicks: host.table.get(100 + nth)!.cpuTicks + 450 }),
+    work: (nth) => host.put({ ...present(host.table.get(100 + nth), "the host process for the nth start"), cpuTicks: present(host.table.get(100 + nth), "the host process for the nth start").cpuTicks + 450 }),
     end: (nth) => void host.table.delete(100 + nth),
   });
 }

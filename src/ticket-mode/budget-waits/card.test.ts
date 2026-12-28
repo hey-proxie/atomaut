@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
@@ -30,7 +31,7 @@ test("HEY-306: a run parked on background work says what its command waits for, 
   const { line, status } = card(running(PARKED), ask());
   assert.deepEqual([line, status], ["Waiting for 6 jobs, 4 free, for 30 min: replay has not started", "waiting"]);
   const { laid } = card(running({ ...PARKED, until: new Date(2026, 0, 1, 16, 30).getTime() }), ask());
-  assert.match(reasonOf(laid).line!, /has not started, until 16:30$/);
+  assert.match(present(reasonOf(laid).line, "the reason line of the laid card"), /has not started, until 16:30$/);
 });
 
 test("HEY-306: a card says the fewer jobs that would do, or the reason when the command waits for something else", () => {
@@ -49,7 +50,8 @@ test("HEY-306: with several commands of one run waiting, the line is for the fir
 });
 
 test("HEY-306: every ticket of a batch shows its run's line", () => {
-  assert.match(card({ ...running(PARKED), batch: "b1" } as Entry, ask({ unit: "agent-org-run-b1" })).line!, /replay has not started/);
+  const cardLine = present(card({ ...running(PARKED), batch: "b1" } as Entry, ask({ unit: "agent-org-run-b1" })).line, "the card line of the batched ticket");
+  assert.match(cardLine, /replay has not started/);
 });
 
 test("HEY-306: a declared wait, a stalled note and a note that is not waiting are left as they are, as is a run that is not running", () => {

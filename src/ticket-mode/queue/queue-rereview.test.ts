@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
@@ -27,10 +28,10 @@ const LINES = [{ kind: "added", text: "Closes A11-253" }] as const;
 function live(phase: "queued" | "starting" | "running", more: Partial<Entry> = {}): Entry {
   const queued = enqueue(emptyQueue(SLOTS), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const moved = phase === "queued" ? queued : (phase === "starting" ? markStarting(queued, KEY, { now: 1 }) : markRunning(markStarting(queued, KEY, { now: 1 }), KEY, { workspace: "w1", pane: "w1:p1" }));
-  return { ...find(moved, KEY)!, review: PRS, ...more };
+  return { ...present(find(moved, KEY), "the phased queue entry of the ticket"), review: PRS, ...more };
 }
 
-const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
+const entryOf = (queue: Queue): Entry => present(find(queue, KEY), "the reviewed queue entry of the ticket");
 const queueOf = (entry: Entry): Queue => ({ ...emptyQueue(SLOTS), entries: [entry] });
 /** The run `KEY` is once it is finished on `outcome`, with `more` set on it. */
 const finishedRun = (outcome: Parameters<typeof finishedWith>[1], more: Partial<Entry> = {}): Entry => entryOf(finished(outcome, more));

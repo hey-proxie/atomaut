@@ -15,6 +15,7 @@ import { after, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attempt } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -85,14 +86,15 @@ function standIn(directory: string, file: string): Readonly<StandIn> {
 /** A process started by `systemd-run` in the scope `unit` of `slice`, running `command`, once it is in that scope. */
 async function inScope(unit: string, slice: string, command: readonly string[]): Promise<Readonly<StartedScope>> {
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, "--", ...command], { stdio: "ignore" });
-  await until(`${unit} has its process`, () => cgroupOf(child.pid!).endsWith(`/${unit}`), UNIT_WAIT_MS);
-  return { child, dir: cgroupOf(child.pid!) };
+  await until(`${unit} has its process`, () => cgroupOf(present(child.pid, "the process id of the scope child")).endsWith(`/${unit}`), UNIT_WAIT_MS);
+  return { child, dir: cgroupOf(present(child.pid, "the process id of the scope child")) };
 }
 
 /** The cgroup directory of the process `pid`, or "" when it cannot be read. */
 function cgroupOf(pid: number): string {
   try {
-    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]);
+    const cgroupPath = present(/^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8")), "the cgroup path of the process");
+    return join(CGROUP_ROOT, cgroupPath[1]);
   } catch {
     return "";
   }
@@ -131,7 +133,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   const sliceDirectory = join(first.dir, "..");
   const readerPid = (): number | undefined => pidsOf(first.dir).find((pid) => isProcessRunning(pid) && commandOf(pid).startsWith("python3 "));
   await until("run A's reader reads", () => readerPid() !== undefined, UNIT_WAIT_MS);
-  const reader = readerPid()!;
+  const reader = present(readerPid(), "the process id of the python reader");
   const firstPids = pidsOf(first.dir).filter((pid) => pid !== reader);
   assert.equal(firstPids.length, 3, "a shell, an agent and a tool's shell");
 
@@ -209,7 +211,7 @@ print("reaped", flush=True)
 sys.stdin.readline()
 `;
 
-const written = (pid: number): number => ioBytesOf(readFileSync(`/proc/${pid}/io`, "utf8"))!.written;
+const written = (pid: number): number => present(ioBytesOf(readFileSync(`/proc/${pid}/io`, "utf8")), "the io byte counts of the process").written;
 
 test("HEY-479: a real ended child stands until it is reaped, and then its bytes are its parent's", { skip: process.env.ATOMAUT_HOST_TESTS === "1" && process.platform === "linux" ? false : "it reads a real /proc: set ATOMAUT_HOST_TESTS=1", timeout: 60_000 }, async () => {
   const work = temporaryDirectory("late-reap-", join(process.cwd(), "node_modules", ".cache"));
@@ -217,13 +219,13 @@ test("HEY-479: a real ended child stands until it is reaped, and then its bytes 
   after(() => void parent.kill("SIGKILL"));
   const proc = liveProcSeams();
   let ended: Awaited<ReturnType<typeof endedChildrenOf>> = [];
-  await until("the child has ended", async () => { ended = await liveProcessReads(async () => null).endedChildren(parent.pid!); return ended.length === 1; }, UNIT_WAIT_MS);
+  await until("the child has ended", async () => { ended = await liveProcessReads(async () => null).endedChildren(present(parent.pid, "the process id of the parent process")); return ended.length === 1; }, UNIT_WAIT_MS);
   const [child] = ended;
   assert.equal(await startTimeOf(proc, child.pid), child.started, "it stands");
-  const before = written(parent.pid!);
+  const before = written(present(parent.pid, "the process id of the parent process"));
   assert.ok(before < 8 * 1024 ** 2, `the parent has not its bytes yet: ${before}`);
   parent.stdin.write("\n");
   await until("the child is gone", async () => (await startTimeOf(proc, child.pid)) === null, UNIT_WAIT_MS);
-  assert.ok(written(parent.pid!) - before >= 8 * 1024 ** 2, "and now they are its own");
-  assert.deepEqual(await endedChildrenOf(proc, parent.pid!), []);
+  assert.ok(written(present(parent.pid, "the process id of the parent process")) - before >= 8 * 1024 ** 2, "and now they are its own");
+  assert.deepEqual(await endedChildrenOf(proc, present(parent.pid, "the process id of the parent process")), []);
 });

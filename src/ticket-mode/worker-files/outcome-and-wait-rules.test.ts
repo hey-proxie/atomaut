@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { declare } from "../queue/queue-declarations.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { clones, review, ticket } from "./brief-fixture.ts";
@@ -100,7 +101,7 @@ test("A11-168: every brief tells the worker to begin a numbered plan's Partial l
 test("HEY-524: the brief's wording for pull requests that finish a step together is one `declare` reads as finishing it", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes("When your pull requests finish step <K> together (the last step too), each names the ticket `Refs NBF-1270`, has that `Part-of:` line and a `Partial:` line that reads `step <K-1> of <M>; step <K> finishes when <the other pull requests> have merged`, naming each one by its web address or as `<owner>/<repo>#<n>`, and the board finishes the step once all of them have merged."));
-  const template = /a `Partial:` line that reads `([^`]+)`/.exec(brief)![1];
+  const template = present(/a `Partial:` line that reads `([^`]+)`/.exec(brief), "the Partial line wording in the brief")[1];
   const other = "https://github.com/a11ign/agent-org/pull/2";
   const remains = template.replace("<K-1>", "1").replaceAll("<K>", "2").replaceAll("<M>", "2").replace("<the other pull requests>", () => other);
   const read = [{ url: "https://github.com/a11ign/agent-org/pull/1", declaration: { kind: "partial" as const, remains }, partOf: { step: 2, of: 2 } }];

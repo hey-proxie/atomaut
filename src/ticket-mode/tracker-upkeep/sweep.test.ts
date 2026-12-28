@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -367,7 +368,7 @@ test("HEY-293: a pressed pass records the open, closed and kept tickets, and the
   const board = boardOver(tracker);
   await board.sweep();
   assert.deepEqual(loadUpkeep(board.dir).split, { open: 227, closed: 3, kept: 1 });
-  assert.match(board.said.at(-1)!, /; 227 open, 3 closed, 1 of those kept$/);
+  assert.match(present(board.said.at(-1), "the last log line the board said"), /; 227 open, 3 closed, 1 of those kept$/);
   assert.match(loadSignals(board.dir)[0].reason, /holds 228 of its 250 .*227 were open, 3 closed and 1 of those kept$/);
 });
 

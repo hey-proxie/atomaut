@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "./budget-arguments.ts";
 import type { GroupEnding } from "./budget-nesting.types.ts";
@@ -20,7 +21,7 @@ function runGroup(script: string, directory: string): Promise<GroupEnding> {
   for (const name of [RUN_ENV, JOBS_ENV, MEMORY_ENV]) Reflect.deleteProperty(environment, name);
   environment[RUN_UNIT_ENV] = "";
   const child = spawn("sh", [script], { detached: true, env: environment, stdio: ["ignore", "ignore", "pipe"] });
-  const pid = child.pid!;
+  const pid = present(child.pid, "the process id of the spawned script");
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
   const bound = setTimeout(() => killGroup(pid), BOUND_MS);

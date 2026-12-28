@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -62,7 +63,7 @@ function boardOf(dailyCap: number, over: Partial<TicketSource> = {}) {
   const open = new Map(RUNS.map((key) => [key, `Run ${key}`]));
   const created: string[] = [];
   const source = { ...tracker, createTicket: async (input: Parameters<NonNullable<TicketSource["createTicket"]>>[0]) => { created.push(input.title); return tracker.createTicket(input); },
-    search: async (text: string, options?: SearchOptions) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : open.keys().map((key) => tracker.ticketOf(key)!).toArray(); }, ...over } as unknown as TicketSource;
+    search: async (text: string, options?: SearchOptions) => { if (options?.closed !== true) searches.push(text); return options?.closed === true ? [] : open.keys().map((key) => present(tracker.ticketOf(key), "the tracker ticket under the key")).toArray(); }, ...over } as unknown as TicketSource;
   const clock = { ms: T0 };
   const queue = { value: { entries: RUNS.map((key) => ({ ticket: { key }, phase: "finished", repos: ["atomaut"] }) as unknown as Entry), max: 1, paused: false } as Queue };
   const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap }, writer: { run: "{request} {dir}", model: "sonnet", effort: "medium" } };

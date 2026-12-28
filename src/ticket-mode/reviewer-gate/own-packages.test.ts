@@ -9,6 +9,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, st
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { emptyWorld, giveDependencies, refuseInstall, SESSION, stateOf, STORE, write } from "./own-packages.test.support.ts";
 import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
 import type { FailingWorldOptions, LockfileOptions, World } from "./own-packages.types.ts";
@@ -118,7 +119,10 @@ test("a store or runtime directory committed as a link into the clone is replace
   mkdirSync(join(at.clone, "src"));
   mkdirSync(join(at.tree, "node_modules/.cache"), { recursive: true });
   for (const name of ["pnpm-store", "run"]) symlinkSync(join(at.clone, "src"), join(at.tree, "node_modules/.cache", name));
-  const storing: TreeInstallAsync = async ({ args }) => write(join(args.at(-1)!, "v11/file"));
+  const storing: TreeInstallAsync = async ({ args }) => {
+    const store = present(args.at(-1), "the last argument of the install call");
+    write(join(store, "v11/file"));
+  };
   assert.equal(await giveDependencies(at, storing), null);
   assert.deepEqual(readdirSync(join(at.clone, "src")), []);
   assert.ok(existsSync(join(at.tree, STORE, "v11/file")) && lstatSync(join(at.tree, "node_modules/.cache/run")).isDirectory());

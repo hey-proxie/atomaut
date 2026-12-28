@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { decisionRoute } from "../decisions/decision-route.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
@@ -53,7 +54,7 @@ async function asked({ body = verdict(), answer = reply(), description = DESCRIP
   await pool.reviewNewHeads();
   const written = async (): Promise<string> => {
     const ticket = await tracker.read("NBF-1");
-    return ticket!.description;
+    return present(ticket, "the ticket NBF-1 read from the tracker").description;
   };
   const askedAndOtherwiseSettled = async (): Promise<void> => {
     await until(() => prompts.length > 0, "the ask of the model");
@@ -72,7 +73,7 @@ async function finished(): Promise<void> {
 }
 
 const hasCard = (run: Run): boolean => isDecisionVerdictNote(run.entry().handedBack);
-const tally = (run: Run) => interventionsView(run.fixture.store.get(), clock.ms).days.at(-1)!;
+const tally = (run: Run) => present(interventionsView(run.fixture.store.get(), clock.ms).days.at(-1), "the last day in the interventions view");
 
 for (const [which, decision, reading2] of [["a contract number another ticket took", DECISION, READING_2], ["a rule narrowed by a probe", PROBE, "record that the probe shows the host's outages also reach the other reads, so the rule covers them too."]] as const) {
   test(`HEY-52: ${which} is answered as the reviewer recommends, with no card, in the reviewer's own words`, async () => {
@@ -82,7 +83,7 @@ for (const [which, decision, reading2] of [["a contract number another ticket to
     assert.equal(hasCard(run), false, run.entry().handedBack);
     const description = await run.written();
     assert.ok(description.includes("## Decisions (automatic answer, "), description);
-    assert.ok(decisionsOf(description)!.includes(`**Decision:** ${reading2}`), description);
+    assert.ok(present(decisionsOf(description), "the decisions written in the description").includes(`**Decision:** ${reading2}`), description);
     assert.ok(description.includes(`${run.url} at \`${HEAD}\``), "the entry names the pull request and its head");
     assert.ok(description.includes("(97% sure). No person has seen it. Sources: the reviewer's verdict"), description);
     assert.deepEqual(run.entry().autoAnswer?.pull, { url: run.url, head: HEAD });
@@ -280,9 +281,9 @@ test("HEY-52: no card while the model is asked, one after two minutes, and a lat
 const MOVED: readonly (readonly [string, Change])[] = [
   ["a person decided something", async (run) => { await run.tracker.updateTicketText("NBF-1", { description: `${DESCRIPTION}\n\n## Decisions (Dana, 2026-12-26)\n\n* **Decision:** Hold the plan.` }); }],
   ["the run ran and finished again", async ({ fixture, entry }) => { fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), finishedAt: 99 }] }); }],
-  ["the reviewer's verdict at the head was replaced", async ({ host, url, pool }) => { Object.assign(host.pullAt(url)!.reviews[0], { body: verdict({ reading2: "record something else." }) }); await pool.reviewNewHeads(); }],
+  ["the reviewer's verdict at the head was replaced", async ({ host, url, pool }) => { Object.assign(present(host.pullAt(url), "the pull request at the url").reviews[0], { body: verdict({ reading2: "record something else." }) }); await pool.reviewNewHeads(); }],
   ["the run started again", async ({ fixture, entry }) => { fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "running" }] }); }],
-  ["the head moved", async ({ host, url, pool }) => { Object.assign(host.pullAt(url)!, { head: "h2" }); await pool.reviewNewHeads(); }],
+  ["the head moved", async ({ host, url, pool }) => { Object.assign(present(host.pullAt(url), "the pull request at the url"), { head: "h2" }); await pool.reviewNewHeads(); }],
   ["the ticket could not be written", async ({ tracker }) => void Object.assign(tracker, { updateTicketText: async () => { throw new Error("tracker down"); } })],
 ];
 
@@ -353,7 +354,7 @@ test("HEY-52: the model is asked over the decision, Reading 2, the verdict and t
   const run = await asked();
   await run.watch();
   const [prompt] = run.prompts;
-  for (const part of [`The plan decision: "Code-host contract 5.8`, `recommends recording: ${READING_2}`, "needs a decision", "ONLY if the evidence", "the pull request's description", DESCRIPTION.split("\n").at(-1)!]) assert.ok(prompt.includes(part), part);
-  const { question, confidence, pull } = run.entry().autoAnswer!;
+  for (const part of [`The plan decision: "Code-host contract 5.8`, `recommends recording: ${READING_2}`, "needs a decision", "ONLY if the evidence", "the pull request's description", present(DESCRIPTION.split("\n").at(-1), "the last line of the description")]) assert.ok(prompt.includes(part), part);
+  const { question, confidence, pull } = present(run.entry().autoAnswer, "the auto answer of the run entry");
   assert.deepEqual([question.startsWith(`Departure from the plan decision "Code-host`), confidence, pull], [true, 0.97, { url: run.url, head: HEAD }]);
 });
