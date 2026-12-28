@@ -459,7 +459,7 @@ test("HEY-497: a second install keeps the projects' dashboards when the code hos
   writeFileSync(project, JSON.stringify({ uid: "a", title: "A", panels: [] }));
   writeFileSync(join(folder, "copied.json"), "{}");
   writeFileSync(join(folder, "hosts-and-failures.json"), "old");
-  const take = (to: Place) => refreshDashboards({ place: to, seams: { repositories: () => ["example/shop"], code: () => ({ rows: { treeFilesOf: unreadable, rawFileTextOf: unreadable }, run: unreadable }), say: seams.say } });
+  const take = (to: Place) => refreshDashboards({ place: to, seams: { repositories: () => ["example/shop"], files: () => [], code: () => ({ rows: { treeFilesOf: unreadable, rawFileTextOf: unreadable }, run: unreadable }), say: seams.say } });
   await install(optionsOf(["--role=store"]), place, { ...seams, takeDashboards: take });
   assert.ok(existsSync(project));
   assert.equal(existsSync(join(folder, "copied.json")), false);

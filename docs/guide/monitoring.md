@@ -219,14 +219,30 @@ A project puts its Grafana dashboards in a `grafana/` folder at the root of its 
 
 Every `atomaut update` on the store host that installs atomaut's units (about every 10 minutes; not on a ticket-only host), and the store's install at its end, reads the files directly in `grafana/` of each repository, at its default branch, as the GitHub account the update runs under. So a merged dashboard is in Grafana within about 10 minutes, under its own title. Each file goes to `grafana/dashboards/projects/<owner>/<name>/` in `~/.local/share/atomaut-monitoring`, a folder that is the tool's alone. No container is restarted. An installed file also gets the deploy and restart marks, for all hosts (see [How work flows](#how-work-flows)); an annotation of the same name that it already holds is left as it is. The same update replaces atomaut's own dashboards when the release holds others, and removes one that an earlier update or install put there and the release no longer holds.
 
+A file kept elsewhere, or on another branch, is named on its own:
+
+```json
+"tickets": {
+  "monitoring": {
+    "dashboardFiles": [
+      { "repository": "example/shop", "path": "ops/shop.dashboard.json", "branch": "main" }
+    ]
+  }
+}
+```
+
+`branch` is optional and means the default branch. A repository is in `dashboards` or in `dashboardFiles`, not both, and two files of one repository cannot end in the same name, since each is installed as `projects/<owner>/<name>/<file name>`. These files are judged and installed like the others, after those of `dashboards`, in the setting's order. One that cannot be fetched keeps its installed copy, also when the answer is that there is no such file, since a wrong path, a wrong branch and lost access say the same. Its copy is removed when its entry leaves the setting.
+
 The update's output says each file it installs, replaces or removes, and says nothing when nothing changed. A file is refused, with the repository, the file and the reason, and the update says `COULD NOT INSTALL the dashboards`, when:
 
 - its name is not letters, digits, `.`, `_` and `-` ending in `.json`, or it is larger than 1 MB;
 - it is not a JSON object with a `panels` list;
 - it has no `uid` of at most 40 letters, digits, `-` and `_`, or no `title`;
-- its uid or its title is used by one of atomaut's dashboards, by a file somebody copied into the dashboards folder (the line names the file to delete), or by a file that comes before it: repositories in the setting's order, files by name. Grafana saves no dashboard of the folder while one uid or title is used twice.
+- its uid or its title is used by one of atomaut's dashboards, by a file somebody copied into the dashboards folder (the line names the file to delete), or by a file that comes before it: repositories in the setting's order, files by name, then `dashboardFiles` in its order. Grafana saves no dashboard of the folder while one uid or title is used twice.
 
-An installed file stays when its repository cannot be read (a `level=warn` line says so) or when its new version is refused. It is removed when it is gone from the repository, when the repository is gone from the setting, or when a file that comes before it now has its uid or title. A private repository the account cannot read is one that cannot be read, and so is one whose file tree is too large for GitHub to list whole.
+An installed file of a `grafana/` folder stays when its repository cannot be read (a `level=warn` line says so) or when its new version is refused. It is removed when it is gone from the repository, when the setting no longer names it, or when a file that comes before it now has its uid or title. A private repository the account cannot read is one that cannot be read, and so is one whose file tree is too large for GitHub to list whole.
+
+Each file the last update could not install, or could not read, is an item of the Health lane of `needs_attention` on the store host's board, which says why and whether an older copy stays. It goes once an update takes the file. The update leaves this list in `dashboard-problems.json` in `~/.local/share/atomaut-monitoring`.
 
 ## On the board
 
