@@ -104,7 +104,7 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service that runs atomaut cod
   const assertRunsSystemProgram = (template: string) => {
     const installed = shippedUnitText(renderedName(template, units.prefix), { host: webhookToolHost3443() }) ?? "";
     assert.doesNotMatch(installed, /^WorkingDirectory=/m, `${template} runs from no checkout`);
-    for (const command of execCommands(installed)) assert.match(command, SYSTEM_PROGRAM_SERVICES[template]!);
+    for (const command of execCommands(installed)) assert.match(command, SYSTEM_PROGRAM_SERVICES[template]);
   };
   for (const template of templates) (Object.hasOwn(SYSTEM_PROGRAM_SERVICES, template) ? assertRunsSystemProgram : assertUnitRunsTool)(template);
 });

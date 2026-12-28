@@ -96,7 +96,7 @@ test("a ticket whose figure breaches after release is reopened once, with the re
   assert.equal(harness.tracker.ticketOf("A11-900")?.status, "In Progress", "moved out of Done, into the working state");
   assert.deepEqual([harness.watch().state, harness.watch().reopens, harness.watch().commented, harness.watch().queued], ["reopened", 1, true, true]);
   assert.equal(harness.tracker.comments.length, 1);
-  const { text } = harness.tracker.comments[0]!;
+  const { text } = harness.tracker.comments[0];
   assert.match(text, /^atomaut reopened this ticket/);
   assert.match(text, /Figure: synchronous holds under 10 an hour, for 7d\./);
   assert.match(text, /Reading: synchronous holds 23 an hour at 1970-01-01T00:18:40.000Z/);

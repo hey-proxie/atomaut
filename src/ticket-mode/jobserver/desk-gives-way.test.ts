@@ -22,7 +22,7 @@ const granted = ({ answers }: AskedDesk): Lease => {
   assert.ok(last?.ok, JSON.stringify(answers));
   return last.lease;
 };
-const isWaiting = ({ answers }: AskedDesk): boolean => answers.length === 1 && answers[0]!.ok === false;
+const isWaiting = ({ answers }: AskedDesk): boolean => answers.length === 1 && answers[0].ok === false;
 
 test("HEY-523: a filled ticket's command gets free cores only after a waiting command of a person's ticket", () => {
   const { desk } = withFilled();
@@ -67,7 +67,7 @@ test("HEY-523: cores kept for a filled ask that waited long do not hold a person
   granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 6 }));
   const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 12, minJobs: 12, wait: true });
   world.now += PASSED_OVER_MS;
-  assert.equal(desk.waiting()[0]!.reserved, true);
+  assert.equal(desk.waiting()[0].reserved, true);
   const person = asked(desk, { pid: PERSON, name: "person", jobs: 4 });
   assert.equal(granted(person).passed, undefined);
   assert.ok(isWaiting(filled));

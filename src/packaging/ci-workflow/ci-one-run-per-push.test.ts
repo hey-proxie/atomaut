@@ -39,7 +39,7 @@ function staleBodyGap(text: string): string | null {
  */
 function expressionsOf(text: string): string[] {
   const code = text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
-  return code.matchAll(/\$\{\{([^}]*)\}\}/g).map((match) => match[1]!.trim()).toArray();
+  return code.matchAll(/\$\{\{([^}]*)\}\}/g).map((match) => match[1].trim()).toArray();
 }
 
 /** The pins of `changeset-required.yml` that read the body from the event, which a rerun replays. */
@@ -50,7 +50,7 @@ const STALE_BODY_PINS = ["08fcafc094e6b45c993f7754f0dcfd259c96be93"];
  * @param workflow the parsed `ci.yml`
  */
 function changesetPinGap(workflow: Workflow): string | null {
-  const uses = workflow.jobs.changeset!.uses ?? "";
+  const uses = workflow.jobs.changeset.uses ?? "";
   const pin = /^hey-proxie\/toolchain\/\.github\/workflows\/changeset-required\.yml@([0-9a-f]{40})$/.exec(uses)?.[1];
   if (pin === undefined) return `the changeset job does not use the shared workflow by a full SHA: ${uses}`;
   return STALE_BODY_PINS.includes(pin) ? `the changeset job is pinned to ${pin}, which reads the body from the event` : null;
@@ -80,7 +80,7 @@ test("no step of ci.yml reads the event's pull request body, so a rerun reads th
 });
 
 test("the Closes check fetches the body from the API, and fails the step when that fails", () => {
-  const suite = ci.jobs.suite!;
+  const suite = ci.jobs.suite;
   const step = suite.steps!.find((candidate) => candidate.name?.startsWith("The declared Closes matches"))!;
   assert.match(step.run!, /PR_BODY="\$\(gh api "repos\/\$REPOSITORY\/pulls\/\$NUMBER" --jq/);
   assert.ok(step.run!.indexOf("PR_BODY=") < step.run!.indexOf("export PR_BODY"), "assigned on its own line, so `bash -e` sees a failed read");
@@ -102,7 +102,7 @@ test("pr-body-edit runs on a body edit alone, and starts no suite", () => {
 });
 
 test("pr-body-edit acts only when the body changed, and not for a bot or a fork, whose token cannot rerun", () => {
-  const condition = bodyEdit.jobs.repair!.if!;
+  const condition = bodyEdit.jobs.repair.if!;
   assert.match(condition, /github\.event\.changes\.body != null/);
   assert.match(condition, /github\.actor != 'dependabot\[bot\]'/);
   assert.match(condition, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
@@ -110,7 +110,7 @@ test("pr-body-edit acts only when the body changed, and not for a bot or a fork,
 
 test("pr-body-edit holds `actions: write` and `contents: read` and nothing else", () => {
   assert.deepEqual(bodyEdit.permissions, { contents: "read" });
-  assert.deepEqual(bodyEdit.jobs.repair!.permissions, { actions: "write", contents: "read" });
+  assert.deepEqual(bodyEdit.jobs.repair.permissions, { actions: "write", contents: "read" });
 });
 
 test("pr-body-edit has its own group per pull request that a newer edit cancels, and no job a merge can wait for", () => {
@@ -118,19 +118,19 @@ test("pr-body-edit has its own group per pull request that a newer edit cancels,
   assert.equal(bodyEdit.concurrency?.["cancel-in-progress"], true);
   assert.notEqual(bodyEdit.concurrency?.group, ci.concurrency?.group, "its group is not ci's, so it never cancels or is cancelled by a ci run");
   for (const [id, job] of Object.entries(bodyEdit.jobs)) assert.notEqual(job.name ?? id, "gate", `job ${id} must not be named gate`);
-  assert.ok((bodyEdit.jobs.repair!["timeout-minutes"] ?? 0) > 30, "the job outlasts its 30 minute wait");
-  assert.equal(bodyEdit.jobs.repair!.steps![0]!.env!.WAIT_SECONDS, "1800", "the wait is 30 minutes");
+  assert.ok((bodyEdit.jobs.repair["timeout-minutes"] ?? 0) > 30, "the job outlasts its 30 minute wait");
+  assert.equal(bodyEdit.jobs.repair.steps![0].env!.WAIT_SECONDS, "1800", "the wait is 30 minutes");
 });
 
 test("pr-body-edit's body and branch reach the script through env, never interpolated into it", () => {
-  const step = bodyEdit.jobs.repair!.steps![0]!;
+  const step = bodyEdit.jobs.repair.steps![0];
   assert.doesNotMatch(step.run!, /\$\{\{/);
   assert.equal(step.env!.HEAD_REF, "${{ github.event.pull_request.head.ref }}");
   assert.equal(step.shell, "bash", "`bash` is `bash -eo pipefail`, so an API failure fails the step");
 });
 
 test("HEY-369: the body checks are listed in one file, which the repair step reads at its own commit and names none of", () => {
-  const script = bodyEdit.jobs.repair!.steps![0]!.run!;
+  const script = bodyEdit.jobs.repair.steps![0].run!;
   const code = script.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
   assert.match(code, /contents\/\.github\/body-checks\.json\?ref=\$GITHUB_SHA/);
   const list = parseBodyChecks(readFileSync(BODY_CHECKS, "utf8"));
@@ -147,7 +147,7 @@ test("HEY-369: each listed body check names a job of ci.yml, and each step a ste
 
 /** That `ci.yml` has the `job` of a listed check, and its `step`. */
 function assertInCi({ job, step }: BodyCheck): void {
-  const id = job.split(" / ", 1)[0]!.replace(/ \(\d+\)$/, "");
+  const id = job.split(" / ", 1)[0].replace(/ \(\d+\)$/, "");
   assert.ok(ci.jobs[id] !== undefined, `${job} is a job of ci.yml`);
-  if (step !== undefined) assert.ok(ci.jobs[id]!.steps!.some(({ name }) => name?.startsWith(step)), `${job} has a step starting "${step}"`);
+  if (step !== undefined) assert.ok(ci.jobs[id].steps!.some(({ name }) => name?.startsWith(step)), `${job} has a step starting "${step}"`);
 }

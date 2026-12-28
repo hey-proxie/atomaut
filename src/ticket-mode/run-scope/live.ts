@@ -110,7 +110,7 @@ function statOf(pid: number): ProcStat | null {
   if (text === null) return null;
   const fields = text.slice(text.lastIndexOf(")") + 1).trim().split(/\s+/);
   const [ppid, tty, started] = [fields[1], fields[4], fields[19]].map(Number);
-  return [ppid, tty, started].some((value) => !Number.isSafeInteger(value)) ? null : { comm: text.slice(text.indexOf("(") + 1, text.lastIndexOf(")")), ppid: ppid!, tty: tty!, started: started! };
+  return [ppid, tty, started].some((value) => !Number.isSafeInteger(value)) ? null : { comm: text.slice(text.indexOf("(") + 1, text.lastIndexOf(")")), ppid: ppid, tty: tty, started: started };
 }
 
 /** The process `pid` if it is the `own` user's, with what the pass reads of it, its start time reckoned from the `boot` time; null for another user's, or one that ended. */

@@ -381,7 +381,7 @@ async function assertListedAfterRequeue(route: QueueRoute): Promise<void> {
 
 test("HEY-380: the deciding agent's own decision, read while its round is still writing it, is not left held", async () => {
   const { fixture, pool, entry, text } = finishedRun({ description: BEFORE });
-  const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF!.url }], standoff: { ...STANDOFF!, stage: "planner" as const } };
+  const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF.url }], standoff: { ...STANDOFF, stage: "planner" as const } };
   fixture.store.set({ ...fixture.store.get(), entries: [planner] });
   const source: TicketSource = { ...trackerOf(text).tracker, updateTicketText: async (_key, written) => { Object.assign(text, written); await pool.refreshTracker(); } };
   const context = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;

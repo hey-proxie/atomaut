@@ -43,7 +43,7 @@ function nodeProgramOf(line: string): NodeProgram | null {
   const at = words.findIndex((word) => /(^|\/)node$/.test(word));
   if (at === -1) return null;
   const rest = words.slice(at + 1);
-  return { binary: words[at]!, program: rest.find((word) => !word.startsWith("-")), preload: rest.find((word) => word.startsWith("--import="))?.slice("--import=".length) };
+  return { binary: words[at], program: rest.find((word) => !word.startsWith("-")), preload: rest.find((word) => word.startsWith("--import="))?.slice("--import=".length) };
 }
 
 test("tsx is not a dependency of any kind the package ships", () => {

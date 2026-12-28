@@ -43,7 +43,7 @@ function couplingOf({ file, spec }: CauseModuleImport): string[] {
 /** The module specifiers `source` imports or re-exports from, static or dynamic, with comments removed so a header that quotes an import does not enlist the file. */
 function specifiersOf(source: string): string[] {
   const code = blankComments(source);
-  return code.matchAll(/\b(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g).map((m) => m[1]!).toArray();
+  return code.matchAll(/\b(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g).map((m) => m[1]).toArray();
 }
 
 const basename = (file: string): string => file.slice(file.lastIndexOf(sep) + 1);

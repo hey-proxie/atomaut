@@ -57,8 +57,8 @@ test("2 restarts in an hour ask for no ticket, and a third in the same hour asks
   const three = board(recordOf(restart(HOUR_ONE + 5 * MINUTE), restart(HOUR_ONE + 15 * MINUTE), restart(HOUR_ONE + 25 * MINUTE, "no-start")));
   await three.sweep();
   assert.equal(three.writers().length, 1, "three restarts in one hour are one request to the ticket writer");
-  assert.match(three.writers()[0]!.request, /^- \*\*Parent:\*\* none\.$/m, "no ticket is named as its context");
-  assert.deepEqual(three.writers()[0]!.form, { repo: "agent-org" }, "the form is the clone of the tool's repository");
+  assert.match(three.writers()[0].request, /^- \*\*Parent:\*\* none\.$/m, "no ticket is named as its context");
+  assert.deepEqual(three.writers()[0].form, { repo: "agent-org" }, "the form is the clone of the tool's repository");
 });
 
 test("a fourth restart, and every later sweep, in the hour that has its ticket ask for no more: one ticket for the hour, not one per restart", async () => {
@@ -78,7 +78,7 @@ test("restarts spread over two hours, two in each, are no defect in either; thre
   watched.state.record = withRestart(watched.state.record, restart(HOUR_ONE + HOUR_MS + 15 * MINUTE));
   await watched.sweep();
   assert.equal(watched.writers().length, 1);
-  assert.match(watched.writers()[0]!.request, new RegExp(`from ${new Date(HOUR_ONE + HOUR_MS).toISOString().slice(0, 19).replace("T", " ")} UTC`));
+  assert.match(watched.writers()[0].request, new RegExp(`from ${new Date(HOUR_ONE + HOUR_MS).toISOString().slice(0, 19).replace("T", " ")} UTC`));
 });
 
 test("each hour that holds more than 2 restarts gets its own ticket, once", async () => {
@@ -123,7 +123,7 @@ test("a record the board cannot read asks for no ticket and says so once, rather
     assert.deepEqual([defectRequestsOf(path, HOUR_ONE), defectRequestsOf(path, HOUR_ONE)], [[], []]);
   });
   assert.equal(written.length, 1, "said once for the reason");
-  assert.match(written[0]!, /^ticket:serve: the watchdog's record cannot be read \(.*\), so no defect ticket is asked for from it until it can\n$/);
+  assert.match(written[0], /^ticket:serve: the watchdog's record cannot be read \(.*\), so no defect ticket is asked for from it until it can\n$/);
 });
 
 function stderrOf(act: Callback): string[] {

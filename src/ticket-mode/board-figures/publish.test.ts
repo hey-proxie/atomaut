@@ -68,8 +68,8 @@ test("HEY-338: one request a pass, asking nothing of the tracker, the code host 
   const pool = board(url);
   const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
   assert.equal(bodies.length, 2);
-  for (const name of ["atomaut_slots_used", "atomaut_slots_total", "atomaut_runs", "atomaut_tickets_queued", "atomaut_tickets_held"]) assert.ok(bodies[0]!.includes(name), name);
-  assert.doesNotMatch(bodies[0]!, /NBF-1/);
+  for (const name of ["atomaut_slots_used", "atomaut_slots_total", "atomaut_runs", "atomaut_tickets_queued", "atomaut_tickets_held"]) assert.ok(bodies[0].includes(name), name);
+  assert.doesNotMatch(bodies[0], /NBF-1/);
   assert.deepEqual(lines.filter((line) => line.includes("monitoring:")), []);
 });
 
@@ -88,7 +88,7 @@ test("HEY-496: with a host view and waits it is still one request a pass, asking
   });
   assert.equal(stand.bodies.length, 4);
   assert.deepEqual(stand.bodies.map((body) => body.includes("gone-build")), [true, true, true, false]);
-  assert.ok(stand.bodies[0]!.includes("atomaut_core_waits"));
+  assert.ok(stand.bodies[0].includes("atomaut_core_waits"));
   assert.equal(lines.filter((line) => line.includes("could not be sent")).length, 1);
 });
 
@@ -111,6 +111,6 @@ test("HEY-497: one send holds the figures of the slots and of how work flows", a
   keepAnswer(context.settings.stateDir, answerOf());
   await publishBoardFigures(context);
   await flowReadsSettled(context);
-  assert.ok(stand.bodies[0]!.includes("atomaut_slots_used"));
-  assert.ok(stand.bodies[0]!.includes("opened_to_first_review"));
+  assert.ok(stand.bodies[0].includes("atomaut_slots_used"));
+  assert.ok(stand.bodies[0].includes("opened_to_first_review"));
 });

@@ -342,7 +342,7 @@ test("HEY-487: a run is started with its memory folder, a held run's is made aga
   let clock = T0;
   const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => clock, privateTmpBase: base, memory });
   await made.pool.tick();
-  assert.equal(createdWith(made.herdr.calls)[0]!.ATOMAUT_MEMORY_FOLDER, join(memory.base, "run-t-NBF-1"));
+  assert.equal(createdWith(made.herdr.calls)[0].ATOMAUT_MEMORY_FOLDER, join(memory.base, "run-t-NBF-1"));
   assert.ok(existsSync(join(memory.base, "run-t-NBF-1")));
   rmdirSync(join(memory.base, "run-t-NBF-1"));
   for (const under of [base, memory.base]) {
@@ -366,7 +366,7 @@ test("HEY-487: a run whose memory folder cannot be made is started without any o
   writeFileSync(blocked, "");
   const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => T0, privateTmpBase: temporaryDirectory("run-isolation-"), memory: { base: blocked, preload: "/state/preload.cjs" } });
   await made.pool.tick();
-  const environment = createdWith(made.herdr.calls)[0]!;
+  const environment = createdWith(made.herdr.calls)[0];
   assert.deepEqual(["ATOMAUT_MEMORY_FOLDER", "ATOMAUT_SESSION_TMPDIR", "NODE_OPTIONS"].filter((name) => Object.keys(environment).includes(name)), []);
   assert.ok(environment.TMPDIR);
 });

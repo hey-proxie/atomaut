@@ -42,7 +42,7 @@ test("HEY-487: over 2 GB the largest entries go first until the run is within 1 
   const run = held({ small: 0.2 * GIB, largest: 1.5 * GIB, middle: 0.9 * GIB });
   await run.limits.onSample();
   assert.deepEqual(readdirSync(run.folder), ["small"], "0.9 + 0.2 GB is still over the share, so the middle one goes too");
-  assert.match(run.said[0]!, /holds 2\.6 GB, over its ceiling of 2\.0 GB/);
+  assert.match(run.said[0], /holds 2\.6 GB, over its ceiling of 2\.0 GB/);
   assert.equal(run.said[1], `removed ${join(run.folder, "largest")} (1.5 GB)`);
   assert.equal(run.said[2], `removed ${join(run.folder, "middle")} (0.9 GB)`);
 });
@@ -93,12 +93,12 @@ test("HEY-487: what cannot be removed or unmarked is said in one line, and frees
   chmodSync(run.folder, 0o500);
   await run.limits.onSample();
   chmodSync(run.folder, 0o700);
-  assert.match(run.said[1]!, /stuck could not be removed: [^\n]*(EACCES|EPERM)/);
-  assert.match(run.said[2]!, /could not be held to its limits: [^\n]*EACCES[^\n]*$/);
+  assert.match(run.said[1], /stuck could not be removed: [^\n]*(EACCES|EPERM)/);
+  assert.match(run.said[2], /could not be held to its limits: [^\n]*EACCES[^\n]*$/);
   const marked = held({ a: 1 });
   mkdirSync(join(marked.folder, FULL_MARKER));
   await marked.limits.onSample();
-  assert.match(marked.said[0]!, /could not be held to its limits/);
+  assert.match(marked.said[0], /could not be held to its limits/);
 });
 
 test("HEY-487: the live sizes are the blocks a file takes, and its lines go where they are sent", async () => {
@@ -170,7 +170,7 @@ test("HEY-500: a link in the marker's place that leads nowhere is still logged",
   symlinkSync(join(run.base, "gone", "marker"), join(run.folder, FULL_MARKER));
   await run.limits.onSample();
   assert.equal(run.said.length, 1);
-  assert.match(run.said[0]!, /could not be held to its limits: ELOOP/);
+  assert.match(run.said[0], /could not be held to its limits: ELOOP/);
 });
 
 test("HEY-500: a folder that may not be read is still logged", { skip: process.getuid?.() === 0 }, async () => {
@@ -179,7 +179,7 @@ test("HEY-500: a folder that may not be read is still logged", { skip: process.g
   await run.limits.onSample();
   chmodSync(run.folder, 0o700);
   assert.equal(run.said.length, 1);
-  assert.match(run.said[0]!, /could not be held to its limits: EACCES/);
+  assert.match(run.said[0], /could not be held to its limits: EACCES/);
 });
 
 test("HEY-500: an entry that goes by itself before its removal counts as freed and says nothing", async () => {
@@ -195,5 +195,5 @@ test("HEY-500: an entry that goes by itself before its removal counts as freed a
   await new MemoryLimits(run.base, { bytesUnder: bytesUnderStandIn, say: (line) => { said.push(line); } }).onSample();
   assert.deepEqual([readdirSync(run.folder), run.isFull()], [["smaller"], false]);
   assert.equal(said.length, 1);
-  assert.match(said[0]!, /over its ceiling/);
+  assert.match(said[0], /over its ceiling/);
 });

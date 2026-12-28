@@ -60,9 +60,9 @@ function said(git: Git, cwd: string, commandArguments: string[]): string {
  * @param out what the command printed
  */
 function read(commandArguments: string[], out: string): string {
-  if (commandArguments.includes("--stat")) return out.split("\n").filter((line) => line.includes("|")).map((line) => line.split("|", 1)[0]!.trim()).join(",");
+  if (commandArguments.includes("--stat")) return out.split("\n").filter((line) => line.includes("|")).map((line) => line.split("|", 1)[0].trim()).join(",");
   if (commandArguments[1] === "list") return out.trim().split("\n\n").toSorted(compareCodeUnits).join("\n\n");
-  return CHANGES.has(commandArguments[0]!) && !commandArguments.includes("--list") ? "" : out.trim();
+  return CHANGES.has(commandArguments[0]) && !commandArguments.includes("--list") ? "" : out.trim();
 }
 
 function answerStep(side: Side, answer: Answer, step: Step): string[] {
@@ -75,7 +75,7 @@ function answerStep(side: Side, answer: Answer, step: Step): string[] {
 
 function answerCommand(answer: Answer, folder: string, commandArguments: string[]): string[] {
   const out = `${commandArguments.join(" ")} -> ${answer(folder, commandArguments)}`;
-  if (!CHANGES.has(commandArguments[0]!) || commandArguments.includes("list") || commandArguments.includes("--list")) return [out];
+  if (!CHANGES.has(commandArguments[0]) || commandArguments.includes("list") || commandArguments.includes("--list")) return [out];
   const where = commandArguments[0] === "worktree" ? "checkout" : folder;
   return [out, `trees: ${answer("checkout", ["worktree", "list", "--porcelain"])}`, `status: ${answer(where, ["status", "--porcelain"])}`];
 }

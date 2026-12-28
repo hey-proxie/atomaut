@@ -66,7 +66,7 @@ async function assertKeptOnDrive(given: StandInGiven): Promise<void> {
   const { target, said } = installed(given);
   assert.deepEqual(await everyForm(target, PROFILE), Array.from({ length: 5 }, () => `${PROFILE}x`));
   assert.equal(said.length, 1);
-  assert.match(said[0]!, /^atomaut: \/tmp\/run-t-HEY-1\/playwright_chromiumdev_profile- is on the drive, not in memory: (ENOSPC|the memory filesystem|EACCES)/);
+  assert.match(said[0], /^atomaut: \/tmp\/run-t-HEY-1\/playwright_chromiumdev_profile- is on the drive, not in memory: (ENOSPC|the memory filesystem|EACCES)/);
 }
 
 /** What each form of mkdtemp of `target` makes for `prefix`. */
@@ -156,17 +156,17 @@ test("HEY-487: the callback form hands the caller's options on, to memory and to
   assert.deepEqual(askedWithOptions(""), { asked: [[MOVED, OPTIONS]], said: [] });
   const fallen = askedWithOptions("/shm");
   assert.deepEqual(fallen.asked, [[MOVED, OPTIONS], [PROFILE, OPTIONS]]);
-  assert.match(fallen.said[0]!, /ENOSPC$/);
+  assert.match(fallen.said[0], /ENOSPC$/);
 });
 
 test("HEY-487: the sentence of a fall back ends with the error's message, in every form", async () => {
   const error = /: ENOSPC: no space left$/;
   const promised = installed({ failing: "/shm" });
   await promised.target.promises.mkdtemp(PROFILE);
-  assert.match(promised.said[0]!, error);
+  assert.match(promised.said[0], error);
   const now = installed({ failing: "/shm" });
   now.target.mkdtempSync(PROFILE);
-  assert.match(now.said[0]!, error);
+  assert.match(now.said[0], error);
 });
 
 test("HEY-487: a folder that is not moved is made without a word, however short the room", () => {
@@ -200,7 +200,7 @@ test("HEY-494: an empty memory folder that will not go still leaves the drive", 
   const { links } = linking(["symlink", "rmdir"]);
   const { target, said } = installed({ links });
   assert.deepEqual(await everyForm(target, PROFILE), Array.from({ length: 5 }, () => `${PROFILE}x`));
-  assert.match(said[0]!, /EEXIST: symlink$/);
+  assert.match(said[0], /EEXIST: symlink$/);
 });
 
 test("HEY-494: an answer that is a Buffer is linked by its text, and one that is no path in the memory folder is answered as it is, unlinked", async () => {

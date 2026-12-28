@@ -94,8 +94,8 @@ test("HEY-541: a lease held back by its quota grows 2, 4, 8, 12, not before 60 s
   const steps: Step[] = [];
   steppedLooks(made, 40, { from: world.now + LOOK_MS, before: throttled, steps });
   assert.deepEqual(steps.map(([, jobs]) => jobs), [4, 8, 12]);
-  assert.equal(steps[0]![0], MINUTE);
-  assert.ok(steps.every(([at], index) => index === 0 || at - steps[index - 1]![0] >= 30_000), JSON.stringify(steps));
+  assert.equal(steps[0][0], MINUTE);
+  assert.ok(steps.every(([at], index) => index === 0 || at - steps[index - 1][0] >= 30_000), JSON.stringify(steps));
 });
 
 test("HEY-541: a scope that uses nearly all it holds grows too, with no throttled period", () => {

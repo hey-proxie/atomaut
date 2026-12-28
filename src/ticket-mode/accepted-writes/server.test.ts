@@ -109,7 +109,7 @@ function flakyTracker() {
   const source: TicketSource = { ...fake,
     read: through("read", fake.read), me: through("me", fake.me!), search: through("search", dated), blockers: through("blockers", fake.blockers!),
     readComments: through("readComments", async (key: string) => ({ comments: posted.filter((each) => each.key === key).map(({ body, createdAt }) => ({ author: "Dana", body, createdAt })), complete: true })),
-    updateTicketText: through("updateTicketText", fake.updateTicketText!), comment: through("comment", comment), createTicket: through("createTicket", createTicket!),
+    updateTicketText: through("updateTicketText", fake.updateTicketText!), comment: through("comment", comment), createTicket: through("createTicket", createTicket),
     setState: through("setState", fake.setState!), link: through("link", fake.link!), unlink: through("unlink", fake.unlink!) };
   const answering = (): void => {
     state.fault = "none";

@@ -23,7 +23,7 @@ const listed = (): string[] => filesIn(readFileSync(join(ROOT, BASELINE_FILE), "
 /** Which of `files` no longer breaks the rule: each file's own text is linted under a name the list does not hold. */
 function noLongerNeeded(files: readonly string[]): string[] {
   const reports = restrictedSyntaxReports(files.map((file) => ({ filePath: join(dirname(file), "test-spawns-probe.test.ts"), text: readFileSync(join(ROOT, file), "utf8") })));
-  return files.filter((_, at) => reports[at]!.every((message) => !TEST_BAN.test(message)));
+  return files.filter((_, at) => reports[at].every((message) => !TEST_BAN.test(message)));
 }
 
 const REFUSED: Readonly<Record<string, string>> = {
@@ -48,7 +48,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
 /** Whether each case of `forms`, linted as `filePath`, is refused by the ban `message` names. */
 function refusals(forms: Readonly<Record<string, string>>, filePath: string, message = TEST_BAN): Record<string, boolean> {
   const reports = restrictedSyntaxReports(Object.values(forms).map((text) => ({ filePath, text })));
-  return Object.fromEntries(Object.keys(forms).map((form, at) => [form, reports[at]!.some((report) => message.test(report))]));
+  return Object.fromEntries(Object.keys(forms).map((form, at) => [form, reports[at].some((report) => message.test(report))]));
 }
 
 const each = (forms: Readonly<Record<string, string>>, isRefused: Condition): Record<string, boolean> => Object.fromEntries(Object.keys(forms).map((form) => [form, isRefused()]));
@@ -60,12 +60,12 @@ test("ACCEPTANCE: every form of starting a program or making a repository is ref
   assert.deepEqual(refusals(REFUSED, "plugins/github/new.test.ts"), everyOne());
   assert.deepEqual(refusals(ALLOWED, "src/new.test.ts"), noOne(ALLOWED));
   assert.deepEqual(refusals(REFUSED, "src/lib/new-fixture.ts"), noOne(REFUSED), "CONTROL: a helper is where a program is started");
-  assert.deepEqual(refusals(REFUSED, listed()[0]!), noOne(REFUSED), "CONTROL: a baselined file is left out");
+  assert.deepEqual(refusals(REFUSED, listed()[0]), noOne(REFUSED), "CONTROL: a baselined file is left out");
   assert.deepEqual(refusals(REFUSED, "src/new.e2e.test.ts"), noOne(REFUSED), "an end-to-end file is where a test starts the real thing");
 });
 
 test("the test ban replaces no other block's options: the board keeps its own ban, and a test file of the board gets this one", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  const forms = { call: REFUSED["a named import"]! };
+  const forms = { call: REFUSED["a named import"] };
   assert.deepEqual(refusals(forms, "src/ticket-mode/new.ts", BOARD_BAN), { call: true });
   assert.deepEqual(refusals(forms, "src/ticket-mode/new.ts"), { call: false });
   assert.deepEqual(refusals(forms, "src/ticket-mode/new.test.ts"), { call: true });

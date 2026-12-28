@@ -62,7 +62,7 @@ const cgroups = (host: Host): Pick<SampleSeams, "sliceDir" | "list" | "read"> =>
   sliceDir: async () => "/slice",
   list: async () => Object.keys(host.scopes),
   read: async (path) => {
-    if (path.endsWith("memory.current")) return `${host.scopes[path.split("/", 3)[2]!]}\n`;
+    if (path.endsWith("memory.current")) return `${host.scopes[path.split("/", 3)[2]]}\n`;
     return path.endsWith("memory.stat") ? "anon 1\n" : "";
   },
 });
@@ -126,8 +126,8 @@ test("HEY-143: when a run's scopes are gone its peak is written under its kind, 
   await jobserver.tick();
   const peaks = loadPeaks(stateDirectory);
   assert.deepEqual(Object.keys(peaks).toSorted((a, b) => a.localeCompare(b)), ["cmd:suite", "run:worker:atomaut/Feature"]);
-  assert.deepEqual([peaks["cmd:suite"]![0]!.memoryBytes, peaks["run:worker:atomaut/Feature"]![0]!.memoryBytes], [5000, 1000]);
-  assert.deepEqual([peaks["cmd:suite"]![0]!.jobs, peaks["run:worker:atomaut/Feature"]![0]!.jobs], [1, undefined]);
+  assert.deepEqual([peaks["cmd:suite"][0].memoryBytes, peaks["run:worker:atomaut/Feature"][0].memoryBytes], [5000, 1000]);
+  assert.deepEqual([peaks["cmd:suite"][0].jobs, peaks["run:worker:atomaut/Feature"][0].jobs], [1, undefined]);
 });
 
 test("HEY-143: a host that cannot be read is said once, and everything is then granted on a local estimate", async () => {
@@ -155,7 +155,7 @@ test("HEY-143: a socket that cannot be served is logged, and the jobserver start
   const { jobserver, logged } = made({ some: 0, scopes: {}, clock: 0 }, stateDirectory);
   await jobserver.start();
   closedAfter(() => jobserver.close());
-  assert.match(logged[0]!, /^jobserver: its socket cannot be served, so each worker estimates its own budget: /);
+  assert.match(logged[0], /^jobserver: its socket cannot be served, so each worker estimates its own budget: /);
   assert.equal(jobserver.view().budget.state, "calm");
 });
 
@@ -221,7 +221,7 @@ test("HEY-291: a restarted jobserver takes an elastic lease back on, drops it on
   host.scopes = {};
   await jobserver.tick();
   assert.deepEqual(jobserver.view().leases, []);
-  assert.equal(loadPeaks(stateDirectory)["cmd:replay"]![0]!.jobs, 4);
+  assert.equal(loadPeaks(stateDirectory)["cmd:replay"][0].jobs, 4);
 });
 
 test("HEY-291: a share that is not of its kind is refused", async () => {
@@ -397,7 +397,7 @@ test("HEY-523: the jobserver reads from the board's queue whose asks go last", a
   const reasons: string[] = [];
   void filled.acquire({ pid: 1, name: "filled", jobs: 1, wait: true }, (reason) => { reasons.push(reason); }).catch(() => {});
   await until(() => reasons.length > 0);
-  assert.match(reasons[0]!, /waits behind person/);
+  assert.match(reasons[0], /waits behind person/);
 });
 
 test("HEY-528: a round that cores are called back for waits beside the asks, so the limits leave nothing free", async () => {

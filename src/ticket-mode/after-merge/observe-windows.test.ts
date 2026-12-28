@@ -255,7 +255,7 @@ test("A11-302: a window begins when the change is installed, not when the check 
   assert.equal(watchWindows(fileOf(check), notYet, BEGAN + DAY).checks["A11-294#1"], check);
   const begun = closedAt(check, facts({ installed: () => true }), BEGAN + 2 * DAY);
   assert.equal(begun.observe?.began, BEGAN + 2 * DAY);
-  assert.equal(windowEnd(begun.observe!), BEGAN + 9 * DAY);
+  assert.equal(windowEnd(begun.observe), BEGAN + 9 * DAY);
   const notInstalled = facts({ installed: () => false });
   const begunFile = fileOf(begun);
   assert.equal(closedBy(watchWindows(begunFile, notInstalled, BEGAN + 3 * DAY)).observe?.began, BEGAN + 2 * DAY, "once begun, it stays begun");

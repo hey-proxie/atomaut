@@ -43,7 +43,7 @@ for (const check of checks) {
 }
 
 test("HEY-369: edited since it failed is watched with the ticket's words, and needs you again once the rerun is overdue", async () => {
-  const run = await redOn(checks[1]!, EDITED);
+  const run = await redOn(checks[1], EDITED);
   const waiting = only(run.items());
   assert.equal(laneOf(waiting), "watching");
   assert.ok(waiting.reason.endsWith("the description was edited; its checks rerun when the run ends"), waiting.reason);
@@ -57,7 +57,7 @@ test("HEY-369: edited since it failed is watched with the ticket's words, and ne
 });
 
 test("HEY-369: a rerun that is red again needs you", async () => {
-  const run = await redOn(checks[1]!, EDITED);
+  const run = await redOn(checks[1], EDITED);
   seedBodyRun(run.host, run.repo, [failedJob("test-titles", "2026-12-24T20:41:00Z"), failedJob("gate", "2026-12-24T20:45:00Z")]);
   await run.sweep();
   const item = only(run.items());
@@ -66,7 +66,7 @@ test("HEY-369: a rerun that is red again needs you", async () => {
 });
 
 test("HEY-369: another cause keeps a waiting item in needs you, with the usual act", async () => {
-  const run = await redOn(checks[1]!, EDITED);
+  const run = await redOn(checks[1], EDITED);
   run.pull.feedback = { ...run.pull.feedback, conflicting: true };
   await run.sweep();
   const item = only(run.items());
@@ -76,7 +76,7 @@ test("HEY-369: another cause keeps a waiting item in needs you, with the usual a
 });
 
 test("HEY-369: edited with another red check needs you, with the usual words and act", async () => {
-  const run = await redOn(checks[1]!, EDITED);
+  const run = await redOn(checks[1], EDITED);
   run.pull.feedback = redFeedback(run.repo, ["test-titles", "lint", "gate"], EDITED);
   await run.sweep();
   const item = only(run.items());
@@ -86,7 +86,7 @@ test("HEY-369: edited with another red check needs you, with the usual words and
 });
 
 test("HEY-369: a fork's pull request is told to rerun its checks, before an edit and after it, and is never only watched", async () => {
-  const run = await redOn(checks[1]!, "never");
+  const run = await redOn(checks[1], "never");
   run.pull.feedback = { ...run.pull.feedback, fromFork: true };
   await run.sweep();
   assert.ok(only(run.items()).act.includes(`then rerun_checks(pull: "${run.url}"), since a pull request from a fork is not rerun by itself;`), only(run.items()).act);

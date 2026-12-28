@@ -22,7 +22,7 @@ async function furtherCopies() {
   const isolations: Array<readonly string[]> = [[]];
   const wanted = { isWanted: true, refusals: 0 };
   const further = new FurtherCopies({
-    plan, directory, tree: await treeOfCopy(copies[0]!), copies, isolations, isolationOf: async (job) => [`job-${job}`], say: (words) => void said.push(words),
+    plan, directory, tree: await treeOfCopy(copies[0]), copies, isolations, isolationOf: async (job) => [`job-${job}`], say: (words) => void said.push(words),
     isWanted: () => wanted.isWanted, onRefused: () => void (wanted.refusals += 1),
   });
   return { root, directory, further, copies, isolations, said, wanted };

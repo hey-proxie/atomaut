@@ -40,8 +40,8 @@ test("the news after since is answered oldest first with each run's key, a dismi
 
 test("latest says when each live run last did something: an idle one when it went idle, a busy one now, a queued one not at all", () => {
   const { latest } = readSince(20);
-  assert.equal(latest["K-1"]!.at, NOW - 9 * MINUTE);
-  assert.equal(latest["K-2"]!.at, NOW);
+  assert.equal(latest["K-1"].at, NOW - 9 * MINUTE);
+  assert.equal(latest["K-2"].at, NOW);
   assert.equal(latest["K-3"], undefined);
 });
 
@@ -53,7 +53,7 @@ test("HEY-398: latest says a waiting run last did something when it went idle, a
     ],
     runLog: { "K-2": [{ kind: "needs-you", reason: "a menu", at: NOW - 15 * MINUTE }] },
   } as unknown as Queue);
-  assert.deepEqual([latest["K-1"]!.at, latest["K-2"]!.at], [NOW - 25 * MINUTE, NOW - 15 * MINUTE]);
+  assert.deepEqual([latest["K-1"].at, latest["K-2"].at], [NOW - 25 * MINUTE, NOW - 15 * MINUTE]);
 });
 
 test("only the newest changes are answered", () => {

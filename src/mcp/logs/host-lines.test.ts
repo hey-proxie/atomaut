@@ -173,7 +173,7 @@ test("HEY-451: the line leaves out what it does not know, and keeps the board's 
 function saidAndSent(texts: Parameters<typeof mergedLimits>[0], now: number) {
   const claudeLimits = mergedLimits(texts);
   const sent = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: claudeLimits, deploy: null, now });
-  const lines = hostLines(host(claudeLimits === null ? {} : { claudeLimits }), null, { now })[0]!.split("\n").slice(1);
+  const lines = hostLines(host(claudeLimits === null ? {} : { claudeLimits }), null, { now })[0].split("\n").slice(1);
   return { lines, used: valuesOf(sent, "atomaut_allowance_used_percent"), resets: valuesOf(sent, "atomaut_allowance_resets_at_seconds") };
 }
 

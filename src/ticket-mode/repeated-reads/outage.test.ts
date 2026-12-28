@@ -76,7 +76,7 @@ async function checkIn({ lines, clock }: Awaited<ReturnType<typeof outage>>): Pr
   for (const { line, at } of lines) tally.add(JSON.stringify({ MESSAGE: line, _SYSTEMD_USER_UNIT: "atomaut-instance.service", __REALTIME_TIMESTAMP: String(at * 1000) }));
   const since = START - MINUTE;
   const stand = fakeBoard({ [`GET /api/monitoring/errors?since=${since}`]: tally.read() });
-  const { text } = await checkInTools({ board: stand, now: () => since + 20 * MINUTE })[0]!.call({});
+  const { text } = await checkInTools({ board: stand, now: () => since + 20 * MINUTE })[0].call({});
   return text;
 }
 

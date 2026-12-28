@@ -162,7 +162,7 @@ function allowedLaunch(context: PoolContext, run: BareRun): BoardRunLaunch {
   return launch;
 }
 
-const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0]!;
+const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0];
 
 function keep(name: string, why: string): false {
   log(`${name} keeps its pane, restored without its environment and flags: ${why}`);

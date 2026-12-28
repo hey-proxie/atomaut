@@ -94,7 +94,7 @@ test("an overrule on the run is recorded in place of the answer, and stays when 
 
 test("an overrule from outside the queue marks the newest answer of that ticket alone, and none for a ticket with none", () => {
   const { directory, store, read } = kept(queueWith(["K-1", answered(NOW)], ["K-2", answered(NOW)]));
-  store.set(queueWith(["K-1", answered(NOW + 1)], ["K-2", store.get().entries[1]!.autoAnswer]));
+  store.set(queueWith(["K-1", answered(NOW + 1)], ["K-2", store.get().entries[1].autoAnswer]));
   markOverruled(directory, "K-2", { text: "Overrules the automatic answer: no.", now: NOW + 5 });
   markOverruled(directory, "K-3", { text: "Overrules the automatic answer: no.", now: NOW + 6 });
   assert.deepEqual(read(NOW - MINUTE).answers.map(({ key, at, overruledAt }) => [key, at, overruledAt]),
@@ -104,7 +104,7 @@ test("an overrule from outside the queue marks the newest answer of that ticket 
 test("a change with no new answer does not read the record", () => {
   const { directory, said, store } = kept(queueWith(["K-1", answered(NOW)]));
   broken(directory);
-  store.set(queueWith(["K-1", store.get().entries[0]!.autoAnswer]));
+  store.set(queueWith(["K-1", store.get().entries[0].autoAnswer]));
   assert.deepEqual(said, []);
 });
 
@@ -120,8 +120,8 @@ testEach("a record that cannot be read is said, never written over, and fails th
   const { directory, said, store, read } = kept();
   broken(directory, text);
   store.set(queueWith(["K-1", answered(NOW)]));
-  assert.match(said[0]!, /could not be recorded/);
-  assert.match(said[0]!, reason);
+  assert.match(said[0], /could not be recorded/);
+  assert.match(said[0], reason);
   assert.equal(readFileSync(recordPath(directory), "utf8"), text);
   assert.throws(() => read());
 });
@@ -155,7 +155,7 @@ function decided() {
   const source = createFakeTracker([ticket("HEY-2")]);
   const given = { source, now: () => NOW + MINUTE, store: stored.store, settings: { stateDir: stored.directory }, start: async () => {}, wake: () => {}, view: () => ({}) };
   const post = (text: unknown) => decisionWritingRoute(given, { verb: "decision", key: "HEY-2", body: { text } });
-  const overruledAt = () => readAutoAnswers(stored.directory, { since: NOW - MINUTE, isAsked: true }, NOW).answers[0]!.overruledAt;
+  const overruledAt = () => readAutoAnswers(stored.directory, { since: NOW - MINUTE, isAsked: true }, NOW).answers[0].overruledAt;
   return { ...stored, post, overruledAt };
 }
 
@@ -196,7 +196,7 @@ testEach("the run's answer is marked by an overrule that names its time or none,
   const queue = queueWith(["K-1", answered(NOW)]);
   const after = `## Decisions (Dana, 2026-12-27)\n\n* **Decision:** Overrules the automatic answer${named}: no.`;
   const next = personsDecisionLanded(queue, "K-1", { before: "Body.", after, now: NOW + 5 });
-  assert.equal(next.entries[0]!.autoAnswer!.overruledAt, isMarked ? NOW + 5 : undefined);
+  assert.equal(next.entries[0].autoAnswer!.overruledAt, isMarked ? NOW + 5 : undefined);
 });
 
 test("the first read opens at the default, and the route opens at an earlier `since` only when it is asked for", () => {

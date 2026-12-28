@@ -44,8 +44,8 @@ test("HEY-503: started on the board, the thread's client writes the outage's lin
   });
   const errors = lines.filter((line) => line.endsWith("level=error\n"));
   assert.equal(errors.length, 3, lines.join(""));
-  assert.match(errors[0]!, /^ticket:serve: GitHub has not answered for .*, so meanwhile: what reads it or writes to it is not being done level=error/);
-  assert.match(errors[1]!, /seconds?, so meanwhile: CI is not counted level=error/, "the board's lines write it, with what the board's reads say");
-  assert.match(errors[2]!, /^ticket:serve: GitHub has not answered for 11 minutes, so meanwhile: CI is not counted level=error/, "a board on its own ledger says its own");
+  assert.match(errors[0], /^ticket:serve: GitHub has not answered for .*, so meanwhile: what reads it or writes to it is not being done level=error/);
+  assert.match(errors[1], /seconds?, so meanwhile: CI is not counted level=error/, "the board's lines write it, with what the board's reads say");
+  assert.match(errors[2], /^ticket:serve: GitHub has not answered for 11 minutes, so meanwhile: CI is not counted level=error/, "a board on its own ledger says its own");
   assert.ok(lines.some((line) => line.includes("GitHub is not answering") && line.endsWith("level=warn\n")), lines.join(""));
 });

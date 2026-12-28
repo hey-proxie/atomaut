@@ -60,7 +60,7 @@ function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
   const read = async (path: string): Promise<string> => {
     if (path.endsWith("cgroup.procs")) return table.keys().toArray().join("\n");
     const [pid, file] = path.split("/").slice(-2);
-    return textOf(Number(pid), file!);
+    return textOf(Number(pid), file);
   };
   return { procRoot: "/proc", children: async () => [], read };
 }

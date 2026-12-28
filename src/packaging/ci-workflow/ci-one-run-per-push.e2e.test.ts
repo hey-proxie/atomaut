@@ -41,7 +41,7 @@ function assertNotRerun(conclusion: string) {
  */
 function runRepair(world: World, environment: Record<string, string> = {}) {
   const directory = temporaryDirectory("pr-body-edit-");
-  const step = bodyEdit.jobs.repair!.steps![0]!;
+  const step = bodyEdit.jobs.repair.steps![0];
   writeWorld(directory, world);
   writeFakeGh(directory, { failApi: world.failApi === true });
   writeFileSync(join(directory, "script.sh"), step.run!);

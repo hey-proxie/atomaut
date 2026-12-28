@@ -25,7 +25,7 @@ test("A11-184: the integration status is read per agent: current, outdated (v8 <
 test("A11-184: an installed plugin is read from plugins.json by its source, and is where its release tag or its commit says", () => {
   const pinned = installedPlugin(pluginsJson(false), REPO);
   assert.deepEqual(pinned, { pluginId: OLD_ID, ref: null, commit: "35bf28fa1234567890abcdef1234567890abcdef", root: OLD_ROOT });
-  assert.equal(describeInstalled(pinned!), "@35bf28fa");
+  assert.equal(describeInstalled(pinned), "@35bf28fa");
   assert.equal(describeInstalled(installedAt("v0.4.13")), "v0.4.13");
   assert.equal(describeInstalled(installedAt("main")), "@35bf28fa", "a branch is not where it is: the commit is");
   assert.equal(installedPlugin(pluginsJson(false), "someone/else"), null);

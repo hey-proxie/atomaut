@@ -111,7 +111,7 @@ async function startReading(context: TestContext, { client, slice, stamp }: Read
 /** A stand-in of `bytes` in the scope `unit` of `slice`, once it is in it, with the cgroup directory of the slice. */
 async function standIn(slice: string, unit: string, bytes: number): Promise<Stand> {
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, "-p", "MemorySwapMax=0", "--", process.execPath, "-e", ALLOCATOR, String(Math.round(bytes))], { stdio: "ignore" });
-  const cgroup = (): string => /^0::(.*)$/m.exec(readFileSync(`/proc/${child.pid}/cgroup`, "utf8"))![1]!;
+  const cgroup = (): string => /^0::(.*)$/m.exec(readFileSync(`/proc/${child.pid}/cgroup`, "utf8"))![1];
   await until(`${unit} has its process`, () => cgroup().endsWith(`/${unit}`));
   return { child, directory: join("/sys/fs/cgroup", cgroup()) };
 }

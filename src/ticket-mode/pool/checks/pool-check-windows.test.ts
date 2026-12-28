@@ -82,11 +82,11 @@ test("A11-361: a check that waits 7 days after release is scheduled for release 
   const due = board.checks()["A11-352#1"].dueAt;
   assert.equal(due, 10 * HOUR + 7 * DAY, "installed now (its change merged 2 hours ago), so due 7 days from now");
   assert.deepEqual(board.writers(), [], "no verifier run starts on the day it closed");
-  board.clock.at = due! - 1;
+  board.clock.at = due - 1;
   await board.sweep();
   assert.deepEqual(board.writers(), [], "nor a minute before day 7");
   assert.equal(board.checks()["A11-352#1"].state, "open", "waiting is not failing");
-  board.clock.at = due!;
+  board.clock.at = due;
   await board.sweep();
   assert.deepEqual(board.writers().map(({ mode, checks }) => [mode, checks]), [["verify", ["A11-352#1"]]], "at day 7 the run starts");
   assert.deepEqual(quickRequests(board), []);

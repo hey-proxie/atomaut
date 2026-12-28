@@ -64,7 +64,7 @@ function isGivenBeside(name: string, apart: Partial<Ask>): boolean {
   asked(desk, { pid: 1, name, ...HELD, ...apart });
   const waiting = asked(desk, { pid: 2, ...WAITING, wait: true });
   assertAboveFloor(world.sample as HostSample, desk.leases());
-  return waiting.answers[0]!.ok;
+  return waiting.answers[0].ok;
 }
 
 test("HEY-446: on the recorded figures the 4 GB that waited beside each hey436 command is given, and nothing is booked past the floor", () => {
@@ -95,7 +95,7 @@ test("HEY-446: 2026-12-26 14:11Z: with runs using memory outside a lease until t
   const pressed = deskWith(20 * GB, quiet(5, 0.01));
   pressed.world.state = { state: "pressure", why: "memory some 12.0%", quiet: 0 };
   for (const { desk } of [underFloor, pressed]) {
-    assert.equal(asked(desk, { pid: 1, ...SMALL_ASK }).answers[0]!.ok, false);
+    assert.equal(asked(desk, { pid: 1, ...SMALL_ASK }).answers[0].ok, false);
     assert.deepEqual(desk.leases(), []);
   }
 });
@@ -103,7 +103,7 @@ test("HEY-446: 2026-12-26 14:11Z: with runs using memory outside a lease until t
 test("HEY-446: 2026-12-24 13:17Z: with memory stalls at the pressure mark and idle cores, no lease and no start is given", () => {
   const { desk, world } = deskWith(20 * GB, quiet(5, 0));
   world.state = { state: "pressure", why: "memory some 12.0%", quiet: 0 };
-  assert.equal(asked(desk, { pid: 1, jobs: 1, name: "one" }).answers[0]!.ok, false);
+  assert.equal(asked(desk, { pid: 1, jobs: 1, name: "one" }).answers[0].ok, false);
   const start = admit({ role: "plan", keys: [] }, { sample: world.sample, state: world.state, ledger: desk.leases(), peaks: {} }, { runs: 5, claims: [] });
   assert.ok("wait" in start, JSON.stringify(start));
 });
@@ -137,7 +137,7 @@ test("HEY-446: ten runs that start a build in the same second stay within the co
 test("HEY-446: a run that builds outside a lease is counted at what it uses, so an ask for 4 waits", () => {
   const { desk } = deskWith(20 * GB, [12, 0.1]);
   assert.match(JSON.stringify(asked(desk, { pid: 2, jobs: 4 }).answers), /waits for CPU|cores that live runs/);
-  assert.equal(asked(deskWith(20 * GB, [0.1, 0.1]).desk, { pid: 2, jobs: 4 }).answers[0]!.ok, true);
+  assert.equal(asked(deskWith(20 * GB, [0.1, 0.1]).desk, { pid: 2, jobs: 4 }).answers[0].ok, true);
 });
 
 test("HEY-446: a leased command's scope is not the run's own use, in what is left and in what a queued ask is told", () => {
@@ -147,6 +147,6 @@ test("HEY-446: a leased command's scope is not the run's own use, in what is lef
   const sample = world.sample as HostSample;
   world.sample = { ...sample, scopes: [...sample.scopes, scopeSample({ unit: unitOf(1), scope, bytes: GB, cores: 8 })] };
   const waiting = asked(desk, { pid: 2, jobs: 13, wait: true });
-  assert.equal(waiting.answers[0]!.ok, false);
+  assert.equal(waiting.answers[0].ok, false);
   assert.doesNotMatch(JSON.stringify(waiting.answers), /cannot start/);
 });

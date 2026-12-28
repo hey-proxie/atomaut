@@ -162,7 +162,7 @@ async function twoAnsweredPulls() {
   };
   const queue = made.store.get();
   const outcome = { kind: "ready-pr", prs: urls.map((url) => ({ repo: "nbl-ui-netbox", url })) } as Outcome;
-  made.store.set({ ...queue, entries: [{ ...queue.entries[0]!, phase: "finished", finishedAt: 0, rounds: MAX_FEEDBACK_ROUNDS - 1, outcome }] });
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 0, rounds: MAX_FEEDBACK_ROUNDS - 1, outcome }] });
   const pool = made.restart({ codeHost: host, reviewer: { ...reviewer, start } });
   await pool.reviewNewHeads();
   for (const url of urls) {
@@ -172,7 +172,7 @@ async function twoAnsweredPulls() {
   await pool.reviewNewHeads();
   for (const url of urls) host.pullAt(url)!.replies = [{ author: "worker-bot", at: NOW + 2, url: `${url}#c`, text: "This is not a defect in this diff." }];
   waiting.on = true;
-  return { pool, host, reviewer, urls, held, rounds: () => made.store.get().entries[0]!.rounds };
+  return { pool, host, reviewer, urls, held, rounds: () => made.store.get().entries[0].rounds };
 }
 
 test("HEY-337: two pull requests of one run do not both take its last re-review round while the first claim waits", async () => {

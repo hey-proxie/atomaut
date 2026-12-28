@@ -78,14 +78,14 @@ test("a refused claim leaves exactly one claim-refused line, whose reason is the
   inClaimHome((home) => {
     const run = runRowClaim(CLAIM);
     assert.equal(run.status, 1, `a refused claim exits 1: ${run.stderr}`);
-    const printed = run.stdout.split("\n", 1)[0]!;
+    const printed = run.stdout.split("\n", 1)[0];
     assert.equal(printed, `${PRINTED_PREFIX}${REFUSAL}`, "the verdict the tool printed is the refusal, unchanged");
     const lines = readFileSync(ledgerUnder(home), "utf8").split("\n").filter((line) => line !== "");
     assert.equal(lines.length, 1, "one refusal, one line");
     const [entry] = parseFailureLedger(lines.join("\n"));
-    assert.equal(entry!.classKey, CLAIM_REFUSED_KIND);
-    assert.equal(entry!.ref, printed.slice(PRINTED_PREFIX.length), "the reason is the printed refusal's first line, which is the whole refusal here");
-    assert.ok(Math.abs(entry!.at - Date.now()) < 60 * MINUTE, "stamped with the time it was refused");
+    assert.equal(entry.classKey, CLAIM_REFUSED_KIND);
+    assert.equal(entry.ref, printed.slice(PRINTED_PREFIX.length), "the reason is the printed refusal's first line, which is the whole refusal here");
+    assert.ok(Math.abs(entry.at - Date.now()) < 60 * MINUTE, "stamped with the time it was refused");
   });
 });
 
@@ -122,8 +122,8 @@ test("a decline that cannot read its row says COULD NOT DETERMINE, exits 2, and 
     const entries = ledgerEntriesUnder(home);
     assert.equal(entries.length, 1, "one refusal, one line");
     const [entry] = entries;
-    assert.equal(entry!.classKey, CLAIM_REFUSED_KIND);
-    assert.equal(entry!.ref, printed.slice("COULD NOT DETERMINE: ".length), "the reason is the printed message's first line");
+    assert.equal(entry.classKey, CLAIM_REFUSED_KIND);
+    assert.equal(entry.ref, printed.slice("COULD NOT DETERMINE: ".length), "the reason is the printed message's first line");
   });
 });
 

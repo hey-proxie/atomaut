@@ -236,7 +236,7 @@ export async function isScopeGone(seams: Pick<ScopeSeams, "isLoaded">, scope: st
 const isRunScope = (cgroup: string): boolean => /\/agent-org-run-[^/]*\.scope$/.test(cgroup);
 
 /** The first line of what `error` says. PURE. */
-const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0]!;
+const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
 
 /** The pid of the shell herdr's `pane process-info` answer, `processInfo`, names, or null. PURE. */
 export function shellPidOf(processInfo: string): number | null {

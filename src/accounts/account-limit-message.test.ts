@@ -39,7 +39,7 @@ const at = (iso: string): number => Date.parse(iso);
 test("A11-434: the transcript sample of Claude Code 2.1.296 is the session's last reply, recognised, with its reset at 8am London on 15 Oct", () => {
   const said = lastSaidInTail(`{"cut line\n${TRANSCRIPT_2_1_296}\n`);
   assert.deepEqual(said, { role: "assistant", text: "You've hit your weekly limit · resets Oct 15, 8am (Europe/London)", at: at("2026-10-13T20:40:20.028Z") });
-  assert.deepEqual(spentIn(said!), { text: said!.text, until: at("2026-10-15T07:00:00Z") });
+  assert.deepEqual(spentIn(said), { text: said.text, until: at("2026-10-15T07:00:00Z") });
 });
 
 test("A11-434: the pane sample of Claude Code 2.1.299 is recognised on its own line, behind the reply glyph and a no-break space, with the same reset", () => {

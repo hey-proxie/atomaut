@@ -123,7 +123,7 @@ export function strays(procs: readonly ProcInfo[], world: StrayWorld): Stray[] {
 function strayOf(proc: ProcInfo, world: StrayWorld, known: StrayKnown): Stray | null {
   const found = placed(proc);
   if (found === null || !found.path.startsWith(`${world.root}/`) || isNever(proc, { spared: known.spared, panes: world.panes })) return null;
-  const run = found.path.slice(world.root.length + 1).split("/", 1)[0]!;
+  const run = found.path.slice(world.root.length + 1).split("/", 1)[0];
   const unit = runUnitName(run);
   const placing = { running: world.live.has(unit), unit, since: known.current.get(unit), deleted: found.deleted };
   return !NOT_A_RUN.has(run) && isLeft(proc, placing) ? { proc, run, deleted: found.deleted } : null;

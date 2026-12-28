@@ -248,7 +248,7 @@ test("A11-249: a record file that is not a record is read again from the code ho
   writeFileSync(join(folderOf(made), "a11ign-announcement-emulator-14.json"), "{}\n");
   await made.pool.refreshTracker();
   assert.deepEqual([listed(made).length, recordOf(made).kind, recordOf(made).posted], [1, "unique", true]);
-  assert.ok(!listed(made)[0]!.text.includes("undefined"));
+  assert.ok(!listed(made)[0].text.includes("undefined"));
 });
 
 async function runWithStderrSaidTo(said: string[], run: AsyncStep): Promise<void> {

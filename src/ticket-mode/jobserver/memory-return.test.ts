@@ -14,7 +14,7 @@ test("HEY-525: a lease that gave memory back is said to hold what fits by what i
   desk.sweep();
   world.now += 700_000;
   desk.sweep();
-  assert.equal(desk.small()[0]!.couldHold, 4);
+  assert.equal(desk.small()[0].couldHold, 4);
 });
 
 test("HEY-525: cores kept for an ask short of memory are given up after ten minutes of it, counted over the times it was seen short", () => {

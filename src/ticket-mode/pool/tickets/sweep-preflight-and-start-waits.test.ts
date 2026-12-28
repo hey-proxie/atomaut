@@ -264,7 +264,7 @@ test("HEY-406: a Grill writes its answers when all that changed while it ran is 
   fixture.store.set(withBoardRecord(fixture.store.get(), "NBF-1", "Arm it."));
   await grillEnds(fixture, { kind: "decided", ticket: "NBF-1" }, "## Decisions\n\n**Sort?** Yes.\n");
   assert.deepEqual([fixture.run().failure, fixture.written.length], [undefined, 1]);
-  assert.match(fixture.written[0]!.text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
+  assert.match(fixture.written[0].text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
   assert.equal("boardRecords" in shownWriter(fixture.run()), false, "the page is not sent the record");
 });
 

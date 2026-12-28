@@ -104,7 +104,7 @@ test("HEY-451: 50 loops held to 2 CPUs take the load past the cores and do not s
   for (let looks = 0; looks < 3; looks += 1) sample = await lookAgain(jobserver);
 
   const { state } = jobserver.hostView();
-  const scope = sample.scopes[0]!;
+  const scope = sample.scopes[0];
   context.diagnostic(`load ${sample.load.toFixed(1)} of ${sample.cores} cores, ${percentOf(sample.inUse!)}% in use, host cpu some ${sample.psi.cpu.some.avg10}%, judged ${cpuStall(sample)}%, the loops' ${scope.cpuSome}%, runnable ${scope.runnable} of ${sample.runnable}, state ${state!.state} (${state!.why})`);
   assert.ok(sample.inUse! < FULL_SHARE, "the host filled up beside the loops: run it again when it is calmer");
   assert.equal(scope.isHeld, true);

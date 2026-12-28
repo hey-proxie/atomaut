@@ -106,7 +106,7 @@ function startCommand(spec: ProcessSpec, append: ChunkAppend): Child {
 /** The other processes of this unit's cgroup. */
 function othersInUnit(): number[] {
   const read = attempt(() => {
-    const group = /^0::(.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"))![1]!;
+    const group = /^0::(.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"))![1];
     return readFileSync(`/sys/fs/cgroup${group}/cgroup.procs`, "utf8").split("\n").filter(Boolean).map(Number);
   });
   return read.ok ? read.value.filter((pid) => pid !== process.pid) : [];

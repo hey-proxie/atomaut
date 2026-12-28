@@ -21,12 +21,12 @@ export const readCopyUnder = (slice: string): ReadCopy => async (scope) => {
 
 /** What the five files say, `cpu`, `cpuPressure`, `ioPressure`, `current` and `stat` in the order `readCopyUnder` reads them; null when one of them does not say it. PURE. */
 export function readingOf([cpu, cpuPressure, ioPressure, current, stat]: readonly string[]): Reading | null {
-  const cpuMicros = numberIn(cpu!, /^usage_usec (\d+)$/m);
-  const cpuStallMicros = stallIn(cpuPressure!);
-  const ioStallMicros = stallIn(ioPressure!);
-  const charged = numberIn(current!, /^(\d+)/);
+  const cpuMicros = numberIn(cpu, /^usage_usec (\d+)$/m);
+  const cpuStallMicros = stallIn(cpuPressure);
+  const ioStallMicros = stallIn(ioPressure);
+  const charged = numberIn(current, /^(\d+)/);
   if ([cpuMicros, cpuStallMicros, ioStallMicros, charged].includes(null)) return null;
-  return { cpuMicros: cpuMicros!, cpuStallMicros: cpuStallMicros!, ioStallMicros: ioStallMicros!, heldBytes: heldBytes(charged!, stat!) };
+  return { cpuMicros: cpuMicros!, cpuStallMicros: cpuStallMicros!, ioStallMicros: ioStallMicros!, heldBytes: heldBytes(charged!, stat) };
 }
 
 const stallIn = (pressure: string): number | null => numberIn(pressure, /^some .*\btotal=(\d+)$/m);

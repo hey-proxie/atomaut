@@ -17,7 +17,7 @@ export const shaOf = (tag: string): string => Buffer.from(tag).toString("hex").p
  */
 export function memoryToolGit(repository: ToolRepository): ToolGit {
   return (arguments_) => {
-    const answer = ANSWERS[arguments_[0]!]?.(repository, arguments_);
+    const answer = ANSWERS[arguments_[0]]?.(repository, arguments_);
     if (answer === undefined) throw new Error(`the stand-in git does not know: git ${arguments_.join(" ")}`);
     return answer;
   };
@@ -29,7 +29,7 @@ const ANSWERS: Record<string, ToolAnswer> = {
   tag: (repository, arguments_) => (arguments_.join(" ") === "tag --list" ? lines([...repository.fetched].toSorted(compareCodeUnits)) : undefined),
   status: (repository, arguments_) => (arguments_.join(" ") === "status --porcelain --untracked-files=no" ? lines(repository.modified ?? []) : undefined),
   fetch: fetched,
-  "rev-parse": (repository, arguments_) => `${shaOf(releaseAt(repository, arguments_[1]!))}\n`,
+  "rev-parse": (repository, arguments_) => `${shaOf(releaseAt(repository, arguments_[1]))}\n`,
   "ls-tree": listed,
   checkout: checkedOut,
 };
@@ -42,9 +42,9 @@ function fetched(repository: ToolRepository, arguments_: string[]): string | und
 
 function listed(repository: ToolRepository, arguments_: string[]): string | undefined {
   const [, ...rest] = arguments_;
-  if (rest[0] === "-r" && rest[1] === "--name-only") return lines([...repository.releases[releaseAt(repository, rest[2]!)]!].toSorted(compareCodeUnits));
+  if (rest[0] === "-r" && rest[1] === "--name-only") return lines([...repository.releases[releaseAt(repository, rest[2])]].toSorted(compareCodeUnits));
   if (rest[0] !== "--name-only" || rest[2] !== "--") return undefined;
-  return lines(repository.releases[releaseAt(repository, rest[1]!)]!.filter((file) => file === rest[3]));
+  return lines(repository.releases[releaseAt(repository, rest[1])].filter((file) => file === rest[3]));
 }
 
 function releaseAt(repository: ToolRepository, ref: string): string {
@@ -55,6 +55,6 @@ function releaseAt(repository: ToolRepository, ref: string): string {
 
 function checkedOut(repository: ToolRepository, arguments_: string[]): string | undefined {
   if (arguments_[1] !== "--detach" || arguments_[3] !== "--quiet") return undefined;
-  Object.assign(repository, { head: releaseAt(repository, arguments_[2]!) });
+  Object.assign(repository, { head: releaseAt(repository, arguments_[2]) });
   return "";
 }

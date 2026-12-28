@@ -14,7 +14,7 @@ const windowOf = (pair: Figures["week"]) => (pair === undefined ? undefined : { 
 export function queueOf(queue: Queue, keys: readonly string[]): Queue {
   const entries = keys.map((each) => {
     const [key, batch] = each.split(":").toReversed();
-    return { ticket: { key: key! }, phase: "running", ...(batch !== undefined && { batch }) } as unknown as Entry;
+    return { ticket: { key: key }, phase: "running", ...(batch !== undefined && { batch }) } as unknown as Entry;
   });
   return { ...queue, entries };
 }

@@ -40,7 +40,7 @@ type Replay = ReturnType<typeof host>;
 
 /** Start `trace` on a replay's `desk` when it is not among those that `ran` and its lease is given: it joins the `growing` jobs and the host is looked at with `look`. */
 function startTrace({ desk, growing, look }: Replay, trace: (typeof TRACES)[number], ran: string[]): void {
-  if (ran.includes(trace.name) || !askTrace(desk, trace).answers[0]!.ok) return;
+  if (ran.includes(trace.name) || !askTrace(desk, trace).answers[0].ok) return;
   ran.push(trace.name);
   growing.set(trace.pid, trace.bytes);
   look();

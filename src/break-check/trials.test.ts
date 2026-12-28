@@ -27,7 +27,7 @@ async function crowdedOutcome(ends: ReadonlyArray<Partial<RunEnd>>) {
 /** The outcome of one fault that `tests` reach, with the clock `now` and the `run` of each request. */
 async function outcomeOf({ run, tests = [NEAR], now = () => 0 }: TrialOf) {
   const { tried } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": tests }, jobs: 1, deadline: 10, now, run });
-  return tried[0]!.outcome;
+  return tried[0].outcome;
 }
 
 test("HEY-439: a test that passed and now fails is a catch, and every test passing is not caught", async () => {
@@ -90,7 +90,7 @@ test("HEY-439: a test that fails with no fault is left out and named, and the ru
   const run = oneRed(bails);
   const { tried, alreadyFailing } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": two }, jobs: 1, deadline: 10, now: () => 0, run });
   assert.deepEqual(alreadyFailing, ["src/red.test.ts > t"]);
-  assert.deepEqual(tried[0]!.outcome, { kind: "not-caught", isSkipped: false });
+  assert.deepEqual(tried[0].outcome, { kind: "not-caught", isSkipped: false });
   assert.deepEqual(bails, [false]);
 });
 
@@ -109,7 +109,7 @@ test("HEY-439: the changed and directly importing tests run first, then the rest
   const batches = batchesOf([...far, { test: "src/farther.test.ts", distance: 4 }, NEAR, { test: "src/own.test.ts", distance: 0 }]);
   assert.deepEqual(batches[0], ["src/own.test.ts", "src/a.test.ts"]);
   assert.deepEqual(batches.map((batch) => batch.length), [2, 8, 2]);
-  assert.equal(batches[2]![1], "src/farther.test.ts");
+  assert.equal(batches[2][1], "src/farther.test.ts");
 });
 
 test("HEY-439: every fault gets its nearest tests before any fault gets farther ones", async () => {
@@ -132,7 +132,7 @@ test("HEY-439: a run that cannot be made ends the trials with its reason, and a 
   const trials = { faults: [FAULT], jobs: 1, deadline: 10, now: () => 0, run: unstartable };
   await assert.rejects(runTrials({ ...trials, tests: { "src/a.ts": [NEAR] } }), /no runner/);
   const { tried } = await runTrials({ ...trials, tests: {} });
-  assert.deepEqual(tried[0]!.outcome, { kind: "no-test" });
+  assert.deepEqual(tried[0].outcome, { kind: "no-test" });
 });
 
 test("HEY-505: a whole command that fails with no fault is run ONCE, and no fault is tried or settled", async () => {
@@ -172,7 +172,7 @@ test("HEY-505: an unbroken run of a whole command that the memory limit, the hos
 async function assertOutOfTime(trial: WholeCommandOf): Promise<void> {
   const { results } = await wholeCommand({ ...trial, faults: [FAULT] });
   assert.equal(results.broken, undefined);
-  assert.deepEqual(results.tried[0]!.outcome, { kind: "not-run", why: "the time for the whole run ended" });
+  assert.deepEqual(results.tried[0].outcome, { kind: "not-run", why: "the time for the whole run ended" });
 }
 
 test("HEY-505: the end of the whole time says nothing of the command: its faults are NOT RUN", async () => {
@@ -189,7 +189,7 @@ test("HEY-505: a usable command is run once without a fault, and a run with no r
   assert.equal(usable.results.broken, undefined);
   const unrunnable = await wholeCommand({ end: { report: null }, faults: [{ ...FAULT, unrunnable: "does not parse" }] });
   assert.deepEqual(unrunnable.asked, []);
-  assert.deepEqual(unrunnable.results.tried[0]!.outcome, { kind: "not-run", why: "does not parse" });
+  assert.deepEqual(unrunnable.results.tried[0].outcome, { kind: "not-run", why: "does not parse" });
 });
 
 const FAR = { test: "src/far.test.ts", distance: 9 };
@@ -227,7 +227,7 @@ async function changedOutcome({ unbroken = "pass", ends = Infinity, tests = [NEA
     return ended({ report: report(files) });
   };
   const { tried, problems } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": tests }, changed: new Set([FAR.test]), jobs: 1, deadline: 10, now: () => (runs >= ends ? 10 : 0), run });
-  return { outcome: tried[0]!.outcome, problems };
+  return { outcome: tried[0].outcome, problems };
 }
 
 test("HEY-515: a row cut short says how many changed tests gave no verdict, and none once they all did", async () => {
@@ -255,7 +255,7 @@ test("HEY-515: after an unusable changed run, others that all cannot say anythin
     return ended({ report: report(files, "skip") });
   };
   const { tried } = await runTrials({ faults: [FAULT], tests: { "src/a.ts": [NEAR, FAR] }, changed: new Set([FAR.test]), jobs: 1, deadline: 10, now: () => 0, run });
-  assert.deepEqual(tried[0]!.outcome, { kind: "not-run", why: "the unbroken run of src/far.test.ts gave no test result" });
+  assert.deepEqual(tried[0].outcome, { kind: "not-run", why: "the unbroken run of src/far.test.ts gave no test result" });
 });
 
 test("HEY-515: an unchanged test whose run without the fault cannot be used settles the fault at once", async () => {

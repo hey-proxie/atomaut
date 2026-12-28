@@ -62,7 +62,7 @@ test("HEY-533 Done-when: copies that sleep finish at least 3 times sooner on the
   assert.ok(off.tookMs >= 3 * on.tookMs, `${off.tookMs} ms without the looks, ${on.tookMs} ms with them`);
   assert.ok(on.most > LEASE);
   assert.ok(on.said.some((words) => words.startsWith("break-check: the copies mostly wait (0.0 of 2 cores): up to")), on.said.join("\n"));
-  assert.ok(on.waits[0]!.waitedMs > 0);
+  assert.ok(on.waits[0].waitedMs > 0);
 });
 
 test("HEY-533 Done-when: copies that compute are never more than the cores held", async () => {

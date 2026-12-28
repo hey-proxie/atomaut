@@ -119,7 +119,7 @@ test("an unreadable record holds Claude work with no end, until the file is repa
     const held = pausedNow(RESET + 86_400_000, { dir: directory, state: flagOn(), account: ACCOUNT });
     assert.ok(held !== null, "held, whatever the time");
     assert.equal(held?.seenOn, UNREADABLE_RECORD);
-    assert.match(pauseRefusal(held!), /account-limit\.json cannot be read/);
+    assert.match(pauseRefusal(held), /account-limit\.json cannot be read/);
     writeFileSync(path, JSON.stringify({ [ACCOUNT]: { limitedUntil: "soon" } }));
     assert.ok(pausedNow(NOW, { dir: directory, state: flagOn(), account: ACCOUNT }) !== null, "a file that is not a record holds too");
     writeAccountLimits(path, {});

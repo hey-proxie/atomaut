@@ -53,7 +53,7 @@ test("a call that was cut or could not start carries the spawn error's code, whi
 test("the async runner resolves with the text and rejects with the same error the sync runner throws", async () => {
   const ok = injected({ status: 0, stdout: "text", stderr: "" });
   assert.equal(await asyncRunnerWith(ok.dependencies, { timeoutMs: 60_000, maxBuffer: 64_000_000 })(["issue", "view", "1"]), "text");
-  assert.deepEqual(ok.called[0]!.options, { timeoutMs: 60_000, maxBuffer: 64_000_000 });
+  assert.deepEqual(ok.called[0].options, { timeoutMs: 60_000, maxBuffer: 64_000_000 });
   const failed = injected({ status: 1, stdout: "", stderr: "gh: Label does not exist (HTTP 404)\n" });
   await assert.rejects(() => asyncRunnerWith(failed.dependencies, { echo: false })(["api", "x"]), (error: unknown) => error instanceof GhFailure && /Label does not exist/.test((error as GhFailure).stderr));
 });
@@ -61,7 +61,7 @@ test("the async runner resolves with the text and rejects with the same error th
 test("the answering runner never throws: it answers the status and what was printed, the spawn error where there was one, and hands its input on", () => {
   const exited = injected({ status: 1, stdout: "headers", stderr: "gh: HTTP 304" });
   assert.deepEqual(answeringRunnerWith(exited.dependencies)(["api", "-i", "p"], { input: "the body" }), { status: 1, stdout: "headers", stderr: "gh: HTTP 304" });
-  assert.deepEqual(exited.called[0]!.options, { input: "the body" });
+  assert.deepEqual(exited.called[0].options, { input: "the body" });
   const absent = injected({ status: null, stdout: "", stderr: "spawnSync gh ENOENT", spawnError: "spawnSync gh ENOENT" });
   assert.deepEqual(answeringRunnerWith(absent.dependencies)(["api"]), { status: null, stdout: "", stderr: "spawnSync gh ENOENT", error: "spawnSync gh ENOENT" });
 });
@@ -69,7 +69,7 @@ test("the answering runner never throws: it answers the status and what was prin
 test("a runner that names no bound passes none on, so the process's own default of ten minutes applies (A11-160, step 9)", () => {
   const { called, dependencies } = injected({ status: 0, stdout: "answer", stderr: "" });
   runnerWith(dependencies, {})(["api", "graphql"]);
-  assert.equal(called[0]!.options.timeoutMs, undefined, "no bound is named, so none is passed on");
+  assert.equal(called[0].options.timeoutMs, undefined, "no bound is named, so none is passed on");
   const source = readFileSync(new URL("../../../src/plugins/real-seams.ts", import.meta.url), "utf8");
   assert.match(source, /const DEFAULT_EXEC_MS = 600_000;/);
   assert.match(source, /options\.timeoutMs \?\? DEFAULT_EXEC_MS/);

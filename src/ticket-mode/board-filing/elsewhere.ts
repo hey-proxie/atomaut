@@ -30,7 +30,7 @@ export async function sendElsewhere(state: PassState, bound: readonly Bound<Pend
  */
 function boundOf(group: TicketGroup, memberOf: ReadonlyMap<string, Bound>): BoundGroup {
   const [first, ...others] = membersOf(group).map(({ id }) => memberOf.get(id)!);
-  return [first!, ...others];
+  return [first, ...others];
 }
 
 /**

@@ -202,7 +202,7 @@ export class Relief {
     const directory = attempted.ok ? attempted.value : null;
     if (directory === null) return { written: [], refused: scopes.length > 0 };
     const results = await Promise.all(scopes.map(async (scope) => ({ scope, result: await attemptAsync(() => this.#seams.write(join(directory, scope, "cgroup.freeze"), value)) })));
-    const refused = results.flatMap(({ result }) => (result.ok || isGone(result.error) ? [] : [messageOf(result.error).split("\n", 1)[0]!]));
+    const refused = results.flatMap(({ result }) => (result.ok || isGone(result.error) ? [] : [messageOf(result.error).split("\n", 1)[0]]));
     if (refused.length > 0) this.#sayOnce(`a scope could not be ${value === "1" ? "frozen" : "thawed"}: ${refused[0]}`);
     return { written: results.filter(({ result }) => result.ok).map(({ scope }) => scope), refused: refused.length > 0 };
   }

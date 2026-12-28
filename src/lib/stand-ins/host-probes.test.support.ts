@@ -12,11 +12,11 @@ import type { Asked, Said } from "./stand-in-programs.test.support.types.ts";
  */
 export function hostProbes({ file, args }: Asked): Said | undefined {
   if (file === "codex") return { error: "ENOENT" };
-  if (file === "bash" && args[0]?.endsWith("/install-reviewer-bin.sh")) return doorInstalled(args[0], args[1]!);
+  if (file === "bash" && args[0]?.endsWith("/install-reviewer-bin.sh")) return doorInstalled(args[0], args[1]);
   if (file !== "git") return undefined;
   if (args[0] === "tag") return { stdout: "" };
   if (args[2] === "rev-parse") return { status: 128, stderr: "fatal: not a git repository\n" };
-  return args[0] === "config" && args[1] === "--file" ? configValues(args[2]!, args[4]!) : undefined;
+  return args[0] === "config" && args[1] === "--file" ? configValues(args[2], args[4]) : undefined;
 }
 
 /** What the fake code host's `installer` leaves at `destination` when nothing was there: its door, executable. */
@@ -48,5 +48,5 @@ function sectionOf(block: string): string {
 
 function valueOf(line: string, name: string): string[] {
   const setting = /^\s*([\w-]+)\s*=\s*(.*?)\s*$/.exec(line);
-  return setting?.[1] === name ? [setting[2]!] : [];
+  return setting?.[1] === name ? [setting[2]] : [];
 }

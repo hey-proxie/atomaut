@@ -39,7 +39,7 @@ function seenBy(context: PoolContext): Seen {
 
 async function logIdleEnds(directory: string, own: Seen): Promise<void> {
   const text = await idleEndsText(directory);
-  const fresh = text.split("\n").filter((line) => line !== "" && !own.logged.has(line) && Date.parse(line.split("\t", 1)[0]!) >= own.from);
+  const fresh = text.split("\n").filter((line) => line !== "" && !own.logged.has(line) && Date.parse(line.split("\t", 1)[0]) >= own.from);
   for (const line of fresh) logIdleEnd(line, own);
 }
 

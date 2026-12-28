@@ -19,13 +19,13 @@ const VIEW: BudgetView = {
 /** The first line of the answer with `runs` live runs that hold `runCores`. */
 async function headWith(runs: number, runCores: number): Promise<string> {
   const { text } = await call({}, { ...VIEW, runs, runCores });
-  return text.split("\n", 1)[0]!;
+  return text.split("\n", 1)[0];
 }
 
 async function call(toolArguments: Record<string, unknown>, view: BudgetView = VIEW) {
   const board = fakeBoard({ "GET /api/budget": view });
   const [tool] = budgetTools({ board });
-  return { ...(await tool!.call(toolArguments)), calls: board.calls };
+  return { ...(await tool.call(toolArguments)), calls: board.calls };
 }
 
 test("HEY-143: the concise answer is the budget, why, and each lease", async () => {

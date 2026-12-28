@@ -17,7 +17,7 @@ const set = (host: Host, pid: number, over: Partial<RunProcess>): void => void h
 const spend = (host: Host, pid: number, ticks: number): void => set(host, pid, { cpuTicks: host.table.get(pid)!.cpuTicks + ticks });
 /** The `stat` of run 1's process 13 on `host` is refused: nothing of it is known. */
 const hideStat = (host: Host): void => set(host, 13, { unread: true, ppid: 0, started: 0, cpuTicks: 0, reapedTicks: 0, diskBytes: 0, readBytes: 0 });
-const reasonOf = (host: Host): string => host.signals()[0]!.reason;
+const reasonOf = (host: Host): string => host.signals()[0].reason;
 
 /** Run 1 with an unread process (pid 13), which `over` says more of, and run 2 with a reader (pid 23) that moves a little at each look. */
 function hiddenA(over: Partial<RunProcess> = {}): Host {
@@ -30,9 +30,9 @@ test("HEY-460: a disk hold with an unread process at work names no run and stops
   const host = hiddenA();
   await host.looks(12 * MINUTE_LOOKS, () => { spend(host, 13, 100); move(host, 23, MB); }, IO_FULL);
   assert.deepEqual(host.sent, []);
-  assert.equal(host.signals()[0]!.key, null);
+  assert.equal(host.signals()[0].key, null);
   assert.equal(reasonOf(host), "io full held 1 start for 11 min, and the board may not read what 1 process of HEY-1 did: nothing is stopped");
-  assert.equal(host.signals()[0]!.act, "the board stops nothing; look at what runs on the host");
+  assert.equal(host.signals()[0].act, "the board stops nothing; look at what runs on the host");
 });
 
 test("HEY-460: several unread processes are counted and their runs named once each, in order of name", async () => {
@@ -46,7 +46,7 @@ test("HEY-460: several unread processes are counted and their runs named once ea
 test("HEY-460: an idle unread process does not hold the watch back: the other run's reader is named at 5 minutes and stopped at 10", async () => {
   const host = hiddenA({ cpuTicks: 500 });
   await host.looks(5 * MINUTE_LOOKS + 1, () => move(host, 23, MB), IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(5 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
 });
@@ -97,7 +97,7 @@ test("HEY-460: after a stop the clocks start again, so an unread process that ha
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
   host.put(worked);
   await host.looks(5 * MINUTE_LOOKS + 1, () => move(host, 23, MB), IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
 });
 
 test("HEY-460: a process unread at first and then readable adds nothing at that look, and only what it moves afterwards", async () => {
@@ -108,9 +108,9 @@ test("HEY-460: a process unread at first and then readable adds nothing at that 
   await host.looks(5 * MINUTE_LOOKS - 1, () => move(host, 23, MB), IO_FULL);
   set(host, 13, { unread: undefined, diskBytes: 50 * GB });
   await host.looks(1, () => {}, IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(1, () => move(host, 13, GB), IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-1");
+  assert.equal(host.signals()[0].key, "HEY-1");
   assert.match(reasonOf(host), /moved 1\.0 GB/);
 });
 
@@ -123,7 +123,7 @@ for (const [refused, hide] of [["io", (host: Host) => set(host, 13, { unread: tr
     await host.looks(5 * MINUTE_LOOKS - 1, () => move(host, 23, MB), IO_FULL);
     host.put({ ...before, diskBytes: 8 * GB });
     await host.looks(1, () => {}, IO_FULL);
-    assert.equal(host.signals()[0]!.key, "HEY-1");
+    assert.equal(host.signals()[0].key, "HEY-1");
     assert.match(reasonOf(host), /moved 3\.0 GB/);
   });
 }
@@ -137,7 +137,7 @@ test("HEY-460: what a child moved before it ended is not counted again on a pare
   await host.looks(1, () => {}, IO_FULL);
   set(host, 12, { unread: undefined, diskBytes: 9 * GB });
   await host.looks(5 * MINUTE_LOOKS - 1, () => move(host, 23, MB), IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   await host.looks(1, () => move(host, 12, GB), IO_FULL);
   assert.match(reasonOf(host), /\(pid 12\) moved 1\.0 GB/, "the 9 GB its child had moved is taken off once, not again");
 });
@@ -149,7 +149,7 @@ test("HEY-460: a process only ever seen with its stat refused takes its first re
   await host.looks(2, () => {}, IO_FULL);
   host.put({ ...readable, diskBytes: 50 * GB, cpuTicks: 500 });
   await host.looks(5 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
-  assert.equal(host.signals()[0]!.key, "HEY-2");
+  assert.equal(host.signals()[0].key, "HEY-2");
   set(host, 13, { unread: true });
   await host.looks(5 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"], "it has been idle since it was first read");
@@ -170,7 +170,7 @@ test("HEY-460: a CPU hold counts an unread process's ticks, names its run, and s
   host.put(proc({ pid: 14, ppid: 12, unit: FIRST, command: "lighter" }));
   await host.looks(11 * MINUTE_LOOKS, () => { spend(host, 13, 100); spend(host, 14, 10); }, CPU_SOME);
   assert.deepEqual(host.sent, []);
-  assert.equal(host.signals()[0]!.key, "HEY-1");
+  assert.equal(host.signals()[0].key, "HEY-1");
   assert.match(reasonOf(host), /^HEY-1 caused it \([\d.]+ CPU min in 10 min while cpu some held 1 start\), and no command of it runs that may be stopped$/);
 });
 
@@ -204,7 +204,7 @@ test("HEY-460: a CPU hold with a process whose stat is refused stops nothing and
   hideStat(host);
   await host.looks(11 * MINUTE_LOOKS, () => spend(host, 23, 100), CPU_SOME);
   assert.deepEqual(host.sent, []);
-  assert.equal(host.signals()[0]!.key, null);
+  assert.equal(host.signals()[0].key, null);
   assert.equal(reasonOf(host), "cpu some held 1 start for 10 min, and the board may not read what 1 process of HEY-1 did: nothing is stopped");
 });
 

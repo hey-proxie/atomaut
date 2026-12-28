@@ -36,10 +36,10 @@ test("each problem is an item that says whether a copy stays, and goes with its 
   assert.deepEqual(await listed(), [], "no record");
   recordProblems(place.dir, [TROUBLE, { ...TROUBLE, file: "grafana/", installed: false }], 5);
   const [file, folder] = await listed();
-  assert.deepEqual([file!.kind, file!.key, file!.target, file!.since], ["dashboard-not-installed", null, "example/shop ops/a.json", 5]);
-  assert.equal(file!.reason, "the dashboard ops/a.json of example/shop is not installed: it has no title; the last good copy stays");
-  assert.equal(folder!.reason, "the dashboards in grafana/ of example/shop are not updated: it has no title; none is installed");
-  assert.match(file!.act, /dashboardFiles/);
+  assert.deepEqual([file.kind, file.key, file.target, file.since], ["dashboard-not-installed", null, "example/shop ops/a.json", 5]);
+  assert.equal(file.reason, "the dashboard ops/a.json of example/shop is not installed: it has no title; the last good copy stays");
+  assert.equal(folder.reason, "the dashboards in grafana/ of example/shop are not updated: it has no title; none is installed");
+  assert.match(file.act, /dashboardFiles/);
   recordProblems(place.dir, [], 6);
   assert.deepEqual(await listed(), []);
 });
