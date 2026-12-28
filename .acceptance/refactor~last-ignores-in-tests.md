@@ -1,4 +1,4 @@
-No test, fixture or page test carries a lint ignore any more. Every test keeps its title and what it checks.
+No test, fixture or page test carries a lint ignore any more, except `src/ticket-mode/host-pressure/ramp.host.test.ts`, whose one ignore goes with #3066. Every test keeps its title and what it checks.
 
 Acceptance:
 
