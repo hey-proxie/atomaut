@@ -6,9 +6,9 @@
  * NOT `memory.peak` (HEY-290): the kernel counts page cache in it, which it takes back when others need memory, so a run that read and wrote many files looked far larger than it was.
  *
  * A RUN IS ITS OWN SCOPES TOGETHER: a heavy command's scope sits beside its run's, not inside it, and is learnt under `cmd:<name>` and reserved by its lease, so the run's peak leaves it out (HEY-172): it is the
- * most its own scopes held together at one look, never a sum over looks. A command is its own scope and, of a lease's, the parts of it
- * that live at the same look, as a break check's copies do (HEY-520). Its jobs are then no more than the most parts seen at
- * one look: a lease may hold more cores than it has copies, and the next one starts a copy for each. A scope seen but once has a memory peak and no CPU figure.
+ * most its own scopes held together at one look, never a sum over looks. A command is its own scope, and the parts of it that live at
+ * the same look, as a break check's copies do (HEY-520). The jobs of break-check's own lease are no more than the most copies seen at one look: it may hold more cores than it has copies, and the next check starts a copy for
+ * each core. A scope seen but once has a memory peak and no CPU figure.
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
-import { isPartOfLease } from "../jobserver/lease-parts.ts";
+import { BREAK_CHECK_LEASE, isPartOfLease } from "../jobserver/lease-parts.ts";
 import type { ScopeSample } from "./sample.types.ts";
 import type { Peak, Peaks, Expected, PeakKeys, PeakRecord, Tracked, Seen, Look } from "./peaks.types.ts";
 import type { WithJobs, PeakFigure, SampleLook, LookName } from "./peaks.types.ts";
@@ -185,11 +185,19 @@ function cpuAfter(tracked: Tracked | undefined, { scopes }: Seen): Tracked["cpu"
   return cpu;
 }
 
-/** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` its lease held (no more than its `parts`, when it had any) and each scope's `cpu`, gone `at` a time. PURE. */
-function peakOf({ memoryBytes, from, to, cpu, jobs, parts }: Tracked, at: number): Peak {
+/** The peak of `tracked`, a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` that made it and each scope's `cpu`, gone `at` a time. PURE. */
+function peakOf(tracked: Tracked, at: number): Peak {
+  const { memoryBytes, from, to, cpu } = tracked;
+  const jobs = jobsOf(tracked);
   const usec = cpu.values().reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;
-  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs: parts > 0 ? Math.min(jobs, parts) : jobs }) };
+  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs }) };
+}
+
+/** The jobs that made the memory of `tracked`: the `jobs` its lease held, but for break-check's own lease, told by its `keys`, no more than the copies it had (`parts`), when any were seen. PURE. */
+function jobsOf({ keys, jobs, parts }: Tracked): number | undefined {
+  const isByCopy = parts > 0 && keys.includes(commandKey(BREAK_CHECK_LEASE));
+  return jobs !== undefined && isByCopy ? Math.min(jobs, parts) : jobs;
 }
 
 /** The runs of the `scopes` of one look: the run's own scopes of each unit, and what they hold together. A heavy command's scope is left out (HEY-172). PURE. */

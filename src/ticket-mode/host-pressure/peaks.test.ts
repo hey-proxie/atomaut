@@ -265,18 +265,18 @@ test("HEY-520: a copy whose lease's scope is not in the look records nothing, an
   assert.deepEqual(told.map(([keys, peak]) => [keys[0], peak.memoryBytes]), [["run:worker:a/x", 500]]);
 });
 
-/** The jobs a peak names for a lease that holds `held` jobs while `copies` copies of its break check run. */
-function jobsSaid(held: number | null, copies: number): number | undefined {
+/** The jobs a peak names for the lease `name`, holding `held` jobs while `copies` copies of a break check in it run. */
+function jobsSaid(held: number | null, copies: number, name: string = "break-check"): number | undefined {
   const told: (number | undefined)[] = [];
-  const see = peakLearner({ run: () => [], command: () => ["cmd:break-check"], jobs: () => held }, (_keys, peak) => { told.push(peak.jobs); });
+  const see = peakLearner({ run: () => [], command: () => [`cmd:${name}`], jobs: () => held }, (_keys, peak) => { told.push(peak.jobs); });
   see(hostSample({ at: 0, scopes: [leaseScope(1), ...Array.from({ length: copies }, (_, n) => copyOf(COMMAND, n, 1))] }));
   see(hostSample({ at: 5000, scopes: [leaseScope(1)] }));
   see(hostSample({ at: 10_000 }));
   return told[0];
 }
 
-test("HEY-520: a lease that holds more cores than its break check has copies is learnt by the copy, and never by more jobs than it held", () => {
-  assert.deepEqual([jobsSaid(4, 1), jobsSaid(4, 3), jobsSaid(2, 3), jobsSaid(4, 0), jobsSaid(null, 2)], [1, 3, 2, 4, undefined]);
+test("HEY-520: break-check's lease with more cores than copies is learnt by the copy, never by more jobs than it held, and another command's by its jobs", () => {
+  assert.deepEqual([jobsSaid(4, 1), jobsSaid(4, 3), jobsSaid(2, 3), jobsSaid(4, 0), jobsSaid(null, 2), jobsSaid(8, 1, "check-changed")], [1, 3, 2, 4, undefined, 8]);
 });
 
 /** A learner that knows two commands of one run, {@link COMMAND} and {@link OTHER}. */
