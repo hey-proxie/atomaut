@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 /** The arguments that narrow a listing of closed rows, and the `jq` filter that keeps what each row carries. */
 export type ClosedListingRequest = { extra: readonly string[]; projection: string };
 

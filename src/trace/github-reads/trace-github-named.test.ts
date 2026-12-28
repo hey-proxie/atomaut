@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { aggregate } from "../aggregate.ts";
+import { aggregate } from "../aggregate/report.ts";
 import { readValidators, saveValidators } from "../publish-program.ts";
 import { type TraceEvent } from "../store.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";

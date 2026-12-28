@@ -26,7 +26,7 @@ export const MODELS = Object.freeze(["haiku", "sonnet", "opus", "fable"]);
  * `~/.claude/settings.json` is per MODEL ID, so a model change silently drops effort to that model's default unless
  * somebody adds the entry. 2026-09-29: the chairman moved the org to `claude-sonnet-5-5` and added
  * `modelSettings.claude-sonnet-5-5.effortLevel: high` by hand -- host state no repo file recorded. `modelEffortDrift`
- * (host-units.ts) reads the host against this table. It is the FLOOR: the highest effort any `PROFILES` entry on the alias asks for.
+ * (host-units/) reads the host against this table. It is the FLOOR: the highest effort any `PROFILES` entry on the alias asks for.
  */
 export const DECLARED_CLAUDE_MODELS = Object.freeze({
   sonnet: Object.freeze({ id: "claude-sonnet-5-5", effortLevel: "high" }),

@@ -5,10 +5,10 @@
 
 import { existsSync, statSync } from "node:fs";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { firstPassOf } from "../outcomes/rollup.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { repositoryOfProject } from "./project-repository.ts";
 import type { Group, OutcomeLogCacheSlot, SharedKind, Suggestion, SuggestionInput, SuggestionView, SuggestOptions, TicketKind } from "./suggest-model.types.ts";
 

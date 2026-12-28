@@ -4,7 +4,7 @@
 import { unmetWaitingFor } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { scopeHash } from "../claims/claim-scope.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";

@@ -1,4 +1,4 @@
-import type { TrackerWriting } from "../../contracts/tracker.ts";
+import type { TrackerWriting } from "../../contracts/tracker-records.types.ts";
 
 /**
  * What the fake declares a new-ticket run files with (contract 1.1): tools of an `mcp__fake__` server, the numbers the contract names, and refusals worded like a real tracker's.

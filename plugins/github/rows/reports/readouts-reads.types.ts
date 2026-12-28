@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a read about one workflow of a repository. */
 export type RepositoryWorkflowArguments = { repo: string; workflow: string; run: RowsRun };

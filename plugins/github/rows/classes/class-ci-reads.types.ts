@@ -1,4 +1,4 @@
-import type { LabelledRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { LabelledRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RecentRunsKind } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 /** A check run as GitHub lists it on a commit. */

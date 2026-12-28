@@ -3,7 +3,7 @@
  */
 import { boardAccounts } from "../board/board-accounts.ts";
 import { personHoldOf, personHoldWords } from "../holds/person-hold.ts";
-import type { QueueEjection } from "../plugins/contracts/code-host-rows.ts";
+import type { QueueEjection } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { delegate, delegates } from "../plugins/rows.ts";
 import type { ArmedAsk, ArmRefusal, ArmVerdict, EjectionRead } from "./pr-armed-state.types.ts";
 

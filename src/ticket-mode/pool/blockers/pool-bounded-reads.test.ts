@@ -3,10 +3,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { waitNote } from "../../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { whyNothingStarts } from "../../pool-start/pool-start.ts";
-import type { Blocker, TicketSource } from "../../ticket-source/source.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { AsyncBody } from "./pool-bounded-reads.types.ts";
 

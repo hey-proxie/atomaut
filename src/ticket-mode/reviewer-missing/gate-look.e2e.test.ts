@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import { hostFile, primaryHost } from "../board-server/serve-ticket-only-host.test.support.ts";
-import { HOST_FILE_ENV } from "../settings/settings.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import { lookAtGate } from "./gate-look.ts";
 

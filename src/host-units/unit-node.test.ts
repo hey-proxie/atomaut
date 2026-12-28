@@ -2,7 +2,7 @@
  * HEY-35: A SHIPPED UNIT STARTS `%h/.local/bin/node`, AND ON A HOST WHOSE NODE IS ELSEWHERE NOTHING PUT ONE THERE. Every such unit installed, read current, and failed `203/EXEC`, so the `/tmp`
  * janitor had never run. Both installs link the node they run under, and `host:check` says when a unit's node is not there.
  *
- * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
+ * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units/` resolves one (#3233).
  */
 import "../packaging/host-units-project.ts";
 
@@ -11,13 +11,15 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathS
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { hostProbes } from "../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultPlace } from "../monitoring/install-program.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { collectorUnit, vectorConfig } from "../monitoring/render.ts";
+import { hostUnitDrift } from "./installed-unit-drift.ts";
+import { missingUnitNodes } from "./missing-program-findings.ts";
+import { hostInstallUnattended, hostUnitsInstallWithNode, upkeepSteps } from "./unit-install-passes.ts";
 import { bareHost, SERVICE } from "./unit-node.test.support.ts";
 import { installUnitNode } from "./unit-node.ts";
 import type { ManagerCall } from "./unit-node.types.ts";

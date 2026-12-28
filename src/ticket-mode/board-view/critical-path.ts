@@ -2,7 +2,7 @@
 /** PURE, and it uses no Node API, since the Runs page runs it in the browser. */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Graph, KeyLength } from "./critical-path.types.ts";
-import { blockersHolding, runStatus, stackedOn } from "./pull-status-and-notes.ts";
+import { blockersHolding, runStatus, stackedOn } from "./pull-status-and-notes/status-and-holds.ts";
 import { stackWaitNote } from "./stack-wait.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

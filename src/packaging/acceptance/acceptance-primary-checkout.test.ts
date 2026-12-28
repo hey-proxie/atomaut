@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { acceptancePathsReason, cdIntoCheckout, primaryCheckoutCdReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptancePathsReason } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts";
+import { cdIntoCheckout, primaryCheckoutCdReason } from "../../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
 
 const PRIMARY = "/home/agent/repos/a11y-witness";
 const OTHER_REPO = "/home/agent/repos/agent-org";

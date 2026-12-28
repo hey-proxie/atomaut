@@ -1,5 +1,5 @@
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { HoldReason } from "./agent-hold.types.ts";
 import type { FilingLedger } from "./ledger.types.ts";
 

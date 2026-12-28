@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";
+import { specLintDependencies } from "../row-file/roadmap-and-milestone-checks/promotion-gate.ts";
 
 test("1. MUTATION TARGET: file existence is read from origin/main, not the working tree (a stale checkout must not refuse a file that exists)", () => {
   const root = temporaryDirectory("spec-lint-origin-");

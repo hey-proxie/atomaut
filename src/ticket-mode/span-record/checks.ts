@@ -1,5 +1,5 @@
 /**
- * THE REGISTRATION POINT of the span record (HEY-48): each check the board decides from spans, and what it records. A later check adds ONE entry here, and edits neither `pool-watch.ts` nor `doctor.ts`: the pass records
+ * THE REGISTRATION POINT of the span record (HEY-48): each check the board decides from spans, and what it records. A later check adds ONE entry here, and edits neither `pool-watch/` nor `doctor.ts`: the pass records
  * every entry (`note.ts`) and the doctor prints every entry (`install/doctor/doctor-spans.ts`).
  */
 import { NO_START_MS } from "../instance-health/no-start.ts";

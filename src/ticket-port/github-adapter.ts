@@ -1,7 +1,7 @@
-import type { GithubAdapterOptions, GithubTicketAdapter } from "../plugins/contracts/code-host-rows.ts";
+import type { GithubAdapterOptions, GithubTicketAdapter } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/row-mode.ts";
 
-export type { GithubAdapterOptions, GithubTicketAdapter } from "../plugins/contracts/code-host-rows.ts";
+export type { GithubAdapterOptions, GithubTicketAdapter } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The kind of tracker the adapter's items belong to: `ItemRef.tracker`. The code host's `rows.tracker` says the same (`rows.test.ts`). */
 export const TRACKER = "github";

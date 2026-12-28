@@ -13,7 +13,7 @@ import { launchGate } from "./board/board-snapshot-scope.ts";
 import { STARTED_LABEL } from "./claims/claim-labels.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "./plugins/rows.ts";
 import { REPO } from "./project/project-identity.ts";
 import { SESSION_PREFIX } from "./project/project-vocabulary.ts";

@@ -1,5 +1,5 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 
 /** A calls log of the writes the filer made to the tracker, beside the fake's own record. */
 export type Calls = { created: string[]; moved: string[]; links: string[] };

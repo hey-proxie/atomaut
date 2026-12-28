@@ -23,7 +23,7 @@ import { runPlugin } from "../plugins/cli.ts";
 import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/messaging-state.ts";
 import { buildCatalog } from "../plugins/registry.ts";
 import { TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/settings-verdict.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
 import { listenerGithub, main, stateDirectory } from "./listen-program.ts";

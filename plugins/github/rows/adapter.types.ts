@@ -1,4 +1,4 @@
-import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApiBudget, EventFilter, PortEvent, TicketState } from "../../../src/ticket-port/port.types.ts";
 
 /** The labels that carry state, from the project's vocabulary: label to state and state to label. */

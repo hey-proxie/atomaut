@@ -8,9 +8,9 @@
  */
 import { checkAgainstSchema } from "../../lib/values/json-schema-check.ts";
 import type { JsonSchema } from "../../lib/values/json-schema-check.types.ts";
+import { LINK_KINDS } from "../../plugins/contracts/tracker-records.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
-import { LINK_KINDS } from "../ticket-source/source.ts";
 import type { Entry, Offered } from "./index.types.ts";
 import { ACTIONS, nameOf, ROUTES } from "./items.ts";
 import type { Answer, Read, Reading } from "./order.types.ts";

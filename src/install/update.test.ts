@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../plugins/manifest.ts";
-import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";

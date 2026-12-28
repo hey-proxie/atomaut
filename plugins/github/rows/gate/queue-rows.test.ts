@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";

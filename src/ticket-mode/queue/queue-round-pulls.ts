@@ -1,9 +1,9 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { withoutBoardRecords } from "../decisions/board-records.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { PullState } from "../ticket-source/source.ts";
 import { doesBriefWorker, heldDecisionsOf } from "./held-decisions.ts";
 import type { HeldDecision } from "./held-decisions.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";

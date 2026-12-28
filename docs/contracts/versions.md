@@ -64,7 +64,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 ## The code host contract's `rows` group
 
-`src/plugins/contracts/code-host-rows.ts`
+`src/plugins/contracts/code-host-rows.types.ts`
 
 - **1.8** (step 5): the callers that arm, guard and queue a merge moved (`arm-pr`, `auto-arm-sweep`, `merge-guard`, `merge-queue`, `pr-armed-state`), and what they asked of GitHub is a named operation now. `run` is OPTIONAL on them and on the arming operations of 1.7 they use: a caller that has not moved hands its own, and one that has hands none, so the code host runs `gh` itself (`ownRun` is the plugin's, for the callers still to move).
 - **1.12** (step 9): the last callers moved, in seven sections of their own files (`code-host-rows-pullwork.types.ts`, `-audit`, `-closing`, `-classes`, `-queue`, `-readouts`, `-plumbing`), which `CodeHostRows` extends.
@@ -105,4 +105,4 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 - **1.2** (A11-279): adds `ServeOptions.local`: the loopback port the caller's entry proxies to, so `unserve` removes an entry only when it is the caller's. It is the one minor that NARROWS: an `unserve` that names no `local` may now be refused. Core is the only caller and names it everywhere. A test whose plugin reached the real `tailscale` removed the agents host's live serves because they proxied to the default ports; a second instance, or a test, with another local port now leaves them alone.
 - **1.1** (A11-162): ONLY ADDS. It adds what the callers that were Tailscale's own need from a plugin and cannot ask a plugin's name for: the ports the plugin serves the board's page and terminal on (`ports`), why this machine cannot serve now (`readiness`), why a port cannot be taken (`claim`), the addresses served now (`served`), a path and the internet for `serve`, `unserve` and `portState` (the event receiver's Funnel path), and a sentence for a refusal (`ServeResult.refusal`).
 
-The tracker contract's versions are still in the header of `src/plugins/contracts/tracker.ts`.
+The tracker contract's versions are still in the header of `src/plugins/contracts/tracker.types.ts`.

@@ -4,12 +4,12 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
 import type { HealthFigures, RunFigures } from "../instance-health/health-figures.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
-import type { Blocker } from "../ticket-source/source.ts";
 import { decide } from "../watchdog.ts";
 import type { Observation } from "../watchdog.types.ts";
 import { SPAN_CHECKS } from "./checks.ts";

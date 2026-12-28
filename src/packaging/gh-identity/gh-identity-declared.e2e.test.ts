@@ -35,7 +35,7 @@ test("#1984: an unreadable host declaration degrades to UNKNOWN rather than cras
   assert.match(account.source, /host declaration could not be read/);
 });
 
-/** The wrapper text, rendered with a regex because host-units.ts needs the project's git history. */
+/** The wrapper text, rendered with a regex because host-units/ needs the project's git history. */
 const WRAPPER_FILE = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(temporaryDirectoryForFile("gh-refuse-render-"), "gh");

@@ -1,6 +1,6 @@
 // @ts-check
 import type { ExecResult } from "../../plugins/manifest.ts";
-import type { DoctorLine } from "./observe.ts";
+import type { DoctorLine } from "./observe/watch-model.types.ts";
 
 /** Runs a file with its arguments and a timeout, and answers what it printed. */
 export type ExecAsync = (file: string, commandArguments: readonly string[], options: { timeoutMs: number }) => Promise<ExecResult>;

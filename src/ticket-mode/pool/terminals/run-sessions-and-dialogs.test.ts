@@ -21,7 +21,7 @@ import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
+import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";
 import { approvedPr, promptsSent, setup, source, TRUST } from "../fixtures/run-setup-fixture.test.support.ts";
 import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "../pool.ts";

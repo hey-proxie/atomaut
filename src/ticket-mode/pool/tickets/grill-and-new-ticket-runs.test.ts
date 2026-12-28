@@ -15,12 +15,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { liveRunCount } from "../../queue/live-runs.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue } from "../../queue/queue-transitions.ts";
 import { queueWriter } from "../../queue-store/queue.ts";
 import { CREATED_FILE } from "../../run-filing/writer.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
 import { writerFolder } from "../../ticket-source/ticket-paths.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { agentIs, closes, setup, source } from "../fixtures/run-setup-fixture.test.support.ts";

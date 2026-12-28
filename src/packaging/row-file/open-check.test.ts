@@ -7,7 +7,7 @@ import "./declared-project.test.support.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { acceptanceShapeRefusal, directoryRegionWarning, fileRefusalReason, openCheckTranscriptRefusal } from "../../row-file/issue-body-and-region-checks.ts";

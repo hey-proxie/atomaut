@@ -1,6 +1,6 @@
 // @ts-check
-import type { ApprovalReview } from "../contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
+import type { ApprovalReview } from "../contracts/code-host-rows/record-shapes.types.ts";
 import { ciOperations, emptyCi } from "./checks/code-host-ci.ts";
 import { emptyGate, gateOperations } from "./checks/code-host-gate.ts";
 import { emptyRules, rulesOperations } from "./checks/code-host-rules.ts";

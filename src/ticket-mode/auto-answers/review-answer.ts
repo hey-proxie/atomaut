@@ -4,6 +4,7 @@
  * written exactly as before. An answer is the reviewer's own Reading 2, written into the ticket's Decisions as an automatic entry, so the board's sweep reviews the head again and counts no round. After one the note
  * for that verdict is held only until a re-review has looked at the head: if the reviewer still asks, a person gets the note.
  */
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { ANSWER_TIMEOUT_MS, askClaude, percent } from "../decisions/auto-answer.ts";
 import type { Decided, Source } from "../decisions/auto-answer.types.ts";
@@ -20,7 +21,6 @@ import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { recordAnswer, recordAutoAnswer } from "../queue/queue-answer.ts";
 import { type Entry, find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { decisionVerdict } from "../reviewer-port/reviewer-port.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { answerQuestion } from "./answer-question.ts";
 import { AUTOMATIC_WHO, automaticAnswersIn } from "./entry.ts";

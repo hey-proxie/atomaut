@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { bareRstestRunReason } from "../../row-claim/template-fields-rule.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { promoteRefusalReason } from "../../row-file/roadmap-and-milestone-checks/promotion-gate.ts";
 
 /** The node:test shim lives only in this config, so a bare `rstest run` finds no suites and the row can never pass. */
 const CONFIG = "--config scripts/rstest/rstest.config.ts";

@@ -1,4 +1,4 @@
-import type { Page, RowsHelpers, RowsRun as Run, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { Page, RowsHelpers, RowsRun as Run, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AsyncRowsRun as AsyncRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { Pool } from "./rows-by-label.types.ts";
 

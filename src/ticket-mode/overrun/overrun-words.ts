@@ -4,7 +4,7 @@
  */
 import { LOG_TIMESTAMP, withoutColour } from "../../ci/ci-log-lines.ts";
 import type { OverlongCheck, Overrun } from "../board-view/check-rerun-record.types.ts";
-import { shortHead } from "../pr-state-machine/pr-state-machine.ts";
+import { shortHead } from "../pr-state-machine/red-check-transitions.ts";
 
 const MINUTE_MS = 60_000;
 

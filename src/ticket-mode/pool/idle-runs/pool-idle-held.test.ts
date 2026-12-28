@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordBlockers, recordPaths } from "../../queue/queue-transitions.ts";
-import type { Blocker } from "../../ticket-source/source.ts";
 import { memoryDrain, poolFixture } from "../pool-fixture.ts";
 
 const BLOCKER: Blocker = { key: "NBF-0", state: "started", status: "In Progress", pulls: {} };

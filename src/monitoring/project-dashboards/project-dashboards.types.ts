@@ -1,5 +1,5 @@
-import type { RowsRun } from "../../plugins/contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../../plugins/contracts/code-host-rows.types.ts";
+import type { RowsRun } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { DashboardFile } from "../../ticket-mode/settings/monitoring-settings.types.ts";
 import type { Place } from "../install.types.ts";
 

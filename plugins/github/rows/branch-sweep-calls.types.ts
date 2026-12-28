@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of openPullNumberOfBranch. */
 export type OpenPullNumberOfBranchArguments = { repo: string; branch: string; run: RowsRun };

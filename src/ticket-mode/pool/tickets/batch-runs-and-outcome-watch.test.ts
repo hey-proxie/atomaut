@@ -15,16 +15,18 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, ut
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { moduleSource } from "../../../lib/source-reading/source-text-reads.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { stopVerdict } from "../../hook.ts";
 import { enqueue, retry } from "../../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { STALE_OUTCOME_FILE, STOP_ACTIVE_FILE } from "../../worker-files/worker-files.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { stopDuringStart } from "../fixtures/herdr-stand-in-fixture.test.support.ts";
@@ -90,9 +92,7 @@ test("A11-152: an outcome the board marked stale is no outcome for the stop hook
 });
 
 test("A11-152: the watcher and the start never rename a file: the board moves an outcome only for a Grill question", () => {
-  for (const file of ["pool-watch/pool-watch.ts", "pool-start/pool-start.ts"]) {
-    assert.doesNotMatch(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), /\brenameSync\b/, file);
-  }
+  for (const file of ["pool-watch.ts", "pool-start.ts"]) assert.doesNotMatch(moduleSource(`ticket-mode/${file}`), /\brenameSync\b/, file);
 });
 
 /**

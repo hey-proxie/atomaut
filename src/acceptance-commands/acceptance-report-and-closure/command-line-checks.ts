@@ -7,8 +7,9 @@ import { resolve } from "node:path";
 import type { Classification, JobCapabilities } from "../command-classes-and-declarations.ts";
 import { CORPUS_PATTERNS, firstRealToken, FLEET_LAB_PATTERNS, FULL_CAPABILITIES, isExecutableOnPath, isFile, MUTATE_PATTERN, SHELL_BLOCK_KEYWORDS, stripLeadingCd, tokenRefusal, unmetClosureRequirements, unmetScriptRequirements, UNVERIFIABLE_BUILTINS } from "../command-classes-and-declarations.ts";
 import type { UnmetClosureRequirement } from "../command-classes-and-declarations.types.ts";
-import { commandTable, leadingCdTarget, operationalScriptEntries, runsTheWholeSuite, testFilesRunBy, tsxTestFileArguments } from "../suite-and-checkout-commands.ts";
+import { commandTable, operationalScriptEntries } from "../suite-and-checkout-commands/script-entries-and-command-table.ts";
 import type { CommandTable } from "../suite-and-checkout-commands/script-entries-and-command-table.types.ts";
+import { leadingCdTarget, runsTheWholeSuite, testFilesRunBy, tsxTestFileArguments } from "../suite-and-checkout-commands/suite-test-file-population.ts";
 import type { ClassifyOptions, ExecutableCheck, FileArgumentCheck } from "./command-line-checks.types.ts";
 
 /**

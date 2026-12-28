@@ -1,8 +1,8 @@
 /**
  * Ticket, queue and run fixtures that the queue test files share.
  */
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { enqueue, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "./queue-transitions.ts";
 

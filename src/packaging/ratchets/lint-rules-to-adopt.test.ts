@@ -30,11 +30,23 @@ test("each rule on the list is one the lint package turns on, named once", () =>
  */
 const isOff = (setting: unknown): boolean => setting === "off" || setting === 0;
 
+/**
+ * Whether an entry is for `files` it names one by one, as `docs/lint-burndown.md` allows for a file a rule is wrong for. A pattern is not a name.
+ */
+const isForNamedFiles = ({ files }: RuleSettings): boolean => files !== undefined && files.flat().every((file) => !/[*?{[]/.test(file));
+
 /** The rules that some entry of `entries` turns off. */
 const turnedOffBy = (entries: readonly RuleSettings[]): string[] => entries.flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([, setting]) => isOff(setting)).map(([rule]) => rule);
+
+test("an entry for named files is told from one with a pattern, and from one for every file", () => {
+  assert.equal(isForNamedFiles({ files: ["src/a.ts"] }), true);
+  assert.equal(isForNamedFiles({ files: ["src/a.ts", "src/*.ts"] }), false);
+  assert.equal(isForNamedFiles({}), false);
+});
 
 test("the config turns off the rules on the list and no other", () => {
   const offInThePackage = new Set(turnedOffBy(Object.values(cleanCode.configs).flat()));
   const own = (rules: readonly string[]): string[] => [...new Set(rules)].filter((rule) => packageRules.has(rule) && !offInThePackage.has(rule)).toSorted(compareCodeUnits);
-  assert.deepEqual(own(turnedOffBy(config)), own(toAdopt));
+  const forPatterns = config.filter((entry) => !isForNamedFiles(entry));
+  assert.deepEqual(own(turnedOffBy(forPatterns)), own(toAdopt));
 });

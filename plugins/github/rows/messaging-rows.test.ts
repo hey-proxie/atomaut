@@ -12,7 +12,7 @@ import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch-program.ts";
 import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
-import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";

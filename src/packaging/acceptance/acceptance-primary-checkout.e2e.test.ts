@@ -62,7 +62,7 @@ function underHost(): HostAnswers {
  * @param checkout the declared checkout
  */
 function script(checkout: string): string {
-  return String.raw`import { primaryCheckoutCdReason as r } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+  return String.raw`import { primaryCheckoutCdReason as r } from "../../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
     import { checkBody } from "../../pulls/pr-open.ts";
     const diffOf = (body) => ({ diff: { ok: true, files: [".acceptance/agent~example-1.md"], added: [".acceptance/agent~example-1.md"] }, readFile: () => body });
     const checked = (body) => { let ran = 0; const verdict = checkBody(body, { run: () => { ran++; return 0; }, ...diffOf(body) }); return { ok: verdict.ok, ran, line: verdict.lines.join(" ") }; };

@@ -1,7 +1,7 @@
 /**
  * Types of `wiring.ts`: what the production wiring reads from this machine, the view of the listener's note it prunes by, the host file's pin, and the stand-ins herdr's wiring takes.
  */
-import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
 import type { HerdrRun, PluginActionRun } from "../herdr/herdr-program.types.ts";
 import type { ServiceDependencies } from "../service.ts";
 

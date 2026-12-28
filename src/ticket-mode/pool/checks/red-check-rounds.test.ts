@@ -15,7 +15,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { isPublishable, runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { isPublishable } from "../../board-view/pull-status-and-notes/publish-offers.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { checkNote, reasonOf } from "../../board-view/run-reason.ts";
 import { flakesPath, flakesView, readFlakes, recordFlakes } from "../../pull-reading/flakes.ts";
 import type { Flake } from "../../pull-reading/flakes.types.ts";

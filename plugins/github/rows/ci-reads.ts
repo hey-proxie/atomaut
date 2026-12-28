@@ -3,7 +3,7 @@
  * "could not ask" can never read a refused call as an empty one.
  * It stays in the plugin because the committed call baseline (`gh-call-ratchet.test.ts`) does not let a file outside the plugin gain a call to the tracker's CLI, and a new file has no entry.
  */
-import type { CiJob, RedRun, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CiJob, RedRun, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ChangeHead, CheckRunPage, WorkflowRunsSelection } from "./ci-reads.types.ts";
 
 const parse = (text: string, what: string): any => {

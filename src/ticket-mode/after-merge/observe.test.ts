@@ -8,8 +8,10 @@ import type { RunEvent } from "../queue/run-log.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { emptyChecks, EVIDENCE_CHARS } from "./checks.ts";
 import type { WakeRunEvent } from "./observe.test.types.ts";
-import type { ObserveFacts, ObserveSpec } from "./observe.ts";
-import { closeObserved, filedKeys, isSweepWatched, observed, observedChecks, parseObserve, watchStep, withFiledBaselines } from "./observe.ts";
+import { closeObserved, filedKeys, isSweepWatched, observed, observedChecks, withFiledBaselines } from "./observe/event-checks.ts";
+import { parseObserve } from "./observe/spec-parsing.ts";
+import type { ObserveFacts, ObserveSpec } from "./observe/watch-model.types.ts";
+import { watchStep } from "./observe/window-steps.ts";
 
 const LISTED = 10_000;
 const PULL = "https://github.com/a11ign/lab/pull/12";

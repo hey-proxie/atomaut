@@ -5,6 +5,8 @@
  * Each ticket it leaves open is one `needs-you` item (`detect.ts`), a ticket the tracker would not close included, and the runs that did not say are listed in one. A close or a read that fails is said and tried again at the next refresh.
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { PullState, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { type CheckRecord, recordsOfListed } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
@@ -19,7 +21,6 @@ import { isLeftToAfterMerge } from "../queue/queue-after-merge.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
-import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 import type { CheckedRun } from "./detect.types.ts";
 import type { Pass, Say } from "./sweep.types.ts";

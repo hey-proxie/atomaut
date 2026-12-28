@@ -1,4 +1,4 @@
-import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import type { Placement } from "./writer-placement.types.ts";

@@ -4,13 +4,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../board-view/pull-status-and-notes/run-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { resultComment } from "./pool-outcome.ts";
 import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";

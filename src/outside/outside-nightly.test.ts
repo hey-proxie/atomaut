@@ -14,7 +14,7 @@ import { parse as parseYaml } from "yaml";
 
 import { closeOnePr } from "../close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import type { CommentRead } from "../plugins/contracts/code-host-rows.ts";
+import type { CommentRead } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { sweepTrunk } from "../trunk/trunk-sweep.ts";

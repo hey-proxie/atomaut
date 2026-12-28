@@ -1,6 +1,7 @@
 // @ts-check
 
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
@@ -8,14 +9,13 @@ import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, isSameRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
-import { settleStep } from "../pr-state-machine/pr-state-machine.ts";
+import { settleStep } from "../pr-state-machine/settle-and-review.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
 import { clearPartial } from "../queue/queue-next-step.ts";
 import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { TrackerWriteStep } from "../queue/run-log.types.ts";
-import type { PullState } from "../ticket-source/source.ts";
 import type { EditOutcome } from "./index.types.ts";
 import { doneComment, resultComment } from "./pool-outcome.ts";
 import type { DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";

@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { AT_2328, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, review } from "../../holds/person-hold.fixtures.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

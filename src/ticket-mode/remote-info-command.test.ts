@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { remoteInfo } from "./remote-info-command.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { parseTicketSettings } from "./settings/settings-parse.ts";
 
 const settingsWith = (tickets: Record<string, unknown>) => parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-remote-info-"), tickets });
 

@@ -11,7 +11,7 @@ import { repositoryOfPull } from "../main-red/fix-request.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
-import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
+import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
 import type { AskRefusal, OverrunAnswer, WatchedPull } from "./answer-overrun.types.ts";
 import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun } from "./overrun-step.ts";

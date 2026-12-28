@@ -1,5 +1,5 @@
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ReplanMove } from "../board-view/moved-paths.types.ts";
-import type { PullState } from "../ticket-source/source.ts";
 
 /** One merged pull request of a blocker, and the file that holds what it found (A11-167): the planner of a dependent, and its worker, are told to read it. */
 export type Finding = Readonly<{ key: string; number: number; url: string; title: string; file: string }>;

@@ -2,7 +2,7 @@
  * The verdicts on the `mcp__` tools a worker may call: a filing tool a new-ticket run alone may use, and the reads and connectors this machine allows.
  */
 import { isUnreadable } from "../../lib/unreadable.ts";
-import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import { inputValues } from "../../plugins/renamed-tools.ts";
 import { CREATED_FILE, MAX_CREATED } from "../run-filing/writer.ts";
 import { trackerWritings } from "./created-tickets.ts";

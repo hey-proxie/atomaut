@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { doesResumeOnConflict } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { generatedOf } from "../generated-files/read.ts";
@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { isSettledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
-import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
+import { startStackConflictRound } from "../pool-watch/feedback-rounds.ts";
 import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

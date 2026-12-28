@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
-import type { TicketText } from "../../plugins/contracts/tracker.ts";
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
+import type { Ticket,TicketText } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
@@ -43,8 +44,6 @@ import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { textsFollowingPriorities } from "../start-order/follow-priority.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
@@ -137,7 +136,7 @@ function unlearned(entry: Entry): MergedBlockerPull[] {
 
 /**
  * Record what each merged pull request of a queued run's blockers declared of its blocker's ticket (A11-206), once for each: a blocker whose pull request said `Partial:` has more to come, so the run waits for it
- * (`board-view/pull-status-and-notes.ts`). A pull request the code host cannot read (`null`, or a refusal) records nothing, so the run keeps waiting and the next refresh asks again. A code host that reads no bodies
+ * (`board-view/pull-status-and-notes/`). A pull request the code host cannot read (`null`, or a refusal) records nothing, so the run keeps waiting and the next refresh asks again. A code host that reads no bodies
  * (`read` is null) cannot say, so every merged pull request records `none`, and the run follows A11-154's rule on the pull requests' states alone.
  * @param context the pool's context
  * @param entry the queued run

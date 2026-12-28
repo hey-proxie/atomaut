@@ -1,4 +1,5 @@
-import type { TicketComment, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** What the route reads through: the enabled tracker's source. */
 export type TrackerReadDependencies = Readonly<{ source: TicketSource }>;

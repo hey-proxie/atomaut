@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { type BoardDependencies, createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { saveQueue } from "./queue.ts";
 import { queueOf, ticketOf, withFields } from "./queue-fixture.ts";
 import { flushAtExit } from "./store.ts";

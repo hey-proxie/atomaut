@@ -6,7 +6,7 @@
  */
 import { overlapWait } from "../../../ticket-mode/board-view/overlap-hold.ts";
 import { isWaitingOnPerson } from "../../../ticket-mode/board-view/person-wait.ts";
-import { waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { AttentionItem } from "../../needs-attention.types.ts";
 

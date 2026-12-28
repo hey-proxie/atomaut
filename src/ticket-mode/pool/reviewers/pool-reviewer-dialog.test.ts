@@ -7,7 +7,7 @@ import type { Reviewer, ReviewerDialog } from "../../../plugins/contracts/review
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer, reviewerOver } from "../../../plugins/fakes/reviewer.ts";
 import { boardLogOf } from "../../board-log/board-log-capture.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";

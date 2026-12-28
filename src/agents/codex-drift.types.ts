@@ -1,6 +1,6 @@
 import type { Repair } from "../plugins/manifest.ts";
 
-/** The fields of `host-units.ts`'s `Finding` this check sets, declared here so the leaf names no module that resolves a project. */
+/** The fields of `host-units/`'s `Finding` this check sets, declared here so the leaf names no module that resolves a project. */
 export type Finding = { unit: string, problem: string, detail: string, manualFix?: boolean, hostProgram?: boolean, repair?: Repair };
 
 /** The fields of a daemon's version report the check reads. */

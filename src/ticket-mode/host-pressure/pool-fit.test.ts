@@ -7,7 +7,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";

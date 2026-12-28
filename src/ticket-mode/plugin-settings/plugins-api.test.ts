@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
 import type { ApiParts, ClaudeFacts, Clock, Gate, GatedSeam, Script } from "./plugins-api.types.ts";
 

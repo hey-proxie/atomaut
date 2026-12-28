@@ -5,7 +5,11 @@
  * file only arranges what they return. The twelve boards are one template switched by `state`, so `boardOf` picks the state a run is drawn as, and the sections read the run.
  */
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
-import { publishTerminalLink, repositoryLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { repositoryLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes/repository-labels.ts";
+import { workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes/run-notes.ts";
+import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes/shown-status.ts";
+import { publishTerminalLink, terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes/terminal-links.ts";
+import { waitNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes/waits-text.ts";
 import { promptNote, reasonOf } from "../../../src/ticket-mode/board-view/run-reason.ts";
 import { diffLines, learnsFrom, ticketChangeOf } from "../../../src/ticket-mode/board-view/ticket-change.ts";
 import { clockOf, versionLine } from "../../../src/ticket-mode/board-view/update-banner.ts";

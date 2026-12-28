@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "./index.types.ts";
 import type { MiscRows, OpenRestListingArguments, OpenRestPage, OpenRestPageArguments, RepositoryBranchArguments, RowEventsArguments, RowLabelsRemovalArguments } from "./misc-rows.types.ts";

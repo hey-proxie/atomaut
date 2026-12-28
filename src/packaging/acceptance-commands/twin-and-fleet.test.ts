@@ -9,7 +9,7 @@ import { basename } from "node:path";
 import { after, test } from "node:test";
 
 import { declaredFleetAnswer } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts";
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { FENCE, REAL_FILE, SKIP_FIXTURE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 

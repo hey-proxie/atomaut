@@ -7,8 +7,9 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { healthOf, MINUTE, NOW as ATTENTION_NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
@@ -17,7 +18,6 @@ import { requeueStopped } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
 import { LIST_FIELDS } from "../queue-view/queue-view.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { dropLoginHeld, hasLoginHold, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/claude-login/${name}`, import.meta.url), "utf8");

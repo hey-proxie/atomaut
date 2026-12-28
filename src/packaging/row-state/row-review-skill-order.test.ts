@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
-import { ROW_REVIEW_SKILL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings.ts";
+import { ROW_REVIEW_SKILL_FLAG } from "../../work-gate/pr-orders/pr-gate-readings/order-switches.ts";
 
 test("the flag is `review.rowReviewSkill`, a flag `machinery:flag` can switch", () => {
   assert.equal(ROW_REVIEW_SKILL_FLAG, "review.rowReviewSkill");

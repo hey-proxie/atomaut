@@ -1,5 +1,5 @@
 // @ts-check
-/** A pure leaf: it imports nothing, so `claim-stall.ts` and `pr-hold-state.ts` can both import it without importing each other. */
+/** A pure leaf: it imports nothing, so the stall check (`src/claim-stall/`) and `pr-hold-state.ts` can both import it without importing each other. */
 
 /**
  * The seat a comment says posted it: the role in the LAST `<!-- decided-by: <role> run: <id> -->` line `plugins/github/wrapper/gh` appends to a comment

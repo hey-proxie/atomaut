@@ -1,7 +1,7 @@
 /**
  * How a ticket's state moves: the completion the board makes and its undo when a person did not move the ticket, a restore, and the move to a working or planned state.
  */
-import type { AutomaticCompletionUndo, StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { AutomaticCompletionUndo, StateMove } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { postComment } from "./comments.ts";
 import { issue, noMatchFor, noSuchTicket, setState } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";

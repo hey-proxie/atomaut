@@ -10,8 +10,11 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { homeHostConfig } from "../../host/host-config.ts";
-import { hostUnitDrift } from "../../host-units.ts";
-import { HUMAN_ACCOUNT_ALLOWED, HUMAN_LOGIN_ON_HOST, humanLoginOnHost, identityDrift, unitDrift, unitsSpendingGh, unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
+import { HUMAN_LOGIN_ON_HOST, humanLoginOnHost } from "../../host-units/host-drift-findings-and-notes/host-gh-login-reading.ts";
+import { unitDrift, unitState } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
+import { HUMAN_ACCOUNT_ALLOWED, identityDrift } from "../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts";
+import { hostUnitDrift } from "../../host-units/installed-unit-drift.ts";
 import { SHIPPED_DIR, shippedUnits } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

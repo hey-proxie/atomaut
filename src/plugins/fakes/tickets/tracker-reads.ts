@@ -5,8 +5,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
-import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketText } from "../../contracts/tracker.ts";
 import type { TicketSource } from "../../contracts/tracker.types.ts";
+import type { Assignee, Blocker, People, ScopePage, Ticket, TicketComment, TicketText } from "../../contracts/tracker-records.types.ts";
 import { changesReadOf } from "./tracker-changes.ts";
 import { EPOCH, heldOf, isOpen } from "./tracker-held.ts";
 import type { Tickets } from "./tracker-held.types.ts";

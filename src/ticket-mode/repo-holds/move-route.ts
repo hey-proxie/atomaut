@@ -17,17 +17,19 @@
  * IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): no run moves a ticket.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Priority } from "../../plugins/contracts/tracker-records.ts";
+import { PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Answer } from "../board-routes/index.types.ts";
 import { commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
-import { isBeingPublished } from "../board-view/pull-status-and-notes.ts";
+import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { nameOf } from "../pool/pool-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { clearMove, find, isLive } from "../queue/queue-entries-and-outcomes.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
-import type { Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
-import { PRIORITIES } from "../ticket-source/source.ts";
 import { dropMoveRecord, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import type { Refiled } from "./move-record.types.ts";
 import type { Asked, Copy, Move, MoveAction, MoveRequest, MoveRouteDependencies, OwnerSend, Ran, Refused, Step, Told } from "./move-route.types.ts";

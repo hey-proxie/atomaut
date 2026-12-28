@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../plugins/contracts/code-host.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { dependencyUpdateSweep } from "../dependency-updates/sweep.ts";
 import { defectRequests } from "../instance-health/watchdog-defect.ts";
@@ -15,7 +16,6 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { waitsPathOf } from "../unrouted-waits/state.ts";
 import { unroutedWaitSweep } from "../unrouted-waits/sweep.ts";
 import { REPO } from "./no-a11ign-defaults.test.support.ts";

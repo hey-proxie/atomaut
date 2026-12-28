@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { enqueue, type Entry, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { reroute } from "./queue-reroute.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";

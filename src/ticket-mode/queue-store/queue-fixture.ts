@@ -1,6 +1,6 @@
 /** module: the queues the queue store's tests start from (HEY-274) */
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { emptyQueue } from "./queue.ts";
 
 /** The ticket `key`, as the tracker lists it. */

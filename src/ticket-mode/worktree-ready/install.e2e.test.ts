@@ -11,7 +11,7 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { main, TICKET_ENV } from "../worktree-command.ts";
 import { installDependencies } from "./install.ts";
 import type { Condition, MachineOptions } from "./install.types.ts";

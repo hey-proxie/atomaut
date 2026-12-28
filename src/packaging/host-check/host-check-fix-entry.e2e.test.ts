@@ -11,7 +11,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Host, HostCheck } from "./host-check-fix-entry.e2e.types.ts";
 
 /**
- * A11-500 step 5, THE ENTRY POINT: `host:check --fix` reaches the repairs, through `host-units.ts` itself and not only through the helper its tests call. The host is a temp HOME whose `codex` is a stand-in
+ * A11-500 step 5, THE ENTRY POINT: `host:check --fix` reaches the repairs, through `host-units/` itself and not only through the helper its tests call. The host is a temp HOME whose `codex` is a stand-in
  * that reports its daemon stopped and logs every call, so the one runnable host repair (`codex app-server daemon start`) is seen to run, or not, by that log.
  */
 const STOPPED = JSON.stringify({ status: "stopped", cliVersion: "0.157.0" });

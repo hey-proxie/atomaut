@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { parseTicketSettings } from "./settings/settings-parse.ts";
 import { main as command, makeWorktree, TICKET_ENV } from "./worktree-command.ts";
 import type { Git } from "./worktree-ready/index.types.ts";
 

@@ -14,7 +14,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

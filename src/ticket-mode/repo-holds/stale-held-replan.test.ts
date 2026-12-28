@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { attemptAsync } from "../../lib/attempt.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { heldRepositoryOf, releaseRepository } from "./holds.ts";
 

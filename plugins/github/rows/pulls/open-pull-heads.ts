@@ -1,4 +1,4 @@
-import type { OpenPullHeads, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { OpenPullHeads, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { OpenPullHeadRow, OpenPullListing } from "./open-pull-heads.types.ts";
 
 /**

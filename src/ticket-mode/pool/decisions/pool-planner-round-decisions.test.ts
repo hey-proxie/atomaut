@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { DECISIONS_CHANGED } from "../../decisions/decisions-change.ts";
@@ -16,7 +17,6 @@ import { isPlannersRound } from "../../queue/queue-decisions.ts";
 import { type Entry, type Outcome, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { plannerDecided, standoffRound } from "../../queue/queue-standoff.ts";
 import { respond } from "../../queue/queue-transitions.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { poolFixture } from "../pool-fixture.ts";

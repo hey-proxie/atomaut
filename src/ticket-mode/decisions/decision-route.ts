@@ -1,7 +1,8 @@
 // @ts-check
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { ANSWER_CHARS, dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { hasDecision, lastHeading, WHO_CHARS, withDecision } from "./answer-decision.ts";
 import type { DecisionDependencies, DecisionEntry, DecisionWritten, DescriptionChange, FreshRead, GivenDecision, RecordingInput } from "./decision-route.types.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";

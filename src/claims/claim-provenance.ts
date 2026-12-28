@@ -2,7 +2,7 @@
 /**
  * This module reads GitHub's own label events and writes no second copy of them: a second copy would be a fact nothing compares.
  */
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";

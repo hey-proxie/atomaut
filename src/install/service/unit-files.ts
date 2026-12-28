@@ -15,7 +15,7 @@ import { programFor } from "./unit-programs.ts";
 
 /**
  * The unit file that runs `name`. PURE over `dependencies`. REFUSES a platform with neither launchd nor systemd, and a service `programFor` refuses.
- * It is written here and not in `host-units.ts`, whose templates need a project's declaration and are all installed by `host:install`: a laptop has no project, and an org host must not start a board because a template appeared.
+ * It is written here and not in `host-units/`, whose templates need a project's declaration and are all installed by `host:install`: a laptop has no project, and an org host must not start a board because a template appeared.
  * @param name the service
  * @param dependencies the machine
  */

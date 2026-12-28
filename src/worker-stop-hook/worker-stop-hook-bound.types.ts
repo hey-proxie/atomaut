@@ -1,7 +1,7 @@
 /**
  * The types of the stop hook's bound: the seams it reads and writes through, the blocks it reads from the row, and the row's reads.
  */
-import type { Declaration, Gh, RowComment, RowLook } from "../agents/worker-state.ts";
+import type { Declaration, Gh, RowComment, RowLook } from "../worker-state/index.types.ts";
 
 /** The seams the bound reads and writes through: the `gh` runner, the trackers, the clock, the state directory and the two label prefixes. */
 export type BoundSeams = {

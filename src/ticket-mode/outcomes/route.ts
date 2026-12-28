@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { ticketsBlock } from "../settings/settings.ts";
+import { ticketsBlock } from "../settings/value-readers.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { PRICED_AT, PRICES_KEY, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";

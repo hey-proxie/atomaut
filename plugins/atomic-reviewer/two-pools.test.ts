@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
@@ -16,8 +17,7 @@ import { claimWarningOf, reviewNewHeads } from "../../src/ticket-mode/pool-revie
 import { emptyQueue } from "../../src/ticket-mode/queue-store/queue.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { parseTicketSettings } from "../../src/ticket-mode/settings/settings.ts";
-import type { TicketSource } from "../../src/ticket-mode/ticket-source/source.ts";
+import { parseTicketSettings } from "../../src/ticket-mode/settings/settings-parse.ts";
 import { claimDescriptionOf, REVIEW_LEASE_MINUTES } from "../../src/ticket-port/review-claim.ts";
 import type { LogAct } from "./index.types.ts";
 import { atomicReviewerPort as portOver } from "./port.ts";

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NOT_DERIVABLE, renderAggregate } from "../../aggregate.ts";
 import { assertNear, EVENTS, github, present, report, turn, wake, WEEK_B, WEEK_B_TURNS, weekOf } from "../aggregate-fixture.ts";
+import { NOT_DERIVABLE } from "../constants.ts";
 import type { RedeliveredCause, Share, Split } from "../index.types.ts";
+import { renderAggregate } from "../render.ts";
 import type { CauseDollars, CauseMedianGap, CauseRepeatCount, ClassCauses, ClassIdentity } from "./repeat-causes.types.ts";
 
 const causeEvents = (extra: never[]) => [

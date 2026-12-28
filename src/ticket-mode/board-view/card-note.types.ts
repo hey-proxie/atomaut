@@ -1,5 +1,5 @@
 import type { PublishWhen } from "./publish-when.ts";
-import type { ViewPublish } from "./pull-status-and-notes.ts";
+import type { ViewPublish } from "./pull-status-and-notes/publish-state.types.ts";
 import type { UpdateView } from "./update-banner.types.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

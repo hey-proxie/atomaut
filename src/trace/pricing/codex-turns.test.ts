@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { eventsOfCodexSession } from "../../ticket-mode/outcomes/codex-turns.ts";
 import { eventsForRow, readStore } from "../store.ts";
 import { ingestTranscripts } from "../trace.ts";
-import { eventsOfCodexSession } from "./codex-turns.ts";
 import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */

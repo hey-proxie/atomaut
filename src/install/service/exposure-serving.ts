@@ -8,7 +8,7 @@ import type { PluginDependencies } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
-import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
+import { uiPortOf } from "../../ticket-mode/settings/ports.ts";
 import { hostFilePath } from "../paths.ts";
 import { terminalTarget } from "../terminal.ts";
 import type { ServeCheck, Served } from "./exposure-serving.types.ts";
