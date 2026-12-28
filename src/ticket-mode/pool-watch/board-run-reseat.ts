@@ -76,7 +76,7 @@ export async function holdOnBarePane(context: PoolContext, run: BareRun): Promis
   const isBare = await isPaneBare(context, run) && !await hasOutcome(run.place);
   if (!run.isUnderWay()) return true;
   if (!isBare) return false;
-  if (run.seen === "working") return sayBareAtWork(context, run.place.name);
+  if (run.seen === "working") return noteBareAtWork(context, run.place.name);
   if (isAskingNow(context, run)) return false;
   if (!await isSitting(context, run)) return !run.isUnderWay();
   return isBoardStopping() || startAgain(context, run);
@@ -95,22 +95,23 @@ async function isPaneBare(context: PoolContext, { place, workspace }: BareRun): 
   const held = await readPaneEnvironment(context, place);
   if (held === null) return false;
   const isBare = held[SESSION_BUS_ENV] !== NO_SESSION_BUS && held[RUN_UNIT_ENV] === undefined;
-  mapOf(notes, context).set(place.name, { restart, workspace, done: !isBare, said: false });
+  mapOf(notes, context).set(place.name, { restart, workspace, done: !isBare, seenAtWork: false });
   return isBare;
 }
 
-function sayBareAtWork(context: PoolContext, name: string): false {
+/** The pool `context` notes that the bare run `name` is at work, and says it in the log the first time. */
+function noteBareAtWork(context: PoolContext, name: string): false {
   const note = mapOf(notes, context).get(name)!;
-  if (note.said) return false;
+  if (note.seenAtWork) return false;
   log(`${name} is working but its pane was restored without its environment and flags; it is started again when it first stops with no outcome`);
-  mapOf(notes, context).set(name, { ...note, said: true });
+  mapOf(notes, context).set(name, { ...note, seenAtWork: true });
   return false;
 }
 
 /** Whether the `run` has just asked its person a question: one that stops to ask, seen at work in its bare pane by the pool `context`, and stopped. The watch records its wait first, and it is started again on a later pass. */
 function isAskingNow(context: PoolContext, run: BareRun): boolean {
   if (!run.stopsToAsk || run.waiting || !isStoppedWorking(run.seen)) return false;
-  return mapOf(notes, context).get(run.place.name)?.said === true;
+  return mapOf(notes, context).get(run.place.name)?.seenAtWork === true;
 }
 
 /** Whether the `run` sits where the pool `context` can start it again: at its prompt, or on the resume menu. */
@@ -139,7 +140,7 @@ async function releasing(context: PoolContext, name: string, work: Promise<boole
 
 /** The pool `context` marks the run `name` in `workspace` as dealt with: a run started again, or kept, is not read again until the next restart. */
 function markDone(context: PoolContext, name: string, workspace: string | undefined): void {
-  mapOf(notes, context).set(name, { restart: boardRunRestartsRead(context), workspace, done: true, said: true });
+  mapOf(notes, context).set(name, { restart: boardRunRestartsRead(context), workspace, done: true, seenAtWork: false });
 }
 
 /** What the `run` is started again with by the pool `context`, or why it cannot be: everything a start could refuse is asked before anything is closed. */
@@ -194,7 +195,7 @@ async function adopt(context: PoolContext, run: BareRun, { workspace, session, o
   run.record(opened);
   noteStarted(context, place.name, opened.workspace);
   log(`${place.name} was started again in ${opened.workspace}, not ${workspace}, with its environment and flags, resuming session ${session}`);
-  const settled = await attemptAsync(() => settleStart(context, { ...place, pane: opened.pane }));
+  const settled = await attemptAsync(() => settleStart(context, place));
   if (!settled.ok) log(`${place.name}: it was started again, but its start dialogs could not be read (${firstLine(settled.error)})`);
 }
 

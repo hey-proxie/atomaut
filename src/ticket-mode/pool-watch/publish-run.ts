@@ -74,7 +74,6 @@ const bareRunOf = (context: PoolContext, publish: PublishRun, look: Omit<Publish
   fail: (failure) => endPublish(context, context.store.get().publish!, { failure }),
 });
 
-
 /** Records the publish run of the pool `context` as seen working, and returns what puts back `before`, what its record held. */
 function recordSeenWorking(context: PoolContext, before: boolean | undefined): TakeBack {
   update(context, (queue) => observePublish(queue, "working"));

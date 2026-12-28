@@ -1,4 +1,5 @@
 import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { OpenedPane } from "../pool-start/index.types.ts";
 import type { TakeBack } from "./publish-run.types.ts";
 import type { BoardRunLaunch } from "../pool-start/writer-and-publish-starts.types.ts";
 
@@ -21,18 +22,18 @@ export type BareRun = Readonly<{
   launch: () => BoardRunLaunch;
   /** Records what must hold before its workspace goes, and returns what takes that back when it does not. */
   beforeClose: () => TakeBack;
-  record: (opened: Readonly<{ workspace: string; pane: string }>) => void;
+  record: (opened: OpenedPane) => void;
   fail: (reason: string) => void;
 }>;
 
 /** What the board read of a run's pane since the last restart, in the workspace it read. */
-export type PaneNote = Readonly<{ restart: number; workspace: string | undefined; done: boolean; said: boolean }>;
+export type PaneNote = Readonly<{ restart: number; workspace: string | undefined; done: boolean; seenAtWork: boolean }>;
 
 /** What a bare run is started again with, all of it checked before its workspace is closed. */
 export type NewStart = Readonly<{ workspace: string; session: string; launch: BoardRunLaunch }>;
 
 /** A run started again, with what it was started from and the pane it opened in. */
-export type AdoptedStart = NewStart & Readonly<{ opened: Readonly<{ workspace: string; pane: string }> }>;
+export type AdoptedStart = NewStart & Readonly<{ opened: OpenedPane }>;
 
 /** A run's herdr name, and whether the look at it is a quick one. */
 export type LookAt = Readonly<{ name: string; quick: boolean }>;
