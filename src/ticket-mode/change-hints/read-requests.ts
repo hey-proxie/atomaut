@@ -4,6 +4,7 @@
  *
  * AT MOST ONE HINTED READ OF A REPOSITORY EVERY 20 s: the first hint reads at once, and those that follow within the window join one read at its end. The read of a closed or reopened pull request is not held back.
  */
+import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { canonicalPull, repositorySlugOf } from "../board-view/pull-url.ts";
 import type { ChangeHint } from "./hint.types.ts";
@@ -101,11 +102,8 @@ function readStanding(asking: Asking, url: string): void {
   const { standing } = asking.waiting;
   const pull = canonicalPull(url);
   const read = () => saidOnFailure(asking.deps, `how ${url} stands could not be recorded`, () => asking.deps.reads.recordStanding(url));
-  // eslint-disable-next-line unicorn/prefer-await -- the stored promise must be this chain, so a later read waits on it and it removes itself once it settles
-  const reading: Promise<void> = (standing.get(pull)?.then(read) ?? read()).then(() => {
-    if (standing.get(pull) === reading) standing.delete(pull);
-  });
-  standing.set(pull, reading);
+  const earlier = standing.get(pull);
+  void holdWhileRunning(standing, pull, earlier === undefined ? read() : startAfter(earlier, read));
 }
 
 /**

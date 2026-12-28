@@ -1,3 +1,4 @@
+import { holdWhileRunning } from "../../lib/running-work.ts";
 import type { ReadOne, SweepRun } from "./pool-reads.types.ts";
 
 /** The most reads one sweep has in flight: enough that the sweep is not the sum of its reads, few enough that GitHub's rate limits and the host's process table are not the sweep's to find. */
@@ -32,12 +33,5 @@ function throwFirstRefusal(settled: PromiseSettledResult<void>[]): void {
  * @param run starts the sweep and resolves when it ends
  */
 export function joinRunning(running: WeakMap<object, Promise<void>>, owner: object, run: SweepRun): Promise<void> {
-  const under = running.get(owner);
-  if (under !== undefined) return under;
-  const mine = run();
-  running.set(owner, mine);
-  const done = (): void => { if (running.get(owner) === mine) running.delete(owner); };
-  // eslint-disable-next-line unicorn/prefer-await -- the slot must free in the tick the sweep settles: an await frees it later, so a caller that awaits and sweeps again would join the finished run
-  mine.then(done, done);
-  return mine;
+  return running.get(owner) ?? holdWhileRunning(running, owner, run());
 }

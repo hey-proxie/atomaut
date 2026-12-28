@@ -375,11 +375,14 @@ async function boardStatus(dependencies: ReadDependencies, commandArguments: Arg
  * @param read the read to wait for
  * @param ms the longest wait (ms)
  */
-export function within<T>(read: Promise<T>, ms: number): Promise<T> {
+export async function within<T>(read: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_done, fail) => { timer = setTimeout(() => fail(new Error(`no answer within ${ms / 1000} s: the board thread is busy`)), ms); });
-  // eslint-disable-next-line unicorn/prefer-await -- the race itself is returned, so the promise settles in the turn the race does, as the board's callers wait for it
-  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

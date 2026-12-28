@@ -214,11 +214,17 @@ async function* recordedBy(helper: CaptureHelper, cut: AbortSignal, ended: EndRe
 
 /** How `child` ended, in words. It is read once the frames stop, so its rejection is marked as handled until then. */
 function exitTextOf(child: Child): Promise<string> {
-  // eslint-disable-next-line unicorn/prefer-await -- the rejection must be handled at once: an await runs only when the frames stop, and a failed ffmpeg before then would be an unhandled rejection
-  const exit = exitOf(child).then((status) => `ffmpeg exited with ${status}`, textOfFailureOrRefuse);
-  // eslint-disable-next-line unicorn/prefer-await -- the same handler as above, attached at once so an early failure is not unhandled
-  exit.catch(() => undefined);
+  const exit = exitWordsOf(child);
+  void exit.catch(() => undefined);
   return exit;
+}
+
+async function exitWordsOf(child: Child): Promise<string> {
+  try {
+    return `ffmpeg exited with ${await exitOf(child)}`;
+  } catch (error) {
+    return textOfFailureOrRefuse(error);
+  }
 }
 
 /** `error` from starting ffmpeg, in words; a missing ffmpeg is thrown as a refusal. */

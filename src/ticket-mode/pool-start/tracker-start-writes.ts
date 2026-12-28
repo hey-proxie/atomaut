@@ -1,6 +1,8 @@
 /**
  * The tracker writes a run makes as it starts, which nothing waits on: the claim, the move to the working state, and the put-back of a ticket the tracker's own integration completed while the run was partial.
  */
+import { attemptAsync } from "../../lib/attempt.ts";
+import { endingWith } from "../../lib/running-work.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordMove } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletionComment, recordCompletedByPerson, recordReopenFailure, recordReopened } from "../queue/queue-next-step.ts";
@@ -88,19 +90,20 @@ function moveTicketToWorkingState(context: PoolContext, key: string): void {
   if (workingState === null || move === undefined) return;
   const pending = startMove({ ctx: context, key, workingState, move });
   pendingMoves.set(key, pending);
-  void pending.then(() => {
+  void endingWith(pending, () => {
     if (pendingMoves.get(key) === pending) pendingMoves.delete(key);
   });
 }
 
-function startMove({ ctx: context, key, workingState, move }: StartMove): Promise<void> {
-  // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-promise-try -- the write must start on a later turn, as the caller has already returned, so Promise.try (which calls it now) would change when it runs
-  return Promise.resolve().then(() => bestEffort(context, () => move(key, workingState)))
-  // eslint-disable-next-line unicorn/prefer-await -- the two handlers stay apart: a failed write is logged by the second, and a failure of the first handler must not be logged as a failed write
-    .then(({ moved, note }) => {
-      if (moved !== null) update(context, (queue) => recordMove(queue, key, moved));
-      if (note !== null) log(note);
-    }, (error) => log(errorLine(`${key} could not be moved to ${workingState}: ${messageOf(error)}`, { code: "tracker-write-failed", ticket: key })));
+async function startMove({ ctx: context, key, workingState, move }: StartMove): Promise<void> {
+  const answered = await attemptAsync(() => bestEffort(context, () => move(key, workingState)));
+  if (!answered.ok) {
+    log(errorLine(`${key} could not be moved to ${workingState}: ${messageOf(answered.error)}`, { code: "tracker-write-failed", ticket: key }));
+    return;
+  }
+  const { moved, note } = answered.value;
+  if (moved !== null) update(context, (queue) => recordMove(queue, key, moved));
+  if (note !== null) log(note);
 }
 
 /**
