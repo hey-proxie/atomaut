@@ -38,7 +38,7 @@ export function smallLeases(seen: SmallSeen): SmallLease[] {
   const { sample } = look;
   if (!settled || "unavailable" in sample || look.state?.state !== "calm") return [];
   const read = { ...look, sample };
-  return read.ledger.filter((lease) => lease.single !== true && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
+  return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
 }
 
 /** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed` and `kept` of the seen, whose `now` says how long it was held. PURE. */
@@ -106,7 +106,7 @@ const memoryJobs = (look: ReadLook, perJobBytes: number): number => Math.floor(m
 
 /** The part of `lease` when the cores left on `look` and those of every elastic lease, less the `owed` jobs, are shared evenly: one that can use less leaves the rest, and a remainder goes to the oldest. PURE. */
 function fairPart({ lease, owed }: ShareState, look: ReadLook): number {
-  const sharing = look.ledger.filter(isElastic).toSorted((a, b) => a.at - b.at);
+  const sharing = look.ledger.filter(isElastic).filter((each) => each.parked === undefined).toSorted((a, b) => a.at - b.at);
   const pool = coresLeft(look) + sharing.reduce((sum, each) => sum + each.jobs, 0) - owed;
   return evenParts(sharing, Math.max(0, pool)).get(lease.id) ?? 0;
 }

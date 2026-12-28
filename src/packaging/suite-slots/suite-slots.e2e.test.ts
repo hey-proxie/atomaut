@@ -5,7 +5,7 @@
  * The `comm` field of `/proc/<pid>/stat` may hold spaces, so the stat line is split after its last `)`.
  * The slot directory must not move with a sandbox's variables, because a private directory is a private limit.
  * The entry points (the command line, `SLOT_ENV`, the default directory from a sandbox) and the priority a command gets, are in `suite-slots-entry.e2e.test.ts`.
- * A file may start 50 programs: a slot run here is two (its holder and the watcher behind it), and each try of a waiter one, so a waiter polls slowly.
+ * A file may start 50 programs: a slot run here is two (its holder and the watcher behind it); a waiter's look at held slots starts none.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -16,13 +16,14 @@ import { after, describe, test } from "node:test";
 
 import { runUnderSlot, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
+import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));
 after(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
-/** How often a waiter tries the slots again: each try starts a shell for each slot. */
+/** How often a waiter looks at the slots again. */
 const WAIT_POLL = 300;
 /** The poll of the case that asserts a waiter speaks once, so that it polls more than once while that case looks. */
 const ONCE_POLL = 150;
@@ -83,8 +84,8 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     assert.equal(existsSync(started), false, "the third suite has not started while both slots are held");
     assert.equal(messages.length, 1, "it said so ONCE at the start, not on every poll");
     assert.match(messages[0], /all 2 slots/);
-    assert.match(messages[0], /slot 0: pid \d+, `no ticket · a`/);
-    assert.match(messages[0], /slot 1: pid \d+, `no ticket · b`/);
+    assert.match(messages[0], new RegExp(`slot 0: pid \\d+, \`${labelWithTicket("a", {})}\``));
+    assert.match(messages[0], new RegExp(`slot 1: pid \\d+, \`${labelWithTicket("b", {})}\``));
     holderA.release();
     assert.equal(await third, 7, "the waiter ran in the freed slot and the command's own status came back");
     assert.equal(existsSync(started), true);
@@ -96,7 +97,7 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     const directory = fresh("killed");
     const [holderA, holderB] = [await hold(directory, "a"), await hold(directory, "b")];
     const [pid, , label] = readFileSync(join(directory, "slot-0.lock"), "utf8").trim().split("\t", 3);
-    const [killed, kept] = label === "no ticket · a" ? [holderA, holderB] : [holderB, holderA];
+    const [killed, kept] = label === labelWithTicket("a", {}) ? [holderA, holderB] : [holderB, holderA];
     const third = runUnderSlot({ command: "true", dir: directory, env: environment(), ...quick });
     await new Promise((done) => setTimeout(done, 150));
     process.kill(Number(pid), "SIGKILL");

@@ -58,7 +58,7 @@ export function freshIn(root: string): FreshDirectory {
 }
 
 /** The environment of a ticket's run on this host that shares the slot directory `directory`: no `CI`, and not already inside a slot. */
-export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
+export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, ATOMAUT_BUDGET_RUN: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
 
 export const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 
