@@ -1,10 +1,8 @@
 // @ts-check
 /**
- * The jobserver's desk (HEY-143): it gives leases, keeps those who wait, and takes leases back. It touches no socket and no file, so it is driven by a test with a host it makes up.
+ * The jobserver's desk (HEY-143): it gives leases, keeps those who wait, and takes leases back. It touches no socket and no file, so it is driven by a test with a host it makes up. It serves the asks of tickets the board queued itself last (HEY-523, `gives-way.ts`).
  *
  * A LEASE TAKEN FROM A SERVICE OUTSIDE THE RUNS (HEY-249) records it, so what the service grows by is not counted beside what the lease still reserves.
- *
- * THE ASKS OF TICKETS THE BOARD QUEUED ITSELF ARE SERVED LAST (HEY-523, `gives-way.ts`).
  *
  * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever.
  *
