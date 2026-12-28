@@ -83,31 +83,16 @@ test("a run stopped half way through an unused folder is finished by the next, t
   assert.equal(existsSync(doomed), false);
 
   const clock = new Map([["at", NOW]] as const);
-  const slow = host({ now: () => clock.get("at")!, openDir: outOfTimeAfter(clock, 3) });
+  const slow = host({ now: () => clock.get("at")!, pause: () => { clock.set("at", NOW + TIMER_RUN_MS); } });
   noPile(slow);
-  folder(slow.root, UNUSED, { entries: { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1, h: 1 } });
+  folder(slow.root, UNUSED, { entries: Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`e${i}`, 1])) });
   timer(slow);
   const left = readdirSync(join(slow.root, DOOMED_PREFIX + UNUSED));
-  assert.equal(left.length, 6, "two entries went before the time ran out on the third");
+  assert.equal(left.length, 50, "one hundred entries went before the time ran out in the rest after them");
   assert.equal(status(slow).complete, false);
   timer({ ...slow, deps: { ...slow.deps, now: () => NOW + 2 * DAY } });
   assert.deepEqual(readdirSync(slow.root), []);
 });
-
-/** A directory stream after whose `entries`-th entry of a doomed folder the run's time is up on `clock`. */
-function outOfTimeAfter(clock: Map<"at", number>, entries: number): NonNullable<CommandDependencies["openDir"]> {
-  let read = 0;
-  return (path) => {
-    const stream = opendirSync(path);
-    return {
-      readSync: () => {
-        if (path.includes(DOOMED_PREFIX) && ++read === entries) clock.set("at", NOW + TIMER_RUN_MS);
-        return stream.readSync();
-      },
-      closeSync: () => stream.closeSync(),
-    };
-  };
-}
 
 test("in the current version's folder an entry neither written nor read for 7 days goes, and the folder stays", () => {
   const at = host();
@@ -304,7 +289,7 @@ test("a folder that is only counted comes after the folders whose limit this run
   opened.length = 0;
   runCommand(["--allow-clearing"], at.deps);
   timer(at);
-  assert.deepEqual(opened.slice(1), [DOOMED_PREFIX + UNUSED, USED]);
+  assert.deepEqual(opened.slice(1), [USED, DOOMED_PREFIX + UNUSED]);
 });
 
 /** A directory stream of `path` in name order, which notes the folder in `opened`. */

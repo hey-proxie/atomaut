@@ -17,6 +17,9 @@ export type Whole = {
   fates: Map<Fate, number>;
 };
 
+/** Walks a folder to its end; false when its turn ended early */
+export type Walk = () => boolean;
+
 /** A folder renamed to its doomed name, where it now is */
 export type RenamedTo = Readonly<{ target: string }>;
 
