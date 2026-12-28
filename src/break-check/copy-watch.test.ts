@@ -135,7 +135,7 @@ test("HEY-533: a look that fails is said and the looks go on", async () => {
       timer.tick = look;
       return stopNothing;
     },
-    held: { take: async () => assert.fail("no part is taken"), cores: () => 2, look: async () => {} },
+    held: { take: async () => assert.fail("no part is taken"), cores: () => 2, room: () => 2, settle: async () => {}, look: async () => {} },
   });
   watch.join({ waiting: () => 0, live: () => 1, add: stopNothing });
   watch.started("a", []);
@@ -148,20 +148,67 @@ test("HEY-533: a look that fails is said and the looks go on", async () => {
 
 /** A watch over copies on a lease of `held` cores, with `waiting` faults, whose readings, clock and team the test sets. */
 function watched({ held = 2, waiting = 10 } = {}) {
-  const board = { now: 0, held, waiting, live: 2, added: 0, covers: [] as Array<Cover | null>, said: [] as string[], usage: 0, stall: 0, bytes: 100 * MB };
+  const board = { now: 0, held, room: held, waiting, live: 2, added: 0, covers: [] as Array<Cover | null>, said: [] as string[], usage: 0, stall: 0, bytes: 100 * MB };
   const read = async (): Promise<Reading> => ({ cpuMicros: board.usage * board.now * 1000, cpuStallMicros: board.stall * board.now * 1000, ioStallMicros: 0, heldBytes: board.bytes });
   const use = new CopyUse({ read, now: () => board.now, everyMs: 5000 });
   const watch = new CopyWatch({
     use, say: (words) => void board.said.push(words), bookedBytesPerCore: GB, everyMs: 5000, every: () => stopNothing,
-    held: { take: async () => assert.fail("no part is taken"), cores: () => board.held, look: async (cover) => void board.covers.push(cover) },
+    held: { take: async () => assert.fail("no part is taken"), cores: () => board.held, room: () => board.room, settle: async () => {}, look: async (cover) => void board.covers.push(cover) },
   });
   const team: Team = { waiting: () => board.waiting, live: () => board.live, add: () => void (board.added += 1, board.live += 1) };
-  watch.join(team);
+  const leave = watch.join(team);
   const look = async (): Promise<void> => {
     board.now += 5000;
     await watch.look();
   };
-  return { board, watch, look };
+  return { board, watch, look, leave };
 }
 
 function stopNothing(): void {}
+
+test("HEY-533: after cores are given back the copies are judged against the lease's room, so they do not compute and wait by turns", async () => {
+  const { board, watch, look } = watched({ held: 8, waiting: 0 });
+  board.usage = 0.5;
+  watch.started("a", []);
+  watch.started("b", []);
+  await look();
+  await look();
+  board.held = 2;
+  await look();
+  assert.deepEqual(board.covers.at(-1), { cores: 2, isAllItCanUse: true });
+});
+
+test("HEY-533: a tick with no copy running is not taken for a stop of break-check", async () => {
+  const { board, watch, look } = watched();
+  watch.started("a", []);
+  await look();
+  watch.ended("a", { isMemoryStopped: false });
+  await look();
+  board.now += 4000;
+  watch.started("b", ["b.test.ts"]);
+  board.now -= 4000;
+  await look();
+  assert.deepEqual(watch.waits().map(({ overMs }) => overMs), [5000]);
+  watch.ended("b", { isMemoryStopped: false });
+  assert.deepEqual(watch.waits().map(({ overMs }) => overMs), [5000, 1000]);
+});
+
+test("HEY-533: once no further copy can be made none is added, and the cores that cannot be used are given back", async () => {
+  const { board, watch, look } = watched();
+  watch.started("a", []);
+  watch.started("b", []);
+  watch.refuse();
+  await look();
+  await look();
+  assert.equal(board.added, 0);
+  assert.equal(board.covers.at(-1)!.isAllItCanUse, true);
+});
+
+test("HEY-533: a look that ends after the looks were left does nothing", async () => {
+  const { board, watch, look, leave } = watched();
+  watch.started("a", []);
+  await look();
+  leave();
+  await look();
+  assert.deepEqual([board.added, board.covers], [0, [null]]);
+});

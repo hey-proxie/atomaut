@@ -111,16 +111,14 @@ async function workFurther(shared: SharedTrials, job: number): Promise<void> {
   while (helpers.isWanted() && !isLate(shared)) if (!(await workedOne(shared, job))) return;
 }
 
-/** Try one batch in the further job `job` of `shared`; false when none waits or its copy cannot be made. */
+/** Try one batch in the further job `job` of `shared`; false when its copy cannot be made, it is no longer wanted once that is made, or none waits. The fault is taken only then, so it waits for the others meanwhile. */
 async function workedOne(shared: SharedTrials, job: number): Promise<boolean> {
+  const helpers = shared.helpers!;
+  if (!(await helpers.prepare(job)) || !helpers.isWanted() || isLate(shared)) return false;
   const next = shared.waiting.shift();
   if (next === undefined) return false;
-  if (await shared.helpers!.prepare(job)) {
-    await step(shared, job, next);
-    return true;
-  }
-  shared.waiting.unshift(next);
-  return false;
+  await step(shared, job, next);
+  return true;
 }
 
 /** Run one batch after another of the faults that wait in `shared`, as job `job`, until none does. */

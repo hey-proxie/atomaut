@@ -451,3 +451,32 @@ test("HEY-533: two looks while the board is slow ask it once", async () => {
   await Promise.all(looks);
   assert.equal(asks, 2);
 });
+
+test("HEY-533: after cores are given back the lease keeps its room, and the cover can grow back into it", async () => {
+  const lease = waitingLease();
+  await parts(lease.held, 4);
+  await lookedAt(lease, { cores: 2, isAllItCanUse: true });
+  assert.deepEqual([lease.held.cores(), lease.held.room()], [2, 4]);
+  assert.deepEqual(await lookedAt(lease, { cores: 3, isAllItCanUse: true }), [2, 3]);
+  assert.deepEqual([lease.held.cores(), lease.held.room()], [3, 4]);
+});
+
+test("HEY-533: copies that compute again are not told to the board above the cores held for the further ones among them", async () => {
+  const lease = waitingLease();
+  await parts(lease.held, 2);
+  await lookedAt(lease, { cores: 2, isAllItCanUse: false });
+  await parts(lease.held, 8, "further");
+  assert.deepEqual(await lookedAt(lease, null), [4, 4]);
+});
+
+test("HEY-533: at the end a lease told fewer --jobs is told its own number again, and one that was not is left", async () => {
+  const lease = waitingLease();
+  await parts(lease.held, 1);
+  await lookedAt(lease, { cores: 2, isAllItCanUse: true });
+  await lease.held.settle();
+  assert.deepEqual(lease.board.asked.at(-1), [0, 4]);
+  const whole = waitingLease();
+  await parts(whole.held, 1);
+  await whole.held.settle();
+  assert.equal(whole.board.asked.length, 1);
+});

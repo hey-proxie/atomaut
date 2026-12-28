@@ -201,7 +201,13 @@ async function triedInCopies(trial: CopyTrial, { directory, stop, tree, onSettle
   const now = (): number => (stop.aborted ? Infinity : Date.now());
   const faults = plan.faults.filter((fault) => fault.unrunnable !== undefined || selection.files[fault.file] !== undefined);
   const results = await runTrials({ faults, tests: selection.files, changed: new Set(plan.changed), isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run: jobs.run, onSettled, helpers: jobs.helpers });
-  return jobs.watch === undefined ? results : { ...results, waits: jobs.watch.waits() };
+  return ended(jobs, results);
+}
+
+/** The `results` of a trial, with what the looks of its `watch` saw, once `settle` has left the lease as it was named. */
+async function ended({ settle, watch }: Jobs, results: TrialResults): Promise<TrialResults> {
+  await settle?.();
+  return watch === undefined ? results : { ...results, waits: watch.waits() };
 }
 
 /** What runs the jobs of `trial` in the `copies` under `directory`, until `signal` ends them, and, where the copies can be looked at, what starts further ones in copies of `tree`. */
@@ -212,9 +218,9 @@ async function jobsIn(trial: CopyTrial, { directory, copies, tree, signal }: Cop
   const isolations = await Promise.all(copies.map((_, job) => isolationIn(trial, directory, job)));
   const run = runnerIn(trial, { directory, copies, isolations, held, watch, signal });
   if (watch === undefined) return { run };
-  const further = new FurtherCopies({ plan, directory, tree: tree!, copies, isolations, isolationOf: (job) => isolationIn(trial, directory, job), say: dependencies.complain });
+  const further = new FurtherCopies({ plan, directory, tree: tree!, copies, isolations, isolationOf: (job) => isolationIn(trial, directory, job), say: dependencies.complain, isWanted: () => !signal.aborted && watch.isWanted(), onRefused: () => watch.refuse() });
   const helpers = { join: (team: Team) => watch.join(team), isWanted: () => watch.isWanted(), prepare: (job: number) => further.prepare(job) };
-  return { run, watch, helpers };
+  return { run, watch, helpers, settle: () => held.settle() };
 }
 
 const isolationIn = ({ plan, isSandboxed }: CopyTrial, directory: string, job: number): Promise<string[]> => isolationOf({ ...plan, directory, job, isSandboxed });

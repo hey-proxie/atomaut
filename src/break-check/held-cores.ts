@@ -25,7 +25,7 @@ export function heldCoresOf(setup: HeldCoresSetup): TakePart {
 /** The cores held as `setup` says: what takes a copy's part of them, and what is told how the copies use them. */
 export function heldBy(setup: HeldCoresSetup): Held {
   const held = new HeldCores(setup);
-  return { take: (kind) => held.take(kind), cores: () => held.cores, look: (cover) => held.look(cover) };
+  return { take: (kind) => held.take(kind), cores: () => held.cores, room: () => held.room, look: (cover) => held.look(cover), settle: () => held.settle() };
 }
 
 /** How the board is asked over `dependencies`, by the rules of `budget share`, which says one whole number. */
@@ -52,8 +52,13 @@ class HeldCores {
   /** The most cores break-check takes: those named, else those it started with. */
   readonly #most: number;
   #held: number;
-  /** What the running copies have, as percent of one core. */
+  /** What the running copies have, as percent of one core, and of that what further ones have. */
   #under = 0;
+  #furtherUnder = 0;
+  /** The cores the board last gave when told the named `--jobs`: what the lease has room for, whatever was given back since. */
+  #room: number;
+  /** The `--jobs` last told. */
+  #toldJobs: number | undefined;
   #nextAskAt = 0;
   /** The last ask was slow, so nothing is asked before its time. */
   #isSlow = false;
@@ -71,10 +76,22 @@ class HeldCores {
     this.#held = heldJobs(environment);
     this.#named = told === undefined ? undefined : mostOf(told);
     this.#most = this.#named ?? this.#held;
+    this.#room = this.#held;
+    this.#toldJobs = this.#named;
   }
 
   get cores(): number {
     return this.#held;
+  }
+
+  get room(): number {
+    return this.#room;
+  }
+
+  /** Wait for the ask under way, and tell the board the named `--jobs` again where it was last told fewer: it keeps that as the lease's most, which outlives break-check in a caller's lease. */
+  async settle(): Promise<void> {
+    await this.#asking;
+    if (this.#ask !== null && this.#toldJobs !== this.#named) await this.#ask(0, this.#named);
   }
 
   take(kind: CopyKind = "first"): Promise<CopyPart> {
@@ -105,8 +122,8 @@ class HeldCores {
       await new Promise<void>((freed) => (this.#freed = freed));
       await this.#askWhenDue();
     }
-    if (this.#cover !== null) return this.#partOf(CORE);
-    return this.#partOf(Math.min(kind === "further" ? CORE : this.#equalPart(), CORE * this.#held - this.#under));
+    if (this.#cover !== null) return this.#partOf(CORE, kind);
+    return this.#partOf(Math.min(kind === "further" ? CORE : this.#equalPart(), CORE * this.#held - this.#under), kind);
   }
 
   /** Whether a copy of `kind` has to wait for a core. An equal part of a fixed lease can be under a core, and then that is all a copy waits for. */
@@ -120,21 +137,28 @@ class HeldCores {
     return this.#ask === null ? copyShare(this.#setup.environment, this.#setup.copies).quotaPercent : Math.max(CORE, equal);
   }
 
-  #partOf(quotaPercent: number): CopyPart {
+  #partOf(quotaPercent: number, kind: CopyKind): CopyPart {
+    const further = kind === "further" ? quotaPercent : 0;
     this.#under += quotaPercent;
-    const release = (): void => {
-      const wasOver = this.#used() > CORE * this.#held;
-      this.#under -= quotaPercent;
-      this.#freed?.();
-      if (wasOver) this.#isEndUntold = true;
-      if (this.#under > 0 && this.#ask !== null) this.#turn = this.#askAfter(this.#turn);
-    };
+    this.#furtherUnder += further;
+    const release = (): void => this.#release(quotaPercent, further);
     return { ...shareOfQuota(this.#setup.environment, quotaPercent), release };
   }
 
-  /** What counts against the cores held, as percent of one core: the cores that cover copies that only wait, else their quotas. */
+  /** A copy of `quotaPercent` ended, `further` of which was a further one's. */
+  #release(quotaPercent: number, further: number): void {
+    const wasOver = this.#used() > CORE * this.#held;
+    this.#under -= quotaPercent;
+    this.#furtherUnder -= further;
+    this.#freed?.();
+    if (wasOver) this.#isEndUntold = true;
+    if (this.#under > 0 && this.#ask !== null) this.#turn = this.#askAfter(this.#turn);
+  }
+
+  /** What counts against the cores held, as percent of one core: the cores that cover copies that only wait, else their quotas, of which further copies never count above the cores held. */
   #used(): number {
-    return this.#cover === null ? this.#under : CORE * this.#cover.cores;
+    if (this.#cover !== null) return CORE * this.#cover.cores;
+    return Math.max(this.#under - this.#furtherUnder, Math.min(this.#under, CORE * this.#held));
   }
 
   async #askAfter(turn: Promise<unknown>): Promise<void> {
@@ -161,10 +185,19 @@ class HeldCores {
     if (this.#ask === null || !this.#isDue(since)) return;
     this.#isEndUntold = false;
     const told = this.#used();
-    const jobs = Math.min(await this.#ask(this.#runningToTell(), this.#jobsToTell()), this.#most);
+    const jobs = await this.#told(this.#ask);
     this.#setNextAsk(since, everyMs);
     this.#hold(jobs);
     await this.#askAgainWhenStale(told);
+  }
+
+  /** Tell the board by `ask` what the copies take and can use, and answer the cores it gives, which are the lease's room when it was told the whole `--jobs`. */
+  async #told(ask: AskShare): Promise<number> {
+    this.#toldJobs = this.#jobsToTell();
+    const isWhole = this.#toldJobs === this.#named;
+    const jobs = Math.min(await ask(this.#runningToTell(), this.#toldJobs), this.#most);
+    if (isWhole) this.#room = jobs;
+    return jobs;
   }
 
   /** Hold `jobs` cores from now on, saying so when that is another number, and wake a copy that waits for one. */
@@ -182,7 +215,7 @@ class HeldCores {
   /** The `--jobs` named, or the cores that cover the copies when nothing more can be started on the rest. A lease that named none is told none. */
   #jobsToTell(): number | undefined {
     if (this.#named === undefined || this.#cover?.isAllItCanUse !== true) return this.#named;
-    return Math.min(this.#cover.cores, this.#held);
+    return Math.min(this.#cover.cores, this.#room);
   }
 
   /** Note when the board is asked next, after an ask made at `since` that may have been slow: else `everyMs` later. */

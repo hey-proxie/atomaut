@@ -16,7 +16,7 @@ export class FurtherCopies {
     this.#setup = setup;
   }
 
-  /** Make ready the copy of job `job`; false when the checkout changed, so no further copy can be made. */
+  /** Make ready the copy of job `job`; false when none is wanted by the time it would be made, or the checkout changed, so no further copy can be made. */
   prepare(job: number): Promise<boolean> {
     if (this.#setup.copies[job] !== undefined) return Promise.resolve(true);
     this.#making = this.#after(this.#making, job);
@@ -25,7 +25,7 @@ export class FurtherCopies {
 
   async #after(before: Promise<boolean>, job: number): Promise<boolean> {
     await before;
-    return !this.#isChanged && this.#make(job);
+    return !this.#isChanged && this.#setup.isWanted() && this.#make(job);
   }
 
   async #make(job: number): Promise<boolean> {
@@ -42,6 +42,7 @@ export class FurtherCopies {
     await rm(copy, { recursive: true, force: true });
     this.#isChanged = true;
     this.#setup.say("break-check: the checkout changed since the check started, so no further copy is made");
+    this.#setup.onRefused();
     return false;
   }
 }

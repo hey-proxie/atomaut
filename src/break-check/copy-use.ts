@@ -85,7 +85,7 @@ export class CopyUse {
   #noted(scope: string, reading: Reading | null, { at, stopped }: Noting): CopySeen[] {
     const before = this.#running.get(scope);
     if (before === undefined) return [];
-    const copy = { ...before, since: before.since + stopped };
+    const copy = { ...before, since: Math.min(at, before.since + stopped) };
     const { demand, next } = reading === null ? { demand: 1, next: copy } : readAt(copy, reading, at);
     this.#running.set(scope, next);
     return [{ scope, demand, bytes: reading?.heldBytes ?? copy.seen.mostBytes }];

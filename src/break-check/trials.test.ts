@@ -319,13 +319,13 @@ test("HEY-533: further jobs are started beside the first, take one fault each at
 });
 
 test("HEY-533: a further job that is no longer wanted ends, and the first one takes what waits", async () => {
-  const asked: boolean[] = [true, false];
+  const asked: boolean[] = [true, true, false];
   const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
   const { jobs, tried } = await jobsWith(6, helpers);
   assert.deepEqual([jobs.filter((job) => job === 1).length, tried.length], [1, 6]);
 });
 
-test("HEY-533: a further job whose copy cannot be made puts its fault back, and it is still tried", async () => {
+test("HEY-533: a further job whose copy cannot be made takes no fault, and each is still tried", async () => {
   const { helpers } = helping({ prepare: async () => false });
   const { jobs, tried } = await jobsWith(4, helpers);
   assert.deepEqual([[...new Set(jobs)], tried.map(({ outcome }) => outcome.kind)], [[0], Array.from({ length: 4 }, () => "not-caught")]);
@@ -361,4 +361,11 @@ test("HEY-533: after a crowded run, the next batch of tests has its own second t
   const run = running(({ files }) => ended({ report: report(files), ...ends[count++] }));
   assert.deepEqual(await outcomeOf({ run, tests }), { kind: "not-caught", isSkipped: false });
   assert.equal(count, 4);
+});
+
+test("HEY-533: a further job that is no longer wanted by the time its copy is made takes no fault", async () => {
+  const asked: boolean[] = [true, false];
+  const { helpers } = helping({ adding: 1, isWanted: () => asked.shift() === true });
+  const { jobs, tried } = await jobsWith(3, helpers);
+  assert.deepEqual([[...new Set(jobs)], tried.length], [[0], 3]);
 });

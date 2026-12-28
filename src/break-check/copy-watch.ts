@@ -23,6 +23,9 @@ export class CopyWatch implements ScopeWatch {
   #mayRun = 0;
   #isSaid = false;
   #isLooking = false;
+  #isLeft = false;
+  /** No further copy can be made. */
+  #isRefused = false;
 
   constructor(setup: WatchSetup) {
     this.#setup = setup;
@@ -32,7 +35,16 @@ export class CopyWatch implements ScopeWatch {
   join(team: Team): Leave {
     this.#team = team;
     const { every, everyMs } = this.#setup;
-    return every(everyMs, () => void this.#lookOrSay());
+    const stop = every(everyMs, () => void this.#lookOrSay());
+    return () => {
+      this.#isLeft = true;
+      stop();
+    };
+  }
+
+  /** Note that no further copy can be made. */
+  refuse(): void {
+    this.#isRefused = true;
   }
 
   async #lookOrSay(): Promise<void> {
@@ -75,14 +87,16 @@ export class CopyWatch implements ScopeWatch {
 
   /** One look: what the copies use, and from that how many may run and what they take of the lease. A look while one is under way is left out. */
   async look(): Promise<void> {
-    if (this.#isLooking || this.#setup.use.runningCount === 0) return;
+    if (this.#isLooking) return;
     this.#isLooking = true;
-    await this.#judgeAndEnd();
+    const seen = await this.#read();
+    if (!this.#isLeft) await this.#judge(seen);
   }
 
-  async #judgeAndEnd(): Promise<void> {
+  /** What the copies use. Only the reading holds off the next look: an ask of a slow board must not make that one late. */
+  async #read(): Promise<Look | null> {
     try {
-      await this.#judge(await this.#setup.use.look());
+      return await this.#setup.use.look();
     } finally {
       this.#isLooking = false;
     }
@@ -99,10 +113,10 @@ export class CopyWatch implements ScopeWatch {
       return;
     }
     if (seen.scopes.length === 0) return;
-    const held = this.#setup.held.cores();
-    if (seen.scopes.length > held) for (const scope of seen.scopes) this.#beside.add(scope);
-    this.#lowLooks = lowLooksAfter(this.#lowLooks, seen.demand, held);
-    await (this.#isWaiting() ? this.#whileWaiting(seen, held) : this.#whileComputing());
+    if (seen.scopes.length > this.#setup.held.cores()) for (const scope of seen.scopes) this.#beside.add(scope);
+    const room = this.#setup.held.room();
+    this.#lowLooks = lowLooksAfter(this.#lowLooks, seen.demand, room);
+    await (this.#isWaiting() ? this.#whileWaiting(seen, room) : this.#whileComputing());
   }
 
   async #whileComputing(): Promise<void> {
@@ -112,6 +126,7 @@ export class CopyWatch implements ScopeWatch {
     await this.#setup.held.look(null);
   }
 
+  /** What the look `seen` leads to while the copies wait. `held` is the lease's room, not what is left after cores were given back: judged against that, the copies would compute and wait by turns. */
   async #whileWaiting(seen: Look, held: number): Promise<void> {
     const { use, bookedBytesPerCore, say } = this.#setup;
     const found = { running: seen.scopes.length, demand: seen.demand, held, mostBytes: use.mostBytes, bookedBytesPerCore };
@@ -127,7 +142,7 @@ export class CopyWatch implements ScopeWatch {
   /** Start as many further copies as may run and have a fault waiting. */
   #addCopies(): void {
     const team = this.#team;
-    if (team === undefined) return;
+    if (team === undefined || this.#isRefused) return;
     const more = Math.min(this.#mayRun - team.live(), team.waiting());
     for (let count = 0; count < more; count++) team.add();
   }
@@ -135,7 +150,7 @@ export class CopyWatch implements ScopeWatch {
   /** What the copies take of the lease by the look `seen` and what was `found` in it: nothing more can be started when no fault waits, or no more copies fit. While faults wait, the cores that carry the running copies stay. */
   #coverOf(seen: Look, found: Parameters<typeof mayRunOf>[0]): Cover {
     const waiting = this.#team?.waiting() ?? 0;
-    const isAllItCanUse = waiting === 0 || (this.#team?.live() ?? 0) >= mostCopies(found);
+    const isAllItCanUse = this.#isRefused || waiting === 0 || (this.#team?.live() ?? 0) >= mostCopies(found);
     const needed = coverOf({ demand: seen.demand, bytes: seen.bytes, bookedBytesPerCore: found.bookedBytesPerCore });
     return { cores: isAllItCanUse && waiting > 0 ? Math.max(needed, coresFor(found)) : needed, isAllItCanUse };
   }

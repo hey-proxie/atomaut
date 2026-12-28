@@ -28,8 +28,11 @@ export type TakePart = (kind?: CopyKind) => Promise<CopyPart>;
 /** What copies that only wait take of the lease: the `cores` that cover them, and whether that `isAllItCanUse`, since no more can be started. */
 export type Cover = Readonly<{ cores: number; isAllItCanUse: boolean }>;
 
-/** The cores held: `take` takes a copy's part, `cores` says how many there are, and `look` is told what waiting copies take of them, or null while they compute. */
-export type Held = Readonly<{ take: TakePart; cores: () => number; look: (cover: Cover | null) => Promise<void> }>;
+/**
+ * The cores held: `take` takes a copy's part, `cores` says how many there are, `room` how many the lease had when it was last told its whole `--jobs`, `look` is told what waiting copies take of them, or null while they
+ * compute, and `settle` leaves the lease as it was named.
+ */
+export type Held = Readonly<{ take: TakePart; cores: () => number; room: () => number; look: (cover: Cover | null) => Promise<void>; settle: () => Promise<void> }>;
 
 /** Told that a copy's cores are free again. */
 export type Freed = () => void;

@@ -19,8 +19,12 @@ async function furtherCopies() {
   const said: string[] = [];
   const copies: string[] = [join(directory, "copy-0")];
   const isolations: Array<readonly string[]> = [[]];
-  const further = new FurtherCopies({ plan, directory, tree: await treeOfCopy(copies[0]!), copies, isolations, isolationOf: async (job) => [`job-${job}`], say: (words) => void said.push(words) });
-  return { root, directory, further, copies, isolations, said };
+  const wanted = { isWanted: true, refusals: 0 };
+  const further = new FurtherCopies({
+    plan, directory, tree: await treeOfCopy(copies[0]!), copies, isolations, isolationOf: async (job) => [`job-${job}`], say: (words) => void said.push(words),
+    isWanted: () => wanted.isWanted, onRefused: () => void (wanted.refusals += 1),
+  });
+  return { root, directory, further, copies, isolations, said, wanted };
 }
 
 test("HEY-533: a further copy is made once, with its isolation, and used again", async () => {
@@ -33,10 +37,17 @@ test("HEY-533: a further copy is made once, with its isolation, and used again",
 });
 
 test("HEY-533: a checkout changed after the start gets no further copy, and says so once", async () => {
-  const { root, directory, further, copies, said } = await furtherCopies();
+  const { root, directory, further, copies, said, wanted } = await furtherCopies();
   writeFileSync(join(root, "a.txt"), "two\n");
   assert.deepEqual(await Promise.all([further.prepare(1), further.prepare(2)]), [false, false]);
   assert.equal(await further.prepare(3), false);
   assert.deepEqual([copies.length, existsSync(join(directory, "copy-1"))], [1, false]);
-  assert.deepEqual(said, ["break-check: the checkout changed since the check started, so no further copy is made"]);
+  assert.deepEqual([said, wanted.refusals], [["break-check: the checkout changed since the check started, so no further copy is made"], 1]);
+});
+
+test("HEY-533: no copy is made once none is wanted", async () => {
+  const { directory, further, wanted } = await furtherCopies();
+  wanted.isWanted = false;
+  assert.equal(await further.prepare(1), false);
+  assert.equal(existsSync(join(directory, "copy-1")), false);
 });
