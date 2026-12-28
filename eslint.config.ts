@@ -138,6 +138,12 @@ const ENTRY_POINTS: Linter.Config = {
   rules: { "unicorn/no-barrel-files": "off" },
 };
 
+/** A function of `node:path` may be imported by its name, as well as the whole module: `join` says what it does, and a variable may then be called `path`. */
+const PATH_BY_NAME: Linter.Config = { files: ["**/*.{js,mjs,ts,tsx,astro}"], rules: { "unicorn/import-style": ["error", { styles: { path: { named: true } } }] } };
+
+/** This file is installed as CommonJS, which any Node a repository runs can load, so it has `require` where others have `import`. */
+const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["src/ticket-mode/memory-folder/preload.ts"], rules: { "@typescript-eslint/no-require-imports": "off" } };
+
 /**
  * The package's limit is 200 lines. This stays at the 500 the repository already keeps until the longer files are split, so that no file grows past 500 meanwhile.
  * `docs/lint-burndown.md` counts the files that are left.
@@ -176,6 +182,8 @@ export default [
   REFUSED_COMMENTS,
   LONGEST_FILE,
   ENTRY_POINTS,
+  PATH_BY_NAME,
+  INSTALLED_AS_COMMONJS,
   LOADED_FIRST,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
