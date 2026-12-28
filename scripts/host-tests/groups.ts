@@ -15,6 +15,9 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
   shipping: [
     "src/monitoring/tunnel.host.test.ts",
     "src/monitoring/vector.host.test.ts",
+  ],
+  // Apart from `shipping`, so that a change to the installed monitoring files, which reaches both, keeps each job under the 10 minutes at which the board stops a check (HEY-542).
+  stores: [
     "src/monitoring/collector-restart.host.test.ts",
     "src/monitoring/idle-connections.host.test.ts",
     "src/monitoring/log-store-memory.host.test.ts",
