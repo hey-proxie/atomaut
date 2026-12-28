@@ -56,11 +56,12 @@ test("A11-161: switched back on, the reviewer resumes on the next head: one revi
   writeReviewerMemory(reviewerMemoryPath(made.settings.stateDir), { heads: new Map(), started: new Set([`${SWEPT_STARTED_PR}@h3`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   const restarted = made.restart();
   await restarted.reviewNewHeads();
-  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`], "one for each head, and none for the head the memory says was started");
+  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`, `${SWEPT_STARTED_PR}@h3`].toSorted(compareCodeUnits),
+    "one for each head: h3, which the memory says was started, has no reviewer left and no verdict file, so it has its one fresh reviewer (A11-459, HEY-550)");
   await restarted.reviewNewHeads();
   await restarted.reviewNewHeads();
   assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`, `${SWEPT_STARTED_PR}@h3`].toSorted(compareCodeUnits),
-    "later sweeps start nothing more for h1 and h2; h3's reviewer is gone, ended with no verdict file and was prompted once, so one fresh reviewer starts for it (A11-459)");
+    "later sweeps start nothing more");
   await restarted.reviewNewHeads();
   assert.equal(fake.started.length, 3, "and only one per head");
   pulls[1] = feedbackPull({ head: "h1b" });

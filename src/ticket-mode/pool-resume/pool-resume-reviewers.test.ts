@@ -183,3 +183,16 @@ test("HEY-250: a restart does not take a reviewer whose refusal over an earlier 
 
   assert.equal(run.reviewer.started.length, 1, "only the one this test started");
 });
+
+test("HEY-550: a herdr restart starts again, once, a reviewer started before herdr that still reads working, and says why", async () => {
+  const run = await board();
+  await reviewByHand(run.ctx, run.url, { restart: false });
+  await run.pass();
+  run.ctx.reviewerMemory.starts.splice(0, run.ctx.reviewerMemory.starts.length, { key: `${run.url}@${HEAD}`, at: 100_000 - 600_000, restart: false });
+  run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
+  const before = run.reviewer.started.length;
+  const lines = await run.pass();
+  assert.equal(run.reviewer.started.length, before + 1);
+  assert.deepEqual(run.reviewer.retiredHow.at(-1), { stalled: true });
+  assert.match(lines, new RegExp(`${run.url}: the reviewer for ${HEAD} was started before the herdr restart, which ended its turn .its pane still read working., so a fresh reviewer was started at once`));
+});

@@ -219,8 +219,6 @@ test("HEY-337: a refused fresh reviewer for an ended one is not said to be tried
   const { context, reviewer, refuse, ref } = await refusableReviewer();
   await reviewNewHeads(context);
   reviewer.wrote(ref, null);
-  await reviewNewHeads(context);
-  reviewer.wrote(ref, null);
   refuse.next = true;
   const lines = await logged(() => reviewNewHeads(context));
   assert.match(lines.join(""), /its claim could not be made/);

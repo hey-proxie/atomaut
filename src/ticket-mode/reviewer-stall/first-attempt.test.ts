@@ -1,10 +1,11 @@
-/** HEY-443: a reviewer whose turn ended with no verdict posted is prompted, or its file reposted, within 2 minutes, for a first review as for a re-review. */
+/** HEY-443 and HEY-550: a reviewer whose turn ended with no verdict posted is replaced, or its file reposted, within a minute, for a first review as for a re-review. */
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -17,14 +18,14 @@ import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.ty
 
 const HEAD = "a1".repeat(20);
 const START = Date.parse("2026-12-22T10:00:00Z");
-const LIMIT_MS = 120_000;
+const LIMIT_MS = 60_000;
 const IDLE = { idle: true } as const;
 /** The looks the board makes before the turn ends: five minutes of a working reviewer. */
 const WORKING_LOOKS = 10;
 /** Where in a look's period the turn ends. */
-const OFFSETS_MS = [1, 1000, 15_000, STALL_LOOK_MS - 1, STALL_LOOK_MS];
+const OFFSETS_MS = [1, 1000, STALL_LOOK_MS / 2, STALL_LOOK_MS - 1, STALL_LOOK_MS];
 
-/** One ended turn of a `kind` of review, ending `offset` ms into a look's period: one attempt, in time, a repost with a `file` and a prompt without. */
+/** One ended turn of a `kind` of review, ending `offset` ms into a look's period: one attempt, in time, a repost with a `file` and a fresh reviewer without, and no prompt. */
 async function endedTurnIsSeenTo({ kind, file, offset }: EndedTurn): Promise<void> {
   const run = await board({ kind });
   await run.work();
@@ -33,10 +34,10 @@ async function endedTurnIsSeenTo({ kind, file, offset }: EndedTurn): Promise<voi
   for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
   assert.equal(run.sent.length, 1, `offset ${offset}: one attempt`);
   assert.ok(run.sent[0] - endedAt <= LIMIT_MS, `offset ${offset}: ${run.sent[0] - endedAt} ms after the end`);
-  assert.deepEqual([run.reviewer.reposted.length, run.reviewer.reprompted.length], file ? [1, 0] : [0, 1]);
+  assert.deepEqual([run.reviewer.reposted.length, run.restarted(), run.reviewer.reprompted.length], file ? [1, 0, 0] : [0, 1, 0]);
 }
 
-/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each prompt and repost it is sent timed. A re-review may start with `repost` on the head's record. */
+/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each fresh start and repost it is sent timed. A re-review may start with `repost` on the head's record. */
 async function board({ kind = "first review", repost }: BoardSetup = {}) {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
@@ -56,10 +57,11 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   else await pool.review(url, { restart: false });
   const sent: number[] = [];
   const reads: number[] = [];
-  const { reprompt, repostVerdict } = reviewer;
+  const { start, repostVerdict } = reviewer;
+  const startedBefore = reviewer.started.length;
   const { readReviewState } = host;
   Object.assign(reviewer, {
-    reprompt: async (...given: Parameters<typeof reprompt>) => { sent.push(clock.now); return reprompt(...given); },
+    start: async (...given: Parameters<typeof start>) => { sent.push(clock.now); return start(...given); },
     repostVerdict: async (...given: Parameters<typeof repostVerdict>) => { sent.push(clock.now); return repostVerdict(...given); },
   });
   Object.assign(host, { readReviewState: async (...given: Parameters<typeof readReviewState>) => { reads.push(clock.now); return readReviewState(...given); } });
@@ -76,7 +78,8 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   };
   const work = async () => { for (let each = 0; each < WORKING_LOOKS; each += 1) await look(`step ${each}`, {}); };
   const lastLookAt = () => START + (looks - 1) * STALL_LOOK_MS;
-  return { reviewer, ref, url, host, clock, sent, reads, look, lookAtGonePane, work, lastLookAt };
+  const restarted = () => reviewer.started.length - startedBefore;
+  return { reviewer, ref, url, host, clock, sent, reads, restarted, look, lookAtGonePane, work, lastLookAt };
 }
 
 /** Makes the head of `url` one with a block to answer on its `pull` and a re-review under way, as the pool keeps it under `stateDirectory`, with `repost` as its record when given. */
@@ -103,7 +106,7 @@ function verdictWritten(at: number): string {
 const CASES = (["first review", "re-review"] as const).flatMap((kind) => [true, false].map((file) => ({ kind, file })));
 
 for (const { kind, file } of CASES) {
-  test(`a ${kind} ${file ? "with" : "without"} a verdict file is seen to within 2 minutes of the end of its turn, wherever in a look's period it ends`, async () => {
+  test(`a ${kind} ${file ? "with" : "without"} a verdict file is seen to within a minute of the end of its turn, wherever in a look's period it ends`, async () => {
     for (const offset of OFFSETS_MS) await assert.doesNotReject(endedTurnIsSeenTo({ kind, file, offset }));
   });
 }
@@ -114,17 +117,17 @@ async function sentWithRecord(repost: Repost, { file }: Pick<EndedTurn, "file">)
   await run.work();
   if (file) run.reviewer.wrote(run.ref, verdictWritten(run.lastLookAt()));
   for (let each = 0; each < 5; each += 1) await run.look("done", IDLE);
-  return [run.reviewer.reposted.length, run.reviewer.reprompted.length];
+  return [run.reviewer.reposted.length, run.restarted()];
 }
 
-test("a replacement reviewer is owed its own first attempt: a retry's is prompted, a fresh one's file is posted, and a scheduled retry is left alone", async () => {
+test("a replacement reviewer is owed its own first attempt: a retry's is replaced, a fresh one's file is posted, and a scheduled retry is left alone", async () => {
   assert.deepEqual(await sentWithRecord({ attempts: 0 }, { file: false }), [0, 1]);
   assert.deepEqual(await sentWithRecord({ attempts: 1, fresh: true }, { file: true }), [1, 0]);
   assert.deepEqual(await sentWithRecord({ attempts: 1, fresh: true }, { file: false }), [0, 0]);
   assert.deepEqual(await sentWithRecord({ attempts: 0, retryAt: START }, { file: true }), [0, 0]);
 });
 
-test("nothing is sent while the output changes, while the pane is not idle, or before 45 s of quiet", async () => {
+test("nothing is sent while the output changes, while the pane is not idle, or before 25 s of quiet", async () => {
   const run = await board();
   await run.work();
   for (let each = 0; each < 10; each += 1) await run.look(`still ${each}`, IDLE);
@@ -148,7 +151,7 @@ test("a verdict file still being written is waited for", async () => {
 
 test("a reviewer just started that reads idle is given 30 s before its quiet counts", async () => {
   const run = await board();
-  for (const each of [0, 1, 2]) {
+  for (const each of [0, 1, 2, 3]) {
     await run.look("composer", IDLE);
     assert.deepEqual(run.sent, [], `look ${each}: ${each * STALL_LOOK_MS} ms after the start`);
   }
@@ -164,8 +167,8 @@ test("one ended turn makes one attempt and one fresh read of GitHub, and a head 
   const readsAfterAttempt = run.reads.length;
   for (let each = 0; each < 10; each += 1) await run.look("done", IDLE);
   assert.deepEqual([run.sent.length, run.reads.length], [1, readsAfterAttempt]);
-  for (let each = 0; each < 6; each += 1) await run.look("prompted, and ended again", IDLE);
-  assert.equal(run.sent.length, 1, "the second attempt is not this pass's");
+  for (let each = 0; each < 6; each += 1) await run.look("the fresh reviewer ended too", IDLE);
+  assert.equal(run.sent.length, 1, "a fresh reviewer that ends with no file is not replaced at once");
 });
 
 test("a review already posted is owed nothing, and a pane that is gone is seen to at the first look", async () => {
@@ -179,4 +182,39 @@ test("a review already posted is owed nothing, and a pane that is gone is seen t
   gone.reviewer.wrote(gone.ref, null);
   await gone.lookAtGonePane();
   assert.equal(gone.sent.length, 1);
+});
+
+/** How many reviewers are started when the re-read of the pane right before the fresh start shows `last`, after two looks that read it ended. */
+async function startedAfterLastRead(last: ReviewerProgress | null): Promise<number> {
+  const run = await board();
+  await run.work();
+  await run.look("done", IDLE);
+  await run.look("done", IDLE);
+  const progress = run.reviewer.progress!;
+  let reads = 0;
+  Object.assign(run.reviewer, { progress: async (ref: typeof run.ref) => { reads += 1; return reads > 1 ? last : progress(ref); } });
+  await run.look("done", IDLE);
+  assert.equal(reads, 2, "the pane is read again right before the start");
+  return run.restarted();
+}
+
+test("HEY-550: no fresh reviewer is started when the last read finds the reviewer working again, saying something new, stopped on an error or unreadable", async () => {
+  assert.equal(await startedAfterLastRead({ output: "done", error: null, idle: true }), 1);
+  assert.equal(await startedAfterLastRead({ output: "done", error: null }), 0);
+  assert.equal(await startedAfterLastRead({ output: "more", error: null, idle: true }), 0);
+  assert.equal(await startedAfterLastRead({ output: "done", error: "at capacity", idle: true }), 0);
+  assert.equal(await startedAfterLastRead({ unread: "the pane could not be read" }), 0);
+});
+
+test("HEY-550: a re-reviewer heard again at the last read is left alone, not closed", async () => {
+  const run = await board({ kind: "re-review" });
+  await run.work();
+  await run.look("done", IDLE);
+  await run.look("done", IDLE);
+  const progress = run.reviewer.progress!;
+  let reads = 0;
+  Object.assign(run.reviewer, { progress: async (ref: typeof run.ref) => { reads += 1; return reads > 1 ? { output: "done", error: null } : progress(ref); } });
+  run.reviewer.wrote(run.ref, null);
+  await run.look("done", IDLE);
+  assert.deepEqual([run.restarted(), run.reviewer.closed], [0, []]);
 });

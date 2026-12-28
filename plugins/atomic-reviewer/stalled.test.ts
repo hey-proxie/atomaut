@@ -9,32 +9,15 @@ import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort, CONTINUE_WORDS } from "./port.ts";
 import type { ReviewerSettings, Seams } from "./port/port-context.types.ts";
+import { FROZEN_ROW_MS } from "./port/reviewer-status.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 import type { FallbackHow, ModelOrder, PortForOptions, SeatStatus } from "./stalled.types.ts";
 
 const PR = `https://github.com/${REPO}/pull/7`;
 const LABEL = "reviewer-7";
 const REF = { pr: PR, head: "h1" };
+const ROW = "• Ran npm test\n\n• Working (3m • esc to interrupt)\n\n› \n";
 const CAPACITY = readFileSync(new URL("fixtures/capacity-pane.txt", import.meta.url), "utf8");
-
-/** A port with `settings`, `seams` and the `pane` it shows over a herdr that lists the status of `seat` for the reviewer and shows the capacity pane; an `esc` leaves it idle. Every herdr call is kept. */
-function portFor(seat: SeatStatus, { settings = {}, seams = {}, pane = CAPACITY }: PortForOptions = {}) {
-  const calls: string[][] = [];
-  const listed = { ...seat };
-  const run = async (arguments_: string[]): Promise<string> => {
-    calls.push(arguments_);
-    if (arguments_.includes("send-keys")) listed.status = "idle";
-    if (arguments_.includes("agent") && arguments_.includes("read")) return pane;
-    if (arguments_.includes("workspace") && arguments_.includes("list")) return JSON.stringify({ result: { workspaces: listed.status === null ? [] : [{ label: LABEL, workspace_id: "w7", agent_status: listed.status }] } });
-    return JSON.stringify({ result: {} });
-  };
-  const codeHost = createFakeCodeHost("worker-bot");
-  codeHost.seedPull(REPO, 7, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });
-  const helpers = reviewingHelpers({ session: "tickets", run: () => "", runAsync: run, codeHost: () => codeHost, clones: {}, instance: "work", heads: new Map([[LABEL, "h1"]]) });
-  const port = atomicReviewerPort(helpers, { reviewDiff: answeredReviewDiff().reviewDiff, sleep: async () => {}, ...seams }, settings);
-  const sent = () => calls.filter((arguments_) => arguments_.includes("send-keys") || arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1));
-  return { port, calls, sent };
-}
 
 test("progress reads the pane's error, and marks an idle reviewer as one", async () => {
   await loadReviewerGate();
@@ -51,6 +34,74 @@ test("HEY-443: a pane that shows its working row is not idle, although herdr say
   }
   const quoted = await portFor({ status: "idle" }, { pane: "The pane says `esc to interrupt` while it works.\n\n› \n" }).port.progress!(REF);
   assert.equal(quoted !== null && "idle" in quoted, true, "a sentence that names the keys is not the row");
+});
+
+/** Asserts that the pane of `run`, its row's timer at `timer`, is not idle, and moves the clock on. */
+async function assertRunning(run: ReturnType<typeof watched>, timer: string): Promise<void> {
+  const { screen } = run;
+  screen.pane = `• Working (${timer} • esc to interrupt)\n\n› \n`;
+  assert.equal(await run.isIdle(), false, timer);
+  screen.at += FROZEN_ROW_MS;
+}
+
+/** A port over a herdr whose reviewer's status and pane the test changes, its clock the test's, answering whether each read is idle. */
+function watched() {
+  const screen = { status: "done", pane: ROW, at: 1_000_000 };
+  const port = portFor({ status: "done" }, { seams: { now: () => screen.at }, screen }).port;
+  const isIdle = async (): Promise<boolean> => {
+    const read = await port.progress!(REF);
+    return read !== null && "idle" in read;
+  };
+  return { screen, isIdle };
+}
+
+/** A port with `settings`, `seams` and the `pane` it shows over a herdr that lists the status of `seat` for the reviewer and shows the capacity pane, or what `screen` says as it changes; an `esc` leaves it idle. Every herdr call is kept. */
+function portFor(seat: SeatStatus, { settings = {}, seams = {}, pane = CAPACITY, screen }: PortForOptions = {}) {
+  const calls: string[][] = [];
+  const listed = { ...seat };
+  const run = async (arguments_: string[]): Promise<string> => {
+    calls.push(arguments_);
+    if (arguments_.includes("send-keys")) listed.status = "idle";
+    if (arguments_.includes("agent") && arguments_.includes("read")) return screen?.pane ?? pane;
+    if (arguments_.includes("workspace") && arguments_.includes("list")) return JSON.stringify({ result: { workspaces: listed.status === null ? [] : [{ label: LABEL, workspace_id: "w7", agent_status: screen?.status ?? listed.status }] } });
+    return JSON.stringify({ result: {} });
+  };
+  const codeHost = createFakeCodeHost("worker-bot");
+  codeHost.seedPull(REPO, 7, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });
+  const helpers = reviewingHelpers({ session: "tickets", run: () => "", runAsync: run, codeHost: () => codeHost, clones: {}, instance: "work", heads: new Map([[LABEL, "h1"]]) });
+  const port = atomicReviewerPort(helpers, { reviewDiff: answeredReviewDiff().reviewDiff, sleep: async () => {}, ...seams }, settings);
+  const sent = () => calls.filter((arguments_) => arguments_.includes("send-keys") || arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1));
+  return { port, calls, sent };
+}
+
+test("HEY-550: a pane herdr reads done whose working row has not changed for 12 s is history, so it is idle", async () => {
+  await loadReviewerGate();
+  const { screen, isIdle } = watched();
+  assert.equal(FROZEN_ROW_MS, 12_000);
+  assert.equal(await isIdle(), false, "the first read");
+  screen.at += FROZEN_ROW_MS - 1;
+  assert.equal(await isIdle(), false, "just short of the time");
+  screen.at += 1;
+  assert.equal(await isIdle(), true);
+});
+
+test("HEY-550: a row whose timer moves is a running turn, and a changed text or a working herdr starts the time again", async () => {
+  await loadReviewerGate();
+  const moving = watched();
+  for (const timer of ["3m", "4m", "5m", "6m"]) await assertRunning(moving, timer);
+  const between = watched();
+  assert.equal(await between.isIdle(), false);
+  between.screen.status = "working";
+  between.screen.at += FROZEN_ROW_MS;
+  assert.equal(await between.isIdle(), false, "herdr's working is never overridden");
+  between.screen.status = "done";
+  assert.equal(await between.isIdle(), false, "the time starts again");
+  between.screen.at += FROZEN_ROW_MS;
+  assert.equal(await between.isIdle(), true);
+  between.screen.pane = "• Done\n\n› \n";
+  assert.equal(await between.isIdle(), true, "no working row is idle at once");
+  between.screen.pane = ROW;
+  assert.equal(await between.isIdle(), false, "a row drawn after that is new");
 });
 
 test("progress is null for a blocked reviewer, which `unblock` owns, one that is not there, and another head", async () => {

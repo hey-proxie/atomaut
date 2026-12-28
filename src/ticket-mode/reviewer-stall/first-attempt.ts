@@ -1,5 +1,5 @@
 /**
- * The first attempt at a verdict a finished reviewer left unposted (HEY-443), made within two minutes of the end of its turn: the file is posted, or the reviewer is prompted once. Everything after that stays with the feedback sweep.
+ * The first attempt at a verdict a finished reviewer left unposted (HEY-443), made within a minute of the end of its turn (HEY-550): the file is posted, or a fresh reviewer is started. Everything after that stays with the feedback sweep.
  *
  * A TURN IS OVER when the pane reads idle with the same output for {@link QUIET_TURN_MS}, or the pane is gone. The memory of this is in the process only, so a restarted board starts the clock again.
  */
@@ -10,12 +10,11 @@ import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptFirstPost } from "../pool-reviewers/unposted-verdicts.ts";
 import { startOfLook } from "../reviewer-port/reviewer-port.ts";
-import type { Seen } from "./decide.types.ts";
 import type { QuietTurn } from "./first-attempt.types.ts";
 import type { Head } from "./sweep.types.ts";
 
 /** How long a pane must show the same output, idle, and a verdict file go unwritten, before the turn is taken as over. */
-export const QUIET_TURN_MS = 45_000;
+export const QUIET_TURN_MS = 25_000;
 /** A reviewer just started reads idle before it has taken its order, so its quiet is counted from no earlier than this. */
 export const SETTLING_IN_MS = 30_000;
 
@@ -45,8 +44,9 @@ function turnsOf(context: PoolContext): Map<string, QuietTurn> {
 }
 
 /** What the pane of the `reviewer` for `ref`, idle or gone, shows as `look` read it, or null while its turn runs or it stopped on an error, which is the stall's. */
-async function quietOutputOf({ reviewer, ref }: Head, look: Seen | null): Promise<string | null> {
+async function quietOutputOf({ reviewer, ref }: Head, look: ReviewerProgress | null): Promise<string | null> {
   if (look === null) return await reviewer.settled(ref) === "working" ? null : GONE;
+  if ("unread" in look) return null;
   return look.idle === true && look.error === null ? look.output : null;
 }
 
@@ -57,7 +57,7 @@ async function seeToQuietTurn(head: Head, turns: Map<string, QuietTurn>, output:
   const turn = known?.output === output ? known : { output, since: Math.max(ctx.now(), startedAt(head) + SETTLING_IN_MS), isSeenTo: false };
   turns.set(key, turn);
   if (turn.isSeenTo || await isStillSettling(head, turn)) return;
-  if (await wasSeenTo(head)) turns.set(key, { ...turn, isSeenTo: true });
+  if (await wasSeenTo(head, output)) turns.set(key, { ...turn, isSeenTo: true });
 }
 
 /** Whether the turn of `head` may still be going on: a pane still there, showing `output` `since` a time, whose quiet or verdict file is too new. */
@@ -81,11 +81,20 @@ async function verdictWrittenAt({ reviewer, ref }: Head): Promise<number> {
   return written.ok ? written.value : 0;
 }
 
-/** Looks at the pull request `ref` once, afresh, through the pool `ctx`, and makes the attempt its `reviewer` is owed. False when the pull request could not be read, so the next look asks again. */
-async function wasSeenTo({ ctx, reviewer, ref }: Head): Promise<boolean> {
+/** Looks at the pull request of `head` once, afresh, and makes the attempt its reviewer, whose pane showed `output`, is owed. False when the pull request could not be read, so the next look asks again. */
+async function wasSeenTo(head: Head, output: string): Promise<boolean> {
+  const { ctx, reviewer, ref } = head;
   const state = await ctx.codeHost.readReviewState(ref.pr, { fresh: true });
   const pull = state === null ? null : await ctx.codeHost.readPullState(ref.pr);
   if (state === null || pull === null) return false;
-  if (pull === "OPEN" && state.head === ref.head) await attemptFirstPost({ ctx, reviewer, url: ref.pr, state });
+  if (pull === "OPEN" && state.head === ref.head) await attemptFirstPost({ ctx, reviewer, url: ref.pr, state }, { isStillEnded: () => isStillOver(head, output) });
   return true;
 }
+
+/** Whether the turn of `head`, which showed `output`, is still over, its pane read again: gone, or idle and showing the same. */
+async function isStillOver(head: Head, output: string): Promise<boolean> {
+  const now = await quietOutputOf(head, await head.reviewer.progress?.(head.ref) ?? null);
+  return now === GONE || now === output;
+}
+
+

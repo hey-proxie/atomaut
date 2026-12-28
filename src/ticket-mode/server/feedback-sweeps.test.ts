@@ -206,13 +206,13 @@ test("HEY-410: a scheduled sweep does not run on a stopping board", async () => 
   assert.deepEqual(calls, []);
 });
 
-test("HEY-443: the stalled reviewers' pass runs every 30 seconds, which leaves room to see to an ended turn within 2 minutes", () => {
+test("HEY-443: the stalled reviewers' pass runs every 15 seconds, which leaves room to see to an ended turn within a minute", () => {
   const scheduled: ScheduledSweep[] = [];
   const looked: string[] = [];
   startFeedbackSweeps({ watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {}, recoverStalledReviewers: () => { looked.push("looked"); } },
     (run, ms) => { scheduled.push({ run, ms }); });
   scheduled.find(({ ms }) => ms === STALL_LOOK_MS)?.run();
-  assert.deepEqual([STALL_LOOK_MS, looked], [30_000, ["looked"]]);
+  assert.deepEqual([STALL_LOOK_MS, looked], [15_000, ["looked"]]);
 });
 
 test("HEY-443: the stalled reviewers' cadence has its own override, so ATOMAUT_FEEDBACK_MS does not silently apply to it", () => {

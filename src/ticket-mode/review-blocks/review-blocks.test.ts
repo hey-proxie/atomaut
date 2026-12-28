@@ -223,7 +223,7 @@ test("a new head starts a reviewer, whose ending with nothing written goes on as
   assert.equal(run.entry().verdictNotPosted, undefined);
   run.reviewer.wrote({ pr: run.url, head: NEXT_HEAD }, null);
   await run.look();
-  assert.equal(run.reviewer.reprompted.length, 1);
+  assert.deepEqual(tried(run), { starts: 3, prompts: 0 });
 });
 
 test("restart: true starts a reviewer for the blocked head, and the card and the item go", async () => {
@@ -320,7 +320,7 @@ async function logOfPrompted(word: BlockedRead): Promise<string> {
   const run = await board();
   run.reviewer.wroteBlock(run.ref, word);
   const logged = await loggedBy(async () => { await run.look(); await run.look(); });
-  assert.equal(run.reviewer.reprompted.length, 1);
+  assert.equal(run.reviewer.started.length, 2);
   return logged;
 }
 
@@ -343,7 +343,7 @@ function captureStderrInto(written: string[]): StderrRestore {
   return () => { process.stderr.write = write; };
 }
 
-test("word the board cannot use, or written before the reviewer started, is as nothing written: the reviewer is prompted, and the unusable is said once", async () => {
+test("word the board cannot use, or written before the reviewer started, is as nothing written: the reviewer is replaced, and the unusable is said once", async () => {
   const words: BlockedRead[] = [{ unusable: "review-blocked.json gives no `reason`" }, { ...ENVIRONMENT, at: START - 1 }];
   const logs: string[] = [];
   for (const word of words) logs.push(await logOfPrompted(word));
@@ -351,12 +351,12 @@ test("word the board cannot use, or written before the reviewer started, is as n
   assert.doesNotMatch(logs[1], /blocked/);
 });
 
-test("a reviewer plugin without blockedOf is prompted as before", async () => {
+test("a reviewer plugin without blockedOf has its ended reviewer replaced", async () => {
   const run = await board();
   Object.assign(run.reviewer, { blockedOf: undefined });
   run.reviewer.wrote(run.ref, null);
   await run.look();
-  assert.equal(run.reviewer.reprompted.length, 1);
+  assert.deepEqual(tried(run), { starts: 2, prompts: 0 });
 });
 
 /** A private LAN address, built from its parts: the repository's leak scan refuses a written one. */
