@@ -105,11 +105,13 @@ function sessionOver(ledger: LedgerOpener, world: FixtureWorld) {
     hear: async (update: unknown): Promise<Reply> => replyOf(await heard(update)),
     handled: (update: unknown): Handled => session.inbound.handle(update),
     minted: (update: unknown) => mintedBy(session, update),
-    // eslint-disable-next-line unicorn/prefer-await -- the writer's refusals are synchronous throws, which the tests assert with assert.throws; an async wrapper would turn them into rejections
-    answers: () => ({ answer: (accepted: unknown) => session.answers.answer(accepted).then(replyOf) }),
+    answers: () => ({ answer: (accepted: unknown) => replyTo(session.answers.answer(accepted)) }),
     restart: () => Object.assign(session, sessionParts(ledger, world)),
   };
 }
+
+/** The reply of `answering`, an answer under way: the caller starts it, so a refusal it throws at once stays a throw. */
+const replyTo = async (answering: ReturnType<FixtureSession["answers"]["answer"]>): Promise<Reply> => replyOf(await answering);
 
 function sessionParts(ledger: LedgerOpener, world: FixtureWorld): FixtureSession {
   const inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN });

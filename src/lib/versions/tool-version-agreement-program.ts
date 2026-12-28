@@ -200,16 +200,11 @@ function ciVersion({ run, repo }: RunOfRepository, { git, toolGit, memo }: CiVer
   const commit = lockedCommit(lockfileAt(run.sha, git));
   if (commit !== null) return { version: JSON.parse(toolGit(["show", `${commit}:package.json`])).version ?? null };
   const memoized = memo?.get(run.id);
-  if (memoized !== undefined) return fromMemo(memoized);
+  if (memoized !== undefined) return memoized;
   const found = RESOLVER_LINE.exec(rows().ciRunLogOf({ repo, id: run.id, run: defaultGh }));
   const resolved = { version: found?.[1] ?? null, resolvesNewest: found?.[2] !== undefined };
-  memo?.set(run.id, resolved.version !== null && resolved.resolvesNewest ? `${resolved.version}${NEWEST_AT_RUN}` : resolved.version);
+  memo?.set(run.id, resolved);
   return resolved;
-}
-
-function fromMemo(memoized: string | null): CiVersion {
-  if (memoized !== null && memoized.endsWith(NEWEST_AT_RUN)) return { version: memoized.slice(0, -NEWEST_AT_RUN.length), resolvesNewest: true };
-  return { version: memoized };
 }
 
 /**
@@ -384,9 +379,31 @@ function installedFact(runner: string, folder: string): RunnerFact {
  */
 export function memoFile(path: string): RunMemo {
   return {
-    get: (runId: number) => readMemo(path)[runId],
-    set: (runId: number, version: string | null) => writeMemo(path, runId, version),
+    get: (runId: number) => memoizedVersion(readMemo(path), runId),
+    set: (runId: number, found: CiVersion) => writeMemo(path, runId, entryOfVersion(found)),
   };
+}
+
+/**
+ * The file holds `null` for a run whose log named no version, and has no key for a run not read yet.
+ * @param memo the memo file's entries, by run id
+ * @param runId the run asked about
+ */
+function memoizedVersion(memo: Record<string, string | null>, runId: number): CiVersion | undefined {
+  const entry = memo[runId];
+  return entry === undefined ? undefined : fromMemo(entry);
+}
+
+/** @param memoized the entry of a run that has been read */
+function fromMemo(memoized: string | null): CiVersion {
+  if (memoized !== null && memoized.endsWith(NEWEST_AT_RUN)) return { version: memoized.slice(0, -NEWEST_AT_RUN.length), resolvesNewest: true };
+  return { version: memoized };
+}
+
+/** @param found what a run's log named */
+function entryOfVersion(found: CiVersion): string | null {
+  const { version, resolvesNewest } = found;
+  return version !== null && resolvesNewest === true ? `${version}${NEWEST_AT_RUN}` : version;
 }
 
 function readMemo(path: string): Record<string, string | null> {

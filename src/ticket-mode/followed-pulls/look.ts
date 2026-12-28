@@ -13,6 +13,7 @@
  *
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
+import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { setSignals, loadSignals } from "../board-signals/store.ts";
 import type { BoardSignalKind } from "../board-signals/store.ts";
@@ -65,11 +66,9 @@ const LOOKING = new WeakMap<PoolContext, Promise<void>>();
  * @param urls the pull requests to look at, all when left out
  */
 export function lookAtFollowed(context: PoolContext, urls?: readonly string[]): Promise<void> {
-  // eslint-disable-next-line unicorn/prefer-await -- the look is started at once, a turn earlier than an async function would start it
-  const mine = (LOOKING.get(context) ?? Promise.resolve()).then(() => lookAtEach(context, urls));
-  // eslint-disable-next-line unicorn/prefer-await -- the chain is kept as it is, so a look that fails does not stop the next one
-  LOOKING.set(context, mine.catch(() => undefined));
-  return mine;
+  const look = () => lookAtEach(context, urls);
+  const earlier = LOOKING.get(context);
+  return holdWhileRunning(LOOKING, context, earlier === undefined ? look() : startAfter(earlier, look));
 }
 
 /** The looks of one {@link lookAtFollowed} on `context`, of the pull requests at `urls` or of all. */

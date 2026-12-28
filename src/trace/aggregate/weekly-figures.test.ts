@@ -108,7 +108,7 @@ test("REPEAT CLASSES: each class's count and dollars, each turn priced once, and
 });
 
 test("REPEAT CLASSES: a class whose turns are all unpriced is not derivable (never 0), and the week before has none of week B's repeats", () => {
-  const unpriced = EVENTS.map((event) => (event.id === present(EVENTS.find((candidate) => candidate.kind === "turn" && candidate.wakeId === "wake:pm:2")).id ? { ...event, model: "<synthetic>", costUsd: null } : event));
+  const unpriced = EVENTS.map((event) => (event.id === present(EVENTS.find((candidate) => candidate.kind === "turn" && candidate.wakeId === "wake:pm:2")).id ? { ...event, model: "<synthetic>", costUsd: undefined } : event));
   const { classes, total } = weekOf(report({ events: unpriced }), WEEK_B).repeats;
   assert.deepEqual([classes[0].dollars, classes[0].floor, classes[0].unpriced, classes[0].count], [NOT_DERIVABLE, true, 1, 1]);
   assert.equal(total.floor, true);

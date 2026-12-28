@@ -32,6 +32,31 @@ const MS_PER_MINUTE = 60_000;
 /** Whether `lease` is one whose holder asks again. PURE. */
 export const isElastic = (lease: Lease): lease is ElasticLease => lease.elastic !== undefined;
 
+/** The leases that hold far less than they could, on what is `seen`: none unless the host has been calm for a while (`settled`). PURE. */
+export function smallLeases(seen: SmallSeen): SmallLease[] {
+  const { look, settled, now } = seen;
+  const { sample } = look;
+  if (!settled || "unavailable" in sample || look.state?.state !== "calm") return [];
+  const read = { ...look, sample };
+  return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
+}
+
+/** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed` and `kept` of the seen, whose `now` says how long it was held. PURE. */
+function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept }: SmallSeen): SmallLease[] {
+  const { id, name, unit, service, jobs, at } = lease;
+  const free = couldHoldOf(lease, read);
+  const couldHold = isElastic(lease) ? Math.min(free, shareNow({ lease, look, owed, settled, kept }).jobs) : free;
+  if (couldHold < jobs * SMALL_FACTOR || couldHold < jobs + SMALL_GAP) return [];
+  return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
+}
+
+/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. PURE. */
+function couldHoldOf({ jobs, memoryBytes, asked = Infinity, elastic }: Lease, look: ReadLook): number {
+  const perJob = elastic?.perJobBytes ?? memoryBytes / jobs;
+  const more = Math.max(0, Math.min(coresLeft(look), memoryJobs(look, perJob)));
+  return Math.min(jobs + more, asked, elastic?.most ?? Infinity);
+}
+
 /** The jobs the lease of `state` may have under way now: never under 1, and never over the most it can use. PURE. */
 export function shareNow(state: ShareState): ShareNow {
   const { jobs, reason } = unbounded(state);
@@ -119,29 +144,6 @@ function owedWith(owed: Owed, { jobs, memoryBytes }: Wanted, { look, lent, cover
   return total > cover ? owed : { jobs: total, bytes: owed.bytes + memoryBytes };
 }
 
-
-/** The leases of `look` that hold far less than they could at `now`: none unless the host has been calm for a while (`settled`). PURE. */
-export function smallLeases({ look, settled, now }: SmallSeen): SmallLease[] {
-  const { sample } = look;
-  if (!settled || "unavailable" in sample || look.state?.state !== "calm") return [];
-  const read = { ...look, sample };
-  return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, now));
-}
-
-/** `lease` as a small one on `look` at `now`, or nothing when it holds enough. PURE. */
-function smallOne(lease: Lease, look: ReadLook, now: number): SmallLease[] {
-  const { id, name, unit, service, jobs, at } = lease;
-  const couldHold = couldHoldOf(lease, look);
-  if (couldHold < jobs * SMALL_FACTOR || couldHold < jobs + SMALL_GAP) return [];
-  return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
-}
-
-/** The jobs a lease of `jobs` and `memoryBytes` could hold with the cores and memory free on `look`, no more than it `asked` for or can use from now on; an `elastic` one says what each takes. PURE. */
-function couldHoldOf({ jobs, memoryBytes, asked = Infinity, elastic }: Lease, look: ReadLook): number {
-  const perJob = elastic?.perJobBytes ?? memoryBytes / jobs;
-  const more = Math.max(0, Math.min(coresLeft(look), memoryJobs(look, perJob)));
-  return Math.min(jobs + more, asked, elastic?.most ?? Infinity);
-}
 
 /** What says a lease of `jobs`, held for `heldMinutes`, is too small beside what it `couldHold`, after its name and holder. PURE. */
 export const smallWords = ({ jobs, heldMinutes, couldHold }: Pick<SmallLease, "jobs" | "heldMinutes" | "couldHold">): string =>

@@ -12,7 +12,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { changedFields } from "./settle.ts";
 import type { MayWait } from "./readings.types.ts";
 
-const ENTRY_READINGS: ReadonlySet<string> = new Set<keyof Entry>(["ticket", "trackerState", "pullFiles", "committedFiles", "regionPaths", "blockers", "blockersReadAt", "projectRepo"]);
+const ENTRY_READINGS: ReadonlySet<string> = new Set<keyof Entry>(["ticket", "trackerState", "pullFiles", "committedFiles", "regionPaths", "blockers", "blockersReadAt", "projectRepo", "hasNoProjectRepo"]);
 
 const CI_READINGS: ReadonlySet<string> = new Set<keyof TicketCi>(["runs", "readAt", "advisory"]);
 

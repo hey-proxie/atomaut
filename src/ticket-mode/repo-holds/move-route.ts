@@ -193,6 +193,7 @@ function keptHereRefusal(dependencies: MoveRouteDependencies, key: string, entry
 
 /**
  * File the ticket on the board that owns its repository, once the ticket is read, the repository is settled and a connection names that board. Nothing has changed here when it is refused.
+ * The tracker must call the ticket exactly `key`: the queue's runs are found by the exact key, so another spelling of it would pass every check on the run.
  *
  * @param asked the move under way, with no ticket filed yet
  * @param entry the ticket's run, when it has one
@@ -200,8 +201,6 @@ function keptHereRefusal(dependencies: MoveRouteDependencies, key: string, entry
 async function fileCopy(asked: Asked, entry: Entry | undefined): Promise<Refiled | Refused> {
   const ticket = await movableTicketOf(asked.deps.source, asked.key, entry);
   if ("error" in ticket) return ticket;
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- why the key must match
-  // The queue's runs are found by the exact key, so another spelling of it would pass every check on the run.
   if (ticket.key !== asked.key) return { status: 409, error: `the tracker calls ${asked.key} ${ticket.key}: nothing was moved; call again with ${ticket.key}` };
   const read = asked.deps.owning.read();
   const target = targetOf(asked, { entry, ticket, read });
@@ -231,15 +230,13 @@ function targetOf(asked: Asked, told: Told): Elsewhere | Refused {
 }
 
 /**
- * The repository `slug` as another board's, or why it is not one.
+ * The repository `slug` as another board's, or why it is not one. No clone is asked: an unlisted repository is this board's or nobody's, and either way there is no board to move to.
  *
  * @param slug the `owner/name`
  * @param queue the queue holding the repositories and the record of moves
  * @param read the connections file as read
  */
 function otherBoardsOf(slug: string, queue: Queue, read: ConnectionsRead): Elsewhere | Refused {
-  // eslint-disable-next-line clean-code/ai-no-inline-comments -- why no clone is passed
-  // No clone is asked: an unlisted repository is this board's or nobody's, and either way there is no board to move to.
   const owner = repositoryOwner(slug, { queue, read, clones: {}, origins: () => undefined });
   return owner.kind === "elsewhere" ? owner.target : { status: 409, error: `no connection lists ${slug}: nothing was moved; ${ownerWanted(slug, read.refusal)}` };
 }

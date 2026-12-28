@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { extractRefutationSection, acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { ASKS_HISTORY } from "../acceptance-commands/acceptance-commands-fixture.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
 import type { ProjectBody } from "./acceptance-exit-code.types.ts";
 
@@ -202,7 +203,7 @@ test("acceptanceReport: MUTATION TARGET -- a Refutation: line naming `npm run mu
 });
 
 /**
- * Run `body` in a project whose `test` script names a glob that holds one test needing a token.
+ * Run `body` in a project whose `test` script names a glob that holds one test this job refuses.
  * `npm test` is read from the working directory's `package.json` and expanded against its files, and the tool's own checkout has no `test` script, so the premise is built here rather than assumed from wherever this file runs.
  * An EMPTY population would pass the capability gate, which is the opposite of what the test below proves.
  *
@@ -212,7 +213,7 @@ function inProjectWithTestScript<T>(body: ProjectBody<T>): T {
   const project = mkdtempSync(join(tmpdir(), "whole-suite-project-"));
   const before = process.cwd();
   try {
-    enterProjectWithTokenTest(project);
+    enterProjectWithRefusedTest(project);
     return body();
   } finally {
     process.chdir(before);
@@ -220,10 +221,10 @@ function inProjectWithTestScript<T>(body: ProjectBody<T>): T {
   }
 }
 
-function enterProjectWithTokenTest(project: string): void {
+function enterProjectWithRefusedTest(project: string): void {
   writeFileSync(join(project, "package.json"), JSON.stringify({ scripts: { test: 'tsx --test "src/**/*.test.ts"' } }));
   mkdirSync(join(project, "src"));
-  writeFileSync(join(project, "src", "needs-token.test.ts"), "// requires: token\nexport {};\n");
+  writeFileSync(join(project, "src", "asks-history.test.ts"), ASKS_HISTORY);
   process.chdir(project);
 }
 

@@ -119,6 +119,9 @@ export type ProviderCheck = (provider: any) => Promise<void> | void;
 /** The reply from a poll, as a conformance check reads it. */
 export type PollReply = { updates?: unknown; };
 
+/** How a poll that was told to stop ended: with a reply, rejected, or not in time. */
+export type PollOutcome = { value?: PollReply; rejected?: boolean; timedOut?: boolean; };
+
 /** An action a check awaits, which may reject. */
 export type CheckAction = () => Promise<unknown>;
 

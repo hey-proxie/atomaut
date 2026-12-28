@@ -1,10 +1,11 @@
-/** HEY-441: what the three runs of a file say, how the batches are run, and the opt-out line. */
+/** HEY-441: what the three runs of a file say, how the batches are run, and the files whose programs end on time. */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { checkFiles } from "../../../scripts/slow-core/check.ts";
+import { ENDS_ON_TIME } from "../../../scripts/slow-core/ends-on-time.ts";
 import { judgeFile } from "../../../scripts/slow-core/judge.ts";
 import type { Reading } from "../../../scripts/slow-core/judge.types.ts";
-import { isOptedOut } from "../../../scripts/slow-core/opt-out.ts";
 import type { RunReadings, RunRequest } from "../../../scripts/slow-core/run.types.ts";
 import type { Checked, StandInRun } from "./judge.types.ts";
 
@@ -82,11 +83,9 @@ test("a batch with one unfinished run warns of every file left, and what a finis
   assert.equal(redBefore.green, false);
 });
 
-const line = (rest: string): string => `import x;\n// slow-core: ${rest}\n`;
-
-test("the opt-out line needs a reason", () => {
-  assert.equal(isOptedOut("a", line("no-late-end -- it measures how fast a program is ended")), true);
-  assert.equal(isOptedOut("a", "const quoted = \"// slow-core: no-late-end\";\n"), false);
-  assert.throws(() => isOptedOut("src/a.e2e.test.ts", line("no-late-end")), /^Error: src\/a\.e2e\.test\.ts: .* needs a reason/);
-  assert.throws(() => isOptedOut("a", line("no-late-end -- ")), /needs a reason/);
+test("every file whose programs end on time exists, and says why", () => {
+  for (const [file, reason] of Object.entries(ENDS_ON_TIME)) {
+    assert.ok(existsSync(new URL(`../../../${file}`, import.meta.url)), file);
+    assert.notEqual(reason.trim(), "", file);
+  }
 });

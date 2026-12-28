@@ -14,7 +14,7 @@ export type OpenPull = Readonly<{ url: string; read: PullFeedback }>;
 export type HeadedPull = Readonly<{ url: string; read: PullFeedback & { head: string } }>;
 
 /** What the listing of a conflict found: the files it touches (null when they could not be listed) and the commit its base was at (null when not read). */
-export type Listing = Readonly<{ files: readonly string[] | null; baseSha: string | null }>;
+export type Listing = Readonly<{ files?: readonly string[]; baseSha?: string }>;
 
 /** Where the files of a conflict are listed: the clone of the pull request's repository, its number and the branch it merges into. */
 export type ListingPlace = Readonly<{ clone: string; repo: string; number: string; base: string }>;

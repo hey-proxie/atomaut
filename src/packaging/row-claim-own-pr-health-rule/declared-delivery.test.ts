@@ -111,11 +111,11 @@ test("#2026: nothing declaring is `undefined` and a failed lookup is `null` — 
   const world = oneDelivery([]);
   assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), undefined);
   world.failures.set("crossReferencingPullsOf", new Error("gh: network"));
-  assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), null,
+  assert.deepEqual(lookupDeliveringPr(2000, dependenciesOf(world)), { unreadable: "the pull requests that declare row 2000" },
     "an inconclusive answer must never read as 'nothing in build', which would defeat the rule");
   const refusedTimeline = oneDelivery([crossRef({ number: 2011, state: "OPEN", body: "Delivers: #2000" })], { 2011: ["a.ts"] });
   refusedTimeline.rules.crossReferences.set(`${refusedTimeline.repo}#2000`, new Error("gh: GraphQL 502"));
-  assert.equal(lookupDeliveringPr(2000, dependenciesOf(refusedTimeline)), null, "a timeline that cannot be read to its end is a failed lookup, not a short answer");
+  assert.deepEqual(lookupDeliveringPr(2000, dependenciesOf(refusedTimeline)), { unreadable: "the pull requests that declare row 2000" }, "a timeline that cannot be read to its end is a failed lookup, not a short answer");
 });
 
 test("#2026: the timeline asks for no file lists; the files are read off the ONE pull request that declared", () => {

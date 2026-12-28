@@ -14,7 +14,8 @@ import { followBoard } from "./fixture.ts";
 import type { FollowedRun } from "./fixture.types.ts";
 import type { KeptPull } from "./index.types.ts";
 import { RETRY_MS } from "./look.ts";
-import { FOLLOWED_FILE } from "./store.ts";
+import { addFollowed, FOLLOWED_FILE, JOBS_UNREAD, loadFollowed } from "./store.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 
 const TEN_MINUTES = 10 * 60_000;
@@ -315,4 +316,17 @@ test("HEY-435: an old paperwork hold beside a requeued removal waits on a person
   assert.deepEqual(kinds(run), ["followed-pull"]);
   assert.match(reasons(run)[0], /the board queued it once more; gets no reviewer until its paperwork is complete/);
   assert.doesNotMatch(run.items()[0].act, /nothing is needed/);
+});
+
+test("an older followed-pulls file's `failed: null` is jobs that could not be read, and is written back as `null`", async () => {
+  const stateDirectory = temporaryDirectory("followed-older-");
+  const url = "https://github.com/o/r/pull/1";
+  const queue = { head: "h1", removedAt: 5, failed: null, readRetryAt: 9 };
+  const older = [{ url, since: 1, look: { head: "h1", state: "s", problem: null, asked: null, refused: null, queue } }, { url: `${url}2`, since: 1, look: { head: "h1", state: "s", problem: null, asked: null, refused: null, queue: { head: "h1" } } }];
+  writeFileSync(join(stateDirectory, FOLLOWED_FILE), JSON.stringify(older));
+  const [unread, none] = loadFollowed(stateDirectory).map((pull) => pull.look!.queue!.failed);
+  assert.deepEqual([unread, none], [{ unreadable: JOBS_UNREAD }, undefined]);
+  addFollowed(stateDirectory, { url: `${url}3`, since: 2 });
+  const written = JSON.parse(readFileSync(join(stateDirectory, FOLLOWED_FILE), "utf8"));
+  assert.deepEqual([written[0].look.queue.failed, "failed" in written[1].look.queue], [null, false]);
 });

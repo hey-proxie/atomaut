@@ -159,10 +159,12 @@ test("blockers within the limit start on what is known: no read is made for them
 });
 
 test("a stale read that succeeds is stamped and the ticket starts on it", async () => {
-  const run = world(["NBF-1"], async (keys) => new Map(keys.map((key) => [key, []])), { known: ["NBF-1"] });
+  const answer = Promise.withResolvers<void>();
+  const run = world(["NBF-1"], async (keys) => { await answer.promise; return new Map(keys.map((key) => [key, []])); }, { known: ["NBF-1"] });
   run.clock.now = START + BLOCKERS_MAX_AGE_MS + 1;
   await run.pool.tick();
   assert.equal(run.entry("NBF-1").phase, "queued", "too old to start on: held in this pass, and read beside it");
+  answer.resolve();
   await run.pool.startReadsSettled();
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").blockersReadAt], ["running", START + BLOCKERS_MAX_AGE_MS + 1], "the read woke a pass, which started it at once");
 });

@@ -92,15 +92,15 @@ export type Entry = Readonly<{
    * on a retry, and when it starts without the rest of its batch.
    */
   batch?: string;
-  /** The repository its batch's planner said its work lands in, or null when it named none. Unset for a ticket planned alone. */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- plannedRepo is null when the batch's planner named no repository and left out until a ticket is planned alone (queue-reroute.ts:18 and queue-transitions.ts:324 write the name; the queue file keeps both)
-  plannedRepo?: string | null;
+  /** The repository its batch's planner said its work lands in. Unset when it named none, and for a ticket planned alone. */
+  plannedRepo?: string;
   /**
-   * The repository its project names (`project-repository.ts`), or null when its project names none: the default for {@link plannedRepo}. Read by the pool
-   * while the run is queued, from the project's summary as the tracker holds it, so a summary fixed after the run was queued still reaches it.
+   * The repository its project names (`project-repository.ts`): the default for {@link plannedRepo}. Read by the pool while the run is queued, from the project's summary
+   * as the tracker holds it, so a summary fixed after the run was queued still reaches it. Unset until read, and when the project names none, which {@link hasNoProjectRepo} says.
    */
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- projectRepo is null when the project names no repository (recorded-reads.ts:204 writes what it finds) and left out before the run's project is read (queue-next-step.ts:196 spreads it only when set)
-  projectRepo?: string | null;
+  projectRepo?: string;
+  /** Set when the run's project was read and names no repository, so it is not read again where the tracker cannot say. Never beside {@link projectRepo}; on disk and over HTTP it is `projectRepo: null` (`queue-store/written-form.ts`). */
+  hasNoProjectRepo?: true;
   /**
    * The tickets of its batch its planner said it waits on to merge, rather than stacking on their open pull requests: `wait: "merged"` in the
    * order. Unset when there are none. A retry drops it with {@link plannedRepo}.

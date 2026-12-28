@@ -112,7 +112,7 @@ test("HEY-355: a history that cannot be read keeps the file's answer", async () 
 });
 
 test("HEY-355: the merge commit of a run log's merged event is read with the merge", () => {
-  assert.deepEqual(mergesIn([{ kind: "merged", url: OWN, commit: "abc", at: 5 }, { kind: "merged", url: OTHER, commit: null, at: 6 }]), [{ url: OWN, commit: "abc", at: 5 }, { url: OTHER, at: 6 }]);
+  assert.deepEqual(mergesIn([{ kind: "merged", url: OWN, commit: "abc", at: 5 }, { kind: "merged", url: OTHER, commit: { unreadable: "the host did not say" }, at: 6 }]), [{ url: OWN, commit: "abc", at: 5 }, { url: OTHER, at: 6 }]);
 });
 
 test("HEY-355: a ticket with no merge into the tool's repository does not have the acceptance folder read for it", async () => {

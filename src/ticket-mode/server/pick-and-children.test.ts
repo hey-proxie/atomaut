@@ -29,7 +29,7 @@ test("A11-108: the config names the Assignee filter's default and the key's pers
   let asked = 0;
   let isDown = true;
   const tracker: TicketSource = {
-    assigned: async () => [{ ...ticket("NBF-1"), assignee: { id: "dan", name: "Dan Beck" } }, { ...ticket("NBF-2"), assignee: null }], read: async () => null, download: async () => [],
+    assigned: async () => [{ ...ticket("NBF-1"), assignee: { id: "dan", name: "Dan Beck" } }, ticket("NBF-2")], read: async () => null, download: async () => [],
     me: async () => { asked += 1; if (isDown) throw new Error("Linear answered 500"); return { id: "dan", name: "Dan Beck" }; },
   };
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
@@ -42,7 +42,7 @@ test("A11-108: the config names the Assignee filter's default and the key's pers
   await served.api("GET", "/api/config", { body: {} });
   assert.equal(asked, 2, "the failed read is asked again, and the one that worked is kept");
   const [, list] = await served.api("GET", "/api/tickets", { body: {} }) as [number, any[]];
-  assert.deepEqual(list.map((t) => t.assignee), [{ id: "dan", name: "Dan Beck" }, null], "each ticket carries its assignee, unassigned as null");
+  assert.deepEqual(list.map((t) => t.assignee), [{ id: "dan", name: "Dan Beck" }, undefined], "each ticket carries its assignee, unassigned with none");
 });
 
 test("A11-108: a team or a project names Anyone as the default and its own words for it, and reads no person", async () => {

@@ -1,4 +1,5 @@
 // @ts-check
+import { endingWith } from "../../lib/running-work.ts";
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "../queue/queue-start-reads.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
@@ -126,17 +127,21 @@ function readMovedBeside(context: PoolContext, wake: AwaitedWork): void {
  * @param beside.wake runs the pass once the read has ended
  */
 function readBeside(context: PoolContext, beside: BesideRead): void {
-  const { held, read, wake } = beside;
   const { pending, reading } = context.startReads;
-  for (const each of held) reading.add(each);
-  // eslint-disable-next-line unicorn/prefer-await -- one chain keeps the read, the pass after it and the release of `pending` as one promise, and an async form would change when a synchronous throw of `read` surfaces
-  const mine: Promise<void> = read().catch((error) => log(`a read for a start failed: ${whyOf(error)}`)).then(() => {
-    for (const each of held) reading.delete(each);
-    // eslint-disable-next-line unicorn/prefer-await -- the pass after the read stays in the same chain as the release of `reading`, as above
-    return wake().catch((error) => log(`the pass after a read for a start failed: ${whyOf(error)}`));
-  // eslint-disable-next-line unicorn/prefer-await -- the release of `pending` is the chain's last step, as above
-  }).finally(() => { pending.delete(mine); });
+  for (const each of beside.held) reading.add(each);
+  const mine = readThenWake(reading, beside);
   pending.add(mine);
+  void endingWith(mine, () => { pending.delete(mine); });
+}
+
+/** Makes the read of `beside`, frees what it holds in `reading`, and wakes the pool. A failure of either is logged. */
+async function readThenWake(reading: Set<string>, beside: BesideRead): Promise<void> {
+  const { held, read, wake } = beside;
+  const answered = await attemptAsync(read);
+  if (!answered.ok) log(`a read for a start failed: ${whyOf(answered.error)}`);
+  for (const each of held) reading.delete(each);
+  const woken = await attemptAsync(wake);
+  if (!woken.ok) log(`the pass after a read for a start failed: ${whyOf(woken.error)}`);
 }
 
 /**

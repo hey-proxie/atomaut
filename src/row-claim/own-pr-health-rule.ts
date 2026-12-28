@@ -3,6 +3,8 @@
  */
 import { REPO } from "../project/project-identity.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
+import { factOf, isUnreadable } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { declaredRegionFiles, regionCovers } from "../specs/region-paths.ts";
@@ -311,7 +313,7 @@ function disputeComment(issueNumber: number, review: PrReviewHealth, dispute: Re
  */
 function rowFactsFor(issueNumber: number, dependencies: RowsLookupSeams = {}): RowFacts | null {
   const closing = lookupClosingPrHealth(issueNumber, dependencies);
-  if (closing === null) return null;
+  if (isUnreadable(closing)) return null;
   const shape = lookupRowShape(issueNumber, dependencies);
   if (shape === null) return null;
   const facts: RowFacts = { number: issueNumber, declaresPaths: shape.declaresPaths, subIssues: shape.subIssues,
@@ -324,7 +326,7 @@ function rowFactsFor(issueNumber: number, dependencies: RowsLookupSeams = {}): R
 
 function withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths, dependencies }: DeliveryLookup): RowFacts {
   const delivering = lookupDeliveringPr(issueNumber, dependencies);
-  if (delivering === null || delivering === undefined) return facts;
+  if (delivering === undefined || isUnreadable(delivering)) return facts;
   return { ...facts, openPrNumber: openPrNumberOf(closing, delivering),
     deliveringPr: { state: delivering.state,
       proposesRegionPath: delivering.changedPaths.some(
@@ -356,16 +358,15 @@ export function lookupRowShape(issueNumber: number, { run = gh, repo: repository
  * The pull request that declared it delivers this row, with the paths it actually changes, or `undefined` when nothing declared a delivery.
  * It is read off GitHub's own cross-reference timeline rather than a search over pull request bodies, because those events are computed server-side and have no search index to lag behind an edit. The timeline is only the candidate set, and `deliveredRowsDeclaredBy` is the filter. A cross-reference from an issue arrives as an empty object, so the number is what tells a pull request apart. The most recent declaring pull request wins, because a redone delivery declares itself again and the newest describes the tree now.
  * Both reads go to the end of their connection, with no time window, because a window gave a silent wrong answer. A pull request that delivers the row without saying so stays out, which is the safe case, and the refusal names the line to add. It cannot see whether a non-commit step happened, since the row stays open until a person meets its own done-when.
- * `null` on a failed lookup, and `undefined` when nothing declared a delivery, because "could not ask" and "nobody declared one" are different states.
+ * {@link Unreadable} on a failed lookup, and `undefined` when nothing declared a delivery, because "could not ask" and "nobody declared one" are different states.
  *
  * @param issueNumber the row's issue number
  * @param dependencies the lookup's seams: the runner and the tracker
  * @param dependencies.run runs a `gh` command and returns what it printed
  * @param dependencies.repo the tracker the row lives in
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- two facts: `null` is a failed lookup (`lookup`), and `undefined` is a lookup that found that nothing declared a delivery
-export function lookupDeliveringPr(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): DeliveringPrRead | undefined | null {
-  return lookup(() => {
+export function lookupDeliveringPr(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): DeliveringPrRead | Unreadable | undefined {
+  return factOf(lookup(() => {
     const declaring = rows().crossReferencingPullsOf({ repo: repository, number: issueNumber, run })
       .filter((source) => source.number !== undefined
         && deliveredRowsDeclaredBy(source.body ?? "").includes(issueNumber));
@@ -374,7 +375,7 @@ export function lookupDeliveringPr(issueNumber: number, { run = gh, repo: reposi
     if (pr === undefined) return undefined;
     const number = (pr.number as number);
     return { number, state: (pr.state as any), changedPaths: rows().changedPathsOfPull({ repo: repository, number, run }) };
-  });
+  }), `the pull requests that declare row ${issueNumber}`);
 }
 
 /**
@@ -394,7 +395,7 @@ export function deliveredRowsDeclaredBy(body = ""): number[] {
 }
 
 /**
- * The pull request that would close `issueNumber`, and its state, or `undefined` when none closes it, or `null` on a failed lookup.
+ * The pull request that would close `issueNumber`, and its state, or `undefined` when none closes it, or {@link Unreadable} on a failed lookup.
  * It is found through GitHub's own closing references, not a `session:` label, which is a manual hold most open pull requests never carry, nor a branch name, which does not always encode its issue. The most recent reference wins, because an issue can gather more than one closing pull request over its life and the newest is the one that matters now.
  * It reports the state only, not the checks' colour. `isInBuild` treats an abandoned pull request and no pull request alike.
  *
@@ -403,15 +404,14 @@ export function deliveredRowsDeclaredBy(body = ""): number[] {
  * @param dependencies.run runs a `gh` command and returns what it printed
  * @param dependencies.repo the tracker the row lives in
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- two facts: `null` is a failed lookup (`lookup`), and `undefined` is a lookup that found that no pull request closes the row
-export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): ClosingPrRead | undefined | null {
-  return lookup(() => {
+export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): ClosingPrRead | Unreadable | undefined {
+  return factOf(lookup(() => {
     const nodes = rows().closingPullsOf({ repo: repository, number: issueNumber, run });
     if (nodes.length === 0) return undefined;
     const pr = nodes.at(-1);
     if (pr === undefined) return undefined;
     return { number: pr.number, state: pr.state };
-  });
+  }), `the pull requests that close row ${issueNumber}`);
 }
 
 /**

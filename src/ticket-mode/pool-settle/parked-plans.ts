@@ -39,8 +39,15 @@ export function resettleRefusedPlans(context: PoolContext): Promise<void> | null
   const release = releaseOf(context);
   const due = context.store.get().entries.filter((entry) => entry.resettledOn !== release && isParkedRefusal(context, entry, release));
   if (due.length === 0) return null;
-  // eslint-disable-next-line unicorn/prefer-await -- the function returns null when no card is due, so it is synchronous and the settling is chained onto the promise it returns
-  return Promise.all(due.map((entry) => resettle(context, entry, release).catch(settleFailed(entry)))).then(() => undefined);
+  return resettleEach(context, due, release);
+}
+
+/** Settles the `due` runs of `context` again on `release`, all at once; one that fails is said and stops no other. */
+async function resettleEach(context: PoolContext, due: readonly Entry[], release: string): Promise<void> {
+  await Promise.all(due.map(async (entry) => {
+    const settled = await attemptAsync(() => resettle(context, entry, release));
+    if (!settled.ok) settleFailed(entry)(settled.error);
+  }));
 }
 
 /**

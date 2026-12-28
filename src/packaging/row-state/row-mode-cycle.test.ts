@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 
 import { buildImporterMap, filesReaching, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle } from "../../lib/source-reading/import-cycles.ts";
+import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift } from "../../lib/source-reading/import-cycles.ts";
+import type { MixedCycle } from "../../lib/source-reading/import-cycles.types.ts";
 import type { Graphs, SourcedGraphs } from "./row-mode-cycle.types.ts";
 
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */

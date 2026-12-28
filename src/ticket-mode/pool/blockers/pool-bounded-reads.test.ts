@@ -102,6 +102,15 @@ test("A11-359: a run keeps the repository the last good project read gave it whe
   assert.deepEqual([entry("NBF-1").projectRepo, entry("NBF-2").projectRepo], ["nbl-ui-netbox", "nbl-ui-netbox"], "the ticket's own summary names no repository, and does not clear the one that was read");
 });
 
+test("a run whose project was read and names no repository is not read again from its queued summary when the tracker cannot say", async () => {
+  const source: TicketSource = { ...base, blockers: async (keys) => none(keys), projectSummaries: async () => { throw new Error("Linear answered 503"); } };
+  const { pool, entry, store } = world(["NBF-1", "NBF-2"], source);
+  const summary = "github.com/a11ign/nbl-ui-netbox";
+  store.set({ ...store.get(), entries: store.get().entries.map((item) => ({ ...item, ticket: { ...item.ticket, projectSummary: summary }, ...(item.ticket.key === "NBF-1" ? { hasNoProjectRepo: true as const } : {}) })) });
+  await logged(() => pool.tick());
+  assert.deepEqual([entry("NBF-1").projectRepo, entry("NBF-1").hasNoProjectRepo, entry("NBF-2").projectRepo], [undefined, true, "nbl-ui-netbox"]);
+});
+
 test("A11-359: a plan that never downloads holds only its run, within the read's time, and the other plans are read and their runs start", async () => {
   const source: TicketSource = { ...base, blockers: async (keys) => none(keys), download: async (ticket, directory) => {
     if (ticket.key === "NBF-1") return never();

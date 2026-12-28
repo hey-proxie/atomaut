@@ -61,8 +61,8 @@ const CLONES = ["control", "announcement-emulator", "atomaut"];
 
 test("HEY-172: a run is keyed by the repository the board placed it in, not only its project", () => {
   assert.deepEqual(ticketRunKeys("worker", placed({ plannedRepo: "control" }, ["Ticket mode"], null), CLONES), ["run:worker:control/Ticket mode"]);
-  assert.deepEqual(ticketRunKeys("worker", placed({ projectRepo: null, plannedRepo: "announcement-emulator" }, ["Feature"], "Foresay dev loop"), CLONES), ["run:worker:announcement-emulator/Feature"]);
-  assert.deepEqual(ticketRunKeys("worker", placed({ projectRepo: null, repos: ["atomaut"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({ hasNoProjectRepo: true, plannedRepo: "announcement-emulator" }, ["Feature"], "Foresay dev loop"), CLONES), ["run:worker:announcement-emulator/Feature"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({ hasNoProjectRepo: true, repos: ["atomaut"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
   assert.deepEqual(ticketRunKeys("worker", placed({ paths: ["atomaut:src/x.ts"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
   assert.deepEqual(ticketRunKeys("worker", placed({ plannedRepo: "elsewhere", repos: ["atomaut"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
   assert.deepEqual(ticketRunKeys("worker", placed({}), CLONES), ["run:worker:unknown/Ticket mode"]);

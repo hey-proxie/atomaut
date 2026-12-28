@@ -112,7 +112,7 @@ test("#989: a failed lookup is INCONCLUSIVE -- null, never an empty list read as
   world.failures.set("rowShapeFactsOf", new Error("gh: network"));
   assert.equal(lookupRowShape(908, dependencies), null);
   world.failures.set("closingPullsOf", new Error("gh: network"));
-  assert.equal(lookupClosingPrHealth(908, dependencies), null);
+  assert.deepEqual(lookupClosingPrHealth(908, dependencies), { unreadable: "the pull requests that close row 908" });
 });
 
 test("#989: the Region reading DELEGATES to the tree's own parser -- it is not a second reading", () => {

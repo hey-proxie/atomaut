@@ -145,7 +145,6 @@ async function assertHerdrFitsThenCapture(herdr: HerdrCase, screen: (typeof SCRE
 
 async function pressTalkToIt(context: BrowserContext, herdr: HerdrCase): Promise<Page> {
   if (herdr.blocksTabs === true) {
-    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the init script runs in the page, where replacing window.open is how the browser refuses every new tab
     await context.addInitScript(() => { window.open = () => null; });
   }
   await serveInstance(context, { stand: herdr.stand() });

@@ -2,6 +2,7 @@
  * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended. A review
  * Claude Code wrote (HEY-397) is recorded unread: its tokens are not counted.
  */
+import { onceEnded } from "../../lib/running-work.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { hasReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter } from "../outcomes/review-end.ts";
 import type { SeenReview } from "../outcomes/review-end.types.ts";
@@ -34,8 +35,14 @@ export function recordReviewBeside(context: PoolContext, seen: SeenReview): void
   const key = `${seen.pr}@${seen.head}@${seen.posted}`;
   if (busy.has(key)) return;
   busy.add(key);
-  // eslint-disable-next-line unicorn/prefer-await -- the promise is the one the busy mark is cleared on once it settles, and it is handed on to keepUntilSettled, which is synchronous
-  keepUntilSettled(recordReviewSaying(context, seen).finally(() => busy.delete(key)));
+  const record = recordReviewSaying(context, seen);
+  onceEnded(record, () => { busy.delete(key); });
+  keepUntilEnded(record);
+}
+
+function keepUntilEnded(record: Promise<void>): void {
+  reviewRecords.add(record);
+  onceEnded(record, () => { reviewRecords.delete(record); });
 }
 
 async function recordReviewSaying(context: PoolContext, seen: SeenReview): Promise<void> {
@@ -46,13 +53,6 @@ async function recordReviewSaying(context: PoolContext, seen: SeenReview): Promi
 
     log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(error)})`);
   }
-}
-
-function keepUntilSettled(recorded: Promise<void>): void {
-  // eslint-disable-next-line unicorn/prefer-await -- the promise is the key kept in reviewRecords, so it is chained and stored, not awaited
-  const record: Promise<void> = recorded.finally(() => reviewRecords.delete(record));
-
-  reviewRecords.add(record);
 }
 
 /**

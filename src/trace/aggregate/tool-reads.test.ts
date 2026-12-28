@@ -13,7 +13,7 @@ test("TOOL-READ TOKENS: summed per row and per tool, mixed in the total and in n
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Read", 400) }),
     turn({ when: "2026-09-22T10:10:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Grep", 100) }),
     turn({ when: "2026-09-22T10:20:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("mixed", 50) }),
-    turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: null }),
+    turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 0, 990, 0], toolRead: "none" }),
     turn({ when: "2026-09-22T11:00:00Z", session: "worker-102", row: 102, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Read", 200) }),
     turn({ when: "2026-09-22T11:10:00Z", session: "worker-102", row: 102, cost: 1, tokens: [10, 0, 990, 0], toolRead: read("Glob", null) }),
     turn({ when: "2026-09-22T12:00:00Z", session: "worker-103", row: 103, cost: 1, tokens: [10, 0, 990, 0] }),
@@ -54,10 +54,10 @@ const readTranscript = (text: string, carry?: Carry) => eventsOfTranscript({ tex
 
 test("TOOL READ derivation: the window's growth less the previous output, the tool or mixed, nothing after a tool that is not read, null tokens after an order", () => {
   const reads = readsOf(readTranscript(READS).events);
-  assert.deepEqual(reads.m1, null, "the first message follows an order and a Read of nothing: no read call came before it");
+  assert.deepEqual(reads.m1, "none", "the first message follows an order and a Read of nothing: no read call came before it");
   assert.deepEqual(reads.m2, { tool: "Read", tokens: 361 }, "1903 - 1502 - 40");
   assert.deepEqual(reads.m3, { tool: "mixed", tokens: 788 }, "a Grep and a Glob in one message: in no tool's figure");
-  assert.equal(reads.m4, null, "m3 called Bash only");
+  assert.equal(reads.m4, "none", "m3 called Bash only");
   assert.deepEqual(reads.m5, { tool: "Read", tokens: null }, "an order came between: not derivable, never a guess and never 0");
 });
 
@@ -68,7 +68,7 @@ test("TOOL READ derivation: a read that resumes from the carry derives the same 
   assert.deepEqual({ ...readsOf(first.events), ...readsOf(resumed.events) }, readsOf(readTranscript(READS).events), "the same as one whole read: m3, whose previous message m2 is in the first read, is derived in the second");
   assert.deepEqual(readsOf(resumed.events).m3, { tool: "mixed", tokens: 788 }, "POSITIVE CONTROL: the resumed read derives something");
   const withoutCarry = readTranscript(`${lines.slice(4).join("\n")}`);
-  assert.equal(readsOf(withoutCarry.events).m3, null, "with nothing carried there is no previous message to grow from: null");
+  assert.equal(readsOf(withoutCarry.events).m3, "none", "with nothing carried there is no previous message to grow from: null");
 });
 
 test("TOOL-READ TOKENS: a Codex reviewer's turn is unmeasured and in no denominator, so it neither makes the figure a floor nor dilutes its share", () => {

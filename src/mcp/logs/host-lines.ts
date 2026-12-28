@@ -10,7 +10,7 @@ import { agoWords } from "../cap.ts";
 import type { StatusFile, UpdateStatus } from "../../install/update/update-safety.types.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../../compile-cache/status.types.ts";
 import type { FinishedRun, HostLinesOptions, ReadPressure } from "./host-lines.types.ts";
-import { limitsSaid } from "../../ticket-mode/review-limits/limit-words.ts";
+import { claudeSaid, limitsSaid } from "../../ticket-mode/review-limits/limit-words.ts";
 
 /** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
 export function hostLines(host: HostRead | null, failure: string | null, { now }: HostLinesOptions): string[] {
@@ -186,11 +186,12 @@ const isLoadOwn = (pressure: PressureRead | undefined): boolean => pressure !== 
 
 /**
  * The load line of `host`: the 1-minute load of the cores, and what it means for starts: by the share of the processors in use when the board says it (HEY-451), with the run that has the most runnable processes. Under
- * it, as at `now`, what the board says of the reviewer's Codex limits (HEY-397), when it says anything: `check_in` and `board_status` both print this. PURE.
+ * it, as at `now`, what the board says of the reviewer's Codex limits (HEY-397) and then of Claude's (HEY-497), when it says anything: `check_in` and `board_status` both print this. PURE.
  */
 export function loadLine(host: HostRead, now: number): string {
-  const { load, cores, pressure, reviewLimits } = host;
-  const limits = reviewLimits === undefined ? "" : `\n${limitsSaid(reviewLimits, now).line}`;
+  const { load, cores, pressure, reviewLimits, claudeLimits } = host;
+  const codex = reviewLimits === undefined ? [] : [limitsSaid(reviewLimits, now).line];
+  const limits = [...codex, ...(claudeLimits === undefined ? [] : [claudeSaid(claudeLimits, now)])].map((line) => `\n${line}`).join("");
   const figures = pressure !== undefined && "state" in pressure && pressure.processors !== undefined ? pressure : null;
   const minute = figures?.load ?? load[0] ?? 0;
   const past = isLoadOwn(pressure) ? BOARDS_OWN_LOAD : pastWords(figures?.processors);

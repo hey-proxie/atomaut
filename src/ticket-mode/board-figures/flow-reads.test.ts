@@ -1,9 +1,12 @@
 /** HEY-497: what "How work flows" is read from is read beside the minute's send, when it is due, and a part that fails costs only itself */
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { LIMITS_FILE } from "../claude-limits/status-line.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { queueOf, statusText } from "../claude-limits/reading.test.support.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -177,3 +180,36 @@ function board(clock: TestClock) {
   const sent = () => valuesOf(flowFigures("h", flowReadsOf(context)), "atomaut_stage_seconds");
   return { context, path, queuedFor, sent };
 }
+
+test("Claude's allowance is what the live runs' files say, read again for every send", async () => {
+  const pool = board({ now: NOW });
+  const directory = ticketDirectory(pool.context.settings, "T-1");
+  mkdirSync(directory, { recursive: true });
+  pool.context.store.set(queueOf(pool.context.store.get(), ["T-1"]));
+  const sent = () => valuesOf(flowFigures("h", flowReadsOf(pool.context)), "atomaut_allowance_used_percent");
+  const assertSent = async (used: number) => {
+    writeFileSync(join(directory, LIMITS_FILE), statusText({ fiveHour: [used, NOW + HOUR] }));
+    utimesSync(join(directory, LIMITS_FILE), NOW / 1000, NOW / 1000);
+    await read(pool);
+    assert.deepEqual(sent(), [`claude five_hour = ${used}`]);
+  };
+  await assertSent(12);
+  await assertSent(13);
+});
+
+test("a file of Claude's that cannot be read any more sends no old figure", async () => {
+  const pool = board({ now: NOW });
+  const file = join(ticketDirectory(pool.context.settings, "T-1"), LIMITS_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  pool.context.store.set(queueOf(pool.context.store.get(), ["T-1"]));
+  writeFileSync(file, statusText({ fiveHour: [12, NOW + HOUR] }));
+  utimesSync(file, NOW / 1000, NOW / 1000);
+  await read(pool);
+  assert.equal(flowReadsOf(pool.context).claude?.fiveHour?.usedPercent, 12);
+  await flowReadsSettled(pool.context);
+  rmSync(file);
+  mkdirSync(file);
+  const lines = await logged(() => read(pool));
+  assert.equal(lines.filter((line) => line.includes("Claude's limits could not be read")).length, 1);
+  assert.equal(flowReadsOf(pool.context).claude, null);
+});

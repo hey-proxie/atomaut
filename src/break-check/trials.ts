@@ -107,7 +107,7 @@ async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: reado
   if ("why" in unbroken) return { kind: "not-run", why: unbroken.why };
   const timeLimitMs = TIME_FACTOR * unbroken.wallMs;
   const end = await shared.run({ job, files, fault, timeLimitMs, bail: unbroken.observed.failed.size === 0 });
-  if (end.stopped === "memory" || end.stopped === "time") return { kind: "limit", limit: end.stopped, limitMs: timeLimitMs };
+  if (end.stopped === "memory" || end.stopped === "time") return { kind: "limit", limit: end.stopped, limitMs: end.timeLimitMs ?? timeLimitMs };
   if (end.stopped !== null) return { kind: "not-run", why: STOPPED[end.stopped]! };
   return byExit(verdictOf(unbroken.observed, observedOf(end.report)), end);
 }

@@ -55,7 +55,7 @@ function isHandoff(value: unknown): value is Handoff {
  * @param handoff the handoff whose ticket is checked
  * @param viewer the person looking, or null when none is known
  */
-export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => isInScope({ key: handoff.key, assignee: handoff.assignee }, handoff.fromScope, viewer);
+export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => isInScope({ key: handoff.key, assignee: handoff.assignee ?? undefined }, handoff.fromScope, viewer);
 
 const isOpenTicket = (value: unknown): value is OpenTicket =>
   isRecord(value) && typeof value.key === "string" && typeof value.title === "string" && typeof value.status === "string" && isNameOrNull(value.project) && (value.assignee === null || isPerson(value.assignee));
@@ -67,10 +67,16 @@ const isRecent = (value: unknown): value is Omit<Match, "run"> =>
 export const NOT_RECENT = "what this browser kept of Recently opened is not a list of tickets";
 
 /**
+ * A remembered ticket as the page holds it: the browser keeps `assignee: null` for nobody, which an older page reads, and the ticket leaves it out.
+ * @param kept the ticket as it was kept, or null when the row has none
+ */
+const ticketAsRead = (kept: OpenTicket | null): OpenTicket | null => (kept !== null && kept.assignee === null ? { ...kept, assignee: undefined } : kept);
+
+/**
  * The fields of a ticket a remembered row keeps. Recently opened keeps a snapshot of each row, since the search cannot read a ticket by its key.
  * @param ticket the ticket to keep, or null when it has none
  */
-const snapshotOf = (ticket: OpenTicket | null): OpenTicket | null => ticket === null ? null : {
+const snapshotOf = (ticket: OpenTicket | null) => ticket === null ? null : {
   key: ticket.key, title: ticket.title, project: ticket.project, assignee: ticket.assignee ?? null, labels: ticket.labels ?? [], status: ticket.status, statusOrder: ticket.statusOrder, priority: ticket.priority,
   ...(ticket.statusType === undefined ? {} : { statusType: ticket.statusType }),
 };
@@ -83,7 +89,7 @@ const snapshotOf = (ticket: OpenTicket | null): OpenTicket | null => ticket === 
  */
 export function rememberOpened(storage: Storage | null, match: Match): string | null {
   const others = recentOf(storage).matches.filter(({ key }) => key !== match.key);
-  const recent = [{ key: match.key, title: match.title, ticket: snapshotOf(match.ticket) }, ...others.map(({ key, title, ticket }) => ({ key, title, ticket }))];
+  const recent = [match, ...others].map(({ key, title, ticket }) => ({ key, title, ticket: snapshotOf(ticket) }));
   return rememberedJson(storage, RECENT_MEMORY, recent.slice(0, RECENT_MAX));
 }
 
@@ -97,6 +103,6 @@ export function recentOf(storage: Storage | null): Recent {
   if (kept.kind === "unreadable") return { matches: [], unreadable: kept.reason };
   const rows: unknown[] = Array.isArray(kept.value) ? kept.value : [];
   const readable = rows.filter(isRecent);
-  const matches = readable.slice(0, RECENT_MAX).map((recent) => ({ key: recent.key, title: recent.title, ticket: recent.ticket, run: null }));
+  const matches = readable.slice(0, RECENT_MAX).map((recent) => ({ key: recent.key, title: recent.title, ticket: ticketAsRead(recent.ticket), run: null }));
   return { matches, unreadable: Array.isArray(kept.value) && readable.length === rows.length ? null : NOT_RECENT };
 }

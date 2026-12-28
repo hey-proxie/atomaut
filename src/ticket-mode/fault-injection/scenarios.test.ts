@@ -18,14 +18,12 @@ async function countingFetch<T>(run: AsyncWork<T>): Promise<CountedFetchValue<T>
   try {
     return { value: await run(), fetches: counted.fetches };
   } finally {
-    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test puts fetch back, and the counted refusal is the only way a call that tried to leave is seen
     globalThis.fetch = real;
   }
 }
 
 function refuseCountingFetch(): FetchCounter {
   const counted: FetchCounter = { fetches: 0 };
-  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test replaces fetch with a refusal that counts its calls, so that a call that tried to leave is seen
   globalThis.fetch = (async () => { counted.fetches += 1; throw new Error("the fault-injection fixture made a network call"); }) as typeof fetch;
   return counted;
 }

@@ -161,11 +161,12 @@ function execAsyncOptionsOf(options: ExecOptions, environment: NodeJS.ProcessEnv
 function execAsyncAnswer({ file, error, stdout, stderr }: ExecAsyncOutcome): ExecResult {
   if (error === null) return { status: 0, stdout, stderr };
   const failure = error as ExecFailure;
-  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, ...signalFields(failure.signal ?? null) };
+  const signal = failure.signal ?? null;
+  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, ...signalFields(signal) };
   const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : (failure.killed === true ? "ETIMEDOUT" : undefined);
-  if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, ...signalFields(failure.signal) };
+  if (code === undefined && signal !== null) return { status: null, stdout, stderr, ...signalFields(signal) };
   const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
-  return { status: null, stdout, stderr: spawnError, spawnError, ...signalFields(failure.signal ?? null) };
+  return { status: null, stdout, stderr: spawnError, spawnError, ...signalFields(signal) };
 }
 
 /**
@@ -205,7 +206,11 @@ export function realProbe({ host, port, tls, servername, hostHeader, timeoutMs }
 }
 
 /** Where this machine's host file says it keeps what a code host's wrapper is rendered from: read when asked, so the host file's reader is imported only by a process that asks (doctor's rows). */
-// eslint-disable-next-line unicorn/prefer-await -- realPlace answers a promise now, and an async function would settle a turn later than its callers expect
-export const realPlace = (): Promise<HostPlaceReading> => import("./host-place.ts").then(({ readHostPlace }) => readHostPlace())
-  // eslint-disable-next-line unicorn/prefer-await -- the same promise chain, kept so the settle time does not change
-  .catch((error: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] }));
+export async function realPlace(): Promise<HostPlaceReading> {
+  try {
+    const { readHostPlace } = await import("./host-place.ts");
+    return readHostPlace();
+  } catch (error: unknown) {
+    return { kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] };
+  }
+}

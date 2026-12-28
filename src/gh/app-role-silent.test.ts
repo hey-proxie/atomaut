@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// requires: history
 /**
  * A declared app role that makes calls but no app call is an incident, and a merged identity switch takes effect on the next tick.
  * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.

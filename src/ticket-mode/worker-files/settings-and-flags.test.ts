@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { firstPrompt, workerFlags, workerSettings } from "./worker-files.ts";
 import { clones } from "./brief-fixture.ts";
+import type { StatusLineSettings } from "./settings-and-flags.types.ts";
 
 test("a machine's plugins are enabled in the worker's own settings, and none are named when it has none", () => {
   const base = { model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "/n", bin: "/b" } };
@@ -47,4 +48,10 @@ test("a planning run is refused git's writes, a pull request and a worktree, and
   for (const command of ["git grep -n add", "git log --grep commit", "git show HEAD:src/a.ts", "git -C /repos/a fetch origin", "git diff origin/develop", "git branch -a", "gh pr view 12"]) {
     assert.equal(refused(command), false, command);
   }
+});
+
+test("a run's status line keeps the allowance in its own ticket folder, both paths quoted (HEY-497)", () => {
+  const settings = workerSettings({ model: "sonnet", ticketDir: "/state/it's here/T-1", readDirs: [], hook: { node: "/n", bin: "/b" } }) as StatusLineSettings;
+  assert.equal(settings.statusLine.type, "command");
+  assert.match(settings.statusLine.command, /^sh '[^']*\/claude-limits\/status-line\.sh' '\/state\/it'\\''s here\/T-1\/claude-limits\.json'$/);
 });

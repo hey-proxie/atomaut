@@ -1,5 +1,6 @@
 // @ts-check
 /** The types of the figures of "How work flows": what they are read from. */
+import type { ReadWindows } from "../claude-limits/reading.types.ts";
 import type { RetroAnswer, Window } from "../retro-figures/figures.types.ts";
 import type { ReviewLimits } from "../review-limits/limit-words.types.ts";
 
@@ -7,17 +8,17 @@ import type { ReviewLimits } from "../review-limits/limit-words.types.ts";
 export type Deploy = Readonly<{ version: string; at: number }>;
 
 /**
- * What the figures are read from, all kept already: the retro's answer from the board's own files (`own`) and the one a check-in last had worked out (`github`), the repositories the board names, the reviewer's limits
- * and the deploy. Each is null where there is none.
+ * What the figures are read from, all kept already: the retro's answer from the board's own files (`own`) and the one a check-in last had worked out (`github`), the repositories the board names, the reviewer's limits,
+ * Claude's and the deploy. Each is null where there is none.
  */
-export type FlowReads = Readonly<{ own: RetroAnswer | null; github: RetroAnswer | null; repositories: readonly string[]; limits: ReviewLimits | null; deploy: Deploy | null; now: number }>;
+export type FlowReads = Readonly<{ own: RetroAnswer | null; github: RetroAnswer | null; repositories: readonly string[]; limits: ReviewLimits | null; claude: ReadWindows | null; deploy: Deploy | null; now: number }>;
 
 /** The parts that are read in the background, each on its own. */
-export type FlowPart = "the stage times" | "Codex's limits" | "the deploy time";
+export type FlowPart = "the stage times" | "Codex's limits" | "Claude's limits" | "the deploy time";
 
 /** What is kept of the background reads of one board, and when each was last begun. `deploy` is null until the deploy time was read, and then holds what was found. */
 export type FlowKept = {
-  own: RetroAnswer | null; repositories: readonly string[]; limits: ReviewLimits | null; deploy: Readonly<{ found: Deploy | null }> | null;
+  own: RetroAnswer | null; repositories: readonly string[]; limits: ReviewLimits | null; claude: ReadWindows | null; deploy: Readonly<{ found: Deploy | null }> | null;
   readonly begun: Map<FlowPart, number>; readonly failing: Set<FlowPart>; readonly underWay: Set<Promise<void>>;
 };
 
@@ -38,3 +39,6 @@ export type TestClock = { now: number };
 
 /** A test's read that moves the clock it is given. */
 export type ClockedRead = (clock: TestClock) => Promise<void>;
+
+/** The windows of one provider's allowance, and the time they are sent at. */
+export type WindowsAt = Readonly<{ windows: ReadWindows; now: number }>;

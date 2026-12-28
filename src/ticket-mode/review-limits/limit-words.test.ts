@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
 import { readCodexHistory } from "./codex-limits.ts";
 import { paceOf, spentWindows, windowCounts, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
-import { limitsSaid } from "./limit-words.ts";
+import { claudeSaid, limitsSaid } from "./limit-words.ts";
 import type { ReviewLimits, SentCase, SessionFile, StatedCase } from "./limit-words.types.ts";
 import { keptForAMinute, readReviewLimits } from "./review-limits.ts";
 
@@ -153,4 +153,21 @@ test("HEY-497: a window is neither spent nor sent at the moment it resets", () =
   const spent = reading(0, 99, 99);
   assert.deepEqual(spentWindows({ kind: "read", ...spent }, FIVE_HOUR_RESET).map(({ name }) => name), ["weekly"]);
   assert.equal(windowCounts(spent, "fiveHour", FIVE_HOUR_RESET), false);
+});
+
+const windowRead = (resetsAt: number) => (hoursAgo: number, used: number) => ({ usedPercent: used, resetsAt, at: NOW - hoursAgo * HOUR });
+const claude = windowRead(FIVE_HOUR_RESET);
+const weekly = windowRead(WEEK_RESET);
+
+test("HEY-497: Claude's line says the figures in Codex's words", () => {
+  assert.equal(claudeSaid({ fiveHour: claude(0, 22), week: weekly(0, 83) }, NOW), `Claude: ${FIGURES}, read 0 min ago`);
+  assert.equal(claudeSaid({ week: weekly(5, 83) }, NOW), "Claude limits: not known now. Last read 5 h 0 min ago: 83% of the weekly limit used (resets 26 Dec 22:02Z)");
+  assert.equal(claudeSaid({ fiveHour: claude(5, 98) }, NOW), "Claude: the 5-hour limit is spent until 09:44Z. Read 5 h 0 min ago: 98% of the 5-hour limit used (resets 09:44Z)");
+});
+
+test("HEY-497: windows read at different times each say their own age", () => {
+  assert.equal(claudeSaid({ fiveHour: claude(0, 22), week: weekly(5, 83) }, NOW), [
+    "Claude: 22% of the 5-hour limit used (resets 09:44Z), read 0 min ago",
+    "Claude limits: not known now. Last read 5 h 0 min ago: 83% of the weekly limit used (resets 26 Dec 22:02Z)",
+  ].join("\n"));
 });

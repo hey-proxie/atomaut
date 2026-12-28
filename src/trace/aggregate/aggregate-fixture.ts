@@ -48,7 +48,7 @@ export const turn = ({ when, session, row, cost, tokens = [1, 1, 1, 0], model, .
   if (cost !== null && model === undefined) PRICES.push({ prefix: own, input: cost * 1e6 / weight, output: cost * 1e6 / weight, cacheRead: cost * 1e6 / weight, verified: false });
   return {
     id: `turn:${serial.count}`, kind: "turn", source: "transcript", at: at(when), session, row, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, model: model ?? (cost === null ? "<synthetic>" : own),
-    tokens: { input: tokens[0], output: tokens[1], cacheRead: tokens[2], cacheWrite5m: 0, cacheWrite1h: tokens[3] }, costUsd: cost, wallClockMs: 1000, sidechain: false, ...rest,
+    tokens: { input: tokens[0], output: tokens[1], cacheRead: tokens[2], cacheWrite5m: 0, cacheWrite1h: tokens[3] }, costUsd: cost ?? undefined, wallClockMs: 1000, sidechain: false, ...rest,
   };
 };
 export const wake = ({ id, when, session, causeKey, extra = {} }: WakeFields): TraceEvent => ({
