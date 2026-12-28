@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { signalGroup, isGroupStopped } from "../src/lib/processes/stop-child.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
-import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, memoryBaseIn, removeMemoryBase, throwaway } from "./loop-load-stand-ins.ts";
+import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, memoryBaseIn, removeEmptyMemoryBase, throwaway } from "./loop-load-stand-ins.ts";
 import type { AnsweredRead, Condition, Health, PortPair, PortPicker, ReadAnswer, ReadTimes, Result, RoundLimits, RoundsRead, RouteTimes, SignalHandler, SpawnedInstance, Starter, StartFailureFacts, StartOptions, StartWait, Stopper, StopperInput, Throwaway, Unfollow } from "./loop-load.types.ts";
 import type { RequestHealthView } from "../src/ticket-mode/health-route.types.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";
@@ -292,7 +292,7 @@ function stopperOf({ instance, env, releaseGh, unfollow }: StopperInput): Stoppe
   return async (): Promise<void> => {
     releaseGh();
     unfollow();
-    if (await isGroupStopped(instance, STOP_GRACE_MS)) removeMemoryBase(memoryBaseIn(env));
+    if (await isGroupStopped(instance, STOP_GRACE_MS)) removeEmptyMemoryBase(memoryBaseIn(env));
     else process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
 }

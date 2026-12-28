@@ -9,7 +9,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { startupGhWrapper } from "../../host-units/gh-wrapper-and-notes.ts";
 import { createWrapper } from "../../../plugins/github/wrapper.ts";
-import { memoryBaseIn, removeMemoryBase, throwaway } from "../../../scripts/loop-load-stand-ins.ts";
+import { memoryBaseIn, removeEmptyMemoryBase, throwaway } from "../../../scripts/loop-load-stand-ins.ts";
 import { BASE_ENV, privateBase } from "../../test-host/private-temporary.ts";
 import { LEGACY_TMP_ROOT_ENV, legacyRootOf } from "../run-environment/legacy-temporary.ts";
 import { accountMemoryBase } from "../memory-folder/place.ts";
@@ -74,7 +74,7 @@ function restore(name: string, value: string | undefined): void {
 
 const removalOf = (base: string, accountBase = "/nowhere/account"): string[] => {
   const said: string[] = [];
-  removeMemoryBase(base, { accountBase, say: (line) => { said.push(line); } });
+  removeEmptyMemoryBase(base, { accountBase, say: (line) => { said.push(line); } });
   return said;
 };
 

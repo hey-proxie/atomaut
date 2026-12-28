@@ -160,7 +160,7 @@ export const memoryBaseIn = (environment: Readonly<NodeJS.ProcessEnv>): string =
  * @param removal.accountBase the base of the account's own board
  * @param removal.say receives why a base was left
  */
-export function removeMemoryBase(base: string, { accountBase = accountMemoryBase(), say = (line) => { process.stderr.write(`${line}\n`); } }: MemoryBaseRemoval = {}): void {
+export function removeEmptyMemoryBase(base: string, { accountBase = accountMemoryBase(), say = (line) => { process.stderr.write(`${line}\n`); } }: MemoryBaseRemoval = {}): void {
   try {
     if (base !== accountBase) rmdirSync(base);
   } catch (error) {
