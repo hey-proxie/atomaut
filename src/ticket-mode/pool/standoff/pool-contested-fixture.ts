@@ -35,9 +35,12 @@ async function answerBlock(run: Standing, text: string): Promise<void> {
   run.reply(text, 35);
 }
 
-/** The reply summoned a re-review of the head (A11-156) and its reviewer ended without a verdict the door refused, so no stand-off of A11-290's kind was recorded: the case of A11-534. `run` is the stand-off run. */
+/** The reply summoned a re-review of the head (A11-156) and its reviewer, then the fresh one that stands in for it, ended without a verdict the door refused, so no stand-off of A11-290's kind was recorded: the case of A11-534. `run` is the stand-off run. */
 async function endSummonedRereview(run: Standing): Promise<void> {
   clock.ms = 36 * MINUTE;
+  await run.pool.reviewNewHeads();
+  run.reviewer.wrote(run.ref, null);
+  clock.ms = 37 * MINUTE;
   await run.pool.reviewNewHeads();
   run.reviewer.wrote(run.ref, null);
   clock.ms = 70 * MINUTE;

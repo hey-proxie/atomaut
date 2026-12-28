@@ -134,16 +134,17 @@ test("HEY-207: add_decision on a finished run with an open pull request still st
 
 test("HEY-207: a review posted while a fresh reviewer's brief reads the tracker is seen, so no fresh reviewer is started over it", async () => {
   const run = await holding();
-  Object.assign(run.reviewer, { settled: async () => "ended", verdictFileOf: () => null });
+  const looked = { forFile: false };
+  Object.assign(run.reviewer, { settled: async () => "ended", verdictFileOf: () => { looked.forFile = true; return null; } });
   run.finish();
   await run.pool.reviewNewHeads();
   run.reads.during = () => {
-    if (run.reviewer.reprompted.length > 0) run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
+    if (looked.forFile) run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
   };
   for (let sweep = 0; sweep < 3; sweep += 1) {
     run.clock.ms += MINUTE;
     await run.pool.reviewNewHeads();
   }
-  assert.equal(run.reviewer.reprompted.length, 1, "the reviewer that ended with no file was prompted");
+  assert.equal(looked.forFile, true, "the reviewer ended with no file");
   assert.equal(run.reviewer.started.length, 1, "and none was started once its review was there");
 });
