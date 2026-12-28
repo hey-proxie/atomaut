@@ -86,7 +86,7 @@ test("HEY-512: the operator's own connection leaves a long log to the thread", {
   await database.closeWithThread();
 });
 
-test("HEY-544: a close with the thread resolves only once the thread has exited, and leaves the database file alone", { timeout: 15_000 }, async () => {
+test("HEY-544: a close with the thread resolves only once the thread has exited, and leaves only the database file", { timeout: 15_000 }, async () => {
   const made = await held(3);
   made.database.write(QUEUE, { ...QUEUE, max: 2 });
   let hasExited = false;
