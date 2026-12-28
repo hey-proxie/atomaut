@@ -1,5 +1,5 @@
 // @ts-check
-/** The comment that lists a merged run's After-merge checks on its ticket (A11-173), posted once. */
+/** The comment that lists a finished run's After-merge checks on its ticket (A11-173), posted once. */
 
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "../queue/queue-after-merge.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -15,7 +15,7 @@ import { seedListedChecks } from "./sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
- * List the After-merge checks of each Completed run of `context` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
+ * List the After-merge checks of each run of `context` that is due them ({@link afterMergeDue}: merged, or with nothing but them left, A11-173, HEY-385): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
  * "After-merge checks" list shows, and then posted once as a comment on the ticket, whoever completed it. A tracker that cannot comment has them on the board alone, and the log says so.
  * @param context the pool's context
  */
@@ -73,11 +73,12 @@ async function releaseOnFailure(context: PoolContext, key: string, comment: stri
   }
 }
 
-/** The comment that lists the merged run `entry`'s After-merge checks on its ticket, each with who its line names or, when it names no one, who runs its check; null while a line has no check of this run's in `checks`. PURE. */
+/** The comment that lists the run `entry`'s After-merge checks on its ticket, each with who its line names or, when it names no one, who runs its check; null while a line has no check of this run's in `checks`. PURE. */
 export function afterMergeComment(entry: Entry, checks: ChecksFile): string | null {
   const records = recordsOfListed(checks, entry);
   if (records === null) return null;
   const merged = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged").map(({ url }) => pullLabel(url));
   const lines = (entry.afterMerge ?? []).map(({ line, owner }, at) => `- ${line} (${namedOwner(owner) ?? namedOwner(records[at].owner) ?? runnerPhrase(records[at].runner)})`);
-  return [`After-merge checks for ${entry.ticket.key}, now that ${merged.join(", ")} merged:`, ...lines].join("\n");
+  const why = merged.length === 0 ? "which has no pull request" : `now that ${merged.join(", ")} merged`;
+  return [`After-merge checks for ${entry.ticket.key}, ${why}:`, ...lines].join("\n");
 }

@@ -15,7 +15,7 @@ export const MAX_COMMENTS_CHARS = 60_000;
  */
 const BOARD_COMMENTS: readonly RegExp[] = [
   /\n\nEvidence:\n[\s\S]*\n\nCompleted by the ticket board on the worker's verified outcome\.$/,
-  /^After-merge checks for \S+, now that /,
+  /^After-merge checks for \S+, (?:now that |which has no pull request:)/,
   /^Closed pull request #\d+: (?:work not on |no unique work, everything it held is on )/,
   /^\S.* merged.* of \S+.*\. The tracker's integration moved the ticket to its completed state; the ticket board moved it back to the state it was in before\. Remaining: /,
   /^Wait cycle \S+(?: → \S+)+: /,

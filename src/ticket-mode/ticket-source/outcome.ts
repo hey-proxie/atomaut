@@ -31,7 +31,7 @@ const PULL_KEYS = ["prs", "reason", "partial", STEP_KEY, ...BOARD_KEYS];
 const REASON_KEYS = ["reason", "edit", "escalation", "holdsMerge", STEP_KEY, ...BOARD_KEYS];
 
 /** The fields a `checked` outcome's contract names: those of a reason-bearing one, and whether the ticket is finished (HEY-273). */
-const CHECKED_KEYS = [...REASON_KEYS, "finished", "left", "who"];
+const CHECKED_KEYS = [...REASON_KEYS, "finished", "left", "who", "onlyAfterMerge"];
 
 /** The fields a `working` outcome's contract names beside its reason: what it waits on (a job, or the events the board reads) and the time it expects to be woken by (A11-236, A11-245). */
 const WORKING_KEYS = ["reason", "waitingOn", "until", STEP_KEY, ...BOARD_KEYS];
@@ -256,12 +256,14 @@ function checkedOutcome(value: Record<string, unknown>, edit: ProposedEdit | und
  * @param value the fields the file wrote
  */
 function finishedFields(value: Record<string, unknown>): FinishedFields | string {
-  const { finished, left, who } = value;
+  const { finished, left, who, onlyAfterMerge = false } = value;
   const missing = (key: string, shape: string): string => `checked needs ${key}: ${shape}, ${wroteInstead(value, key, CHECKED_KEYS)}`;
   if (typeof finished !== "boolean") return missing("finished", "true or false");
+  if (typeof onlyAfterMerge !== "boolean") return missing("onlyAfterMerge", "true or false");
   if (finished) return { finished };
   if (!isNonEmpty(left)) return missing("left", "a string saying what is left to do");
-  return isNonEmpty(who) ? { finished, left: left.trim(), who: who.trim() } : missing("who", "a string saying who acts on it");
+  if (!isNonEmpty(who)) return missing("who", "a string saying who acts on it");
+  return { finished, left: left.trim(), who: who.trim(), ...(onlyAfterMerge ? { onlyAfterMerge } : {}) };
 }
 
 /**

@@ -24,7 +24,7 @@ export type Outcome =
   | Readonly<{ kind: "ready-pr"; prs: readonly PullRequest[]; partial?: string }>
   | Readonly<{ kind: "reviewed"; prs: readonly PullRequest[] }>
   | Readonly<{ kind: "planned" }>
-  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string }>
+  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string; onlyAfterMerge?: boolean }>
   | Readonly<{ kind: "done"; reason: string; evidence: readonly string[]; edit?: ProposedEdit }>
   | Readonly<{ kind: "wrong-repo"; where: string }>
   | Readonly<{ kind: "needs-human"; reason: string; edit?: ProposedEdit; unreadable?: true; escalation?: string; refused?: string; holdsMerge?: false }>

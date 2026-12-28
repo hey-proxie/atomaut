@@ -218,3 +218,35 @@ test("A11-173: a Completed run whose pull requests merged is due its After-merge
   assert.equal(runStatus(done.entries[0]), "completed");
   assert.deepEqual(afterMergeDue(done), [], "a done with no merged pull request verified every Done-when item: nothing is left to list");
 });
+
+const NOTHING_TO_BUILD = "## Done-when\n\n### After merge (who runs it)\n\n* the board's read. An agent.";
+
+/**
+ * Ticket A, with one After-merge line, ended with `outcome` and no pull request, then changed by `over`.
+ * @param outcome how the run ended
+ * @param over the entry's own fields, set over run A's entry
+ */
+const endedWithNoPull = (outcome: Outcome, over: Partial<Queue["entries"][number]> = {}): Queue => {
+  const starting = markStarting(enqueue(emptyQueue(1), [{ ...ticket("A"), description: NOTHING_TO_BUILD }], { choice, now: 0 }), "A", { now: 1 });
+  const queue = finish(markRunning(starting, "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome, now: 9 });
+  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, ...over })) };
+};
+
+test("HEY-385: a run with no pull request that says only its After-merge lines are left is due them, and any other is not", () => {
+  const unsaid: Outcome = { kind: "checked", reason: "r", finished: false, left: "the After-merge line", who: "the board" };
+  const left: Outcome = { ...unsaid, onlyAfterMerge: true };
+  const dueKeys = (queue: Queue) => afterMergeDue(queue).map(({ entry }) => entry.ticket.key);
+  assert.deepEqual(afterMergeDue(endedWithNoPull(left)).map(({ lines }) => lines.map(({ line }) => line)), [["the board's read. An agent."]]);
+  assert.deepEqual(dueKeys(endedWithNoPull(left, { trackerState: "completed" })), ["A"], "a ticket a person closed is listed too");
+  const notDue: [string, Queue][] = [
+    ["work left that the run did not say is the lines alone", endedWithNoPull(unsaid)],
+    ["a finished one is superseded", endedWithNoPull({ kind: "checked", reason: "r", finished: true })],
+    ["a done verified every line", endedWithNoPull({ kind: "done", reason: "r", evidence: ["e"] })],
+    ["a canceled ticket", endedWithNoPull(left, { trackerState: "canceled" })],
+    ["a duplicate ticket", endedWithNoPull(left, { trackerState: "duplicate" })],
+    ["a run handed back", endedWithNoPull(left, { handedBack: { at: 9, reason: "r" } as never })],
+    ["a declared part", endedWithNoPull(left, { partial: "step 1 of 2" })],
+    ["a pull request the run opened", endedWithNoPull(left, { opened: [{ repo: "agent-org", url: FIRST_STEP_PR }] })],
+  ];
+  for (const [why, queue] of notDue) assert.deepEqual(dueKeys(queue), [], why);
+});
