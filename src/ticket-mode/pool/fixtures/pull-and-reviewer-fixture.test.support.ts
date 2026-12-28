@@ -7,8 +7,9 @@ import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../../lib/test-runs/copied-repository-fixture.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordPullHeads } from "../../queue/queue-pull-heads.ts";
@@ -16,7 +17,6 @@ import { approve, pauseQueue, queuePublish } from "../../queue/queue-transitions
 import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { stackBaseFile, writeStackBase } from "../../stacked-pulls/stack-rebase.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { worktreePath } from "../../worktree-ready/worktree.ts";
 import type { createPool } from "../pool.ts";
 import { herdrName, publishDirectory, ticketDirectory } from "../pool.ts";

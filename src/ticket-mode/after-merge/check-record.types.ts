@@ -1,5 +1,5 @@
 // @ts-check
-import type { Watch } from "./observe.ts";
+import type { Watch } from "./observe/watch-model.types.ts";
 import type { WaitsFor } from "./wait-event.types.ts";
 import type { CheckWork } from "./work.types.ts";
 

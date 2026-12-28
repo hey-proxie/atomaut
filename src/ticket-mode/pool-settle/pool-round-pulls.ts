@@ -1,5 +1,6 @@
 // @ts-check
 import { attemptAsync } from "../../lib/attempt.ts";
+import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -7,7 +8,6 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { queuedRounds, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import type { PullState } from "../ticket-source/source.ts";
 
 /** The host's words for a pull request's state, as the board records it. */
 const STATES: Readonly<Record<string, PullState>> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };

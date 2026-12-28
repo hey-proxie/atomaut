@@ -203,7 +203,6 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("pulls/pr-hold-state.ts", ["`answer:"], "prose in an order's text naming the `answer:<session>` field, quoted and never matched"),
   ...nonVocabulary("work-gate/orders.ts", ["`blocked`", '"blocked"'], "the `herdr` status mentioned in a report string, and the field of the waiting breakdown it reads"),
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
-  ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("ticket-port/port.types.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("plugins/fakes/rows/code-host-rows-port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', '"answer:', "`answer:", '"lane:', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), as the labels of the fake's rows"),
   ...nonVocabulary("worker-state/command.ts", ['"blocked"'], "the declared-state name and the `herdr` pane status, never the `blocked` label"),

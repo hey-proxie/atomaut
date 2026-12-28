@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { isRestartLike } from "../../../src/ticket-mode/board-view/reconnect.ts";
-import { POLL_MS } from "./poll-schedule.ts";
+import { isRestartLike, POLL_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import { startPolling } from "./poller.ts";
 import type { Poller } from "./poller.types.ts";
 import { readCached, writeCached } from "./session-cache.ts";

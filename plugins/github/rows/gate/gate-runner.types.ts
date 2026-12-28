@@ -1,4 +1,4 @@
-import type { BatchCall } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { BatchCall } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ExecOptions } from "../../../../src/plugins/manifest.ts";
 
 /** The calls a batch starts together, and the bounds and environment they run under. */

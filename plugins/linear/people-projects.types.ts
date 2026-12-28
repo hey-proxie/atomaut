@@ -1,4 +1,4 @@
-import type { Assignee } from "../../src/plugins/contracts/tracker.ts";
+import type { Assignee } from "../../src/plugins/contracts/tracker-records.types.ts";
 
 /** How many tickets each assignee holds, by their id; the tickets nobody holds are under null. */
 export type HeldTickets = Map<string | null, { assignee: Assignee | null; count: number }>;

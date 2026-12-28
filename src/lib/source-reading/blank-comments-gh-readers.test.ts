@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { ghSpawnReachedFrom } from "../../host-units/host-drift-findings-and-notes.ts";
+import { ghSpawnReachedFrom } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
 import { afterGlobString, ghSpawn, IMPORT, tree } from "./blank-comments-fixtures.ts";
 import type { ImportAfterGlobTree } from "./blank-comments-gh-readers.types.ts";
 

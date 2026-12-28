@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

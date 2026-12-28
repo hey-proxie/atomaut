@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
@@ -17,8 +19,7 @@ import type { Runner } from "../remote-access/remote.types.ts";
 import { httpForward } from "../remote-access/remote-proxy.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { createUi } from "../ui-server.ts";
 import type { PairCode } from "./index.types.ts";
 import type { FixtureHandlerFactory, ForwardedCall, ForwarderOptions, InstanceOptions, LocalInstance, SshRunnerOptions, SshRunOptions, UiOptions } from "./ui-server-fixture.types.ts";

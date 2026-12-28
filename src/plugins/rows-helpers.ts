@@ -5,7 +5,7 @@ import { parseWaits } from "../holds/wait-condition.ts";
 import { notBeforeDate } from "../holds/waiting-condition.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
-import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows.ts";
+import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";
 
 /**

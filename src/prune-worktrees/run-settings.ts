@@ -32,7 +32,7 @@ export async function ticketHoldFrom(environment: Record<string, string | undefi
  * @param environment the environment that names the host file
  */
 async function ticketSettingsIn(environment: Record<string, string | undefined>) {
-  const { readTicketSettings } = await import("../ticket-mode/settings/settings.ts");
+  const { readTicketSettings } = await import("../ticket-mode/settings/host-file-reading.ts");
   try {
     return { settings: readTicketSettings(environment) };
   } catch (error) {

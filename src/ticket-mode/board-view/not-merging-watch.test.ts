@@ -9,7 +9,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { ARM, FIRST_FLOW_NOTE, flowOf, HEAD, HOUR_NOTE, LINE, MINUTE, NO_FLOW, NOW, PR, PRS, REPO } from "./not-merging.test.support.ts";
 import type { WatchRig } from "./not-merging-watch.types.ts";
-import { runStatus } from "./pull-status-and-notes.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 

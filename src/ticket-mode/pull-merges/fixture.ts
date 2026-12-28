@@ -3,11 +3,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, PullRequest, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { FinishedRun, QueueStoreReader } from "./fixture.types.ts";
 
 /** The time the board reads, which a test moves. */

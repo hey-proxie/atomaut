@@ -6,7 +6,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { toolVersionFindings } from "../../host-units/host-drift-findings-and-notes.ts";
+import { toolVersionFindings } from "../../host-units/host-drift-findings-and-notes/tool-version-findings.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { agreement, readFacts } from "./tool-version-agreement-program.ts";

@@ -11,7 +11,8 @@ import { after, test } from "node:test";
 
 import { homeHostConfig } from "../../host/host-config.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
-import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
+import { hostIdentityDrift, ownedIdentityFiles } from "../../host-units/host-drift-findings-and-notes/identity-files-findings.ts";
+import { seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes/seat-wrapper-notes.ts";
 import { autoMemorySeatLabels, SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

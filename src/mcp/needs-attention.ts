@@ -1,6 +1,6 @@
 // @ts-check
 import { IDLE_RESUME_MS } from "../ticket-mode/background-work/idle-limit.ts";
-import { crashedHoldsNote, crashedRunOf } from "../ticket-mode/board-view/crashed-blockers.ts";
+import { crashedHoldsNote, crashedRunOf, isParked } from "../ticket-mode/board-view/crashed-blockers.ts";
 import { hasOwnReason, isDeclarationUnread } from "../ticket-mode/board-view/declaration-wait.ts";
 import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging.ts";
 import { outOfQueuePulls, outOfQueueWords } from "../ticket-mode/board-view/out-of-queue.ts";
@@ -9,7 +9,7 @@ import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/pl
 import type { PlanStep } from "../ticket-mode/board-view/plan-steps.types.ts";
 import { conflictingPulls, conflictNote } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";

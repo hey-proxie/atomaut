@@ -1,4 +1,4 @@
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** A ticket and the files it was given. */
 export type TicketAttachments = { ticket: Ticket; attachments: string[] };

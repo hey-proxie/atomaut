@@ -3,7 +3,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { runStatus } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "../decisions/escalation.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CommandRun } from "./carry-branch.types.ts";
 import type { decideForPR, prForDecision } from "./stranded-branches.ts";
 

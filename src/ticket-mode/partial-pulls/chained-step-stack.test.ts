@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { stackedOn, stackNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { stackNote } from "../board-view/pull-status-and-notes/stack-notes.ts";
+import { stackedOn, waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStepBranches } from "../queue/queue-step-branches.ts";
 import { recordBlockers, recordHeads } from "../queue/queue-transitions.ts";
 import { nextStarts } from "../queue-store/queue.ts";
-import type { Blocker } from "../ticket-source/source.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

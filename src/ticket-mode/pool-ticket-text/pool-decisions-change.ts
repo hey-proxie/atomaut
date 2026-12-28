@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { personsDecisionLanded } from "../auto-answers/person-decision.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
@@ -13,7 +14,6 @@ import { clearDecisionsPending, decisionsRound, doesAwaitDecisionsPlace, holdSes
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { DecisionsMarkSource } from "./pool-decisions-change.types.ts";
 

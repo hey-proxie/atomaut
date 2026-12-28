@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
-import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../ticket-mode/settings/settings-parse.ts";
 import { runPlugin } from "./cli.ts";
 import type { Outgoing } from "./cli.types.ts";
 import type { Left, OutgoingFactory, OutgoingOf, Place, Run } from "./cli-fixture.types.ts";

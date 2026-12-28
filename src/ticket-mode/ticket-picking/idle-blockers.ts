@@ -1,11 +1,11 @@
 // @ts-check
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { idleBlockerOf, idleBlockers, STARTED } from "../board-view/idle-blocker.ts";
 import type { IdleBlocker } from "../board-view/idle-blocker.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { IdleBlockerDependencies, IdleSweep, LeftAloneInput, SayOnce, SweepTask } from "./idle-blockers.types.ts";
 import { takenState } from "./pick-taken.ts";
 

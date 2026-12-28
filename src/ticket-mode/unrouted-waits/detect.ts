@@ -1,6 +1,7 @@
 // @ts-check
 import { holderMove, waitTarget } from "../board-view/long-waits.ts";
-import { verdictNote, workStatus } from "../board-view/pull-status-and-notes.ts";
+import { verdictNote } from "../board-view/pull-status-and-notes/run-notes.ts";
+import { workStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { escalationItem } from "../decisions/escalation.ts";

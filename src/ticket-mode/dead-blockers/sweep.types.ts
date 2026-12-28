@@ -1,4 +1,4 @@
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TicketFacts, Walk } from "./detect.types.ts";
 
 /** What a test board is given: the tracker's tickets (one `B-1` when absent), the state directory (a new one when absent) and the instance's ticket label (`{ none: true }` for none). */

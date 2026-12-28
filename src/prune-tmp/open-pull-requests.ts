@@ -1,7 +1,7 @@
 /**
  * The open pull request numbers the janitor reads from the code host, once per run, and the refusal to call a pull request closed from a listing that may be short.
  */
-import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "../plugins/rows.ts";
 import type { OpenPullsReader, PullRequestRow } from "./open-pull-requests.types.ts";
 

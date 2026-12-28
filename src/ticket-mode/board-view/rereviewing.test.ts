@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { isPullReadyToMerge } from "./pull-readiness.ts";
 import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
-import { runStatus, workStatus } from "./pull-status-and-notes.ts";
+import { runStatus, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { rereviewedBlocks } from "./rereviewing.ts";
 import { reasonOf } from "./run-reason.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";

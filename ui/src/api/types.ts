@@ -3,13 +3,14 @@
  * A server change that renames or drops a field the client reads therefore fails `pnpm ui:typecheck`.
  */
 import type { restoreBackup, saveEdit } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
+export type { People, Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/page-actions.types.ts";
 export type { CheckResult } from "../../../src/ticket-mode/after-merge/checks.ts";
 export type { CloseRequest } from "../../../src/ticket-mode/after-merge/checks.types.ts";
 export type { ParkRequest } from "../../../src/ticket-mode/after-merge/park.types.ts";
 export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.types.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.types.ts";
-export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes/run-actions.types.ts";
 export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
 export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.types.ts";
 export type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate } from "../../../src/ticket-mode/outcomes/rollup.types.ts";
@@ -25,7 +26,6 @@ export type { ChoiceView, ConfigView, PickView, ProjectView, QueueChildrenView, 
 export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.types.ts";
 export type { View as SettingsView } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 export type { SuggestionView } from "../../../src/ticket-mode/ticket-picking/suggest-model.types.ts";
-export type { People, Ticket } from "../../../src/ticket-mode/ticket-source/source.ts";
 export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
 /** What a Settings save and a restore answer, as the functions that make them return it. */
 export type SettingsSaved = Awaited<ReturnType<typeof saveEdit>>;

@@ -1,5 +1,5 @@
 // @ts-check
-import { stackedOn } from "./pull-status-and-notes.ts";
+import { stackedOn } from "./pull-status-and-notes/status-and-holds.ts";
 import { parsePull } from "./pull-url.ts";
 import type { StackPull } from "./stack-wait.types.ts";
 import { openPulls, type PullHead, pullsOf, type ViewEntry } from "./view-types-and-filters.ts";

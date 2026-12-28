@@ -1,5 +1,5 @@
 /** A planning run that stopped for a person (HEY-499): its planner has finished, and only its workspace is left of it. PURE. */
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 /** The outcomes a plan stops on: the planner's question or a refused plan, and a planning run that ended with none. */

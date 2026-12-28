@@ -7,7 +7,8 @@ import { after, test } from "node:test";
 
 import { acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { handRunDeclaration, handRunEvidence, jobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { extractAcceptanceSection, handRunAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { handRunAcceptanceReason } from "../../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { NO_CAPABILITIES, REAL_FILE, SKIP_FIXTURE, startFixtureProject, WITH_TOKEN } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();

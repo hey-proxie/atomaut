@@ -5,7 +5,7 @@ import { doesNameDifferRepos, similarity, wordsOf } from "./board-truth-audit/du
 import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
 import type { Question } from "./decisions/decision-provider.types.ts";
 import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rows } from "./plugins/rows.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";

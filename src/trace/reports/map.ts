@@ -13,7 +13,7 @@
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { mergedRows, rowsClosedBy } from "../../readings/wakes-per-row.ts";
-import { nearestRank, weekStart } from "../aggregate.ts";
+import { nearestRank, weekStart } from "../aggregate/tallies.ts";
 import type { TraceEvent } from "../store.ts";
 import { costOf } from "../store.ts";
 import type { ClosedMaps, CloseRowsInput, CommitTimes, Edge, EdgeOpening, EntryTimesInput, EventIndex, Keys, Loop, LoopFigures, LoopInput, MapFilter, MapInput, MapModel, MapPageInput, MergedEntry, ModelParts, MoneyOptions, NeighbourEdge, NodeBox, Phase, Point, Positions, RenderOptions, RowPath, RowPathInput, RowRef, Spend, Step, Tally, TimeOf, ValueLabel } from "./map.types.ts";

@@ -15,7 +15,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, type ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";

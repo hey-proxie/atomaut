@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { heldRepositoryOf, holdRepository, holdWords, releaseRepos, releaseRepository, releaseSettledPushHolds, repositoryHoldReason, reposOfEntry } from "./holds.ts";
 
 const PUSH: RepositoryHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };

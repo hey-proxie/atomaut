@@ -77,10 +77,11 @@ test("#1311: an outside reviewer's pane carries no account: no GH_CONFIG_DIR, no
   assert.deepEqual(outsideReviewerEnvironment("reviewer-7000", "a11ign/agent-org"), { A11Y_REVIEWER_SESSION: "reviewer-7000", GH_REPO: "a11ign/agent-org" });
 });
 
-test("#1311: the door the gate posts through is the door the host installs -- one reviewerDoorPath, re-exported by host-units", () => {
+test("#1311: the door the gate posts through is the door the host installs -- one reviewerDoorPath, which both import", () => {
   const hostUnits = moduleSource("host-units.ts");
-  assert.match(hostUnits, /export \{ reviewerDoorPath \} from "\.\/reviewer\/reviewer-door-path\.ts";/);
-  assert.doesNotMatch(hostUnits, /export function reviewerDoorPath/);
+  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer\/reviewer-door-path\.ts";/, "what the host installs");
+  assert.match(moduleSource("ticket-mode/reviewer-port/reviewer-port.ts"), /reviewer\/reviewer-door-path\.ts"/, "what the gate posts through");
+  assert.doesNotMatch(hostUnits, /export (?:function|const) reviewerDoorPath/);
   assert.equal(reviewerDoorPath({ reviewerBin: "/x/bin" }), "/x/bin/pr-review-verdict");
 });
 

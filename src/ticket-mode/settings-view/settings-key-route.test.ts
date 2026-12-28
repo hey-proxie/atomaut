@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { decisionRoute } from "../decisions/decision-route.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { settingsKeyRoute } from "./settings-key-route.ts";
 import type { ErrorBody, KeySet, KeysRead, SettingsKeyDependencies } from "./settings-key-route.types.ts";
 import { readSettingsView } from "./settings-read.ts";

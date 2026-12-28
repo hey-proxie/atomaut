@@ -6,10 +6,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
-import { repositoryOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
+import { stackedOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { repositoryOf } from "../board-view/waits-on.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { LIMITS_FILE, LIMITS_STAMP } from "../claude-limits/status-line.ts";
 import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
@@ -45,8 +48,6 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-f
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
 import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";

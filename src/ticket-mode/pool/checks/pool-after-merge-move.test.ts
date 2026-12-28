@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { afterMergeLines } from "../../brief-text/done-when.ts";
@@ -17,8 +18,7 @@ import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
+import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";

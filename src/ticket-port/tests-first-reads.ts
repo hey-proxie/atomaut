@@ -1,5 +1,5 @@
 import { delegate } from "../plugins/rows.ts";
-export type { TestsFirstFacts } from "../plugins/contracts/code-host-rows.ts";
+export type { TestsFirstFacts } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /**
  * The operation lives in the GitHub plugin, behind the code host's rows.

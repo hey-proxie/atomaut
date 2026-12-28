@@ -1,8 +1,8 @@
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Finding, Replan } from "../brief-text/brief-ticket-text.types.ts";
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
-import { type Blocker, type Ticket } from "../ticket-source/source.ts";
 import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { ParentTicket } from "./brief-sections.types.ts";

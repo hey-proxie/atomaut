@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { terminalLink } from "../board-view/pull-status-and-notes.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { terminalLink } from "../board-view/pull-status-and-notes/terminal-links.ts";
 import { enqueue, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { mintTerminalCode, pluginToken, runOfTerminalLink, terminalRunOf } from "./terminal-pair.ts";
 import type { DependenciesOptions, FakeTerminalAnswer, FileReader, MintDependencies, TerminalCall } from "./terminal-pair.types.ts";
 

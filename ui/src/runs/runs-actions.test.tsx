@@ -1,4 +1,4 @@
-import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes/run-actions.ts";
 import { standInTab } from "../../test/fixtures.ts";
 import { completed, queuedRun, queueWith, ready, runsStand, working } from "../../test/runs/runs-stand.ts";
 import type { RunFields } from "../../test/runs/runs-stand.types.ts";

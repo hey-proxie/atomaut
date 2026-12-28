@@ -1,9 +1,9 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { WaitingRun } from "../session-asks/session-answers.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { WaitKind } from "./detect.ts";
 import type { FiringWait } from "./detect.types.ts";
 import type { FixMerge, FixRunning } from "./running.types.ts";

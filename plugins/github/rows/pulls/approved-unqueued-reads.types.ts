@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a read of the keyed comments of a row made since a time. */
 export type KeyedCommentsArguments = { repo: string; row: number; marker: string; since: string; run: RowsRun };

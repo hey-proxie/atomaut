@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AuthoringLogin, PullHead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.types.ts";
 import type { RepositoryRowArguments, RunCarrying, StderrCarrying } from "../index.types.ts";
 import type { RepositoryBranchArguments } from "../misc-rows.types.ts";

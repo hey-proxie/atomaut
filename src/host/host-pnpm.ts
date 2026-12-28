@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Finding } from "../host-units/host-drift-findings-and-notes.ts";
+import type { Finding } from "../host-units/host-drift-findings-and-notes/index.types.ts";
 import type { PnpmDriftOptions, PnpmVersionReader, PnpmVersionRun } from "./host-pnpm.types.ts";
 
 /**

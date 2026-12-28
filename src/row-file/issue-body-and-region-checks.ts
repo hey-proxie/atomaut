@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
-import { acceptancePathsReason, extractAcceptanceSection, handRunAcceptanceReason, labFetchPathReason } from "../acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptancePathsReason } from "../acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts";
+import { handRunAcceptanceReason } from "../acceptance-commands/suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
+import { labFetchPathReason } from "../acceptance-commands/suite-and-checkout-commands/lab-fetch-path-checks.ts";
+import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { DISTINCT_FROM_FLAG } from "../duplicate-row.ts";
 import { DEFECT_LABEL } from "../failures/defect-class-line.ts";

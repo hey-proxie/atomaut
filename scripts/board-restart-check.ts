@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import { type Browser, chromium, type Page } from "playwright-core";
 
+import { HOST_FILE_ENV } from "../src/ticket-mode/jobserver/ticket-state-directory.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import type { Answer, Board, Holds, PaneReader, Running, StartedBoard } from "./board-restart-check.types.ts";
 

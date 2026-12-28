@@ -1,11 +1,15 @@
 // @ts-check
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
+import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 import { rows } from "../plugins/rows.ts";
+import { lastDeliveredTo } from "../worker-state/declaration-reading.ts";
+import { readDeclarations, WORKER_STATE_DIR } from "../worker-state/declaration-store.ts";
+import type { Gh } from "../worker-state/index.types.ts";
+import { ghRowLook } from "../worker-state/row-resolution.ts";
+import { isWorkerSession } from "../worker-state/tell-blocked.ts";
 import { declareAtBound, MAX_REFUSALS } from "../worker-stop-hook/worker-stop-hook-bound.ts";
-import type { Gh } from "./worker-state.ts";
-import { DEFAULT_ANSWERER, ghRowLook, isWorkerSession, lastDeliveredTo, readDeclarations, WORKER_STATE_DIR } from "./worker-state.ts";
 import type { ClaimedRow, Count, CountFile, HookPayload, HookResult, MainOptions, PayloadReading, ProjectCode, PrPredicate, RefusalStopBound, RegionClaim, ScanResult, SeamModules, Seams, StopAsk, StopPr, TrackerRef } from "./worker-stop-hook.types.ts";
 
 export { answeredBlockOf, MAX_REFUSALS } from "../worker-stop-hook/worker-stop-hook-bound.ts";

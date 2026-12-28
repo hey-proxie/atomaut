@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { clones, PUBLISH_RUN } from "../settings-view/settings-fixture.ts";
-import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
+import { parseTicketSettings } from "./settings-parse.ts";
+import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 /** The field a host file's `tickets` block refuses when `key` holds `value`, or null when it is accepted. */
 const refusedAtKey = (key: string, value: unknown): string | null => {

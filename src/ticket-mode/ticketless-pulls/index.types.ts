@@ -1,6 +1,6 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
+import type { CancelledTries } from "../pr-state-machine/cancelled-run-transitions.types.ts";
 /** The tries to keep for the pull request (none when it has none at its head), and the stop to list when the board has stopped rerunning it. */
 export type GateAnswer = Readonly<{ tries: PullTries | undefined; stop: GateStop | undefined }>;
 

@@ -1,6 +1,7 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { IdleReason } from "../background-work/idle-reason.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { ClaudeLoginState } from "../claude-account/claude-login-hold.types.ts";
@@ -24,10 +25,9 @@ import type { PaneClaudeStart } from "../run-environment/claude-process-start.ty
 import type { HostAlertState } from "../run-environment/host-alerts.types.ts";
 import type { LegacySweepState } from "../run-environment/legacy-temporary.types.ts";
 import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";

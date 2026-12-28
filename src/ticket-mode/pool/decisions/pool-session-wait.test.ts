@@ -3,7 +3,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import { withAsks } from "../../merge-holds/ask.ts";

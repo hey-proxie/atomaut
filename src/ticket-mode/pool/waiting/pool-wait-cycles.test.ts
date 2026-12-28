@@ -8,7 +8,8 @@ import { test } from "node:test";
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { releasedNote, runStatus } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { releasedNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import { refusingWrite } from "../../missing-tickets/refusing-fixture.ts";
 import { poolWorkSettled, untilOnly } from "../../pool-settle/pool-settled-fixture.ts";

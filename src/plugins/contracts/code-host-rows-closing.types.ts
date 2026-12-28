@@ -1,7 +1,7 @@
 /** Types of code-host-rows-closing. */
 
 import type { RowComment } from "../../claims/claim-record.types.ts";
-import type { RowsRun } from "./code-host-rows.ts";
+import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** A row a pull request declares it closes, as the closing decision weighs it: its state, the names of its labels, and when it was last reopened (`null` if never). */
 export type DeclaredRow = { number: number; state: string; labels: string[]; reopenedAt: string | null };

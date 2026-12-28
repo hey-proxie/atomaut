@@ -4,7 +4,8 @@ import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { liveRuns } from "../../claude-account/allowance-fixture.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";

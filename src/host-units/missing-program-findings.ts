@@ -8,7 +8,7 @@ import { isAbsolute, join } from "node:path";
 import { homeHostConfig } from "../host/host-config.ts";
 import { unitNodeBinaries } from "../host/node-strips-types.ts";
 import { moduleOwnerOf } from "./command-modules.ts";
-import { type Finding, type InstalledCopyState } from "./host-drift-findings-and-notes.ts";
+import type { Finding, InstalledCopyState } from "./host-drift-findings-and-notes/index.types.ts";
 import type { IdleProgramFact, IdleProgramSite, MissingForUnitSeams, MissingProgramDetail, MissingProgramFact, MissingProgramUnitsSeams, ProgramSeams } from "./missing-program-findings.types.ts";
 import { execCommands, INSTALLED_DIR, packageScripts, programCandidates, shippedUnitText, textOf, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { installedOrgUnits, installedUnitTexts, workingDirectoryOf } from "./unit-host-variable.ts";

@@ -1,4 +1,4 @@
-import type { ActionsJob } from "../../contracts/code-host-rows.ts";
+import type { ActionsJob } from "../../contracts/code-host-rows/record-shapes.types.ts";
 
 /** One event of a row's history. */
 export type FakeRowEvent = { event: "labeled" | "unlabeled"; label: string; actor: string | null; at: string };

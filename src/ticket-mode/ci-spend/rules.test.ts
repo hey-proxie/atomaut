@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { briefText, reviewBriefText } from "../worker-files/worker-files.ts";
 import { ACCEPTANCE_INSTALL_RULE, CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./rules.ts";
 import type { BriefOptions } from "./rules.types.ts";

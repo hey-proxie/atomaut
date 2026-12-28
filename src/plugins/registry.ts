@@ -9,7 +9,8 @@ import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.typ
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { FAKES } from "./built-in.ts";
 import { blockOf, type Concern, CONCERNS } from "./concerns.ts";
-import { PRIORITIES, type TrackerWriting } from "./contracts/tracker.ts";
+import { PRIORITIES } from "./contracts/tracker-records.ts";
+import type { TrackerWriting } from "./contracts/tracker-records.types.ts";
 import { NO_TOOLING } from "./manifest.ts";
 import type { Catalog, CatalogPlugin, CatalogRefusal, ManifestData, Tooling } from "./manifest.types.ts";
 import type { CatalogOptions, DefaultCatalogCache, EntryExists, NameRefusal, PackageFiles, PluginManifestInput, SettingsPlace, ToolingInputs, WriterTools } from "./registry.types.ts";

@@ -1,7 +1,7 @@
 // @ts-check
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Readiness } from "./readiness.ts";
 
 /** A score as it is kept: the hash of the description it was made from, the score (0 to 100) and its reasons, or the reason it could not be made; and when. */

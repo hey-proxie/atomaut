@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
-import { DEFINITIONS, renderAggregate, type TrackerClass } from "./aggregate.ts";
 import { assertNear, report, WEEK_A, WEEK_B, weekOf } from "./aggregate/aggregate-fixture.ts";
+import { DEFINITIONS } from "./aggregate/definitions.ts";
+import type { TrackerClass } from "./aggregate/index.types.ts";
+import { renderAggregate } from "./aggregate/render.ts";
 
 test("DEFINITIONS name the four figures of #3967, and the report prints them", () => {
   for (const name of ["BY REPOSITORY", "BEFORE AND AFTER THE MOVE", "FIRST-TURN SIZE", "TOOL-READ TOKENS"]) assert.ok(DEFINITIONS.some((line) => line.startsWith(`${name} (#3967)`)), name);

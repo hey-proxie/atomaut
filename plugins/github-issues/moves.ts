@@ -1,5 +1,5 @@
 // @ts-check
-import type { StateMove, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
+import type { StateMove, TicketMissing } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { callGitHub } from "./client.ts";
 import type { IssueJson, Repository, WorkflowState } from "./index.types.ts";
 import { fetchIssue, labelNames, repositoryPath } from "./issues.ts";

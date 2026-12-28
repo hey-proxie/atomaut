@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { createPool, QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
@@ -14,8 +15,7 @@ import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outc
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "../queue/start-reads.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import type { AwaitedWork, StderrRestore } from "./index.types.ts";
 import type { BlockerRead, WorldOptions } from "./pool-start-reads.types.ts";
 

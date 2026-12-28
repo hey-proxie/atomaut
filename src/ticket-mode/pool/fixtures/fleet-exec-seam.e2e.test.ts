@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { clockOf } from "../../board-view/update-banner.ts";
 import { deadlineOf } from "../../board-view/wait-deadline.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";

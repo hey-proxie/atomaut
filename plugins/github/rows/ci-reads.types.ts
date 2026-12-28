@@ -1,4 +1,4 @@
-import type { CiJob } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CiJob } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** Which workflow runs a read lists: the workflow's file name and the `event=<name>` filter. */
 export type WorkflowRunsSelection = { workflow: string; eventFilter: string };

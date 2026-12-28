@@ -1,7 +1,8 @@
 // @ts-check
+import { isParked } from "../ticket-mode/board-view/crashed-blockers.ts";
 import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.types.ts";

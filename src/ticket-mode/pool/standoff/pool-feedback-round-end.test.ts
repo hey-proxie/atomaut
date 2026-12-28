@@ -7,7 +7,8 @@ import { test } from "node:test";
 
 import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { approve, respond } from "../../queue/queue-transitions.ts";

@@ -32,9 +32,9 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
+import { rolloutId } from "../../ticket-mode/outcomes/codex-turns.ts";
 import type { CheckInput, CheckResult, Chunk, IncidentEffectsInput, IncidentEffectsResult, IngestThenCheckInput, IngestThenCheckResult, OwedTurnsInput, SessionsWorkingInput, SplitLines, StoredTurn, StoreFreshnessInput, TimedRecord, TranscriptRoot, Wanted } from "../freshness.types.ts";
 import type { LogLine } from "../index.types.ts";
-import { rolloutId } from "../pricing/codex-turns.ts";
 import { leaseTrace } from "../reports/memory-share.ts";
 import { QUIET_MS } from "../store.ts";
 import { episodeFileFor, isLanded, NO_EPISODE, readEpisode, writeEpisode } from "./episode-record.ts";

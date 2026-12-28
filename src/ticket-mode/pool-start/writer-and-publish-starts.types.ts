@@ -1,8 +1,8 @@
+import type { Ticket, TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { writerPlace } from "../pool/pool-state.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket, TrackerWriting } from "../ticket-source/source.ts";
 import type { OpenedPane } from "./index.types.ts";
 
 /** What the texts of a new-ticket run are written from: the pool, the run, the writer's settings, whether it is a check run, its place, the tracker writing it may do, whether a board files it, and the ticket it grills. */

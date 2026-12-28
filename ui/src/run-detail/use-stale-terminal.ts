@@ -1,8 +1,8 @@
 import { type MouseEvent, useMemo } from "react";
 
+import { POLL_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { POLL_MS } from "../api/poll-schedule.ts";
 import type { QueueView } from "../api/types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
 import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";

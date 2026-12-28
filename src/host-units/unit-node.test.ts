@@ -11,13 +11,15 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathS
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { hostProbes } from "../lib/stand-ins/host-probes.test.support.ts";
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { defaultPlace } from "../monitoring/install-program.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { collectorUnit, vectorConfig } from "../monitoring/render.ts";
+import { hostUnitDrift } from "./installed-unit-drift.ts";
+import { missingUnitNodes } from "./missing-program-findings.ts";
+import { hostInstallUnattended, hostUnitsInstallWithNode, upkeepSteps } from "./unit-install-passes.ts";
 import { bareHost, SERVICE } from "./unit-node.test.support.ts";
 import { installUnitNode } from "./unit-node.ts";
 import type { ManagerCall } from "./unit-node.types.ts";

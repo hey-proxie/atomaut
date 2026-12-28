@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
+import { releasedNote, waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { doesResumeStoppedSession, recordStoppedStates, releaseWait, requeueBehindBlocker, unlistedKeysDue } from "./queue-blocker-wait.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { NODE_FS, previewEdit, PROJECT_NOTE, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { EditOptions, FileSystem, SeamOverrides, SetupOptions } from "./settings-edit.types.ts";
 import { readSettingsView } from "./settings-read.ts";

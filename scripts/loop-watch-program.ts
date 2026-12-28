@@ -1,7 +1,7 @@
 /** It only reads: nothing is written, and the instance is not restarted. */
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";
 import { boardKeyPath, readBoardKey } from "../src/ticket-mode/remote-access/board-key.ts";
-import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 import type { Health, Sample, Summary, TimedAnswer } from "./loop-watch.types.ts";
 
 /** The after-merge target: the p99 the board shows stays under this, in ms. */

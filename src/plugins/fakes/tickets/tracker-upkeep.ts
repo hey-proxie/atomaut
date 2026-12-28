@@ -1,8 +1,8 @@
 /**
  * The fake tracker's upkeep (contract 1.11, A11-535): the count of the tickets not archived, the closed tickets a time reads, the archive of one, and the controls a test sets of them.
  */
-import { type ActiveCount } from "../../contracts/tracker.ts";
 import type { TicketSource } from "../../contracts/tracker.types.ts";
+import type { ActiveCount } from "../../contracts/tracker-records.types.ts";
 import { EPOCH, heldOf, isOpen } from "./tracker-held.ts";
 import type { FakeRelation, Held, Tickets } from "./tracker-held.types.ts";
 import type { FakeUpkeepControls, UpkeepPlan } from "./tracker-upkeep.types.ts";

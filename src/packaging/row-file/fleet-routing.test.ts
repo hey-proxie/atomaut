@@ -11,7 +11,7 @@ import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } 
 import { testEachWith } from "../../lib/test-each.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { directoryRegionWarning, regionRefusalReason, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
-import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import { startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { NOT_A_COMMIT } from "../../specs/region-paths.ts";
 import { COMPLETE_BODY, fileCapturingStderr, testInProject } from "./row-file-fixture.ts";

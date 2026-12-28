@@ -1,5 +1,5 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 
 /** Records on the tracker that the ticket `key` is blocked by the tickets `blockerKeys`. */
 export type BlockerAdd = (key: string, blockerKeys: readonly string[]) => Promise<void>;

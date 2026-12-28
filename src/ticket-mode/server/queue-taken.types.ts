@@ -1,4 +1,4 @@
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Board } from "./board-types.types.ts";
 
 /** A queue route's answer when it refuses: the status and the sentence. */

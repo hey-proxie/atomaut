@@ -1,5 +1,5 @@
-import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker-records.types.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
 /** What filing needs: the tracker, the run's folder, its tickets, the team its request set (or null), and whether the run was stopped. */
 export type Filing = Readonly<{ source: TicketSource; dir: string; tickets: readonly WrittenTicket[]; team: string | null; stopped: () => boolean }>;

@@ -1,7 +1,7 @@
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 
 /** A finding a replayed run writes, as the test states it. */
 export type Written = Readonly<{ title: string; description: string; escalation?: string }>;

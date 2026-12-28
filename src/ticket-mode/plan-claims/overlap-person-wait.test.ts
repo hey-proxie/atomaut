@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { heldClaims, holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";
-import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 const REPO = "agent-org";

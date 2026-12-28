@@ -57,7 +57,7 @@ test("(6) host:check prints a signalled reading as a finding and an unread one a
 const { toolVersionFindings } = await import(process.argv[3]);
 const readings = JSON.parse(process.argv[4]);
 process.stdout.write(JSON.stringify(readings.map((reading) => ({ findings: toolVersionFindings(reading), notes: toolVersionNotes(reading) }))));`);
-  const [notesModule, findingsModule] = ["../../host-units/gh-wrapper-and-notes.ts", "../../host-units/host-drift-findings-and-notes.ts"].map((path) => pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href);
+  const [notesModule, findingsModule] = ["../../host-units/gh-wrapper-and-notes.ts", "../../host-units/host-drift-findings-and-notes/tool-version-findings.ts"].map((path) => pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href);
   const asHost = (...results: (typeof result)[]) => {
     const input = JSON.stringify(results.map((r) => ({ now: NOW, result: r })));
     return JSON.parse(spawnSync(process.execPath, [script, notesModule, findingsModule, input],

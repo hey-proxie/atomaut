@@ -28,7 +28,6 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { parseHostConfig } from "../host/host-config.ts";
-import { hostInstallPending, hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep, missingUnitPrograms } from "../host-units.ts";
 import { currentVersionName } from "../install/tool-copy/tool-install.ts";
 import { didUpdate } from "../install/update.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
@@ -36,7 +35,10 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import type { ChildHandle, PendingFixtureOptions, ReceiverFixture } from "./host-install-unattended.types.ts";
+import { hostInstallPending } from "./installed-unit-drift.ts";
+import { missingUnitPrograms } from "./missing-program-findings.ts";
 import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
+import { hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep } from "./unit-install-passes.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";

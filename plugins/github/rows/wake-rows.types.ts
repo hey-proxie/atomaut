@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The title and the comments of a row, as `titleAndCommentsOf` reads them. */
 export type TitleAndComments = { title: string; comments: any[] };

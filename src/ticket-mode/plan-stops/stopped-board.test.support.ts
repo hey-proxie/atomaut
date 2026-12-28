@@ -19,7 +19,7 @@ import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outc
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import type { BoardParts, ErrorBody, LazyPool, StoppedBoardOptions, Worktree } from "./stopped-board.test.support.types.ts";
 

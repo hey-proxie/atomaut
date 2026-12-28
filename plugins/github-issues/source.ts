@@ -2,8 +2,8 @@
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, SearchOptions, Ticket, TicketComments, TicketText } from "../../src/plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, SearchOptions, Ticket, TicketComments, TicketText } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { callGitHub, fetchAllPages, PAGE_SIZE } from "./client.ts";
 import type { IssueJson, Repository } from "./index.types.ts";
 import { attachmentBody, attachmentIn, CLAIM_PREFIX, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";

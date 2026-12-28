@@ -20,8 +20,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "../pool-checks/pool-checks.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
-import type { FailedRead, QueueEvent, QueuePull, QueueRound, QueueStep, ReadJob } from "../pr-state-machine/pr-state-machine.ts";
-import { queueStep } from "../pr-state-machine/pr-state-machine.ts";
+import { queueStep } from "../pr-state-machine/merge-queue-transition.ts";
+import type { FailedRead, QueueEvent, QueuePull, QueueRound, QueueStep, ReadJob } from "../pr-state-machine/merge-queue-types.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { armBotRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
 import type { RunAnswer } from "../queue-returns/queue-returns.types.ts";
@@ -32,7 +32,7 @@ import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge
 import { conflictLine } from "../worker-files/worker-files.ts";
 import type { AnswerPullInput, FailedBriefInput, FlakesInput, Gathered, HoldCall, MachineInput, PendingStep, Pull, PullAnswer, QueueAnswer, QueueStepInput, ReadFailureStep, ReadJobsStep, RunAsked, WithRunRead } from "./pool-merge-queue.types.ts";
 
-export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
+export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/merge-queue-types.ts";
 
 
 /** The step of a job that GitHub runs to bring a runner up: a job that failed there never ran the code. */

@@ -4,6 +4,8 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
@@ -19,7 +21,6 @@ import { markPublishRunning, markPublishStarting } from "../queue/queue-transiti
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, workerFlags, WRITER_FILE, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import { startAgent } from "./agent-pane-start.ts";

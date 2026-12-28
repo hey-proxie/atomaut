@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings/settings-parse.ts";
 import { TicketSettingsRefusal } from "../../ticket-mode/settings/settings-refusal.ts";
 import { AGENTS_HOST, BASE, DESIGN, LINEAR, TICKET_ONLY_FILE, WORK_HOST } from "./host-shapes.test.support.ts";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";

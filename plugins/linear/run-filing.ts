@@ -5,7 +5,7 @@
  * THE BOARD FILES WHAT THE RUN WROTE. Linear's MCP server renamed its tools and every new-ticket run failed for hours, so filing now goes through the board's GraphQL calls, which a rename of those tools cannot reach. Every
  * value is a GraphQL variable. The calls are `linear.ts`'s own, passed in as `LinearCalls`.
  */
-import type { ResolvedRunTicket, RunFiling, RunTicket } from "../../src/plugins/contracts/tracker.ts";
+import type { ResolvedRunTicket, RunFiling, RunTicket } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import type { FiledReader, ProjectsLookup } from "./run-filing.types.ts";
 import { createIssueUnder, LINEAR_PRIORITIES, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";

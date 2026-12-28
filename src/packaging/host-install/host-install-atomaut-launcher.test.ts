@@ -29,8 +29,8 @@ import { matchedCodex } from "../host-units/host-units-fixture.ts";
 import { installInto, scratch, stubTool, where } from "./host-install-atomaut-launcher.test.support.ts";
 import type { UnitFinding } from "./host-install-atomaut-launcher.types.ts";
 
-const { hostIdentityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes.ts");
-const { hostUnitDrift } = await import("../../host-units.ts");
+const { hostIdentityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes/identity-files-findings.ts");
+const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");
 const { shippedScriptText } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
 
 const NO_SYSTEMD_USER_LINES = "LANG=C\n";

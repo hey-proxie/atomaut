@@ -4,9 +4,9 @@ import { join } from "node:path";
 
 import { defaultSchema, keysOfOtherPlugins } from "../../plugins/schema.ts";
 import type { ChoicePart } from "../config-schema/config-schema.types.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import { pluginProblems } from "../plugin-settings/plugins.ts";
-import { HOST_FILE_ENV } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { isObject } from "./json-value.ts";
 import type { HostFileRead, ProjectConfig, ProjectPathRead, ProjectSection, QueueRead, Sections, SettingsReadOptions, WriterOfHost } from "./settings-read.types.ts";

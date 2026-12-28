@@ -1,4 +1,4 @@
-import type { RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { FileAtRef } from "./deliberate-refusal-reads.types.ts";
 
 const RAW = ["-H", "Accept: application/vnd.github.raw"];

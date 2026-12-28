@@ -2,7 +2,12 @@ import type { readdirSync } from "node:fs";
 
 import type { codexClientDaemonDrift } from "../agents/codex-drift.ts";
 import type { pnpmDrift } from "../host/host-pnpm.ts";
-import type { codexTrustDrift, hostIdentityDrift, humanLoginOnHost, identityDrift, supersededHostScripts, unitState } from "./host-drift-findings-and-notes.ts";
+import type { codexTrustDrift } from "./host-drift-findings-and-notes/codex-trust-reading.ts";
+import type { humanLoginOnHost } from "./host-drift-findings-and-notes/host-gh-login-reading.ts";
+import type { hostIdentityDrift } from "./host-drift-findings-and-notes/identity-files-findings.ts";
+import type { supersededHostScripts } from "./host-drift-findings-and-notes/superseded-host-scripts.ts";
+import type { unitState } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
+import type { identityDrift } from "./host-drift-findings-and-notes/unit-identity-findings.ts";
 import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 
 /** The seams of the whole drift list: every check's seams, with the pnpm and codex seams of their own. */

@@ -5,7 +5,7 @@
  * A QUEUED RUN CARRIES A COPY OF ITS TICKET, taken when it was queued, and the start order, the kept slot and the place `board_status` gives all read the priority from that copy. The board's refresh reads each ticket again, and this moves
  * the copy's priority on. No other field of the copy changes, and the wait does not start again.
  */
-import type { TicketText } from "../../plugins/contracts/tracker.ts";
+import type { TicketText } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { priorityRank } from "./order.ts";
 import type { PriorityChange, PriorityResult } from "./ticket-priority.types.ts";
