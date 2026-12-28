@@ -214,7 +214,7 @@ test("HEY-537: work a pool begins while another pool's is waited for is waited f
   const pass = later.pool.tick();
   await second.reached;
   const waiting = poolWorkSettled();
-  second.open();
+  await openSoon(second);
   await waiting;
   assert.deepEqual(earlier.pool.workNames(), []);
   await pass;
