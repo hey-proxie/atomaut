@@ -11,7 +11,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { armBotRefusal, holdRefusal } from "./asks.ts";
-import type { EntryInput, Judged, Judgement, Kept, NotReturned, QueueReturn, ReadRun, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
+import type { Change, EntryInput, Judged, Judgement, Kept, NotReturned, QueueReturn, ReadRun, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
 import { changeQueueReturn, loadQueueReturns } from "./store.ts";
 import { againWords, returnBlockedBy, unstartedCauseOf, unstartedWords } from "./unstarted.ts";
 
@@ -32,9 +32,9 @@ export async function judgeRemoval(context: PoolContext, judged: Judged, readRun
   if (kept === null) return {};
   if (isJudged(kept.entry, judged.removal.at, context.now())) return { entry: kept.entry };
   const failure = await readRun();
-  const entry = entryOf(judged, failure, { kept: kept.entry, now: context.now() });
-  const isWritten = await isKept(context, judged.url, entry);
-  return { ...(isWritten ? { entry } : {}), read: { failure } };
+  const now = context.now();
+  const entry = await keep(context, judged.url, (current) => entryOf(judged, failure, { kept: current?.head === judged.head ? current : undefined, now }));
+  return { ...(entry === undefined ? {} : { entry }), read: { failure } };
 }
 
 /** Whether `kept` already says what the removal at `at` was: judged, and not an unread run that is due again at `now`. PURE. */
@@ -68,15 +68,16 @@ export async function keptReturn(context: PoolContext, url: string, head: string
   }
   const entry = read.value[url];
   if (entry?.head !== head) return {};
-  if (context.now() - (entry.seen ?? entry.at) > SEEN_EVERY_MS) await isKept(context, url, entry);
+  if (context.now() - (entry.seen ?? entry.at) > SEEN_EVERY_MS) await keep(context, url, (current) => current);
   return { entry };
 }
 
-/** Write `entry` for the pull request at `url` on `context`; false, said, when it cannot be written. */
-async function isKept(context: PoolContext, url: string, entry: QueueReturn): Promise<boolean> {
-  const written = await attemptAsync(() => changeQueueReturn(context.settings.stateDir, url, { change: () => entry, now: context.now() }));
-  if (!written.ok) sayUnwritten(url, written.error);
-  return written.ok;
+/** Make `change` to the entry of the pull request at `url` on `context`, on what is kept as it is written: another path may have claimed the put-back since it was read. Undefined, said, when it cannot be written. */
+async function keep(context: PoolContext, url: string, change: Change["change"]): Promise<QueueReturn | undefined> {
+  const written = await attemptAsync(() => changeQueueReturn(context.settings.stateDir, url, { change, now: context.now() }));
+  if (written.ok) return written.value;
+  sayUnwritten(url, written.error);
+  return undefined;
 }
 
 const sayUnwritten = (url: string, error: unknown): void => log(`the board's record of the merge queue's removals cannot be written, so ${url} is not put back for jobs GitHub could not start (${messageOf(error)})`);
@@ -113,15 +114,21 @@ async function askIfOwed(ask: ReturnAsk, words: string): Promise<ReturnOutcome> 
 async function alreadyReturned(ask: ReturnAsk, words: string): Promise<ReturnOutcome> {
   const { context, url, entry } = ask;
   if (entry.returned!.after === entry.at) return { kind: "asked", words, at: entry.returned!.at };
-  if (entry.why === undefined && await isKept(context, url, { ...entry, why: againWords(words) })) say(ask, againWords(words));
+  if (entry.why !== undefined) return { kind: "again", words };
+  if (await keep(context, url, (current) => ({ ...(current ?? entry), why: againWords(words) })) !== undefined) say(ask, againWords(words));
   return { kind: "again", words };
 }
 
-/** Keep why the pull request of `ask` was not put back (`refused`), saying it, after `words`, when it changed. */
-async function notReturned(ask: ReturnAsk, words: string, refused: NotReturned): Promise<ReturnOutcome> {
+/** Keep why the pull request of `ask` was not put back (`refused`), saying it, after `words`, when it changed. `claimedAt` is its own claim of the put-back, which is taken back; another path's stands. */
+async function notReturned(ask: ReturnAsk, words: string, { claimedAt, ...refused }: NotReturned): Promise<ReturnOutcome> {
   const { context, url, entry } = ask;
-  const isWritten = await isKept(context, url, { ...withoutKeys(entry, "returned", "why", "retryAt"), ...refused });
-  if (isWritten && entry.why !== refused.why) say(ask, `${words}; not queued again: ${refused.why}`);
+  const change = (current: QueueReturn | undefined) => {
+    const base = current ?? entry;
+    const isOthers = base.returned !== undefined && base.returned.at !== claimedAt;
+    return isOthers ? undefined : { ...withoutKeys(base, "returned", "why", "retryAt"), ...refused };
+  };
+  const written = await keep(context, url, change);
+  if (written !== undefined && entry.why !== refused.why) say(ask, `${words}; not queued again: ${refused.why}`);
   return { kind: "waiting", words, why: refused.why };
 }
 
@@ -132,7 +139,7 @@ async function askArmBot(ask: ReturnAsk, words: string): Promise<ReturnOutcome> 
   if (!claimed.ok) sayUnwritten(ask.url, claimed.error);
   if (!claimed.ok || claimed.value === undefined) return { kind: "waiting", words, why: "what was put back cannot be kept, or another look is asking" };
   const refusal = await armBotRefusal(ask.context, ask.url);
-  if (refusal !== null) return notReturned(ask, words, { why: `the arm bot could not be asked (${refusal})`, retryAt: at + RETURN_RETRY_MS });
+  if (refusal !== null) return notReturned(ask, words, { why: `the arm bot could not be asked (${refusal})`, retryAt: at + RETURN_RETRY_MS, claimedAt: at });
   say(ask, `${words}; the arm bot was asked to queue it again`);
   return { kind: "asked", words, at };
 }

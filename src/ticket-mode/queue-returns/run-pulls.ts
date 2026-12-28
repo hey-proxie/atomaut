@@ -10,7 +10,7 @@ import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import { readRemovalFailure } from "./asks.ts";
-import type { ReturnOutcome, RunAnswer, RunPull, RunRemoval } from "./queue-returns.types.ts";
+import type { QueueReturn, ReturnOutcome, RunAnswer, RunPull, RunRemoval } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, returnToQueue } from "./returns.ts";
 import { loadQueueReturns } from "./store.ts";
 import { againWords, ownEjection } from "./unstarted.ts";
@@ -45,12 +45,12 @@ async function judged(context: PoolContext, found: RunRemoval): Promise<RunAnswe
   return judgement.read === undefined ? {} : { read: { at: removal.at, ...judgement.read } };
 }
 
-/** Put the pull request of `found` back, or not, by what is kept of its removal (`entry`), and give the record the run holds for it on `context`. A hold bars the ask. */
-async function returned(context: PoolContext, found: RunRemoval, entry: NonNullable<Parameters<typeof returnToQueue>[0]["entry"]>): Promise<QueueHead> {
+/** Put the pull request of `found` back, or not, by what is kept of its removal (`kept`), and give the record the run holds for it on `context`. A hold bars the ask. */
+async function returned(context: PoolContext, found: RunRemoval, kept: QueueReturn): Promise<QueueHead> {
   const { url, read, head, known, note } = found;
   const atHead = known?.head === head ? known : undefined;
   const barred = note ?? (atHead?.step === "held" ? "it is held from the arm bot" : undefined);
-  const outcome = await returnToQueue({ context, url, read, entry, lead: `${found.entry.ticket.key}:`, ...(barred === undefined ? {} : { barred }) });
+  const outcome = await returnToQueue({ context, url, read, entry: kept, lead: `${found.entry.ticket.key}:`, ...(barred === undefined ? {} : { barred }) });
   return returnedRecord(head, atHead, stillOut(context, read, outcome));
 }
 

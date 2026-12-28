@@ -44,7 +44,7 @@ export type Judgement = Readonly<{ entry?: QueueReturn; read?: RunRead }>;
 export type ReturnAsk = Readonly<{ context: PoolContext; url: string; read: PullFeedback; entry: QueueReturn; lead: string; barred?: string; isStillOwed?: () => boolean }>;
 
 /** Why a pull request was not put back, and when a refused ask is made again. */
-export type NotReturned = Readonly<{ why: string; retryAt?: number }>;
+export type NotReturned = Readonly<{ why: string; retryAt?: number; claimedAt?: number }>;
 
 /**
  * What came of it, with the sentence that names the cause and the run: `asked` when the arm bot was asked for this removal, now or before; `again` for a later removal of a head already put back once; `waiting` when something stops it (`why`); `queued` while the pull request is in the queue or armed, whether or not the board asked.

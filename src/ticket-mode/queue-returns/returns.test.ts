@@ -249,3 +249,19 @@ test("HEY-545: a put-back of a pull request still looked at outlives 14 days", a
   const entry = await kept(on);
   assert.equal(entry?.returned?.at, NOW);
 });
+
+test("HEY-545: a put-back claimed while another look reads the run, or decides not to ask, is not written over", async () => {
+  const on = board();
+  const failure = await recordedFailure();
+  await judge(on, failure);
+  const stale = await kept(on);
+  const readRun = async () => {
+    await answer(on);
+    return failure;
+  };
+  await judgeRemoval(on.context, { url: URL, head: HEAD, removal: ejection(1) }, readRun);
+  const judged = await kept(on);
+  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: stale!, lead: "followed:", barred: "it is held" });
+  const barred = await kept(on);
+  assert.deepEqual([judged?.returned?.at, barred?.returned?.at, on.state.asked], [NOW, NOW, 1]);
+});
