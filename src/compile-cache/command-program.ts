@@ -72,12 +72,15 @@ export function isResting(status: CompileCacheStatus | null, now: number): boole
   return last !== undefined && (last.complete || last.removed === 0) && now - Date.parse(last.endedAt) < TIMER_REST_MS;
 }
 
+/** Writes `line` at once to `descriptor`, the standard output the journal reads: the program is synchronous, so a stream would hold the line until the run ends. */
+export const writeJournalLine = (line: string, descriptor = 1): void => void writeSync(descriptor, `${line}\n`);
+
 /** The sweep `run` asks for. */
 function optionsOf(run: Run): SweepOptions {
   const { deps, env, home, mode } = run;
   const root = cacheRootOf(env, home);
   const pace = new Pace(deps, mode === "pass" ? TIMER_RUN_MS : Infinity);
-  const say = deps.say ?? ((line: string) => void writeSync(1, `${line}\n`));
+  const say = deps.say ?? writeJournalLine;
   const asked = { root, mode, pace, say, listBatch: deps.listBatch, openDir: deps.openDir, indexBytes: deps.indexBytes, now: run.startedAt, pileBefore: Date.parse(run.firstRunAt) };
   const recordSetAside = (aside: SetAsideFolder) => keepSetAside(run, aside);
   return { ...asked, ...hostOf(run, root), mayClearPile: () => isClearingAllowed(env, home), recordSetAside };

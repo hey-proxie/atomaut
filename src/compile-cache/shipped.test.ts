@@ -28,6 +28,7 @@ test("the service runs the janitor's pass, niced and idle, with a backstop past 
   assert.match(service, /^Nice=19$/m);
   assert.match(service, /^IOSchedulingClass=idle$/m);
   assert.match(service, /^TimeoutStartSec=6h$/m);
+  assert.equal(TIMER_RUN_MS, 21_000_000);
   assert.ok(TIMER_RUN_MS < 6 * 60 * 60 * 1000, "the program ends itself before the unit is stopped");
 });
 

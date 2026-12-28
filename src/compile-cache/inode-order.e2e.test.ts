@@ -41,6 +41,27 @@ test("where python3 is not found the listing throws", () => {
   withOnlyPath(empty, () => assert.throws(() => listBatch(empty, 10), /ENOENT/));
 });
 
+test("a listing of more than a megabyte is read whole", () => {
+  const directory = temporaryDirectory("inode-order-");
+  for (let i = 0; i < 6_000; i += 1) writeFileSync(join(directory, `${String(i).padStart(5, "0")}-${"x".repeat(200)}`), "");
+  assert.equal(listBatch(directory, 10_000).length, 6_000);
+});
+
+test("what PYTHONPATH names is not run by the lister", () => {
+  const directory = temporaryDirectory("inode-order-");
+  writeFileSync(join(directory, "sitecustomize.py"), "print('not an entry')\n");
+  const before = process.env.PYTHONPATH;
+  process.env.PYTHONPATH = directory;
+  assert.deepEqual(listBatch(directory, 10).map(({ name }) => name), ["sitecustomize.py"]);
+  restorePythonPath(before);
+});
+
+/** Puts `PYTHONPATH` back to `before`. */
+function restorePythonPath(before: string | undefined): void {
+  if (before === undefined) delete process.env.PYTHONPATH;
+  else process.env.PYTHONPATH = before;
+}
+
 /** Runs `act` with `directory` as the whole `PATH`, where the lister's program is looked for. */
 function withOnlyPath(directory: string, act: Act): void {
   runThenRestore(act, directory, process.env.PATH);

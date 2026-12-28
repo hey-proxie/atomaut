@@ -4,17 +4,19 @@
  * @module
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, opendirSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, opendirSync, openSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DOOMED_PREFIX } from "./cache-root.ts";
-import { runCommand, TIMER_RUN_MS } from "./command-program.ts";
+import { runCommand, TIMER_RUN_MS, writeJournalLine } from "./command-program.ts";
 import type { CommandDependencies } from "./command.types.ts";
 import { aged, folder, host, listed, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
 import { BATCH_ENTRIES } from "./inode-order.ts";
 import type { BatchLister } from "./inode-order.types.ts";
 import type { Between } from "./inode-order.test.types.ts";
 import { PRESSURE_WAIT_MS, SET_ASIDE_PACE } from "./pace.ts";
+import { statusPath } from "./status.ts";
 import { PROGRESS_EVERY } from "./whole-folder.ts";
 
 const DOOMED = DOOMED_PREFIX + UNUSED;
@@ -179,8 +181,9 @@ test("a permission taken back between two batches stops the pile being removed",
   });
   const directory = folder(at.root, DOOMED, { entries: { a: 30, b: 30 } });
   runCommand(["--allow-clearing"], at.deps);
-  timer(at);
+  const lines = timer(at);
   assert.deepEqual([lists, readdirSync(directory).length], [1, 2]);
+  assert.ok(lines.every((line) => !line.includes(`${DOOMED} was left`)), "no removal of the folder is tried");
 });
 
 /** A lister gone wrong: it names a path outside the folder. */
@@ -210,13 +213,15 @@ test("where the folder cannot be listed with inode numbers it is emptied as the 
 
 test("a directory in a set-aside folder is noted once, and ends the folder's turn", () => {
   const calls: unknown[][] = [];
-  const made = setAsideHost(2, { listBatch: counted(calls) });
+  const said: string[] = [];
+  const made = setAsideHost(2, { listBatch: counted(calls), say: (line) => { said.push(line); } });
   mkdirSync(join(made.directory, "sub"));
   const lines = timer(made.at);
   assert.deepEqual(readdirSync(made.directory), ["sub"]);
   assert.equal(calls.length, 2);
   assert.equal(lines.filter((line) => line.endsWith("sub is a directory and was left")).length, 1);
   assert.equal(status(made.at).removed.entries, 2);
+  assert.equal(said.length, 1, "only the line at the end of the turn");
 });
 
 test("progress is said after each 100,000 removals and when the folder's turn ends, with what is left", () => {
@@ -271,8 +276,10 @@ test("the count waits while the disk is pressed, before it reads the folder", ()
 });
 
 test("a run whose time ran out while it waited for the disk is not followed by a day's rest", () => {
-  const made = setAsideHost(1, { pressure: () => pressed(2) });
+  const calls: unknown[][] = [];
+  const made = setAsideHost(1, { pressure: () => pressed(2), listBatch: counted(calls) });
   timer(made.at);
+  assert.deepEqual(calls, [], "nothing is listed once the time is up");
   assert.equal(status(made.at).removed.entries, 0);
   assert.equal(status(made.at).lastTimerPass, undefined);
 });
@@ -319,4 +326,71 @@ test("a search for Nodes that was once unsure keeps every folder, though a later
   const directory = folder(at.root, UNUSED, { entries: { a: 1 } });
   timer(at);
   assert.deepEqual(readdirSync(directory), ["a"]);
+});
+
+test("the count reads the pressure at every 1,000 entries, and a set-aside folder rests only after its removals", () => {
+  const events: string[] = [];
+  const made = setAsideHost(2_000, {
+    pressure: () => {
+      events.push("pressure");
+      return null;
+    },
+    listBatch: (path, limit) => {
+      events.push("list");
+      return listed(path, limit);
+    },
+    openDir: (path) => {
+      events.push(basename(path));
+      return opendirSync(path);
+    },
+  });
+  timer(made.at);
+  const fromCount = events.slice(events.indexOf(DOOMED) + 1);
+  assert.deepEqual(fromCount.slice(0, 4), ["pressure", "pressure", "pressure", "list"]);
+  assert.equal(made.at.pauses.length, 20);
+});
+
+test("used folders are aged first, then set-aside ones, then those that go whole, however the cache lists them", () => {
+  const opened: string[] = [];
+  const at = host({
+    openDir: (path) => {
+      opened.push(basename(path));
+      const entries = readdirSync(path, { withFileTypes: true }).toSorted((left, right) => right.name.localeCompare(left.name));
+      return { readSync: () => entries.shift() ?? null, closeSync: () => {} };
+    },
+  });
+  noPile(at);
+  const busy = "v20.0.0-x64-9ac5647c-1000";
+  folder(at.root, DOOMED, { entries: { a: 1 } });
+  folder(at.root, busy, { entries: { a: 1 }, written: 0.5 });
+  folder(at.root, UNUSED, { entries: { a: 1 } });
+  timer(at);
+  assert.deepEqual(opened.slice(1), [busy, DOOMED, DOOMED_PREFIX + UNUSED]);
+});
+
+test("a set-aside folder that only waits for permission is counted after one that this run empties", () => {
+  const opened: string[] = [];
+  const at = host({
+    openDir: (path) => {
+      opened.push(basename(path));
+      return opendirSync(path);
+    },
+  });
+  folder(at.root, DOOMED, { entries: { a: 30 } });
+  const made = Date.now();
+  while (Date.now() < made + 20) continue;
+  mkdirSync(join(at.home, ".atomaut"), { recursive: true });
+  writeFileSync(statusPath({}, at.home), JSON.stringify({ firstRunAt: new Date(made + 10).toISOString() }));
+  const newer = DOOMED_PREFIX + USED;
+  folder(at.root, newer, { entries: { a: 1 } });
+  timer(at);
+  assert.deepEqual(opened.slice(1).filter((name, index, all) => all.indexOf(name) === index), [newer, DOOMED]);
+});
+
+test("a progress line is written at once to the descriptor it is given", () => {
+  const path = join(temporaryDirectory("inode-order-"), "journal");
+  const descriptor = openSync(path, "w");
+  writeJournalLine("compile-cache-progress folder=x removed=1 left_estimate=0", descriptor);
+  assert.equal(readFileSync(path, "utf8"), "compile-cache-progress folder=x removed=1 left_estimate=0\n");
+  closeSync(descriptor);
 });
