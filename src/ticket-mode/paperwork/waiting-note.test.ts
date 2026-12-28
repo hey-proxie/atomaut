@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmdirSync, utimesSync, writeFileSync } from "n
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -268,12 +269,12 @@ async function waitingRun({ parked = true } = {}) {
   let clock = T0;
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull("a11ign/nbl-ui-netbox", 1, { head: HEAD, settled: true, trust: "inside" });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the address");
   const gaps = [LINE];
   const paperwork = async (address: string): Promise<PaperworkAnswer> => {
-    const body = String((await host.readReviewState(address))!.view.body ?? "");
+    const body = String(present(await host.readReviewState(address), "the review state at the address").view.body ?? "");
     const misses = body.includes("Outside-Region:") ? [] : gaps.map((add) => ({ kind: "region" as const, what: "a line is missing", add }));
-    return { head: host.pullAt(address)!.head, misses, unchecked: [] };
+    return { head: present(host.pullAt(address), "the pull request at the address").head, misses, unchecked: [] };
   };
   const made = poolFixture({ now: () => clock, tickets: { reviewer: "atomic", drafts: false } });
   const refusal = { on: false, attempts: 0 };

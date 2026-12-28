@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -19,7 +20,7 @@ async function unlinkedPairs(body: Record<string, unknown>, over: Parameters<typ
   const told: (readonly [string, string])[] = [];
   const { tracker } = overTracker(over);
   const answer = await trackerWriteRoute({ source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW, unlinked: (blocker, waiter) => void told.push([blocker, waiter]) }, { method: "POST", path: "/api/tracker/A11-1/unlink", body });
-  return [answer![0], told];
+  return [present(answer, "the answer to the tracker write")[0], told];
 }
 
 /** A fake tracker of team A11 holding A11-475 and A11-1, with the label `Ticket mode`, and the routes over it; `over` replaces operations of the source. */

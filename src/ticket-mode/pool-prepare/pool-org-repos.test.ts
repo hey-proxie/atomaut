@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -108,10 +109,11 @@ function machine() {
     if (arguments_[0] !== "clone") return "";
     cloneState.inFlight += 1;
     await waitOutClone();
-    const fullName = /github\.com\/(.+?)\.git$/.exec(arguments_.at(-2)!)![1];
+    const cloneAddress = present(arguments_.at(-2), "the clone address in the git call");
+    const fullName = present(/github\.com\/(.+?)\.git$/.exec(cloneAddress), "the repository full name in the clone address")[1];
     calls.push([cwd, ...arguments_]);
     if (refuses.has(fullName)) throw new Error(`fatal: repository 'https://github.com/${fullName}.git/' not found`);
-    checkout(arguments_.at(-1)!, fullName);
+    checkout(present(arguments_.at(-1), "the last argument of the git call"), fullName);
     return "";
   };
   return { root, clones, codeHost, hostFile, choose, git, calls, refuses, cloneState, recorded: () => (JSON.parse(readFileSync(hostFile, "utf8")) as RecordedClones).clones };
@@ -281,7 +283,7 @@ async function planning(chosen: object = ON) {
   const settings = parseTicketSettings({ clones: workstation.clones, stateDir: join(workstation.root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "plan {keys} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(KEY, { description: DESCRIPTION }), fakeTicket(OTHER, { description: DESCRIPTION })]);
   const keys = [KEY, OTHER];
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true } }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of the key")), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true } }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
@@ -308,7 +310,7 @@ async function planning(chosen: object = ON) {
     await pool.tick();
     await settled();
   };
-  const entry = (key: string) => queue.entries.find((candidate) => candidate.ticket.key === key)!;
+  const entry = (key: string) => present(queue.entries.find((candidate) => candidate.ticket.key === key), "the queue entry of the ticket");
   return { ...workstation, settings, dir: directory, writes, entry };
 }
 

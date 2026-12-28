@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { World } from "./desk.test.support.types.ts";
@@ -21,7 +22,7 @@ const granted = ({ answers }: ReturnType<typeof asked>): Lease => {
 /** What the holder of `lease` asks with `running` items under way, with `over` in place of what it names. */
 const askOf = (lease: Lease, running: number, over: Partial<ShareAsk> = {}): ShareAsk => {
   const { pid, name, at, elastic } = lease;
-  return { pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running, ...over };
+  return { pid, name, at, startedJobs: present(elastic, "the elastic part of the given lease").startedJobs, perJobBytes: present(elastic, "the elastic part of the given lease").perJobBytes, running, ...over };
 };
 
 const share = (desk: Desk, ask: ShareAsk): number => {
@@ -190,7 +191,7 @@ test("HEY-291: an ask that waits for the memory a grown lease holds is owed the 
   settle(desk, world);
   assert.equal(share(desk, askOf(elastic, 3)), 12);
   const waiting = asked(desk, { pid: 2, jobs: 4, memoryBytes: 8 * GB, wait: true });
-  assert.equal(waiting.answers.at(-1)!.ok, false);
+  assert.equal(present(waiting.answers.at(-1), "the last answer to the waiting ask").ok, false);
   assert.equal(share(desk, askOf(elastic, 3)), 4);
   assert.equal(granted(waiting).jobs, 4);
 });
@@ -200,7 +201,7 @@ test("HEY-291: growth counts a lease that was granted less memory than its job t
   world.sample = hostSample({ availableBytes: FLOOR + 3 * GB });
   world.peaks = { "cmd:replay": [{ memoryBytes: 5 * GB, cores: 1, at: 0, jobs: 1 }] };
   const lease = granted(asked(desk, { pid: 1, name: "replay", elastic: true }));
-  assert.ok(lease.memoryBytes < lease.elastic!.perJobBytes);
+  assert.ok(lease.memoryBytes < present(lease.elastic, "the elastic part of the granted lease").perJobBytes);
   world.sample = hostSample({ availableBytes: FLOOR + 14 * GB });
   settle(desk, world);
   assert.equal(share(desk, askOf(lease, 0)), 2);
@@ -234,7 +235,7 @@ test("HEY-508: an elastic lease is said to could hold more until its holder next
 
 test("HEY-508: cores kept for an ask that waits are not said to be there for an elastic lease", () => {
   const { desk, world } = smallAndOld();
-  assert.equal(asked(desk, { pid: 3, jobs: 12, wait: true }).answers.at(-1)!.ok, false);
+  assert.equal(present(asked(desk, { pid: 3, jobs: 12, wait: true }).answers.at(-1), "the last answer to the twelve-job ask").ok, false);
   assert.deepEqual(listed(desk), [["break-check", 4]]);
   world.now += 600_000;
   assert.deepEqual(listed(desk), []);
@@ -244,7 +245,7 @@ test("HEY-508: cores owed to an ask that waits are not said to be there for an e
   const { desk } = smallAndOld();
   share(desk, { pid: 2, name: "replay", at: 5, startedJobs: 1, perJobBytes: GB, running: 8 });
   assert.deepEqual(listed(desk), [["break-check", 4]]);
-  assert.equal(asked(desk, { pid: 3, jobs: 10, wait: true }).answers.at(-1)!.ok, false);
+  assert.equal(present(asked(desk, { pid: 3, jobs: 10, wait: true }).answers.at(-1), "the last answer to the ten-job ask").ok, false);
   assert.deepEqual(listed(desk), []);
 });
 

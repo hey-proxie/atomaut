@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { board } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
@@ -65,7 +66,7 @@ async function opened() {
   const view = await readPlugins(served);
   return { served, view, base: view.bases["host.json"] };
 }
-const entryOf = (view: PluginsView, name: string) => view.concerns.flatMap((concern) => concern.plugins).find((plugin) => plugin.name === name)!;
+const entryOf = (view: PluginsView, name: string) => present(view.concerns.flatMap((concern) => concern.plugins).find((plugin) => plugin.name === name), "the plugin of the given name");
 
 test("A11-163: GET /api/plugins answers every concern in order with each plugin's name, version, contract and state, from the block that names it", async () => {
   const served = pluginsBoard(FRESH_BLOCKS);

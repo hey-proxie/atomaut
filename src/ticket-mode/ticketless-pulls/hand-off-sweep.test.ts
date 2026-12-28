@@ -3,6 +3,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
@@ -114,7 +115,7 @@ function boardOf(scene: World, stateDirectory = temporaryDirectory("hand-off-swe
 
 const sync = (context: PoolContext): Promise<void> => syncTicketlessPulls(context, async () => [REPOSITORY]);
 const kinds = (stateDirectory: string): string[] => loadSignals(stateDirectory).map(({ kind }) => kind);
-const cardOf = (stateDirectory: string): SignalCard => loadSignals(stateDirectory).find(({ kind }) => kind === "ticketless-pull")!;
+const cardOf = (stateDirectory: string): SignalCard => present(loadSignals(stateDirectory).find(({ kind }) => kind === "ticketless-pull"), "the ticketless pull signal card");
 
 test("HEY-157: a ticketless pull request with changes requested for 21 minutes gets one ticket that names it, quotes the review and gives 45 minutes, queued unplanned on the saved choice, and no card", async () => {
   const scene = world();

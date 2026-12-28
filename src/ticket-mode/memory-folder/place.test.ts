@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
 import { accountMemoryBase, installPreload, liveMemoryPlaceSeams, memoryPlaceOf } from "./place.ts";
@@ -17,13 +19,13 @@ function placeOn(over: Partial<MemoryPlaceSeams> = {}) {
   const root = temporaryDirectory("memory-root-");
   const stateDirectory = temporaryDirectory("memory-state-");
   const said: string[] = [];
-  const seams: MemoryPlaceSeams = { root, uid: process.getuid!(), filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp", ...over };
+  const seams: MemoryPlaceSeams = { root, uid: userInfo().uid, filesystemType: () => TMPFS, access: () => {}, temporaryBase: "/home/a/tmp", accountTemporaryBase: "/home/a/tmp", ...over };
   return { place: memoryPlaceOf({ stateDir: stateDirectory, say: (line) => { said.push(line); }, seams }), said, root: seams.root, stateDirectory };
 }
 
 test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the preload under the state directory", () => {
   const { place, root, stateDirectory, said } = placeOn();
-  assert.equal(place?.base, join(root, `atomaut-${process.getuid!()}`));
+  assert.equal(place?.base, join(root, `atomaut-${userInfo().uid}`));
   assert.equal(statSync(place.base).mode & 0o777, 0o700);
   assert.ok(place.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")));
   const source = readFileSync(new URL("preload.ts", import.meta.url), "utf8");
@@ -43,11 +45,11 @@ test("HEY-487: with no /dev/shm there is no place and nothing is said; not a tmp
 });
 
 test("HEY-487: a base another user made, or a link in its place, is not used", () => {
-  const foreign = placeOn({ uid: process.getuid!() + 1 });
+  const foreign = placeOn({ uid: userInfo().uid + 1 });
   assert.equal(foreign.place, undefined);
   assert.match(foreign.said[0], /is not this user's directory/);
   const root = temporaryDirectory("memory-root-");
-  symlinkSync(temporaryDirectory("memory-elsewhere-"), join(root, `atomaut-${process.getuid!()}`));
+  symlinkSync(temporaryDirectory("memory-elsewhere-"), join(root, `atomaut-${userInfo().uid}`));
   assert.equal(placeOn({ root }).place, undefined);
 });
 
@@ -74,15 +76,15 @@ test("HEY-487: the preload is appended to the session's NODE_OPTIONS once, quote
 
 test("HEY-487: a board with temporary folders of its own has a base of its own, so its sweep cannot reach the account's", () => {
   const root = temporaryDirectory("memory-root-");
-  const own = placeOn({ root }).place!.base;
-  const other = placeOn({ root, temporaryBase: "/elsewhere/tmp" }).place!.base;
-  assert.equal(own, join(root, `atomaut-${process.getuid!()}`));
+  const own = present(placeOn({ root }).place, "the memory folder place of the default board").base;
+  const other = present(placeOn({ root, temporaryBase: "/elsewhere/tmp" }).place, "the memory folder place of the board elsewhere").base;
+  assert.equal(own, join(root, `atomaut-${userInfo().uid}`));
   assert.ok(other.startsWith(`${own}-`), other);
 });
 
 test("HEY-487: this machine's reads are /dev/shm, this user and the two temporary bases", () => {
   const seams = liveMemoryPlaceSeams();
-  assert.deepEqual([seams.root, seams.uid], ["/dev/shm", process.getuid!()]);
+  assert.deepEqual([seams.root, seams.uid], ["/dev/shm", userInfo().uid]);
   assert.ok(seams.temporaryBase.length > 0 && seams.accountTemporaryBase.length > 0);
   assert.equal(seams.filesystemType("/proc"), 0x9F_A0);
   seams.access(temporaryDirectory("memory-access-"));
@@ -93,14 +95,14 @@ test("HEY-487: a refusal is one line, another board's base carries 8 hex digits,
   const closed = placeOn({ access: () => { throw new Error("EACCES: first\nsecond"); } });
   assert.match(closed.said[0], /EACCES: first$/);
   const other = placeOn({ temporaryBase: "/elsewhere/tmp" });
-  assert.match(other.place!.base, /\/atomaut-\d+-[0-9a-f]{8}$/);
-  assert.match(other.place!.preload, /\/memory-folder-[0-9a-f]{16}\.cjs$/);
-  writeFileSync(other.place!.preload, "kept");
-  assert.equal(installPreload(other.stateDirectory), other.place!.preload);
-  assert.equal(readFileSync(other.place!.preload, "utf8"), "kept");
+  assert.match(present(other.place, "the memory folder place of a rootless board").base, /\/atomaut-\d+-[0-9a-f]{8}$/);
+  assert.match(present(other.place, "the memory folder place of a rootless board").preload, /\/memory-folder-[0-9a-f]{16}\.cjs$/);
+  writeFileSync(present(other.place, "the memory folder place of a rootless board").preload, "kept");
+  assert.equal(installPreload(other.stateDirectory), present(other.place, "the memory folder place of a rootless board").preload);
+  assert.equal(readFileSync(present(other.place, "the memory folder place of a rootless board").preload, "utf8"), "kept");
 });
 
 test("HEY-487: the account's memory base is named by its user id under /dev/shm", () => {
-  assert.equal(accountMemoryBase(), `/dev/shm/atomaut-${process.getuid!()}`);
+  assert.equal(accountMemoryBase(), `/dev/shm/atomaut-${userInfo().uid}`);
   assert.equal(accountMemoryBase(7, "/shm"), "/shm/atomaut-7");
 });

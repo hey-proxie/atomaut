@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
@@ -152,7 +153,7 @@ test("A11-553: the bound holds: after the deciding agent decided at a head, the 
   fixture.store.set({ ...fixture.store.get(), paused: true });
   await pool.watchFeedback();
   assert.equal(entry().standoff?.stage, "worker");
-  fixture.store.set({ ...fixture.store.get(), paused: false, entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms, outcome: { kind: "reviewed", prs: entry().review ?? [] }, standoff: { ...entry().standoff!, stage: "done" } }] });
+  fixture.store.set({ ...fixture.store.get(), paused: false, entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms, outcome: { kind: "reviewed", prs: entry().review ?? [] }, standoff: { ...present(entry().standoff, "the standoff record of the run"), stage: "done" } }] });
   await pool.watchFeedback();
   assert.equal(entry().handedBack, undefined, "the block has not stood the limit yet");
   clock.ms += 45 * MINUTE;

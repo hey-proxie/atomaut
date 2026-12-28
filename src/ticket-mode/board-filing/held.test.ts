@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { groupHeld, heldPath, loadHeld, saveHeld, tokensOf } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
@@ -24,7 +25,7 @@ test("HEY-160: the 51 real titles make one group of the four pnpm 12 findings, a
 });
 
 test("HEY-160: the group of the four stands for them by its oldest member, which is the first held when none has a time", () => {
-  const group = groupHeld(REAL_HELD).find(({ members }) => members.length > 1)!;
+  const group = present(groupHeld(REAL_HELD).find(({ members }) => members.length > 1), "the group of more than one held entry");
   assert.equal(group.id, group.members[0].id);
   assert.equal(group.title, group.members[0].title);
   assert.equal(group.why, "cap");

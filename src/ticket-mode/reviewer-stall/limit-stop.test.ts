@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -20,7 +21,7 @@ async function board() {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
-  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repository = present(reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox")), "the reviewed nbl-ui-netbox repository");
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(repository, 11, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();

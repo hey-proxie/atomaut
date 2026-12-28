@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -65,7 +66,7 @@ function world(keys: readonly string[], read: BlockerRead, { max = 5, known = []
   const pool = createKnownPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs: 30, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   made.push(pool);
-  const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
+  const entry = (key: string) => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket");
   const started = () => queue.entries.filter((each) => each.phase !== "queued").map((each) => each.ticket.key);
   return { pool, entry, started, store, clock, asked, settings, setQueue: (next: Queue) => { queue = next; } };
 }

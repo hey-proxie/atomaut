@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { SHARE_ENV } from "./budget-arguments.ts";
 import { command, GB } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
@@ -18,7 +19,7 @@ const BREAK_CHECK = ["timeout", "600", "atomaut", "break-check"];
 
 test("HEY-526: a budget run around a break check that names --min-jobs is elastic, says so, keeps its low CPU weight and has no fixed quota", async () => {
   const { started, err } = await runCheck(["--jobs=10", "--min-jobs=2"], BREAK_CHECK);
-  const told = JSON.parse(started.env[SHARE_ENV]!);
+  const told = JSON.parse(present(started.env[SHARE_ENV], "the share variable in the started run"));
   assert.deepEqual([told.least, told.most], [2, 10]);
   assert.match(err[0], /\(elastic: ask again with atomaut budget share --running=<n>\)$/);
   assert.ok(started.argv.includes("CPUWeight=25"), started.argv.join(" "));

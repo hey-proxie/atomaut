@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
@@ -113,7 +114,7 @@ test("HEY-525: an unknown command that stays small gives memory back, and a wait
   Object.assign(made.world, { sample: hostUsing(0.4 * GB, FLOOR + 6 * GB) });
   const next = asked(desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: 3 * GB, wait: true });
   desk.sweep();
-  assert.equal(next.answers.at(-1)!.ok, false);
+  assert.equal(present(next.answers.at(-1), "the last answer to the reading ask").ok, false);
   assert.deepEqual(desk.waiting()[0].unused, [{ name: "tests", bookedBytes: 4.5 * GB, peakBytes: 0.4 * GB }]);
   for (let minute = 0; minute < 3; minute++) look(made, { bytes: 0.4 * GB, availableBytes: FLOOR + 6 * GB });
   assert.equal(granted(next).name, "reading");
@@ -197,8 +198,9 @@ test("HEY-525: an elastic lease keeps the lower figure through a share, which an
   const answered = answer.memoryBytes;
   assert.equal(tenths(answered), tenths(answer.jobs * GB));
   const bookedForAnswer = made.desk.leases()[0].memoryBytes;
-  assert.equal(tenths(bookedForAnswer), tenths(answer.jobs * made.desk.leases()[0].elastic!.perJobBytes));
-  const perJob = made.desk.leases()[0].elastic!.perJobBytes;
+  const elasticPart = present(made.desk.leases()[0].elastic, "the elastic part of the first lease");
+  assert.equal(tenths(bookedForAnswer), tenths(answer.jobs * elasticPart.perJobBytes));
+  const perJob = present(made.desk.leases()[0].elastic, "the elastic part of the first lease").perJobBytes;
   assert.equal(tenths(perJob * 10), 2.3);
 });
 
@@ -280,7 +282,7 @@ test("HEY-525: an elastic lease that holds fewer jobs than it has held books the
   made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: 4, perJobBytes: GB, running: 1 });
   const held = made.desk.leases()[0];
   lookMinutes(made, 6);
-  const share = (0.9 * GB * held.jobs) / held.mostJobs!;
+  const share = (0.9 * GB * held.jobs) / present(held.mostJobs, "the most jobs the held lease had");
   assert.equal(tenths(figures(made)[0]), tenths(share));
 });
 
@@ -346,7 +348,7 @@ test("HEY-525: an elastic lease that asks often and does not grow still gives ba
     made.desk.share(ask);
   }
   const [{ elastic, jobs, mostJobs }] = made.desk.leases() as [Lease];
-  assert.deepEqual([elastic!.startedJobs, jobs < mostJobs!, tenths(elastic!.perJobBytes * mostJobs!)], [4, true, 0.9]);
+  assert.deepEqual([present(elastic, "the elastic part of the first lease").startedJobs, jobs < present(mostJobs, "the most jobs the first lease had"), tenths(present(elastic, "the elastic part of the first lease").perJobBytes * present(mostJobs, "the most jobs the first lease had"))], [4, true, 0.9]);
 });
 
 test("HEY-525: two commands that grow at the same look share the free memory, not each take all of it", () => {

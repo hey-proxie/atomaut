@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -85,7 +86,7 @@ async function refusedRun() {
   const view = () => entry() as unknown as ViewEntry;
   const needsYouEvents = () => logOf(fixture.store.get(), "NBF-1").filter((event) => event.kind === "needs-you").length;
   const memory = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory;
-  return { fixture, host, reviewer, pool, url, entry, view, memory, needsYouEvents, pull: host.pullAt(url)! };
+  return { fixture, host, reviewer, pool, url, entry, view, memory, needsYouEvents, pull: present(host.pullAt(url), "the reviewer started for the run") };
 }
 
 /**

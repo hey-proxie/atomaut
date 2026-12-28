@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
@@ -106,7 +107,7 @@ function finishRun(fixture: Fixture, url: string, given: FinishedRound): void {
 async function firstReview(given: FirstReviewGiven): Promise<FirstReviewed> {
   const { fixture, host, reviewer, url, first, login } = given;
   const pool = fixture.restart({ codeHost: host, reviewer });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   const ref = { pr: url, head: HEAD };
   await pool.reviewNewHeads();
   reviewer.wrote(ref, null);
@@ -117,7 +118,7 @@ async function firstReview(given: FirstReviewGiven): Promise<FirstReviewed> {
 }
 
 function postFirstReview({ host, url, login, first }: PostedFirstReview): void {
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   clock.ms = 20 * MINUTE;
   pull.reviews = [{ author: login, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
   pull.view = { reviews: [{ author: { login }, state: first.state, body: first.body }] };
@@ -146,7 +147,7 @@ function rereviewHandles(given: RereviewHandlesGiven) {
 const entryOf = (fixture: Fixture) => fixture.store.get().entries[0];
 
 function replyOn(host: Host, url: string) {
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   return (text: string, minute = 25): void => {
     pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }];
   };

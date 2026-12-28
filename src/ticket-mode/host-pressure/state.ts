@@ -20,15 +20,13 @@ import { IO_SOME_MARK } from "./io-some-mark.ts";
 export { CPU_SOME_MARK } from "./cpu-some-mark.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./processor-use.ts";
+import { QUIET_SAMPLES } from "./quiet-samples.ts";
 import { heldUnits } from "./runnable.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
 import type { LastLook, LoadReading, Mark, PressureState, SetAside } from "./state.types.ts";
 
 
 
-
-/** The samples under the marks it takes to leave `pressure`: 15 s at one sample in 5 s. */
-export const QUIET_SAMPLES = 3;
 
 /** The share of memory still available under which the host is under pressure, whatever stalls. */
 export const LOW_AVAILABLE_SHARE = 0.05;

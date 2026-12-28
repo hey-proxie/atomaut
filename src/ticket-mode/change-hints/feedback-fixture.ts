@@ -1,5 +1,6 @@
 // @ts-check
 /** A board whose runs have ended with their pull requests open, for the tests of the feedback a hint reads (HEY-287). */
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -99,7 +100,7 @@ function reading(host: Host, urls: readonly Readonly<Record<string, string>>[]) 
  * @param urls each run's pull requests
  */
 function changing(host: Host, urls: readonly Readonly<Record<string, string>>[]) {
-  const pull = (number: number, repository?: string) => host.pullAt(repository === undefined ? Object.values(urls[number - 1])[0] : urls[number - 1][repository])!;
+  const pull = (number: number, repository?: string) => present(host.pullAt(repository === undefined ? Object.values(urls[number - 1])[0] : urls[number - 1][repository]), "the pull request of the numbered change");
   return {
     review: (number: number, state: "CHANGES_REQUESTED"): void => void (pull(number).reviews = [{ author: reviewerLogin(), state, commit: pull(number).head, at: T0 + 1000 }]),
     comment: (number: number): void => void (pull(number).feedback = { feedbackAt: T0 + 1000, authors: ["a-person"] }),

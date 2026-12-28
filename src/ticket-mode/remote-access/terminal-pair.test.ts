@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { terminalLink } from "../board-view/pull-status-and-notes/terminal-links.ts";
@@ -78,7 +79,7 @@ test("the terminal's bearer token is read from its env file, and a .env file's v
  * A file reader over files named by their last path segment.
  * @param map the files by name, with their text
  */
-const fileReaderOf = (map: Record<string, string>): FileReader => (path) => map[path.split("/").pop()!] ?? null;
+const fileReaderOf = (map: Record<string, string>): FileReader => (path) => map[present(path.split("/").pop(), "the file name of the path")] ?? null;
 
 test("pluginToken reads the token as the plugin does, and an empty one is no token at all", () => {
   assert.equal(pluginToken("/c", fileReaderOf({ env: "HERDR_WEB_TOKEN=abc\n" })), "abc");
@@ -119,8 +120,10 @@ const TERMINAL_WITH_KEY = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&key
 
 test("A11-129: a link terminalLink built gives back the workspace, pane and key it carries; a link off the template, or a value that cannot be read, gives none", () => {
   const entry = { ticket: { key: "NBF-1" }, phase: "running", workspace: "w1", pane: "w1:p1" } as unknown as Parameters<typeof terminalLink>[1];
-  assert.deepEqual(runOfTerminalLink(TERMINAL_WITH_KEY, terminalLink(TERMINAL_WITH_KEY, entry)!), { workspace: "w1", pane: "w1:p1", key: "NBF-1" });
-  assert.deepEqual(runOfTerminalLink(TERMINAL, terminalLink(TERMINAL, entry)!), { workspace: "w1", pane: "w1:p1" }, "a template without a key names none");
+  const linkWithKey = present(terminalLink(TERMINAL_WITH_KEY, entry), "the terminal link with the key");
+  assert.deepEqual(runOfTerminalLink(TERMINAL_WITH_KEY, linkWithKey), { workspace: "w1", pane: "w1:p1", key: "NBF-1" });
+  const linkWithoutKey = present(terminalLink(TERMINAL, entry), "the terminal link without a key");
+  assert.deepEqual(runOfTerminalLink(TERMINAL, linkWithoutKey), { workspace: "w1", pane: "w1:p1" }, "a template without a key names none");
   assert.equal(runOfTerminalLink(TERMINAL, "http://127.0.0.1:7318/?ws=w1&pane=w1%3Ap1&view=other"), null, "another view is another address");
   assert.equal(runOfTerminalLink(TERMINAL, "http://evil.example/?ws=w1&pane=w1%3Ap1&view=terminal"), null, "another site is another address");
   assert.equal(runOfTerminalLink(TERMINAL, "http://127.0.0.1:7318/?ws=%E0%A4%A&pane=w1&view=terminal"), null, "a value that cannot be decoded is none");
@@ -137,7 +140,7 @@ const choice = { model: "opus", effort: "high" };
  * @param workspace the run's herdr workspace
  * @param pane the run's herdr pane
  */
-const linkTo = (workspace: string, pane: string) => terminalLink(TERMINAL, { ticket: { key: "x" }, phase: "running", workspace, pane } as unknown as Parameters<typeof terminalLink>[1])!;
+const linkTo = (workspace: string, pane: string) => present(terminalLink(TERMINAL, { ticket: { key: "x" }, phase: "running", workspace, pane } as unknown as Parameters<typeof terminalLink>[1]), "the terminal link for the workspace and pane");
 
 test("A11-129: a terminal a run holds is live; a run that has ended says how and why, for a ticket, a new-ticket request or a publish; and a link no run holds is unknown", () => {
   const enqueued = enqueue(emptyQueue(3), [ticketOf("NBF-1")], { choice, now: 1 });

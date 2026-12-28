@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readConnections } from "../remote-access/connections.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
@@ -31,7 +32,7 @@ async function assertCallPassedOn(served: Served) {
   const posted = await fetch(`${served.base}/c/work/api/paused`, { method: "POST", headers: { cookie, "Content-Type": "application/json", origin: served.base }, body: JSON.stringify({ paused: false }) });
   assert.equal(posted.status, 200);
   assert.equal((await posted.json() as PausedReply).paused, false, "the instance took the write");
-  const last = served.local.seen.at(-1)!;
+  const last = present(served.local.seen.at(-1), "the last request the instance saw");
   assert.equal(last.host, `127.0.0.1:${served.local.port}`, "the instance's DNS-rebinding guard sees its own host, not the page's");
   assert.equal(last["x-ticket-token"], served.local.key);
   assert.equal(last.cookie, undefined);

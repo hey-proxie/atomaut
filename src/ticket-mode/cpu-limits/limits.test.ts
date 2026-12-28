@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
@@ -18,10 +19,10 @@ const scope = (name: string, cores?: number): ScopeSample =>
   scopeSample({ unit: name.split("-", 4).join("-"), scope: name, bytes: 1, ...(cores !== undefined && { cores }) });
 
 /** The limit of a quiet command of 1 job beside one of 3, with `own`, a run's own scope. */
-const limitOfQuiet = (own: ScopeSample): number | null => limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 0), own])[HOG]!;
+const limitOfQuiet = (own: ScopeSample): number | null => present(limits([lease(HOG, 1), lease(BOOKED, 3)], [scope(HOG, 0), own])[HOG], "the CPU limit of the quiet hog command");
 
 /** The limit of an elastic command once its lease holds `jobs`, on a host where nothing is free. */
-const limitAt = (jobs: number): number | null => limits([lease(HOG, jobs), lease(BOOKED, 3)], [scope(HOG, jobs), scope(BOOKED, 3)], 1)[HOG]!;
+const limitAt = (jobs: number): number | null => present(limits([lease(HOG, jobs), lease(BOOKED, 3)], [scope(HOG, jobs), scope(BOOKED, 3)], 1)[HOG], "the CPU limit of the elastic hog command");
 
 /** A lease of `jobs` whose command is in `name`, or, for an empty name, a lease of the run with no scope. */
 const lease = (name: string, jobs: number): Lease =>

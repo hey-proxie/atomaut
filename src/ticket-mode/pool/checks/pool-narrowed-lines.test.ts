@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
@@ -66,7 +67,7 @@ async function planned(text: string, { batch = false, attempt = () => {}, judge 
     return { status: 0, stdout, stderr: "" };
   };
   const keys = batch ? [KEY, OTHER] : [KEY];
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of a queued key")), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
@@ -86,11 +87,11 @@ async function planned(text: string, { batch = false, attempt = () => {}, judge 
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(batch ? "b0-0" : KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
-  const entry = (key = KEY) => queue.entries.find((item) => item.ticket.key === key)!;
+  const entry = (key = KEY) => present(queue.entries.find((item) => item.ticket.key === key), "the queue entry of a ticket key");
   const reason = (key = KEY) => { const { outcome } = entry(key); return outcome?.kind === "needs-human" ? outcome.reason : ""; };
   const sent = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1)));
   const takeForAnOlderReleasesCard = () => store.set({ ...store.get(), entries: store.get().entries.map((each) => ({ ...each, toolVersion: "v0.0.1" })) });
-  return { takeForAnOlderReleasesCard, tick, entry, reason, sent, writes, order, prompts, store, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description };
+  return { takeForAnOlderReleasesCard, tick, entry, reason, sent, writes, order, prompts, store, planFile: planOf(KEY), held: () => present(tracker.ticketOf(KEY), "the tracker ticket of the main key").description };
 }
 
 test("HEY-452: a plan with one narrowing puts it, quoted, in the ticket's Decisions once, before the plan is attached and the ticket queued to be worked", async () => {

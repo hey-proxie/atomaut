@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -54,11 +55,11 @@ function world(over: World = {}) {
     settings: { planner: null, stateDir: temporaryDirectory("pool-state-") }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
   let context_ = context();
-  const run = (key = "A11-3"): Entry => queue.entries.find((each) => each.ticket.key === key)!;
+  const run = (key = "A11-3"): Entry => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket");
   const asked = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
   const askedOfTop = () => asked().filter((update) => update.startsWith(TOP));
   const sweep = () => retargetStacked(context_);
-  const push = () => { host.pullAt(NEXT)!.head = PUSHED_HEAD; };
+  const push = () => { present(host.pullAt(NEXT), "the pull request of the next stack member").head = PUSHED_HEAD; };
   const sweepWithAllUpToDate = async () => {
     for (const url of [NEXT, TOP]) host.branchUpdates.answers.set(url, { kind: "up-to-date" });
     await sweep();
@@ -78,7 +79,7 @@ function stackedHost(bottom: "open" | "merged") {
   const ask = host.updateBranch.bind(host);
   host.updateBranch = async (url, expectedHead) => {
     const answer = await ask(url, expectedHead);
-    if (answer.kind === "updated") host.pullAt(url)!.head = MERGED_HEAD;
+    if (answer.kind === "updated") present(host.pullAt(url), "the pull request at the url").head = MERGED_HEAD;
     return answer;
   };
   return host;
@@ -92,7 +93,7 @@ test("HEY-89: in a three-member stack the top member is given the middle member'
   await sweep();
   assert.deepEqual(asked(), [`${NEXT} ${NEXT_HEAD}`, `${TOP} ${TOP_HEAD}`], "the restack of #2, then one update of #3 at its own head");
   assert.equal(askedOfTop().length, 1);
-  assert.equal(run("A11-2").retargets![NEXT], "#2 restacked on main after #1 merged");
+  assert.equal(present(run("A11-2").retargets, "the retarget notes of the run of A11-2")[NEXT], "#2 restacked on main after #1 merged");
   assert.equal(run().retargets, undefined, "a follow that worked says nothing on the card");
   assert.equal(run().stackBase, undefined, "and the board records no stack");
 });
@@ -129,7 +130,7 @@ test("HEY-89: a member that already has the branch below adds no commit, shows n
   push();
   await sweep();
   await sweep();
-  assert.equal(host.pullAt(TOP)!.head, TOP_HEAD);
+  assert.equal(present(host.pullAt(TOP), "the pull request of the top stack member").head, TOP_HEAD);
   assert.equal(run().retargets, undefined);
   assert.equal(askedOfTop().length, 1);
 });
@@ -149,8 +150,8 @@ test("HEY-89: a conflict starts a conflict round whose feedback names the stack,
   const { sweep, run } = await pushedBelow("conflict");
   await sweep();
   assert.equal(run().phase, "queued");
-  assert.ok(run().feedback!.includes(`${TOP} conflicts with its base branch ${NEXT_BRANCH}.`), "the sentence a conflict round is recognised by");
-  assert.ok(run().feedback!.includes(`A11-3 is stacked on A11-2; the branch of its pull request #2 (${NEXT}) moved to ddddddd, and merging it into ${TOP} conflicted.`));
+  assert.ok(present(run().feedback, "the feedback of the run of A11-3").includes(`${TOP} conflicts with its base branch ${NEXT_BRANCH}.`), "the sentence a conflict round is recognised by");
+  assert.ok(present(run().feedback, "the feedback of the run of A11-3").includes(`A11-3 is stacked on A11-2; the branch of its pull request #2 (${NEXT}) moved to ddddddd, and merging it into ${TOP} conflicted.`));
   assert.deepEqual(run().conflictBase, { [TOP]: PUSHED_HEAD }, "the commit alone, as the watch records it, so its round at the same base counts toward the cap");
 });
 
@@ -173,7 +174,7 @@ test("HEY-89: at the round cap the note says Respond to review starts another, a
 test("HEY-89: a conflict note goes once the member's own head moves, since it was said of the old one", async () => {
   const { host, sweep, run, askedOfTop } = await pushedBelow("conflict", { top: AT_CAP });
   await sweep();
-  host.pullAt(TOP)!.head = MERGED_HEAD;
+  present(host.pullAt(TOP), "the pull request of the top stack member").head = MERGED_HEAD;
   await sweep();
   await sweep();
   assert.equal(run().retargets, undefined);
@@ -212,7 +213,7 @@ test("HEY-89: once the member below merges, the follow's note gives way to the r
   const { host, sweep, run } = await pushedBelow("refused");
   await sweep();
   host.branchUpdates.answers.clear();
-  Object.assign(host.pullAt(NEXT)!, { state: "merged", head: NEXT_BRANCH });
+  Object.assign(present(host.pullAt(NEXT), "the pull request of the next stack member"), { state: "merged", head: NEXT_BRANCH });
   await sweep();
   assert.deepEqual(run().retargets, { [TOP]: "#3 restacked on main after #2 merged" });
 });
@@ -222,7 +223,7 @@ test("HEY-89: a run with a workspace open keeps its note and is not written to",
   await sweep();
   assert.deepEqual(asked(), [`${NEXT} ${NEXT_HEAD}`]);
   assert.equal(run().retargets?.[TOP], REFUSED_NOTE);
-  assert.equal(host.pullAt(TOP)!.head, TOP_HEAD);
+  assert.equal(present(host.pullAt(TOP), "the pull request of the top stack member").head, TOP_HEAD);
 });
 
 test("HEY-89: a run that is not finished is not written to", async () => {
@@ -262,7 +263,7 @@ test("HEY-89: the arm bot is not asked to merge a member on the sweep that moved
 
 test("HEY-89: a member the code host reads as closed is not updated", async () => {
   const { host, sweep, askedOfTop } = world({ bottom: "open" });
-  host.pullAt(TOP)!.state = "closed";
+  present(host.pullAt(TOP), "the pull request of the top stack member").state = "closed";
   await sweep();
   assert.deepEqual(askedOfTop(), []);
 });
@@ -290,7 +291,7 @@ for (const [merge, state] of [["a follow", "open"], ["the restack after a merge"
     const pool = fixture.restart({ codeHost: host });
     await pool.retargetStacked();
     assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT]);
-    host.pullAt(NEXT)!.head = MERGED_HEAD;
+    present(host.pullAt(NEXT), "the pull request of the next stack member").head = MERGED_HEAD;
     await pool.watchFeedback();
     await pool.startReadsSettled();
     assert.equal(fixture.entry("A11-2").outcomeHeads?.[NEXT], MERGED_HEAD);

@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { shapeOf } from "../monitoring/own-journal/rules.ts";
 import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
@@ -251,7 +252,7 @@ test("more than 2 restarts in an hour is said in the log as a defect for the hou
 test("a restart the service manager refuses is said as an error and not counted, and the run fails", async () => {
   const watched = watchdogOver([answered(figures({ sinceFill: 9 * MINUTE }), 0)], { restartFails: true });
   await assert.rejects(watched.run(), /Unit not found/);
-  assert.match(watched.log.at(-1)!, /^ERROR watchdog: the restart was refused: the service manager/);
+  assert.match(present(watched.log.at(-1), "the last line logged by the watchdog"), /^ERROR watchdog: the restart was refused: the service manager/);
   assert.equal(readRecord(watched.recordPath).count, 0);
 });
 

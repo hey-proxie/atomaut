@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
@@ -57,7 +58,7 @@ test("HEY-132: a rerun of a red check made in the pass that starts a stand-off r
   const run = await runWithSecondPull({});
   await openStandoffAfter(run, 1);
   run.host.checksAndClaims.logs.set(JOB, "error: the suite failed");
-  run.host.pullAt(run.second)!.feedback = { failing: ["test"], failures: [{ name: "test", detailsUrl: JOB }] };
+  present(run.host.pullAt(run.second), "the second pull request of the run").feedback = { failing: ["test"], failures: [{ name: "test", detailsUrl: JOB }] };
   await run.watch();
   assert.equal(run.entry().standoff?.stage, "worker");
   assert.deepEqual(run.host.checksAndClaims.reruns, [[JOB]]);

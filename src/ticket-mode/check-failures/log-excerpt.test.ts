@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { TEARDOWN_JOB_LOG } from "./fixture.ts";
 import { jobFailureOf } from "./job-failure.ts";
 import { logExcerpt } from "./log-excerpt.ts";
@@ -67,7 +68,8 @@ test("anything that looks like a token is hidden, before a line is cut", () => {
 test("HEY-435: a log with no failed test gives the error the job ended on once, the lane's same one, without passed tests or table rows", () => {
   const said = excerpt(TEARDOWN_JOB_LOG, 12_000);
   assert.match(said, /^the job ended on:\nError during global teardown: .*\n {2}src\/ticket-mode\/board-server\/serve-ticket-only-gate\.e2e\.test\.ts started 66 programs, and its limit is 50 /);
-  assert.ok(said.replaceAll(/\n\s*/g, " ").startsWith(`the job ended on: ${jobFailureOf(TEARDOWN_JOB_LOG)!.text}`));
+  const teardownFailure = present(jobFailureOf(TEARDOWN_JOB_LOG), "the failure named in the teardown job log");
+  assert.ok(said.replaceAll(/\n\s*/g, " ").startsWith(`the job ended on: ${teardownFailure.text}`));
   assert.equal(said.split("started 66 programs").length, 2);
   assert.doesNotMatch(said, /class-match|✓|^\|/m);
   assert.match(said, /last lines before the step failed:\n(.*\n)*.*Test Files/);

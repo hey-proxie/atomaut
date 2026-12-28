@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -69,7 +70,7 @@ test("A11-261: the run's figures count from its first start and the ticket's cou
   const rig = await board({ budget: 0, runs: [run(2, [job(["macos-14"], 1)], { createdAt: new Date(T0 + 2 * MINUTE).toISOString() }), before] });
   await rig.sweep();
   assert.equal(rig.entry(KEY).ciSince, T0 + MINUTE, "recorded once, when the run first started");
-  const view = ciViewOf(rig.store.get(), rig.entry(KEY), 0)!;
+  const view = present(ciViewOf(rig.store.get(), rig.entry(KEY), 0), "the CI view of the watched entry");
   assert.deepEqual([view.run, view.ticket], [{ pushes: 1, jobs: 1, weighted: 10 }, { pushes: 2, jobs: 2, weighted: 15 }]);
 });
 
@@ -129,7 +130,7 @@ test("A11-261: the held run starts its next round on the board's next pass, resu
   assert.equal(rig.entry(KEY).phase, "queued", "held through the pass that follows");
   assert.equal(rig.starts().length, startsBefore);
   await rig.tick();
-  const resumed = rig.starts().at(-1)!;
+  const resumed = present(rig.starts().at(-1), "the last start of the held run");
   assert.equal(rig.starts().length, startsBefore + 1, "started again, on the pass after");
   assert.ok(resumed.includes("--resume") && resumed.includes(`session-${herdrName(KEY)}`), "it resumes the stopped run's own session");
   assert.ok(["starting", "running"].includes(rig.entry(KEY).phase));

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
@@ -11,7 +12,7 @@ import { answerQueue } from "./pool-merge-queue.ts";
 test("A11-397: a pull request that only the reviewer approved at its head, removed from the queue for a cause the change did not make, is put back in the queue", async () => {
   const reviewerOnly = (host: ReturnType<typeof createFakeCodeHost>) => {
     seedQueue([removal(0)])(host);
-    Object.assign(host.pullAt(URL)!, { feedback: {}, reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 1 }] });
+    Object.assign(present(host.pullAt(URL), "the pull request at the url"), { feedback: {}, reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 1 }] });
     host.checksAndClaims.logs.set(MIDDLEWARE, ETARGET);
     host.queues.failures.set(queueFailureKey(URL, GROUPS[0]), lost());
   };

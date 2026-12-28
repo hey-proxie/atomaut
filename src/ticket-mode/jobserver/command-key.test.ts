@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { commandKeyOf } from "./command-key.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 
@@ -15,10 +16,12 @@ const keyOf = (argv: readonly string[], reads = checkout("/w/HEY-1")) => command
 
 test("HEY-467: the key is owner/repo, the folder and a hash, with neither a word of the command nor the remote's credential", async () => {
   const key = await keyOf(["pnpm", "test", "--token=hunter2"]);
-  assert.match(key!, /^o\/r:\.:[0-9a-f]{16}$/);
-  assert.ok(["pnpm", "hunter2", "s3cret"].every((word) => !key!.includes(word)));
-  assert.match((await keyOf(["make"], checkout("/w/HEY-1", "", "git@github.com:o/r")))!, /^o\/r:/);
-  assert.match((await keyOf(["make"], checkout("/w/HEY-1", "", "")))!, /^r:\.:/);
+  assert.match(present(key, "the key of the pnpm test command"), /^o\/r:\.:[0-9a-f]{16}$/);
+  assert.ok(["pnpm", "hunter2", "s3cret"].every((word) => !present(key, "the key of the pnpm test command").includes(word)));
+  const keyWithRemote = present(await keyOf(["make"], checkout("/w/HEY-1", "", "git@github.com:o/r")), "the make key with a remote");
+  assert.match(keyWithRemote, /^o\/r:/);
+  const keyWithoutRemote = present(await keyOf(["make"], checkout("/w/HEY-1", "", "")), "the make key with no remote");
+  assert.match(keyWithoutRemote, /^r:\.:/);
 });
 
 test("HEY-467: the wrappers that only time or nice a command are not part of it", async () => {
@@ -34,7 +37,8 @@ test("HEY-467: two worktrees agree, and a longer folder's name is not taken for 
 
 test("HEY-467: another folder, or other env assignments, is another command", async () => {
   const plain = await keyOf(["pnpm", "test"]);
-  assert.match((await keyOf(["pnpm", "test"], checkout("/w/HEY-1", "/packages/a")))!, /^o\/r:packages\/a:/);
+  const pnpmTestKey = present(await keyOf(["pnpm", "test"], checkout("/w/HEY-1", "/packages/a")), "the pnpm test key in another folder");
+  assert.match(pnpmTestKey, /^o\/r:packages\/a:/);
   assert.notEqual(await keyOf(["env", "NODE_OPTIONS=--max-old-space-size=8192", "pnpm", "test"]), plain);
 });
 
@@ -42,7 +46,8 @@ test("HEY-467: another folder, or other env assignments, is another command", as
 const failing = (message: string, folder = "/tmp/x"): CheckoutReads => ({ cwd: () => folder, git: async () => { throw new Error(message); } });
 
 test("HEY-467: outside git the folder is the repository; a git read that fails, or too long a key, gives none", async () => {
-  assert.match((await keyOf(["make"], failing("fatal: not a git repository (or any parent)")))!, /^\/tmp\/x:\.:/);
+  const keyOutsideGit = present((await keyOf(["make"], failing("fatal: not a git repository (or any parent)"))), "the make key outside any git repository");
+  assert.match(keyOutsideGit, /^\/tmp\/x:\.:/);
   assert.equal(await keyOf(["make"], failing("git: timed out")), undefined);
   const deep = `/${"a".repeat(200)}`;
   const outside = failing("fatal: not a git repository", deep);
@@ -50,5 +55,6 @@ test("HEY-467: outside git the folder is the repository; a git read that fails, 
 });
 
 test("HEY-467: of a remote's path the last two parts are the repository", async () => {
-  assert.match((await keyOf(["make"], checkout("/w/HEY-1", "", "https://host/group/sub/repo.git/")))!, /^sub\/repo:/);
+  const httpsRemoteKey = present(await keyOf(["make"], checkout("/w/HEY-1", "", "https://host/group/sub/repo.git/")), "the make key for an https remote");
+  assert.match(httpsRemoteKey, /^sub\/repo:/);
 });

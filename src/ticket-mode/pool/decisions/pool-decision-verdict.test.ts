@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
@@ -68,7 +69,7 @@ test("HEY-82: the card goes when the head moves", async () => {
   await settled();
   assert.equal(runStatus(entry()), "needs-you");
 
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   pull.head = "h2";
   await pool.reviewNewHeads();
   await pool.watchFeedback();
@@ -135,7 +136,7 @@ test("HEY-82: a question first asked of a look that knew no Decisions is still a
   const { fixture, host, reviewer, url, entry, tracker } = await askedRun();
   const path = reviewerMemoryPath(fixture.settings.stateDir);
   const { memory } = readReviewerMemory(path);
-  delete memory.looks.get(`${url}@${HEAD}`)!.decisions;
+  delete present(memory.looks.get(`${url}@${HEAD}`), "the reviewer's remembered look at this head").decisions;
   writeReviewerMemory(path, memory);
   const pool = fixture.restart({ codeHost: host, reviewer, source: tracker });
   await pool.reviewNewHeads();
@@ -227,7 +228,7 @@ test("HEY-82: a re-review the door refuses as needs-a-decision raises the card, 
   await settled();
   assertAsksPerson(entry(), url);
   assert.equal(entry().standoff, undefined);
-  assert.ok(host.pullAt(url)!.replies.length > 0);
+  assert.ok(present(host.pullAt(url), "the pull request at the url").replies.length > 0);
   assert.ok(host.calls.some((call) => call.startsWith("commentOnPull")), `the refused verdict is on the pull request: ${host.calls.join(", ")}`);
   const scan = reviewer.verdictFileOf.bind(reviewer);
   let scans = 0;
@@ -301,7 +302,7 @@ test("HEY-118: the pull request merging clears the card although the tracker sti
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), true);
 
-  host.pullAt(url)!.state = "merged";
+  present(host.pullAt(url), "the pull request at the url").state = "merged";
   await pool.reviewNewHeads();
   assert.equal(entry().pullStates?.[url], undefined, "the tracker has not said it merged");
   await pool.watchFeedback();
@@ -329,7 +330,7 @@ test("HEY-118: the pull request merging clears the card although the tracker lis
   fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), pullStates: { [url]: "open" } }] });
   assert.equal(isDecisionVerdictNote(entry().handedBack), true);
 
-  host.pullAt(url)!.state = "merged";
+  present(host.pullAt(url), "the pull request at the url").state = "merged";
   await pool.reviewNewHeads();
   await pool.watchFeedback();
   await settled();
@@ -348,7 +349,7 @@ test("HEY-118: A11-623's order, a question, then an approval at the same head, t
   await settled();
   assert.notEqual(runStatus(entry()), "needs-you", "the approval alone clears it");
 
-  host.pullAt(url)!.state = "merged";
+  present(host.pullAt(url), "the pull request at the url").state = "merged";
   await pool.reviewNewHeads();
   await pool.watchFeedback();
   await settled();
@@ -470,7 +471,7 @@ test("HEY-146: a look kept before the ask was timed still reads, and counts the 
   const { fixture, host, reviewer, tracker, url } = await refusedAfterRebase(10);
   const path = reviewerMemoryPath(fixture.settings.stateDir);
   const { memory } = readReviewerMemory(path);
-  const look = memory.looks.get(`${url}@h2`)!;
+  const look = present(memory.looks.get(`${url}@h2`), "the remembered reviewer look at head h2");
   assert.ok((look.askedAt ?? 0) > look.at, "the ask is kept after the look began");
   delete look.askedAt;
   writeReviewerMemory(path, memory);

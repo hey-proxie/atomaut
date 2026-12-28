@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { checkNote } from "../board-view/run-reason.ts";
@@ -74,7 +75,7 @@ function drivingOf(board: SeededBoard, standing: Partial<PullFeedback>) {
   return {
     watch: async (minutes: number, shows: Partial<PullFeedback>) => {
       clock.ms += minutes * MINUTE;
-      host.pullAt(URL)!.feedback = { ...standing, ...shows };
+      present(host.pullAt(URL), "the pull request at the address").feedback = { ...standing, ...shows };
       await running.pool.watchFeedback();
     },
     hint: () => running.pool.hintedReads().readPulls([URL]),

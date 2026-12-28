@@ -1,5 +1,5 @@
 import type { App, Call, Fetch } from "../../event-tunnel.types.ts";
-import type { Stop } from "./start.types.ts";
+import type { Schedule } from "./start.types.ts";
 
 /** What a look for failed deliveries is given: the App the webhook belongs to, the receiver's queue, the log, the clock, the timer and, for a test, the fetch. */
 export type RedeliveryDependencies = Readonly<{
@@ -9,8 +9,7 @@ export type RedeliveryDependencies = Readonly<{
   queuePath: string;
   log: (line: string) => void;
   now: () => number;
-  /** Runs `run` every `ms`, and returns what stops it. */
-  schedule: (run: () => void, ms: number) => Stop;
+  schedule: Schedule;
   fetch?: Fetch;
 }>;
 

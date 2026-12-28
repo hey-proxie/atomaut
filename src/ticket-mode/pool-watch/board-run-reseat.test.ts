@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
@@ -69,7 +70,7 @@ function started(given: Given) {
   };
   const dependencies = { restartReads: reads, herdr, publisher: createFakePublisher(), ...given.dependencies };
   let pool = made.restart(dependencies);
-  const run = () => (isPublish ? made.store.get().publish! : made.store.get().writers![0]);
+  const run = () => (isPublish ? present(made.store.get().publish, "the publish run of the board") : present(made.store.get().writers, "the list of writer runs on the board")[0]);
   const advance = async (ms = 30_000): Promise<void> => {
     clock.now += ms;
     await pool.tick();
@@ -291,7 +292,7 @@ test("HEY-514: a bare run at work is still watched as any working run is, on eac
   await made.advance();
   assert.equal(made.run().seenWorking, true);
   const queue = made.store.get();
-  made.store.set({ ...queue, writers: queue.writers!.map((run) => ({ ...run, waiting: { question: "Which goal?", since: T0 } })) });
+  made.store.set({ ...queue, writers: present(queue.writers, "the list of writer runs on the board").map((run) => ({ ...run, waiting: { question: "Which goal?", since: T0 } })) });
   await made.advance();
   assert.equal((made.run() as WriterRun).waiting, undefined);
 });
@@ -335,7 +336,7 @@ test("HEY-514: a run given another workspace since it was read is read again", a
   writeSession(made.root, made.folder, "its-session");
   await made.advance();
   const queue = made.store.get();
-  made.store.set({ ...queue, writers: queue.writers!.map((run) => ({ ...run, workspace: "w7", pane: "w7:p1" })) });
+  made.store.set({ ...queue, writers: present(queue.writers, "the list of writer runs on the board").map((run) => ({ ...run, workspace: "w7", pane: "w7:p1" })) });
   made.herdr.envs.set("w7:p1", BARE);
   await made.see("idle");
   assert.deepEqual([made.creates(), made.closes()], [1, ["w7"]]);

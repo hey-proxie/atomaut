@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 
@@ -59,7 +60,7 @@ test("A11-553: with no planner on the machine a disputed decision goes to the de
   await pool.watchFeedback();
   assert.equal(entry().standoff?.stage, "planner", "the deciding agent runs on every machine, whether or not tickets.planner is set");
   assert.equal(entry().phase, "queued");
-  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", standoff: { ...entry().standoff!, stage: "done" } }] });
+  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", standoff: { ...present(entry().standoff, "the standoff record of the run"), stage: "done" } }] });
   await pool.watchFeedback();
   assert.equal(entry().phase, "finished");
   await settled();

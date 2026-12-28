@@ -6,6 +6,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -161,7 +162,7 @@ test("HEY-285: a request that failed for good is asked again with its own text, 
   fail("w1");
   const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { body: { agent: "mcp" } })) as [number, any];
   const [status, answer] = await retry("w1");
-  const again = served.writers().find(({ id }) => id === answer.id)!;
+  const again = present(served.writers().find(({ id }) => id === answer.id), "the writer the retry answered with");
   assert.equal(status, 200);
   assert.deepEqual([again.request, again.placement, again.form, again.agent, again.capFree, again.phase], ["Add a button", "manual", { priority: "high" }, "mcp", true, "queued"]);
   assert.equal(served.writers()[0].retried, true, "the failed one leaves the list");

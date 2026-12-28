@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { stackNote } from "../board-view/pull-status-and-notes/stack-notes.ts";
@@ -44,7 +45,7 @@ function readBy(read: readonly Blocker[], ...entries: Entry[]): Queue {
   return recordBlockers(queue, new Map([["A11-528", read]]));
 }
 
-const chainedOf = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-528")!;
+const chainedOf = (queue: Queue): Entry => present(queue.entries.find((entry) => entry.ticket.key === "A11-528"), "the queue entry of ticket A11-528");
 const startedKeys = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 4 }).map((entry) => entry.ticket.key);
 const baseOf = (queue: Queue) => stackedOn(chainedOf(queue), queue.entries).map(({ key, url, branch }) => ({ key, url, branch }));
 
@@ -180,10 +181,10 @@ function retargetWorld(base: Record<string, unknown> | undefined) {
 test("A11-557: a chained ticket's pull request, built on the blocker's step branch, is retargeted to the default branch when that step merges, though the blocker has moved to its next step", async () => {
   const without = retargetWorld(undefined);
   await without.sweep();
-  assert.equal(without.host.pullAt(CURRENT_STEP_PR)!.base, STEP_11_BRANCH, "BASE: a run that records no base, with its blocker on step 12's branch, is left on the merged step 11's branch");
+  assert.equal(present(without.host.pullAt(CURRENT_STEP_PR), "the pull request of the current step").base, STEP_11_BRANCH, "BASE: a run that records no base, with its blocker on step 12's branch, is left on the merged step 11's branch");
   const { host, sweep } = retargetWorld({ key: "A11-523", repo: REPO, branch: STEP_11_BRANCH, sha: HEAD });
   await sweep();
-  assert.equal(host.pullAt(CURRENT_STEP_PR)!.base, "main", "the branch it was started on merged: its base moved to the default branch");
+  assert.equal(present(host.pullAt(CURRENT_STEP_PR), "the pull request of the current step").base, "main", "the branch it was started on merged: its base moved to the default branch");
 });
 
 test("A11-557: the depth limit holds a run not stacked on the blocker yet, and keeps a stack the run was started on, or overlaps", () => {

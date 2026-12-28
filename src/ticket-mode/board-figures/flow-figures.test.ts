@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { answerOf, APP, PERIOD, valuesOf, WEB } from "./flow-figures.test.support.ts";
 import { flowFigures } from "./flow-figures.ts";
 import type { FlowReads } from "./flow-figures.types.ts";
@@ -13,15 +14,15 @@ const figures = (more: Partial<FlowReads> = {}) => flowFigures("h", { ...NONE, o
 const STAGES = { queued: "queued", planning: "planning", building: "building", "waiting on files": "waiting_on_files", "opened to first review": "opened_to_first_review", "last approval to merged": "last_approval_to_merged" } as const;
 
 test("each stage's median, 9 in 10 and count are the answer's, and a median of nothing is not sent", () => {
-  const app = answerOf().time.find(({ repository }) => repository === APP)!.figures;
+  const app = present(answerOf().time.find(({ repository }) => repository === APP), "the time figures of the app repository").figures;
   const sent = figures();
   const expected = Object.entries(STAGES).flatMap(([name, stage]) => {
-    const found = app.find((figure) => figure.name === name)!;
-    return found.median === null ? [] : [`${APP} ${stage} median = ${found.median / 1000}`, `${APP} ${stage} nine_in_ten = ${found.p9! / 1000}`];
+    const found = present(app.find((figure) => figure.name === name), "the stage figure of the current stage");
+    return found.median === null ? [] : [`${APP} ${stage} median = ${found.median / 1000}`, `${APP} ${stage} nine_in_ten = ${present(found.p9, "the nine in ten of the stage") / 1000}`];
   });
   assert.deepEqual(valuesOf(sent, "atomaut_stage_seconds"), expected.toSorted((one, two) => one.localeCompare(two)));
-  assert.equal(app.find(({ name }) => name === "last approval to merged")!.median, null);
-  const runs = Object.entries(STAGES).map(([name, stage]) => `${APP} ${stage} = ${app.find((figure) => figure.name === name)!.count}`);
+  assert.equal(present(app.find(({ name }) => name === "last approval to merged"), "the last approval to merged figure").median, null);
+  const runs = Object.entries(STAGES).map(([name, stage]) => `${APP} ${stage} = ${present(app.find((figure) => figure.name === name), "the stage figure of the current stage").count}`);
   assert.deepEqual(valuesOf(sent, "atomaut_stage_runs"), runs.toSorted((one, two) => one.localeCompare(two)));
   assert.ok(valuesOf(sent, "atomaut_stage_seconds").includes(`${APP} queued median = ${24 * 60}`));
 });

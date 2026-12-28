@@ -4,6 +4,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -152,7 +153,7 @@ test("HEY-43: the `wake` event is still in the ticket's log, with its time, afte
   await run.passes(1);
   assert.equal(run.entry("A11-229").phase, "finished");
   await run.pool.dismiss("A11-229");
-  assert.equal(run.entry("A11-229"), undefined);
+  assert.equal(run.hasEntry("A11-229"), false);
   assert.deepEqual(run.wakes().map(({ at, wait }) => [at, wait]), [[T0 + MIN, "fleetJob job-4471"]]);
 });
 
@@ -199,7 +200,8 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
   const name = String(started[0][started[0].indexOf("start") + 1]);
   made.status.set(name, "working");
   await pool.tick();
-  const file = join(batchDirectory(made.settings, made.entry("NBF-1").batch!), "outcome.json");
+  const sharedBatch = present(made.entry("NBF-1").batch, "the batch of NBF-1");
+  const file = join(batchDirectory(made.settings, sharedBatch), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn: [{ fleetJob: "job-4471" }] }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");

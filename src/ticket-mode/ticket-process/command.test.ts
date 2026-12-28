@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { main } from "./command.ts";
@@ -25,7 +26,7 @@ function runOf(options: RunOptions = {}) {
   const stateDirectory = temporaryDirectory("ticket-process-");
   const cwd = temporaryDirectory("ticket-process-cwd-");
   for (const key of ["HEY-1", "HEY-2"]) mkdirSync(ticketFilesDirectory(stateDirectory, key), { recursive: true });
-  const made = fakeMachine(over, (directory) => writeState(directory, { ...readState(directory)!, status: launchedAs, detail: launchedAs === "failed" ? "exit 1" : "" }));
+  const made = fakeMachine(over, (directory) => writeState(directory, { ...present(readState(directory), "the state read from the directory"), status: launchedAs, detail: launchedAs === "failed" ? "exit 1" : "" }));
   const said: string[] = [];
   const say = (line: string): void => void said.push(line);
   const dependencies = { env: { ATOMAUT_TICKET: "HEY-1", PATH: "/bin", HOME: "/home/me", ...environment }, cwd, stateDir: stateDirectory, machine: made.machine, out: say, err: say };
@@ -37,7 +38,7 @@ test("HEY-261: start records what was asked, starts a unit of the ticket's own, 
   const made = runOf();
   assert.equal(await made.run(...START_WEB), 0, made.said.join("\n"));
   assert.deepEqual([...made.live], [WEB]);
-  const spec = readSpec(made.directoryOf("web"))!;
+  const spec = present(readSpec(made.directoryOf("web")), "the spec of the web process");
   assert.deepEqual([spec.command, spec.dir, spec.ports, spec.deadline], [["node", "server.mjs", "--name=inner"], made.cwd, [8080], START + 6 * HOUR]);
   assert.match(made.said[0], /^web is running, until .*\nunit atomaut-ticket-HEY_1-web\.service\nlog: atomaut process log web/);
 });
@@ -97,7 +98,9 @@ test("HEY-261: of two starts of one name at once, one is refused, and the record
   const codes = await Promise.all([made.run(...START_WEB), made.run("start", "--name=web", "--limit=1h", "--", "node", "other.mjs")]);
   assert.deepEqual([codes, made.launched.length], [[0, 1], 1]);
   assert.match(made.said.join("\n"), /already has a live process web/);
-  assert.deepEqual([readSpec(made.directoryOf("web"))!.limit, readState(made.directoryOf("web"))!.status], ["6h", "running"]);
+  const webSpec = present(readSpec(made.directoryOf("web")), "the spec of the web process");
+  const webState = present(readState(made.directoryOf("web")), "the state of the web process");
+  assert.deepEqual([webSpec.limit, webState.status], ["6h", "running"]);
 });
 
 test("HEY-261: a start is refused while another call of the ticket holds its lock for longer than a stop takes", async () => {
@@ -112,7 +115,8 @@ test("HEY-261: a start whose systemd-run was given up on, but whose unit lives, 
   const launch: ProcessMachine["launch"] = async (commandArguments) => { await made.machine.launch(commandArguments); throw new Error("timed out"); };
   const late = { env: { ATOMAUT_TICKET: "HEY-1" }, cwd: made.cwd, stateDir: made.stateDir, machine: { ...made.machine, launch }, out: () => {}, err: () => {} };
   assert.equal(await main(START_WEB, late), 0);
-  assert.equal(readState(made.directoryOf("web"))!.status, "running");
+  const lateStartState = present(readState(made.directoryOf("web")), "the state of the web process");
+  assert.equal(lateStartState.status, "running");
 });
 
 test("HEY-261: restart of an ended process is held to the most a ticket may have", async () => {
@@ -127,7 +131,7 @@ test("HEY-261: a name that lives is refused, and one that has ended is used agai
   const made = runOf();
   await made.run(...START_WEB);
   assert.equal(await made.run(...START_WEB), 1);
-  assert.match(made.said.at(-1)!, /already has a live process web: use `atomaut process restart web`/);
+  assert.match(present(made.said.at(-1), "the last line the command said"), /already has a live process web: use `atomaut process restart web`/);
   writeFileSync(join(made.directoryOf("web"), "output.log"), "the first life\n");
   await made.run("stop", "web");
   assert.equal(await made.run(...START_WEB), 0);
@@ -141,7 +145,7 @@ test("HEY-261: a ticket has at most 8 live processes, and another ticket's do no
   assert.equal(await made.run(...START_WEB), 0);
   for (let at = 1; at < 8; at += 1) made.live.add(`atomaut-ticket-HEY_1-p${at}.service`);
   assert.equal(await made.run("start", "--name=ninth", "--limit=1h", "--", "node", "x.mjs"), 1);
-  assert.match(made.said.at(-1)!, /already has 8 live processes/);
+  assert.match(present(made.said.at(-1), "the last line the command said"), /already has 8 live processes/);
 });
 
 test("HEY-261: a process that failed is reported with the end of its log, and one that is only slow is left running", async () => {
@@ -165,7 +169,7 @@ test("HEY-261: where systemd's user manager does not answer, start says so and r
 test("HEY-261: a unit systemd refuses to start is recorded as stopped, with why, and never as one that lives", async () => {
   const made = runOf({ over: { launch: async () => { throw new Error("Unit already exists"); } } });
   assert.equal(await made.run(...START_WEB), 1);
-  const { status, detail } = readState(made.directoryOf("web"))!;
+  const { status, detail } = present(readState(made.directoryOf("web")), "the state of the web process");
   assert.deepEqual([status, detail], ["stopped", "systemd did not start it (Unit already exists)"]);
 });
 
@@ -173,11 +177,14 @@ test("HEY-261: restart ends the process and starts it again as it was, with its 
   const made = runOf();
   await made.run(...START_WEB);
   made.clock.now += HOUR;
-  writeState(made.directoryOf("web"), { ...readState(made.directoryOf("web"))!, failures: 2 });
+  const stateBeforeRestart = present(readState(made.directoryOf("web")), "the state of the web process");
+  writeState(made.directoryOf("web"), { ...stateBeforeRestart, failures: 2 });
   assert.equal(await made.run("restart", "web"), 0);
   assert.deepEqual([made.stopped, made.launched.length], [[WEB], 2]);
-  assert.equal(readSpec(made.directoryOf("web"))!.deadline, START + 6 * HOUR);
-  assert.equal(readState(made.directoryOf("web"))!.failures, 0);
+  const specAfterRestart = present(readSpec(made.directoryOf("web")), "the spec of the web process");
+  assert.equal(specAfterRestart.deadline, START + 6 * HOUR);
+  const stateAfterRestart = present(readState(made.directoryOf("web")), "the state of the web process");
+  assert.equal(stateAfterRestart.failures, 0);
   assert.ok(made.launched[1].includes(`--property=RuntimeMaxSec=${5 * 3600 + 60}`), "only the time that is left");
 });
 
@@ -187,14 +194,15 @@ test("HEY-261: restart works on a process that failed, and is refused once the l
   assert.equal(await made.run("restart", "web"), 0);
   made.clock.now = START + 6 * HOUR;
   assert.equal(await made.run("restart", "web"), 1);
-  assert.match(made.said.at(-1)!, /time limit \(6h\) has passed/);
+  assert.match(present(made.said.at(-1), "the last line the command said"), /time limit \(6h\) has passed/);
 });
 
 test("HEY-261: stop ends the unit and records it, and says so of a process that has already ended", async () => {
   const made = runOf();
   await made.run(...START_WEB);
   assert.equal(await made.run("stop", "web"), 0);
-  assert.deepEqual([made.stopped, readState(made.directoryOf("web"))!.status], [[WEB], "stopped"]);
+  const stateAfterStop = present(readState(made.directoryOf("web")), "the state of the web process");
+  assert.deepEqual([made.stopped, stateAfterStop.status], [[WEB], "stopped"]);
   assert.equal(await made.run("stop", "web"), 0);
   assert.equal(made.said.at(-1), "web had already ended (stopped)");
   assert.equal(made.stopped.length, 1);
@@ -204,7 +212,8 @@ test("HEY-473: stop and restart say of a process whose supervisor had to kill it
   const made = runOf();
   const stop: ProcessMachine["stop"] = async (unit) => {
     await made.machine.stop(unit);
-    writeKill(made.directoryOf("web"), readState(made.directoryOf("web"))!.begun, KILLED);
+    const stateBeforeKill = present(readState(made.directoryOf("web")), "the state of the web process");
+    writeKill(made.directoryOf("web"), stateBeforeKill.begun, KILLED);
   };
   const said: string[] = [];
   const killing = { env: { ATOMAUT_TICKET: "HEY-1" }, cwd: made.cwd, stateDir: made.stateDir, machine: { ...made.machine, stop }, out: (line: string) => void said.push(line), err: () => {} };
@@ -216,7 +225,11 @@ test("HEY-473: stop and restart say of a process whose supervisor had to kill it
 });
 
 test("HEY-473: a stop that killed nothing says nothing of a kill, nor of what else its supervisor wrote as it began", async () => {
-  const made = runOf({ over: { stop: async () => writeState(made.directoryOf("web"), { ...readState(made.directoryOf("web"))!, detail: "exit 1" }) } });
+  const stop = async () => {
+    const stateAtStop = present(readState(made.directoryOf("web")), "the state of the web process");
+    writeState(made.directoryOf("web"), { ...stateAtStop, detail: "exit 1" });
+  };
+  const made = runOf({ over: { stop } });
   await made.run(...START_WEB);
   await made.run("stop", "web");
   assert.equal(made.said.at(-1), "web stopped, with 5h 59m left of its limit");
@@ -226,7 +239,8 @@ test("HEY-261: a stop that systemd refuses leaves the record as it was", async (
   const made = runOf({ over: { stop: async () => { throw new Error("Connection timed out"); } } });
   await made.run(...START_WEB);
   assert.equal(await made.run("stop", "web"), 1);
-  assert.equal(readState(made.directoryOf("web"))!.status, "running");
+  const stateAfterRefusedStop = present(readState(made.directoryOf("web")), "the state of the web process");
+  assert.equal(stateAfterRefusedStop.status, "running");
 });
 
 test("HEY-261: list shows how each process is, and one whose unit is gone as lost", async () => {
@@ -236,7 +250,7 @@ test("HEY-261: list shows how each process is, and one whose unit is gone as los
   await made.run("list");
   assert.equal(made.said.at(-1), "api: lost\nweb: running, port 8080, 5h 59m left");
   await made.run("list", "--json");
-  const listed: ListedProcess[] = JSON.parse(made.said.at(-1)!);
+  const listed: ListedProcess[] = JSON.parse(present(made.said.at(-1), "the last line the command said"));
   assert.deepEqual(listed.map(({ name, status }) => [name, status]), [["api", "lost"], ["web", "running"]]);
 });
 
@@ -296,7 +310,7 @@ test("HEY-261: the Owner's shell, in no run, names a ticket to list and stop, an
   assert.equal(await made.run("stop", "pages", "--ticket=HEY-2"), 0);
   assert.deepEqual([made.stopped, made.launched], [["atomaut-ticket-HEY_2-pages.service"], []]);
   assert.equal(await made.run("list"), 1);
-  assert.match(made.said.at(-1)!, /name the ticket with --ticket=<KEY>/);
+  assert.match(present(made.said.at(-1), "the last line the command said"), /name the ticket with --ticket=<KEY>/);
   assert.equal(await made.run("list", "--ticket=../HEY-2"), 1);
 });
 
@@ -327,7 +341,7 @@ test("HEY-521: a command reaches the supervisor through spec.json alone, on a st
   assert.equal(await made.run("start", "--name=web", "--limit=1h", "--", ...command), 0, made.said.join("\n"));
   assert.equal(await made.run("restart", "web"), 0, made.said.join("\n"));
   const directory = made.directoryOf("web");
-  assert.deepEqual(readSpec(directory)!.command, command);
+  assert.deepEqual(present(readSpec(directory), "the spec of the restarted process").command, command);
   assert.deepEqual(made.launched.map((commandArguments) => commandArguments.at(-1)), [directory, directory]);
   assert.deepEqual(made.launched.flat().filter((argument) => argument.includes(script)), []);
 });
