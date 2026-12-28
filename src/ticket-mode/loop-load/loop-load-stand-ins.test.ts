@@ -49,6 +49,7 @@ test("HEY-518: the throwaway's temp base and legacy root are folders of its own,
   assert.ok(statSync(legacyRootOf(environment)).isDirectory());
   assert.notEqual(memoryBaseIn(environment), accountMemoryBase());
   assert.ok(memoryBaseIn(environment).startsWith(`${accountMemoryBase()}-`), "the account's base with a suffix of its own");
+  assert.notEqual(memoryBaseIn(environment), memoryBaseIn({ [BASE_ENV]: "/another/base" }), "the base follows the environment asked about, not the caller's");
 });
 
 /** The environment of a throwaway laid in `directory` by a caller whose environment also holds `variables`, which are taken back once it is laid. */
