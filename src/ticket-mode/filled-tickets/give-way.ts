@@ -32,9 +32,10 @@ export function givesWayTo(candidate: Entry, world: GiveWayWorld): string | null
   return fleetWork(others, world);
 }
 
-/** The line of a filled run that waits for another filled one, `entry`, or null when that one is neither live nor `admitted` in this pass. */
-function oneAtATime(entry: Entry, { admitted }: GiveWayWorld): string | null {
-  return isLive(entry) || admitted.has(runOf(entry)) ? `waits for ${entry.ticket.key}, which the board also queued: one at a time` : null;
+/** The line of a filled run that waits for another filled one, `entry`, or null when that one does no work on this host and waits for none, as `world` shows it: a run that only waits for a clock or an outside event is not counted. */
+function oneAtATime(entry: Entry, world: GiveWayWorld): string | null {
+  const isAtWork = world.admitted.has(runOf(entry)) || isUnderWay(entry) || budgetWork({ entry, world }) !== null;
+  return isAtWork ? `waits for ${entry.ticket.key}, which the board also queued: one at a time` : null;
 }
 
 /** The line of a filled run that gives way to the person's ticket `entry` for what the queue and the budget of `world` show of it, or null. */
@@ -43,16 +44,20 @@ function personsWork({ entry, world }: PersonsTicket): string | null {
   return doing === null ? null : `gives way to ${entry.ticket.key}, which ${doing}`;
 }
 
-/** What the person's `entry` is doing that holds the filled run, by the `queue`, the budget's `ledger` and its `waiting` asks, or null. A queued ticket that waits on a filled one holds none: the filled ticket it waits on could itself be held by it. */
-function doingOf({ entry, world: { queue, ledger, waiting } }: PersonsTicket): string | null {
-  if (entry.phase === "queued" && !isBehindFilled(queue, entry)) return "is queued";
+/** What the person's `entry` is doing that holds the filled run, by what `world` has of the queue and the budget, or null. A queued ticket that waits on a filled one holds none: the filled ticket it waits on could itself be held by it. */
+function doingOf({ entry, world }: PersonsTicket): string | null {
+  if (entry.phase === "queued" && !isBehindFilled(world.queue, entry)) return "is queued";
   if (isUnderWay(entry)) return "runs";
+  return budgetWork({ entry, world }) ?? (hasPendingFleetJob(entry) ? "waits on a job of the fleet" : null);
+}
+
+/** What the run of `entry` holds or waits for of the budget, by the leases (`ledger`) and the `waiting` asks of `world`, or null. */
+function budgetWork({ entry, world: { ledger, waiting } }: PersonsTicket): string | null {
   const unit = runUnitName(runOf(entry));
   const lease = ledger.find((each) => each.unit === unit);
   if (lease !== undefined) return `runs "${lease.name}" under the budget`;
   const ask = waiting.find((each) => each.unit === unit);
-  if (ask !== undefined) return `waits for cores for "${ask.name}"`;
-  return hasPendingFleetJob(entry) ? "waits on a job of the fleet" : null;
+  return ask === undefined ? null : `waits for cores for "${ask.name}"`;
 }
 
 /** Whether `entry` is starting, or running in its slot. */

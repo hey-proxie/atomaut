@@ -27,6 +27,7 @@ import { liveRunCount } from "../queue/live-runs.ts";
 import { keysOfLease } from "./booking.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
+import { isFilledUnit } from "./gives-way.ts";
 import { runCores } from "./run-cores.ts";
 import type { SmallLease } from "./index.types.ts";
 import type { Lease } from "./index.types.ts";
@@ -179,9 +180,9 @@ export class Jobserver {
     });
   }
 
-  /** When the desk reads, and the rounds that wait then. */
-  #deskTimes(): Pick<DeskSeams, "now" | "starts"> {
-    return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#peaks, this.#sample) };
+  /** When the desk reads, and what the queue says then: the rounds that wait, and whose runs the board queued itself. */
+  #deskTimes(): Pick<DeskSeams, "now" | "starts" | "isFilled"> {
+    return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#peaks, this.#sample), isFilled: (unit) => isFilledUnit(this.#options.keys().queue, unit) };
   }
 
   /** What the desk writes: its log lines, the peaks it learns and the stops it says. */

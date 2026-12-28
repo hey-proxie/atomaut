@@ -19,6 +19,9 @@ export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: num
 /** What an ask that books a parked lease again asks for: the lease, and exactly what it had. */
 export type Resumption = Readonly<{ id: string; wanted: Wanted }>;
 
+/** The fewest jobs an ask needs, and the cores it could take once leases end. */
+export type Bounds = Readonly<{ least: number; capacity: number }>;
+
 /** The ask cores are kept for, and how many leases of one job may be held past it. */
 export type Reservation = Readonly<{ waiter: Waiter; room: number }>;
 
@@ -36,6 +39,8 @@ export type DeskSeams = Readonly<{
   now: () => number;
   /** The rounds on open pull requests that wait for CPU (HEY-526); left out, none waits. */
   starts?: () => readonly WaitingStart[];
+  /** Whether `unit` is the run of a ticket the board queued itself (HEY-523), whose asks are served last. */
+  isFilled: (unit: string | null) => boolean;
   newId: () => string;
   log: (line: string) => void;
   /** Keep `peak` under each of `keys`. */
