@@ -137,6 +137,7 @@ describe("a run with no lease asks for one before it takes its slot (HEY-546)", 
     const out = join(directory, "out");
     const environment_ = environment({ [SLOT_DIR_ENV]: directory, ATOMAUT_HOST: join(directory, "host.json"), ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "" });
     const run = spawn(process.execPath, [SELF, "run", "--", "sh", "-c", `echo "$ATOMAUT_BUDGET_RUN" > "$0.part"; mv "$0.part" "$0"; until [ -e "$0.go" ]; do sleep 0.02; done`, out], { env: environment_, stdio: "ignore" });
+    closedAfter(async () => void run.kill("SIGKILL"));
     const exit = new Promise<number | null>((done) => run.once("close", done));
     await until("the command to start", () => existsSync(out));
     assert.match(readFileSync(out, "utf8"), /^\d+:suite$/m);

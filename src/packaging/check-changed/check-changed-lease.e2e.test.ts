@@ -54,7 +54,7 @@ async function check({ isBoard = true, environment: extra = {} }: Checking = {})
   const out = fresh("out");
   const [seen, go, slots] = ["seen", "go", "slots"].map((name) => join(out, name));
   const driver = written(out, "driver.mjs", DRIVER);
-  const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, ...extra };
+  const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, TMPDIR: out, ...extra };
   const run = spawn(process.execPath, [driver, root], { env: given, stdio: ["ignore", "pipe", "pipe"], detached: true });
   started.push(run);
   let said = "";
