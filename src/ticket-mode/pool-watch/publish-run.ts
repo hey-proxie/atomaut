@@ -9,8 +9,7 @@ import { missedAgain, missedByLook, publishPlace, update } from "../pool/pool-st
 import { publishResult } from "../pool-settle/pool-outcome.ts";
 import { publishLaunch } from "../pool-start/writer-and-publish-starts.ts";
 import { endPublish } from "../pool-tracker/pool-board-runs.ts";
-import type { PublishRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { PublishRun, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, observePublish } from "../queue/queue-transitions.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { holdOnResumeMenu } from "./board-run-menu.ts";

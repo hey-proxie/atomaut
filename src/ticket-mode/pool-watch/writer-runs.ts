@@ -21,7 +21,7 @@ import type { BareRun } from "./board-run-reseat.types.ts";
 import { wasDialogAnswered } from "./run-dialogs.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
-import type { DialogLook,WaitingFile, WriterEndRead, WriterMissedRead } from "./writer-runs.types.ts";
+import type { DialogLook, WaitingFile, WriterEndRead, WriterMissedRead } from "./writer-runs.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 

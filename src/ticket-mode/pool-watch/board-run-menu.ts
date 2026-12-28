@@ -14,7 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { readScreen, sendToAgentAsync } from "../pool-resume/agent-pane.ts";
-import { answerMenu, isWatchingBoardRunMenus,MENU_WATCH_MS } from "../pool-resume/resume-menu.ts";
+import { answerMenu, isWatchingBoardRunMenus, MENU_WATCH_MS } from "../pool-resume/resume-menu.ts";
 import type { MenuRun } from "../pool-resume/resume-menu.types.ts";
 import { CARRY_ON_PROMPT } from "../pool-resume/resume-prompt.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
