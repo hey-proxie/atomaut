@@ -5,8 +5,8 @@ import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import { command } from "../ticket-mode/jobserver/budget-command.test.support.ts";
 import { asked } from "../ticket-mode/jobserver/desk.test.support.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
-import { askerOver, heldCoresOf } from "./held-cores.ts";
-import type { CopyPart, MadeUpLease, TakePart } from "./held-cores.types.ts";
+import { askerOver, heldBy, heldCoresOf } from "./held-cores.ts";
+import type { CopyKind, CopyPart, Cover, Held, MadeUpLease, TakePart, WaitingLease } from "./held-cores.types.ts";
 
 /** A lease held at first at `started` cores, of which it can use `most`, shared among `copies`: what the board was asked, what was said, and the answer and clock the test moves. */
 function lease({ started, most = 4, copies = 1 }: MadeUpLease) {
@@ -294,4 +294,160 @@ test("HEY-526: a copy that ends while the board is asked is told as soon as the 
   running[2]!.release();
   const next = await waiting;
   next.release();
+});
+
+/** Take `count` parts of `held`, one after the other, each of `kind`. */
+async function parts(held: Held, count: number, kind: CopyKind = "first"): Promise<CopyPart[]> {
+  const taken: CopyPart[] = [];
+  for (let each = 0; each < count; each++) taken.push(await held.take(kind));
+  return taken;
+}
+
+/** What the `board` of a lease is asked when the copies of `held` are next looked at, `later` by 5 seconds, as `cover`. */
+async function lookedAt({ board, held, later }: ReturnType<typeof waitingLease>, cover: Cover | null): Promise<[number, number | undefined]> {
+  later();
+  await held.look(cover);
+  return board.asked.at(-1)!;
+}
+
+/** A lease of `jobs` cores that can use `most` (0 for none named), or a fixed one when `isFixed`, shared among `copies` that can be told they wait: what the board was told, by a clock the test moves. */
+function waitingLease({ most = 4, copies = 4, isFixed = false, jobs = 4 }: WaitingLease = {}) {
+  const board = { now: 1000, jobs, asked: [] as Array<[number, number | undefined]> };
+  const told = isFixed ? {} : { ATOMAUT_BUDGET_SHARE: JSON.stringify(most === 0 ? {} : { most }) };
+  const held = heldBy({
+    environment: { ATOMAUT_BUDGET_JOBS: String(jobs), ...told }, copies, say: () => {}, now: () => board.now,
+    ask: async (running, named) => {
+      board.asked.push([running, named]);
+      return Math.min(board.jobs, named ?? board.jobs);
+    },
+  });
+  const later = (): void => void (board.now += 5000);
+  return { board, held, later };
+}
+
+test("HEY-533: while the copies wait each new one takes a core without waiting for a free one", async () => {
+  const { held } = waitingLease();
+  await parts(held, 4);
+  await held.look({ cores: 2, isAllItCanUse: false });
+  const more = [...(await parts(held, 2, "further")), ...(await parts(held, 1))];
+  assert.deepEqual(quotas(...more), [100, 100, 100]);
+});
+
+test("HEY-533: while the copies wait the board is told the cores that cover them, never more than are held, and the --jobs named", async () => {
+  const lease = waitingLease();
+  await parts(lease.held, 4);
+  assert.deepEqual(await lookedAt(lease, { cores: 3, isAllItCanUse: false }), [3, 4]);
+  await parts(lease.held, 8, "further");
+  assert.deepEqual(await lookedAt(lease, { cores: 9, isAllItCanUse: false }), [4, 4]);
+});
+
+test("HEY-533: with nothing left to start the board is told the cover as --jobs too, and the lease's own number again when there is or they compute", async () => {
+  const lease = waitingLease();
+  await parts(lease.held, 4);
+  assert.deepEqual(await lookedAt(lease, { cores: 2, isAllItCanUse: true }), [2, 2]);
+  assert.equal(lease.held.cores(), 2);
+  assert.deepEqual(await lookedAt(lease, { cores: 2, isAllItCanUse: false }), [2, 4]);
+  assert.equal(lease.held.cores(), 4);
+  assert.deepEqual(await lookedAt(lease, null), [4, 4]);
+});
+
+test("HEY-533: a lease that names no --jobs is never told one", async () => {
+  const lease = waitingLease({ most: 0 });
+  await parts(lease.held, 1);
+  assert.deepEqual(await lookedAt(lease, { cores: 1, isAllItCanUse: true }), [1, undefined]);
+});
+
+test("HEY-533: the board is asked by a look at most every 5 seconds, and not where no copy runs", async () => {
+  const lease = waitingLease();
+  await lease.held.look(null);
+  assert.equal(lease.board.asked.length, 0);
+  await parts(lease.held, 1);
+  await lease.held.look(null);
+  assert.equal(lease.board.asked.length, 1);
+});
+
+test("HEY-533: once the copies compute, a take waits for the further copies still running to leave a core free", async () => {
+  const { board, held } = waitingLease({ jobs: 2, copies: 2, most: 2 });
+  await held.look({ cores: 1, isAllItCanUse: false });
+  const running = await parts(held, 4, "further");
+  board.now += 5000;
+  await held.look(null);
+  let next: CopyPart | undefined;
+  const waiting = (async () => {
+    next = await held.take();
+  })();
+  await settled();
+  for (const part of running.slice(0, 2)) part.release();
+  await settled();
+  assert.equal(next, undefined);
+  running[2]!.release();
+  await waiting;
+  assert.equal(next!.quotaPercent, 100);
+});
+
+test("HEY-533: a take that waits for a core goes on as soon as the copies only wait", async () => {
+  const { held } = waitingLease({ jobs: 1, copies: 1, most: 1 });
+  await held.take();
+  const next = held.take();
+  await settled();
+  await held.look({ cores: 1, isAllItCanUse: false });
+  const part = await next;
+  assert.equal(part.quotaPercent, 100);
+});
+
+test("HEY-533: a further copy of a computing lease takes one core, not an equal part", async () => {
+  const { held } = waitingLease({ jobs: 4, copies: 2 });
+  const part = await held.take("further");
+  assert.equal(part.quotaPercent, 100);
+});
+
+test("HEY-533: waiting copies over the cores held are told at once as each ends, and those within it wait 5 seconds, whatever their quotas", async () => {
+  const lease = waitingLease();
+  const running = await parts(lease.held, 4);
+  await lookedAt(lease, { cores: 6, isAllItCanUse: false });
+  const before = lease.board.asked.length;
+  running[0]!.release();
+  await settled();
+  assert.equal(lease.board.asked.length, before + 1);
+  const within = waitingLease();
+  await within.held.look({ cores: 2, isAllItCanUse: false });
+  const more = await parts(within.held, 12, "further");
+  const asked = within.board.asked.length;
+  more[0]!.release();
+  await settled();
+  assert.equal(within.board.asked.length, asked);
+});
+
+test("HEY-533: a fixed lease gets further copies, gives nothing back and is never asked", async () => {
+  const { board, held } = waitingLease({ isFixed: true, jobs: 2, copies: 2 });
+  await parts(held, 2);
+  await held.look({ cores: 1, isAllItCanUse: true });
+  const more = await parts(held, 3, "further");
+  assert.deepEqual([quotas(...more), held.cores(), board.asked], [[100, 100, 100], 2, []]);
+  await held.look(null);
+  let next: CopyPart | undefined;
+  void (async () => {
+    next = await held.take();
+  })();
+  await settled();
+  assert.equal(next, undefined);
+});
+
+test("HEY-533: two looks while the board is slow ask it once", async () => {
+  let asks = 0;
+  const slow = { answer: (): void => {} };
+  const held = heldBy({
+    environment: { ATOMAUT_BUDGET_JOBS: "2", ATOMAUT_BUDGET_SHARE: "{}" }, copies: 1, say: () => {}, everyMs: 0,
+    ask: async () => {
+      asks += 1;
+      if (asks > 1) await new Promise<void>((done) => void (slow.answer = done));
+      return 2;
+    },
+  });
+  await held.take();
+  const looks = [held.look(null), held.look(null)];
+  await settled();
+  slow.answer();
+  await Promise.all(looks);
+  assert.equal(asks, 2);
 });

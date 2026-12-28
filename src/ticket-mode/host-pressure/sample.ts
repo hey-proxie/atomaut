@@ -170,7 +170,7 @@ function ofService(share: Pick<ScopeSample, "cpuSome" | "isHeld">): Pick<Service
 }
 
 /** What a cgroup charged `charged` bytes, with the `memory.stat` text `stat`, holds that the kernel cannot take back. PURE. */
-const heldBytes = (charged: number, stat: string): number => Math.max(0, charged - reclaimableOf(stat));
+export const heldBytes = (charged: number, stat: string): number => Math.max(0, charged - reclaimableOf(stat));
 
 /**
  * The bytes the `memory.stat` file `text` counts that the kernel can take back, so that `MemAvailable` has them already: the file pages of the page cache and the reclaimable slab. A cgroup is charged for
