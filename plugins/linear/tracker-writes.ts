@@ -5,8 +5,9 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove } from "../../src/plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { LinkKind, Priority } from "../../src/plugins/contracts/tracker-records.ts";
+import type { FiledTicket, NewTicket, StateMove } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import type { Filed, Filing, IssueCreated, IssueCreation, IssueLabelsLookup, IssueRead, IssueRef, LinearCalls, ParentIssue, Placement, Related, RelationAddition, RelationCreated, RelationDeleted, RelationRef, RelationRemoval, RelationTarget, Stateful, Team, TeamsLookup } from "./tracker-writes.types.ts";
 

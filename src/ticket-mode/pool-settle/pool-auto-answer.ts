@@ -2,6 +2,7 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { answerQuestion } from "../auto-answers/answer-question.ts";
 import { askClaude, messageOf, percent, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
@@ -13,7 +14,6 @@ import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { recordAutoAnswer } from "../queue/queue-answer.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { Answered, Asked, GivenOutcome, HeldRun, SourcesRead, TicketsRead, Written } from "./pool-auto-answer.types.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";

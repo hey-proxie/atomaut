@@ -6,7 +6,8 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
@@ -30,7 +31,6 @@ import { shortReason } from "../queue/run-log.ts";
 import { talk, talkFailed } from "../queue/talk.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT_FILE, talkPrompt, workerFlags } from "../worker-files/worker-files.ts";
 import { startAgent } from "./agent-pane-start.ts";
 import type { OpenedPane } from "./index.types.ts";

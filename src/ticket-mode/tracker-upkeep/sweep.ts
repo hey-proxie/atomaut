@@ -10,6 +10,8 @@
  *
  * A refused create reaches the signal at once, not at the next count: the write route calls {@link noteRefused}. Every ticket filed calls {@link noteFiled}.
  */
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { ActiveCount, ClosedTicket, PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
@@ -21,7 +23,6 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";
 import { loadWatches, reliabilityWatchesPath } from "../reliability/store.ts";
-import type { ActiveCount, ClosedTicket, PullState, TicketSource } from "../ticket-source/source.ts";
 import { archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from "./archive-choice.ts";
 import type { ArchiveWaits, MarkPass, Split, TrackerUpkeep } from "./index.types.ts";
 import { limitSignals, warnAt } from "./limit.ts";

@@ -12,7 +12,7 @@ import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

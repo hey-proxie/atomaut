@@ -1,8 +1,8 @@
 /**
  * The shape of a store event, and the small types that the readers and writers of the store share.
  */
+import type { Tokens } from "../../ticket-mode/outcomes/index.types.ts";
 import type { GithubKind } from "../github-reads/github-events.types.ts";
-import type { Tokens } from "../pricing/tokens.ts";
 import type { ToolCall, ToolRead, WakeOutcome } from "./index.types.ts";
 
 /**

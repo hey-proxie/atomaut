@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PullState } from "../../plugins/contracts/tracker.ts";
+import type { PullState, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
@@ -14,8 +14,7 @@ import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
-import type { TicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { FixMerge, FixRunning } from "./running.types.ts";
 import { loadWaitsState, unroutedWaitsRoute, waitsPathOf } from "./state.ts";
 import { unroutedWaitSweep } from "./sweep.ts";

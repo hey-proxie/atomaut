@@ -1,5 +1,6 @@
 // @ts-check
 import { attemptAsync } from "../../../lib/attempt.ts";
+import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
@@ -7,7 +8,6 @@ import { isSameKey, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue }
 import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Blocker } from "../../ticket-source/source.ts";
 import type { TicketWait, Wait } from "../../wait-on/index.types.ts";
 import { waitKey } from "../../wait-on/wait-types.ts";
 import { judgedWait } from "../../wait-on/wait-watch.ts";

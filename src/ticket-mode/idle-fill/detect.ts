@@ -3,6 +3,7 @@
  * What the board's idle fill (A11-559) decides without asking anyone: whether free slots are idle, which tickets are ready, in what order they are taken, and which of them are taken for the room there is. PURE: the sweep (`sweep.ts`)
  * reads the tracker and the queue, calls these, and acts.
  */
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
@@ -14,7 +15,6 @@ import { slotsHeld } from "../queue/queue-transitions.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { priorityRank } from "../start-order/order.ts";
 import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import type { FillRequest, IdleReading } from "./detect.types.ts";
 
 /** The label that keeps a ticket off the idle fill, matched whatever its case. */

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RowNumberRead } from "./index.types.ts";
 import { parsePage, readRowsSince, readRowsSinceAsync } from "./rows-since.ts";
 

@@ -1,4 +1,4 @@
-import type { TicketText } from "../../plugins/contracts/tracker.ts";
+import type { TicketText } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** A refresh's reading of the tickets' texts, told which `keys` are of unfinished runs. */
 export type TextsRead = (keys: readonly string[], unfinished: ReadonlySet<string>) => Promise<ReadonlyMap<string, TicketText>>;

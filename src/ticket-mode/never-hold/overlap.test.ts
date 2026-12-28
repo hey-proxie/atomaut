@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { claimOf, heldClaims, holderClaimOf, overlapHits } from "../board-view/overlap-hold.ts";
 import { holdsNote, narrowReservationOf } from "../board-view/overlap-reserve.ts";
-import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { holdersOf } from "../idle-fill/detect.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

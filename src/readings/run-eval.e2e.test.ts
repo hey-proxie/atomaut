@@ -9,6 +9,8 @@ import { test } from "node:test";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { DEFAULT_KEYWORDS } from "../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import { LOCAL_REVIEW_TOKENS_FILE } from "../run-eval/local-review.ts";
 import { ATTEMPTS_FILE, PULL_BODY_FILE } from "../run-eval/sandbox.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
@@ -17,7 +19,6 @@ import { buildSource, runShellWorker } from "../run-eval/shell-worker-fixture.ts
 import { runPath, storeRun } from "../run-eval/store.ts";
 import type { StoredRun } from "../run-eval/store.types.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { barMain, evaluateTicket, main, type StoreOptions } from "./run-eval.ts";
 import type { EndToEndOverrides, RunEvalDependencies, WorldCalls } from "./run-eval.types.ts";
 

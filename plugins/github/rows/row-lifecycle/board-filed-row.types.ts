@@ -1,4 +1,4 @@
-import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a board filing of a row: its repository, number, owner, Project, Status, labels, and the executor. */
 export type BoardFiledRowArguments = { repo: string; number: number; owner: string; projectNumber: number; status: string; labels: string[]; run: Run };

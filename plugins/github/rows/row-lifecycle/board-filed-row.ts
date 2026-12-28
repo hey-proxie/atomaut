@@ -1,4 +1,4 @@
-import type { RowsTracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsTracker } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { BoardFiledRowArguments } from "./board-filed-row.types.ts";
 import { isIssueOnBoard } from "./project-membership.ts";
 

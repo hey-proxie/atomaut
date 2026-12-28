@@ -16,7 +16,7 @@
 import { herdrReason, herdrRefusal } from "../../agents/herdr-agents.ts";
 import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import type { DialogLines } from "../../sessions/pane-dialog-read.types.ts";
-import { isParked } from "../board-view/pull-status-and-notes.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";

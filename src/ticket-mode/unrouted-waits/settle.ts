@@ -2,12 +2,12 @@
 import { dirname } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { mergesIn } from "../after-merge/installed.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { GONE, postOnTicket } from "../missing-tickets/post.ts";
 import { missingTicketsPath } from "../missing-tickets/record.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, type WaitKind } from "./detect.ts";
 import type { FiringWait } from "./detect.types.ts";
 import { caseComment, waitTicketRequest } from "./request.ts";

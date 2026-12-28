@@ -4,7 +4,7 @@
  * differs from (3) only in the newest tag's AGE.
  *
  * Numbers refer to the row's Acceptance list.
- * `org-health.ts` resolves the project it serves at import, so the host file is set before the tool is imported (the `../../org-health` imports below), and `host-units.ts` runs in a child because it calls `git log --all`, which would add a history requirement to importing it.
+ * `org-health.ts` resolves the project it serves at import, so the host file is set before the tool is imported (the `../../org-health` imports below), and `host-units/` runs in a child because it calls `git log --all`, which would add a history requirement to importing it.
  */
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

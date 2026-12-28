@@ -7,13 +7,13 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { loadAnswers, MAX_RESULT_CHARS, resultOf, sessionAnswersPath } from "./session-answers.ts";
 import type { AnswerReply, ErrorBody } from "./session-answers.types.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";

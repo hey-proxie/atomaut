@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 
-import type { RunAction } from "../board-view/pull-status-and-notes.ts";
+import type { RunAction } from "../board-view/pull-status-and-notes/run-actions.types.ts";
 import type { Connection, Target } from "./connections.types.ts";
 import { forwardHeaders, httpForward, isPassedOn, proxy } from "./remote-proxy.ts";
 import type { ErrorAnswer, Forward, ForwardRequest, SeenRequest, ServedWhileOptions, TerminalConfig } from "./remote-proxy.types.ts";

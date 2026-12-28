@@ -2,7 +2,7 @@
 /** What `check_in` answers, worked out from its reads and not yet worded. PURE. */
 import { isOpenPullRound } from "../../ticket-mode/board-view/open-pull-rounds.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
-import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";

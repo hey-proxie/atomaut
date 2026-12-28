@@ -5,13 +5,14 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { markWriterRunning, markWriterStarting, queueWriter, writerFailed } from "./queue-store/queue.ts";
 import { dependencyUpdatesOf, STOPPED_BEFORE_QUEUEING } from "./server.ts";
 import type { FiledTicket, PlacedRun } from "./server.types.ts";
 import { board, inProgress, KEY, planningBoard, ticket, trackerClaimedBy } from "./server/board-fixture.ts";
-import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 
 test("A11-129: /api/terminal-run says whether a worker link's terminal is a run's now, a run that has ended, or none the board holds", async () => {
   const served = board({ port: 4747, ticketSettings: WRITER });

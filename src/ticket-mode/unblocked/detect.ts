@@ -6,8 +6,8 @@
  * unblocked, because that ticket was filed to wait for exactly that, and lists a ticket it never saw blocked (its blocker completed while the board was down, or before this release) after {@link UNBLOCKED_IDLE_MS}, since queuing every Backlog
  * ticket with no open blocker on a first read would start work nobody asked for.
  */
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isOpenBlocker } from "../idle-fill/detect.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import type { IdleTicket, Listed, Reading, Seen, Standing, StandingTime, Tracker } from "./detect.types.ts";
 
 /** How long a ticket whose blockers are all done may sit neither queued nor running before `needs_attention` lists it, in ms: the ticket's own 15 minutes. It is not a setting. */

@@ -1,5 +1,5 @@
+import type { ActiveCount, ClosedTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
-import type { ActiveCount, ClosedTicket } from "../ticket-source/source.ts";
 import type { ArchiveWaits, Split, TrackerUpkeep } from "./index.types.ts";
 export /** Where a line of the upkeep is said: the board's log. */
 type Say = (line: string) => void;

@@ -12,7 +12,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { memoryDrain } from "../pool/pool-fixture.ts";
 import { createBoard } from "../server.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { nextVersion, toolFolderReads } from "./update-next.ts";
 import type { NextVersionRead, UpdateReads } from "./update-next.types.ts";
 

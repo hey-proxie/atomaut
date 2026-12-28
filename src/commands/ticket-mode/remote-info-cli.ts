@@ -2,7 +2,7 @@
 // @ts-check
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { remoteInfo } from "../../ticket-mode/remote-info-command.ts";
-import { readTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "../../ticket-mode/settings/host-file-reading.ts";
 
 refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut ticket:remote-info" });
 try {

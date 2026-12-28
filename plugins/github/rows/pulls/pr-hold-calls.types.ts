@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The edit that adds or removes a hold label on a pull request, and the description a label made for it carries. */
 export type HeldPullLabelEdit = { repo: string; number: number; label: string; how: "add" | "remove"; createdWith?: string; run: RowsRun };

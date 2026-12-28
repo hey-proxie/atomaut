@@ -6,11 +6,11 @@ import { test } from "node:test";
 
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import type { CiRun } from "../../../plugins/contracts/code-host.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";
-import type { Ticket } from "../../ticket-source/source.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import { herdrName } from "../pool.ts";

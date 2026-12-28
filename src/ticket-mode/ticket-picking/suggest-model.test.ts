@@ -4,9 +4,9 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { kindOf, suggestionOf, suggestionView } from "./suggest-model.ts";
 import type { RunCounts, RunOf } from "./suggest-model.types.ts";
 

@@ -15,13 +15,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import { learnsFrom, learnsLine } from "../../board-view/ticket-change.ts";
 import { withBoardRecord } from "../../decisions/board-records.ts";
 import { parsePaths } from "../../plan-claims/overlap.ts";
 import { parseStamp, stampedPlan } from "../../plan-claims/plan-stamp.ts";
 import { approve, pauseQueue, resumeQueue } from "../../queue/queue-transitions.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { ticketDirectory as ticketDirectoryFor } from "../../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";

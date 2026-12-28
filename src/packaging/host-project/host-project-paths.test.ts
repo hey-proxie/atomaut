@@ -29,8 +29,10 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, TOOL_ENTRIES, TOOL_FOLDERS, HOST_DATA_ENTRIES, leadsListText, shippedUnitText, shippedUnits } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
-const { hostUnitDrift, unclassifiedEntries } = await import("../../host-units.ts");
-const { identityDrift, ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes.ts");
+const { hostUnitDrift } = await import("../../host-units/installed-unit-drift.ts");
+const { unclassifiedEntries } = await import("../../host-units/unit-writes.ts");
+const { identityDrift } = await import("../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts");
+const { ownedIdentityFiles } = await import("../../host-units/host-drift-findings-and-notes/identity-files-findings.ts");
 const { wrapperInputsOf } = await import("../../plugins/host-place.ts");
 /** `host:check` compares the code host's reviewer door (`reviewerDoorDrift`), so this process needs a code host, and the fake's door posts nothing. */
 const { substituteCodeHost } = await import("../../plugins/active.ts");
@@ -54,7 +56,7 @@ const TOOL_SRC = fileURLToPath(new URL("../../", import.meta.url));
 const HOME_LITERAL = /\/home\/[A-Za-z_][\w.-]*/;
 
 /** The three files of the tool's own source this row edited, and every entry of the tool's host directory. */
-const TOOL_SOURCES = ["host-units.ts", "host/host-config.ts", "board/board-snapshot-scope.ts"];
+const TOOL_SOURCES = ["host-units/unit-install-passes.ts", "host/host-config.ts", "board/board-snapshot-scope.ts"];
 /** The wrapper's template and its renderer are the GitHub plugin's since A11-160, and are still the tool's own files that name no host. */
 const PLUGIN_SOURCES = ["wrapper/gh", "wrapper.ts"].map((name) => fileURLToPath(new URL(`../../../plugins/github/${name}`, import.meta.url)));
 /** The scripts that run `gh` are the GitHub plugin's since A11-160 (step 9): `plugins/github/host/`, beside no unit, and still the tool's own files that name no host. */

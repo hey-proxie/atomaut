@@ -1,6 +1,8 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records.ts";
+import type { FiledTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
-import type { FiledTicket, LinkKind, Priority, TicketSource } from "../ticket-source/source.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import type { Answer, Body } from "./index.types.ts";
 

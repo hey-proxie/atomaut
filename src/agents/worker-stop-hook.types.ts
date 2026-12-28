@@ -1,4 +1,4 @@
-import type { Gh } from "./worker-state.ts";
+import type { Gh } from "../worker-state/index.types.ts";
 import type { loadSeamModules } from "./worker-stop-hook.ts";
 
 /** What Claude Code writes to a `Stop` hook's stdin; only the fields read here are typed. */

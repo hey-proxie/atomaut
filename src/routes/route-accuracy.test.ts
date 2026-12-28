@@ -259,7 +259,7 @@ test("mergesOf reads `git diff --numstat <merge>^1 <merge>` less .acceptance/ an
 });
 
 test("the real criteria give five levels of two examples each, and the held-out rows the row names", { skip: process.env.ATOMAUT_HOST ? false : "ATOMAUT_HOST is unset: engineer-route.ts cannot be imported" }, async () => {
-  const route = await import("./engineer-route-program.ts");
+  const route = await import("../engineer-route/route-criteria.ts");
   const view = criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });
   assert.equal(view.scoreExamples.length, 5);
   assert.ok(view.scoreExamples.every((examples) => examples.length === 2));

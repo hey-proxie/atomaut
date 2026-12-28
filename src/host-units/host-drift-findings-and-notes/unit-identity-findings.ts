@@ -93,7 +93,7 @@ function humanAccountOf(unit: string, { dependencies, humanConfig }: HumanAccoun
     detail: `it sets \`GH_CONFIG_DIR=${directory}\`, the person's own login (which has ADMIN). No agent acts as `
       + `the chairman unless something explicitly asks (#1950): use \`${workersDirectory(dependencies)}/gh\` `
       + `(a11ign-ai-workers) or \`${leadsDirectory(dependencies)}/gh\` (a11ign-ai-leads, write on ${homeProjectDeclaration().repo} and `
-      + "a11ign/corpus-backups), or add the unit to HUMAN_ACCOUNT_ALLOWED in host-units.ts with the "
+      + "a11ign/corpus-backups), or add the unit to HUMAN_ACCOUNT_ALLOWED in unit-identity-findings.ts with the "
       + "ruling that says why." }];
 }
 

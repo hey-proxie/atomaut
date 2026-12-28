@@ -1,5 +1,5 @@
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { githubTicketAdapter, OPEN_ITEMS_QUERY, TRACKER } from "./adapter.ts";
 import { boardRows } from "./board-rows.ts";

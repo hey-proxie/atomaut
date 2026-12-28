@@ -9,7 +9,7 @@ import { tokensOfResult } from "../src/run-eval/worker.ts";
 import { ANSWER_TIMEOUT_MS, resultOf } from "../src/ticket-mode/decisions/auto-answer.ts";
 import { judgementOf, judgePrompt, kindScoresOf, publicResultOf, replay } from "../src/ticket-mode/decisions/auto-answer-replay.ts";
 import type { ReplayCase, ReplayResult } from "../src/ticket-mode/decisions/auto-answer-replay.types.ts";
-import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "../src/ticket-mode/settings/host-file-reading.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 

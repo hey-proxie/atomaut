@@ -12,12 +12,12 @@
  * No pull request is read by itself for a stack (A11-365). Whether a branch is the repository's default is asked only of one that is neither `main` nor a run's ticket branch, through the board's cached read of the merge flow (A11-291).
  */
 import { isUnreadable } from "../../lib/unreadable.ts";
-import { doesMergeBase } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
+import { mergeFlowOf } from "../pool-watch/merge-flow.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";

@@ -9,9 +9,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
-import { rowReviewSkillInstall } from "../../host-units.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "../../host-units/gh-wrapper-and-notes.ts";
-import { unitState } from "../../host-units/host-drift-findings-and-notes.ts";
+import { unitState } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
+import { rowReviewSkillInstall } from "../../host-units/row-review-skill.ts";
 import { SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";

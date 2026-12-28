@@ -11,9 +11,12 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
+import type { ScopePage, Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import { API_BODY_BYTES, isSameSecret as sameSecret, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import { ciDaysPath, readCiWeeks } from "./ci-spend/ledger.ts";
+import { hostFilePath } from "./jobserver/ticket-state-directory.ts";
 import { outcomesAnswer } from "./outcomes/route.ts";
 import { flakesPath, flakesViewOf } from "./pull-reading/flakes.ts";
 import { interventionsView } from "./queue/interventions.ts";
@@ -30,12 +33,10 @@ import type { TerminalRun } from "./remote-access/terminal-pair.types.ts";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { PRIORITIES } from "./run-filing/writer.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { hostFilePath } from "./settings/settings.ts";
 import { EFFORTS, maxSourceAt, MODELS, readSettingsView } from "./settings-view/settings-read.ts";
 import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
 import { isInWork, takenState } from "./ticket-picking/pick-taken.ts";
 import { suggestionView } from "./ticket-picking/suggest-model.ts";
-import type { ScopePage, Ticket, TicketSource } from "./ticket-source/source.ts";
 import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";

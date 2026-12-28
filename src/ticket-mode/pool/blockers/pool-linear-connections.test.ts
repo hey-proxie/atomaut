@@ -5,10 +5,10 @@ import { test } from "node:test";
 
 import { LINEAR_API, linearSource } from "../../../../plugins/linear/linear.ts";
 import { freshFetch } from "../../../checkout/fresh-fetch.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, createOutsideClient } from "../../outside-calls/outside-client.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { LinearAttempt, QueryBody } from "./pool-linear-connections.types.ts";
 

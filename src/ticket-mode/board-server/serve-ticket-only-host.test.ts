@@ -8,13 +8,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
 import { createBoard } from "../server.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import { readTicketSettings } from "../settings/host-file-reading.ts";
 import { WRITER_HOST } from "./serve-ticket-only-host.test.support.ts";
 import type { ReadyCheck, TicketKey } from "./serve-ticket-only-host.types.ts";
 

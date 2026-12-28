@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
-import { runStatus, waitNote } from "../../board-view/pull-status-and-notes.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { checkNote, reasonOf } from "../../board-view/run-reason.ts";
 import { finish, recordPullStates } from "../../queue/queue-transitions.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";

@@ -1,7 +1,6 @@
 // @ts-check
 /**
  * It imports only a type, so the outcome records of ticket mode can import it.
- * `src/trace/pricing/tokens.ts` re-exports it and `store.ts` re-exports both names, so a move must update them.
  */
 
 import type { Tokens } from "./index.types.ts";

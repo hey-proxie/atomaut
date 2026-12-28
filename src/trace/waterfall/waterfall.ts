@@ -31,7 +31,7 @@ export const DEFINITIONS = [
  * The waterfall of one row's events, read at `now`.
  * `input`: `events` as `eventsForRow` returns them (`gh_call`s are ignored)
  * Pure: it opens no file and calls no `gh`; `trace.ts` hands it the events and the time of the reading.
- * Phases overlap, so each moment is counted once, in the phase that began last, and the exclusive times add up to the whole, which `aggregate.ts` relies on.
+ * Phases overlap, so each moment is counted once, in the phase that began last, and the exclusive times add up to the whole, which `aggregate/` relies on.
  */
 export function waterfall({ events, now }: WaterfallInput): Waterfall {
   const context = contextOf(events, now);

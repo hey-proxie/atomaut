@@ -137,7 +137,7 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * are a RATCHET since #3232 (the same shape `project-config.test.ts`'s `DECLARED_CARRIERS` takes): a hit a change ADDS must be declared on
  * its own entry, so two changes that each add one are each judged against their own base, and a hit that goes away needs nothing edited.
  * `claims/claim-labels.ts` keeps the four claim labels: it may import nothing, so moving them would break that or state each fact twice.
- * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
+ * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state/`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/worker-files/brief-fixture.ts", ['"started"'], "a tracker state's type in the briefs' tests, not a label"),
@@ -203,7 +203,6 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("pulls/pr-hold-state.ts", ["`answer:"], "prose in an order's text naming the `answer:<session>` field, quoted and never matched"),
   ...nonVocabulary("work-gate/orders.ts", ["`blocked`", '"blocked"'], "the `herdr` status mentioned in a report string, and the field of the waiting breakdown it reads"),
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
-  ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("ticket-port/port.types.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("plugins/fakes/rows/code-host-rows-port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', '"answer:', "`answer:", '"lane:', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), as the labels of the fake's rows"),
   ...nonVocabulary("worker-state/command.ts", ['"blocked"'], "the declared-state name and the `herdr` pane status, never the `blocked` label"),

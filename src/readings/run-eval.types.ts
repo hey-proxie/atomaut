@@ -1,3 +1,4 @@
+import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
 import type { Label } from "../review/review-eval.types.ts";
 import type { StoreOptions } from "../run-eval/asked-run.types.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
@@ -6,7 +7,6 @@ import type { EvalEntry } from "../run-eval/set.types.ts";
 import type { Stopped } from "../run-eval/store.types.ts";
 import type { HostBrief, Place } from "../run-eval/worker.types.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
-import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
 import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 
 /** What the eval reads and runs. Every one is read-only toward the tracker and the code host. */

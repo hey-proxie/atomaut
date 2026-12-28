@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { test } from "node:test";
 
-import { acceptanceTree } from "../../acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptanceTree } from "../../acceptance-commands/suite-and-checkout-commands/acceptance-command-runner.ts";
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { fixtureGit, fixtureProjectFiles, writeProject } from "./acceptance-commands-fixture.ts";

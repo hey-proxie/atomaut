@@ -1,4 +1,4 @@
-import type { RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
 import type { CommentsQuery, IncidentItem, IncidentItemArguments, LabeledEventTimesArguments, NewestCommentsArguments, ReadAttempt, RecentlyClosedArguments, RecentlyClosedNode, RepositoryPageArguments, RowArguments, RowCommentActivity, RowForPromotion, RowLabelArguments, RowNumberArguments, RowStateAndNewestComment, RowTimelineEvent, TagExistsArguments, UnlabeledEvent, WaitRefRead } from "./gate-row-reads.types.ts";
 

@@ -7,8 +7,10 @@
 import { readFileSync } from "node:fs";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { ciLimitsOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
+import { ciLimitsOf } from "../settings/run-limits.ts";
+import { ticketsBlock } from "../settings/value-readers.ts";
 import type { CiSettings } from "./index.types.ts";
 import type { HostWithTickets, SaySettingsProblem } from "./live-settings.types.ts";
 

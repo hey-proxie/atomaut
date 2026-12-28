@@ -1,9 +1,10 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Answer } from "../board-routes/index.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { ForwardAnswer } from "../remote-access/remote-proxy.types.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Refiled } from "./move-record.types.ts";
 import type { ElsewhereFiling, OwningBoardDependencies } from "./owning-board.types.ts";
 import type { Elsewhere } from "./repository-owner.types.ts";

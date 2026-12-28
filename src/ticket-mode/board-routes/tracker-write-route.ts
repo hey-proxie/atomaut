@@ -1,4 +1,8 @@
 // @ts-check
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records.ts";
+import { LINK_KINDS, PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { coveredBy } from "../board-filing/covering.ts";
 import type { Covering } from "../board-filing/covering.types.ts";
@@ -10,8 +14,6 @@ import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
-import type { LinkKind, Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
-import { LINK_KINDS, PRIORITIES } from "../ticket-source/source.ts";
 import type { Answer, Body } from "./index.types.ts";
 import type { ActedWrite, DecidedWrite, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, WhoField } from "./tracker-write-route.types.ts";
 

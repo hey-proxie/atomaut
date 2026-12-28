@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
+import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";

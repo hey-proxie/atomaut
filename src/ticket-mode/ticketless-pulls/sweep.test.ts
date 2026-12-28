@@ -13,7 +13,7 @@ import { syncBoardSignals } from "../board-signals/sweep.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
+import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 import { syncTicketlessPulls } from "./sweep.ts";

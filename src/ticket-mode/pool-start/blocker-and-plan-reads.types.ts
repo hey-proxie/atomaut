@@ -1,6 +1,7 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Blocker, TicketSource } from "../ticket-source/source.ts";
 
 /** The tracker's project summaries, by ticket key. */
 export type ProjectSummaries = NonNullable<TicketSource["projectSummaries"]>;

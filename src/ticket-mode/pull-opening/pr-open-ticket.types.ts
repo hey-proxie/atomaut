@@ -1,9 +1,10 @@
 import type { DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Keywords, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { regionScopeOf } from "../../pulls/pr-open-region.ts";
 import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import type { StepPaths } from "../plan-claims/step-region.types.ts";
-import type { TicketSettings } from "../settings/settings.ts";
-import type { Keywords, Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { GitSync } from "./index.types.ts";
 import type { LocalReviewRecord, TextReader } from "./local-review-record.types.ts";
 

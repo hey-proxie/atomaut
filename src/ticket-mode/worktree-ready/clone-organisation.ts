@@ -6,8 +6,10 @@ import { dirname, join } from "node:path";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { cloneOrganisationOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
+import { cloneOrganisationOf } from "../settings/run-limits.ts";
+import { ticketsBlock } from "../settings/value-readers.ts";
 import type { CloningStart, HostFileContext, WrongRepositoryOutcome } from "./clone-organisation.types.ts";
 
 /** The file beside `queue.json` that says the board has been told, so it is told once. */

@@ -2,7 +2,7 @@
  * Checks the records a pull request owes: its `Mutation:` record, its `## Measured` numbers, and the `Needs a person to merge` line a repository's first merge flow requires.
  */
 import { type Section } from "../command-classes-and-declarations.ts";
-import { extractSection } from "../suite-and-checkout-commands.ts";
+import { extractSection } from "../suite-and-checkout-commands/pr-body-section-reading.ts";
 import type { MeasuredScan, RecordInput, RecordVerdict } from "./mutation-measured-and-first-flow-records.types.ts";
 
 const MUTATION_FILES_NAMED = 3;

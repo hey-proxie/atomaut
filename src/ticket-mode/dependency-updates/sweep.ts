@@ -1,7 +1,7 @@
 // @ts-check
 import { attempt } from "../../lib/attempt.ts";
 import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { classifyDependencyPull, majorKey, redGroupKey } from "./classify.ts";
 import { firstLine, isDue, releaseOf, sayOnce } from "./context.ts";
 import type { DependencySweepDependencies, SweepContext } from "./context.types.ts";

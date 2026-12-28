@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { Finding } from "./host-drift-findings-and-notes/index.types.ts";
 import { hostVariableAsRun } from "./host-variable-as-run.ts";
 import { HOST_ENV, INSTALLED_DIR, runningToolOf, shippedContext, type ShippedDependencies, shippedUnitNames, shippedUnitText, textOf, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import type { DropInSeams, HostVariableSeams, NamedUnitText, UnitHostVariableCheck } from "./unit-host-variable.types.ts";

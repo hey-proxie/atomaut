@@ -2,7 +2,9 @@
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
-import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { isParked } from "../board-view/crashed-blockers.ts";
+import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { heldWorkIn } from "../plan-stops/held-work.ts";
 import { isStoppedAtPlan } from "../plan-stops/stopped-at-plan.ts";
@@ -16,7 +18,6 @@ import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { recordRepos, respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
 import { stopWriter, writerOf } from "../queue-store/queue.ts";
 import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { Release } from "./index.types.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import type { PoolContext } from "./pool-context.types.ts";

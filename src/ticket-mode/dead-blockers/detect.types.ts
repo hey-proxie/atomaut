@@ -1,5 +1,5 @@
+import type { Blocker, PullState, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Blocker, PullState, Ticket } from "../ticket-source/source.ts";
 
 /** What the tracker said of a ticket off the board: the ticket (null when it has none by that key), its blockers, the pull requests it links, and the other instance that holds it, or null. */
 export type TicketFacts = Readonly<{ ticket: Ticket | null; blockers: readonly Blocker[]; pulls: Readonly<Record<string, PullState>>; heldBy: string | null }>;

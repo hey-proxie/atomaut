@@ -11,7 +11,7 @@ import { exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair } from
 import type { AskedRequest, Exposed, PairDependencies, PairDependencyOptions, ProgramArgv, ProgramEnvironment, RanProgram, ServedOption, TerminalDependencies } from "./pair-command.types.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { parseTicketSettings } from "./settings/settings.ts";
+import { parseTicketSettings } from "./settings/settings-parse.ts";
 
 /** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
 function releasedDevice() {

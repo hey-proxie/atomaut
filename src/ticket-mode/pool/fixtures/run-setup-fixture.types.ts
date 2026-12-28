@@ -1,9 +1,10 @@
 import type { CodeHost } from "../../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
-import type { parseTicketSettings } from "../../settings/settings.ts";
-import type { PullState, TicketSource } from "../../ticket-source/source.ts";
+import type { parseTicketSettings } from "../../settings/settings-parse.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { PreflightExec } from "../preflight.types.ts";
 

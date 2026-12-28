@@ -8,6 +8,7 @@
  * finds the ticket when the ledger file is lost; and a pull request whose hand-off ticket is on the queue gets no hand-off at a later head, since that run is already working on its branch.
  */
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { filedToday, loadLedger } from "../board-filing/ledger.ts";
 import { fileWith } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
@@ -18,7 +19,6 @@ import type { QueuedWritten } from "../pool/pool-seams.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import { movedRepositoryOfRepository } from "../repo-holds/owning-board.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";

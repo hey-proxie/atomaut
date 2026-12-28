@@ -18,7 +18,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { HeldCase, RefusedCase } from "./retry-after-plan-stop.test.types.ts";
 import { KEY, PLAN, stoppedBoard } from "./stopped-board.test.support.ts";

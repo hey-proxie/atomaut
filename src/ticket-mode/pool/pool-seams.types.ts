@@ -6,6 +6,7 @@ import type { ServeCheck } from "../../install/service.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
 import type { BoardLoadView } from "../board-load/board-load.types.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
@@ -32,7 +33,6 @@ import type { PaneEnvironment } from "../run-environment/run-environment.types.t
 import type { ProcessSeams } from "../run-scope/end-left-processes.types.ts";
 import type { ScopeSeams } from "../run-scope/scope.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";

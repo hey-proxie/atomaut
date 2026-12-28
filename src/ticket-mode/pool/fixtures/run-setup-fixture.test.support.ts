@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../../plugins/fakes/publisher.ts";
 import { reviewerOver } from "../../../plugins/fakes/reviewer.ts";
@@ -13,8 +15,7 @@ import type { Outcome, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { finish, resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
-import { parseTicketSettings } from "../../settings/settings.ts";
-import type { Ticket, TicketSource } from "../../ticket-source/source.ts";
+import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { batchDirectory, herdrName, ticketDirectory } from "../pool.ts";
 import { herdr } from "./herdr-stand-in-fixture.test.support.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";

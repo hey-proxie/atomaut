@@ -3,7 +3,7 @@ import type { fakeHerdr } from "../pool/pool-fixture.ts";
 import type { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "../server.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /** What a test's worktree holds: commits beyond its default branch, `git status` entries, or git's error when it cannot be read. */
 export type Worktree = Readonly<{ commits?: number; status?: readonly string[]; broken?: string; onRead?: () => void }>;

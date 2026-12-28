@@ -1,9 +1,9 @@
 import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
+import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Reached } from "../../pool-settle/pool-settled-fixture.types.ts";
 import type { QueueAfter } from "../../queue/queue-after-writing.types.ts";
 import type { WriterForm } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RepostAnswer, ReviewerRef, ReviewerSettled } from "../../reviewer-port/reviewer-port.ts";
-import type { TicketSource } from "../../ticket-source/source.ts";
 import type { PoolDependencies } from "../pool-seams.types.ts";
 
 /** A call the fake tracker recorded: the operation, and the arguments it was given. */

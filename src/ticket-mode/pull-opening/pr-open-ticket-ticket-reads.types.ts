@@ -1,4 +1,4 @@
-import type { parseTicketSettings } from "../settings/settings.ts";
+import type { parseTicketSettings } from "../settings/settings-parse.ts";
 
 /** Reads the settings a test host file names, parsed. */
 export type SettingsReader = () => ReturnType<typeof parseTicketSettings>;

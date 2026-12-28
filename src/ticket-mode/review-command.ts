@@ -17,8 +17,9 @@ import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
 import type { ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
 import { gateReviewJudge, isReviewPostedAt, readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import type { ActivationSeams } from "./server/instance.types.ts";
+import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { claimantOf, readTicketSettings } from "./settings/settings.ts";
+import { claimantOf } from "./settings/instance-identity.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;

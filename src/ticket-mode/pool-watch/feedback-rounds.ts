@@ -1,7 +1,7 @@
 /** The rounds a feedback watch queues for a finished run: which lines a round answers, its conflict and cap options, and the runs it resumes unwatched. */
 // @ts-check
 
-import { doesMergeBase, isWatched } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase, isWatched } from "../board-view/pull-status-and-notes/pull-watch.ts";
 import { blocksToAnswer } from "../board-view/stale-block.ts";
 import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

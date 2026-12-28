@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { type ChecksFile, closeCheck, decideFollowUp, emptyChecks, seedChecks } from "../after-merge/checks.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
-import { runActions, runStatus } from "./pull-status-and-notes.ts";
+import { runActions } from "./pull-status-and-notes/run-actions.ts";
+import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "./run-reason.ts";
 import { sharedRunNote, terminalTab } from "./run-terminal.ts";
 import { PLUGIN_PR, READ, run, STEP_PR } from "./view-entries-fixture.ts";

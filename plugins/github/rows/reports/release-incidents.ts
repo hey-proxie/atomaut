@@ -1,4 +1,4 @@
-import type { ClosedIncidentRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClosedIncidentRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { IncidentClosing, IncidentItem } from "./release-incidents.types.ts";
 
 /**

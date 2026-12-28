@@ -3,7 +3,7 @@
  * delivery and its drain).
  *
  * A host with a board (a `tickets` block) has its seats in the board's own herdr session, `tickets.herdrSession`, which is `tickets` when the key is absent, as
- * `ticket-mode/settings/settings.ts` reads it. A host with no board has them in `org`.
+ * `ticket-mode/settings/settings-parse.ts` reads it. A host with no board has them in `org`.
  *
  * A LEAF, so `install/terminal.ts` can import it: it imports only `node:fs` and `ticket-mode/settings-view/json-value.ts`. `ORG_SESSION` is restated from `herdr-agents.ts`,
  * which would pull its process and plugin imports into a pure module, and `seat-session.test.ts` pins the two equal.
@@ -24,7 +24,7 @@ export const HERDR_SESSION_NAME = /^[A-Za-z0-9_-]+$/;
 
 const HOST_ENV = "ATOMAUT_HOST";
 
-/** The words `tickets.herdrSession` is refused in, as `ticket-mode/settings/settings.ts` says them. */
+/** The words `tickets.herdrSession` is refused in, as `ticket-mode/settings/settings-parse.ts` says them. */
 export const BAD_SESSION_NAME = "tickets.herdrSession must be a herdr session name";
 
 /** The seat session cannot be told: a name that is no herdr session's, or a host file that is named and cannot be read. Typing into a guessed session would reach the wrong seat, so callers report it. */

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-queue.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
-import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
+import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { Act, TakenLog } from "./fixture.types.ts";
 
 const RECORDED = JSON.parse(readFileSync(new URL("../../../plugins/github/merge-flow/recorded-52299569802.json", import.meta.url), "utf8"));

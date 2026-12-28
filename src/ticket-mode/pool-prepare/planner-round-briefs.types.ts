@@ -1,5 +1,5 @@
 // @ts-check
-import type { Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** The ticket, its folder and files, notes and connectors that a stand-off or cap planner round's brief reads. */

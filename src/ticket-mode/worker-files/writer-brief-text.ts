@@ -4,7 +4,7 @@
  * The new-ticket brief: the brief of a run that writes a ticket and its plan, the choices the person made on the form, the tools it may call, and the grill of one existing ticket.
  */
 
-import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import { newNamesOf } from "../../plugins/renamed-tools.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";

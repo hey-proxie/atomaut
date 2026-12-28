@@ -9,8 +9,8 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Filed, FiledKeysByRef, Filing, FilingPlan, IdsByRef, KeyAndName, ReadyTicket, RelationsOf, WithIds } from "./file.types.ts";
 import { ATTACH_DIR, attachmentProblem, isExistingKey } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";

@@ -20,8 +20,8 @@ const MAKES_A_FIXTURE = /\btemporaryDirectory(?:ForFile)?\s*\(|\bmkdtemp(?:Sync)
 
 /**
  * The calls in one test file's code that take no fixture: an identity writer called with no arguments, or with arguments in a file that makes no temporary
- * directory, and a spawn of `host-units.ts` in a file that never names `ATOMAUT_HOST`. Returns the offending calls, named, so a failure says where.
- * A child inherits the environment, which is the machine's, so a spawn must name its host file. It reads source text, so a call it cannot see, such as one through the gate, which spawns `host-units.ts` with the environment it was given, is left to the tripwire.
+ * directory, and a spawn of `host-units/` in a file that never names `ATOMAUT_HOST`. Returns the offending calls, named, so a failure says where.
+ * A child inherits the environment, which is the machine's, so a spawn must name its host file. It reads source text, so a call it cannot see, such as one through the gate, which spawns `host-units/` with the environment it was given, is left to the tripwire.
  * @param source the text of one test file
  */
 export function unfixturedWriters(source: string): string[] {
@@ -43,7 +43,7 @@ function writerCallsWithoutFixture(code: string): string[] {
 }
 
 /**
- * The spawns of `host-units.ts` in a file that never names `ATOMAUT_HOST`.
+ * The spawns of `host-units/` in a file that never names `ATOMAUT_HOST`.
  * @param code the source text, with comments removed
  */
 function spawnsWithoutHostFile(code: string): string[] {

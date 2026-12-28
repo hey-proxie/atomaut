@@ -30,8 +30,10 @@ import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.t
 import { hostDoctorLines } from "./host-doctor.ts";
 import { heldBySweep, isInstalled, mergesIn, otherRepositoryOf, ownRepositoryOf } from "./installed.ts";
 import type { InstalledReads, Merge } from "./installed.types.ts";
-import type { ObserveFacts, Sighting } from "./observe.ts";
-import { closeObserved, filedKeys, isSweepWatched, isWindowed, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchWindows, withFiledBaselines } from "./observe.ts";
+import { closeObserved, filedKeys, isSweepWatched, observedChecks, watchedCiHistories, watchedReviewUrls, watchedStackMerges, withFiledBaselines } from "./observe/event-checks.ts";
+import { isWindowed } from "./observe/watch-model.ts";
+import type { ObserveFacts, Sighting } from "./observe/watch-model.types.ts";
+import { watchedSources, watchWindows } from "./observe/window-steps.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { emptyReleaseMemory, releaseReading } from "./release-reading.ts";
 import type { Released } from "./release-reading.types.ts";

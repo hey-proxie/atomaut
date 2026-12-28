@@ -3,11 +3,11 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { fileWith, trackerWriteRoute } from "./tracker-write-route.ts";
 import type { AddedBody, ErrorBody, KeyBody, TeamBody, TrackerOver } from "./tracker-write-route.types.ts";
 

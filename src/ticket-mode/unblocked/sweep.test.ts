@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { deadBlockersPath } from "../dead-blockers/store.ts";
@@ -16,7 +17,6 @@ import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { READ_EVERY_MS, UNBLOCKED_IDLE_MS } from "./detect.ts";
 import { unblockedPath } from "./store.ts";
 import { syncUnblocked } from "./sweep.ts";

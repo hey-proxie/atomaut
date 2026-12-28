@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { hostFilePath } from "../ticket-mode/settings/settings.ts";
+import { hostFilePath } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { codexTokensOf } from "./codex-reviewer.ts";
 import { countingReview, LOCAL_REVIEW_TOKENS_FILE, localReviewsOf, reviewerProgram } from "./local-review.ts";
 import { offlineEnvironment } from "./sandbox.ts";
