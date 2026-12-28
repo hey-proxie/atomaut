@@ -20,7 +20,7 @@ import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
 import type { BudgetRequest } from "./index.types.ts";
-import type { CommandDependencies } from "./index.types.ts";
+import type { CommandDependencies, LeaseAsk } from "./index.types.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { oneProcessCommand } from "./one-process.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
@@ -35,6 +35,7 @@ import type { Answered, Capping, Killed, Scope, Shared, Verb } from "./budget-co
 import { waitingLine } from "./waiting.ts";
 import { isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
 import { heldBackWords } from "./held-back.ts";
+import { parkedWords } from "./parking.ts";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -110,11 +111,11 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
   return asked.ok ? asked.value : { ...(await dependencies.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota and each ask that is `waiting`, then its `note` when it has one. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota or `parked` and each ask that is `waiting`, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], parked = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...parked.map(parkedWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `dependencies`: a lease that outlives this process, its id on stdout, for what `request` names. */
@@ -122,7 +123,7 @@ async function acquire(dependencies: CommandDependencies, request: BudgetRequest
   const { name, wait } = request;
   if (name === undefined || name === "") return usage(dependencies, "acquire needs --name=<what>");
   if (request.elastic) return usage(dependencies, "acquire takes no --elastic: no process of it stays to ask again");
-  const share = await shareOf(dependencies, { ...askOf(dependencies, request, name), wait, detached: true });
+  const share = await namedWait(dependencies, () => shareOf(dependencies, { ...askOf(dependencies, request, name), wait, detached: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, askOf(dependencies, request, name)));
   dependencies.out(share.lease);
@@ -133,6 +134,16 @@ async function acquire(dependencies: CommandDependencies, request: BudgetRequest
 /** The request for `name` of the process `pid` of `dependencies`, with the `jobs`, `minJobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
 function askOf({ pid }: CommandDependencies, { jobs, minJobs, memoryBytes, single, elastic }: BudgetRequest, name: string): Ask {
   return { pid, name, ...(single ? { single } : {}), ...(elastic ? { elastic } : {}), ...(jobs === undefined ? {} : { jobs }), ...(minJobs === undefined ? {} : { minJobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+}
+
+/** The answer of `ask`, with the wait for it named by `leaseWait` to the suite slot this process may run in, so it is not taken for idle (HEY-506). */
+async function namedWait<T>({ leaseWait }: CommandDependencies, ask: LeaseAsk<T>): Promise<T> {
+  const answered = await leaseWait?.();
+  try {
+    return await ask();
+  } finally {
+    await answered?.();
+  }
 }
 
 /** A share that no cap is said for, as one `acquire` takes. */
@@ -236,7 +247,7 @@ const scopeName = ({ now, pid }: CommandDependencies, unit: string): string => `
 /** Take the share for what `shared` asks over `dependencies`, run its command with it, and give it back. */
 async function runShared(dependencies: CommandDependencies, shared: Shared): Promise<number> {
   const { ask, scope } = shared;
-  const share = await shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true, capsApart: true });
+  const share = await namedWait(dependencies, () => shareOf(dependencies, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true, capsApart: true }));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true, goesBack: scope !== null }) + oneCoreWords(shared.oneProcess));
   sayUncapped(dependencies, shared);

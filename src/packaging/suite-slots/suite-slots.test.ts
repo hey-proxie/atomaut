@@ -12,6 +12,7 @@ import { after, describe, test } from "node:test";
 
 import { CONFLICT_EXIT, findOnPath, runUnderSlot, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, SuiteSlotRefusal, WAITS_LOG, WAIT_REPORT_MS } from "../../suite-slots/suite-slots-program.ts";
 import type { Start } from "../../suite-slots/hold-ceiling.types.ts";
+import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 import type { FakeHolder } from "./suite-slots.types.ts";
 
@@ -156,7 +157,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     assert.equal(cwd, scratch);
     assert.equal(waited, "15000", "milliseconds from its first try to the slot it got");
     assert.match(slot, /^[01]$/);
-    assert.equal(label, "no ticket · third");
+    assert.equal(label, labelWithTicket("third", {}));
     assert.match(messages[0], /all 2 slots/, "the same wait the message told the waiter about");
     holderB.release();
     await Promise.all([holderA.done, holderB.done]);
@@ -191,7 +192,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     assert.equal(await secondWaiter, 0);
     refilled.release();
     await Promise.all([refilled.done, holders[1].done]);
-    assert.deepEqual(waits(directory).map((fields) => fields[5]), ["no ticket · first-waiter", "no ticket · second-waiter"]);
+    assert.deepEqual(waits(directory).map((fields) => fields[5]), [labelWithTicket("first-waiter", {}), labelWithTicket("second-waiter", {})]);
 
     const blocked = fresh("waits-unwritable");
     const elsewhere = fakeHost();

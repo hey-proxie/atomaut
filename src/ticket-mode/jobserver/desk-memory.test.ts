@@ -162,3 +162,40 @@ test("HEY-525: an elastic lease taken on by hold still gives back once its holde
   for (let minute = 0; minute < 6; minute++) look(made, 0.4 * GB);
   assert.equal(tenths(figures(made)[0]!), 0.9);
 });
+
+test("HEY-525: a parked lease stays at nothing, and its minute starts anew once it resumes", () => {
+  for (const elastic of [false, true]) {
+    const made = madeUpDesk();
+    const { desk } = made;
+    asked(desk, run({ jobs: 4, elastic }));
+    const booked = figures(made)[0];
+    const by = {};
+    assert.equal(desk.park(1, by), true);
+    for (let minute = 0; minute < 3; minute++) look(made, 0.4 * GB);
+    assert.equal(desk.leases()[0]!.memoryBytes, 0);
+    assert.deepEqual(desk.waiting(), []);
+    desk.unpark(1, by);
+    look(made, 0.4 * GB, 59 / 60);
+    assert.equal(figures(made)[0], booked);
+    look(made, 0.4 * GB, 1 / 60);
+    assert.equal(figures(made)[0]! < booked!, true);
+  }
+});
+
+test("HEY-525: an elastic lease that grows has a minute for its new jobs before anything goes back", () => {
+  const made = madeUpDesk();
+  made.world.state = { state: "busy", why: "load", quiet: 0 };
+  asked(made.desk, { pid: 2, name: "other", jobs: 8 });
+  const lease = granted(asked(made.desk, run({ jobs: 8, elastic: true })));
+  for (let minute = 0; minute < 6; minute++) look(made, 0.4 * GB);
+  made.desk.release("lease-1");
+  made.world.state = { state: "calm", why: "nothing is stalling", quiet: 0 };
+  look(made, 0.4 * GB, 0);
+  look(made, 0.4 * GB, 1);
+  const before = made.desk.leases()[0]!;
+  const answer = made.desk.share({ pid: 1, name: "tests", scope: SCOPE, at: lease.at, startedJobs: lease.jobs, perJobBytes: GB, running: lease.jobs });
+  assert.ok(answer.ok && answer.jobs > before.jobs, JSON.stringify(answer));
+  const grown = figures(made)[0];
+  look(made, 0.4 * GB, 59 / 60);
+  assert.equal(figures(made)[0], grown);
+});

@@ -13,4 +13,4 @@ A lease booked the larger of the memory its command named and the memory it was 
 - The board and the command must both know the two figures. An ask from an older release does not say it does, and is booked as before.
 - History is kept by what a command is (its repository, folder and a hash of its words, HEY-467), with its name as the fallback, so a new name for each ticket loses no history. A command whose words change each run has only that of its name.
 
-Amended by ADR 0038 (HEY-525): memory a command did not name does go back while it runs. What is said here still holds for memory a command named.
+Amended by ADR 0039 (HEY-525): memory a command did not name does go back while it runs. What is said here still holds for memory a command named.

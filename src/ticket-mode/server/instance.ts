@@ -1,6 +1,7 @@
 /**
  * What `ticket:serve` makes before it starts anything: the plugins, the pressure guard and the board.
  */
+import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
@@ -178,7 +179,7 @@ function hostSeams() {
 export function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
-    hostView, budgetWaits: () => jobserver.waiting(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
+    hostView, budgetWaits: () => jobserver.waiting(), suiteSlotDirectory: slotDirectory(), boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
     load: () => heldLoadAfter({ load: loadavg()[0]!, cores: availableParallelism() }, hostView(), Date.now()),
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };

@@ -1,4 +1,5 @@
 import type { CheckoutReads } from "./command-key.types.ts";
+import type { ParkedWords } from "./parking.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
@@ -20,6 +21,8 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   canScope: (properties: readonly string[]) => Promise<boolean>;
   /** The path of this process's own cgroup, or null when it cannot be read. */
   cgroup: () => string | null;
+  /** Name a wait for a lease to the suite slot this process may run in; the answer says it is over. */
+  leaseWait?: () => Promise<LeaseAnswered>;
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
   sliceMemoryEvents?: () => string | null;
   /** Run `argv` with `env`, and answer how it ended. */
@@ -53,7 +56,7 @@ export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
 /** A budget, with the leases that hold too little (HEY-291), those their CPU quota holds back (HEY-501) and the asks that wait (HEY-306) when there are any. */
-export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held }>;
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[] }>;
 
 /** What the leases hold together, and the live runs with the cores they hold (HEY-446). An older board does not say. */
 export type Held = Readonly<{ jobs: number; memoryBytes: number; runs: number; runCores: number }>;
@@ -66,6 +69,10 @@ export type JobserverClient = Readonly<{
   release: (lease: string) => Promise<Released>;
   hold: (ask: HoldAsk) => Promise<Released>;
   stopped: (ask: StoppedAsk) => Promise<StoppedAnswer>;
+  /** Give back what the lease of the process `pid` has booked, until `resume` or until this connection closes (HEY-506). */
+  park: (pid: number) => Promise<Released>;
+  /** Book again what the parked lease of the process `pid` had; answers once it is booked. */
+  resume: (pid: number, onWaiting: (reason: string) => void) => Promise<Answer>;
   /** Resolves when the connection has closed, from either end. */
   closed: Promise<void>;
   close: () => void;
@@ -103,7 +110,7 @@ export type Message = Record<string, unknown>;
 /** A lease that holds far less than the host could give, with how long it has been held. */
 export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
 
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; stepAt?: number }>;
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; stepAt?: number; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
 
 /** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
 export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;
@@ -117,3 +124,10 @@ export type Ledger = readonly Lease[];
 export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
 export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
+
+
+/** Says that a named wait for a lease is over. */
+export type LeaseAnswered = () => Promise<void>;
+
+/** An ask for a lease, which answers when the board or this machine has decided. */
+export type LeaseAsk<T> = () => Promise<T>;

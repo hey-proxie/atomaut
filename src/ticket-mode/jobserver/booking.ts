@@ -16,7 +16,7 @@ import type { Peaks, Peak } from "../host-pressure/peaks.types.ts";
 import { BYTES_PER_GB, heldToHost } from "./budget.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
-import type { Ask, Lease, NextAllowed, Wanted } from "./index.types.ts";
+import type { Ask, Lease, NextAllowed, Wanted, Elastic } from "./index.types.ts";
 
 /** The least peaks, each saying how many jobs made it, for a booking to be lowered. */
 export const BOOKED_FROM = 3;
@@ -82,8 +82,8 @@ export function cutTo(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): Wanted {
   return { jobs, ...bookedAt(jobs * allowedPerJob(peaks, ask, basis), booked) };
 }
 
-/** Whether `ask` is for a lease of a fixed size of which nothing is known: it names no memory, `peaks` have no history of it, and its client caps by what it is allowed (`capsApart`). PURE. */
-const isUnknownFixed = (peaks: Peaks, ask: Ask): boolean => ask.memoryBytes === undefined && !isElasticAsk(ask) && isBookedByPeak(ask) && measured(peaks, ask, 1) === null;
+/** Whether `ask` is for a lease of a fixed size of which nothing is known: it names no memory, `peaks` have no history of it, its client caps by what it is allowed (`capsApart`), and it has a scope of its own, without which the booking could never follow what it uses. PURE. */
+const isUnknownFixed = (peaks: Peaks, ask: Ask): boolean => ask.memoryBytes === undefined && ask.scope !== undefined && !isElasticAsk(ask) && isBookedByPeak(ask) && measured(peaks, ask, 1) === null;
 
 /** What one job of `ask` is allowed: the memory it named for each of its jobs, else what its command was measured to take for each by `peaks`, else a gigabyte. `basis` stands for the jobs it declared when it declared none. PURE. */
 export function allowedPerJob(peaks: Peaks, ask: Ask, basis: number): number {
@@ -155,4 +155,12 @@ function worstPerJob(peaks: Peaks, ask: Ask): number | null {
   const kept = judged(peaks, ask);
   if (kept.length === 0) return null;
   return Math.ceil(Math.max(...kept.map((peak) => peak.memoryBytes / peak.jobs)) * MARGIN);
+}
+
+/** What an elastic lease for `ask`, given `jobs`, `memoryBytes` and `allowedBytes`, keeps, by the `peaks`: each of its jobs takes what the grant used for one, or its share of a total named with no jobs. PURE. */
+export function elasticOf(peaks: Peaks, ask: Ask, { jobs, memoryBytes, allowedBytes = memoryBytes }: Wanted): Elastic {
+  const isTotal = ask.jobs === undefined && ask.memoryBytes !== undefined;
+  const allowed = isTotal ? allowedBytes / jobs : allowedPerJob(peaks, ask, jobs);
+  const perJobBytes = bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? jobs });
+  return { startedJobs: jobs, perJobBytes, ...(perJobBytes < allowed ? { allowedPerJobBytes: allowed } : {}), ...(ask.jobs === undefined ? {} : { most: ask.jobs }) };
 }

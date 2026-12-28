@@ -119,6 +119,6 @@ function stateOf(ticket: string, entries: readonly Entry[]): HolderState {
 function actOf(run: HoldingRun, state: HolderState | null): string {
   if (state === null || run.ticket === null) return `no board action: a person's shell holds it; read pid ${run.pid ?? "unknown"} and end it if it is finished`;
   if (state === "finished") return `the board ends a finished run's processes within a few minutes; if this item stays, read the board's log for a refused stop of ${run.ticket}'s scope`;
-  if (state === "running") return `pane(key: "${run.ticket}") shows the run; a run is ended at 60 minutes in a slot by itself`;
+  if (state === "running") return `pane(key: "${run.ticket}") shows the run; a run is ended by itself after 3 idle minutes or 60 minutes in a slot`;
   return `answer ${run.ticket}'s run or dismiss it: it is parked for a person and holds the slot`;
 }

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The booking of a command that named no memory follows what it uses while it runs (HEY-525, `docs/adr/0038-memory-a-command-did-not-name-goes-back-while-it-runs.md`). PURE.
+ * The booking of a command that named no memory follows what it uses while it runs (HEY-525, `docs/adr/0039-memory-a-command-did-not-name-goes-back-while-it-runs.md`). PURE.
  *
  * ONLY THE BOOKING MOVES. What the lease is allowed, which its scope's `MemoryMax` follows, stays as it was at the start, so giving back is never why a command is stopped.
  *
@@ -8,9 +8,13 @@
  */
 import { BYTES_PER_GB, memoryRoom } from "./budget.ts";
 import { isOfLease } from "./lease-parts.ts";
+import type { Ask } from "./index.types.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { Ledger, Lease, UnusedBooking } from "./index.types.ts";
 import type { Returning, ReturnSeen } from "./memory-return.types.ts";
+
+/** What marks the lease of an `ask` that named no memory, so what its command does not use goes back: none for a detached one, whose process is gone. PURE. */
+export const givingBack = ({ memoryBytes, detached }: Ask): Pick<Lease, "givesBack"> => (memoryBytes === undefined && detached !== true ? { givesBack: true } : {});
 
 /** How long a booking stands before a part of it goes back, the first time and each time after. */
 export const RETURN_EVERY_MS = 60_000;
@@ -34,11 +38,15 @@ function withPeakSeen(lease: Lease, sample: HostSample): Lease {
   return used === null || used <= (lease.peakBytes ?? -1) ? lease : { ...lease, peakBytes: used };
 }
 
-const isReturning = (lease: Lease): lease is Returning => lease.givesBack === true && lease.scope !== undefined && lease.peakBytes !== undefined;
+/** A parked lease books nothing until its run resumes (HEY-506), so it is left as it is. */
+const isReturning = (lease: Lease): lease is Returning => lease.parked === undefined && lease.givesBack === true && lease.scope !== undefined && lease.peakBytes !== undefined;
+
+/** `lease` with its minute counted from `now` while it is parked, so it starts anew once it resumes. PURE. */
+const waitedOut = (lease: Lease, now: number): Lease => (lease.parked === undefined || lease.givesBack !== true ? lease : { ...lease, stepAt: now });
 
 /** The ledger of the `seen` look, each lease's peak noted and the booking of those that give back brought to what they use. PURE. */
 export function returnedMemory({ look, now }: ReturnSeen): Ledger {
-  let ledger: Ledger = look.ledger.map((lease) => withPeakSeen(lease, look.sample));
+  let ledger: Ledger = look.ledger.map((lease) => waitedOut(withPeakSeen(lease, look.sample), now));
   for (const each of ledger.filter(isReturning)) {
     const moved = followed(each, { look: { ...look, ledger }, now });
     ledger = ledger.map((lease) => (lease.id === moved.id ? moved : lease));
