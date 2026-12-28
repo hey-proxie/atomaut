@@ -2,7 +2,7 @@
 // @ts-check
 
 import { missedAgain, missedByLook, publishPlace, update } from "../pool/pool-state.ts";
-import { observePublish } from "../queue/queue-transitions.ts";
+import { markPublishRunning, observePublish } from "../queue/queue-transitions.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";
@@ -12,6 +12,9 @@ import { endPublish } from "../pool-tracker/pool-board-runs.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { wasDialogAnswered } from "./run-dialogs.ts";
 import { holdOnResumeMenu } from "./board-run-menu.ts";
+import { holdOnBarePane, isLeftToItsStart, isSettling } from "./board-run-reseat.ts";
+import type { BareRun } from "./board-run-reseat.types.ts";
+import { publishLaunch } from "../pool-start/writer-and-publish-starts.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
 import type { PublishEnd, PublishMissedRead, PublishSeams } from "./publish-run.types.ts";
@@ -40,13 +43,34 @@ export async function watchPublish(context: PoolContext, { status, quick }: List
   const publish = store.get().publish;
   if (publish?.phase !== "running") return;
   const place = publishPlace(context, publish);
-  if (quick && context.startedHere.has(place.name)) return;
+  if (isLeftToItsStart(context, { name: place.name, quick })) return;
   if (!quick && now() - (publish.startedAt ?? now()) > PUBLISH_LIMIT_MS) return endPublish(context, publish, { failure: `it did not finish within ${PUBLISH_LIMIT_MS / 60_000} minutes` });
   const seen = status.get(place.name);
   if (seen === undefined || seen === "unknown") return endIfPublishMissed(context, publish, { seen, quick });
-  if (await wasDialogAnswered(context, place, seen) || await holdOnResumeMenu(context, { place, seen, quick, waiting: false, isUnderWay: () => context.store.get().publish?.phase === "running" })) return;
+  if (await dealWithDialogs(context, publish, { place, seen, quick })) return;
   await settlePublishEnd(context, { publish, place, seen, quick });
 }
+
+/** The pool `context` deals with the start dialog, a bare pane and the resume menu of the run `publish` as `look` read it, in that order, and answers whether this look ends there. */
+async function dealWithDialogs(context: PoolContext, publish: PublishRun, look: Omit<PublishEnd, "publish">): Promise<boolean> {
+  if (await wasDialogAnswered(context, look.place, look.seen) || await holdOnBarePane(context, bareRunOf(context, publish, look))) return true;
+  return holdOnResumeMenu(context, { ...look, waiting: false, isUnderWay: () => isPublishUnderWay(context) });
+}
+
+const isPublishUnderWay = (context: PoolContext): boolean => context.store.get().publish?.phase === "running";
+
+/** The run `publish` of the pool `context` as `look` read it, with what starting it again needs. It is recorded as seen working before its workspace goes, so a start that fails is never tried again from scratch: it may have posted. */
+const bareRunOf = (context: PoolContext, publish: PublishRun, look: Omit<PublishEnd, "publish">): BareRun => ({
+  ...look,
+  workspace: publish.workspace,
+  waiting: false,
+  ownsFolder: false,
+  isUnderWay: () => isPublishUnderWay(context),
+  launch: () => publishLaunch(context, publish).launch,
+  beforeClose: () => update(context, (queue) => observePublish(queue, "working")),
+  record: ({ workspace, pane }) => update(context, (queue) => markPublishRunning(queue, workspace, pane)),
+  fail: (failure) => endPublish(context, context.store.get().publish!, { failure }),
+});
 
 
 /**
@@ -74,12 +98,12 @@ function endIfPublishMissed(context: PoolContext, publish: PublishRun, { seen, q
  */
 async function settlePublishEnd(context: PoolContext, end: PublishEnd): Promise<void> {
   const { publish, place, seen, quick } = end;
-  if (context.store.get().publish?.phase !== "running") return;
+  if (!isPublishUnderWay(context)) return;
   update(context, (queue) => observePublish(queue, seen));
   const outcomePath = join(place.dir, OUTCOME_FILE);
   const isSawWorking = context.store.get().publish?.seenWorking === true;
   if (isStoppedWorking(seen) && existsSync(outcomePath)) endPublish(context, publish, readPublishResult(context, readFileSync(outcomePath, "utf8"), place.dir));
-  else if (!quick && hasPublishStopped({ seen, sawWorking: isSawWorking })) endPublish(context, publish, { failure: "it stopped without writing an outcome" });
+  else if (!quick && !isSettling(context, place.name, seen) && hasPublishStopped({ seen, sawWorking: isSawWorking })) endPublish(context, publish, { failure: "it stopped without writing an outcome" });
 }
 
 /**

@@ -1,6 +1,7 @@
 /**
- * Claude Code's resume menu on the pane of a new-ticket, check or publish run (HEY-481). The board passes `--resume` only to a ticket run, but herdr restores any Claude pane with a bare `claude --resume` after its own
- * restart. The answer is the ticket run's ({@link answerMenu}). Such a run has no queue entry, so its press is kept in memory: a board that restarts while the menu still shows presses it once more.
+ * Claude Code's resume menu on the pane of a new-ticket, check or publish run (HEY-481). herdr restores any Claude pane with a bare `claude --resume` after its own
+ * restart. Such a run is started again (`board-run-reseat.ts`, HEY-514); the menu is answered on a pane the board keeps, and on a new one that shows it.
+ * The answer is the ticket run's ({@link answerMenu}). Such a run has no queue entry, so its press is kept in memory: a board that restarts while the menu still shows presses it once more.
  */
 // @ts-check
 
@@ -33,6 +34,15 @@ const heldBy = <T>(maps: WeakMap<PoolContext, Map<string, T>>, context: PoolCont
   maps.set(context, held);
   return held;
 };
+
+/** Whether the pool `context` saw the run `name` wait for its person at the last look before the restart watch began. */
+export const wasWaitingBeforeRestart = (context: PoolContext, name: string): boolean => heldBy(waited, context).get(name) === true;
+
+/** The run `name` has a new pane: what the pool `context` found and pressed on the old one is dropped. */
+export function forgetResumeMenu(context: PoolContext, name: string): void {
+  heldBy(found, context).delete(name);
+  heldBy(pressed, context).delete(name);
+}
 
 /**
  * Deal with the resume menu on the run's pane, and answer whether it keeps this look from judging the run: the menu shows and is answered, or the run sits at its prompt after the summary and is told to carry on. A held run is not ended for having no

@@ -12,6 +12,9 @@ export const RESUME_PROMPT = "The agents host, herdr or the board restarted whil
 /** The one line the board sends a new-ticket or publish run once it sits at its prompt after the resume menu (HEY-481). */
 export const CARRY_ON_PROMPT = "You were resumed from a summary after a restart, so your last step may have been cut off. Check what you already did (tickets written, messages posted) before you do anything again, then finish and write your outcome.";
 
+/** The first prompt of a new-ticket, check or publish run the board starts again because herdr restored its pane bare (HEY-514). */
+export const STARTED_AGAIN_PROMPT = "You were started again after a restart, so your last step may have been cut off. Check what you already did (tickets written, messages posted) before you do anything again, then finish and write your outcome.";
+
 /**
  * A time as the board's log and its stored reasons say it: `15:22Z`, UTC. PURE.
  * @param at The moment of the note.

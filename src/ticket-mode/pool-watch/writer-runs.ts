@@ -11,10 +11,13 @@ import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { endWriter, finishWriter } from "../pool-tracker/pool-board-runs.ts";
 import { finishCheckRun } from "../pool-tracker/pool-check-runs.ts";
 import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify.ts";
-import { observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
+import { markWriterRunning, observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { wasDialogAnswered } from "./run-dialogs.ts";
 import { holdOnResumeMenu } from "./board-run-menu.ts";
+import { holdOnBarePane, isLeftToItsStart, isSettling } from "./board-run-reseat.ts";
+import type { BareRun } from "./board-run-reseat.types.ts";
+import { writerLaunch } from "../pool-start/writer-and-publish-starts.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
 import type { WriterMissedRead, WriterEndRead, WaitingFile, DialogLook } from "./writer-runs.types.ts";
@@ -65,7 +68,7 @@ async function watchOneWriter(context: PoolContext, listed: WriterRun, { status,
   const run = context.store.get().writers?.find((w) => w.id === listed.id);
   if (run?.phase !== "running" || context.finishing.has(run.id)) return;
   const place = writerPlace(context, run);
-  if (quick && context.startedHere.has(place.name)) return;
+  if (isLeftToItsStart(context, { name: place.name, quick })) return;
   const overdue = quick ? null : writerOverdue(run, context.now());
   if (overdue !== null) return endWriter(context, run, overdue);
   const seen = status.get(place.name);
@@ -75,16 +78,29 @@ async function watchOneWriter(context: PoolContext, listed: WriterRun, { status,
 }
 
 /**
- * Answer the start dialog or the resume menu on the pane of a new-ticket run, and say whether this look ends there: one was dealt with, or the run was stopped while its pane was read.
+ * Answer the start dialog on the pane of a new-ticket run, start it again when its pane was restored bare, or answer its resume menu, and say whether this look ends there: one was done, or the run was stopped meanwhile.
  * @param context the pool
  * @param run the run as the queue holds it
  * @param look where the run is, its status, and whether the look is quick
  */
 async function dealWithDialogs(context: PoolContext, run: WriterRun, look: DialogLook): Promise<boolean> {
-  if (await wasDialogAnswered(context, look.place, look.seen)) return true;
+  if (await wasDialogAnswered(context, look.place, look.seen) || await holdOnBarePane(context, bareRunOf(context, run, look))) return true;
   const held = await holdOnResumeMenu(context, { ...look, waiting: run.waiting !== undefined, isUnderWay: () => isUnderWay(context, run.id) });
   return held || !isUnderWay(context, run.id);
 }
+
+/** The new-ticket run `run` of the pool `context` as `look` read it, with what starting it again needs. */
+const bareRunOf = (context: PoolContext, run: WriterRun, look: DialogLook): BareRun => ({
+  ...look,
+  workspace: run.workspace,
+  waiting: run.waiting !== undefined,
+  ownsFolder: true,
+  isUnderWay: () => isUnderWay(context, run.id),
+  launch: () => writerLaunch(context, run).launch,
+  beforeClose: () => {},
+  record: (opened) => update(context, (queue) => markWriterRunning(queue, run.id, opened)),
+  fail: (reason) => endWriter(context, run, reason),
+});
 
 /** Whether the new-ticket run `id` of the pool `context` is still running: it may have been stopped while its pane was read. */
 const isUnderWay = (context: PoolContext, id: string): boolean => context.store.get().writers?.find((w) => w.id === id)?.phase === "running";
@@ -113,13 +129,15 @@ function endIfWriterMissed(context: PoolContext, run: WriterRun, { seen, quick }
  */
 async function settleWriterEnd(context: PoolContext, run: WriterRun, { seen, quick }: WriterEndRead): Promise<void> {
   const place = writerPlace(context, run);
+  const isNewStart = isSettling(context, place.name, seen);
   if (seen === "working") {
     update(context, (queue) => writerResumed(observeWriter(queue, run.id), run.id, context.now()));
     return;
   }
   if (isStoppedWorking(seen) && existsSync(join(place.dir, OUTCOME_FILE))) return finishWriterOutcome(context, run, place);
-  if (!quick && run.mode === "grill" && isStoppedWorking(seen)) update(context, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: context.now() }));
-  if (!quick && hasStoppedWithoutOutcome(run, seen)) endWriter(context, run, "it stopped without writing an outcome");
+  if (quick || isNewStart) return;
+  if (run.mode === "grill" && isStoppedWorking(seen)) update(context, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: context.now() }));
+  if (hasStoppedWithoutOutcome(run, seen)) endWriter(context, run, "it stopped without writing an outcome");
 }
 
 /**
