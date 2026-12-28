@@ -17,6 +17,7 @@ import { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS } from "../../pool-reviewers/pool
 import { recordVerdictNotPosted } from "../../queue/queue-transitions.ts";
 import type { Repost } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import { logged } from "../../stacked-pulls/stack-sweep-fixture.ts";
 import { firingWaits, unroutedWaits } from "../../unrouted-waits/detect.ts";
 import { feedbackPull, ghFor, readyRun, reviewedRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture.test.support.ts";
@@ -93,32 +94,25 @@ test("a verdict the door refuses for good is said at once, and is not posted aga
   assert.equal(made.posts.length, 1, "a refusal the door would repeat is not asked again");
 });
 
-test("a reviewer that ended with no verdict file is prompted once, then a fresh one is started once, and only a fresh one that also ends with no file says so on the run", async () => {
+test("a reviewer that ended with no verdict file is replaced by a fresh one once, with its line, and only a fresh one that also ends with no file says so on the run", async () => {
   const made = unpostedReviewer({ file: null });
   const context = await reviewedRun(made.port, { 1: feedbackPull() });
-  await watched(context);
-  assert.deepEqual(made.prompts, [{ pr: approvedPr.url, head: "h1" }], "prompted once, as a reviewer that has just started is");
-  assert.equal(context.entry("NBF-1").verdictNotPosted, undefined, "the first look says nothing yet");
-  assert.equal(made.starts.length, 1, "the first reviewer is the only start so far");
-  await watched(context);
-  assert.equal(made.starts.length, 2, "the second look with no file starts one fresh reviewer for the head (A11-459)");
+  const lines = await logged(() => watched(context));
+  assert.equal(made.starts.length, 2, "the first look with no file starts one fresh reviewer for the head (HEY-550)");
+  assert.ok(lines.join("").includes(`${approvedPr.url}: the reviewer for h1 ended its turn with no verdict file, so a fresh reviewer was started`), lines.join(""));
+  assert.deepEqual(made.prompts, [], "and prompts none");
   assert.equal(context.entry("NBF-1").verdictNotPosted, undefined, "and says nothing while it works");
-  assert.equal(made.prompts.length, 1, "without prompting again");
   await watched(context);
   assert.equal(context.entry("NBF-1").verdictNotPosted, `${NOT_POSTED}: the reviewer ended without writing a verdict file${RETRY_AT_00_15}`, "a fresh reviewer that also ended with no file is the failure the run says");
   assert.equal(made.starts.length, 2, "and no third reviewer is started for the head");
   assert.deepEqual(made.posts, [], "nothing is posted without a file");
 });
 
-test("a reviewer whose pane a restart took and whose prompt was refused is replaced by a fresh one, once per head, even after another restart", async () => {
+test("a reviewer whose pane a restart took is replaced by a fresh one, once per head, even after another restart", async () => {
   const made = unpostedReviewer({ file: null, settled: "gone" });
-  const refusing: ReviewerPort = { ...made.port, async reprompt(ref) { made.prompts.push(ref); return { refusal: "Command failed: herdr agent prompt reviewer-agent-org-2081" }; } };
-  const context = await reviewedRun(refusing, { 1: feedbackPull() });
+  const context = await reviewedRun(made.port, { 1: feedbackPull() });
   await watched(context);
-  assert.equal(made.starts.length, 1);
-  await context.restart().watchFeedback();
-  await roundStarted();
-  assert.equal(made.starts.length, 2, "the board restarted and the one prompt failed: a fresh reviewer is started");
+  assert.equal(made.starts.length, 2, "a fresh reviewer is started");
   assert.equal(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.reposts.get(`${approvedPr.url}@h1`)?.fresh, true, "and it is remembered on disk");
   await context.restart().watchFeedback();
   await roundStarted();
@@ -130,7 +124,6 @@ test("a fresh reviewer the start refuses is tried again on the next look, and th
   let isRefuse = true;
   const port: ReviewerPort = { ...made.port, async start(ref) { made.starts.push(ref); return isRefuse && made.starts.length === 2 ? { refusal: "no reviewer for it: herdr did not list the session" } : { label: "reviewer-7" }; } };
   const context = await reviewedRun(port, { 1: feedbackPull() });
-  await watched(context);
   await watched(context);
   assert.equal(made.starts.length, 2, "the fresh start was refused");
   assert.equal(context.entry("NBF-1").verdictNotPosted, undefined, "and says nothing: no fresh reviewer has ended with no file");
@@ -168,7 +161,7 @@ test("A11-485: a head whose fresh reviewer also ended with no verdict file gets 
   assert.equal(context.entry("NBF-1").verdictNotPosted, undefined, "and nothing is said while it works");
   assert.equal(context.entry("NBF-1").verdictRetryAt, undefined, "and no retry is recorded on the run");
   await watched(context);
-  assert.equal(made.prompts.length, 2, "the retried reviewer that ends with no file gets its own prompt");
+  assert.equal(made.starts.length, 4, "the retried reviewer that ends with no file gets its own fresh one");
 });
 
 test("A11-485: a scheduled retry survives a board restart, and the restarted pool makes it when it is due", async () => {
