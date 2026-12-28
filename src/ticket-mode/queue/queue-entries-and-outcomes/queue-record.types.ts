@@ -67,7 +67,9 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
    * The repositories GitHub has renamed or transferred, as the board learned it (HEY-152, `repo-moves/moves.ts`): an old `owner/name`, lower-cased, to the name it has now. A pull request a run recorded under the old name is the same one the code host
    * lists under the new. Unlike a `transfer` hold it is not released when the clone's origin is repointed: the old addresses still need translating after that. Unset until a move is learned.
    */
-  repoMoves?: Readonly<Record<string, string>> }>;
+  repoMoves?: Readonly<Record<string, string>>;
+  /** When the board first read After-merge lines wherever a ticket writes them (HEY-549), and passed over the old runs. Unset until that pass. */
+  afterMergeReadFrom?: number }>;
 
 /**
  * Why the board holds a repository (HEY-109): `push`, a run's push was refused for the access reason; `transfer`, the clone's origin names a repository GitHub has moved. `by` is the ticket whose push check set a `push` hold. A `transfer` hold

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
+import { paneScoper } from "./cap-pane.ts";
 import type { HerdrRun, PendingWork, RestoreStream, ScheduledRun } from "./cap-pane.types.ts";
 import { liftCapsArguments } from "./scope.ts";
 import type { IsLoaded } from "./scope.types.ts";
@@ -252,3 +253,39 @@ test("HEY-465: an ended shell's info line does not silence a later error of the 
 
 /** The level each line of `said` ends with. */
 const levelsOf = (said: readonly string[]): string[] => said.map((line) => / level=(\w+)/.exec(line)![1]);
+
+const SEAT = "reviewer-7";
+
+/** A pool with a reviewer at {@link SEAT}, a host its shell is in herdr's cgroup of, which refuses a scope for `refusal`, and the scoping its board is given. */
+function reviewerAtSeat(refusal?: string) {
+  const made = capping();
+  const host = fakeHost({ [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal });
+  const busctl = async (commandArguments: readonly string[]) => {
+    await new Promise((later) => setImmediate(later));
+    await host.seams.busctl(commandArguments);
+  };
+  const runScopes = { ...host.seams, busctl };
+  const herdr = (commandArguments: string[]): string => {
+    if (commandArguments.includes("workspace") && commandArguments.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: SEAT, workspace_id: "reviewer", agent_status: "working" }] } });
+    if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: REVIEWER_SHELL } } });
+    if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [] } });
+    return made.herdr.run(commandArguments);
+  };
+  const scopePane = paneScoper({ herdrSession: made.deps({}).settings.herdrSession, herdrCall: async (commandArguments) => herdr(commandArguments), runScopes, now: () => 100 });
+  const pool = made.restart({ herdr, runScopes, reviewerHeads: new Map([[SEAT, "h1"]]) });
+  return { host, scopePane, pool };
+}
+
+test("HEY-553: the board's scopePane moves a reviewer's shell into its own scope, and a sweep during or after it makes no second one", async () => {
+  const { host, scopePane, pool } = reviewerAtSeat();
+  await Promise.all([scopePane(SEAT, "reviewer:p1"), pool.keepRunsCapped()]);
+  await pool.keepRunsCapped();
+  assert.ok(host.processes[REVIEWER_SHELL]!.cgroup.endsWith("/agent-org-run-reviewer_7-100.scope"), host.processes[REVIEWER_SHELL]!.cgroup);
+  assert.equal(host.calls.filter((call) => call.includes("StartTransientUnit")).length, 1);
+});
+
+test("HEY-553: a scope that cannot be made for a reviewer's pane is logged and rejects nothing", async () => {
+  const { scopePane } = reviewerAtSeat("Failed to connect to bus");
+  const said = await logged(() => scopePane(SEAT, "reviewer:p1"));
+  assert.equal(said.filter((line) => line.includes("reviewer-7: run scope not made (Failed to connect to bus); the run is not in a scope")).length, 1, said.join(""));
+});

@@ -106,17 +106,18 @@ function startedDecision({ seat, claimed }: StartedDecisionOptions): StartedDeci
 
 async function spawnSeat(context: Context, { ref: { pr, head }, start: { model: fallbackModel, seat, brief }, agents, tree, engine }: SpawnPlan) {
   return spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: gateOf(context).trust.INSIDE, ...engineOrderOf(context, engine), ...modelOrderOf(engine, { authorModels: brief?.authorModels, fallbackModel }) },
-    agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvironmentOf(context, seat), ...temporaryOf(boardOf(context)) });
+    agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvironmentOf(context, seat), ...startOptionsOf(boardOf(context)) });
 }
 
 /**
- * Where the reviewer's temporary folders are made. PURE.
+ * What the board gives a reviewer's start: where its temporary folders are made, and what puts its pane in its scope. PURE.
  * @param board the board the reviewer reads through
  * @param board.tmpBase the base of its `TMPDIR`
  * @param board.memoryFolders the place of its memory folder
+ * @param board.scopePane scopes its pane before its agent starts
  */
-function temporaryOf({ tmpBase, memoryFolders }: ReturnType<typeof boardOf>) {
-  return { ...(tmpBase !== undefined && { tmpBase }), ...(memoryFolders !== undefined && { memoryFolders }) };
+function startOptionsOf({ tmpBase, memoryFolders, scopePane }: ReturnType<typeof boardOf>) {
+  return { ...(tmpBase !== undefined && { tmpBase }), ...(memoryFolders !== undefined && { memoryFolders }), ...(scopePane !== undefined && { scopePane }) };
 }
 
 async function abandonStart(context: Context, plan: SpawnPlan, refusal: PortRefusal): ReturnType<ReviewerPort["start"]> {

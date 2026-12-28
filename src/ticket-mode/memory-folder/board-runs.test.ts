@@ -12,9 +12,10 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { startAgent } from "../pool-start/agent-pane-start.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { activateForReview } from "../review-command.ts";
+import { fakeHost, inHerdr } from "../run-scope/scope-fixture.ts";
 import { activeWithReviewing, boardDependenciesOf } from "../server/instance.ts";
 import type { ActivationSeams } from "../server/instance.types.ts";
-import type { Activation, ActivationStandIn, InstanceParts, ReviewersPlace, ReviewersRemembered } from "./board-runs.test.types.ts";
+import type { Activation, ActivationStandIn, InstanceParts, ReviewerScoping, ReviewersPlace, ReviewersRemembered, ReviewersScoped } from "./board-runs.test.types.ts";
 
 const TMPFS = 0x01_02_19_94;
 const GIB = 1024 ** 3;
@@ -114,5 +115,25 @@ for (const [name, activation] of ACTIVATIONS) {
     const { place, base, stateDirectory } = await reviewersPlace(activation);
     assert.equal(place?.base, base);
     assert.ok(place?.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")), place?.preload);
+  });
+}
+
+for (const [name, activation] of ACTIVATIONS) {
+  test(`HEY-553: ${name} reviewers are given what puts their pane in its scope`, async () => {
+    const shell = 4000;
+    const host = fakeHost({ [shell]: inHerdr() });
+    const given: ReviewerScoping[] = [];
+    const seams = {
+      activate: (async (_providers, _catalog, { deps }) => {
+        given.push((deps.reviewing.board() as ReviewersScoped).scopePane);
+        return { codeHost: () => null, reviewer: () => null };
+      }) satisfies ActivationStandIn,
+      memoryHost: { place: { root: "/nowhere/shm" } },
+      runScopes: host.seams,
+      herdrCall: async () => JSON.stringify({ result: { process_info: { shell_pid: shell } } }),
+    } as unknown as ActivationSeams;
+    await activation({ stateDir: socketStateDirectory(), clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, seams);
+    await given[0]?.("reviewer-7", "w7:p1");
+    assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_7-\d+\.scope$/);
   });
 }
