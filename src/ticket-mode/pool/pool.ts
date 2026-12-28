@@ -43,6 +43,7 @@ import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
+import { poolWorkNames, poolWorkSettled, underWay } from "./work-under-way.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { Answer } from "./pool-answer.types.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
@@ -95,7 +96,7 @@ export function createPool(store: QueueStore, dependencies: PoolDependencies) {
 function newBoard(store: QueueStore, dependencies: PoolDependencies): PoolContext {
   const context = newPoolContext(store, dependencies);
   context.wake.run = () => queueMicrotask(() => wakePass(context));
-  const refresh = serialRefresh(() => refreshTracker(context), () => context.now());
+  const refresh = serialRefresh(() => underWay(context, "the tracker refresh", refreshTracker(context)), () => context.now());
   context.trackerRefresh.run = refresh.timed;
   context.mergedEnd.run = (key, urls) => refreshAfterMergedEnd(context, key, { urls, refresh: refresh.owed });
   context.looks.fit({ pass: context.tickState, look: () => quickWatch(context), runPass: () => wakePass(context), log });
@@ -168,6 +169,8 @@ function hostSignals(context: PoolContext) {
     hostAlertsSettled: () => hostAlertsSettled(context),
     claudeLoginSettled: () => claudeLoginSettled(context),
     startReadsSettled: () => startReadsSettled(context),
+    workSettled: () => poolWorkSettled(context),
+    workNames: () => poolWorkNames(context),
     held: () => context.gate.held(),
     holdsForPressure: () => context.deps.hostView?.().state?.state === "pressure",
     heldForFit: () => heldForFit(context),
@@ -254,7 +257,7 @@ async function restackThenWatch(context: PoolContext): Promise<void> {
   const restacked = await attemptAsync(() => retargetStacked(context));
   if (!restacked.ok) log(`the stacked pull requests could not be restacked before the feedback watch: ${(Error.isError(restacked.error) ? restacked.error.message : String(restacked.error)).split("\n", 1)[0]}`);
   await watchFeedback(context);
-  context.keptSweep.track(tickIfKeptQueued(context));
+  context.keptSweep.track(underWay(context, "the watch of the kept pull requests", tickIfKeptQueued(context)));
 }
 
 /**

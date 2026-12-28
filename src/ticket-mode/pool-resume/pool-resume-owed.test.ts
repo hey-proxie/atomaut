@@ -33,11 +33,15 @@ const startedFor = (run: Run, before: number): string[] => createdWith(run.herdr
 const agentStarts = (run: Run): string[] => run.herdr.calls.filter((arguments_) => arguments_[2] === "agent" && arguments_[3] === "start").map((arguments_) => arguments_.join(" "));
 
 async function assertAllFourResumed(note: Record<string, unknown>): Promise<void> {
-  const { run, before } = await twoOfFourStartedAgain(note);
-  await newInstance(run);
-  assert.deepEqual(startedFor(run, before), [...FOUR], "each started again exactly once");
-  assert.deepEqual(FOUR.map((key) => run.entry(key).resume?.environment), FOUR.map(() => "restored"));
-  assert.deepEqual(owedKeys(run), []);
+  const { run, before, release } = await twoOfFourStartedAgain(note);
+  try {
+    await newInstance(run);
+    assert.deepEqual(startedFor(run, before), [...FOUR], "each started again exactly once");
+    assert.deepEqual(FOUR.map((key) => run.entry(key).resume?.environment), FOUR.map(() => "restored"));
+    assert.deepEqual(owedKeys(run), []);
+  } finally {
+    release();
+  }
 }
 
 /**
@@ -45,7 +49,7 @@ async function assertAllFourResumed(note: Record<string, unknown>): Promise<void
  * @param note what each run's `working` outcome holds beside its reason
  */
 async function twoOfFourStartedAgain(note: Record<string, unknown>) {
-  const herdr = { run: (_arguments: string[]): string => "", closes: 0, held: () => {}, holding: false };
+  const herdr = { run: (_arguments: string[]): string => "", closes: 0, held: () => {}, release: () => {}, holding: false };
   const third = new Promise<void>((resolve) => { herdr.held = resolve; });
   const herdrAsync = async (arguments_: string[]): Promise<string> => {
     const closing = herdr.holding && arguments_[2] === "workspace" && arguments_[3] === "close";
@@ -55,7 +59,7 @@ async function twoOfFourStartedAgain(note: Record<string, unknown>) {
       return herdr.run(arguments_);
     }
     herdr.held();
-    return new Promise<string>(() => {});
+    return new Promise<string>((resolve) => { herdr.release = () => resolve(""); });
   };
   const run = await liveRuns(FOUR, { herdrAsync }, (fake) => { herdr.run = fake.run; });
   await says(run, FOUR, { reason: "step 3 of 7", ...note });
@@ -68,7 +72,7 @@ async function twoOfFourStartedAgain(note: Record<string, unknown>) {
   await third;
   assert.deepEqual(startedFor(run, before), ["NBF-1", "NBF-2"], "the first instance started two again");
   for (const key of ["NBF-1", "NBF-2"]) run.status.set(herdrName(key), "working");
-  return { run, before };
+  return { run, before, release: () => herdr.release() };
 }
 
 /** Each run of `keys` in `run` writes `outcome`, goes idle on it, and a pass reads it: a minute after the fixture's own, or the board would not take it as newer. */

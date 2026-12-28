@@ -15,7 +15,8 @@ import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, unt
 
 afterEach(wokenPassFinished);
 
-const hung: Git = () => new Promise(() => {});
+const releases: Array<() => void> = [];
+const hung: Git = () => new Promise((resolve) => { releases.push(() => resolve("")); });
 
 test("A11-286: a conflicting pull request of a ticket queued for its next step starts a conflict round that names the files, the base and the merge command, and the step waits until it has pushed", async () => {
   const { host, fixture, sweep, entry, events, asked } = world();
@@ -214,9 +215,13 @@ test("A11-286: a refusal that lasts ten minutes on a conflicting pull request st
 test("A11-286: files that cannot be listed in a minute do not hold the round back", async () => {
   const { host, sweep, entry } = world({ git: hung, listingMs: 20 });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
-  await sweep();
-  assert.match(entry().feedback ?? "", /could not list the files/);
-  assert.equal(entry().phase, "queued");
+  try {
+    await sweep();
+    assert.match(entry().feedback ?? "", /could not list the files/);
+    assert.equal(entry().phase, "queued");
+  } finally {
+    for (const release of releases.splice(0)) release();
+  }
 });
 
 test("A11-286: a failure of the watch that runs again once the files are listed is said, and is no unhandled rejection", async () => {
