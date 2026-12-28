@@ -125,3 +125,12 @@ test("A11-275: a run that declared an ask for the person's session is waiting, n
   const late = declaredMark(note({ waits: [SESSION], until: AT + 10 * MIN }), AT + 11 * MIN, { stallMs: STALL, judged: { verdict: judgeWaits([asked]), readings: [], readAt: AT + 11 * MIN, text } });
   assert.deepEqual(late.woke, { at: AT + 11 * MIN, why: "late", on: "the person's session: run `atomaut update` on the Mac" }, "an unanswered ask wakes the worker at its deadline to declare it again");
 });
+
+test("HEY-532: a refused prompt drops the boxes its own wake gave, and keeps those of an earlier one", () => {
+  const boxesGiven = { boxes: ["a"], at: AT };
+  const woke = { at: AT + 1, why: "finished" } as const;
+  const note = { reason: "r", at: AT, boxesGiven, woke };
+  assert.deepEqual(wakeRefused(note, "busy", woke).boxesGiven, boxesGiven);
+  const own = { ...woke, at: AT };
+  assert.equal(wakeRefused({ ...note, woke: own }, "busy", own).boxesGiven, undefined);
+});

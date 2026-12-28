@@ -125,7 +125,8 @@ export function withKept(reading: Reading, kept: readonly KeptBox[]): Reading {
  */
 export function keptByOthers(entries: readonly Entry[], ownKeys: OwnKeys, now: number): readonly KeptBox[] {
   const others = entries.filter((entry) => entry.phase === "running" && !ownKeys.includes(entry.ticket.key));
-  return others.flatMap((entry) => keptOf(entry, now));
+  const kept = others.flatMap((entry) => keptOf(entry, now));
+  return new Map(kept.map((each) => [each.box, each])).values().toArray();
 }
 
 /**
@@ -233,3 +234,11 @@ function reasonOf(name: string, rows: readonly BoxRow[], kept: readonly KeptBox[
  * @param readings the readings the wake is made from
  */
 export const givenBy = (readings: readonly Reading[]): readonly string[] => readings.flatMap((reading) => ("given" in reading && reading.status === "finished" ? reading.given : []));
+
+/**
+ * Whether a box the run was given is no longer free in these readings: the run that declares the same wait again then is not repeating a wait that ended.
+ * @param given the boxes the run was given
+ * @param readings the readings of the wait it declares again
+ */
+export const isGivenTaken = (given: readonly string[], readings: readonly Reading[]): boolean =>
+  readings.some((reading) => "rows" in reading && reading.rows.some((row) => given.includes(row.box) && !isFree(row)));

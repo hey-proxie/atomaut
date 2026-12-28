@@ -79,6 +79,22 @@ test("HEY-532: a box wait and another item must both hold in the same reading", 
   assert.equal(run.prompts("NBF-1").length, 1);
 });
 
+test("HEY-532: the same wait declared again after the given box was taken wakes the run with another; while the box is still free it is a repeat", async () => {
+  let fleet: FleetShape = { held: holding("a11y-worker-7") };
+  const run = await waiting({ "NBF-1": 1 }, () => fleet);
+  await run.passes(3);
+  fleet = { held: holding("a11y-worker-9") };
+  run.writeOutcome("NBF-1", [{ fleetBoxes: 1 }]);
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length, 2);
+  assert.match(run.prompts("NBF-1")[1], /use a11y-worker-9/);
+  assert.equal(run.entry("NBF-1").working?.stalled, undefined);
+  run.writeOutcome("NBF-1", [{ fleetBoxes: 1 }]);
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length, 2);
+  assert.match(run.entry("NBF-1").working?.stallReason ?? "", /^re-declared a wait that had already ended: 1 free box/);
+});
+
 test("HEY-532: a prompt herdr refuses keeps no box", async () => {
   const run = await waiting({ "NBF-1": 1 }, () => ({ held: holding("a11y-worker-7") }), { refuse: true });
   await run.passes(1);

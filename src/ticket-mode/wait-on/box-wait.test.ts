@@ -102,3 +102,10 @@ test("HEY-532: only other running runs' boxes are kept, for 10 minutes", () => {
   assert.deepEqual(keptByOthers(entries, ["A-1"], BOX_KEPT_MS - 1), [{ box: "box-of-A-2", who: "A-2" }]);
   assert.deepEqual(keptByOthers(entries, ["A-1"], BOX_KEPT_MS), []);
 });
+
+const ofBatch = (key: string) => ({ ticket: { key }, phase: "running", batch: "batch-1", working: { boxesGiven: { boxes: ["a"], at: 0 } } }) as unknown as Entry;
+
+test("HEY-532: a box given to a batch is kept once, not once for each of its tickets", () => {
+  const entries = [ofBatch("A-1"), ofBatch("A-2")];
+  assert.deepEqual(keptByOthers(entries, [], 1), [{ box: "a", who: "batch-1" }]);
+});

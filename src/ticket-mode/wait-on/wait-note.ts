@@ -1,6 +1,6 @@
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { Judged } from "./wait-verdict.types.ts";
-import { givenBy } from "./box-wait.ts";
+import { givenBy, isGivenTaken } from "./box-wait.ts";
 import { pendingText } from "./wait-text.ts";
 import { subjectOf, waitKey } from "./wait-types.ts";
 import type { Wait, Woke } from "./index.types.ts";
@@ -153,7 +153,7 @@ function repeatMark(note: WorkingNote, now: number, options: StallCheck): Workin
   const { stallMs, judged } = options;
   const fresh = withoutKeys(note, "repeat", "woke");
   if (judged === null) return { ...note, waiting: true, waitText: pendingText(note.waits ?? []) };
-  if (isStillGoing(judged.verdict)) return declaredMark(fresh, now, { stallMs, judged });
+  if (isStillGoing(judged.verdict) || isGivenTaken(note.boxesGiven?.boxes ?? [], judged.readings)) return declaredMark(fresh, now, { stallMs, judged });
   return { ...note, stalled: true, stallReason: `re-declared a wait that had already ended: ${(note.ended ?? []).map(subjectOf).join("; ")}` };
 }
 
@@ -190,7 +190,7 @@ export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[
  */
 export function wakeRefused(note: WorkingNote, refusal: string, woke: Woke): WorkingNote {
   if (note.woke?.at !== woke.at) return note;
-  const rest = withoutKeys(note, "woke", "boxesGiven");
+  const rest = note.boxesGiven?.at === woke.at ? withoutKeys(note, "woke", "boxesGiven") : withoutKeys(note, "woke");
   const stuckTold = note.stuckTold?.filter((key) => woke.stuck?.includes(key) !== true);
   return { ...rest, ...(stuckTold === undefined ? {} : { stuckTold }), wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
 }
