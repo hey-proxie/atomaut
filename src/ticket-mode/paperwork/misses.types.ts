@@ -39,8 +39,8 @@ export type PaperworkFacts = Readonly<{
 /** The text the ticket and its plans state the Region in, the paths of each of the plans' steps, its After-merge lines with who runs each, and the tracker's two words. */
 export type TicketFacts = Readonly<{ regionText: string; stepPaths?: StepPaths; afterMerge: readonly AfterMergeRun[]; keywords: Keywords }>;
 
-/** What a miss of a file outside the Region says beside its name: which Region it is, the escape lines that were ignored, and the Region's items that were not read. */
-export type OutsideWords = Readonly<{ of: string; ignored: string; unread: readonly UnreadRegionItem[] }>;
+/** What a miss of a file outside the Region says beside its name: the step whose paths the Region is (null for the whole ticket's), the escape lines that were ignored, and the Region's items that were not read. */
+export type OutsideWords = Readonly<{ step: number | null; ignored: string; unread: readonly UnreadRegionItem[] }>;
 
 /** What the check found: every miss, and what it could not check. */
 export type Paperwork = Readonly<{ misses: readonly Miss[]; unchecked: readonly string[] }>;

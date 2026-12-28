@@ -62,9 +62,9 @@ test("HEY-527: a second push of a step that adds another step's file starts no r
   run.pull.head = "b".repeat(40);
   changed.push("src/step-1.ts");
   run.clock.ms += 60_000;
-  const asked = (await run.look()).join("\n");
+  const asked = await run.look();
   assert.equal(run.reviewer.started.length, 1);
-  assert.match(asked, /src\/step-1\.ts is outside the Region \(step 2's paths in the plan\)[\s\S]*Outside-Region: src\/step-1\.ts — <reason>/);
+  assert.match(asked.join("\n"), /src\/step-1\.ts is outside the Region \(step 2's paths in the plan\)[\s\S]*Outside-Region: src\/step-1\.ts — <reason>/);
   run.pull.body += "\nOutside-Region: src/step-1.ts — the step needs it";
   await run.look();
   assert.equal(run.reviewer.started.length, 2);

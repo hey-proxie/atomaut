@@ -47,8 +47,9 @@ function regionMisses(facts: PaperworkFacts): Paperwork {
 /** `body` without its `Outside-Region:` lines, which declare no Region. PURE. */
 const withoutEscapes = (body: string): string => body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
 
-/** The miss of a changed `file` outside the Region: which Region it is `of`, the `ignored` escape lines and the `unread` items it lies under. PURE. */
-function outsideMiss(file: string, { of, ignored, unread }: OutsideWords): Miss {
+/** The miss of a changed `file` outside the Region: the `step` whose paths the Region is, the `ignored` escape lines and the `unread` items it lies under. PURE. */
+function outsideMiss(file: string, { step, ignored, unread }: OutsideWords): Miss {
+  const of = step === null ? "" : ` (${stepRegionName(step)})`;
   const over = unread.filter(({ paths }) => paths.some((path) => isUnder(file, path)));
   const path = isPlainPath(file) ? file : `\`${file}\``;
   return { kind: "region", what: `${file} is outside the Region${of} and no line says why${ignored}${unreadWords(over)}`, add: `Outside-Region: ${path} — <reason>` };

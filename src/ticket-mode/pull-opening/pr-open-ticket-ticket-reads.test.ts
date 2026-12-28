@@ -113,7 +113,7 @@ test("A11-74: the run's folder and drafts setting come from the host file named 
   assert.equal(placed.hasChangesets, false);
 }));
 
-/** The plan's section for step `number` of 2, which lists `src/<file>.ts`. */
+/** The plan's section for step `number` of 2, whose one path is the source file named `file`. */
 function step(number: number, file: string): string {
   return `### Step ${number} of 2: part\n\n- \`agent-org:src/${file}.ts\`\n`;
 }
