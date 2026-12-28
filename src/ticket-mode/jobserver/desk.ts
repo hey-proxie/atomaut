@@ -167,7 +167,7 @@ export class Desk {
 
   /** What the elastic `lease` may have under way now. */
   #shareOf(lease: ElasticLease): ShareNow {
-    const share = shareNow({ lease, look: this.#look(), owed: this.#owed(lease), settled: this.#isSettled(), kept: this.#reservation() !== null, called: this.#called(lease) });
+    const share = shareNow({ lease, look: this.#look(), owed: this.#owed(lease), settled: this.#isSettled(), kept: this.#reservation() !== null, called: this.#called(lease), isFilled: this.#seams.isFilled });
     return withoutGrowth(share, lease, this.#asks());
   }
 
@@ -228,7 +228,7 @@ export class Desk {
   small(): SmallLease[] {
     const asks = this.#asks();
     const unable = new Set(this.#ledger.filter((lease) => isKeptFromGrowing(lease, asks)).map(({ id }) => id));
-    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null, called: this.#called() }).filter(({ id }) => !unable.has(id));
+    return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null, called: this.#called(), isFilled: this.#seams.isFilled }).filter(({ id }) => !unable.has(id));
   }
 
   /** The leases that their CPU quota held back lately. */

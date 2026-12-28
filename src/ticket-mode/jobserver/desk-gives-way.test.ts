@@ -52,6 +52,15 @@ test("HEY-523: a filled run that holds a lease is served its second ask while a 
   granted(asked(desk, { pid: FILLED, name: "second", jobs: 1, wait: true }));
 });
 
+test("HEY-523: a filled run's second ask is served while a 14-job ask of a person waits for the cores its first holds", () => {
+  const { desk, world } = withFilled();
+  Object.assign(world, { runs: 0 });
+  granted(asked(desk, { pid: FILLED, name: "first", jobs: 1 }));
+  const person = asked(desk, { pid: SHELL, name: "person", jobs: 14, minJobs: 14, wait: true });
+  assert.ok(isWaiting(person));
+  granted(asked(desk, { pid: FILLED, name: "second", jobs: 1, wait: true }));
+});
+
 test("HEY-523: cores kept for a filled ask that waited long do not hold a person's ask", () => {
   const { desk, world } = withFilled();
   granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 6 }));
@@ -153,6 +162,34 @@ test("HEY-523: a person's ask short of cores for longer than ten minutes still h
   world.now += MEMORY_KEPT_MS;
   assert.ok(isWaiting(asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true })));
 });
+
+test("HEY-523: a person's elastic lease gives no core to a filled run's elastic lease that joins it", () => {
+  const made = withFilled();
+  const { lease, jobs } = grownElastic(made, PERSON);
+  granted(asked(made.desk, { pid: FILLED, name: "joins", jobs: 12, elastic: true }));
+  assert.equal(shareOf(made, { ...lease, jobs }), jobs);
+});
+
+test("HEY-523: a filled run's elastic lease gives a person's what it can use, not an even half", () => {
+  const made = withFilled();
+  const { lease, jobs } = grownElastic(made, FILLED);
+  granted(asked(made.desk, { pid: PERSON, name: "joins", jobs: 12, elastic: true }));
+  assert.ok(shareOf(made, { ...lease, jobs }) <= 2);
+});
+
+test("HEY-523: on a busy host a person's elastic lease is not cut for the filled runs that hold leases", () => {
+  assert.equal(toldOnBusyHost([FILLED, 4]), toldOnBusyHost([]));
+});
+
+/** What an elastic lease of the person's run that holds every free core is told on a busy host, beside a lease of one job of each of the `filled` processes. */
+function toldOnBusyHost(filled: readonly number[]): number {
+  const made = withFilled();
+  Object.assign(made.world, { filled: [UNIT_A, "agent-org-run-HEY_4"], units: { ...made.world.units, 4: "agent-org-run-HEY_4" } });
+  const lease = granted(asked(made.desk, { pid: PERSON, name: "check", jobs: 14, elastic: true }));
+  for (const pid of filled) granted(asked(made.desk, { pid, name: "beside", jobs: 1 }));
+  Object.assign(made.world, { state: { state: "busy", why: "load", quiet: 0 } });
+  return shareOf(made, lease);
+}
 
 /** The names of the leases listed as holding far less than they could, on the free host of `made`. */
 const smallNames = (made: MadeDesk): string[] => made.desk.small().map(({ name }) => name);

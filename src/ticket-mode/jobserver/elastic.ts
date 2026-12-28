@@ -11,7 +11,7 @@ import type { ReadLook, Wanted } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
 import { holderOf, lentBy, tokensLeft } from "./ledger.ts";
 import type { Lease } from "./index.types.ts";
-import type { ElasticLease, HolderNames, Owed, OwedContext, ShareNow, ShareState, SmallSeen } from "./elastic.types.ts";
+import type { ElasticLease, HolderNames, IsFilled, Owed, OwedContext, ShareNow, ShareState, SmallSeen } from "./elastic.types.ts";
 import type { SmallLease } from "./index.types.ts";
 
 export const CALM_BEFORE_GROWTH_MS = 60_000;
@@ -28,6 +28,8 @@ const BUSY_SHARERS = 2;
 
 const MS_PER_MINUTE = 60_000;
 
+const NONE_FILLED: IsFilled = () => false;
+
 
 /** Whether `lease` is one whose holder asks again. PURE. */
 export const isElastic = (lease: Lease): lease is ElasticLease => lease.elastic !== undefined;
@@ -41,11 +43,11 @@ export function smallLeases(seen: SmallSeen): SmallLease[] {
   return read.ledger.filter((lease) => lease.single !== true && lease.parked === undefined && now - lease.at >= SMALL_AFTER_MS).flatMap((lease) => smallOne(lease, read, seen));
 }
 
-/** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed`, `kept` and `called` of the seen, whose `now` says how long it was held. PURE. */
-function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept, called }: SmallSeen): SmallLease[] {
+/** `lease` as a small one on `read`, or nothing when it holds enough. An elastic one could hold no more than its next ask would be given, by the `look`, `settled`, `owed`, `kept`, `called` and `isFilled` of the seen, whose `now` says how long it was held. PURE. */
+function smallOne(lease: Lease, read: ReadLook, { look, settled, now, owed, kept, called, isFilled }: SmallSeen): SmallLease[] {
   const { id, name, unit, service, jobs, at } = lease;
   const free = couldHoldOf(lease, read);
-  const couldHold = isElastic(lease) ? Math.min(free, shareNow({ lease, look, owed, settled, kept, called }).jobs) : free;
+  const couldHold = isElastic(lease) ? Math.min(free, shareNow({ lease, look, owed, settled, kept, called, isFilled }).jobs) : free;
   if (couldHold < jobs * SMALL_FACTOR || couldHold < jobs + SMALL_GAP) return [];
   return [{ id, name, unit, jobs, heldMinutes: Math.floor((now - at) / MS_PER_MINUTE), couldHold, ...(service === undefined ? {} : { service }) }];
 }
@@ -84,16 +86,24 @@ const coresLeft = ({ ledger, sample, runCores }: ReadLook): number => tokensLeft
 
 /** The share of the lease of `state` on the host of `look`, busy for `why`: a fair share among the holders, and never more than it has. PURE. */
 function busyShare(state: ShareState, look: ReadLook, why: string): ShareNow {
-  const { lease } = state;
-  const sharers = Math.max(BUSY_SHARERS, new Set([...look.ledger, lease].map(holderOf)).size);
-  const alone = Math.max(0, lease.jobs + coresLeft(look));
+  const { lease, isFilled = NONE_FILLED } = state;
+  const counted = [...look.ledger, lease].filter((each) => isFilled(lease.unit) || !isFilled(each.unit));
+  const sharers = Math.max(BUSY_SHARERS, new Set(counted.map(holderOf)).size);
+  const alone = Math.max(0, lease.jobs + coresLeftFor(state, look));
   return { jobs: Math.min(lease.jobs, Math.floor(alone / sharers), fairPart(state, look)), reason: `busy (${why}): a fair share among ${sharers}, and no growth` };
+}
+
+/** {@link coresLeft} as the lease of `state` reads it on `look`: by `isFilled`, what is short because filled runs hold cores is not short for a `lease` that is not one of theirs, which gives them none (HEY-523). PURE. */
+function coresLeftFor({ lease, isFilled = NONE_FILLED }: ShareState, look: ReadLook): number {
+  const left = coresLeft(look);
+  if (left >= 0 || isFilled(lease.unit)) return left;
+  return Math.min(0, left + look.ledger.filter((each) => isFilled(each.unit)).reduce((sum, each) => sum + each.jobs, 0));
 }
 
 /** The share of the lease of `state` on the calm host of `look`: its part of what the elastic leases may hold, grown only once the calm has settled and only as far as memory holds. PURE. */
 function calmShare(state: ShareState, look: ReadLook): ShareNow {
   const { lease, settled } = state;
-  const part = Math.min(lease.jobs + coresLeft(look), fairPart(state, look));
+  const part = Math.min(lease.jobs + coresLeftFor(state, look), fairPart(state, look));
   if (part <= lease.jobs) return { jobs: part, reason: "calm: your part of what is free" };
   if (state.kept === true) return { jobs: lease.jobs, reason: "cores are kept for an ask that waits: no growth" };
   if (!settled) return { jobs: lease.jobs, reason: `calm for under ${CALM_BEFORE_GROWTH_MS / 1000} s: no growth yet` };
@@ -106,11 +116,15 @@ const mostInMemory = ({ memoryBytes, elastic }: ElasticLease, look: ReadLook): n
 /** How many more jobs of `perJobBytes` each the memory of `look` holds. PURE. */
 const memoryJobs = (look: ReadLook, perJobBytes: number): number => Math.floor(memoryRoom(look) / perJobBytes);
 
-/** The part of `lease` when the cores left on `look` and those of every elastic lease, less the `owed` jobs, are shared evenly: one that can use less leaves the rest, and a remainder goes to the oldest. PURE. */
-function fairPart({ lease, owed }: ShareState, look: ReadLook): number {
+/** The part of `lease` when the cores left on `look` and those of every elastic lease, less the `owed` jobs, are shared evenly: one that can use less leaves the rest, and a remainder goes to the oldest. Those of filled runs share only what the others leave, by the `isFilled` of the `state` (HEY-523). PURE. */
+function fairPart(state: ShareState, look: ReadLook): number {
+  const { lease, owed, isFilled = NONE_FILLED } = state;
   const sharing = look.ledger.filter(isElastic).filter((each) => each.parked === undefined).toSorted((a, b) => a.at - b.at);
-  const pool = coresLeft(look) + sharing.reduce((sum, each) => sum + each.jobs, 0) - owed;
-  return evenParts(sharing, Math.max(0, pool)).get(lease.id) ?? 0;
+  const pool = Math.max(0, coresLeftFor(state, look) + sharing.reduce((sum, each) => sum + each.jobs, 0) - owed);
+  const persons = evenParts(sharing.filter((each) => !isFilled(each.unit)), pool);
+  if (!isFilled(lease.unit)) return persons.get(lease.id) ?? 0;
+  const left = persons.values().reduce((rest, part) => rest - part, pool);
+  return evenParts(sharing.filter((each) => isFilled(each.unit)), Math.max(0, left)).get(lease.id) ?? 0;
 }
 
 /** `pool` cores shared among `leases`, oldest first, each to the most it can use. PURE. */
