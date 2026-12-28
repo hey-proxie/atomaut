@@ -1,6 +1,6 @@
 # A test run starts with more workers than cores, and its quota limits it
 
-A test runner settles its worker count once, from the cores it sees as it starts. On 2026-12-28 two runs that started on a full host kept 1 worker for 25 and 15 minutes while 5 cores were free. Such a run now starts with as many workers as it may ever use, bounded by the memory booked for all of them, and its scope's CPU quota holds it to the cores of its lease. The board raises and lowers that lease itself at each look, by the rules for elastic leases (ADR 0028, ADR 0036), but never below what the run started with unless it named a smaller `--min-jobs`. A wide lease's memory is booked for all its workers, so growing it takes no memory.
+A test runner settles its worker count once, from the cores it sees as it starts. On 2026-12-28 two runs that started on a full host kept 1 worker for 25 and 15 minutes while 5 cores were free. Such a run now starts with as many workers as it may ever use, bounded by the memory booked for all of them, and its scope's CPU quota holds it to the cores of its lease. The board raises and lowers that lease itself at each look, by the rules for elastic leases (ADR 0028, ADR 0036), but never below what the run started with unless it named a smaller `--min-jobs`, or named no cores and does not use them (ADR 0041). A wide lease's memory is booked for all its workers, so growing it takes no memory.
 
 ## Measured
 

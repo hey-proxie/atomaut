@@ -37,6 +37,7 @@ import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, wit
 import type { SmallLease } from "./index.types.ts";
 import { shortReason } from "./floor.ts";
 import { heldBackLeases } from "./held-back.ts";
+import { watchedUse } from "./idle-cores.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import type { Lease, Ledger } from "./index.types.ts";
@@ -236,6 +237,7 @@ export class Desk {
     this.#noteCalm();
     this.#takeBack((lease) => isLapsed(this.#seams, lease, this.#beats.get(lease.id) ?? lease.at));
     this.#ledger = returnedMemory({ look: this.#look(), now: this.#seams.now() });
+    this.#ledger = watchedUse({ ...this.#look(), now: this.#seams.now(), log: this.#seams.log });
     this.#resizeWide();
     this.serve();
   }

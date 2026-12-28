@@ -13,7 +13,8 @@ import { isOfLease } from "./lease-parts.ts";
 
 const HELD_SHARE = 0.5;
 
-const isHeld = (scope: ScopeSample): boolean => (scope.throttledShare ?? 0) >= HELD_SHARE;
+/** Whether the quota of `scope` stopped it in at least half of the periods of the last looks. PURE. */
+export const isHeld = (scope: ScopeSample): boolean => (scope.throttledShare ?? 0) >= HELD_SHARE;
 
 /** The leases of `ledger` that a quota holds back, on the `scopes` of a sample, each with the cores it is held to: its own scope's quota when that is throttled, else its jobs. PURE. */
 export const heldBackLeases = (ledger: Ledger, scopes: readonly ScopeSample[]): HeldBack[] => ledger.flatMap((lease) => heldBackLease(lease, scopes));

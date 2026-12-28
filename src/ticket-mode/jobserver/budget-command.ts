@@ -35,6 +35,7 @@ import type { Answered, Asking, Capping, Killed, Scope, Shared, Told, Verb } fro
 import { waitingLine } from "./waiting.ts";
 import { isBreakCheck, isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
 import { heldBackWords } from "./held-back.ts";
+import { idleCoresWords } from "./idle-cores.ts";
 import { givingBackWords } from "./called-back.ts";
 import { parkedWords } from "./parking.ts";
 
@@ -114,11 +115,11 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
   return asked.ok ? asked.value : { ...(await dependencies.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, `parked` or `givingBack` cores and each ask that is `waiting`, then its `note` when it has one. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], parked = [], givingBack = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `idleCores`, `parked` or `givingBack` cores and each ask that is `waiting`, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `dependencies`: a lease that outlives this process, its id on stdout, for what `request` names. */
