@@ -13,6 +13,7 @@ import {
   parseClosedRows, parseEventLines, PROVENANCE_REQUIRED_FROM, reportableUnattributable, unattributableClosedRows,
 } from "../../claims/claim-provenance.ts";
 import type { ClosedRowListingEntry, LabelEvent } from "../../claims/claim-provenance.types.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -140,7 +141,7 @@ test("events group by issue number, keeping both kinds", () => {
   const grouped = labelEventsByIssue(parseEventLines(
     `${line(7, "labeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })}\n${line(8, "labeled", { label: "ready", at: "2026-09-09T10:00:00Z" })}`));
   assert.deepEqual(grouped.keys().toArray(), [7, 8]);
-  assert.equal(grouped.get(7)![0].label, "session:a");
+  assert.equal(present(grouped.get(7), "the events grouped under issue 7")[0].label, "session:a");
 });
 
 test("an event missing its issue, label, kind or time THROWS rather than being dropped", () => {

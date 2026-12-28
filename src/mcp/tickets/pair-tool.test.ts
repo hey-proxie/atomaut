@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import type { PageAddress } from "../../ticket-mode/board-routes/page-address-route.types.ts";
 import { boardClientOf, PAGE_SERVICE } from "../board/board-client.ts";
@@ -81,7 +82,7 @@ test("a page that is not running is unreachable, and the sentence names its port
 test("boardTools hands pair_code the page client it is given, and a caller that gives none is refused, minting nothing", async () => {
   const board = fakeBoard({ "GET /api/page-address": addressRoute({ page: PAGE, reach: "tailnet" }) });
   const page = fakeBoard({ "POST /api/pair-code": MINTED });
-  const tool = (given?: typeof page) => boardTools(board, { now: () => NOW, page: given }).find(({ name }) => name === "pair_code")!;
+  const tool = (given?: typeof page) => present(boardTools(board, { now: () => NOW, page: given }).find(({ name }) => name === "pair_code"), "the pair_code tool");
   const minted = await tool(page).call({});
   assert.match(minted.text, /^483920\n/);
   assert.deepEqual(page.calls, [{ method: "POST", path: "/api/pair-code", body: {} }]);

@@ -9,6 +9,7 @@ import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync
 import { basename, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
 import type { CommandDependencies } from "./command.types.ts";
@@ -84,7 +85,7 @@ test("a run stopped half way through an unused folder is finished by the next, t
   assert.equal(existsSync(doomed), false);
 
   const clock = new Map([["at", NOW]] as const);
-  const slow = host({ now: () => clock.get("at")!, pause: () => { clock.set("at", NOW + TIMER_RUN_MS); } });
+  const slow = host({ now: () => present(clock.get("at"), "the clock time stored under at"), pause: () => { clock.set("at", NOW + TIMER_RUN_MS); } });
   noPile(slow);
   folder(slow.root, UNUSED, { entries: Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`e${i}`, 1])) });
   timer(slow);
@@ -252,7 +253,7 @@ test("permission given while a pass runs is not followed by a day's rest", () =>
 
 test("a pass whose time runs out before the last removal does not call itself complete", () => {
   const clock = new Map([["at", NOW]] as const);
-  const at = host({ now: () => clock.get("at")!, pause: (ms) => { if (ms === LOOK_PAUSE_MS) clock.set("at", NOW + TIMER_RUN_MS); } });
+  const at = host({ now: () => present(clock.get("at"), "the clock time stored under at"), pause: (ms) => { if (ms === LOOK_PAUSE_MS) clock.set("at", NOW + TIMER_RUN_MS); } });
   noPile(at);
   const directory = folder(at.root, USED, { entries: {} });
   for (let i = 0; i < LOOKS_PER_PAUSE; i++) aged(join(directory, `e${i}`), 8);
@@ -319,7 +320,7 @@ test("a start with no flag removes nothing, and lists what waits", () => {
   const at = piled();
   const lines = runCommand([], at.deps);
   assert.deepEqual([readdirSync(join(at.root, USED)).toSorted(compareCodeUnits), readdirSync(join(at.root, UNUSED))], [["old-pile", "young"], ["a"]]);
-  assert.match(lines.at(-1)!, /^compile-cache removed=0 removed_bytes=0 left=1 left_bytes=\d+ waiting=2 waiting_bytes=\d+ complete=true$/);
+  assert.match(present(lines.at(-1), "the last line the command printed"), /^compile-cache removed=0 removed_bytes=0 left=1 left_bytes=\d+ waiting=2 waiting_bytes=\d+ complete=true$/);
   assert.equal(status(at).firstRunAt, new Date(NOW).toISOString());
 
   const allowed = { ...at, deps: { ...at.deps, env: {} } };

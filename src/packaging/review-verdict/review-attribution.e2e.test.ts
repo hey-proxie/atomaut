@@ -35,6 +35,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attributionContext } from "../../review/review-attribution.ts";
 import { DOOR } from "./review-attribution.test.support.ts";
@@ -163,8 +164,8 @@ test("#3030 (1): the first line is STILL validated as the verdict opener, and no
 test("#2127: the door writes `reviewer-2`'s own name, not a constant -- the mutation that would make "
   + "every review read as `reviewer` and hide the #2105 violation", () => {
   const { calls } = runDoor("reviewer-2", TSV);
-  const status = calls.find((c) => c.includes("statuses/"));
-  assert.ok(status!.includes(`context=${attributionContext("reviewer-2")}`), status!);
+  const status = present(calls.find((c) => c.includes("statuses/")), "the status post the door made");
+  assert.ok(status.includes(`context=${attributionContext("reviewer-2")}`), status);
 });
 
 test("#2127: with no session declared the review STILL POSTS, and the door says it is unattributed", () => {
@@ -190,7 +191,7 @@ test("#2528 (1): unset, run in `reviews/reviewer-<n>` for THIS pull request -> a
 
 test("#2528 (1): a SUBDIRECTORY of that tree derives the same name -- the pane may have `cd`-ed", () => {
   const { calls } = runDoor(null, TSV, { cwd: "reviews/reviewer-2105/packages/agent-org" });
-  assert.ok(statusOf(calls)!.includes(`context=${attributionContext("reviewer-2105")}`));
+  assert.ok(present(statusOf(calls), "the status post of a subdirectory run").includes(`context=${attributionContext("reviewer-2105")}`));
 });
 
 test("#2528 (1): NOT derivable -> the #2127 behaviour is unchanged: posts, no status, UNATTRIBUTED", () => {
@@ -215,7 +216,7 @@ test("#2528 (2): a derived name still needs the exact-body proof -- another sess
 
 test("#2528: a session the tick DID give the pane wins over the checkout -- derivation fills a gap, never overrides", () => {
   const { calls } = runDoor("reviewer-9", TSV, { cwd: "reviews/reviewer-2105" });
-  assert.ok(statusOf(calls)!.includes(`context=${attributionContext("reviewer-9")}`));
+  assert.ok(present(statusOf(calls), "the status post of a subdirectory run").includes(`context=${attributionContext("reviewer-9")}`));
 });
 
 test("#2127: a review that is not the newest one back from GitHub is NOT attributed -- the door never "

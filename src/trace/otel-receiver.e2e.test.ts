@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../lib/present.ts";
 import type { ProbeAddress } from "./otel-receiver.e2e.types.ts";
 import { lines, REQUEST, temporaryDirectory } from "./otel-receiver.test.support.ts";
 import { LOOPBACK } from "./otel-receiver-program.ts";
@@ -30,7 +31,7 @@ function untilListening(child: ReturnType<typeof spawn>) {
   return new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (code) => reject(new Error(`exited ${code} before listening`)));
-    child.stdout!.on("data", (chunk) => { if (String(chunk).includes("listening")) resolve(undefined); });
+    present(child.stdout, "the standard output stream of the child").on("data", (chunk) => { if (String(chunk).includes("listening")) resolve(undefined); });
   });
 }
 

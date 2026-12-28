@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { rowsHelpers } from "../../../src/plugins/rows-helpers.ts";
 import type { ItemRef, PortEvent } from "../../../src/ticket-port/port.types.ts";
 import { type GithubAdapterOptions, githubTicketAdapter as adapterOver, labelOfFlag as flagLabel, OPEN_ITEMS_QUERY } from "./adapter.ts";
@@ -22,8 +23,8 @@ const node = (number: number, projects: number[]) => ({ number, title: `row ${nu
 
 const page = (body: unknown) => () => JSON.stringify(body);
 
-const readChairmanItem = (login: string, logins: string[]) => githubTicketAdapter({ scope: SCOPE, chairmanLogins: logins,
-  run: () => JSON.stringify(issue({ labels: ["priority:chairman"], timeline: labeled(login) })) }).readItem(ROW)!;
+const readChairmanItem = (login: string, logins: string[]) => present(githubTicketAdapter({ scope: SCOPE, chairmanLogins: logins,
+  run: () => JSON.stringify(issue({ labels: ["priority:chairman"], timeline: labeled(login) })) }).readItem(ROW), "the ticket item read for the chairman row");
 
 const labeled = (login: string) => [{ __typename: "LabeledEvent", createdAt: "2026-10-09T11:00:00Z", actor: { login }, label: { name: "priority:chairman" } }];
 
@@ -66,7 +67,7 @@ function issue({ labels = ["ready"], status = "Ready", timeline = [] as unknown[
 test("#484 adapter: readItem asks ONE graphql call for the issue and returns the port's own vocabulary", () => {
   const { run, calls } = stub([{ when: isItemRead, reply: JSON.stringify(issue({ labels: ["in-progress", "lane:any", "answer:ceo", "out-of-release", "needs-triage"], status: "In progress",
     body: "Not-before: 2026-10-20\nWaiting-for: closed #4510\n" })) }]);
-  const item = githubTicketAdapter({ run, scope: SCOPE }).readItem(ROW)!;
+  const item = present(githubTicketAdapter({ run, scope: SCOPE }).readItem(ROW), "the ticket item at the row");
   assert.equal(calls.length, 1, "one call");
   assert.deepEqual(calls[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(calls[0].includes("owner=a11ign") && calls[0].includes("name=agent-org") && calls[0].includes("number=484"), `aimed at the row: ${calls[0].join(" ")}`);

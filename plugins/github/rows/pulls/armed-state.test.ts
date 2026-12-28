@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { armedFromApi, armedNodeOf, armedQueryArguments, armedReason, EJECTION_QUERY, ejectionQueryArguments, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };
@@ -33,7 +34,7 @@ test("the armed query is one GraphQL read of the pull request, aimed at its owne
   const commandArguments = armedQueryArguments({ number: 3460, repo: "a11ign/a11ign" });
   assert.deepEqual(commandArguments.slice(0, 2), ["api", "graphql"]);
   assert.ok(commandArguments.includes("o=a11ign") && commandArguments.includes("r=a11ign") && commandArguments.includes("n=3460"), commandArguments.join(" "));
-  assert.match(commandArguments.find((argument) => argument.startsWith("query="))!, /merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}/, "all three states are asked for: dropping one makes the rule answer false for it (#2004)");
+  assert.match(present(commandArguments.find((argument) => argument.startsWith("query=")), "the GraphQL query of the armed state read"), /merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}/, "all three states are asked for: dropping one makes the rule answer false for it (#2004)");
   assert.deepEqual(commandArguments.slice(-2), ["--jq", ".data.repository.pullRequest"]);
 });
 
@@ -75,7 +76,7 @@ test("#3487 (4): an answer with no history is null, never 'not ejected'; a refus
 
 test("the ejection query asks the last ten queue and push events of the pull request, and its arguments are armedQueryArgs' shape", () => {
   const commandArguments = ejectionQueryArguments({ number: 3460, repo: "a11ign/a11ign" });
-  assert.match(commandArguments.find((argument) => argument.startsWith("query="))!, /timelineItems\(last:10,itemTypes:\[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT\]\)/);
+  assert.match(present(commandArguments.find((argument) => argument.startsWith("query=")), "the GraphQL query of the armed state read"), /timelineItems\(last:10,itemTypes:\[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT\]\)/);
   assert.deepEqual(commandArguments.filter((argument) => /^[orn]=/.test(argument)), ["o=a11ign", "r=a11ign", "n=3460"]);
 });
 

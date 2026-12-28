@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -46,7 +47,7 @@ function boardOf(over: RunOverride = () => ({})) {
     return value;
   };
   const board: BoardClient = { read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };
-  const tool = (name: string) => [...actionTools({ board }), ...readTools({ board, now: Date.now })].find((each) => each.name === name)!;
+  const tool = (name: string) => present([...actionTools({ board }), ...readTools({ board, now: Date.now })].find((each) => each.name === name), "the decision or ticket tool of the given name");
   return { tool };
 }
 

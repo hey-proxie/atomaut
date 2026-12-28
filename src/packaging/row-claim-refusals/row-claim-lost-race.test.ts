@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
@@ -50,7 +51,7 @@ function racing(host: ReturnType<typeof createFakeCodeHost>, world: FakeRowsWorl
 }
 
 function landRival(world: FakeRowsWorld): void {
-  const { labels } = world.rows.get(ROW)!;
+  const { labels } = present(world.rows.get(ROW), "the row the rival session claims");
   if (labels.includes(`session:${MINE}`) && !labels.includes(`session:${RIVAL}`)) labels.push(`session:${RIVAL}`);
 }
 
@@ -63,7 +64,7 @@ test("a claim that another session's label lands on before the re-read is refuse
   const result = claimRow(ROW, MINE, { run: noRun as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, false, JSON.stringify(result));
   assert.match((result as ReasonRecord).reason, new RegExp(`lost a race to ${RIVAL}`));
-  const labels = race.world.rows.get(ROW)!.labels;
+  const labels = present(race.world.rows.get(ROW), "the row the lost race was on").labels;
   assert.equal(labels.includes(`session:${MINE}`), false, "its own session label is taken back");
   assert.ok(labels.includes(`session:${RIVAL}`), "the rival's is left");
   assert.ok(labels.includes("in-progress"), "and the label the rival's claim needs");

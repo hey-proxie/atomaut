@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 
@@ -58,7 +59,7 @@ test("a row's label names, title and body are the world's row, and a row it does
   assert.throws(() => rows.restLabelNamesOf({ repo: "a11ign/a11ign", number: 99, run: refused }), /holds no row/);
   const read = rows.restLabelNamesOf({ repo: "a11ign/a11ign", number: 7, run: refused });
   read.push("mutated");
-  assert.deepEqual(world.rows.get(7)!.labels, ["tier:haiku", "in-progress"], "a caller that edits the list it was given does not edit the row");
+  assert.deepEqual(present(world.rows.get(7), "the row with number 7 in the world").labels, ["tier:haiku", "in-progress"], "a caller that edits the list it was given does not edit the row");
 });
 
 test("a seeded pull request is what the review eval reads, and an unseeded one is refused", () => {

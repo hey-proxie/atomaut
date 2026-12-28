@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { readQueueFailure, readQueueFailureAsync } from "./merge-queue.ts";
 import type { Annotations, Answers } from "./unstarted-jobs.test.types.ts";
 
@@ -21,7 +22,7 @@ const listed = (...jobs: unknown[]) => ({ [RUN]: { total_count: jobs.length, job
 const failureLevel = (message: string) => [{ annotation_level: "failure", message }];
 const read = async (answers: Answers) => {
   const failure = await readQueueFailureAsync(PULL, GROUP, fakeGh(answers).gh);
-  return failure!.jobs;
+  return present(failure, "the queue failure read from the answers").jobs;
 };
 const marks = async (answers: Answers) => {
   const jobs = await read(answers);
@@ -52,14 +53,14 @@ function annotationsAnswer(annotations: Annotations, id: string): string {
 test("HEY-545: run 52299569802's suite (3) never started, with GitHub's words, and its gate ran a step of its own", async () => {
   const fake = fakeGh();
   const failure = await readQueueFailureAsync(PULL, GROUP, fake.gh);
-  assert.deepEqual(failure!.jobs.map(({ name, unstarted }) => [name, unstarted]), [["suite (3)", { cause: CAUSE }], ["gate", undefined]]);
+  assert.deepEqual(present(failure, "the queue failure read from the answers").jobs.map(({ name, unstarted }) => [name, unstarted]), [["suite (3)", { cause: CAUSE }], ["gate", undefined]]);
   assert.deepEqual(fake.asked.filter((path) => path.includes("annotations")), [`repos/hey-proxie/atomaut/check-runs/${SUITE}/annotations`], "one call, for the job with no step of its own, and no log");
 });
 
 test("HEY-545: the synchronous read marks the same job, and reads no annotation", () => {
   const fake = fakeGh();
   const failure = readQueueFailure(PULL, GROUP, fake.sync);
-  assert.deepEqual(failure!.jobs.map(({ name, unstarted }) => [name, unstarted]), [["suite (3)", { cause: null }], ["gate", undefined]]);
+  assert.deepEqual(present(failure, "the queue failure read from the answers").jobs.map(({ name, unstarted }) => [name, unstarted]), [["suite (3)", { cause: null }], ["gate", undefined]]);
   assert.equal(fake.asked.some((path) => path.includes("annotations")), false);
 });
 
@@ -96,16 +97,17 @@ test("HEY-545: annotations that cannot be read, that are no list, or that hold n
 
 test("HEY-545: a long cause is cut at 160 characters", async () => {
   const [found] = await read({ jobs: listed(job(1)), annotations: { 1: failureLevel("x".repeat(400)) } });
-  assert.equal(found.unstarted!.cause, `${"x".repeat(159)}…`);
+  assert.equal(present(found.unstarted, "the unstarted job of the first read").cause, `${"x".repeat(159)}…`);
   const [whole] = await read({ jobs: listed(job(1)), annotations: { 1: failureLevel("y".repeat(160)) } });
-  assert.equal(whole.unstarted!.cause, "y".repeat(160));
+  assert.equal(present(whole.unstarted, "the unstarted job of the whole read").cause, "y".repeat(160));
 });
 
 test("HEY-545: when one run's job list is cut short, no job of any run is said to be unstarted", async () => {
   const other = { ...RECORDED.run, id: RUN + 1 };
   const answers = { runs: [RECORDED.run, other], jobs: { [RUN]: { total_count: 1, jobs: [job(1)] }, [RUN + 1]: { total_count: 101, jobs: [job(2)] } }, annotations: { 1: [], 2: [] } };
   assert.deepEqual(await marks(answers), [["job 1", undefined], ["job 2", undefined]]);
-  assert.deepEqual(readQueueFailure(PULL, GROUP, fakeGh(answers).sync)!.jobs.map(({ unstarted }) => unstarted), [undefined, undefined]);
+  const queueFailure = present(readQueueFailure(PULL, GROUP, fakeGh(answers).sync), "the queue failure read by the sync client");
+  assert.deepEqual(queueFailure.jobs.map(({ unstarted }) => unstarted), [undefined, undefined]);
 });
 
 test("HEY-545: GitHub's closing step is not one of ours, and only a cancelled job with no step is an unacquired one", async () => {

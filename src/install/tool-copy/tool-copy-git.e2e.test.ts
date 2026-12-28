@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { World } from "./index.types.ts";
 import type { WorldMaker } from "./tool-copy-git.e2e.types.ts";
 import { copyGitCli } from "./tool-copy-git.ts";
@@ -15,8 +18,12 @@ function memory(): World {
   const { tool, old, source, ahead, checkout, repositories, seams } = memoryHistory();
   const [behind, front, tagged] = [checkout("behind", old), checkout("front", ahead), checkout("tagged", "v0.304.1")];
   repositories.tags.add("older-than-front");
-  repositories.at.get(front)!.refs.set("older-than-front", old);
-  return { tool, git: seams.git, old, source, ahead, behind, front, tagged, plain: join(tool, "..", "plain"), stranger: join(tool, "..", "stranger") };
+  present(repositories.at.get(front), "the repository record of the front checkout").refs.set("older-than-front", old);
+  const stranger = join(tool, "..", "stranger");
+  const elsewhere = new MemoryRepository(temporaryDirectory("tool-copy-stranger-"));
+  elsewhere.commit("elsewhere");
+  repositories.at.set(stranger, elsewhere);
+  return { tool, git: seams.git, old, source, ahead, behind, front, tagged, plain: join(tool, "..", "plain"), stranger };
 }
 
 const worlds: [string, WorldMaker][] = [["git", () => ({ ...real(), git: copyGitCli })], ["memory", memory]];
@@ -42,6 +49,6 @@ function contractCases(name: string, world: WorldMaker): void {
 
 function assertAncestry({ git, front, old, source, ahead, stranger, plain }: World): void {
   const asked = [[front, source, ahead], [front, source, source], [front, ahead, old], [front, source.slice(0, 7), ahead.slice(0, 7)], [stranger, source, "HEAD"], [plain, source, ahead]];
-  const answers = asked.map(([repository, ancestor, commit]) => git.ancestry(repository, { ancestor, commit: commit === "HEAD" ? git.commitOf(repository, "HEAD")! : commit }));
+  const answers = asked.map(([repository, ancestor, commit]) => git.ancestry(repository, { ancestor, commit: commit === "HEAD" ? present(git.commitOf(repository, "HEAD"), "the head commit of the repository") : commit }));
   assert.deepEqual(answers, ["ancestor", "ancestor", "not-ancestor", "ancestor", "unknown", "unknown"]);
 }

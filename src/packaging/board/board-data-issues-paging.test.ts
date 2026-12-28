@@ -14,6 +14,7 @@ import { afterEach, test } from "node:test";
 
 import { issues } from "../../board/board-data.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -38,8 +39,8 @@ function trackerOf(total: number, fault: IssuePageFault = (page) => page) {
   }
   const pages: (string | null)[] = [];
   const watched = watchedRows(host);
-  const honest = watched.host.rows!.issuePageOf;
-  watched.host.rows!.issuePageOf = (request) => { pages.push(request.after); return fault(honest(request), request.after); };
+  const honest = present(watched.host.rows, "the rows of the watched host").issuePageOf;
+  present(watched.host.rows, "the rows of the watched host").issuePageOf = (request) => { pages.push(request.after); return fault(honest(request), request.after); };
   substituteCodeHost(watched.host);
   return { pages };
 }

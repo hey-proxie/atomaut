@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import {
   describeInstalled, fetchHerdrNewest, herdrOutput, type HerdrStatus, type HerdrStatusFile, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates,
@@ -12,7 +13,7 @@ import type { RunResult } from "./service.ts";
 
 const states = (text: string) => integrationStates(text).map(({ name, state, detail }) => [name, state, detail]);
 
-const installedAt = (ref: string | false) => installedPlugin(pluginsJson(ref), REPO)!;
+const installedAt = (ref: string | false) => present(installedPlugin(pluginsJson(ref), REPO), "the installed plugin of this repository");
 
 test("A11-184: the integration status is read per agent: current, outdated (v8 < v10), not installed, no line, and a line that is not a state", () => {
   assert.deepEqual(states(statusText("current (v10)", "current (v8)")), [["claude", "current", "current (v10)"], ["codex", "current", "current (v8)"], ["opencode", "current", "current (v13)"]]);
@@ -382,7 +383,7 @@ const status = (plugin: object) => JSON.stringify({ checkedAt: "x", herdr: { new
 
 test("A11-287: of several copies of a repository the current one has the highest release tag, then the latest install, then the last in the file; an entry with no source matches on its id", () => {
   const ids = (json: object[]) => {
-    const found = pluginEntries(JSON.stringify(json), REPO)!;
+    const found = present(pluginEntries(JSON.stringify(json), REPO), "the plugin entries of this repository");
     return [found.current.pluginId, found.stale.map(({ pluginId }) => pluginId)];
   };
   assert.deepEqual(ids([entry("a", "v0.4.16", 1), entry("b", "v0.4.13", 9)]), ["a", ["b"]], "the higher tag wins over the later install");

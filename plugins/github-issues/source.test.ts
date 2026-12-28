@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
@@ -67,7 +68,7 @@ test("a plan is kept as a comment once, moves a Backlog ticket to the planned st
   assert.deepEqual([ticket?.status, ticket?.uploads], ["Planned", ["A-0001-plan-x.md"]]);
   const thread = await source.readComments!("GH-1");
   assert.deepEqual(thread.comments, [], "a plan comment is a file, not discussion");
-  await assertDownloadsPlan(source, ticket!);
+  await assertDownloadsPlan(source, present(ticket, "the ticket under test"));
   await source.detachPlan!("GH-1", ["A-0001-plan-x.md"]);
   const detached = await source.read("GH-1");
   assert.deepEqual(detached?.uploads, []);

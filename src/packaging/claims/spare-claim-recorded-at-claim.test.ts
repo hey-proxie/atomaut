@@ -12,6 +12,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { dirname } from "node:path";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
@@ -124,7 +125,7 @@ function claim({ session, row, command = "claim" }: ClaimOptions) {
  * @param row the row the session releases
  */
 function release(fixture: Fixture, session: string, row: number) {
-  const held = fixture.world.rows.get(row)!;
+  const held = present(fixture.world.rows.get(row), "the fixture row with that number");
   assert.ok(held.labels.includes(`session:${session}`), `${session} held #${row} before the release, so the release is of a real claim`);
   held.labels = ["ready"];
 }

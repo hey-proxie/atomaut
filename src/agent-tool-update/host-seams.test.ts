@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { hostSeams } from "./host-seams.ts";
 import type { ScratchHomeBody, SmokeFailures } from "./host-seams.types.ts";
 import { TRUST } from "./trust-fixture.ts";
@@ -78,8 +79,8 @@ function assertSmokeRoad(calls: string[][], { startFails, readFails }: SmokeFail
   assert.ok(raw.opened);
   assert.equal(raw.opened && raw.started, !startFails);
   assert.equal(raw.opened && raw.pane, readFails ? null : TRUST);
-  assert.deepEqual(calls.at(-1)!.slice(0, 5), ["--session", "org", "workspace", "close", "w9"], "the scratch workspace is closed");
-  const start = calls.find((c) => c[2] === "agent" && c[3] === "start")!;
+  assert.deepEqual(present(calls.at(-1), "the last command run on the host").slice(0, 5), ["--session", "org", "workspace", "close", "w9"], "the scratch workspace is closed");
+  const start = present(calls.find((c) => c[2] === "agent" && c[3] === "start"), "the recorded call that starts the agent");
   assert.equal(start[start.indexOf("--kind") + 1], "claude");
   assert.deepEqual(start.slice(start.indexOf("--") + 1), ["--model", "x"], "the seat's own launch arguments follow herdr's `--`");
 }

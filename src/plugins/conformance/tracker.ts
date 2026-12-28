@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { createdKeyOf } from "../../ticket-mode/run-filing/writer.ts";
 import type { TicketSource } from "../contracts/tracker.types.ts";
 import { PRIORITIES } from "../contracts/tracker-records.ts";
@@ -242,8 +243,8 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.addBlockers === "function" && typeof source.blockers === "function" && probe.other !== undefined,
     reason: "the tracker has no addBlockers or blockers, or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.addBlockers!(probe.known, [probe.other!]);
-      await source.addBlockers!(probe.known, [probe.other!]);
+      await source.addBlockers!(probe.known, [present(probe.other, "the second ticket named by the probe")]);
+      await source.addBlockers!(probe.known, [present(probe.other, "the second ticket named by the probe")]);
       const blockers = await expectMap(source.blockers!([probe.known]), "blockers()");
       const held = blockers.get(probe.known);
       expect(Array.isArray(held) && held.filter((blocker) => blocker.key === probe.other).length === 1, `${probe.other} must block ${probe.known} exactly once after two calls`);
@@ -253,7 +254,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.addBlockers === "function" && typeof source.blockers === "function" && probe.other !== undefined,
     reason: "the tracker has no addBlockers or blockers, or the probe names no second ticket (titles are optional, contract 1.6)",
     run: async ({ source, probe }) => {
-      await source.addBlockers!(probe.known, [probe.other!]);
+      await source.addBlockers!(probe.known, [present(probe.other, "the second ticket named by the probe")]);
       const blockers = await expectMap(source.blockers!([probe.known]), "blockers()");
       const held = blockers.get(probe.known);
       expect(Array.isArray(held), `blockers() must give ${probe.known} a list of blockers after addBlockers`);
@@ -330,8 +331,8 @@ const FILING: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.link === "function" && probe.other !== undefined,
     reason: "the tracker has no link, which is optional (contract 1.10), or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      const first = await source.link!(probe.known, probe.other!, "related");
-      const second = await source.link!(probe.known, probe.other!, "related");
+      const first = await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const second = await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
       expect(isObject(first) && first.added === true, `link(${probe.known}, ${probe.other}, "related") must answer added: true the first time`);
       expect(isObject(second) && second.added === false, "the same relation made again must answer added: false and write nothing");
       expect(await throws(() => source.link!(probe.known, probe.missing, "related")), `link() must throw for ${probe.missing}, which the tracker has none of`);
@@ -341,9 +342,9 @@ const FILING: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.link === "function" && typeof source.blockers === "function" && probe.other !== undefined,
     reason: "the tracker has no link or blockers, or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.link!(probe.known, probe.other!, "blocks");
-      const blockers = await expectMap(source.blockers!([probe.other!]), "blockers()");
-      const held = blockers.get(probe.other!);
+      await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
+      const blockers = await expectMap(source.blockers!([present(probe.other, "the second ticket named by the probe")]), "blockers()");
+      const held = blockers.get(present(probe.other, "the second ticket named by the probe"));
       expect(Array.isArray(held) && held.filter((blocker) => blocker.key === probe.known).length === 1, `after link(${probe.known}, ${probe.other}, "blocks"), ${probe.known} must block ${probe.other} exactly once`);
     },
   },
@@ -351,9 +352,9 @@ const FILING: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.link === "function" && typeof source.unlink === "function" && probe.other !== undefined,
     reason: "the tracker has no unlink, which is optional (contract 1.12), or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.link!(probe.known, probe.other!, "related");
-      const first = await source.unlink!(probe.known, probe.other!, "related");
-      const second = await source.unlink!(probe.known, probe.other!, "related");
+      await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const first = await source.unlink!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const second = await source.unlink!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
       expect(isObject(first) && first.removed === true, `unlink(${probe.known}, ${probe.other}, "related") must answer removed: true after link made it`);
       expect(isObject(second) && second.removed === false, "a relation already removed must answer removed: false and write nothing");
       expect(await throws(() => source.unlink!(probe.known, probe.missing, "related")), `unlink() must throw for ${probe.missing}, which the tracker has none of`);
@@ -363,10 +364,10 @@ const FILING: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.link === "function" && typeof source.unlink === "function" && typeof source.blockers === "function" && probe.other !== undefined,
     reason: "the tracker has no link, unlink or blockers, or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.link!(probe.known, probe.other!, "blocks");
-      await source.unlink!(probe.known, probe.other!, "blocks");
-      const blockers = await expectMap(source.blockers!([probe.other!]), "blockers()");
-      const held = (blockers.get(probe.other!) ?? []) as readonly Blocker[];
+      await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
+      await source.unlink!(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
+      const blockers = await expectMap(source.blockers!([present(probe.other, "the second ticket named by the probe")]), "blockers()");
+      const held = (blockers.get(present(probe.other, "the second ticket named by the probe")) ?? []) as readonly Blocker[];
       expect(held.every((blocker) => blocker.key !== probe.known), `after unlink(${probe.known}, ${probe.other}, "blocks"), ${probe.known} must no longer block ${probe.other}`);
     },
   },
@@ -401,7 +402,7 @@ const UPKEEP: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ source, probe }) => typeof source.archive === "function" && probe.closed !== undefined,
     reason: "the tracker has no archive, which is optional (contract 1.11), or the probe names no closed ticket",
     run: async ({ source, probe }) => {
-      const closed = probe.closed!;
+      const closed = present(probe.closed, "the closed ticket named by the probe");
       await source.archive!(closed);
       await source.archive!(closed);
       const read = await source.read(closed);
@@ -422,7 +423,7 @@ const newName = (what: string): string => `Conformance ${what} ${Date.now().toSt
 const setupCheck = (run: SetupCheckRun): Conditional<Subject> => ({
   applies: ({ source, probe }) => source.setup !== undefined && probe.team !== undefined,
   reason: "the tracker has no setup, which is optional (contract 1.14), or the probe names no team",
-  run: ({ source, probe }) => run(source.setup!, probe.team!, source),
+  run: ({ source, probe }) => run(present(source.setup, "the setup of the tracker"), present(probe.team, "the team named by the probe"), source),
 });
 
 /** Contract 1.14's setup (HEY-8): a state, a label and an epic it created are read back. */

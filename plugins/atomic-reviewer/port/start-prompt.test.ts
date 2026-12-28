@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { CI_COST_RULE } from "../ci-rule.ts";
 import { DECLARED_GAP_RULE } from "../declared-gap-rule.ts";
@@ -23,10 +24,10 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff: diff.reviewDiff });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }), { label: "reviewer-7" });
-  const prompt = herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
+  const prompt = present(herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr call that asks the reviewer");
   const GATE_WORDS = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
   const DIFF_WORDS = reviewDiffWords({ base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "h1", files: ["src/a.ts"] });
-  assert.equal(prompt.at(-1)!.split(POSTING)[0], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
+  assert.equal(present(prompt.at(-1), "the prompt text the reviewer was given").split(POSTING)[0], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
 
@@ -36,7 +37,7 @@ async function promptFor(note: PackageNote, brief?: Parameters<ReturnType<typeof
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
     checkout: async () => ({ path: "/work/pr-7", head: "h1", ...note }), reviewDiff: answeredReviewDiff().reviewDiff });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, brief), { label: "reviewer-7" });
-  return herd.calls.find((arguments_) => arguments_.includes("prompt"))!.at(-1)!;
+  return present(present(herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr call that asks the reviewer").at(-1), "the prompt text sent with the brief");
 }
 
 test("HEY-275: what the board says of a checkout's packages is in the first review's prompt and the re-review's, and without it each prompt is what it was", async () => {
@@ -56,7 +57,7 @@ function diffPort({ base, reviewDiff }: DiffPortOptions) {
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", ...(base !== undefined && { base }) })),
     spawn: async (order) => { spawned.push(order.session); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff });
-  const prompts = (): string[] => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1)!);
+  const prompts = (): string[] => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => present(arguments_.at(-1), "the prompt text of each herdr call"));
   return { port, spawned, prompts };
 }
 

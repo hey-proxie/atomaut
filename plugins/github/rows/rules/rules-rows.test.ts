@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { recording } from "../recording-run.test.support.ts";
 import { rulesRows } from "./rules-rows.ts";
 import type { RowRead } from "./rules-rows.types.ts";
@@ -44,7 +45,7 @@ test("the review-health reads: the list never asks for `commits`, and a pull req
   const list = recording([{ number: 1, headRefOid: "a" }]);
   assert.deepEqual(rulesRows.openPullReviewsOf({ repo: REPO, limit: 200, run: list.run }), [{ number: 1, headRefOid: "a" }]);
   assert.deepEqual(list.asked, [["pr", "list", "--repo", REPO, "--state", "open", "--limit", "200", "--json", "number,headRefOid,reviewDecision,reviews,author"]]);
-  assert.ok(!list.asked[0].at(-1)!.split(",").includes("commits"), "#2316: GitHub refused the whole query when the list carried `commits`");
+  assert.ok(!present(list.asked[0].at(-1), "the json fields argument of the pr list").split(",").includes("commits"), "#2316: GitHub refused the whole query when the list carried `commits`");
 
   const commits = recording({ commits: [{ messageHeadline: "fix" }] });
   assert.deepEqual(rulesRows.commitsOfPull({ repo: REPO, number: 4, run: commits.run }), [{ messageHeadline: "fix" }]);

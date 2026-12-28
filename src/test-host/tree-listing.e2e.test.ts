@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { present } from "../lib/present.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { listingsOf, recordIn, writeRecord } from "./tree-listing.ts";
@@ -37,8 +38,8 @@ test("an end-to-end file keeps the real git: the run hands it no record", () => 
 test("the record read back answers as git does, for each listing and for a folder", () => {
   committed(["README.md", "docs/a.md", "docs/é.md", "docsite/b.md"]);
   writeRecord(SCRATCH, listingsOf([REPOSITORY]));
-  const record = recordIn(SCRATCH)!;
+  const record = present(recordIn(SCRATCH), "the record in the scratch folder");
   for (const arguments_ of [["ls-files"], ["ls-tree", "HEAD", "--"]]) assert.equal(record(REPOSITORY, arguments_), git(...arguments_), arguments_.join(" "));
-  assert.equal(record(REPOSITORY, ["ls-files", "--", "docs/"])!.trim(), git("ls-files", "--", "docs/").trim());
+  assert.equal(present(record(REPOSITORY, ["ls-files", "--", "docs/"]), "the record answer for the docs folder").trim(), git("ls-files", "--", "docs/").trim());
   assert.throws(() => record(REPOSITORY, ["ls-tree", "origin/main", "--"]), /origin\/main/);
 });

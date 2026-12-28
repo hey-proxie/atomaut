@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 
 import { hostSeams } from "../../agent-tool-update/host-seams.ts";
 import { HERDR_AGENT_NAME, herdrAgentName } from "../../agents/herdr-agents.ts";
+import { present } from "../../lib/present.ts";
 import { promptWithContext } from "../../sessions/prompt-session-program.ts";
 import { clearContext } from "../../ticket-mode/seat-prompt/context-reset.ts";
 import { sessionAllowance } from "../../ticket-mode/seat-prompt/seat-allowance.ts";
@@ -62,7 +63,7 @@ test("A11-241: the smoke scratch pane's workspace, agent start and agent read us
   const created = JSON.stringify({ result: { workspace: { workspace_id: "w1" }, root_pane: { pane_id: "w1:p1" } } });
   const run = (commandArguments: string[]): string => (herdr.run(commandArguments) && commandArguments.includes("create") ? created : "{}");
   smokeWithFarFutureClock(run);
-  const create = herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
+  const create = present(herdr.calls.find((commandArguments) => commandArguments.includes("create")), "the herdr call that creates a workspace");
   const [started] = herdr.named("start");
   assert.match(started, HERDR_AGENT_NAME);
   assert.equal(create[create.indexOf("--label") + 1], started, "the workspace label is the agent's name, as it was");

@@ -1,4 +1,5 @@
 // @ts-check
+import { present } from "../../../lib/present.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { FakeRowsWorld } from "../code-host-rows.ts";
 
@@ -22,7 +23,7 @@ function reviewsOfPull(world: FakeRowsWorld, number: number) {
 function newestMergedPulls(world: FakeRowsWorld, window: number) {
   return world.pulls.values()
     .filter((pull) => pull.merged && pull.mergedAt !== null).toArray()
-    .toSorted((a, b) => Date.parse(b.updatedAt ?? b.mergedAt!) - Date.parse(a.updatedAt ?? a.mergedAt!))
+    .toSorted((a, b) => Date.parse(b.updatedAt ?? present(b.mergedAt, "the merge time of the second pull request")) - Date.parse(a.updatedAt ?? present(a.mergedAt, "the merge time of the first pull request")))
     .slice(0, window)
     .map((pull) => ({ number: pull.number, mergedAt: pull.mergedAt, reviews: [...(pull.reviews ?? [])], queuedAt: [...(pull.queuedAt ?? [])] }));
 }

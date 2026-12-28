@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { decide } from "../decisions/decision-provider.ts";
+import { present } from "../lib/present.ts";
 import { choice, JEV, ON, QUESTIONS, rig, STATE, violation } from "./engineer-route-fixture.ts";
 
 /** The 200 the API answered the first valid request with (2026-10-09T23:10Z): a zero-based, fractional score, and a choice under the floor. Recorded, not invented. */
@@ -21,7 +22,7 @@ test("CONTROL: the same request with the score's `criteria` left off is the API'
   const noLevels = { ...QUESTIONS, score: { ...QUESTIONS.score, levels: undefined as never } };
   const decision = await decide("model-routing", { state: STATE, questions: noLevels, deps: rigged.deps });
   assert.deepEqual([decision.via, decision.reason], ["none", "the API answered HTTP 422"]);
-  assert.match(violation(rigged.sent[0])!, /^score\.criteria/);
+  assert.match(present(violation(rigged.sent[0]), "the schema violation in the first request sent"), /^score\.criteria/);
   assert.deepEqual(Object.values(decision.answers).map((a) => a.fellBack), [true, true, true, true], "one invalid question rejects the whole request");
   assert.equal(rigged.log()[0].answers.mechanical.reason, "the API answered HTTP 422");
 });

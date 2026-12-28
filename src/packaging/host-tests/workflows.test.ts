@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { GROUPS } from "../../../scripts/host-tests/groups.ts";
+import { present } from "../../lib/present.ts";
 import { VECTOR_ARCHIVES, VECTOR_VERSION } from "../../monitoring/install-program.ts";
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
@@ -36,7 +37,7 @@ test("the job chooses before it installs, and does nothing more when the change 
 
 test("the runner gets the Vector version and archive the installer pins", () => {
   const script = read("scripts/host-tests/prepare-runner.sh");
-  const { sha256, target } = VECTOR_ARCHIVES.x64!;
+  const { sha256, target } = present(VECTOR_ARCHIVES.x64, "the pinned Vector archive for x64");
   for (const pinned of [`version=${VECTOR_VERSION}\n`, `sha256=${sha256}\n`, `vector-$version-${target}.tar.gz`]) assert.ok(script.includes(pinned), pinned);
 });
 

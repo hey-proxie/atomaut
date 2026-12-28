@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from "node:path";
 
 import { realLocation } from "../lib/git/real-location.ts";
+import { present } from "../lib/present.ts";
 import type { Commit, Head, Identity, State } from "./claim-git-memory-state.test.support.types.ts";
 
 export const FIXTURE: Identity = { name: "fixture", email: "fixture@example.invalid" };
@@ -55,7 +56,7 @@ export function moveHead(state: State, folder: string, sha: string): void {
   else state.branches.set(head.branch, sha);
 }
 
-export const filesAt = (state: State, sha: string): Record<string, string> => state.commits.get(sha)!.files;
+export const filesAt = (state: State, sha: string): Record<string, string> => present(state.commits.get(sha), "the commit of the given sha").files;
 
 export function commitAt(state: State, folder: string, ref: string): string {
   const sha = lookUp(state, folder, ref);
@@ -65,10 +66,10 @@ export function commitAt(state: State, folder: string, ref: string): string {
 
 /** The commit `ref` stands for in `folder` of `state`, or `undefined`: a name of {@link named}, with `^{commit}` or `^<parent>` after it. */
 export function lookUp(state: State, folder: string, ref: string): string | undefined {
-  const [, name, parent] = /^(.*?)(?:\^(\d|\{commit\}))?$/.exec(ref)!;
+  const [, name, parent] = present(/^(.*?)(?:\^(\d|\{commit\}))?$/.exec(ref), "the name and parent parsed from the ref");
   const sha = named(state, folder, name);
   if (parent === undefined || parent === "{commit}" || sha === undefined) return sha;
-  return state.commits.get(sha)!.parents[Number(parent) - 1];
+  return present(state.commits.get(sha), "the commit of the given sha").parents[Number(parent) - 1];
 }
 
 /** `HEAD`, `FETCH_HEAD`, `origin/<branch>`, a ref, `refs/heads/<branch>`, a branch, a tag, or a commit by its name or by the first seven characters of it or more. Takes `state`, `folder`, `ref`. */
@@ -81,7 +82,7 @@ function named(state: State, folder: string, ref: string): string | undefined {
 
 export function headSha(state: State, folder: string): string {
   const head = headOf(state, folder);
-  return "sha" in head ? head.sha : state.branches.get(head.branch)!;
+  return "sha" in head ? head.sha : present(state.branches.get(head.branch), "the commit sha of the head branch");
 }
 
 function commitNamed(state: State, ref: string): string | undefined {
@@ -103,7 +104,7 @@ export function history(state: State, sha: string): Set<string> {
  */
 function newlySeen(state: State, seen: Set<string>, nearest: string[]): string[] {
   const next: string[] = [];
-  const parents = nearest.flatMap((at) => state.commits.get(at)!.parents);
+  const parents = nearest.flatMap((at) => present(state.commits.get(at), "the commit with the given sha").parents);
   for (const parent of parents) if (!seen.has(parent)) { seen.add(parent); next.push(parent); }
   return next;
 }

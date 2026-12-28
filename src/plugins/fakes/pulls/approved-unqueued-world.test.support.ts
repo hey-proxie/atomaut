@@ -1,3 +1,4 @@
+import { present } from "../../../lib/present.ts";
 import type { MergedPr } from "../../../pulls/approved-unqueued.types.ts";
 import { rows } from "../../rows.ts";
 import type { FakeRowPull } from "../code-host-rows.ts";
@@ -36,7 +37,7 @@ export function seeded({ repo, now, readingRow }: DaysWorld, { comments = [], ar
   });
   const asked = (operation: string) => calls.filter((call) => call.op === operation).map((call) => call.request);
   const writes = () => calls.filter((call) => call.op === "postRowComment" || call.op === "editComment");
-  return { run: answerFakeGh, held: world, calls, asked, writes, comments: () => world.rows.get(readingRow)!.comments };
+  return { run: answerFakeGh, held: world, calls, asked, writes, comments: () => present(world.rows.get(readingRow), "the row being read in the fake world").comments };
 }
 
 function answerFakeGh(arguments_: string[]): string {

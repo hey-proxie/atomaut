@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
@@ -25,7 +26,7 @@ function githubIssuesTracker(github: ReturnType<typeof fakeGitHub>): FixtureTrac
   return {
     block: { provider: "github-issues", repo: FAKE_REPO, prefix: PREFIX, token: { path: TOKEN_FILE } },
     build: (settings) => create(settingsOfBlock(settings.providers.blocks.tracker), dependenciesFor("tracker", dependencies)),
-    linkPull: (key, url, state) => github.linkPull(numberOf(PREFIX, key)!, url, state),
+    linkPull: (key, url, state) => github.linkPull(present(numberOf(PREFIX, key), "the issue number of the ticket key"), url, state),
   };
 }
 
@@ -55,7 +56,7 @@ async function assertEndsClosed(github: ReturnType<typeof fakeGitHub>, fixture: 
   assert.equal(ticket?.status, "Todo");
   fixture.queueTickets([ticket]);
   await workAndMerge(fixture, "GH-1", () => github.held.get(1)?.state === "closed");
-  const issue = github.held.get(1)!;
+  const issue = present(github.held.get(1), "the fake github issue numbered 1");
   assert.equal(fixture.pulls.allMerged(), true, "the pull request merged");
   assert.equal(issue.state, "closed", "the issue is closed");
   assert.equal(issue.state_reason, "completed", "closed as completed, which the plugin reads as Done");

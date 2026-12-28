@@ -12,6 +12,7 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { moveRequestedPrimary, primaryToUpdate } from "../../update-primary-program.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
@@ -21,7 +22,7 @@ import type { ClonedPrimary, MoveInvocation } from "./update-primary-repository.
 function move({ witness, control }: ReturnType<typeof twoPrimaries>, { cwd, argv = [], env }: MoveInvocation) {
   const all = [witness, control];
   const git = commonDirectoryGit({ primaries: new Map(all.map((p) => [p.primary, p.state])), worktrees: new Map(all.map((p) => [p.worktree, p.primary])) });
-  return moveRequestedPrimary({ argv, env, cwd, git, moves: (root) => ({ run: primaryGit(all.find((p) => p.primary === root)!.state), changed: () => [] }) });
+  return moveRequestedPrimary({ argv, env, cwd, git, moves: (root) => ({ run: primaryGit(present(all.find((p) => p.primary === root), "the primary repository at the root").state), changed: () => [] }) });
 }
 
 /** Two primaries on one host, each behind its origin, a worktree of each, and the host file naming both (`witness` is its primary project). The folders are real, since the move reads them. */

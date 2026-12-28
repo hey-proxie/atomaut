@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers/providers.ts";
 import { checkEnabled, checkPlugins, loadPlugins, readPluginHealth } from "./health-read.ts";
 import type { CheckRun, HealthSources } from "./health-read.types.ts";
@@ -19,11 +20,11 @@ const NEVER = new Promise<readonly PluginCheck[]>(() => undefined);
  * @param over the fields laid over the default sources
  */
 function sourcesOf(checks: Record<string, CheckRun>, over: Partial<HealthSources> = {}): HealthSources {
-  const unbuilt = Object.entries(checks).map(([name, doctorChecks]) => ({ plugin: catalog.plugins.find((plugin) => plugin.name === name)!, module: { doctorChecks } as unknown as PluginModule }));
+  const unbuilt = Object.entries(checks).map(([name, doctorChecks]) => ({ plugin: present(catalog.plugins.find((plugin) => plugin.name === name), "the catalog plugin with the given name"), module: { doctorChecks } as unknown as PluginModule }));
   return { catalog, providers: providersOfText(HOST, catalog), blocks: PROVIDER_BLOCKS, deps: {} as PluginDependencies, load: async () => ({ loaded: [], unbuilt, refusals: [] }), version: "v1.2.3", ...over };
 }
 
-const checksOfPlugin = (health: Awaited<ReturnType<typeof readPluginHealth>>, name: string) => health.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name)!.checks;
+const checksOfPlugin = (health: Awaited<ReturnType<typeof readPluginHealth>>, name: string) => present(health.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name), "the health entry of the named plugin").checks;
 const row = (name: string): PluginCheck => ({ name, ok: true, detail: `${name} is fine`, fix: null });
 
 const state = async () => ({ provider: "slack", enabled: true, settings: {} }) as const;

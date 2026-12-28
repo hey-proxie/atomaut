@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fixtureGit } from "../lib/git/git-fixture.ts";
+import { present } from "../lib/present.ts";
 import { appears, copiesLeft, listening } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";
 import { canSandbox } from "./isolation.ts";
@@ -35,7 +36,7 @@ export async function stoppedBy(signal: "SIGTERM" | "SIGKILL", changed: NodeJS.P
   const { child, printed, exit } = started(root, changed);
   await appears(child);
   assert.deepEqual(stateOf(root), before, "during the fault");
-  process.kill(-child.pid!, signal);
+  process.kill(-present(child.pid, "the process id of the child"), signal);
   const code = await exit;
   assert.deepEqual(stateOf(root), before, "after the stop");
   return { printed: printed.join(""), code, again: () => finished(root, before) };

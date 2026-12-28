@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { present } from "../lib/present.ts";
 import { withSessionBus } from "../lib/processes/session-bus.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
@@ -69,7 +70,10 @@ async function coresOfCopies(context: TestContext, quotaPercent?: number): Promi
 }
 
 /** The cgroup directory that the file `said` names, as `/proc/self/cgroup` wrote it. */
-const directoryOf = (said: string): string => join("/sys/fs/cgroup", /^0::(.*)$/m.exec(readFileSync(said, "utf8"))![1]);
+const directoryOf = (said: string): string => {
+  const written = readFileSync(said, "utf8");
+  return join("/sys/fs/cgroup", present(/^0::(.*)$/m.exec(written), "the cgroup path the said file names")[1]);
+};
 
 /** The cores the scopes at `directories` use together over the next `ms`. */
 async function coresOver(directories: readonly string[], ms: number): Promise<number> {
@@ -85,5 +89,5 @@ const usedMicros = (directories: readonly string[]): number => directories.reduc
 /** The CPU time the scope at `directory` has used, in microseconds. */
 function usedBy(directory: string): number {
   const text = readFileSync(join(directory, "cpu.stat"), "utf8");
-  return Number(/^usage_usec (\d+)$/m.exec(text)![1]);
+  return Number(present(/^usage_usec (\d+)$/m.exec(text), "the usage_usec count in cpu.stat")[1]);
 }

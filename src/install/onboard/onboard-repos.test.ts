@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { PromptCancelled } from "../prompts.ts";
@@ -238,7 +239,7 @@ test("a held entry found in the folder at its own path is pre-ticked in step 1, 
   const picked = await pickRepositories({ lab: join(cwd, "lab") }, dependencies);
   assert.ok(asked[0].ticked.includes("a11ign/lab"));
   assert.deepEqual(picked?.map(({ name }) => name), ["agent-org", "documents"], "an unticked held entry is not picked, and the host file keeps it as it is");
-  const summary = printed.at(-1)!;
+  const summary = present(printed.at(-1), "the last line printed");
   assert.match(summary, new RegExp(`✓ lab +${cwd}/lab +kept: already in the host file`));
   assert.match(summary, /✓ agent-org .* found/);
   assert.match(summary, /3 repositories go into the host file\./);
@@ -250,7 +251,7 @@ test("a checkout the host file holds under another key is kept under that key, a
   const picked = await pickRepositories({ ui: join(cwd, "agent-org") }, dependencies);
   assert.deepEqual(picked?.find(({ fullName }) => fullName === "a11ign/agent-org"), { name: "ui", path: join(cwd, "agent-org"), fullName: "a11ign/agent-org" });
   assert.ok(!picked?.some(({ name }) => name === "agent-org"));
-  assert.doesNotMatch(printed.at(-1)!, /agent-org +\S+\/agent-org/, "one line for the checkout, under the host file's key");
+  assert.doesNotMatch(present(printed.at(-1), "the last line printed"), /agent-org +\S+\/agent-org/, "one line for the checkout, under the host file's key");
 });
 
 test("a repository the host file holds under its name at another path keeps that path, and step 1 says so", async () => {
@@ -260,7 +261,7 @@ test("a repository the host file holds under its name at another path keeps that
   const picked = await pickRepositories({ lab: old }, dependencies);
   assert.equal(asked[0].choices.find(({ label }) => label === "lab")?.hint, `a11ign/lab  in the host file at ${old}: kept there`);
   assert.deepEqual(picked?.find(({ name }) => name === "lab"), { name: "lab", path: old, fullName: "a11ign/lab" }, "the host file's path, not the folder's");
-  assert.match(printed.at(-1)!, new RegExp(`✓ lab +${old} +kept: already in the host file`));
+  assert.match(present(printed.at(-1), "the last line printed"), new RegExp(`✓ lab +${old} +kept: already in the host file`));
 });
 
 test("a found checkout is used as it is and a repository without one is cloned, listed by name; the summary says found and cloned before anything is written", async () => {
@@ -282,7 +283,7 @@ test("a found checkout is used as it is and a repository without one is cloned, 
   assert.ok(printed.every((text) => !text.includes("Cloning")), "and no line before it");
   assert.ok(printed.every((text) => !text.includes("gh repo clone")), "the commands are for --verbose");
   assert.deepEqual(picked, [{ name: "lab", path: `${cwd}/lab`, fullName: "a11ign/lab" }, { name: "toolchain", path: `${cwd}/toolchain`, fullName: "a11ign/toolchain" }]);
-  const summary = printed.at(-1)!;
+  const summary = present(printed.at(-1), "the last line printed");
   assert.match(summary, new RegExp(`✓ lab +${cwd}/lab +found`));
   assert.match(summary, new RegExp(`✓ toolchain +${cwd}/toolchain +cloned`));
   assert.ok(existsSync(join(cwd, "toolchain", ".git", "config")), "the fake's clone is a checkout the next scan finds");
@@ -313,9 +314,10 @@ test("a destination that is already a checkout of the repository is used, and on
   host.seedOwners([{ login: "octo", kind: "account" }, { login: "a11ign", kind: "organisation" }]);
   host.seedRepositories("a11ign", ["a11ign/widgets", "a11ign/plugin", "a11ign/toolchain"]);
   const picked = await pickRepositories({}, dependencies);
-  assert.deepEqual(labels(asked.at(-1)!), ["a11ign/toolchain"], "only the missing one is offered");
+  const lastRepositoryChoiceOffered = present(asked.at(-1), "the last repository choice offered");
+  assert.deepEqual(labels(lastRepositoryChoiceOffered), ["a11ign/toolchain"], "only the missing one is offered");
   assert.deepEqual(picked?.map(({ name }) => name), ["toolchain", "widgets"]);
-  const summary = printed.at(-1)!;
+  const summary = present(printed.at(-1), "the last line printed");
   assert.match(summary, new RegExp(`✓ widgets +${taken}/widgets +found`));
   assert.match(summary, new RegExp(`✗ plugin +${taken}/plugin +not cloned: ${taken}/plugin exists and is not a checkout of a11ign/plugin`));
   assert.equal(readFileSync(join(taken, "plugin", "keep.txt"), "utf8"), "mine");
@@ -338,8 +340,8 @@ test("a found checkout that is unticked is left out when the host file does not 
   const { dependencies, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("a11ign/agent-org"), no] });
   const picked = await pickRepositories({}, dependencies);
   assert.deepEqual(picked?.map(({ name }) => name), ["agent-org"]);
-  assert.ok(!printed.at(-1)!.includes("lab"), printed.at(-1));
-  assert.match(printed.at(-1)!, /1 repository goes into the host file\./);
+  assert.ok(!present(printed.at(-1), "the last line printed").includes("lab"), printed.at(-1));
+  assert.match(present(printed.at(-1), "the last line printed"), /1 repository goes into the host file\./);
 });
 
 test("two ticked repositories with one name are asked again with the ticks kept, and the message names both", async () => {
@@ -381,7 +383,7 @@ test("an unticked clone and a failing clone are left out and said with ✗, and 
   assert.ok(printed.some((text) => /^ {2}✗ octo\/a {2}\S+\/a$/.test(text)), printed.join("\n"));
   assert.ok(printed.includes("    fatal: repository 'https://github.com/octo/a/' not found"), "the failed clone is a ✗ with the host's reason");
   assert.ok(printed.some((text) => /^ {2}✓ octo\/c {2}\S+\/c$/.test(text)));
-  const summary = printed.at(-1)!;
+  const summary = present(printed.at(-1), "the last line printed");
   assert.match(summary, /✗ a +\S+\/a +not cloned: fatal: repository 'https:\/\/github.com\/octo\/a\/' not found/);
   assert.match(summary, /✗ b +\S+\/b +not cloned$/m);
   assert.match(summary, /✓ c +\S+\/c +cloned/);
@@ -394,7 +396,7 @@ test("the code host that cannot list owners says to run gh auth login: with chec
   const picked = await pickRepositories({}, withFound.dependencies);
   assert.ok(withFound.printed.includes("could not list your GitHub repositories (run `gh auth login` if you are not signed in)"), withFound.printed.join("\n"));
   assert.equal(picked?.length, 3);
-  assert.match(withFound.printed.at(-1)!, /3 repositories go into the host file\./);
+  assert.match(present(withFound.printed.at(-1), "the last line printed with checkouts found"), /3 repositories go into the host file\./);
 
   const empty = temporaryDirectory("onboard-repos-nothing-");
   const none = pickerOver({ cwd: empty, home: home, answers: [] });
@@ -411,7 +413,7 @@ test("when every owner's repositories cannot be listed it is the same as when th
   host.seedOwners([{ login: "octo", kind: "account" }]);
   assert.equal(await pickRepositories({}, dependencies), null);
   assert.ok(printed.includes("could not list octo's repositories"));
-  assert.ok(printed.at(-1)!.endsWith(", so name them by path"));
+  assert.ok(present(printed.at(-1), "the last line printed").endsWith(", so name them by path"));
 });
 
 test("a folder that cannot be read is said, and is not taken for one with no checkouts", async () => {
@@ -443,7 +445,7 @@ test("a destination directory that cannot be read is not called empty and is not
   const refusing: PickerDependencies = { ...dependencies, listDir: (path) => { if (path === join(cwd, "dotfiles")) throw new Error("EACCES: permission denied"); return listDirectory(path); } };
   const picked = await pickRepositories({}, refusing);
   assert.deepEqual(host.repositoriesWorld.cloned, []);
-  assert.match(printed.at(-1)!, /✗ dotfiles .*not cloned: .* exists and is not a checkout of octo\/dotfiles/);
+  assert.match(present(printed.at(-1), "the last line printed"), /✗ dotfiles .*not cloned: .* exists and is not a checkout of octo\/dotfiles/);
   assert.deepEqual(picked, []);
 });
 

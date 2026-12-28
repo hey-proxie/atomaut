@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { recording } from "../recording-run.test.support.ts";
 import {
   behindByOf, checkRunsOfCommit, closingIssuesOf, compareWithMain, deleteBranchOf, mainTipDateOf, mergeQueuedPull, openPullsForQueue, openPullsOfBranch, pullForCiGate,
@@ -87,7 +88,7 @@ test("#249/#2995: the rows a pull request closes are resolved by GitHub, each wi
     { number: 13, repo: undefined, title: "other", labels: [] },
   ]);
   assert.ok(read.asked[0].includes("owner=a11ign") && read.asked[0].includes("name=agent-org") && read.asked[0].includes("number=148"), read.asked[0].join(" "));
-  assert.match(read.asked[0].find((argument) => argument.startsWith("query="))!, /closingIssuesReferences\(first:20\)/);
+  assert.match(present(read.asked[0].find((argument) => argument.startsWith("query=")), "the GraphQL query of the closing issues read"), /closingIssuesReferences\(first:20\)/);
   assert.throws(() => closingIssuesOf({ repo: REPO, number: 148, run: recording({ data: { repository: { pullRequest: null } } }).run }), "a pull request GitHub did not return THROWS: no answer is not 'closes nothing'");
 });
 
@@ -95,7 +96,7 @@ test("#2810: the newest thirty open and merged pull requests are read with their
   const read = recording({ data: { repository: { pullRequests: { nodes: [{ number: 9, body: null, closingIssuesReferences: { nodes: [{ number: 4 }] } }, { number: 8, body: "Closes #3", closingIssuesReferences: { nodes: [] } }] } } } });
   assert.deepEqual(recentClosesPrsOf({ repo: REPO, run: read.run }), [{ number: 9, body: "", resolved: [4] }, { number: 8, body: "Closes #3", resolved: [] }]);
   assert.ok(read.asked[0].includes("count=30"));
-  assert.match(read.asked[0].find((argument) => argument.startsWith("query="))!, /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/, "#2830: OPEN and MERGED pull requests, newest first by creation, so one open pre-outage PR cannot veto the pass");
+  assert.match(present(read.asked[0].find((argument) => argument.startsWith("query=")), "the GraphQL query of the closing issues read"), /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/, "#2830: OPEN and MERGED pull requests, newest first by creation, so one open pre-outage PR cannot veto the pass");
   assert.throws(() => recentClosesPrsOf({ repo: REPO, run: refused }), /HTTP 502/);
 });
 
