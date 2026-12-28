@@ -179,10 +179,10 @@ async function waitedSlot(steps: WaitSteps, hold: Hold, looks: SlotLooks): Promi
   }
 }
 
-/** The first slot of `hold` that is free, one round of `looks` after another, saying by `lease` that all are held, until its signal ends the wait. */
-async function firstFreeSlot(lease: LeaseSteps, hold: Hold, looks: SlotLooks): Promise<FreeSlot> {
+/** The first slot of `hold` that is free, one round of `looks` after another, saying by `steps` that all are held, until its signal ends the wait. */
+async function firstFreeSlot(steps: LeaseSteps, hold: Hold, looks: SlotLooks): Promise<FreeSlot> {
   let taken = await takeFreeSlot(hold, looks);
-  while (taken === null) taken = await takeFreeSlotAfter(lease, hold, looks);
+  while (taken === null) taken = await takeFreeSlotAfter(steps, hold, looks);
   return taken;
 }
 

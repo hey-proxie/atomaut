@@ -49,15 +49,13 @@ import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
 import { waitReport } from "./suite-slot-wait-report.ts";
 import { SlotLooks } from "./suite-slot-looks.ts";
-import { SLOT_DIR_ENV, labelWithTicket, lockFileOf, recordRun, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { labelWithTicket, lockFileOf, recordRun, SLOT_COUNT, SLOT_ENV, slotDirectory, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { endAtCeiling } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
 import type { CloseHolderInput, Closing, PreparedWait, RecordWaitOptions, RunAsIsOptions, RunUnderSlotOptions, SlotAttempt, SlotTools, SlotTries, SlotWork, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome, Waited, WaitSetup } from "./suite-slots.types.ts";
 export { overrunMessage, watchArguments, WATCH_SCRIPT, type Start } from "./hold-ceiling.ts";
 
-/** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
-export const SLOT_COUNT = 2;
 /** `nice -n`: added to the caller's own niceness, so a suite is always at least this far behind the gate. */
 export const NICE_LEVEL = 15;
 /** `ionice -c`: 3 is the idle class, which gets the disk only when nobody else wants it. */
@@ -75,14 +73,8 @@ export const MAX_HOLD_MS = 3_600_000;
 export const END_GRACE_MS = 30_000;
 export { IDLE_MS } from "./idle-holder.ts";
 export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
-export { SLOT_DIR_ENV, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+export { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record.ts";
 
-/**
- * The one place every caller on the host can write, which is why the slots live there: a reviewer's `codex sandbox` with `writable_roots = ["/tmp"]` has a read-only home, so slots under
- * `~/.cache` refused it (`Read-only file system`, a11ign/a11ign#3935, found on #3932). A LITERAL `/tmp`, never `os.tmpdir()`: that honours `TMPDIR`, and a caller that points `TMPDIR` at a private
- * directory (a sandbox must) would get a private slot directory and so a limit of its own, which is the one thing the slots exist to prevent.
- */
-const SHARED_TMP = "/tmp";
 /** `flock`'s own exit code for "the lock is held" (`--conflict-exit-code`): a command that exits it is still told apart, because `held` is read from the command having started, not from this code. */
 export const CONFLICT_EXIT = 200;
 /** What the holder script exits when the lock file cannot be opened: a refusal, and not a held slot. */
@@ -366,17 +358,6 @@ export function recordWait({ slotDir, index, waited, label, cwd, at, write }: Re
   } catch (error) {
     write(`suite-slots: could not record this wait in ${join(slotDir, WAITS_LOG)}: ${(error as Error).message}\n`);
   }
-}
-
-/**
- * The directory holding the slots: the SAME path for every caller on the host, whatever its `HOME`, `XDG_CACHE_HOME` or `TMPDIR`, because a path that varies with them is a limit per caller and
- * not per host (#3536). Per user (the uid in the name) so one user's directory, made 0700, cannot refuse another's; the agent host runs everything as one.
- * @param environment @returns {string}
- */
-export function slotDirectory(environment: Record<string, string | undefined> = process.env): string {
-  const override = environment[SLOT_DIR_ENV];
-  if (override) return override;
-  return join(SHARED_TMP, `agent-org-suite-slots-${process.getuid?.() ?? "shared"}`);
 }
 
 /** @param environment @returns {{ flock: string, nice: string, ionice: string }} @throws {SuiteSlotRefusal} naming every tool that is missing */

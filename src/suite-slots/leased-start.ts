@@ -15,9 +15,8 @@ import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts"
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
-import type { Granted, LeasedStart, Marking, ShareWait, Waited } from "./leased-start.types.ts";
-import { slotHeldByAncestor, SLOT_ENV } from "./suite-slot-record.ts";
-import { SLOT_COUNT, slotDirectory } from "./suite-slots-program.ts";
+import type { Granted, LeasedStart, Marking, SendSignal, ShareWait, Waited } from "./leased-start.types.ts";
+import { SLOT_COUNT, SLOT_ENV, slotDirectory, slotHeldByAncestor } from "./suite-slot-record.ts";
 
 /** Where a run that started itself again under `budget run` writes that it has started. */
 export const STARTED_ENV = "ATOMAUT_LEASED_START";
@@ -119,11 +118,15 @@ export async function startUnderBudget(command: readonly string[], marking: Mark
   return started.value;
 }
 
-/** {@link startUnderBudget} of `command`, whose marker is the file `marker`, named to it in `markerEnv` of `environment`, waited for at most `waitMs`. */
+/**
+ * {@link startUnderBudget} of `command`, whose marker is the file `marker`, named to it in `markerEnv` of `environment`, waited for at most `waitMs`.
+ * Only a run with a limit is put in a group of its own, which giving it up ends whole. One with no limit stays in the caller's: what ends the caller's group ends it too, and it keeps the terminal.
+ */
 async function startMarked(command: readonly string[], marker: string, { markerEnv, env: environment = process.env, waitMs = Infinity }: Marking): Promise<Granted> {
-  const child = spawn(process.execPath, [binPath(), ...command], { env: { ...environment, [markerEnv]: marker }, stdio: "inherit", detached: true });
+  const isApart = waitMs !== Infinity;
+  const child = spawn(process.execPath, [binPath(), ...command], { env: { ...environment, [markerEnv]: marker }, stdio: "inherit", detached: isApart });
   const waiting = giveUpAfter(waitMs, marker, child.pid!);
-  const exit = await forwardedExit(child);
+  const exit = await forwardedExit(child, isApart ? (signal) => signalGroup(child.pid!, signal) : (signal) => void child.kill(signal));
   clearInterval(waiting.look);
   return grantedOf({ ...exit, isBusy: waiting.isBusy(), isGranted: await isThere(marker) });
 }
@@ -135,12 +138,12 @@ export function grantedOf({ code, isStopped, isBusy, isGranted }: Waited): Grant
   return isGranted ? { kind: "ran", code } : { kind: "refused" };
 }
 
-/** The exit code of `child`, which has a group of its own and is sent the signals this process gets, and whether there was one. */
-async function forwardedExit(child: ChildProcess): Promise<Readonly<Pick<Waited, "code" | "isStopped">>> {
+/** The exit code of `child`, which `send` gives the signals this process gets, and whether there was one. */
+async function forwardedExit(child: ChildProcess, send: SendSignal): Promise<Readonly<Pick<Waited, "code" | "isStopped">>> {
   let isStopped = false;
   const forward = (signal: NodeJS.Signals): void => {
     isStopped = true;
-    signalGroup(child.pid!, signal);
+    send(signal);
   };
   for (const signal of SIGNALS) process.on(signal, forward);
   const code = await new Promise<number>((done) => child.once("exit", (exit) => done(exit ?? 1)));

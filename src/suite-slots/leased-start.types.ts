@@ -12,6 +12,9 @@ export type ShareWait = Readonly<{ look: NodeJS.Timeout; isBusy: () => boolean }
 /** What was seen of the part under `budget run`: how it exited, whether it was told to stop, given up on, or had its share. */
 export type Waited = Readonly<{ code: number; isStopped: boolean; isBusy: boolean; isGranted: boolean }>;
 
+/** Give a signal this process got to the part under `budget run`. */
+export type SendSignal = (signal: NodeJS.Signals) => void;
+
 /** How a part under `budget run` says it started, what it is run with, and how long it may wait for its share (no limit when not named). */
 export type Marking = Readonly<{ markerEnv: string; env?: NodeJS.ProcessEnv; waitMs?: number }>;
 

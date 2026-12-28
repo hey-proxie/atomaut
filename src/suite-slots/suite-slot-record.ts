@@ -11,10 +11,30 @@ import { basename, join } from "node:path";
 import { runUnitIn, ticketOfUnit } from "./run-of-process.ts";
 import type { AcquiredRun, Holder, LiveProcess, Overrun, SlotFile, UnslottedRun, WaitRecord, Waiting } from "./suite-slot-record.types.ts";
 
+/** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
+export const SLOT_COUNT = 2;
+/**
+ * The one place every caller on the host can write, which is why the slots live there: a reviewer's `codex sandbox` with `writable_roots = ["/tmp"]` has a read-only home, so slots under
+ * `~/.cache` refused it (`Read-only file system`, a11ign/a11ign#3935, found on #3932). A LITERAL `/tmp`, never `os.tmpdir()`: that honours `TMPDIR`, and a caller that points `TMPDIR` at a private
+ * directory (a sandbox must) would get a private slot directory and so a limit of its own, which is the one thing the slots exist to prevent.
+ */
+const SHARED_TMP = "/tmp";
+
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
 export const SLOT_ENV = "ATOMAUT_SUITE_SLOT";
 /** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (`slotDirectory`). */
 export const SLOT_DIR_ENV = "ATOMAUT_SUITE_SLOT_DIR";
+
+/**
+ * The directory holding the slots: the SAME path for every caller on the host, whatever its `HOME`, `XDG_CACHE_HOME` or `TMPDIR`, because a path that varies with them is a limit per caller and
+ * not per host (#3536). Per user (the uid in the name) so one user's directory, made 0700, cannot refuse another's; the agent host runs everything as one.
+ * @param environment @returns {string}
+ */
+export function slotDirectory(environment: Record<string, string | undefined> = process.env): string {
+  const override = environment[SLOT_DIR_ENV];
+  if (override) return override;
+  return join(SHARED_TMP, `agent-org-suite-slots-${process.getuid?.() ?? "shared"}`);
+}
 /** The record of runs that had to wait, inside the slot directory: one tab-separated line per wait, appended when the waiter gets its slot. */
 export const WAITS_LOG = "waits.log";
 /** The record of every run that took a slot: ISO time, slot, pid, slots held then, suites running outside a slot then, label. */

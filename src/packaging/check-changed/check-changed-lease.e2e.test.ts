@@ -34,7 +34,8 @@ after(() => killAll(started, scratch));
 const RSTEST_STUB = `#!/usr/bin/env node
 const fs = require("node:fs");
 const { ATOMAUT_BUDGET_JOBS: jobs, ATOMAUT_BUDGET_RUN: run, STUB_SEEN, STUB_GO } = process.env;
-fs.writeFileSync(STUB_SEEN + ".part", JSON.stringify({ argv: process.argv.slice(2), jobs, run }));
+const group = Number(fs.readFileSync("/proc/self/stat", "utf8").split(") ")[1].split(" ")[2]);
+fs.writeFileSync(STUB_SEEN + ".part", JSON.stringify({ argv: process.argv.slice(2), jobs, run, group }));
 fs.renameSync(STUB_SEEN + ".part", STUB_SEEN);
 setInterval(() => fs.existsSync(STUB_GO) && process.exit(0), 20);
 setTimeout(() => process.exit(1), 30000);
@@ -54,7 +55,7 @@ async function check({ isBoard = true, environment: extra = {} }: Checking = {})
   const [seen, go, slots] = ["seen", "go", "slots"].map((name) => join(out, name));
   const driver = written(out, "driver.mjs", DRIVER);
   const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, ...extra };
-  const run = spawn(process.execPath, [driver, root], { env: given, stdio: ["ignore", "pipe", "pipe"] });
+  const run = spawn(process.execPath, [driver, root], { env: given, stdio: ["ignore", "pipe", "pipe"], detached: true });
   started.push(run);
   let said = "";
   for (const stream of [run.stdout!, run.stderr!]) stream.on("data", (text) => { said += text; });
@@ -108,6 +109,7 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   assert.match(stub.run!, /^\d+:check:changed$/);
   const workers = budgetWorkers(memoryLimit(), stub.jobs!);
   assert.ok(stub.argv.includes(`--pool.maxWorkers=${workers}`), stub.argv.join(" "));
+  assert.equal(stub.group, checked.run.pid, "the run under the lease is in the caller's process group");
   if (locksAreListed(checked.slots)) assert.equal(lockedSlots(checked.slots, [0, 1]), 1);
   checked.goOn();
   assert.equal(await checked.exit, 0, checked.said());
