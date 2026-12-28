@@ -12,8 +12,8 @@ const LABEL = new RegExp(String.raw`^(?:\*\*${WORDS}(?:(?<boldInside>[:.,])\*\*|
 /** The clause after a comma that names who runs the line, or where: it ends at its colon. */
 const CLAUSE = /^(?<word>by|on)\s+(?<who>[^:]{1,60}):(?=\s|$)/i;
 
-/** `text` without the checkbox it may begin with. PURE. */
-const withoutCheckbox = (text: string): string => text.replace(CHECKBOX, "");
+/** The words of the line `text` with its checkbox and label, `by` or `on` clause included, taken off. PURE. */
+export const unlabelled = (text: string): string => labelOf(text)?.rest ?? withoutCheckbox(text);
 
 /**
  * What the label of `text` leaves, or null when `text` does not begin with the label. PURE.
@@ -29,5 +29,5 @@ export function labelOf(text: string): Labelled | null {
   return { rest: after.slice(clause[0].length).trim(), clause: { word: clause.groups!.word.toLowerCase() as "by" | "on", who: clause.groups!.who.trim() } };
 }
 
-/** The words of a line with its checkbox and label, `by` or `on` clause included, taken off. PURE. */
-export const unlabelled = (text: string): string => labelOf(text)?.rest ?? withoutCheckbox(text);
+/** `text` without the checkbox it may begin with. PURE. */
+const withoutCheckbox = (text: string): string => text.replace(CHECKBOX, "");

@@ -29,7 +29,7 @@ import type { PostedComment } from "../fixtures/run-setup-fixture.types.ts";
 import { doneTracker, draftOfNbf1, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import type { ReasonedOutcome } from "../reviewers/reviewer-starts-and-verdicts.types.ts";
-import type { WhileRunning } from "./talk-and-after-merge.types.ts";
+import type { Clock, WhileRunning } from "./talk-and-after-merge.types.ts";
 
 /**
  * Talk to the planner `plannerToTalkTo` made, run `whileRunning` once its session runs, then have its agent wait for the person in the terminal, as the Talk prompt tells it to.
@@ -339,7 +339,7 @@ const A_DAY_AFTER_IT_FINISHED = 5 + 24 * 60 * 60 * 1000;
  * @param now the board's clock
  * @param comments where the comments posted on the ticket are collected
  */
-function finishedAtFive(now: () => number, comments: PostedComment[]) {
+function finishedAtFive(now: Clock, comments: PostedComment[]) {
   const tracker: TicketSource = { ...doneTracker().tracker, pullStates: async () => new Map([["NBF-1", { [MERGED_PR]: "merged" as const }]]), comment: async (key, body) => { comments.push({ key, body }); } };
   const run = setup({ max: 1, keys: ["NBF-1"], source: tracker, now });
   const queued = enqueue(emptyQueue(1), [{ ...ticket("NBF-1"), description: LABELLED }], { choice: { model: "sonnet", effort: "high" }, now: 0 });
@@ -357,7 +357,7 @@ test("HEY-549: the board's first pass lists nothing for a run that finished more
   now += 1;
   const again = await captureStderr(() => pool.refreshTracker());
   assert.deepEqual([comments, store.get().afterMergeReadFrom], [[], now - 1], "not listed later either, and the time is kept");
-  assert.ok(!again.some((line) => line.includes("are not listed by themselves")), again.join("\n"));
+  assert.ok(again.every((line) => !line.includes("are not listed by themselves")), again.join("\n"));
 });
 
 test("HEY-549: a run that finished within a day of the first pass is listed", async () => {

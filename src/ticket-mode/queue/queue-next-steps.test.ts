@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { emptyQueue, queueAsRead } from "../queue-store/queue.ts";
-import { afterMergeDue, passOverOldAfterMerge, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue-after-merge.ts";
+import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "./queue-after-merge.ts";
 import { enqueue, type Outcome, type Queue, recordMove, retry, talkRound } from "./queue-entries-and-outcomes.ts";
 import { choice, queuedA, ticket } from "./queue-fixture.ts";
 import { clearPartial, nextStepRuns, planStepsUnread, queueNextStep, recordPlanSteps } from "./queue-next-step.ts";
@@ -254,16 +254,19 @@ test("HEY-385: a run with no pull request that says only its After-merge lines a
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The keys of the runs of `queue` that are due their After-merge lines. */
+const dueKeysOf = (queue: Queue): string[] => afterMergeDue(queue).map(({ entry }) => entry.ticket.key);
+
 test("HEY-549: the first pass marks the old due runs and only those; a run that merges after it is listed, and a second pass marks nothing", () => {
-  const dueKeys = (queue: Queue) => afterMergeDue(queue).map(({ entry }) => entry.ticket.key);
   const old = mergedWithChecks();
-  assert.deepEqual(dueKeys(passOverOldAfterMerge(old, 9 + DAY_MS)), ["A"], "a day old is listed");
+  assert.deepEqual(dueKeysOf(passOverOldAfterMerge(old, 9 + DAY_MS)), ["A"], "a day old is listed");
   const passed = passOverOldAfterMerge(old, 10 + DAY_MS);
-  assert.deepEqual([dueKeys(passed), passed.entries[0].afterMergePassedOver, passed.afterMergeReadFrom], [[], true, 10 + DAY_MS]);
-  assert.deepEqual(dueKeys(passOverOldAfterMerge(mergedWithChecks({ finishedAt: undefined }), 10)), [], "a run with no time is old");
+  assert.deepEqual([dueKeysOf(passed), passed.entries[0].afterMergePassedOver, passed.afterMergeReadFrom], [[], true, 10 + DAY_MS]);
+  const timeless = mergedWithChecks({ finishedAt: undefined });
+  assert.deepEqual(dueKeysOf(passOverOldAfterMerge(timeless, 10)), [], "a run with no time is old");
   const unmerged = passOverOldAfterMerge(mergedWithChecks({ pullStates: { [FIRST_STEP_PR]: "open" } }), 10 + DAY_MS);
   const later = { ...unmerged, entries: unmerged.entries.map((entry) => ({ ...entry, pullStates: { [FIRST_STEP_PR]: "merged" as const } })) };
-  assert.deepEqual([unmerged.entries[0].afterMergePassedOver, dueKeys(later)], [undefined, ["A"]]);
+  assert.deepEqual([unmerged.entries[0].afterMergePassedOver, dueKeysOf(later)], [undefined, ["A"]]);
   assert.equal(passOverOldAfterMerge(later, 100 * DAY_MS), later, "a second pass is the same queue");
   assert.equal(talkRound(passed.entries[0], 70).afterMergePassedOver, true, "a talk session on the run does not list it");
   assert.equal(queueAsRead(passed, 1).afterMergeReadFrom, 10 + DAY_MS, "a saved queue keeps the time");

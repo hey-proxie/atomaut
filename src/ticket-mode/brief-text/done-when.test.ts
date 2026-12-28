@@ -120,24 +120,24 @@ test("HEY-302: the contract is the Done-when, then the Acceptance, whichever the
   assert.equal(contractOf(undefined), null);
 });
 
-const HEY_330 = "After merge: with the terminal open, restart the board and see it reconnect.";
-const HEY_293 = "After merge, by a verifier run: on the agents host the page draws.";
-const HEY_414 = "After merge. Who: the owner. How: open the page and read the count.";
-const HEY_391 = "After merge, an agent checks that the sweep files nothing twice.";
-const HEY_546 = "A run started outside `budget run` asks for its cores first.";
+const TERMINAL_LINE = "After merge: with the terminal open, restart the board and see it reconnect.";
+const VERIFIER_LINE = "After merge, by a verifier run: on the agents host the page draws.";
+const OWNER_LINE = "After merge. Who: the owner. How: open the page and read the count.";
+const AGENT_LINE = "After merge, an agent checks that the sweep files nothing twice.";
+const PROSE_LINE = "A run started outside `budget run` asks for its cores first.";
 
 const linesIn = (...description: string[]): string[] => afterMergeLines(description.join("\n")).map(({ line }) => line);
 
 test("HEY-549: an After-merge line gives one check under Done-when, under Acceptance and under a heading of its own", () => {
-  for (const line of [HEY_330, HEY_293, HEY_414, HEY_391]) {
+  for (const line of [TERMINAL_LINE, VERIFIER_LINE, OWNER_LINE, AGENT_LINE]) {
     for (const heading of ["## Done-when", "## Acceptance", "## Anything else", "## Decisions"]) {
       assert.deepEqual(linesIn(heading, "", `* ${line}`), [line], `a labelled bullet under ${heading}`);
       assert.deepEqual(linesIn(heading, "", "Some prose.", "", line), [line], `a labelled paragraph under ${heading}`);
     }
   }
-  assert.deepEqual(linesIn("## After merge", "", HEY_546, "", "Time budget: 2 hours."), [HEY_546], "a part's paragraph, the time budget left out");
-  assert.deepEqual(linesIn("## Done-when", "", "### After merge", "", `- ${HEY_546}`), [HEY_546]);
-  assert.deepEqual(linesIn("## Acceptance", "", "#### After merge", "", `- ${HEY_546}`), [HEY_546]);
+  assert.deepEqual(linesIn("## After merge", "", PROSE_LINE, "", "Time budget: 2 hours."), [PROSE_LINE], "a part's paragraph, the time budget left out");
+  assert.deepEqual(linesIn("## Done-when", "", "### After merge", "", `- ${PROSE_LINE}`), [PROSE_LINE]);
+  assert.deepEqual(linesIn("## Acceptance", "", "#### After merge", "", `- ${PROSE_LINE}`), [PROSE_LINE]);
 });
 
 test("HEY-549: the label's spellings are read, and words that are not the label are not", () => {
@@ -214,7 +214,7 @@ test("HEY-549: ownerOf reads past the label", () => {
     ["Who: a verifier run, read only, one day after the merge", "a verifier run"],
     ["**Who:** the owner. How: x", "the owner"],
     ["Who: whoever of the whole large team is free on that day. How: x", null],
-    [HEY_391, null],
+    [AGENT_LINE, null],
     ["After merge: Runner: agent. x", null],
   ];
   for (const [line, owner] of owners) assert.equal(ownerOf(line), owner, line);

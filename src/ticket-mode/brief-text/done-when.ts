@@ -72,14 +72,14 @@ function afterFirstSentence(text: string): string {
  * begins `After merge:`. Fenced, quoted and indented code is not read, `None.` gives none, and a line written twice is one. A line keeps its label. PURE.
  * @param description the ticket's description, as the tracker stores it
  */
-export function afterMergeLines(description: string | undefined): AfterMergeLine[] {
-  const lines = afterMergeBlocks(description ?? "").map((line) => ({ line, said: unlabelled(line).replace(/^[*_]+/, "") })).filter(({ said }) => said !== "" && !NONE.test(said));
+export function afterMergeLines(description = ""): AfterMergeLine[] {
+  const lines = afterMergeBlocks(description).map((line) => ({ line, said: unlabelled(line).replace(/^[*_]+/, "") })).filter(({ said }) => said !== "" && !NONE.test(said));
   const first = new Map<string, string>();
   for (const { line, said } of lines) {
     const key = lineKey(said).replace(/\.$/, "");
     if (!first.has(key)) first.set(key, line);
   }
-  return [...first.values()].map((line) => ({ line, owner: ownerOf(line) }));
+  return first.values().map((line) => ({ line, owner: ownerOf(line) })).toArray();
 }
 
 /**
@@ -99,10 +99,11 @@ export function ownerOf(line: string): string | null {
   return read.find((owner): owner is string => owner !== undefined && isOwnerShaped(owner)) ?? null;
 }
 
-/** Who a label's clause names: `by` a runner is the runner, `on` a place is the place, unless it says when ("on the next release"). PURE. */
+/** Who a label's clause names: `by` a runner is `who`, `on` a place is the place with its `word`, unless it says when ("on the next release"). PURE. */
 function ownerOfClause({ word, who }: NonNullable<Labelled["clause"]>): string | null {
+  if (word === "on" && EVENT.test(who)) return null;
   const owner = word === "by" ? who : `${word} ${who}`;
-  return (word === "on" && EVENT.test(who)) || !isOwnerShaped(owner) ? null : owner;
+  return isOwnerShaped(owner) ? owner : null;
 }
 
 /** The place `line` begins with, in the {@link PLACE} form, or undefined when it begins with none. PURE. */
