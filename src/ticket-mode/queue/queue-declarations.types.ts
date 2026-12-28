@@ -16,4 +16,4 @@ export type PartialDeclaration = Extract<Declaration, { kind: "partial" }>;
 export type BlockerDeclarationRead = { pullCount: number; keywords: Keywords };
 
 /** A declaration a pull request records on a run, with the words that close it. */
-export type RecordedDeclaration = { declared: PullDeclared; closing: string };
+export type RecordedDeclaration = { declared: PullDeclared; closing: string; isFromOutcome?: boolean };

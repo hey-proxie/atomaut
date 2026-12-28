@@ -455,3 +455,42 @@ test("HEY-329: a later page that fails cuts that pull request only, keeps what w
   assert.deepEqual([first.checks.length, first.cut, second.checks.length, second.cut], [100, true, 102, false]);
   assert.equal(snapshot!.pulls.get(1)!.rollupCut, "the check list could not be read whole: gh: HTTP 502");
 });
+
+test("HEY-530: a forgotten merged pull request is read anew, a read in flight is not kept, and another merged one is not asked for again", async () => {
+  const asked: string[] = [];
+  let body = "first";
+  let held: PromiseWithResolvers<void> | null = null;
+  const gh = async (arguments_: readonly string[]) => {
+    const number = arguments_.find((argument) => argument.startsWith("number="))?.slice("number=".length);
+    if (number === undefined) return JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } });
+    asked.push(number);
+    const answered = body;
+    if (held !== null) await held.promise;
+    return JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequest: { number: Number(number), state: "MERGED", body: answered } } } });
+  };
+  const snapshots = createPullSnapshots({ gh });
+  const bodyOf = async (number: number) => {
+    const read = await snapshots.pull("o/r", number);
+    return read?.node.body;
+  };
+  await bodyOf(1);
+  await bodyOf(2);
+  body = "second";
+  snapshots.invalidate("o/r");
+  assert.equal(await bodyOf(1), "first", "a dropped repository keeps its merged pull requests");
+  snapshots.forget("o/r", 1);
+  assert.deepEqual([await bodyOf(1), await bodyOf(2), asked], ["second", "first", ["1", "2", "1"]]);
+  await bodyOf(1);
+  assert.equal(asked.length, 3, "the one read anew is remembered again");
+  snapshots.forget("o/r", 1);
+  const holding = Promise.withResolvers<void>();
+  held = holding;
+  const inFlight = bodyOf(1);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  snapshots.forget("o/r", 1);
+  holding.resolve();
+  await inFlight;
+  held = null;
+  body = "third";
+  assert.equal(await bodyOf(1), "third");
+});

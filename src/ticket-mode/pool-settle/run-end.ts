@@ -2,6 +2,7 @@
 
 /** How a run is ended and held: the end of a run and what its end starts, the refusal of an outcome, and the restore of a ticket the board moved. */
 import { readEach } from "./pool-reads.ts";
+import { MERGED_SIG } from "../wait-on/merged-pull.ts";
 import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
@@ -113,7 +114,8 @@ function endedMember(queue: Queue, key: string, { context, ends, record, ending 
 
 function afterEnding(context: PoolContext, entry: Entry, { outcome, movedTo, ends, name }: AfterEndingArguments): void {
   appendOutcomes(context, ends);
-  if (movedTo !== undefined) context.wake.run();
+  if (movedTo === undefined) tellMergedEnd(context, entry, toldMergedOf(entry));
+  else context.wake.run();
   void recordPullsAtEnd(context, entry, outcome).catch((error: unknown) => log(`${entry.ticket.key}: the files and heads of its pull requests could not be read (${messageOf(error)}), so its repository is held until the next watch reads them`));
   if (!HANDED_BACK.has(outcome.kind)) for (const member of runMembers(context, entry)) void restoreAndLog(context, member.ticket.key);
   forgetRun(context, name);
@@ -141,7 +143,22 @@ async function recordPullsAtEnd(context: PoolContext, entry: Entry, outcome: Out
   for (const { url } of pulls) codeHost.refreshPull?.(url);
   const readable = await readPullsAtEnd(context, pulls, self);
   if (readable === null) return noteUnreadAtEnd(context, entry);
+  recordPullsRead(context, entry, { outcome, readable });
+}
+
+/** Records on `context` the `outcome` of the run `entry` and its `readable` pull requests, as read when it ended, and tells of the merged ones. */
+function recordPullsRead(context: PoolContext, entry: Entry, { outcome, readable }: Pick<ReadPullsRecord, "outcome" | "readable">): void {
   recordReadPulls(context, { key: entry.ticket.key, outcome, readable });
+  tellMergedEnd(context, entry, readable.filter(({ read }) => read.state === "merged").map(({ url }) => url));
+}
+
+/** The pull requests the worker of `entry` was told had merged. PURE. */
+const toldMergedOf = (entry: Entry): string[] => Object.entries(entry.working?.fed ?? {}).filter(([, record]) => record.sig === MERGED_SIG).map(([url]) => url);
+
+/** Tells the pool of `context` that each ticket of the run `entry` ended with the pull requests at `urls` merged, when there is one (HEY-530): the next step then waits for no timer. */
+function tellMergedEnd(context: PoolContext, entry: Entry, urls: readonly string[]): void {
+  if (urls.length === 0) return;
+  for (const member of runMembers(context, entry)) context.mergedEnd.run(member.ticket.key, urls);
 }
 
 /** Tells the rule of repeated reads of `context` that the pull requests of `entry` could not be read at its run's end: the next watch reads them, and counts its own failures. */

@@ -346,3 +346,18 @@ test("A11-344: a private repository with no merge bot on its default branch or i
   const rulesetState = await ruleset.host.readReviewState(URL);
   assert.deepEqual([rulesetState?.settled], [false], "a ruleset's required checks win over the bot a head adds");
 });
+
+test("HEY-530: `refreshPull` has the next read of a merged pull request ask for it again, so an edited body is seen", async () => {
+  let body = "first";
+  const merged = () => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequest: pullNode({ state: "MERGED", body }) } } });
+  const answered = (arguments_: readonly string[]) => (arguments_.some((argument) => argument.startsWith("number=")) ? merged() : listAnswer([]));
+  const host = createCodeHost(fake({ exec: (_file, arguments_) => ({ status: 0, stdout: answered(arguments_), stderr: "" }) }));
+  const read = async () => {
+    const description = await host.readMergedDescription?.(URL);
+    return description?.body;
+  };
+  await read();
+  body = "second";
+  host.refreshPull?.(URL);
+  assert.equal(await read(), "second");
+});

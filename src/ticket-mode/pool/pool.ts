@@ -28,6 +28,7 @@ import { tick, quickWatch, watchFeedback } from "../pool-watch/pool-watch.ts";
 import { watchKeptPulls } from "../pool-base-merge/pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "../pool-start/pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import { refreshAfterMergedEnd, serialRefresh } from "../pool-tracker/merged-end-refresh.ts";
 import { hostAlertsSettled } from "../run-environment/host-alerts.ts";
 import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
@@ -94,6 +95,9 @@ export function createPool(store: QueueStore, dependencies: PoolDependencies) {
 function newBoard(store: QueueStore, dependencies: PoolDependencies): PoolContext {
   const context = newPoolContext(store, dependencies);
   context.wake.run = () => queueMicrotask(() => wakePass(context));
+  const refresh = serialRefresh(() => refreshTracker(context), () => context.now());
+  context.trackerRefresh.run = refresh.timed;
+  context.mergedEnd.run = (key, urls) => refreshAfterMergedEnd(context, key, { urls, refresh: refresh.owed });
   context.looks.fit({ pass: context.tickState, look: () => quickWatch(context), runPass: () => wakePass(context), log });
   return context;
 }
@@ -149,7 +153,7 @@ function watchActions(context: PoolContext) {
 
 function trackerActions(context: PoolContext) {
   return {
-    refreshTracker: () => refreshTracker(context),
+    refreshTracker: () => context.trackerRefresh.run(),
     retargetStacked: () => retargetStacked(context),
     rebaseStacked: () => rebaseStacked(context),
     cloneMissing: () => cloneMissing(context),

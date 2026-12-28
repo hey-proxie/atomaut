@@ -145,9 +145,10 @@ test("A11-154: red checks wake no run the board does not resume: a draft awaitin
     assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["finished", undefined], why);
     assert.deepEqual(ci.logReads, [], `${why}: its log is not read`);
   });
-  const mergedPulls: Record<number, unknown> = { 1: feedbackPull({ state: "MERGED", head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
+  const mergedPulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
   const merged = withCi(ghFor(mergedPulls), { 11: TEST_FAILED });
   const done = await needsHumanRun(merged);
+  mergedPulls[1] = feedbackPull({ state: "MERGED", head: FIRST_HEAD, checks: [redCheck("test", 11)] });
   await watchRound(done.pool);
   assert.deepEqual([done.entry("NBF-1").rounds, merged.logReads], [undefined, []], "a merged pull request has no checks to answer");
 });
