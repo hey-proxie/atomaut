@@ -23,6 +23,7 @@ const stepless = (finishedAt: number | null) => ({ finishedAt, step: null });
 test("HEY-548: a check is quiet when no step finished in the last 5 minutes, none has, or the host cannot say", () => {
   const now = 20 * MINUTE;
   assert.deepEqual([stepless(now - 5 * MINUTE), stepless(now - 5 * MINUTE - 1), stepless(null), null].map((read) => isQuiet(read, now)), [false, true, true, true]);
+  assert.equal(isQuiet(stepless(null), MINUTE), true, "no finished step is not one that ended at time 0");
 });
 
 test("HEY-278: an overrun is final at a head that had its rerun, whatever that was for, and not at a new head or one only held as red elsewhere", () => {

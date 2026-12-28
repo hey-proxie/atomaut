@@ -14,7 +14,7 @@ const answering = (body: unknown) => async (arguments_: string[]): Promise<strin
 };
 
 test("HEY-548: a job's progress is when its newest step that was not skipped ended, and the step in progress", async () => {
-  const steps = [completed("Set up job", 3), completed("Install", 14, "failure"), completed("Cache", 40, "skipped"), unfinished("The host tests", "in_progress"), unfinished("Post", "pending")];
+  const steps = [completed("Set up job", 3), completed("Install", 14, "failure"), completed("Cache", 40, "skipped"), { ...completed("The host tests", 50), conclusion: null, status: "in_progress" }, unfinished("Post", "pending")];
   const progress = await readCheckProgress(JOB, answering({ steps }));
   assert.deepEqual(progress, { finishedAt: Date.parse("2026-12-28T14:48:14Z"), step: "The host tests" });
 });
