@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CiRun } from "../../plugins/contracts/code-host.ts";
+import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -222,4 +222,88 @@ test("HEY-394: a held required check is pending beside another red, so it never 
   const { url } = board.host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: { ...feedback, failing: ["gate", "lint"], failures: [...feedback.failures!, lint], pendingRequired: [] } });
   const masked = await withoutUnacquired(board.context(), url, (await board.host.readPullFeedback(url, ""))!);
   assert.deepEqual([masked.failing, masked.pendingRequired], [["lint"], ["gate"]]);
+});
+
+/** A job of the chain of run 52295182049, ended at `end`. */
+const chainJob = (name: string, end: number, over: Partial<CiJob> = {}): CiJob => macJob(REPOSITORY, { name, completedAt: new Date(end).toISOString(), createdAt: new Date(end).toISOString(), ...over });
+const BUNDLE = "bundles / bundle (darwin-arm64)";
+const INSTALL = "install (darwin-arm64, macos-latest)";
+
+/** `board` after eight reruns of a run of `jobs`, each attempt read once it is due; answers when the ninth ended. */
+async function spend(board: ReturnType<typeof boardOver>, jobs: (end: number) => readonly CiJob[], tries = 8): Promise<number> {
+  let end = ENDED;
+  const tryAt = async (attempt: number): Promise<void> => {
+    board.seed(ciRun(jobs(end), { attempt }));
+    board.clock.ms = end + 60 * MINUTE;
+    await board.look();
+    end = board.clock.ms + MINUTE;
+  };
+  for (let attempt = 1; attempt <= tries; attempt++) await tryAt(attempt);
+  return end;
+}
+
+test("HEY-556: a second job's first miss is tried 8 times of its own, after a job that used 8 got its machine", async () => {
+  const skipped = (end: number): CiJob => chainJob(INSTALL, end, { conclusion: "skipped", notAcquired: false });
+  const board = boardOver();
+  const end = await spend(board, (at) => [chainJob(BUNDLE, at), skipped(at)]);
+  assert.equal(board.record()?.tries, 8);
+  board.seed(ciRun([chainJob(BUNDLE, end, { conclusion: "success", notAcquired: false }), chainJob(INSTALL, end)], { attempt: 9 }));
+  board.clock.ms = end;
+  await board.look();
+  assert.deepEqual(board.record()?.view, { state: "waiting", try: 1, at: end + 5 * MINUTE });
+  assert.deepEqual([board.record()?.jobTries, loadSignals(board.dir)], [{}, []]);
+  board.clock.ms = end + 5 * MINUTE;
+  await board.look();
+  assert.deepEqual([board.reruns(), board.record()?.tries, board.record()?.jobTries], [9, 1, { [INSTALL]: 1 }]);
+});
+
+test("HEY-556: each job has its own count: the run is out of tries when one reaches 8, and the sentence names that one alone", async () => {
+  const board = boardOver();
+  const early = await spend(board, (at) => [chainJob(BUNDLE, at)], 6);
+  board.seed(ciRun([chainJob(BUNDLE, early), chainJob(INSTALL, early)], { attempt: 7 }));
+  board.clock.ms = early + 60 * MINUTE;
+  await board.look();
+  assert.deepEqual(board.record()?.jobTries, { [BUNDLE]: 7, [INSTALL]: 1 });
+  board.seed(ciRun([chainJob(BUNDLE, early), chainJob(INSTALL, early)], { attempt: 8 }));
+  board.clock.ms += 61 * MINUTE;
+  await board.look();
+  board.seed(ciRun([chainJob(BUNDLE, early), chainJob(INSTALL, early)], { attempt: 9 }));
+  board.clock.ms += 61 * MINUTE;
+  await board.look();
+  assert.deepEqual([board.reruns(), board.record()?.view?.state], [8, "spent"]);
+  assert.match(board.said() ?? "", /^GitHub gave no Mac for bundles \/ bundle \(darwin-arm64\) in 8 tries/);
+});
+
+const COUNTED: readonly Readonly<{ name: string; over: Partial<CiJob>; kept: boolean }>[] = [
+  { name: "is running", over: { status: "in_progress", conclusion: null }, kept: false },
+  { name: "passed", over: { conclusion: "success", notAcquired: undefined }, kept: false },
+  { name: "timed out", over: { conclusion: "timed_out", notAcquired: undefined }, kept: false },
+  { name: "failed on a machine", over: { conclusion: "failure", notAcquired: false }, kept: false },
+  { name: "is queued", over: { status: "queued", conclusion: null }, kept: true },
+  { name: "was skipped", over: { conclusion: "skipped", notAcquired: false }, kept: true },
+  { name: "was cancelled by hand", over: { conclusion: "cancelled", notAcquired: false }, kept: true },
+  { name: "failed with nothing said of its machine", over: { conclusion: "failure", notAcquired: undefined }, kept: true },
+];
+
+for (const { name, over, kept } of COUNTED) {
+  test(`HEY-556: the count of a job that ${name} is ${kept ? "kept" : "started again"}`, async () => {
+    const board = boardOver();
+    const end = await spend(board, (at) => [chainJob(BUNDLE, at)], 2);
+    board.seed(ciRun([chainJob(BUNDLE, end, over), chainJob(INSTALL, end)], { attempt: 3 }));
+    board.clock.ms = end;
+    await board.look();
+    assert.deepEqual(board.record()?.jobTries, kept ? { [BUNDLE]: 2 } : {});
+  });
+}
+
+test("HEY-556: a record the release before wrote keeps its count for the jobs it names", async () => {
+  const board = boardOver();
+  const end = await spend(board, (at) => [chainJob(BUNDLE, at)], 3);
+  const path = join(board.dir, UNACQUIRED_FILE);
+  const { jobTries: _, ...old } = JSON.parse(readFileSync(path, "utf8"))[KEY];
+  writeFileSync(path, JSON.stringify({ [KEY]: old }));
+  board.seed(ciRun([chainJob(BUNDLE, end), chainJob(INSTALL, end)], { attempt: 4 }));
+  board.clock.ms = end + 60 * MINUTE;
+  await board.look();
+  assert.deepEqual(board.record()?.jobTries, { [BUNDLE]: 4, [INSTALL]: 1 });
 });

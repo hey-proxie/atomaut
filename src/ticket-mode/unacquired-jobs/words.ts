@@ -1,4 +1,5 @@
 /** What `pr`, `follow_pr`, the needs-you item and the log say of a run held for a machine (HEY-394). PURE. */
+import { triesByJob } from "./job-tries.ts";
 import { MAX_TRIES } from "./judge.ts";
 import type { UnacquiredRecord } from "./store.types.ts";
 
@@ -19,6 +20,8 @@ export function waitSentence(record: UnacquiredRecord): string | null {
     const when = view.state === "waiting" ? "next" : "asked";
     return `waits for ${machine(record)} from GitHub, try ${view.try} of ${MAX_TRIES}, ${when} at ${clock(view.at)}`;
   }
+  const counts = triesByJob(record);
+  const spent = jobs.filter((name) => (counts[name] ?? 0) >= MAX_TRIES);
   const why = refused === undefined ? "" : `; the last rerun was refused: ${refused.why}`;
-  return `GitHub gave no ${record.mac ? "Mac" : "machine"} for ${jobs.join(", ")} in ${MAX_TRIES} tries, the last at ${clock(view.at)}${why}`;
+  return `GitHub gave no ${record.mac ? "Mac" : "machine"} for ${spent.join(", ")} in ${MAX_TRIES} tries, the last at ${clock(view.at)}${why}`;
 }

@@ -5,10 +5,11 @@
  * itself, at most {@link MAX_TRIES} times, and tells no worker of it meanwhile.
  */
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
-import type { Facts, Judgement } from "./judge.types.ts";
+import { triesAfter } from "./job-tries.ts";
+import type { AttemptEnd, Facts, Judgement } from "./judge.types.ts";
 import type { UnacquiredRecord, WaitView } from "./store.types.ts";
 
-/** The most reruns the board makes of one run. */
+/** The most reruns the board makes for one job of a run. */
 export const MAX_TRIES = 8;
 const MINUTE_MS = 60_000;
 /** The wait before each try, from the end of the newest unacquired job: the last one repeats. */
@@ -43,7 +44,8 @@ export function judge(run: CiRun, now: number, record: UnacquiredRecord | undefi
   if (run.headSha === undefined || run.jobList === undefined) return NONE;
   const failed = run.jobList.filter(({ conclusion }) => isFailedConclusion(conclusion));
   const unacquired = failed.filter(({ notAcquired }) => notAcquired === true);
-  const facts = { run, failed, unacquired, record };
+  const { tries } = triesAfter(record, run.jobList, namesOf(unacquired));
+  const facts = { run, failed, unacquired, record, tries };
   const unsaid = unsaidOf(facts, now);
   if (unsaid !== null) return unsaid;
   return run.status === "completed" ? judgeEnded(facts, now) : judgeGoing(facts);
@@ -67,33 +69,32 @@ const lastEndOf = (jobs: readonly CiJob[]): number => Math.max(0, ...jobs.map(({
 const isReal = (job: CiJob, lastEnd: number): boolean => job.notAcquired !== true && !(timeOf(job.createdAt) >= lastEnd);
 
 /** A run that has not completed, with its `failed` and `unacquired` jobs and its `record`: nothing is asked of it. After a rerun it is that rerun, under way. A real failure in it is told. */
-function judgeGoing({ failed, unacquired, record }: Facts): Judgement {
+function judgeGoing({ failed, unacquired, record, tries }: Facts): Judgement {
   if (record === undefined && unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);
   const hidden = unacquired.length === 0 ? record!.hidden.filter((name) => failed.every((job) => job.name !== name)) : namesOf(failed.filter((job) => !isReal(job, lastEnd)));
-  return { kind: "held", hidden, unacquired, view: goingView(unacquired, record), due: false };
+  return { kind: "held", hidden, unacquired, view: goingView({ unacquired, record, tries }), due: false };
 }
 
-function goingView(unacquired: readonly CiJob[], record: UnacquiredRecord | undefined): WaitView | null {
-  if (record !== undefined && record.tries > 0) return { state: "running", try: record.tries, at: record.askedAt ?? record.refused?.at ?? 0 };
+function goingView({ unacquired, record, tries }: Pick<Facts, "unacquired" | "record" | "tries">): WaitView | null {
+  if (record !== undefined && tries > 0) return { state: "running", try: tries, at: record.askedAt ?? record.refused?.at ?? 0 };
   return unacquired.length === 0 ? null : { state: "waiting", try: 1, at: lastEndOf(unacquired) + waitAfter(0) };
 }
 
 /** What a completed `run` is at `now`, with its `failed` and `unacquired` jobs and its `record`: a real failure among them means the run is not this module's. */
-function judgeEnded({ run, failed, unacquired, record }: Facts, now: number): Judgement {
+function judgeEnded({ run, failed, unacquired, record, tries }: Facts, now: number): Judgement {
   if (unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);
   if (failed.some((job) => isReal(job, lastEnd))) return { kind: "beside-real", hidden: namesOf(unacquired) };
-  const view = endedView(run.attempt ?? 1, lastEnd, record);
+  const view = endedView({ attempt: run.attempt ?? 1, lastEnd, tries }, record);
   return { kind: "held", hidden: namesOf(failed), unacquired, view, due: view.state === "waiting" && now >= view.at };
 }
 
 /**
- * How a completed run of unacquired jobs, at `attempt` and last ended at `lastEnd`, stands by its `record`: the last rerun still to show, out of tries, or waiting for the next one. A rerun the host answered is shown as another attempt,
+ * How a completed run of unacquired jobs, at `attempt`, last ended at `lastEnd` and with `tries` made for its most tried job, stands by its `record`: the last rerun still to show, out of tries, or waiting for the next one. A rerun the host answered is shown as another attempt,
  * so while the attempt is the one asked at, it is under way. One the host never answered (the board stopped in between) has used its try, and its wait runs from the ask; so does a refused one.
  */
-function endedView(attempt: number, lastEnd: number, record: UnacquiredRecord | undefined): WaitView {
-  const tries = record?.tries ?? 0;
+function endedView({ attempt, lastEnd, tries }: AttemptEnd, record: UnacquiredRecord | undefined): WaitView {
   const isAskedHere = record?.attempt === attempt;
   if (isAskedHere && record.answered === true) return { state: "running", try: tries, at: record.askedAt ?? lastEnd };
   if (tries >= MAX_TRIES) return { state: "spent", try: tries, at: lastEnd };
