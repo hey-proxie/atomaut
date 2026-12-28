@@ -5,8 +5,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { RowFact, RowLook } from "../agents/worker-state.ts";
-import { main, parseDeclaration, resolveBlockedRow, resolveDone } from "../agents/worker-state.ts";
+import type { resolveDone, RowFact, RowLook } from "../agents/worker-state.ts";
+import { main, parseDeclaration, resolveBlockedRow } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

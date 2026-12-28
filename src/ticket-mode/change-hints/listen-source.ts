@@ -10,8 +10,7 @@ import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import { MAX_LISTENERS } from "./event-source.ts";
 import type { Listening } from "./event-source.types.ts";
-import type { ListenSource, ListenSourceDependencies, Looking, Memory } from "./listen-source.types.ts";
-import type { UrlMatch } from "./listen-source.types.ts";
+import type { ListenSource, ListenSourceDependencies, Looking, Memory, UrlMatch } from "./listen-source.types.ts";
 
 /** How often the listeners are matched to the open pull requests, in ms. */
 export const LISTEN_LOOK_MS = 5000;

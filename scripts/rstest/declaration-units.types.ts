@@ -1,4 +1,4 @@
-import ts from "typescript";
+import type ts from "typescript";
 
 export type NamedDeclaration = ts.FunctionDeclaration | ts.ClassDeclaration | ts.EnumDeclaration | ts.ModuleDeclaration;
 

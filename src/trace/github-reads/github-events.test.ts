@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { appendEvents, eventsForRow, readStore, TraceEvent } from "../store.ts";
+import type { TraceEvent } from "../store.ts";
+import { appendEvents, eventsForRow, readStore } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
 import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
 import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";

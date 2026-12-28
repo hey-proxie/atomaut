@@ -14,8 +14,7 @@ import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
 import { standFetch } from "../fixtures.ts";
 import type { Failure, Request, Stand } from "../fixtures.types.ts";
 import { settingsFetch, standOf as settingsOf, viewOf } from "../settings/settings-stand.ts";
-import type { Files } from "../settings/settings-stand.types.ts";
-import type { SettingsStand } from "../settings/settings-stand.types.ts";
+import type { Files, SettingsStand } from "../settings/settings-stand.types.ts";
 import type { ActionBody, AnswerOptions, PluginCall, PluginReply, PluginServeInputs, PluginsFetch, PluginsSettingsOptions, PluginsStand, SecretBody } from "./plugins-stand.types.ts";
 
 /** What a fresh machine's onboard writes: explicit tracker and code host blocks, and the exposure on Tailscale. */

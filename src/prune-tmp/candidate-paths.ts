@@ -1,6 +1,7 @@
 /**
  * The paths one run walks, by family, read from the names directly under the tmp root: the trees a killed run left, the review and scratchpad leftovers, the fixtures and the aged entries.
  */
+import type { Dirent } from "node:fs";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -23,7 +24,7 @@ const compareText = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 :
  * @param dependencies the run's options, for the families it covers and the user whose entries the aged family may remove
  * @returns string[]
  */
-export function queueFor(temporaryRoot: string, topRead: import("node:fs").Dirent[] | null, dependencies: PruneDependencies): string[] {
+export function queueFor(temporaryRoot: string, topRead: Dirent[] | null, dependencies: PruneDependencies): string[] {
   const { families, uid = process.getuid?.() } = dependencies;
   const isWanted = (family: Family["family"]) => families === undefined || families.includes(family);
   const isWantsAged = families?.includes("aged") === true && uid !== undefined;
@@ -42,7 +43,7 @@ export function queueFor(temporaryRoot: string, topRead: import("node:fs").Diren
  * @param top `tmpRoot`'s own entries when the caller already read them
  * @returns string[]
  */
-export function sweepablePaths(temporaryRoot: string, top: import("node:fs").Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
+export function sweepablePaths(temporaryRoot: string, top: Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
   const topNames = top.map((entry) => entry.name);
   const review = topNames.filter((name) => familyOf(name).family === "review").map((name) => join(temporaryRoot, name));
   const scratchRoot = join(temporaryRoot, SCRATCHPAD_ROOT);
@@ -60,7 +61,7 @@ export function sweepablePaths(temporaryRoot: string, top: import("node:fs").Dir
  * @param temporaryRoot the directory to read
  * @returns import("node:fs").Dirent[] | null
  */
-export function topEntries(temporaryRoot: string): import("node:fs").Dirent[] | null {
+export function topEntries(temporaryRoot: string): Dirent[] | null {
   try {
     return readdirSync(temporaryRoot, { withFileTypes: true });
   } catch {
@@ -88,7 +89,7 @@ function childNames(directory: string): string[] {
  * @param top its own entries, read from `tmpRoot` when omitted
  * @returns string[]
  */
-export function fixturePaths(temporaryRoot: string, top: import("node:fs").Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
+export function fixturePaths(temporaryRoot: string, top: Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
   return directChildren(temporaryRoot, top, (name) => familyOf(name).family === "fixture");
 }
 
@@ -98,7 +99,7 @@ export function fixturePaths(temporaryRoot: string, top: import("node:fs").Diren
  * @param isWanted whether an entry's name is one to keep
  * @returns string[]
  */
-function directChildren(temporaryRoot: string, top: import("node:fs").Dirent[], isWanted: NameFilter): string[] {
+function directChildren(temporaryRoot: string, top: Dirent[], isWanted: NameFilter): string[] {
   return top.filter((entry) => entry.isDirectory() && isWanted(entry.name)).map((entry) => join(temporaryRoot, entry.name)).toSorted(compareText);
 }
 
@@ -109,7 +110,7 @@ function directChildren(temporaryRoot: string, top: import("node:fs").Dirent[], 
  * @param top its own entries, read from `tmpRoot` when omitted
  * @returns string[]
  */
-export function agedPaths(temporaryRoot: string, top: import("node:fs").Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
+export function agedPaths(temporaryRoot: string, top: Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
   return top.filter((entry) => agedFamilyOf(entry.name).family === "aged").map((entry) => join(temporaryRoot, entry.name)).toSorted(compareText);
 }
 
@@ -119,6 +120,6 @@ export function agedPaths(temporaryRoot: string, top: import("node:fs").Dirent[]
  * @param top its entries, read from `tmpRoot` when omitted
  * @returns string[]
  */
-export function doomedPaths(temporaryRoot: string, top: import("node:fs").Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
+export function doomedPaths(temporaryRoot: string, top: Dirent[] = topEntries(temporaryRoot) ?? []): string[] {
   return directChildren(temporaryRoot, top, (name) => name.startsWith(DOOMED_PREFIX));
 }

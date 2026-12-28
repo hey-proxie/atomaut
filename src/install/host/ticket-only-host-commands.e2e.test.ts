@@ -9,8 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { main } from "../service.ts";
-import { defaultServiceDependencies } from "../service.ts";
+import { defaultServiceDependencies, main } from "../service.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
 import { hostFile, numbered, withEnvironment } from "./ticket-only-host-commands.test.support.ts";
 

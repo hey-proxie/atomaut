@@ -18,8 +18,7 @@ import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "../jobserver/lease-parts.ts";
-import type { Expected, Look, Peak, PeakKeys, PeakRecord, Peaks, Seen, Tracked } from "./peaks.types.ts";
-import type { LookName, PeakFigure, SampleLook, WithJobs } from "./peaks.types.ts";
+import type { Expected, Look, LookName, Peak, PeakFigure, PeakKeys, PeakRecord, Peaks, SampleLook, Seen, Tracked, WithJobs } from "./peaks.types.ts";
 import type { ScopeSample } from "./sample.types.ts";
 
 

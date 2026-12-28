@@ -1,11 +1,11 @@
+/** One item of the board as the board read reports it. */
+export type { BoardItem } from "./board/board-status-health.types.ts";
+
 /** A refusal to settle one closed row's Status: the row, the class of the cause, and the reason. */
 export type Refusal = { row: number, cause: "project-unreadable" | "other", message: string };
 
 /** What settling one row did: whether its Status is settled, and the refusals when it is not. */
 export type SettleOutcome = { settled: boolean, refused: Refusal[] };
-
-/** One item of the board as the board read reports it. */
-export type BoardItem = import("./board/board-status-health.types.ts").BoardItem;
 
 /** Whether a run's refusals are only degraded, and the ones that still fail it. */
 export type UnsettledVerdict = { degraded: boolean; other: Refusal[]; };

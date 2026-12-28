@@ -1,7 +1,6 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { PullTrouble } from "./wait-pulls.types.ts";
-import type { TroubleKinds, TroubleOptions } from "./wait-pulls.types.ts";
+import type { PullTrouble, TroubleKinds, TroubleOptions } from "./wait-pulls.types.ts";
 
 /** How long a review asking for changes may stand on a pull request an idle worker waits on before the run reads Needs you, in minutes. */
 export const WAITED_BLOCK_MINUTES = 60;

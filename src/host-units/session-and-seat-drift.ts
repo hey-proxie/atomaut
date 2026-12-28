@@ -11,8 +11,7 @@ import { DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../wor
 import { readSeats, readSessionModels, type SessionModelDependencies } from "./gh-wrapper-and-notes.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import type { SeatDependencies } from "./persistent-seat-notes.types.ts";
-import type { ExpectedModels, RosterExpectation, TrackerKeysReader } from "./session-and-seat-drift.types.ts";
-import type { DeclaredModelEntry, WorkerInstance } from "./session-and-seat-drift.types.ts";
+import type { DeclaredModelEntry, ExpectedModels, RosterExpectation, TrackerKeysReader, WorkerInstance } from "./session-and-seat-drift.types.ts";
 
 
 /** @param [dependencies] @returns {Finding[]} */

@@ -7,8 +7,7 @@ import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
 import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
-import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, JobNames, RepositoryNames, SettledOnly, SettledRefusal, StatusOnly, SyncOperation } from "./event-operations-async.types.ts";
-import type { Run, SameOverForms, Say, Script } from "./event-operations-async.types.ts";
+import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, JobNames, RepositoryNames, Run, SameOverForms, Say, Script, SettledOnly, SettledRefusal, StatusOnly, SyncOperation } from "./event-operations-async.types.ts";
 import { GhFailure } from "./gh.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";

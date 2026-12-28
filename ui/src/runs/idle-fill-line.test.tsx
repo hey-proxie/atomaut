@@ -1,7 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 
-import { standFetch } from "../../test/fixtures.ts";
-import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import type { IdleFillStand } from "./idle-fill-line.types.ts";
 import { RunsApp } from "./RunsApp.tsx";

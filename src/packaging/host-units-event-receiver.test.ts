@@ -8,8 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
-import { HostConfigRefusal, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
+import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../host-units.ts";
 import { orphanedUnits } from "../host-units/host-drift-findings-and-notes.ts";
 import { HOST_OPTIONAL_UNITS, SHIPPED_DIR, shippedUnits, shippedUnitText, TOOL_ENTRIES, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";

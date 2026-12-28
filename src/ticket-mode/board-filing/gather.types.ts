@@ -1,7 +1,6 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepositoryOwner } from "../repo-holds/repository-owner.types.ts";
-import type { FoundRead } from "./found.types.ts";
-import type { Finding } from "./found.types.ts";
+import type { Finding, FoundRead } from "./found.types.ts";
 import type { Bound } from "./moved.types.ts";
 import type { PendingFinding } from "./pending.types.ts";
 import type { RequestsRead } from "./writer-requests.types.ts";

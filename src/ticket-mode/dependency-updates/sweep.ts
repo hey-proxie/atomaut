@@ -11,9 +11,9 @@ import { watchGroup } from "./red-group.ts";
 import { requestTicket } from "./request.ts";
 import type { AskForTicket, Filing, TicketRequest } from "./request.types.ts";
 import { settleRequests } from "./settle.ts";
-import type { ListedRepository } from "./sweep.types.ts";
-import type { ContextInit, DependencySweep, ListingHost, MajorPull, RepositoryPulls, StateAndCommit, SweepRelease } from "./sweep.types.ts";
+import type { ContextInit, DependencySweep, ListedRepository, ListingHost, MajorPull, RepositoryPulls, StateAndCommit, SweepRelease } from "./sweep.types.ts";
 import { majorRequest } from "./ticket-request.ts";
+
 export { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "./context.ts";
 
 

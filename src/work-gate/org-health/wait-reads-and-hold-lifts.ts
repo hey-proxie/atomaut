@@ -1,6 +1,7 @@
 /**
  * The wait reads of the org-health tick (the states of the items a wait names, and the stale waits) and the lifts the gate makes on a hold whose wait is now true.
  */
+import type { RefFact } from "../../holds/wait-condition.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { GhRun } from "../index.types.ts";
@@ -28,7 +29,7 @@ export function readWaitRef(ref: WaitRefLocation, run: GhRun = defaultRun) {
  * REQUEST's issue record only, and it is what tells a merge from a close.
  * @param raw the item's record as `gh api` returns it
  */
-export function refFactOf(raw: any): import("../../holds/wait-condition.types.ts").RefFact | null {
+export function refFactOf(raw: any): RefFact | null {
   const labels = (raw?.labels ?? []).map((label: any) => String(label?.name ?? label));
   const changedAt = epochOrNull(raw?.updated_at);
   if (raw?.state === "open") return { state: "open", labels, resolvedAt: null, changedAt };

@@ -12,8 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { boardAndVerify } from "../../row-file/roadmap-and-milestone-checks.ts";
-import { labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { boardAndVerify, labelSetForPromotion, promoteArgvRefusal, promoteFromArgv, promoteRefusalReason, promoteRow, promotionLabelsSettled, unverifiedPromotionFields } from "../../row-file/roadmap-and-milestone-checks.ts";
 import type { BoardOutcome, BoardStepGiven, FailedBoardOutcome, FakeRowOptions, LabelWrite } from "./board-and-promotion.types.ts";
 import { capturingWrites, COMPLETE_BODY } from "./row-file-fixture.ts";
 

@@ -1,10 +1,6 @@
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Concern, ProviderBlock } from "./concerns.ts";
-import type { PluginModule } from "./manifest.types.ts";
-import type { PluginDependencies } from "./manifest.types.ts";
-import type { LoadedPlugin } from "./manifest.types.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
-import type { Catalog } from "./manifest.types.ts";
+import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDependencies, PluginModule } from "./manifest.types.ts";
 
 /**
  * What loading found: the plugins that loaded, and one refusal for each that did not, naming it. A plugin whose module imported but whose `create` threw is a refusal and also

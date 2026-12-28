@@ -1,5 +1,4 @@
-import type { FixRow, TimedRelease } from "./ancestry-history.types.ts";
-import type { Context } from "./ancestry-history.types.ts";
+import type { Context, FixRow, TimedRelease } from "./ancestry-history.types.ts";
 import type { MergedPr, Regression } from "./index.types.ts";
 
 /** A commit with the time it was merged or fixed, in ms. */

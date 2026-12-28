@@ -1,5 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
+import type { SpawnSyncReturns } from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -410,7 +411,7 @@ const ENTRY = fileURLToPath(new URL("../../commands/messaging/selftest/selftest-
 /** Node exits 13 when a top-level await closes an import cycle on a module still waiting. */
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 
-function runTick(): import("node:child_process").SpawnSyncReturns<string> {
+function runTick(): SpawnSyncReturns<string> {
   const home = freshHome("entry-home");
   const { state } = selftestPaths(home);
   mkdirSync(dirname(state), { recursive: true });

@@ -10,8 +10,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { onboardOutput } from "./onboard/onboard-output.ts";
 import { pickRepositories } from "./onboard/onboard-repos.ts";
 import { clackPrompts, PromptCancelled } from "./prompts.ts";
-import type { Prompts } from "./prompts.types.ts";
-import type { ConfirmQuestion, FilterableList } from "./prompts.types.ts";
+import type { ConfirmQuestion, FilterableList, Prompts } from "./prompts.types.ts";
 import { Screen } from "./screen-fixture.ts";
 
 const ENTER = "\r";

@@ -11,8 +11,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { settingsKeyRoute } from "./settings-key-route.ts";
-import type { SettingsKeyDependencies } from "./settings-key-route.types.ts";
-import type { ErrorBody, KeySet, KeysRead } from "./settings-key-route.types.ts";
+import type { ErrorBody, KeySet, KeysRead, SettingsKeyDependencies } from "./settings-key-route.types.ts";
 import { readSettingsView } from "./settings-read.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();

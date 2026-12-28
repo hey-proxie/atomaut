@@ -1,7 +1,6 @@
 // @ts-check
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
-import type { StackedStepBrief } from "./stacked-step-text.types.ts";
-import type { StepRule } from "./stacked-step-text.types.ts";
+import type { StackedStepBrief, StepRule } from "./stacked-step-text.types.ts";
 
 /** The rules of a stacked step, each worded for the step `step` of the brief `brief`: the rules of any stacked run (`stackText` in `worker-files.ts`), said of the step before it. */
 const RULES: readonly StepRule[] = [

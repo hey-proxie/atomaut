@@ -1,3 +1,6 @@
+/** A tracker of the project: the repository its rows are filed in, and its board. */
+export type { Tracker } from "../project/project-config.types.ts";
+
 /** The project's code repositories are read as `{ key, repo }`: the key is empty for the project's first repository. */
 export interface CodeRepository {
   key: string;
@@ -26,9 +29,6 @@ export interface FileRefusalOptions {
 export interface BareKeyedRegionDependencies {
   code?: readonly CodeRepository[];
 }
-
-/** A tracker of the project: the repository its rows are filed in, and its board. */
-export type Tracker = import("../project/project-config.types.ts").Tracker;
 
 /** The number of an open row, as the tracker reads it. */
 export type RowNumber = { number: number; };

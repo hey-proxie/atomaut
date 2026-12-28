@@ -3,11 +3,9 @@ import { test } from "node:test";
 
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fillCommand, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
-import type { EnabledBlock } from "./health.types.ts";
-import type { PluginHealth } from "./health.types.ts";
+import type { EnabledBlock, PluginHealth } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
-import type { PluginCheck } from "./manifest.types.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
+import type { CatalogPlugin, PluginCheck } from "./manifest.types.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";
 import { HOST_MESSAGING } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";

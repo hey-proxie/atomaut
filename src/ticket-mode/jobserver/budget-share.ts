@@ -14,9 +14,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes, singleBytes } from "./budget.ts";
 import type { Asked, BoardTurn, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
-import type { Ask, HoldAsk } from "./index.types.ts";
-import type { Lease } from "./index.types.ts";
-import type { Share, ShareSeams } from "./index.types.ts";
+import type { Ask, HoldAsk, Lease, Share, ShareSeams } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
 import { REASON_LIMIT } from "./socket.ts";
 

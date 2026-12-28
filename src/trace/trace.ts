@@ -20,6 +20,7 @@ import { renderWakeCache, wakeCache } from "./reports/wake-cache.ts";
 import { ingestGhCalls } from "./shell-commands/gh-calls.ts";
 import { appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
 import { storedFormOf } from "./store/stored-form.ts";
+
 export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
 export { parseMergePaths, readMergePaths } from "./ingest/trace-merged-paths.ts";
 import { stateEntryPath } from "../host/host-config.ts";
@@ -32,9 +33,9 @@ import { swimlane } from "./reports/swimlane.ts";
 import { ingestLines, NOT_HELD, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
 import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
 import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowGithubRead, RowIngestRead, RowSubjects, StoreEventsReader, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
-import { parseArguments } from "./trace-arguments.ts";
-import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
+import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
+
 export { budgetedGh, budgetLine, githubSummary, httpStatusOf, meteredGhApi, splitHttp } from "./github-reads/github-budget.ts";
 export { githubEventsOfMerged, githubEventsOfNamed, listMergedPulls, listOpenRows, readListings, readMoves } from "./github-reads/github-merged-reads.ts";
 export { ingestDeferrals } from "./ingest/store-ingest.ts";

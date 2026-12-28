@@ -9,8 +9,7 @@ import { keptIdle, keptLanded, startBackgroundWrites } from "../../lib/state-fil
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { FROZEN_FILE, frozenMatcher, Relief } from "./relief.ts";
-import type { ReliefSeams } from "./relief.types.ts";
-import type { DrivingUnits } from "./relief.types.ts";
+import type { DrivingUnits, ReliefSeams } from "./relief.types.ts";
 import type { HostSample, ScopeSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { pressureState } from "./state.ts";

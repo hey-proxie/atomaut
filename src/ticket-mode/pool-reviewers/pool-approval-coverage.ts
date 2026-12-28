@@ -26,8 +26,7 @@ import { newestPerName, normaliseConclusion, workflowRunIdOf, ZERO_DATE } from "
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import type { CheckLogOptions } from "../../plugins/contracts/code-host.types.ts";
-import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { CheckLogOptions, Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { brokenChecks, HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";

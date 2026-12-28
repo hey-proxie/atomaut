@@ -6,8 +6,7 @@ import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
 import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { githubReaders } from "../dora/github-readers.ts";
 import type { MergedPr, Readers, Release, Repository } from "../dora/index.types.ts";
-import { changeFailure, deploymentFrequency, fixesOf, leadTime, oldestCommit, timeToRestore, utcDate } from "../dora/metric-measures.ts";
-import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
+import { changeFailure, deploymentFrequency, fixesOf, isRegressionInScope as regressionInScope, leadTime, oldestCommit, timeToRestore, utcDate } from "../dora/metric-measures.ts";
 import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
 import { attempt, READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
 import { LOOKBACK_DAYS, MINUTES_PER_DAY, MS_PER_DAY, NEVER_PUBLISHED, UNKNOWN } from "../dora/reading-rules.ts";
@@ -15,6 +14,7 @@ import { duration, failureText, frequencyText, leadText, promotionText, qualifie
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasuredReading, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadingOfInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
+
 export type { Context } from "../dora/ancestry-history.types.ts";
 export { commitFromAttestations, githubReaders, isNameReservation, npmReleasesFrom, promotionRecordsFrom, tagReleasesFrom } from "../dora/github-readers.ts";
 export type { CommitReaders } from "../dora/github-readers.types.ts";

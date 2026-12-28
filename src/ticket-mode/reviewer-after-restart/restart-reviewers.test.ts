@@ -14,8 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { restartReviewersAfter } from "./restart-reviewers.ts";
-import type { LostPull, RestartRead, RestartSeams } from "./restart-reviewers.types.ts";
-import type { Started, Turn } from "./restart-reviewers.types.ts";
+import type { LostPull, RestartRead, RestartSeams, Started, Turn } from "./restart-reviewers.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "c0ffee00aaaaaaaa";

@@ -2,8 +2,7 @@
 import type { LedgerEntry } from "./index.types.ts";
 import { settle } from "./settle-points.ts";
 import { DEFAULT_TOP, withCall } from "./top-callers.ts";
-import type { QueryRow } from "./top-queries.types.ts";
-import type { QueryAsk, QueryReportOptions, QueryWindowScope } from "./top-queries.types.ts";
+import type { QueryAsk, QueryReportOptions, QueryRow, QueryWindowScope } from "./top-queries.types.ts";
 
 /** What a graphql call is called when its line names no read: written by a `plugins/github/wrapper/gh` from before the name was kept, or a call whose body was not in its arguments. Never given a guess. */
 export const UNNAMED_QUERY = "(query not named)";

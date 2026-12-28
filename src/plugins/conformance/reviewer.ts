@@ -1,7 +1,6 @@
 // @ts-check
 import type { ReviewBlock, Reviewer } from "../contracts/reviewer.types.ts";
-import type { ReviewerProbe } from "./reviewer.types.ts";
-import type { Subject } from "./reviewer.types.ts";
+import type { ReviewerProbe, Subject } from "./reviewer.types.ts";
 import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 import type { ConformanceResult, Run } from "./suite.types.ts";
 

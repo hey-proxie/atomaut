@@ -1,4 +1,4 @@
-import ts from "typescript";
+import type ts from "typescript";
 
 export type ImportedName = ts.ImportSpecifier | ts.ImportClause | ts.NamespaceImport;
 

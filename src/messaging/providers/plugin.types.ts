@@ -1,6 +1,4 @@
-import type { PluginModule } from "../../plugins/manifest.types.ts";
-import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
-import type { Catalog } from "../../plugins/manifest.types.ts";
+import type { Catalog, CatalogPlugin, PluginModule } from "../../plugins/manifest.types.ts";
 import type { MessagingOn } from "../config.ts";
 import type { MessagingProvider } from "./provider-contract.types.ts";
 
