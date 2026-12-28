@@ -1,0 +1,130 @@
+/** HEY-523: the commands of a ticket the board queued itself get their cores after the others' */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hostSample } from "../host-pressure/samples.test.support.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { runUnitName } from "../run-scope/scope.ts";
+import { asked, madeUpDesk, UNIT_A, UNIT_B } from "./desk.test.support.ts";
+import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
+import type { GrownLease, PersonsShare } from "./desk-gives-way.test.types.ts";
+import { isFilledUnit } from "./gives-way.ts";
+import { PASSED_OVER_MS } from "./reservation.ts";
+import type { Lease } from "./index.types.ts";
+
+/** Process 1 is in the filled run, process 2 in a person's, and process 3 is a person's shell. */
+const FILLED = 1;
+const PERSON = 2;
+const SHELL = 3;
+
+const granted = ({ answers }: AskedDesk): Lease => {
+  const last = answers.at(-1);
+  assert.ok(last?.ok, JSON.stringify(answers));
+  return last.lease;
+};
+const isWaiting = ({ answers }: AskedDesk): boolean => answers.length === 1 && answers[0]!.ok === false;
+
+test("HEY-523: a filled ticket's command gets free cores only after a waiting command of a person's ticket", () => {
+  const { desk } = withFilled();
+  const blocker = granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 12 }));
+  const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 10, minJobs: 10, wait: true });
+  const person = asked(desk, { pid: PERSON, name: "person", jobs: 10, minJobs: 10, wait: true });
+  assert.ok(isWaiting(filled) && isWaiting(person));
+  desk.release(blocker.id);
+  assert.equal(granted(person).jobs, 10);
+  assert.ok(isWaiting(filled), "only one of the two fits, and it is the person's");
+});
+
+test("HEY-523: a new filled ask that would fit waits while a person's ask waits, and says behind which", () => {
+  const { desk } = withFilled();
+  granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 10 }));
+  assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 10, minJobs: 10, wait: true })));
+  const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true });
+  assert.ok(isWaiting(filled));
+  assert.match(JSON.stringify(filled.answers), new RegExp(String.raw`waits behind person \(${UNIT_B}\)`));
+  desk.serve();
+  assert.ok(isWaiting(filled), "it still waits at the next pass");
+});
+
+test("HEY-523: a filled run that holds a lease is served its second ask while a person waits", () => {
+  const { desk } = withFilled();
+  granted(asked(desk, { pid: FILLED, name: "first", jobs: 10 }));
+  assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 10, minJobs: 10, wait: true })));
+  granted(asked(desk, { pid: FILLED, name: "second", jobs: 1, wait: true }));
+});
+
+test("HEY-523: cores kept for a filled ask that waited long do not hold a person's ask", () => {
+  const { desk, world } = withFilled();
+  granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 6 }));
+  const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 12, minJobs: 12, wait: true });
+  world.now += PASSED_OVER_MS;
+  assert.equal(desk.waiting()[0]!.reserved, true);
+  const person = asked(desk, { pid: PERSON, name: "person", jobs: 4 });
+  assert.equal(granted(person).passed, undefined);
+  assert.ok(isWaiting(filled));
+});
+
+test("HEY-523: a filled run's elastic lease does not grow while a person's ask waits", () => {
+  const { lease, jobs } = grownElastic(withFilled(), FILLED);
+  assert.ok(jobs > lease.jobs, "it grows while nobody waits");
+  const made = withFilled();
+  const held = freedElastic(made, FILLED);
+  assert.ok(isWaiting(asked(made.desk, { pid: PERSON, name: "person", jobs: 13, minJobs: 13, wait: true })));
+  assert.equal(shareOf(made, held), held.jobs);
+});
+
+test("HEY-523: a person's elastic lease gives no core to a filled ask that waits", () => {
+  const filled = personsShareBeside(FILLED);
+  assert.equal(filled.told, filled.had);
+  const shell = personsShareBeside(SHELL);
+  assert.ok(shell.told < shell.had, "it does give to another person's");
+});
+
+/** What a grown elastic lease of the person's run is told once an ask of the process `waiting` waits for the cores it was lent, and what it had. */
+function personsShareBeside(waiting: number): PersonsShare {
+  const made = withFilled();
+  const { lease, jobs } = grownElastic(made, PERSON);
+  assert.ok(isWaiting(asked(made.desk, { pid: waiting, name: "other", jobs: 8, minJobs: 8, wait: true })));
+  return { had: jobs, told: shareOf(made, lease) };
+}
+
+/** A calm host of 16 cores and 2 runs, where the run of process 1 is filled. */
+function withFilled(): MadeDesk {
+  const made = madeUpDesk();
+  Object.assign(made.world, { filled: [UNIT_A], sample: hostSample({ cores: 16 }) });
+  return made;
+}
+
+/** An elastic lease of the process `pid` on the host of `made`, grown to what it is told. */
+function grownElastic(made: MadeDesk, pid: number): GrownLease {
+  const lease = freedElastic(made, pid);
+  return { lease, jobs: shareOf(made, lease) };
+}
+
+/** An elastic lease, on the desk of `made`, of the process `pid` that started on the few cores a blocker left, on a host since settled and free. */
+function freedElastic(made: MadeDesk, pid: number): Lease {
+  const { desk, world } = made;
+  const blocker = granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 10 }));
+  const lease = granted(asked(desk, { pid, name: "check", jobs: 12, elastic: true }));
+  desk.release(blocker.id);
+  desk.sweep();
+  Object.assign(world, { now: world.now + 600_000 });
+  desk.sweep();
+  return lease;
+}
+
+/** The jobs the elastic `lease` of the desk of `made` is told it may have under way, with as many running as it holds. */
+function shareOf(made: MadeDesk, lease: Lease): number {
+  const { pid, name, at, jobs, elastic } = lease;
+  const answer = made.desk.share({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: jobs });
+  assert.ok(answer.ok, JSON.stringify(answer));
+  return answer.jobs;
+}
+
+const entryOf = (key: string): Entry => ({ ticket: { key }, phase: "running" }) as unknown as Entry;
+const queuedAs = (mark: object) => [{ at: 1, kind: "queued", ...mark }];
+
+test("HEY-523: the run of a filled ticket is filled; a person's run, a shell and an unknown unit are not", () => {
+  const queue = { entries: [entryOf("HEY-1"), entryOf("HEY-2")], runLog: { "HEY-1": queuedAs({ by: "board", reason: "idle-fill" }), "HEY-2": queuedAs({}) } } as unknown as Queue;
+  const units = [runUnitName("HEY-1"), runUnitName("HEY-2"), runUnitName("HEY-3"), null];
+  assert.deepEqual(units.map((unit) => isFilledUnit(queue, unit)), [true, false, false, false]);
+});

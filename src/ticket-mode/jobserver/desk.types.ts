@@ -36,6 +36,8 @@ export type DeskSeams = Readonly<{
   now: () => number;
   /** The rounds on open pull requests that wait for CPU (HEY-526); left out, none waits. */
   starts?: () => readonly WaitingStart[];
+  /** Whether `unit` is the run of a ticket the board queued itself (HEY-523), whose asks are served last; left out, none is. */
+  isFilled?: (unit: string | null) => boolean;
   newId: () => string;
   log: (line: string) => void;
   /** Keep `peak` under each of `keys`. */
