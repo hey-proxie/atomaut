@@ -190,7 +190,7 @@ export type Entry = Readonly<{
    */
   stepBase?: StepBase;
   /**
-   * The After-merge lines of the ticket's Done-when, each with who runs it, recorded once when the run's pull requests merged and the board posted them on the ticket (A11-173):
+   * The ticket's After-merge lines, wherever it writes them (HEY-549), each with who runs it, recorded once when the run's pull requests merged and the board posted them on the ticket (A11-173):
    * the board's "After-merge checks" list reads them, and a row leaves with its run. Unset until recorded, and never recorded empty.
    */
   afterMerge?: readonly AfterMergeLine[];
