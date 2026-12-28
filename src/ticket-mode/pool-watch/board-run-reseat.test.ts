@@ -118,6 +118,7 @@ testEach("HEY-514: a bare run that is working is left alone, and started again w
     assert.equal(made.creates(), 0);
     assert.equal(linesWith(lines, "is working but its pane was restored without its environment"), 1, lines.join(""));
     await made.see("done");
+    if (kind === "grill") await made.advance();
     assert.deepEqual([made.creates(), made.run().phase], [1, "running"]);
   });
 
@@ -183,6 +184,25 @@ test("HEY-514: a waiting grill run is started again with no prompt and keeps its
   assert.equal(made.creates(), 1);
   assert.equal(made.starts()[0]![0], "--resume");
   assert.deepEqual((made.run() as WriterRun).waiting, { question: "Which goal?", since: T0 });
+});
+
+test("HEY-514: a grill run that asks its question in a bare pane waits on it, and is then started again with no prompt", async () => {
+  const made = started({ kind: "grill", status: "working" });
+  writeFileSync(join(made.dir, WAITING_FILE), JSON.stringify({ question: "Which goal?" }));
+  await made.advance();
+  await made.see("done");
+  const askedAt = T0 + MIN;
+  assert.deepEqual([made.creates(), (made.run() as WriterRun).waiting], [0, { question: "Which goal?", since: askedAt }]);
+  await made.advance();
+  assert.deepEqual([made.creates(), made.starts()[0]![0]], [1, "--resume"]);
+});
+
+test("HEY-514: a publish run whose workspace herdr will not close is not ended for it", async () => {
+  const made = started({ kind: "publish", seenWorking: false });
+  made.herdr.closing.refusal = "pane is busy";
+  await made.advance();
+  await made.advance();
+  assert.deepEqual([made.run().phase, made.run().failure, made.closes().length, made.run().seenWorking], ["running", undefined, 1, false]);
 });
 
 test("HEY-514: a waiting grill run that read working before its menu showed is still told nothing", async () => {

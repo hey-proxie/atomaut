@@ -77,6 +77,7 @@ export async function holdOnBarePane(context: PoolContext, run: BareRun): Promis
   if (!run.isUnderWay()) return true;
   if (!isBare) return false;
   if (run.seen === "working") return sayBareAtWork(context, run.place.name);
+  if (isAskingNow(context, run)) return false;
   if (!await isSitting(context, run)) return !run.isUnderWay();
   return isBoardStopping() || startAgain(context, run);
 }
@@ -104,6 +105,12 @@ function sayBareAtWork(context: PoolContext, name: string): false {
   log(`${name} is working but its pane was restored without its environment and flags; it is started again when it first stops with no outcome`);
   mapOf(notes, context).set(name, { ...note, said: true });
   return false;
+}
+
+/** Whether the `run` has just asked its person a question: one that stops to ask, seen at work in its bare pane by the pool `context`, and stopped. The watch records its wait first, and it is started again on a later pass. */
+function isAskingNow(context: PoolContext, run: BareRun): boolean {
+  if (!run.stopsToAsk || run.waiting || !isStoppedWorking(run.seen)) return false;
+  return mapOf(notes, context).get(run.place.name)?.said === true;
 }
 
 /** Whether the `run` sits where the pool `context` can start it again: at its prompt, or on the resume menu. */
@@ -161,9 +168,12 @@ function keep(name: string, why: string): false {
 }
 
 async function closeAndStart(context: PoolContext, run: BareRun, checked: NewStart): Promise<boolean> {
-  run.beforeClose();
+  const takeBack = run.beforeClose();
   const closed = await attemptAsync(() => context.herdrCall(["--session", context.session.session, "workspace", "close", checked.workspace], HERDR_CALL_MS));
-  if (!closed.ok) return keep(run.place.name, `herdr would not close its workspace ${checked.workspace} (${firstLine(closed.error)})`);
+  if (!closed.ok) {
+    takeBack();
+    return keep(run.place.name, `herdr would not close its workspace ${checked.workspace} (${firstLine(closed.error)})`);
+  }
   if (run.isUnderWay() && !isBoardStopping()) await openAgain(context, run, checked);
   return true;
 }

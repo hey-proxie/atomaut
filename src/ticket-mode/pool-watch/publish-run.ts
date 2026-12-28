@@ -17,7 +17,8 @@ import type { BareRun } from "./board-run-reseat.types.ts";
 import { publishLaunch } from "../pool-start/writer-and-publish-starts.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { Listed } from "./run-state.types.ts";
-import type { PublishEnd, PublishMissedRead, PublishSeams } from "./publish-run.types.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { PublishEnd, PublishMissedRead, PublishSeams, TakeBack } from "./publish-run.types.ts";
 
 /** The longest a publish run may take. Posting a few messages takes a minute or two. */
 const PUBLISH_LIMIT_MS = 30 * 60_000;
@@ -64,14 +65,23 @@ const bareRunOf = (context: PoolContext, publish: PublishRun, look: Omit<Publish
   ...look,
   workspace: publish.workspace,
   waiting: false,
+  stopsToAsk: false,
   ownsFolder: false,
   isUnderWay: () => isPublishUnderWay(context),
   launch: () => publishLaunch(context, publish).launch,
-  beforeClose: () => update(context, (queue) => observePublish(queue, "working")),
+  beforeClose: () => recordSeenWorking(context, publish.seenWorking),
   record: ({ workspace, pane }) => update(context, (queue) => markPublishRunning(queue, workspace, pane)),
   fail: (failure) => endPublish(context, context.store.get().publish!, { failure }),
 });
 
+
+/** Records the publish run of the pool `context` as seen working, and returns what puts back `before`, what its record held. */
+function recordSeenWorking(context: PoolContext, before: boolean | undefined): TakeBack {
+  update(context, (queue) => observePublish(queue, "working"));
+  return () => update(context, (queue) => putBackSeenWorking(queue, before));
+}
+
+const putBackSeenWorking = (queue: Queue, before: boolean | undefined): Queue => ({ ...queue, publish: { ...queue.publish!, seenWorking: before } });
 
 /**
  * The publish run whose status the listing lacks: herdr finds no agent in its workspace, and a run missed again is ended.

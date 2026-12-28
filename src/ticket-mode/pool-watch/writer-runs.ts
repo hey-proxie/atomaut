@@ -89,15 +89,19 @@ async function dealWithDialogs(context: PoolContext, run: WriterRun, look: Dialo
   return held || !isUnderWay(context, run.id);
 }
 
+/** A new-ticket run records nothing before its workspace goes. */
+const nothingToTakeBack = (): void => {};
+
 /** The new-ticket run `run` of the pool `context` as `look` read it, with what starting it again needs. */
 const bareRunOf = (context: PoolContext, run: WriterRun, look: DialogLook): BareRun => ({
   ...look,
   workspace: run.workspace,
   waiting: run.waiting !== undefined,
+  stopsToAsk: run.mode === "grill",
   ownsFolder: true,
   isUnderWay: () => isUnderWay(context, run.id),
   launch: () => writerLaunch(context, run).launch,
-  beforeClose: () => {},
+  beforeClose: () => nothingToTakeBack,
   record: (opened) => update(context, (queue) => markWriterRunning(queue, run.id, opened)),
   fail: (reason) => endWriter(context, run, reason),
 });

@@ -1,4 +1,5 @@
 import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { TakeBack } from "./publish-run.types.ts";
 import type { BoardRunLaunch } from "../pool-start/writer-and-publish-starts.types.ts";
 
 /** A new-ticket, check or publish run as a look read it, with what starting it again needs from its watch. */
@@ -10,13 +11,16 @@ export type BareRun = Readonly<{
   workspace: string | undefined;
   /** Whether it waits for its person: it is then told nothing when it is started again. */
   waiting: boolean;
+  /** Whether ending its turn with no outcome is a question to its person, as a Grill run's is. */
+  stopsToAsk: boolean;
   /** Whether its folder holds only its own sessions, so the newest of them is its own. */
   ownsFolder: boolean;
   /** Whether it is still running now, which a stop during an awaited call changes. */
   isUnderWay: () => boolean;
   /** What it is started with. Throws when the board may no longer start such a run. */
   launch: () => BoardRunLaunch;
-  beforeClose: () => void;
+  /** Records what must hold before its workspace goes, and returns what takes that back when it does not. */
+  beforeClose: () => TakeBack;
   record: (opened: Readonly<{ workspace: string; pane: string }>) => void;
   fail: (reason: string) => void;
 }>;
