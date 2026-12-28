@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import type { HoldEvent } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { AT_2328, BOARD, BOARD_QUEUED, BOARD_READIED, DEQUEUED, DRAFTED, HEAD, HOLD_CASES, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, QUEUED, review } from "./person-hold.fixtures.ts";
 import { personHoldLine, personHoldOf, personHoldWords } from "./person-hold.ts";
@@ -10,7 +11,8 @@ const holdOf = (events: readonly HoldEvent[], head = HEAD) => personHoldOf({ eve
 test("HEY-305: a person's draft and dequeue of #2603 hold it, named by who, how and when", () => {
   assert.deepEqual(holdOf(AT_2328), { by: "DanBeckDev", how: "dequeue", at: "2026-12-22T23:28:08Z" });
   assert.deepEqual(holdOf([QUEUED, DRAFTED]), { by: "DanBeckDev", how: "draft", at: "2026-12-22T23:27:56Z" });
-  assert.equal(personHoldWords(holdOf([DRAFTED])!), "held by DanBeckDev (made a draft at 2026-12-22T23:27:56Z)");
+  const draftHold = present(holdOf([DRAFTED]), "the hold a draft puts on the pull");
+  assert.equal(personHoldWords(draftHold), "held by DanBeckDev (made a draft at 2026-12-22T23:27:56Z)");
 });
 
 test("HEY-305: what the board's own accounts do never lifts a person's hold, in either spelling of an App", () => {
@@ -52,8 +54,10 @@ test("HEY-305: the table of cases the arm job's mirror is run against too", () =
 });
 
 test("HEY-305: the card's line says who, what, when and what ends it", () => {
-  assert.equal(personHoldLine(holdOf([DRAFTED])!), "Held by DanBeckDev (made a draft at 23:27 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
-  assert.equal(personHoldLine(holdOf([DEQUEUED])!), "Held by DanBeckDev (taken out of the merge queue at 23:28 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
+  const draftHold = present(holdOf([DRAFTED]), "the hold a draft puts on the pull");
+  assert.equal(personHoldLine(draftHold), "Held by DanBeckDev (made a draft at 23:27 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
+  const dequeueHold = present(holdOf([DEQUEUED]), "the hold a dequeue puts on the pull");
+  assert.equal(personHoldLine(dequeueHold), "Held by DanBeckDev (taken out of the merge queue at 23:28 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
 });
 
 test("HEY-545: the arming events the timeline now carries neither hold a pull request nor lift a hold", () => {

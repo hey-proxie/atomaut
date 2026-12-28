@@ -37,8 +37,6 @@ function answered({ query, variables }: StubRequest, answers: Readonly<Record<st
   return Response.json({ data: answers[known](variables) });
 }
 
-const teamById = (teams: readonly StubTeam[], id: unknown): StubTeam => teams.find((team) => team.id === id)!;
-
 /** What the workspace of `teams` answers each read of a team with, by a part of the query only that query has. */
 function teamReadsOf(teams: readonly StubTeam[]): Readonly<Record<string, Answerer>> {
   const named = ({ id, key }: StubTeam) => ({ id, key });
@@ -49,6 +47,13 @@ function teamReadsOf(teams: readonly StubTeam[]): Readonly<Record<string, Answer
     "workflowStates(": ({ id }) => ({ workflowStates: { nodes: teamById(teams, id).states } }),
     "issueLabels(first: 250": ({ id }) => ({ issueLabels: { nodes: teamById(teams, id).labels } }),
   };
+}
+
+/** The team of `teams` with this `id`, which a test asks for only when it made it. */
+function teamById(teams: readonly StubTeam[], id: unknown): StubTeam {
+  const team = teams.find((each) => each.id === id);
+  if (team === undefined) throw new Error(`the stub has no team with the id ${String(id)}`);
+  return team;
 }
 
 /** What the workspace answers each read of a ticket in `tickets` with: by its title in one of `teams`, and by its key. The title's query is matched first, since it holds the other's part. */

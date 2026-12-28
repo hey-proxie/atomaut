@@ -13,6 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -81,7 +82,7 @@ test("#2407 (3) ACCEPTANCE: `claimRow` refuses a spare's second row, naming the 
   assert.equal(got.claimed, false);
   assert.match((got as RefusedClaim).reason, REFUSAL);
   assert.deepEqual(fake.writes(), [], "a refused claim leaves the row exactly as it found it");
-  assert.deepEqual(fake.world.rows.get(ROW)!.labels, ["ready"]);
+  assert.deepEqual(present(fake.world.rows.get(ROW), "the row the claim was made on").labels, ["ready"]);
 });
 
 test("#2407 (3) POSITIVE CONTROLS through `claimRow`: a fresh spare claims, a standing role claims, and a spare RESUMING its own row claims", () => {

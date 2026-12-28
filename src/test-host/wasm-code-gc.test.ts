@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
+import { present } from "../lib/present.ts";
+
 const CONFIG_PATH = fileURLToPath(new URL("../../scripts/rstest/rstest.config.ts", import.meta.url));
 const isOwnConfig = process.env.NODE_OPTIONS?.includes("test-host/offline-fetch-preload.ts") === true;
 const notOwnConfig = isOwnConfig ? undefined : "this run is not agent-org's own rstest config, whose setup preloads the offline fetch";
@@ -24,5 +26,5 @@ test("the flag is added to the toolchain's pool, whose type and worker cap stay"
   const { default: config } = await import(pathToFileURL(CONFIG_PATH).href);
   const { pool } = defineToolchainConfig({ root: fileURLToPath(new URL("../../", import.meta.url)), include: [] });
   assert.ok(typeof pool === "object");
-  assert.deepEqual(config.pool, { ...pool, execArgv: [...pool.execArgv!, "--no-wasm-code-gc"] });
+  assert.deepEqual(config.pool, { ...pool, execArgv: [...present(pool.execArgv, "the exec arguments of the toolchain pool"), "--no-wasm-code-gc"] });
 });

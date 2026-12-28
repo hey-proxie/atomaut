@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { memoryLimit } from "../../../scripts/memory-limit.ts";
 import { budgetWorkers } from "../../../scripts/test-workers.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { startLeased } from "../../suite-slots/leased-start.ts";
 import { lockedSlots, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
@@ -107,7 +108,7 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   assert.equal(lease.name, "check:changed");
   assert.ok(lease.jobs > 1, `the lease holds ${lease.jobs}`);
   assert.equal(stub.jobs, String(lease.jobs));
-  assert.match(stub.run!, /^\d+:check:changed$/);
+  assert.match(present(stub.run, "the run command of the stub check"), /^\d+:check:changed$/);
   const workers = budgetWorkers(memoryLimit(), stub.jobs);
   assert.ok(stub.argv.includes(`--pool.maxWorkers=${workers}`), stub.argv.join(" "));
   assert.equal(stub.group, checked.run.pid, "the run under the lease is in the caller's process group");

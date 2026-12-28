@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunAnswer, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
@@ -132,7 +133,7 @@ test("the window is a connection read: no argument list is a GitHub search, a la
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(calls.every((arguments_) => !arguments_.includes("--search") && !arguments_.includes("--label") && !arguments_.includes("--limit")), "no argv is a GitHub search");
-  const query = calls[0].find((argument) => argument.startsWith("query="))!;
+  const query = present(calls[0].find((argument) => argument.startsWith("query=")), "the query argument of the graphql call");
   assert.match(query, /issues\(states:\[CLOSED\],first:100,after:\$after,orderBy:\{field:UPDATED_AT,direction:DESC\}\)/);
   assert.ok(calls[0].includes(`owner=a11ign`) && calls[0].includes(`name=agent-org`));
 });

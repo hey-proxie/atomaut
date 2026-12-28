@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { SpawnList } from "../../test-host/test-spawn-limit.ts";
 import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../../test-host/test-spawn-limit.ts";
@@ -39,7 +40,7 @@ test("the files that wait by asking again are listed files, and no more of them 
 test("`light` says only what is true: each entry is a unit test file that exists, in no other key, with a number from 1 to the limit, in order", () => {
   const list = committed();
   assert.deepEqual(untrueLight(list, (file) => existsSync(join(ROOT, file))), [], `take these out of \`light\` in ${SPAWN_LIST_FILE}`);
-  const light = Object.keys(list.light!);
+  const light = Object.keys(present(list.light, "the light section of the spawn list"));
   assert.deepEqual(light, light.toSorted(compareCodeUnits), "sorted, as `files` is");
 });
 

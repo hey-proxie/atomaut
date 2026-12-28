@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import { dequeuePullRequestOf } from "../gate/queue-entry-reads.ts";
 import { disableAutoMergeOf, readDisarmSeat } from "./auto-merge-disarm.ts";
 
@@ -26,7 +27,7 @@ test("#1278: the seat is one GraphQL read: the node id, whether it merged, wheth
   const armed = recording(seat({ autoMergeRequest: { enabledAt: "2026-10-13T10:00:00Z" } }));
   assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: armed.run }), { id: "PR_kwDOlab81", merged: false, armed: true, queued: false });
   assert.ok(armed.asked[0].includes("o=a11ign") && armed.asked[0].includes("r=lab") && armed.asked[0].includes("n=81"), armed.asked[0].join(" "));
-  assert.match(armed.asked[0].find((argument) => argument.startsWith("query="))!, /pullRequest\(number:\$n\)\{id merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}\}/);
+  assert.match(present(armed.asked[0].find((argument) => argument.startsWith("query=")), "the GraphQL query of the disarm seat read"), /pullRequest\(number:\$n\)\{id merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}\}/);
   const queuedRun = recording(seat({ mergeQueueEntry: { state: "QUEUED" }, autoMergeRequest: { enabledAt: "t" } })).run;
   assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: queuedRun }), { id: "PR_kwDOlab81", merged: false, armed: true, queued: true });
   const mergedRun = recording(seat({ merged: true })).run;
@@ -52,7 +53,7 @@ test("#1278: the dequeue removes a pull request from the merge queue by its node
   dequeuePullRequestOf({ pullId: "PR_kwDOlab81", run: ok.run });
   assert.deepEqual(ok.asked[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(ok.asked[0].includes("id=PR_kwDOlab81"));
-  assert.match(ok.asked[0].find((argument) => argument.startsWith("query="))!, /dequeuePullRequest\(input:\{id:\$id\}\)/);
+  assert.match(present(ok.asked[0].find((argument) => argument.startsWith("query=")), "the GraphQL query of the dequeue call"), /dequeuePullRequest\(input:\{id:\$id\}\)/);
   assert.throws(() => dequeuePullRequestOf({ pullId: "PR_kwDOlab81", run: recording({ errors: [{ message: "the pull request is not in the queue" }] }).run }), /the dequeue was refused: the pull request is not in the queue/);
   assert.throws(() => dequeuePullRequestOf({ pullId: "PR_kwDOlab81", run: recording("not json").run }));
 });

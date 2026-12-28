@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
@@ -62,7 +63,7 @@ async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h
     engines: { readLimits: async () => limits, file: { stateDir: stateDirectory, log: () => {} } },
     ...seams,
   }, settings);
-  const prompted = (): string => herd.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.at(-1)!).at(-1) ?? "";
+  const prompted = (): string => herd.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => present(commandArguments.at(-1), "the prompt text of the herdr command")).at(-1) ?? "";
   return { port: made, orders, trusted, herd, listed, stateDir: stateDirectory, clock, prompted };
 }
 

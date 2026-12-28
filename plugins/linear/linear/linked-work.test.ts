@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { downloadName, linearSource, pullState, uploadLinks } from "../linear.ts";
@@ -104,7 +105,7 @@ test("A11-207: a blocker's pull request carries its attachment's title, and one 
     { type: "blocks", issue: { identifier: "A11-190", branchName: "a11-190", state: { type: "started", name: "In Progress" }, attachments: { nodes: [{ url: untitled, sourceType: "github", metadata: { status: "open" } }] } } },
   ] } }] } } }]);
   const blockersByTicket = await linearSource({ key: "k", fetch }).blockers(["A11-207"]);
-  const [first, second] = blockersByTicket.get("A11-207")!;
+  const [first, second] = present(blockersByTicket.get("A11-207"), "the blockers of ticket A11-207");
   assert.deepEqual(first.titles, { [titled]: "feat(ticket-mode): a title" });
   assert.deepEqual(first.pulls, { [titled]: "merged", [untitled]: "open", [blank]: "open" }, "every pull request is listed, titled or not");
   assert.equal("titles" in second, false, "a blocker none of whose pull requests has a title carries no titles at all");

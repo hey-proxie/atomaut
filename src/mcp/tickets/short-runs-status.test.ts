@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";
@@ -23,7 +24,7 @@ async function shortRunLines({ freeSlots = 0, queue = {}, held = [] }: ShortRuns
   const host = { load: [1, 1, 1], cores: 16, services: [], update: { kind: "status", status: { checkedAt: new Date(NOW).toISOString(), channel: "release", installed: "v0.1.0", latest: "v0.1.0" } }, pressure: { held, frozen: [], unavailable: "no sample" } } as unknown as HostRead;
   const board = fakeBoard({ "GET /api/queue": queueOf([], { shortRuns: [WRITER, CHECK, DECIDER, FRESH], ...queue }), "GET /api/config": { choice: { model: "sonnet", effort: "high" } },
     "GET /api/health": healthOf({ freeSlots }), "GET /api/host": host, "GET /api/board-signals": { at: NOW, signals: [] } });
-  const { text } = await readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status")!.call({});
+  const { text } = await present(readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status"), "the board_status read tool of the short runs board").call({});
   const lines = text.split("\n");
   const from = lines.indexOf("Short runs queued, and why each waits:");
   return from === -1 ? [] : lines.slice(from + 1).filter((line) => line.startsWith("  the "));

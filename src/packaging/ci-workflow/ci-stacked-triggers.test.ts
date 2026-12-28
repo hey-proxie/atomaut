@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { present } from "../../lib/present.ts";
 import type { Concurrency, Job, Triggers } from "./ci-stacked-triggers.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -74,7 +75,7 @@ test("a push to any pull request cancels the run of the head it replaced, and no
 });
 
 test("the supersession check sees each way the group could be wrong", () => {
-  const real = concurrencyOf()!;
+  const real = present(concurrencyOf(), "the concurrency group of the workflow");
   assert.match(supersessionGap(undefined) ?? "", /no concurrency group/);
   assert.match(supersessionGap({ ...real, "cancel-in-progress": true }) ?? "", /not set for every pull request and only/);
   assert.match(supersessionGap({ ...real, "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.base_ref != 'main' }}" }) ?? "", /not set for every pull request/);

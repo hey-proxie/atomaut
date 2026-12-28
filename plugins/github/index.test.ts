@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { importEnabled, loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
@@ -20,7 +21,7 @@ test("the registry finds the plugin as the bundled code host github, from its ma
 });
 
 test("the manifest brings the settings the Settings page drew for the code host, in the order it drew them, and core's schema holds none of them", () => {
-  const plugin = pluginNamed(defaultCatalog(), "github")!;
+  const plugin = present(pluginNamed(defaultCatalog(), "github"), "the github plugin in the default catalog");
   assert.deepEqual(Object.keys(plugin.settings), [
     "identity", "identity.<role>", "identity.<role>.mode", "identity.<role>.appId", "identity.<role>.keyPath", "identity.<role>.installationId", "identity.<role>.slug",
     "gh", "gh.workers", "gh.leads", "gh.leadsHeader", "gh.leadsWorkspaces", "gh.leadsWorkspaces[].id", "gh.leadsWorkspaces[].role", "stack",

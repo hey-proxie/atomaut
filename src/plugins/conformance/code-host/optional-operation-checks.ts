@@ -1,5 +1,6 @@
 /** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 5.11), each run only when the host has its operation. */
 
+import { present } from "../../../lib/present.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../contracts/code-host.ts";
 import type { CodeHost } from "../../contracts/code-host.types.ts";
 import type { RepositoryPathEntry } from "../../contracts/code-host-repository-path.types.ts";
@@ -57,7 +58,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host }) => host.verdictDoor !== undefined,
     reason: "the code host ships no verdict door, which is optional (contract 1.5)",
     run: ({ host }) => {
-      const door = host.verdictDoor!;
+      const door = present(host.verdictDoor, "the verdict door of the code host");
       expect(isString(door.source) && door.source.startsWith("/") && isString(door.installer) && door.installer.startsWith("/"), "verdictDoor must be { source, installer }, each an absolute path");
     },
   },
@@ -130,7 +131,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       const failure = await host.readQueueFailure!(probe.pull, probe.queueFailure.groupCommit);
       expect(isObject(failure) && Number.isSafeInteger(failure.runId) && isString(failure.runUrl) && Array.isArray(failure.jobs), `readQueueFailure(${probe.pull}) must read { runId, runUrl, jobs }`);
       expect(failure.jobs.every((job) => isString(job.name) && (job.step === null || isString(job.step)) && isString(job.detailsUrl)), "each job must be { name, step, detailsUrl }");
-      expect(failure.jobs.some((job) => job.name === probe.queueFailure!.job), `readQueueFailure(${probe.pull}) must list the failing job ${probe.queueFailure.job}`);
+      expect(failure.jobs.some((job) => job.name === present(probe.queueFailure, "the queue failure named by the probe").job), `readQueueFailure(${probe.pull}) must list the failing job ${probe.queueFailure.job}`);
     },
   },
   "holdFromQueue puts the hold on a pull request and takes it off, and throws for one it cannot read": {
@@ -179,7 +180,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host, probe }) => typeof host.stackMergeFactsOf === "function" && probe.stackRefusal !== undefined,
     reason: "the code host has no stackMergeFactsOf (optional, contract 1.16) or the probe names no stacked pull request with a refusal",
     run: async ({ host, probe }) => {
-      const { pull, head, reason } = probe.stackRefusal!;
+      const { pull, head, reason } = present(probe.stackRefusal, "the stack refusal named by the probe");
       const facts = await host.stackMergeFactsOf!(pull);
       expect(isObject(facts) && facts.stacked === true && facts.settled === null, `stackMergeFactsOf(${pull}) must read an open pull request in a stack as stacked and not settled`);
       expect(isObject(facts.refusal) && facts.refusal.head === head && isString(facts.refusal.reason) && facts.refusal.reason.includes(reason), `stackMergeFactsOf(${pull}) must read the refusal at ${head} with GitHub's reason`);
@@ -188,7 +189,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
   "requestStackMerge throws when the request is refused, so no caller reads it as made": {
     applies: ({ host, probe }) => typeof host.requestStackMerge === "function" && probe.stackRequestRefused !== undefined,
     reason: "the code host has no requestStackMerge (optional, contract 1.16) or the probe names no request it refuses",
-    run: async ({ host, probe }) => expect(await rejects(() => host.requestStackMerge!(probe.stackRequestRefused!)), "requestStackMerge must reject for a request the host refuses: a hand-back that was not made is never done"),
+    run: async ({ host, probe }) => expect(await rejects(() => host.requestStackMerge!(present(probe.stackRequestRefused, "the refused stack request named by the probe"))), "requestStackMerge must reject for a request the host refuses: a hand-back that was not made is never done"),
   },
   "readEqualPatchApproval answers an approval, \"none\" or null, and null for a pull request it cannot read": {
     applies: ({ host }) => typeof host.readEqualPatchApproval === "function",
@@ -287,7 +288,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host, probe }) => typeof host.readCiRun === "function" && probe.ciRun !== undefined,
     reason: "the code host has no readCiRun (optional, contract 1.17) or the probe names no workflow run",
     run: async ({ host, probe }) => {
-      const { repository, runId } = probe.ciRun!;
+      const { repository, runId } = present(probe.ciRun, "the workflow run named by the probe");
       const run = await host.readCiRun!(repository, runId);
       expect(isObject(run) && CI_STATUSES.has(run.status) && isString(run.url) && isString(run.name), `readCiRun(${repository}, ${runId}) must read { status: queued | in_progress | completed, conclusion, url, name, jobs }`);
       const hasConclusion = isString(run.conclusion) && run.conclusion !== "";
@@ -356,7 +357,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host, probe }) => typeof host.readBranchCi === "function" && probe.branchCi !== undefined,
     reason: "the code host has no readBranchCi (optional, contract 1.22) or the probe names no branch with runs",
     run: async ({ host, probe }) => {
-      const { repository, branch } = probe.branchCi!;
+      const { repository, branch } = present(probe.branchCi, "the branch with CI runs named by the probe");
       const runs = (await host.readBranchCi!(repository, branch, new Map()));
       expect(Array.isArray(runs) && runs.length > 0, `readBranchCi(${repository}, ${branch}) must read the runs on the branch`);
       expect(runs.every(isRunRead), "every run must read { id, headSha, createdAt, status: queued | in_progress | completed, jobs }");
@@ -371,8 +372,8 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host, probe }) => typeof host.readBranchCi === "function" && probe.branchCi !== undefined,
     reason: "the code host has no readBranchCi (optional, contract 1.22) or the probe names no branch with runs; a host of 4.12 or before reports no attempt, and the check then holds of nothing",
     run: async ({ host, probe }) => {
-      const { repository, branch } = probe.branchCi!;
-      const runs = (await host.readBranchCi!(repository, branch, new Map()))!;
+      const { repository, branch } = present(probe.branchCi, "the branch with CI runs named by the probe");
+      const runs = present(await host.readBranchCi!(repository, branch, new Map()), "the CI runs of the branch read from the host");
       if (runs.every((run) => run.attempt === undefined)) return;
       const behind = await host.readBranchCi!(repository, branch, new Map(runs.map((run) => [run.id, (run.attempt ?? 1) - 1])));
       expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.status !== "completed" || run.jobs.length === runs[at].jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
@@ -387,7 +388,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host, probe }) => typeof host.pullsNaming === "function" && probe.named !== undefined,
     reason: "the code host has no pullsNaming (optional, contract 1.18) or the probe names no pull request that names a key",
     run: async ({ host, probe }) => {
-      const { key, repository, url, state } = probe.named!;
+      const { key, repository, url, state } = present(probe.named, "the pull request naming the key");
       const found = await host.pullsNaming!(key, [repository]);
       expect(Array.isArray(found), `pullsNaming(${key}, [${repository}]) must read a list`);
       const pull = found.find((candidate) => candidate.url === url);
@@ -404,7 +405,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host, probe }) => typeof host.openDependencyPulls === "function" && probe.dependency !== undefined,
     reason: "the code host has no openDependencyPulls (optional, contract 1.19) or the probe names no pull request the dependency bot opened",
     run: async ({ host, probe }) => {
-      const { repository, url, foreign } = probe.dependency!;
+      const { repository, url, foreign } = present(probe.dependency, "the dependency bot pull request named by the probe");
       const found = (await host.openDependencyPulls!(repository));
       expect(Array.isArray(found), `openDependencyPulls(${repository}) must read a list`);
       const pull = found.find((candidate) => candidate.url === url);
@@ -425,7 +426,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
   }),
   "repositoryOfRemote names the repository of its own remote URLs, and of no other host's": withRepositories("the repositories a person can pick are not asked", ({ repositories, probe }) => {
     const urls = probe.remote?.urls ?? [];
-    for (const url of urls) expect(JSON.stringify(repositories.repositoryOfRemote(url)) === JSON.stringify(probe.remote!.repository), `repositoryOfRemote(${url}) must name ${probe.remote!.repository.fullName}`);
+    for (const url of urls) expect(JSON.stringify(repositories.repositoryOfRemote(url)) === JSON.stringify(present(probe.remote, "the remote named by the probe").repository), `repositoryOfRemote(${url}) must name ${present(probe.remote, "the remote named by the probe").repository.fullName}`);
     expect(repositories.repositoryOfRemote("https://example.com/owner/name") === null, "repositoryOfRemote must answer null for another host's URL");
     expect(repositories.repositoryOfRemote("") === null, "repositoryOfRemote must answer null for what is no remote");
     expect(isString(repositories.cloneCommand("owner/name", "/work/name")) && repositories.cloneCommand("owner/name", "/work/name").includes("owner/name") && repositories.cloneCommand("owner/name", "/work/name").includes("/work/name"), "cloneCommand must name the repository and the path");
@@ -439,7 +440,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     expect(host.armMerge(change) === true, "armMerge must answer true once the merge is armed");
   }),
   "the wrapper is an owned file its own text agrees with": withWrapper("the wrapper is not asked", ({ host, inputs }) => {
-    const wrapper = host.wrapper!;
+    const wrapper = present(host.wrapper, "the wrapper of the code host");
     expect(hasFunctions(wrapper, ["file", "appRoles", "refusal", "divergence", "identityStale", "mintFailure"]), "a wrapper has file, appRoles, refusal, divergence, identityStale and mintFailure functions");
     const { target, mode, expected } = wrapper.file(inputs);
     expect(isString(target) && target !== "" && Number.isSafeInteger(mode) && (expected === null || (isString(expected) && expected !== "")), "wrapper.file() must be { target, mode, expected }: expected is the text, or null when it cannot be read, never ''");
@@ -448,14 +449,14 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     expect(Array.isArray(wrapper.appRoles(inputs)) && wrapper.appRoles(inputs).every(isString), "wrapper.appRoles() must be a list of roles");
   }),
   "the wrapper keeps its own text, and writes it": withWrapper("the wrapper is not asked", ({ host, inputs }) => {
-    const wrapper = host.wrapper!;
+    const wrapper = present(host.wrapper, "the wrapper of the code host");
     const { target, expected } = wrapper.file(inputs);
     expect(expected !== null, "the probe's wrapper must have a text to write");
     expect(wrapper.identityStale(inputs, expected) === false, "the wrapper's own text is not stale");
     expect(wrapper.refusal({ inputs, target, text: expected, installed: expected, allowNoApps: false, under: false, realBin: "/nonexistent/real-bin" }) === null, "the wrapper must not refuse to write its own text over itself");
   }),
   "the wrapper answers whether each declared role mints": withWrapper("the wrapper is not asked", ({ host, inputs }) => {
-    const wrapper = host.wrapper!;
+    const wrapper = present(host.wrapper, "the wrapper of the code host");
     for (const role of wrapper.appRoles(inputs)) {
       const failure = wrapper.mintFailure(inputs, role);
       expect(failure === null || (isString(failure) && failure !== ""), `wrapper.mintFailure(${role}) must be the reason it cannot mint, or null`);

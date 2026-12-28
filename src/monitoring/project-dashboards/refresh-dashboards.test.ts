@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, uti
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../install-program.ts";
 import { MONITORING_DIR } from "../journal.ts";
@@ -238,7 +239,7 @@ test("a project's file has the deploy and restart marks for all hosts once insta
   const { run, read } = store();
   const own = { name: "Deploys", expr: "vector(1)" };
   run({ [SHOP]: { "plain.json": unmarked("plain", "Plain"), "marked.json": dashboard("marked", "Marked", { annotations: { list: [own] } }) } });
-  const marksOf = (name: string) => (JSON.parse(read(SHOP, name)!) as Marked).annotations.list;
+  const marksOf = (name: string) => (JSON.parse(present(read(SHOP, name), "the installed dashboard file of the given name in the project")) as Marked).annotations.list;
   assert.deepEqual(marksOf("plain.json"), marksFor(""));
   assert.deepEqual(marksOf("marked.json"), [own, marksFor("")[1]]);
   assert.match(marksFor("")[0].expr, /atomaut_deployed_at_seconds\[1h\]/);
@@ -262,7 +263,7 @@ function assertMarkedWhileKept(later: World[string]): void {
   run({ [SHOP]: { "plain.json": plain } });
   writeFileSync(path(SHOP, "plain.json"), plain);
   assert.equal(run({ [SHOP]: later }).said.filter((line) => line.startsWith("replaced")).length, 1);
-  assert.match(read(SHOP, "plain.json")!, /atomaut_deployed_at_seconds/);
+  assert.match(present(read(SHOP, "plain.json"), "the installed plain.json file of the project"), /atomaut_deployed_at_seconds/);
 }
 
 test("a clash still refuses and fails the step while the repository of the installed file cannot be read", () => {
@@ -277,7 +278,7 @@ test("an installed file that its marks took past 1 MB stays when its repository 
   const nearly = unmarked("big", "Big", { pad: "x".repeat(999_900) });
   run({ [SHOP]: { "big.json": nearly } });
   const installed = read(SHOP, "big.json");
-  assert.ok(Buffer.byteLength(installed!) > 1_000_000);
+  assert.ok(Buffer.byteLength(present(installed, "the installed big.json file of the project")) > 1_000_000);
   assert.equal(run({ [SHOP]: "refused" }).failure, "");
   assert.equal(read(SHOP, "big.json"), installed);
 });
@@ -285,7 +286,8 @@ test("an installed file that its marks took past 1 MB stays when its repository 
 test("adding the marks keeps what else the file says of its annotations", () => {
   const { run, read } = store();
   run({ [SHOP]: { "plain.json": unmarked("plain", "Plain", { annotations: { enable: true } }) } });
-  assert.equal((JSON.parse(read(SHOP, "plain.json")!) as Marked).annotations.enable, true);
+  const installedPlainJsonFile = present(read(SHOP, "plain.json"), "the installed plain.json file of the project");
+  assert.equal((JSON.parse(installedPlainJsonFile) as Marked).annotations.enable, true);
 });
 
 const MONITOR = "ops/shop.dashboard.json";

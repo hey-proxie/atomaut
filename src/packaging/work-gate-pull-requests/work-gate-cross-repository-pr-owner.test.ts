@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { after, afterEach, beforeEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { EXIT_NOTHING_SENT, main as prOpen, sendToGitHub, unstampableRefusal } from "../../pulls/pr-open.ts";
@@ -24,8 +25,8 @@ afterEach(() => forgetActivation());
 
 test("(11) pr:open: a create with no nameable owner is REFUSED before anything is sent; a live one is stamped (and the label made when absent)", () => {
   assert.equal(unstampableRefusal("create", "ceo"), null, "control: a live session stamps");
-  assert.match(unstampableRefusal("create", null)!, /REFUSED -- no session could be named as its owner[\s\S]*Closes <owner\/repo>#<n>[\s\S]*Nothing was sent/);
-  assert.match(unstampableRefusal("create", "worker-0")!, /`worker-0` is not a live session/);
+  assert.match(present(unstampableRefusal("create", null), "the refusal of a create with no owner"), /REFUSED -- no session could be named as its owner[\s\S]*Closes <owner\/repo>#<n>[\s\S]*Nothing was sent/);
+  assert.match(present(unstampableRefusal("create", "worker-0"), "the refusal of a create owned by worker-0"), /`worker-0` is not a live session/);
   assert.equal(unstampableRefusal("edit", null), null, "an edit never creates a label");
 
   const sent: string[][] = [];

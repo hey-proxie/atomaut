@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { JobserverClient, Released } from "../ticket-mode/jobserver/index.types.ts";
 import { bookBeforeTry, slotLease } from "./parked-lease.ts";
@@ -41,7 +42,7 @@ test("outside a budget run there is no lease to park", () => {
 
 test("a board that is away leaves the wait and the run as they are", async () => {
   const directory = temporaryDirectory("parked-");
-  const lease = slotLease(INSIDE, { directories: [directory], slots: 2, write: doNothing, connect: away })!;
+  const lease = present(slotLease(INSIDE, { directories: [directory], slots: 2, write: doNothing, connect: away }), "the slot lease with the away board");
   await lease.park();
   await lease.resume(process.pid);
   lease.drop();
@@ -69,7 +70,7 @@ function noted<T>(calls: string[], call: string, answer: T): T {
   return answer;
 }
 
-const leaseOn = ({ connect }: Pick<LeaseRequest, "connect">): SlotLease => slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: doNothing, connect })!;
+const leaseOn = ({ connect }: Pick<LeaseRequest, "connect">): SlotLease => present(slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: doNothing, connect }), "the slot lease with the given connection");
 
 test("a lease is parked, booked again and parked again over one connection", async () => {
   const board = willingBoard();
@@ -114,7 +115,7 @@ test("a wait for cores ends when the lease is let go, and the run is not named a
   const silent = await board.connect();
   const willing = { ...silent, park: async () => PARKED } as JobserverClient;
   const connect = async (): Promise<JobserverClient> => willing;
-  const lease = slotLease(INSIDE, { directories: [directory], slots: 2, write: doNothing, connect })!;
+  const lease = present(slotLease(INSIDE, { directories: [directory], slots: 2, write: doNothing, connect }), "the slot lease with the willing board");
   await lease.park();
   const resumed = lease.resume(process.pid);
   setTimeout(() => lease.drop(), 30);
@@ -126,7 +127,7 @@ test("a wait for cores ends when the lease is let go, and the run is not named a
 
 test("a lease that is let go makes no connection afterwards, so a run that has ended is not kept alive by one", async () => {
   const board = silentBoard();
-  const lease = slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: doNothing, connect: board.connect })!;
+  const lease = present(slotLease(INSIDE, { directories: [temporaryDirectory("parked-")], slots: 2, write: doNothing, connect: board.connect }), "the slot lease with the silent board");
   lease.drop();
   await lease.resume(process.pid);
   assert.deepEqual(board.calls, []);

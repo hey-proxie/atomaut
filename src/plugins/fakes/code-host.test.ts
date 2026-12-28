@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runCodeHostConformance } from "../conformance/code-host.ts";
 import { ContractError } from "../conformance/suite.ts";
@@ -121,7 +122,7 @@ test("a code host that reads a pull request it cannot read as not stacked, drops
   const reads = host.stackMergeFactsOf;
   assert.deepEqual(await failuresOf(probe, { ...host, stackMergeFactsOf: async (url) => (await reads(url)) ?? { stacked: false, base: "main", defaultBranch: "main", head: "x", settled: null, refusal: null } }),
     ["stackMergeFactsOf answers null for a pull request it cannot read, and says a pull request in no stack is not stacked"]);
-  assert.deepEqual(await failuresOf(probe, { ...host, stackMergeFactsOf: async (url) => ((await reads(url)) === null ? null : { ...(await reads(url))!, refusal: null }) }), [STACK_CHECKS[0]]);
+  assert.deepEqual(await failuresOf(probe, { ...host, stackMergeFactsOf: async (url) => ((await reads(url)) === null ? null : { ...present(await reads(url), "the stack merge facts of the pull request"), refusal: null }) }), [STACK_CHECKS[0]]);
   assert.deepEqual(await failuresOf(probe, { ...host, requestStackMerge: async () => undefined }), [STACK_CHECKS[1]]);
 });
 
@@ -143,7 +144,7 @@ test("the fake's wrapper is stale when the installed text is not its own, and sa
   const { target, expected } = wrapper.file(INPUTS);
   assert.equal(target, "/opt/host/bin/gh");
   assert.deepEqual(wrapper.appRoles(INPUTS), ["workers"]);
-  assert.equal(wrapper.identityStale(INPUTS, expected!), false);
+  assert.equal(wrapper.identityStale(INPUTS, present(expected, "the expected wrapper text")), false);
   assert.equal(wrapper.identityStale(INPUTS, "#!/bin/sh\n"), true);
   assert.equal(wrapper.divergence(INPUTS, { target, installed: "#!/bin/sh\n" }), "/opt/host/bin/gh is not the fake's wrapper");
   assert.equal(wrapper.divergence(INPUTS, { target, installed: null }), "there is no gh wrapper at /opt/host/bin/gh");
@@ -259,7 +260,7 @@ test("A11-175: the fake reports the unrequired red checks it is told of, and the
   const named = createFakeCodeHost("fake-worker");
   const { url } = named.seedPull("owner/repo", 8, { unrequiredRed: ["checks (cross-repo)"] });
   assert.deepEqual(await fieldOf(named.readReviewState(url), "unrequiredRed"), ["checks (cross-repo)"]);
-  const liar = { ...host, readReviewState: async (pull: string) => ({ ...(await host.readReviewState(pull))!, unrequiredRed: "checks (cross-repo)" as unknown as readonly string[] }) };
+  const liar = { ...host, readReviewState: async (pull: string) => ({ ...present(await host.readReviewState(pull), "the review state of the pull request"), unrequiredRed: "checks (cross-repo)" as unknown as readonly string[] }) };
   await assert.rejects(runCodeHostConformance(liar, probe), (error: unknown) => error instanceof ContractError
     && error.failures.some(({ check }) => check === "readReviewState reads the head, the reviews and whether the checks settled"));
 });
@@ -437,7 +438,7 @@ test("a code host that reads an open pull request, or one it cannot read, as hav
   const reads = host.readClosedWork;
   const CHECK = "readClosedWork answers null for a pull request it cannot read or that is open, and reads what a closed one still held";
   assert.deepEqual(await failuresOf(probe, { ...host, readClosedWork: async (url) => (await reads(url)) ?? { number: 1, url, base: "main", branch: "b", head: "h", commits: [], files: [], filesComplete: true } }), [CHECK], "an empty list for could not ask");
-  assert.deepEqual(await failuresOf(probe, { ...host, readClosedWork: async (url) => (url === probe.closed ? { ...(await reads(url))!, commits: [] } : reads(url)) }), [CHECK], "a closed pull request the probe says holds a commit");
+  assert.deepEqual(await failuresOf(probe, { ...host, readClosedWork: async (url) => (url === probe.closed ? { ...present(await reads(url), "the stack merge facts of the pull request"), commits: [] } : reads(url)) }), [CHECK], "a closed pull request the probe says holds a commit");
 });
 
 test("a code host of contract 1.19, with no readClosedWork, still passes the suite: its check is skipped with the reason", async () => {

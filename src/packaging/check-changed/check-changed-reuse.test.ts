@@ -22,6 +22,7 @@ import { planReuse } from "../../../scripts/plan-reuse.ts";
 import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";
 import { changedBetween, describeReuse, hashFiles, readRecord, readReport, RECORD_FORMAT, recordPathOf, reuseDirectory, runWithReuse, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/test-reuse.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { markPathOf, markRunRefused } from "../../test-host/run-refusal.ts";
@@ -393,7 +394,7 @@ const readdirNames = (root: string): string[] => readdirSync(dirname(recordPathO
  * @param summaryPath where the summary report goes, or null when none is asked for
  */
 const passingRun = (files: readonly string[], summaryPath: string | null): null => {
-  writeFileSync(summaryPath!, JSON.stringify({ files: files.map((testPath) => ({ testPath, status: "pass" })) }));
+  writeFileSync(present(summaryPath, "the summary file path of the passing run"), JSON.stringify({ files: files.map((testPath) => ({ testPath, status: "pass" })) }));
   return null;
 };
 
@@ -470,7 +471,7 @@ test("a run killed after it wrote its report records no pass, because it did not
 
 test("the plan made with --fresh reuses nothing of the record the checkout holds", () => {
   const repository_ = firstRun();
-  writeRecord(repository_.root, { ...readRecord(repository_.root)!, node: process.version });
+  writeRecord(repository_.root, { ...present(readRecord(repository_.root), "the record the checkout holds"), node: process.version });
   const fresh = planWithReuse(repository_.root, mergeBaseOf(repository_.root, { base: "main", git: repository_.git }), { fresh: true, git: repository_.git, env: {} });
   assert.deepEqual(fresh.reuse?.reused, []);
   assert.equal(fresh.reuse?.reason, "--fresh");

@@ -11,6 +11,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { ruleDirectoryOf, ruleFiles, rulePathspec, staleRuleReason as guardReason }
   from "../../row-claim/stale-rule-guard.ts";
@@ -32,7 +33,7 @@ function syntheticRepository(): RuleRepository {
   return repository;
 }
 
-const repositoryAt = (root: string) => repositories.get(root)!;
+const repositoryAt = (root: string) => present(repositories.get(root), "the repository at the root");
 /** Points origin/main at `sha` in the repository at `root`. */
 const setOriginMain = (root: string, sha: string) => repositoryAt(root).setRef("refs/remotes/origin/main", sha);
 /**

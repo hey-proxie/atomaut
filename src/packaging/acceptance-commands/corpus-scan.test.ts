@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { closureRequirementMessage, createClosureMemo, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { present } from "../../lib/present.ts";
 import { CORPUS_FN, spell, startFixtureProject, temporaryFixture } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
@@ -90,7 +91,8 @@ function assertOwnTextCorpusReadIsCharged(file: string): void {
   const hits = deriveClosureRequirements(file);
   const corpus = hits.find((hit) => hit.requirement === "corpus");
   assert.ok(corpus, `${file} is no longer charged for the corpus, and it genuinely reads it`);
-  assert.ok(corpus.file.endsWith(file.split("/").pop()!),
+  const lastPathSegment = present(file.split("/").pop(), "the last path segment of the corpus file");
+  assert.ok(corpus.file.endsWith(lastPathSegment),
     "and it must be charged at its OWN text, not through an import");
 }
 

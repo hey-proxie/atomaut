@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
@@ -61,7 +62,7 @@ function workspace(...identifiers: string[]) {
     if (text.includes("workflowStateCreate") || text.includes("issueLabelCreate")) return setupWrite(variables.input as MadeSetup["states"][number], made);
     if (text.includes("issueUpdate")) return updateIssue(variables);
     if (text.includes("commentCreate")) {
-      byId(String(variables.issueId))!.comments.push({ body: String(variables.body), createdAt: new Date(Date.UTC(2026, 9, 21, 12, 0, comments += 1)).toISOString() });
+      present(byId(String(variables.issueId)), "the issue named by the request issue id").comments.push({ body: String(variables.body), createdAt: new Date(Date.UTC(2026, 9, 21, 12, 0, comments += 1)).toISOString() });
       return { commentCreate: { success: true } };
     }
     if (text.includes("issueRelationCreate")) return createRelation(variables);
@@ -69,7 +70,7 @@ function workspace(...identifiers: string[]) {
     const deletion = Object.keys(deletions).find((name) => text.includes(name));
     if (deletion !== undefined) return deletions[deletion](variables);
     if (text.includes("issueArchive")) {
-      byId(String(variables.id))!.archivedAt = "2026-12-05T12:00:00.000Z";
+      present(byId(String(variables.id)), "the issue named by the archive request id").archivedAt = "2026-12-05T12:00:00.000Z";
       return { issueArchive: { success: true } };
     }
     throw new Error(`the workspace does not answer: ${text}`);
@@ -80,21 +81,21 @@ function workspace(...identifiers: string[]) {
   };
   const deleteRelation = (id: string) => {
     const [fromId, type, other] = id.split("|", 3);
-    const from = byId(fromId)!;
+    const from = present(byId(fromId), "the issue the relation starts from");
     from.relations = (from.relations ?? []).filter((relation) => relationId(from, relation.type, relation.other) !== id);
-    held.get(other)!.blockedBy = held.get(other)!.blockedBy.filter((blocker) => type !== "blocks" || blocker !== from.identifier);
+    present(held.get(other), "the other issue of the relation").blockedBy = present(held.get(other), "the other issue of the relation").blockedBy.filter((blocker) => type !== "blocks" || blocker !== from.identifier);
     return { issueRelationDelete: { success: true } };
   };
   const updateIssue = (variables: Record<string, unknown>) => {
-    const entry = byId(String(variables.id))!;
+    const entry = present(byId(String(variables.id)), "the issue named by the archive request id");
     const input = (variables.input ?? {}) as TicketEdit;
-    if (variables.stateId !== undefined) entry.state = STATES.find(({ id }) => id === variables.stateId)!.name;
+    if (variables.stateId !== undefined) entry.state = present(STATES.find(({ id }) => id === variables.stateId), "the workflow state with the requested id").name;
     if (input.title !== undefined) entry.title = input.title;
     if (input.description !== undefined) entry.description = input.description;
     return { issueUpdate: { success: true } };
   };
   const createRelation = (variables: Record<string, unknown>) => {
-    const [from, to] = [byId(String(variables.issueId))!, byId(String(variables.relatedIssueId))!];
+    const [from, to] = [present(byId(String(variables.issueId)), "the issue named by the request issue id"), present(byId(String(variables.relatedIssueId)), "the related issue of the new relation")];
     if ((variables.type ?? "blocks") === "blocks") to.blockedBy.push(from.identifier);
     from.relations = [...(from.relations ?? []), { type: String(variables.type ?? "blocks"), other: to.identifier }];
     return { issueRelationCreate: { success: true } };
@@ -150,7 +151,7 @@ function setupWrite(input: StateOrLabelInput, made: MadeSetup): unknown {
 
 test("the Linear plugin passes the tracker contract suite, every check of it that its operations take part in", async () => {
   const world = workspace("TST-1", "TST-2", "TST-3");
-  world.held.get("TST-3")!.state = "Done";
+  present(world.held.get("TST-3"), "the fake Linear issue TST-3").state = "Done";
   const source = create({ key: { path: KEY_FILE }, ticketLabel: "Ticket mode" }, dependenciesOver(world.fetch));
   const writing = pluginNamed(defaultCatalog(), "linear")?.tooling.writer;
   assert.ok(writing !== undefined, "the manifest declares the writer tooling");

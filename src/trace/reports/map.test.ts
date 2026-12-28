@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { aggregate } from "../aggregate/report.ts";
@@ -147,8 +148,8 @@ test("EDGES: one per observed step with the number of ROWS that took it, parsed 
     "filed>claimed": 3, "claimed>build": 3, "build>verify": 3, "verify>pr": 3, "pr>ci": 3, "ci>review": 3, "review>queue": 2, "queue>merged": 2, "review>merged": 1, "filed>merged": 1,
   });
   const edges = drawnEdges(html);
-  assert.ok(edges.get("filed>claimed")!.stroke > edges.get("review>queue")!.stroke, "3 rows is wider than 2");
-  assert.ok(edges.get("review>queue")!.stroke > edges.get("review>merged")!.stroke, "2 rows is wider than 1");
+  assert.ok(present(edges.get("filed>claimed"), "the drawn edge from filed to claimed").stroke > present(edges.get("review>queue"), "the drawn edge from review to queue").stroke, "3 rows is wider than 2");
+  assert.ok(present(edges.get("review>queue"), "the drawn edge from review to queue").stroke > present(edges.get("review>merged"), "the drawn edge from review to merged").stroke, "2 rows is wider than 1");
   assert.deepEqual(model().edges.map((edge) => `${edge.from}>${edge.to}`).toSorted((a, b) => a.localeCompare(b)), Object.keys(countsOf(html)).toSorted((a, b) => a.localeCompare(b)), "the model and the page agree");
 });
 

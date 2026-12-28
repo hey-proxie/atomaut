@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../../src/lib/present.ts";
 import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
@@ -116,7 +117,7 @@ test("openPullRowsOf: the first hundred open pull requests over REST, each read 
 });
 
 test("openPullRowsOf: a listing that names no head is `?` and an empty head, and carries no draft flag is `null` -- never `false` -- and no labels is none", () => {
-  const [row] = rows().openPullRowsOf({ repo: REPO, run: recording([{ number: 4, updated_at: "2026-09-23T21:03:00Z" }]).run })!;
+  const [row] = present(rows().openPullRowsOf({ repo: REPO, run: recording([{ number: 4, updated_at: "2026-09-23T21:03:00Z" }]).run }), "the open pull request rows of the repository");
   assert.deepEqual(row, { number: 4, headRefName: "?", headRefOid: "", updatedAt: "2026-09-23T21:03:00Z", draft: null, labels: [], auto_merge: null });
 });
 

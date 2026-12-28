@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
+import { present } from "../../../src/lib/present.ts";
 import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker-records.types.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
@@ -237,7 +238,7 @@ test("HEY-272: a call's line says how long the event loop was held while it was 
     return Response.json({ data: { issues: { nodes: [] } } }, { status: 200 });
   }) as typeof globalThis.fetch;
   await linearSource({ key: "k", fetch, log: (line) => { lines.push(line); } }).read("NBF-1");
-  const [, longest, total] = /\(loop held (\d+) ms at longest, (\d+) ms in all\)/.exec(lines[0])!;
+  const [, longest, total] = present(/\(loop held (\d+) ms at longest, (\d+) ms in all\)/.exec(lines[0]), "the loop-held timing in the call line");
   assert.ok(Number(longest) >= 150 && Number(total) >= Number(longest), lines[0]);
 });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { Catalog, CatalogPlugin } from "../../plugins/manifest.ts";
 import { diagnose } from "./diagnose.ts";
@@ -33,7 +34,7 @@ test("A11-159: a key the plugin cannot read is one failing row with the key's ow
 
 test("A11-159: a plugin whose create threw for a reason its own checks do not find is still a failing row, naming it", async () => {
   const catalog = fakeAgentOrgPlugins().catalog();
-  const linear = catalog.plugins.find(({ name }) => name === "linear")!;
+  const linear = present(catalog.plugins.find(({ name }) => name === "linear"), "the linear plugin in the catalog");
   const module = { create: () => ({}), doctorChecks: () => [{ name: "tracker key", ok: true, detail: "readable", fix: null }], onboardSteps: [] };
   const plugins = fakeAgentOrgPlugins({ load: async () => ({ loaded: [], unbuilt: [{ plugin: linear, module }], refusals: [{ plugin: "linear", concern: "tracker" as const, why: "create broke" }] }) });
   const checks = await checksOf({ agentOrgPlugins: plugins });

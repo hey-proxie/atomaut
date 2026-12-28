@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../contracts/tracker.types.ts";
 import type { Assignee, Blocker, People, ScopePage, Ticket, TicketComment, TicketText } from "../../contracts/tracker-records.types.ts";
 import { changesReadOf } from "./tracker-changes.ts";
@@ -87,8 +88,8 @@ function ticketFieldReadsOf(held: Tickets): Required<Pick<TicketSource, "stateTy
     stateTypes: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, heldOf(held, key).statusType] as const] : []))),
     texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, textOf(heldOf(held, key).ticket)] as const] : []))),
     pullStates: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, { ...heldOf(held, key).pulls }] as const] : []))),
-    claims: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.claimant === undefined ? [] : [[key, held.get(key)!.claimant!] as const]))),
-    projectSummaries: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.ticket.projectSummary === undefined ? [] : [[key, held.get(key)!.ticket.projectSummary!] as const]))),
+    claims: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.claimant === undefined ? [] : [[key, present(present(held.get(key), "the held ticket with the key").claimant, "the claimant of the held ticket")] as const]))),
+    projectSummaries: async (keys) => new Map(keys.flatMap((key) => (held.get(key)?.ticket.projectSummary === undefined ? [] : [[key, present(present(held.get(key), "the held ticket with the key").ticket.projectSummary, "the project summary of the held ticket")] as const]))),
   };
 }
 

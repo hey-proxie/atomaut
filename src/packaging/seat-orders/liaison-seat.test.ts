@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -173,7 +174,7 @@ function assertPersistentClaimRefused(got: ReturnType<typeof claimRow>, { fake, 
   assert.match(String((got as any).reason), /persistent/);
   assert.deepEqual(watched.calls.map((c) => c.op), ["readRestRow"], "one read of the row and nothing written");
   assert.equal(watched.calls[0].request.number, 3415, "the read is REST, of the row being claimed");
-  assert.deepEqual(fake.rowsWorld.rows.get(3415)!.labels, ["ready"], "and the row is as it was");
+  assert.deepEqual(present(fake.rowsWorld.rows.get(3415), "the claimed row numbered 3415").labels, ["ready"], "and the row is as it was");
 }
 
 function watchRowClaim(number: number) {

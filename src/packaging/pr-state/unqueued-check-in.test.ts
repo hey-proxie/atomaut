@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { healthOf, NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
@@ -173,7 +174,7 @@ test("HEY-545: check_in says GitHub could not start the job, in place of failed_
     const entry: QueueReturn = { head: HEAD, at: Date.parse(removedAt), unstarted: { jobs: ["suite (3)"], cause: "no action", runUrl: run }, ...over };
     await changeQueueReturn(stateDirectory, "https://github.com/hey-proxie/atomaut/pull/11", { change: () => entry, now: entry.at });
     const { text } = await checkIn(listed, { stateDirectory });
-    return text.split("\n").find((line) => line.startsWith("- hey-proxie"))!.replace(/^.*? by someone: /, "");
+    return present(text.split("\n").find((line) => line.startsWith("- hey-proxie")), "the check-in line for hey-proxie").replace(/^.*? by someone: /, "");
   };
   const words = `taken out of the merge queue 05:00Z: GitHub could not start suite (3): no action (${run})`;
   assert.equal(await lineWith({ returned: { at: Date.parse("2026-12-25T05:02:00Z"), after: Date.parse(removedAt) } }), `${words}; put back once at this head at 05:02Z`);

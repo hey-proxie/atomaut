@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import type { ReviewBrief } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { reviewerDoorPath } from "../../../src/reviewer/reviewer-door-path.ts";
@@ -19,7 +20,7 @@ function port({ reviews = [] as unknown[], isOutside = false } = {}) {
   const made = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(fake),
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
     checkout: async () => ({ path: CHECKOUT, head: H1 }), checkoutOf: () => CHECKOUT, reviewDiff: answeredReviewDiff().reviewDiff });
-  const orders = (): string[] => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1)!);
+  const orders = (): string[] => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => present(arguments_.at(-1), "the prompt text of the herdr call"));
   return { port: made, orders };
 }
 
@@ -44,7 +45,7 @@ for (const [kind, reviews, brief] of KINDS) {
     await loadReviewerGate();
     const run = port({ reviews });
     assert.deepEqual(await run.port.start({ pr: PR_URL, head: H1 }, brief), { label: "reviewer-7" });
-    assertPostingWords(run.orders().at(-1)!);
+    assertPostingWords(present(run.orders().at(-1), "the last order sent for this kind"));
   });
 }
 

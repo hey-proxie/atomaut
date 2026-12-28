@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { present } from "../../lib/present.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
 import type { OriginAndPrimary } from "./update-primary.e2e.test.types.ts";
@@ -35,7 +36,7 @@ function advance({ origin, primary }: OriginAndPrimary): void {
 
 test("#2781 a CLEAN primary at origin/main reads current -- the control every signal below is measured against", () => {
   const { primary } = primaryAndOrigin();
-  const drift = readPrimaryDrift(primary)!;
+  const drift = present(readPrimaryDrift(primary), "the drift reading of the primary");
   assert.deepEqual({ behind: drift.behind, ahead: drift.ahead, dirty: drift.dirty }, { behind: 0, ahead: 0, dirty: [] });
 });
 
@@ -45,14 +46,14 @@ test("#2781 ACCEPTANCE: a tracked edit that CONFLICTS with a newer origin/main m
   advance(world);
   assert.throws(() => updatePrimary(world.primary, { run: undefined, runAt: () => {} }), /would be overwritten|local changes/i,
     "the failure the journal recorded 2,652 times is reproduced, not assumed");
-  const drift = readPrimaryDrift(world.primary)!;
+  const drift = present(readPrimaryDrift(world.primary), "the drift reading of the conflicting primary");
   assert.deepEqual({ behind: drift.behind, dirty: drift.dirty }, { behind: 1, dirty: ["a.txt"] });
 });
 
 test("#2781 done-when 4: a dirty primary is read BEFORE any update fails -- no newer origin/main is needed", () => {
   const { primary } = primaryAndOrigin();
   writeFileSync(join(primary, "a.txt"), "edited\n");
-  const drift = readPrimaryDrift(primary)!;
+  const drift = present(readPrimaryDrift(primary), "the drift reading of the primary");
   assert.equal(drift.behind, 0, "origin has not moved, so the update would still succeed");
   assert.deepEqual(drift.dirty, ["a.txt"]);
 });
@@ -60,7 +61,7 @@ test("#2781 done-when 4: a dirty primary is read BEFORE any update fails -- no n
 test("#2781 an UNTRACKED file is not a dirty path: the build writes them here and the checkout never refuses over one", () => {
   const { primary } = primaryAndOrigin();
   writeFileSync(join(primary, "scratch.log"), "x\n");
-  assert.deepEqual(readPrimaryDrift(primary)!.dirty, []);
+  assert.deepEqual(present(readPrimaryDrift(primary), "the drift reading of the primary").dirty, []);
 });
 
 test("#2781 a primary AHEAD of origin/main (an unpushed commit) is reported as ahead", () => {
@@ -68,7 +69,7 @@ test("#2781 a primary AHEAD of origin/main (an unpushed commit) is reported as a
   writeFileSync(join(primary, "b.txt"), "local\n");
   fixtureGit(primary, "add", "b.txt");
   fixtureGit(primary, "commit", "-q", "-m", "local only");
-  assert.equal(readPrimaryDrift(primary)!.ahead, 1);
+  assert.equal(present(readPrimaryDrift(primary), "the drift reading of the primary").ahead, 1);
 });
 
 test("#2781 UNASKABLE is null, never a clean reading: a linked worktree, and a repository with no origin/main", () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -162,9 +163,9 @@ test("A11-477: the only way to GitHub is the board's code host: the MCP server a
 /** `pr` then `close_pr` through the board on `port`: the carry-over is written to `tracker`, and `host`'s pull request is closed with its branch left. */
 async function assertReadThenClosed(port: number, { tracker, host }: CloseWorld): Promise<void> {
   const tools = boardTools(boardClientOf(port, KEY));
-  const read = await tools.find(({ name }) => name === "pr")!.call({ pull: "lab#7" });
+  const read = await present(tools.find(({ name }) => name === "pr"), "the pr read tool").call({ pull: "lab#7" });
   assert.match(read.text, /^a11ign\/lab#7 "Pull request 7" by fake-author, open: main ← scratch\/a11-477-close-check at 2222222\n.*\n.*\nreview gate: required checks settled green\n.*\n.*\n1 files changed/);
-  const closed = await tools.find(({ name }) => name === "close_pr")!.call({ pull: "lab#7", key: "A11-9", confirm: true });
+  const closed = await present(tools.find(({ name }) => name === "close_pr"), "the close_pr tool").call({ pull: "lab#7", key: "A11-9", confirm: true });
   assert.deepEqual(closed, { text: `closed ${URL}; carry-over (1 commits, 1 files) recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-04)"; branch scratch/a11-477-close-check left in place` });
   const carried = await tracker.read("A11-9");
   assert.match(carried?.description ?? "", /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over, the work only its branch `scratch\/a11-477-close-check` has over `main` at 2222222: 1 commits \(2222222 chore: scratch\) changing 1 files \(scratch\/a11-477\.md\)\./);

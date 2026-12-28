@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFi
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 
 test("#3849: a directory carrying a fixture prefix is the `fixture` family, and a near miss is not", () => {
@@ -49,7 +50,7 @@ testEach("a fixture a running process holds is REFUSED, and its neighbour is jud
     check: (held: string, other: string, report: ReturnType<typeof run>) => {
       assert.ok(existsSync(held), "a held fixture must still be there");
       assert.equal(existsSync(other), false, "the same age, not held, must be gone: the refusal is the HELD check and not the age");
-      assert.match(report.refused.find((entry) => entry.path === held)!.reason, /a running process holds this/);
+      assert.match(present(report.refused.find((entry) => entry.path === held), "the refusal entry of the held fixture").reason, /a running process holds this/);
     },
   },
   {
@@ -61,8 +62,8 @@ testEach("a fixture a running process holds is REFUSED, and its neighbour is jud
     check: (held: string, young: string, report: ReturnType<typeof run>) => {
       assert.ok(existsSync(young), "a young fixture stays");
       assert.ok(existsSync(held), "a held fixture stays");
-      assert.match(report.refused.find((entry) => entry.path === young)!.reason, /less than 1\.0h ago/);
-      assert.match(report.refused.find((entry) => entry.path === held)!.reason, /a running process holds this/);
+      assert.match(present(report.refused.find((entry) => entry.path === young), "the refusal entry of the young fixture").reason, /less than 1\.0h ago/);
+      assert.match(present(report.refused.find((entry) => entry.path === held), "the refusal entry of the held fixture").reason, /a running process holds this/);
     },
   },
 ], (scenario) => {

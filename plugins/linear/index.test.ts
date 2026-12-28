@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { repairAll } from "../../src/install/doctor/doctor-repair.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
+import { present } from "../../src/lib/present.ts";
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
@@ -183,7 +184,7 @@ function labelLinear({ labels = ["Ticket mode", "Bug"] as string[], teams = [{ i
  */
 const labelRow = async (settings: Record<string, unknown>, over: Parameters<typeof fakePluginDependencies>[0] = {}) => {
   const checks = await doctorChecks(settings, { ...dependenciesWith(), ...over });
-  return checks.find(({ name }) => name === "ticket label")!;
+  return present(checks.find(({ name }) => name === "ticket label"), "the ticket label doctor check");
 };
 
 test("A11-500: the ticket label row fails when ticketLabel is unset or names a label the team lacks, naming the team's labels, and passes when the team has it", async () => {
@@ -252,16 +253,16 @@ test("A11-500: labels that cannot be read leave the ticket label row failed and 
 test("A11-500: a calls count that cannot be read is repaired by moving it aside, so the board writes it afresh", async () => {
   const repairs = fakePluginRepairs();
   const unreadable = await doctorChecks({}, { ...dependenciesWith(), fetch: labelLinear().fetch, stateDir: "/state", readFile: () => { throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }); }, repairs });
-  const calls = unreadable.find(({ name }) => name === "linear calls")!;
+  const calls = present(unreadable.find(({ name }) => name === "linear calls"), "the linear calls check when unreadable");
   assert.equal(calls.ok, false);
   const repair = calls.repair as Runnable;
   assert.equal(repair.says, "move /state/linear-calls.json aside, so the board writes it afresh");
   assert.deepEqual(await repair.run(), { ok: true, line: "moved /state/linear-calls.json to /state/linear-calls.json.unreadable-test" });
   assert.deepEqual(repairs.record.moved, ["/state/linear-calls.json"]);
   const garbled = await doctorChecks({}, { ...dependenciesWith({ files: { "/state/linear-calls.json": "not json" } }), fetch: labelLinear().fetch, stateDir: "/state", repairs });
-  assert.equal((garbled.find(({ name }) => name === "linear calls")!.repair as Runnable).says, "move /state/linear-calls.json aside, so the board writes it afresh");
+  assert.equal((present(garbled.find(({ name }) => name === "linear calls"), "the linear calls check of the garbled file").repair as Runnable).says, "move /state/linear-calls.json aside, so the board writes it afresh");
   const none = await doctorChecks({}, { ...dependenciesWith(), fetch: labelLinear().fetch, stateDir: "/state", repairs });
-  assert.equal(none.find(({ name }) => name === "linear calls")!.repair, undefined, "a file that is not there is no call yet, which passes");
+  assert.equal(present(none.find(({ name }) => name === "linear calls"), "the linear calls check with no file").repair, undefined, "a file that is not there is no call yet, which passes");
 });
 
 /** The tracker the rows ask, over core's `fake`: its one team, FAKE, and what it holds. */
@@ -385,7 +386,7 @@ test("HEY-8: a team that has the dependency epic already, as after another machi
   const first = fakePluginRepairs({ host: {} });
   const rowOf = async (repairs: ReturnType<typeof fakePluginRepairs>) => {
     const checks = await doctorChecks(SETTINGS, { ...dependenciesWith(), fetch: world.fetch, repairs });
-    return checks.find(({ name }) => name === "dependency epic")!;
+    return present(checks.find(({ name }) => name === "dependency epic"), "the dependency epic doctor check");
   };
   const firstRow = await rowOf(first);
   await (firstRow.repair as Runnable).run();

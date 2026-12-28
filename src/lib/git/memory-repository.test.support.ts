@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../present.ts";
 import type { Commit, Snapshot } from "./memory-repository.types.ts";
 
 const IGNORED = new Set(["node_modules", ".git"]);
@@ -55,7 +56,7 @@ export class MemoryRepository {
   /** `HEAD` detached at the commit `rev` names, and the working tree made that commit's files. */
   detach(rev: string): void {
     const sha = this.resolve(rev);
-    const after = this.commits.get(sha)!.files;
+    const after = present(this.commits.get(sha), "the fake commit named by the sha").files;
     const changes = differing(filesOfTree(this.dir), after);
     for (const path of changes) this.put(path, after.get(path));
     this.head = sha;
@@ -112,7 +113,7 @@ export class MemoryRepository {
 
   /** The files of the commit `rev` names. */
   files(rev: string): Snapshot {
-    return this.commits.get(this.resolve(rev))!.files;
+    return present(this.commits.get(this.resolve(rev)), "the fake commit that the revision names").files;
   }
 
   /** The newest commit both `one` and `other` come from. */
@@ -129,7 +130,7 @@ export class MemoryRepository {
     const seen = new Set<string>();
     const queue = [sha];
     for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-      if (!seen.has(next)) queue.push(...this.commits.get(next)!.parents);
+      if (!seen.has(next)) queue.push(...present(this.commits.get(next), "the commit reached in the history walk").parents);
       seen.add(next);
     }
     return seen;

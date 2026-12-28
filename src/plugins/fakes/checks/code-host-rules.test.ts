@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import type { FakeRowPull } from "../code-host-rows.ts";
 import { fakeRow } from "../code-host-rows.ts";
@@ -104,7 +105,7 @@ test("the writes land on the world: a label created once, a label put on a row o
   rows.addLabelToRowIn({ repo: world.repo, number: 7, label: "answer:ceo", run: refused });
   rows.addLabelToRowIn({ repo: world.repo, number: 7, label: "answer:ceo", run: refused });
   assert.deepEqual(world.labelsCreated, ["answer:ceo"]);
-  assert.deepEqual(world.rows.get(7)!.labels, ["in-progress", "answer:ceo"]);
+  assert.deepEqual(present(world.rows.get(7), "the row with number 7 in the world").labels, ["in-progress", "answer:ceo"]);
   world.rules.compare.set("abc", { status: "ahead", files: ["src/row-claim.ts"] });
   assert.deepEqual(rows.compareShaWithMain({ repo: "a11ign/agent-org", sha: "abc", run: refused }), { status: "ahead", files: ["src/row-claim.ts"] });
   assert.equal(rows.compareShaWithMain({ repo: "a11ign/agent-org", sha: "unknown", run: refused }), null);

@@ -1,4 +1,5 @@
 // @ts-check
+import { present } from "../../lib/present.ts";
 import type { BlockedRead, RetireHow, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef } from "../contracts/reviewer.types.ts";
 import type { FakeCheckout, FakeReviewer, FakeReviewerPort, FakeStallCalls, RefPredicate, StartRequest } from "./reviewer.types.ts";
 
@@ -81,7 +82,7 @@ function startOf({ fake, ref, brief, how }: StartRequest): Awaited<ReturnType<Re
   fake.stalls.startedHow.push(how);
   fake.briefs.push(brief);
   fake.live.set(key(ref), { label: `fake-reviewer-${fake.started.length}`, turn: "working" });
-  return { label: fake.live.get(key(ref))!.label };
+  return { label: present(fake.live.get(key(ref)), "the live reviewer entry for the ref").label };
 }
 
 function closeOf(fake: FakeReviewer, ref: ReviewerRef): Awaited<ReturnType<Reviewer["close"]>> {

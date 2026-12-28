@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
+import { present } from "../../src/lib/present.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIdentity, wrapperRoles } from "./wrapper.ts";
 import type { CalledCommand, Exec, RefusalExtras, WrapperWithOptions } from "./wrapper.types.ts";
@@ -49,13 +50,13 @@ test("the wrapper is an owned file: installed as <binDir>/gh, executable, holdin
 
 test("a host whose tool is not installed runs the programs from the primary project's own copy of the tool", () => {
   const { expected } = wrapperWith().file(inputsOf([], { ...PLACE, tool: undefined }));
-  assert.match(expected!, /A11Y_APP_TOKEN_SCRIPT:-\/opt\/project\/packages\/agent-org\/plugins\/github\/app-token\.ts\}/);
-  assert.match(expected!, /A11Y_GH_FLAG_SCRIPT:-\/opt\/project\/packages\/agent-org\/plugins\/github\/author-flag\.ts\}/);
+  assert.match(present(expected, "the wrapper script text with no tool"), /A11Y_APP_TOKEN_SCRIPT:-\/opt\/project\/packages\/agent-org\/plugins\/github\/app-token\.ts\}/);
+  assert.match(present(expected, "the wrapper script text with no tool"), /A11Y_GH_FLAG_SCRIPT:-\/opt\/project\/packages\/agent-org\/plugins\/github\/author-flag\.ts\}/);
 });
 
 test("an App's id, key and slug are quoted for sh whatever they hold, and a role with none has an empty installation and slug", () => {
   const awkward: WrapperInputs = { ...inputsOf([]), identity: { ...inputsOf([]).identity, reviewer: { mode: "github-apps", appId: "4242", keyPath: "/home/h/it's here/reviewer.pem" } } };
-  assert.match(wrapperWith().file(awkward).expected!, /^ {4}reviewer\) app_id='4242'; app_key='\/home\/h\/it'\\''s here\/reviewer\.pem'; app_inst=''; app_slug='' ;;$/m);
+  assert.match(present(wrapperWith().file(awkward).expected, "the wrapper script text for quoted App inputs"), /^ {4}reviewer\) app_id='4242'; app_key='\/home\/h\/it'\\''s here\/reviewer\.pem'; app_inst=''; app_slug='' ;;$/m);
 });
 
 test("a template that cannot be read is no text (never the empty one), and one with a placeholder no value fills is refused by name", () => {
@@ -66,9 +67,9 @@ test("a template that cannot be read is no text (never the empty one), and one w
 test("the roles an App is declared for are the wrapper's role table, in the wrapper's order whatever order they were declared in", () => {
   const wrapper = wrapperWith();
   assert.deepEqual(wrapper.appRoles(inputsOf(["reviewer", "scheduler"])), ["scheduler", "reviewer"]);
-  const rolesText = wrapper.file(inputsOf(["reviewer", "scheduler"])).expected!;
+  const rolesText = present(wrapper.file(inputsOf(["reviewer", "scheduler"])).expected, "the wrapper script text for reviewer and scheduler");
   assert.deepEqual(wrapperRoles(rolesText), ["scheduler", "reviewer"], "what the text names is what the inputs declare");
-  const emptyText = wrapper.file(inputsOf([])).expected!;
+  const emptyText = present(wrapper.file(inputsOf([])).expected, "the wrapper script text with no App roles");
   assert.deepEqual(wrapperRoles(emptyText), [], "no App declared: an empty table");
   assert.equal(wrapperRoles("#!/bin/sh\nexec /usr/bin/gh \"$@\"\n"), null, "a copy from before #4900 names no table at all");
   assert.deepEqual(appRolesOf(inputsOf(["managers"])), ["managers"]);
@@ -76,9 +77,9 @@ test("the roles an App is declared for are the wrapper's role table, in the wrap
 
 test("the identity block is the roles line and the app_declared() body, and it moves with the declaration and with nothing else", () => {
   const wrapper = wrapperWith();
-  const one = wrapper.file(inputsOf(["workers"])).expected!;
+  const one = present(wrapper.file(inputsOf(["workers"])).expected, "the wrapper script text for the workers role");
   assert.equal(wrapperIdentity(one), wrapperIdentity(one.replace("# gh identity wrapper.", "# gh identity wrapper. (edited)")), "a comment is not identity");
-  const othersText = wrapper.file(inputsOf(["workers", "managers"])).expected!;
+  const othersText = present(wrapper.file(inputsOf(["workers", "managers"])).expected, "the wrapper script text for workers and managers");
   assert.notEqual(wrapperIdentity(one), wrapperIdentity(othersText));
   assert.equal(wrapperIdentity("#!/bin/sh\n"), null);
   assert.equal(wrapper.identityStale(inputsOf(["workers"]), one), false, "the same declaration is not stale");
@@ -104,7 +105,7 @@ test("the identity block is the roles line and the app_declared() body, and it m
  */
 const refusal = (inputs: WrapperInputs, text: string, extra: RefusalExtras = {}) =>
   wrapperWith().refusal({ inputs, target: extra.target ?? "/opt/host/bin/gh", text, installed: extra.installed ?? null, allowNoApps: extra.allowNoApps ?? false, under: extra.under ?? false, realBin: extra.realBin ?? "/nonexistent/real-bin" });
-const textFor = (roles: readonly string[], place = PLACE) => wrapperWith().file(inputsOf(roles, place)).expected!;
+const textFor = (roles: readonly string[], place = PLACE) => present(wrapperWith().file(inputsOf(roles, place)).expected, "the wrapper script text for these roles");
 
 test("A11-84 POSITIVE: a wrapper that names what the host declares may be written, over nothing and over itself", () => {
   assert.equal(refusal(inputsOf(["workers"]), textFor(["workers"])), null);
@@ -147,7 +148,7 @@ test("A11-84: the detector says what is wrong with the installed wrapper, and no
   const wrapper = wrapperWith();
   const inputs = inputsOf(["workers"]);
   const target = "/opt/host/bin/gh";
-  const expected = wrapper.file(inputs).expected!;
+  const expected = present(wrapper.file(inputs).expected, "the wrapper script text for the workers role");
   assert.equal(wrapper.divergence(inputs, { target, installed: expected }), null, "POSITIVE: the matching wrapper");
   assert.equal(wrapper.divergence(inputs, { target, installed: null }), `there is no gh wrapper at ${target}`);
   assert.equal(wrapper.divergence(inputs, { target, installed: textFor([]) }), `${target} names no App role, but host.json declares workers, so no App token is minted for any of them`);

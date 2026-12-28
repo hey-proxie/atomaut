@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../src/lib/present.ts";
 import { linearSource } from "./linear.ts";
 import { newTeam, stubLinear } from "./stub.ts";
 
@@ -25,7 +26,7 @@ test("a state is made with the type asked and the colour Linear requires, a labe
   await setup.createState("NEW", "Doing", "started");
   await setup.createLabel("NEW", "Ticket mode");
   assert.deepEqual(await setup.createEpic("NEW", { title: "Dependency updates", description: "About them." }), { key: "NEW-1" });
-  assert.match(world.mutations().at(-1)!.variables.input.id, /^[0-9a-f-]{36}$/, "the epic names its own id");
+  assert.match(present(world.mutations().at(-1), "the last mutation sent to Linear").variables.input.id, /^[0-9a-f-]{36}$/, "the epic names its own id");
   assert.deepEqual(world.mutations().map(({ query, variables: { input } }) => [/\{ (\w+)\(/.exec(query)?.[1], Object.fromEntries(Object.entries(input).filter(([key]) => key !== "id"))]), [
     ["workflowStateCreate", { teamId: "team-NEW", name: "Planned", type: "unstarted", color: "#e2e2e2" }],
     ["workflowStateCreate", { teamId: "team-NEW", name: "Doing", type: "started", color: "#f2c94c" }],

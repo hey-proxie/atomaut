@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { readBoardLog } from "../../ticket-mode/board-log/board-log.ts";
 import type { BoardLogLine, BoardLogRead, LogDependencies } from "../../ticket-mode/board-log/board-log.types.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
@@ -103,7 +104,7 @@ test("board_log is read-only", () => {
 
 /** `board_log {kind: "fill"}` over `served` answers the recorded journal's fill lines, asking only for `path`. */
 async function assertFillLinesAnswered(served: Awaited<ReturnType<typeof serveFakeBoard>>, path: string): Promise<void> {
-  const tool = boardTools(boardClientOf(served.port, KEY), { now: () => NOW }).find(({ name }) => name === "board_log")!;
+  const tool = present(boardTools(boardClientOf(served.port, KEY), { now: () => NOW }).find(({ name }) => name === "board_log"), "the board_log tool");
   const answer = await tool.call({ kind: "fill", since: "1h" });
   assert.deepEqual(answer, { text: [
     `3 fill lines since 2026-12-04T20:01Z (${SOURCE}), newest last:`,
