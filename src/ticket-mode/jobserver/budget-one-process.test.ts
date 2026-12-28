@@ -31,7 +31,7 @@ test("HEY-434: a run of a command known to run one process holds one job, and sa
 test("HEY-434: a command that is not known is given what is free, and no reason is said", async () => {
   const { held, err } = await ranUnder(["--", "make"]);
   assert.deepEqual(held, [[12, false, false]]);
-  assert.equal(err[0], "budget: 12 jobs, 12.0 GB for x");
+  assert.equal(err[0], "budget: 12 jobs, 6.0 GB for x (no --memory named: may use 12.0 GB, stopped past 16.0 GB; what it does not use goes back)");
 });
 
 const WINNING_FLAGS = [

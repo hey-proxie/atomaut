@@ -21,6 +21,7 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 - When the board does not answer, the number is the one the command started with.
 - A command that grows well past its lease is stopped with exit code 137, and stderr says why. Every `budget run` that ends with 137 gets a line: the reason, or else what could not be read (HEY-483). The cap is on what the command named (or its measured figure for a job when that is more), also when the lease is booked under it (HEY-446), and the headroom is half of that, at least 2 GB and at most 4 GB.
 - The memory cap rises with the number `budget share` prints, before it prints it. It never falls. When it cannot rise, the number is the one the command started with.
+- For a command that named no `--memory`, the figure booked for each job falls towards what the command uses (HEY-525); what each job is allowed, and so the cap, does not.
 - While cores are kept for an ask that has waited long ([who waits](services.md)), no lease grows: `cores are kept for an ask that waits: no growth`. What a lease holds above its start is still given back to those who wait.
 - Ask at most once every 5 seconds: the board looks at the host that often.
 - The CPU limit follows the lease within one look. An elastic command starts with no limit of its own, so a pool sized at its start can still grow, and the board holds its scope from its next look to the lease's jobs and its part of the free cores ([how commands are held](services.md)).

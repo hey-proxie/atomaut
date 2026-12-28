@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Peak } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import { isTakingLearntTotal } from "./booking.ts";
+import { cutTo, isTakingLearntTotal } from "./booking.ts";
 import { capOf } from "./command-cap.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Ask, Lease } from "./index.types.ts";
@@ -188,4 +188,11 @@ test("HEY-467: only an ask naming no memory and no jobs, not elastic, of a comma
   assert.ok(isTakingLearntTotal(known, bare));
   const others: Ask[] = [{ ...bare, jobs: 2 }, { ...bare, memoryBytes: GB }, { ...bare, elastic: true }, { pid: 1, name: "suite" }, { ...bare, command: "unknown" }];
   for (const ask of others) assert.ok(!isTakingLearntTotal(known, ask), JSON.stringify(ask));
+});
+
+test("HEY-525: a command nothing is known of is booked at half a gigabyte a job, at least 1 GB in all, only where its client caps by what it is allowed", () => {
+  const cut = (jobs: number, capsApart: boolean) => cutTo({}, { pid: 1, name: "x", jobs, capsApart }, { jobs, basis: jobs });
+  assert.deepEqual(cut(1, true), { jobs: 1, memoryBytes: GB });
+  assert.deepEqual(cut(6, true), { jobs: 6, memoryBytes: 3 * GB, allowedBytes: 6 * GB });
+  assert.deepEqual(cut(6, false), { jobs: 6, memoryBytes: 6 * GB });
 });

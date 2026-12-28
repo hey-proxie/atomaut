@@ -130,3 +130,30 @@ test("HEY-467: a restarted board is told what command a lease holds", async () =
   };
   assert.equal(await main(["run", "--name=suite", "--", "make"], { ...deps, run, pause: shortPause }), 0);
 });
+
+test("HEY-525: a restarted board is told that what a command did not name goes back, by a share the board gave", async () => {
+  const { deps, desk, path } = await command({ served: false });
+  const first = await serveJobserver(path, desk);
+  const next = madeUpDesk();
+  const run: CommandDependencies["run"] = async () => {
+    await first.close();
+    await serveOn(path, next);
+    await until(() => next.desk.leases().length === 1);
+    assert.equal(next.desk.leases()[0]!.givesBack, true);
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=suite", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+});
+
+test("HEY-525: the same from a local estimate, and not for one that named memory", async () => {
+  for (const [named, expected] of [[[], true], [["--memory=2G"], undefined]] as const) {
+    const { deps, desk, world, path } = await command({ served: false });
+    const run: CommandDependencies["run"] = async () => {
+      await serveOn(path, { desk, world });
+      await until(() => desk.leases().length === 1);
+      assert.equal(desk.leases()[0]!.givesBack, expected);
+      return 0;
+    };
+    assert.equal(await main(["run", "--name=suite", ...named, "--", "make"], { ...deps, run, pause: shortPause }), 0);
+  }
+});
