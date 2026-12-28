@@ -1,5 +1,5 @@
 /**
- * The reads of the fleet's job service that every run's declared wait shares (HEY-401). Each client process opens its own connection to the control host, whose sshd drops new ones above its limit, so only
+ * The reads of the fleet's job service that every run's declared wait shares (HEY-401), and the `trial` commands of the runs that wait for boxes (HEY-558). Each client process opens its own connection to the control host, whose sshd drops new ones above its limit, so only
  * {@link FLEET_READ_SLOTS} run at once; a question still waiting for a slot is not queued twice; and a dropped connection is tried once more before the caller hears of it.
  */
 import type { Asker, FleetRead, FleetReads, InSlot, Pause, Semaphore, Waiter } from "./fleet-reads.types.ts";
@@ -26,6 +26,7 @@ export function sharedFleetReads(raw: FleetReads, pause: Pause = pauseFor): Flee
   return {
     fleetJobStatus: (id) => ask(`job ${id}`, () => raw.fleetJobStatus(id)),
     fleetLeases: () => ask("leases", () => raw.fleetLeases()),
+    fleetTrial: (trialArguments) => ask(`trial ${trialArguments.join(" ")}`, () => raw.fleetTrial(trialArguments)),
   };
 }
 
