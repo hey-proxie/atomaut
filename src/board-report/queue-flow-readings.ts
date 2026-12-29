@@ -3,8 +3,8 @@
  */
 import { countable, gh, HOURS_MS, REPO } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
-import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims/claim-provenance.ts";
 import type { LabelEvent } from "../claims/claim-provenance.types.ts";
+import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims/claim-provenance/claim-windows.ts";
 import { present } from "../lib/present.ts";
 import { presentFields } from "../lib/received.ts";
 import { everyItemShaped } from "../lib/shaped.ts";
