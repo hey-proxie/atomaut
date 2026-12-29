@@ -5,19 +5,29 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { holdEndOf, mergeHoldEndsPath, recordHoldEnd } from "./ends.ts";
-import type { LoggedWork } from "./ends.types.ts";
+import type { LoggedWork, Restore } from "./ends.types.ts";
 
 const DAY = 24 * 60 * 60_000;
 
 /** What is written to the board's log (stderr) while `work` runs. */
 async function logged(work: LoggedWork): Promise<string> {
   const written: string[] = [];
+  const restore = capturing(written);
+  try {
+    return await writtenBy(work, written);
+  } finally {
+    restore();
+  }
+}
+
+/** Has stderr keep what it is given in `written`, and says how to put it back. */
+function capturing(written: string[]): Restore {
   const original = process.stderr.write.bind(process.stderr);
   process.stderr.write = (chunk) => {
     written.push(String(chunk));
     return true;
   };
-  return writtenBy(work, written).finally(() => { process.stderr.write = original; });
+  return () => { process.stderr.write = original; };
 }
 
 /** What `written` holds once `work` has run. */

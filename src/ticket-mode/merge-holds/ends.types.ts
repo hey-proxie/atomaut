@@ -6,3 +6,6 @@ export type HoldEnd = Readonly<{ url: string; at: number }>;
 
 /** What a test runs while it reads the board's log. */
 export type LoggedWork = () => Promise<unknown>;
+
+/** Puts back what a test replaced. */
+export type Restore = () => void;
