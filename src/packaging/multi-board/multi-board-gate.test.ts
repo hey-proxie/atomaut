@@ -20,7 +20,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { parityOwner, reviewerInstance, reviewerInstanceNumber, reviewerSeat, seatName, subjectMention, subjectRef }
   from "../../review/review-attribution.ts";
 import { codeRepositoryOf } from "../../ticket-mode/reviewer-gate/repository-scopes.ts";
-import { isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { isReviewerOrder } from "../../ticket-mode/reviewer-gate/reviewer-invocation/may-start.ts";
 import { isPerRowInstance } from "../../ticket-mode/seat-prompt/context-window.ts";
 import { scopesOf } from "../../work-gate/vocabulary.ts";
 

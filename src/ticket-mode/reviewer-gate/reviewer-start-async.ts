@@ -33,8 +33,10 @@ import { keyedPlan, reviewDependencyStep } from "./review-links/dependency-step.
 import { withOwnSources } from "./review-links/own-sources.ts";
 import { APP_TOKEN_MINT_TIMEOUT_MS, APP_TOKEN_SCRIPT, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, reviewerTokenDirectory } from "./reviewer-environment.ts";
 import type { ReviewerApp } from "./reviewer-environment.types.ts";
-import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "./reviewer-invocation.ts";
+import { paneEnvironment, startInvocation } from "./reviewer-invocation.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
+import { startRefusal } from "./reviewer-invocation/codex-trust.ts";
+import { reviewerToStart } from "./reviewer-invocation/may-start.ts";
 import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, InvocationRun, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemovalFailure, RemoveCheckoutRequest, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, ScopePane, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun } from "./reviewer-start-async.types.ts";
 import { baseNameRefusal, changedPathsOf, checkoutMismatch, checkoutRefusal, checkoutRefusedBecause, GIT_TIMEOUT_MS, isTokenStale, linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, reviewDiffRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "./reviewer-start-steps.ts";
 import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";

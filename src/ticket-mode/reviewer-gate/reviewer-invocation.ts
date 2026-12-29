@@ -1,35 +1,19 @@
 /**
- * Whether a reviewer may be started for an order, and the agent invocation that starts it (HEY-91).
+ * The environment a reviewer's pane opens with, and the agent invocation that starts it (HEY-91). Whether one may be started at all is `reviewer-invocation/may-start.ts`.
  *
  * @module
  */
 
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-
-import { agentStartArguments, herdrReason, herdrStartRefusal } from "../../agents/herdr-agents.ts";
-import { reviewerInstance } from "../../review/review-attribution.ts";
+import { agentStartArguments } from "../../agents/herdr-agents.ts";
 import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import { INSIDE, OUTSIDE, outsideReviewArguments, outsideReviewerEnvironment } from "../../review/review-trust.ts";
+import { OUTSIDE, outsideReviewArguments,outsideReviewerEnvironment } from "../../review/review-trust.ts";
 import { BASE_ENV } from "../../test-host/private-temporary.ts";
 import { runTemporaryDirectory } from "../../test-host/session-temporary.ts";
-import { agentArguments, profileFor } from "../../worker-profile.ts";
+import { agentArguments,profileFor } from "../../worker-profile.ts";
 import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArguments } from "./claude-reviewer.ts";
-import { reviewCloneOf } from "./review-checkout.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
-import type { AgentStatusHolder, CauseOrder, CodexConfigRead, InvocationResult, LabelledWorkspaceAgent, PaneEnvironmentOptions, ReviewerEntry, ReviewerInstanceOrder, ReviewerStartAnswer, ReviewerStartOrder, SessionCauseOrder, SpawnInvocationOptions, StartedReviewer, StartOrder, WorkspaceAgent } from "./reviewer-invocation.types.ts";
-
-/**
- * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
- * A SIBLING OF `SPAWN_CAUSES`, NEVER A WIDENING OF IT: that list is the engineer pilot's and #1950's 20-clean-cycles
- * counter is running on it, so a reviewer cause added there would start counting as an engineer cycle.
- */
-export const REVIEWER_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdict-comment-unreviewed"]);
-
-/** The record of started instances that have not ended: `{ "reviewer-<n>": { spawnedAt } }`. */
-export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
+import type { CauseOrder, InvocationResult, PaneEnvironmentOptions, SpawnInvocationOptions,StartOrder } from "./reviewer-invocation.types.ts";
 
 /**
  * The environment the reviewer's pane opens with: the outside reviewer's own, or the inside one's with the checkout.
@@ -50,72 +34,6 @@ export const paneEnvironment = (session: string, trust: ReviewTrust | undefined,
  * @param session the session the reviewer's pane belongs to
  */
 const testRunsIn = (temporaryBase: string | undefined, session: string): Record<string, string> => (temporaryBase === undefined ? {} : { [BASE_ENV]: runTemporaryDirectory(temporaryBase, session) });
-
-/**
- * The refusal when herdr would not start the agent, with codex's trust note when that is the cause.
- * @param session the session herdr would not start
- * @param error herdr's error for the start
- * @param codexConfig reads the codex config's text, or null when it cannot be read
- */
-export const startRefusal = (session: string, error: unknown, codexConfig?: CodexConfigRead): string => `${herdrStartRefusal(session, error)}${codexTrustNote(session, error, codexConfig)}`;
-
-/** Where codex reads its trust entries: `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`. */
-const codexConfigPath = () => join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "config.toml");
-
-/**
- * WHAT A KEYED REVIEWER'S START REFUSAL IS MISSING when the cause is codex's trust (#3264). herdr answers `agent_not_ready ... is blocked during
- * startup` for a codex that is waiting to be told it may work in a directory, and says nothing of the directory or the file. A worktree resolves
- * its trust to the CLONE's root, so every new keyed clone needs its own entry in the reviewer's codex config; measured on `screenreader-worker#2`,
- * 45 consecutive ticks said `nowhere to go` for 92 minutes before anybody added it. The note is added ONLY when the refusal says it was blocked
- * during startup AND the config has no trusted entry for the clone, so a refusal for any other reason, and a clone that is trusted, read as before.
- * THE PRIMARY'S INSTANCE GETS NONE BECAUSE IT HAS NO DECLARED CLONE ({@link reviewCloneOf} refuses key `""`), not because of a check of its own.
- * The tick does not write the config: it is the reviewer's own authority, and an entry added by a tick is a permission nobody granted.
- * @param session the session whose start herdr refused
- * @param error herdr's error, whose reason decides whether the note applies
- *   @param [read] the config's text, a seam for a test
- * @returns the sentence to append to the refusal, or `""`
- */
-function codexTrustNote(session: string, error: unknown, read: CodexConfigRead = readCodexConfig): string {
-  const instance = reviewerInstance(session);
-  if (instance === null || !/blocked during startup/i.test(herdrReason(error, Number.MAX_SAFE_INTEGER))) return "";
-  const cloned = reviewCloneOf(instance.key);
-  if ("refusal" in cloned) return "";
-  const config = read();
-  if (config !== null && doesCodexTrust(config, cloned.clone)) return "";
-  return ` -- codex does not trust \`${cloned.clone}\` yet (${config === null ? `${codexConfigPath()} could not be read` : `${codexConfigPath()} has no trusted entry for it`}): add `
-    + `\`[projects."${cloned.clone}"]\` with \`trust_level = "trusted"\` to that file (a worktree resolves trust to the clone's root)`;
-}
-
-/**
- * Does `config` hold a `[projects."<dir>"]` table with `trust_level = "trusted"`? Read line by line, because a table's key is a quoted path and
- * the file has no parser here: a header opens the table, any other header closes it, and only a `trust_level` INSIDE it counts.
- * @param config the codex config's text
- * @param directory the clone's path, whose table is looked for
- */
-function doesCodexTrust(config: string, directory: string): boolean {
-  let table: string | null = null;
-  const lines = config.split("\n").map((raw) => raw.trim());
-  for (const line of lines) {
-    table = tableOf(line, table);
-    if (table === directory && /^trust_level\s*=\s*["']trusted["']/.test(line)) return true;
-  }
-  return false;
-}
-
-function tableOf(line: string, table: string | null): string | null {
-  const header = /^\[projects\.(?:"([^"]*)"|'([^']*)')\]\s*(?:#.*)?$/.exec(line);
-  if (header !== null) return header[1] ?? header[2] ?? null;
-  return line.startsWith("[") ? null : table;
-}
-
-/** The codex config's text, or `null` when it cannot be read (absent is not the same as unreadable, and a note must not claim the first of the second). */
-function readCodexConfig() {
-  try {
-    return readFileSync(codexConfigPath(), "utf8");
-  } catch {
-    return null;
-  }
-}
 
 /**
  * The `agent start` call for the pane just opened, or the refusal (without the clause that names the workspace it closed, which the caller appends).
@@ -217,86 +135,4 @@ export function spawnInvocation(order: CauseOrder, name: string, options: SpawnI
 export function depthEffort(depth: Depth | undefined): string | undefined {
   if (depth === "light") return "low";
   return depth === "full" ? "high" : undefined;
-}
-
-/**
- * The first half of a reviewer's start, shared with the async form: the session to start, or the refusal. PURE but for the registry read.
- * #1311: AN ORDER THAT DOES NOT SAY WHETHER ITS PULL REQUEST IS INSIDE IS NOT STARTED. The trust is decided where the order is made (`review-trust.ts`);
- * a spawn that found it missing would be deciding it itself, and it must not be the default.
- * @param order the order to start a reviewer for
- * @param order.session the session the reviewer would be started in
- * @param order.cause the order's cause, when it has one
- * @param order.causeKey the order's cause key, when it carries one
- * @param order.trust whether the pull request is inside the org or outside it
- * @param agents the workspace's agents, by label and status
- * @param registry what this path started and has not ended
- */
-export function reviewerToStart(order: ReviewerStartOrder, agents: WorkspaceAgent[], registry?: Record<string, ReviewerEntry>): ReviewerStartAnswer {
-  if (order.trust !== INSIDE && order.trust !== OUTSIDE) return { refusal: `no reviewer spawn for "${order.session}": the order does not say whether its pull request is inside the org` };
-  const reviewer = spawnableReviewer(order, agents, registry);
-  return reviewer;
-}
-
-/**
- * May a reviewer instance be started for this order, or why not. THERE IS NO COUNT IN THIS FUNCTION AND NO REFUSAL
- * MAY CITE ONE (#2401, Done-when 2; the chairman ruled the pool follows the pull requests waiting): a start
- * refuses for a NAMED CAUSE -- the order is not for an instance, the label is in use, or the label was started
- * earlier and herdr does not list it now.
- *
- * THE LAST IS WHAT THE OLD PER-TICK LIMIT WAS FOR. A partial workspace list reads every instance as absent, and
- * without a limit a tick would start a SECOND process under every waiting pull request's label. The registry is
- * the tick's own record of what it started, so an instance it started and cannot see is refused rather than
- * duplicated -- a duplicate label makes `route` ambiguous. If the instance really died, the refusal says how to
- * clear it.
- *
- *
- * @param order the order to start a reviewer instance for
- * @param order.session the instance's session, the label herdr names the pane
- * @param [order.cause] the order's cause, which must be a reviewer cause
- * @param [order.causeKey] the order's cause key, when it carries one
- * @param agents the workspace's agents, by label and status
- * @param [registry] what this path started and has not ended
- */
-export function spawnableReviewer(order: ReviewerInstanceOrder, agents: LabelledWorkspaceAgent[], registry: Record<string, StartedReviewer> = {}): ReviewerStartAnswer {
-  if (!isReviewerOrder(order)) {
-    return { refusal: `no reviewer spawn: "${order.session}" is not a reviewer instance for a reviewer cause` };
-  }
-  const holder = agents.find((a) => a.label === order.session);
-  if (holder !== undefined) return { refusal: heldRefusal(order.session, holder) };
-  const started = registry[order.session];
-  if (started !== undefined) return { refusal: startedRefusal(order.session, started) };
-  return { session: order.session };
-}
-
-function heldRefusal(session: string, holder: AgentStatusHolder): string {
-  return `no reviewer spawn: a workspace labelled "${session}" already exists`
-    + `${hasNoAgent(holder) ? ` and holds NO agent (${holder.status}): a fresh one can start once that workspace is closed (#2534)` : ""}`;
-}
-
-function startedRefusal(session: string, started: StartedReviewer): string {
-  return `no reviewer spawn: "${session}" was started at ${new Date(started.spawnedAt).toISOString()} `
-    + "and herdr does not list it now (a partial workspace list, or the instance died) -- not starting a second "
-    + `under the same label; if it died, delete its key from ${REVIEWER_REGISTRY_FILE} so that a fresh one can start`;
-}
-
-/**
- * A WORKSPACE WITH NO AGENT IN IT (#2534): herdr's `unknown` is its word for a pane where no agent is detected, which
- * is what a codex that EXITED (a self-update, an OOM, a crash) leaves behind. Its label still names the instance, so
- * reading the label as presence kept the pane alive as far as #2465's count and {@link spawnableReviewer} were
- * concerned, and the pull request went unreviewed until a human closed it. `WAKEABLE` already excludes it.
- * @param agent the workspace's agent, as herdr lists it
- * @param agent.status herdr's status for the agent, `unknown` when none is detected
- */
-export function hasNoAgent(agent: AgentStatusHolder) {
-  return agent.status === "unknown";
-}
-
-/**
- * Is this an order a reviewer INSTANCE may be started for: a reviewer cause addressed to `reviewer-<n>`.
- * @param order the order to check
- * @param order.session the order's session, the label herdr names the pane
- * @param order.cause the order's cause, when it has one
- */
-export function isReviewerOrder(order: SessionCauseOrder) {
-  return reviewerInstance(order.session) !== null && REVIEWER_CAUSES.includes(String(order.cause));
 }
