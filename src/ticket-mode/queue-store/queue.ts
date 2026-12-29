@@ -188,7 +188,7 @@ const isBoardHoldingStarts = (queue: Queue, now: number | undefined): boolean =>
  * @param queue the board's queue of runs
  * @param now the pool's clock, when it gives one
  */
-const isStartable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
+export const isStartable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
   entry.phase === "queued" && (entry.talk === true || !isStepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !isBoardHoldingStarts(queue, now));
 
 /**
