@@ -82,3 +82,10 @@ test("HEY-491: a capability's ticket says a run by hand is recorded with record_
   assert.ok(text.includes("The ticket and its ask name this call, not a raw POST:"));
   for (const id of ["A11-314#1", "A11-315#1"]) assert.ok(text.includes(`- record_check(id: "${id}", result: "passed" or "failed", evidence: "<one line saying what was seen>", confirm: true)`));
 });
+
+test("HEY-555: a lack that was declined once is routed to a runner that now has it, not closed", () => {
+  const declined = { capability: "chairman-mac", reason: "fixed" };
+  const file = fileOf({ ...check("A11-314#1"), declinedNeed: declined });
+  const parked = parkCheck(file, "A11-314#1", { capability: "chairman-mac", why: "m", runners: MAC, now: 1 });
+  assert.deepEqual([parked.checks["A11-314#1"].state, parked.checks["A11-314#1"].needs?.routedTo], ["open", "mac-runner"]);
+});

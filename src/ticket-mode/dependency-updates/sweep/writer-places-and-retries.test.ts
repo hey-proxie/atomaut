@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { queueWriter } from "../../queue-store/queue.ts";
+import { loadState } from "../filed.ts";
 import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
 import { board } from "./board-fixture.ts";
 
@@ -108,4 +111,13 @@ test("HEY-555: a run that found nothing to file and was cleared off the board be
   await rig.sweep();
   const entry = rig.state().tickets["o/r:@x/y@2"];
   assert.deepEqual([entry.state, entry.state === "failed" && entry.declined, rig.writers().length], ["failed", true, 0]);
+});
+
+test("HEY-555: a saved entry says it was declined with true or false, and anything else is not read as a record", () => {
+  const path = join(temporaryDirectory("declined-"), "state.json");
+  const written = (declined: unknown) => writeFileSync(path, JSON.stringify({ tickets: { key: { state: "failed", declined } }, reruns: {} }));
+  written(true);
+  assert.equal(Object.keys(loadState(path).tickets).length, 1);
+  written("yes");
+  assert.throws(() => loadState(path), /is not a dependency ticket record/);
 });

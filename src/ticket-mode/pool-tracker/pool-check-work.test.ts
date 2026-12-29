@@ -334,6 +334,7 @@ test("HEY-555: a work request with nothing to file sends its check back to a ver
   await board.tick();
   const brief = briefOf(board, board.verifiers()[0].id);
   assert.match(brief, /there was nothing to file: the recording is in NBF-1\n/);
+  assert.doesNotMatch(brief, /Work other checks already wait on/);
   assert.equal(board.quick().length, 1, "no second request for the work");
 });
 
@@ -371,7 +372,10 @@ test("HEY-555: a capability request with nothing to file sends its check back to
   assert.match(briefOf(board, second.id), /lacks `chairman-mac`, and there was nothing to file for it: the recording is in NBF-1\n/);
   await board.answers(second.id, LACKS);
   await board.sweep();
-  assert.equal(board.checks()["A-1#1"].state, "failed");
+  const closed = board.checks()["A-1#1"];
+  assert.equal(closed.state, "failed");
+  assert.match(closed.result ?? "", /for want of chairman-mac.*nothing to file: the recording is in NBF-1$/);
+  assert.equal(typeof closed.closedAt, "number");
   assert.equal(board.quick().filter(({ request }) => request.startsWith("Runner needed")).length, 1, "the lack is not asked for again");
 });
 
