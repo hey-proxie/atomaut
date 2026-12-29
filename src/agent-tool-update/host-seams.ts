@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { herdrAgentName, readAgents } from "../agents/herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents/agent-start.ts";
 import { present } from "../lib/present.ts";
 import type { CloseWorkspaceOptions, CodexCaller, CodexOnceOptions, DaemonSettings,DaemonSettingsOff, HostPaths, HostSeamsOptions, OpenScratchPaneOptions, ReadVersion, ScratchWorkspace, SeamContext, StartOutcome, StartScratchOptions, StderrCause } from "./host-seams.types.ts";
 import type { HerdrRunner, ProgramRunner, SmokeEntry, SmokeKind, SmokeRaw, Tool, Versions } from "./index.types.ts";
