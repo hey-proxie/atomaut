@@ -59,12 +59,12 @@ async function fixture(how: string, variables: NodeJS.ProcessEnv = {}) {
   const directory = fresh(how);
   const report = join(directory, "report");
   const environment: NodeJS.ProcessEnv = { ...process.env, NODE_TEST_CONTEXT: undefined, TMPDIR: directory, LEFTOVERS_CASE: how, LEFTOVERS_REPORT: report, ...variables };
-  const test_ = spawn(process.execPath, ["--import", SETUP, "--test", FIXTURE], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
-  started.push(test_);
+  const runner = spawn(process.execPath, ["--import", SETUP, "--test", FIXTURE], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
+  started.push(runner);
   let said = "";
-  for (const stream of [test_.stdout, test_.stderr]) stream.on("data", (chunk) => { said += String(chunk); });
-  const exit = new Promise<number | null>((done) => test_.once("close", done));
-  for (const stop = Date.now() + 30_000; !existsSync(report); await pause(50)) assert.ok(Date.now() < stop && test_.exitCode === null, `the fixture did not report:\n${said}`);
+  for (const stream of [runner.stdout, runner.stderr]) stream.on("data", (chunk) => { said += String(chunk); });
+  const exit = new Promise<number | null>((done) => runner.once("close", done));
+  for (const stop = Date.now() + 30_000; !existsSync(report); await pause(50)) assert.ok(Date.now() < stop && runner.exitCode === null, `the fixture did not report:\n${said}`);
   const who = JSON.parse(readFileSync(report, "utf8")) as Report;
   groups.push(who.run);
   assert.equal(who.mode, variables.LEFTOVERS_MODE ?? "child-computes", "CONTROL: the run does what the case asks for");

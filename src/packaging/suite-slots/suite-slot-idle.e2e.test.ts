@@ -20,6 +20,8 @@ import { idleRun, SHORT_IDLE_MS, stoppedFor } from "./suite-slot-idle.test.suppo
 /** Longer than the idle time by enough looks that a run still there was judged. */
 const PAST_IDLE_MS = 7000;
 const SKIP = { skip: needsProc() };
+/** The modes of a run that keeps its slot, and so is still there when its case has passed. */
+const KEEPING = ["computes", "child-computes", "waits"];
 
 const scratch = temporaryDirectoryForFile("suite-idle-");
 const fresh = freshIn(scratch);
@@ -58,7 +60,7 @@ describe("a holder that does nothing is ended, and one that works or waits is no
     });
   }
 
-  for (const mode of ["computes", "child-computes", "waits"]) {
+  for (const mode of KEEPING) {
     test(`${mode}: the run keeps its slot past the idle time`, SKIP, async () => {
       const made = await idle(mode);
       kept.push(made.run.pid as number, made.child);
@@ -69,7 +71,7 @@ describe("a holder that does nothing is ended, and one that works or waits is no
 
   test("a run that kept its slot is ended with its case, and takes no core from the cases after it", SKIP, async () => {
     await until("the processes of the cases above to be gone", () => kept.every(isGone));
-    assert.equal(kept.length, 6);
+    assert.equal(kept.length, 2 * KEEPING.length, "CONTROL: each of those cases left a run and a child");
   });
 
   test("a run and its watch that were both stopped for longer than the idle time are not ended at the first look after", SKIP, async () => {
