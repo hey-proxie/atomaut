@@ -15,7 +15,8 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
-import { freshId, hasFreeTicketPlace, queueBoardRequest, sayAndMark } from "./pool-check-runs.ts";
+import { hasFreeTicketPlace, queueBoardRequest, sayAndMark } from "./pool-check-runs/board-requests.ts";
+import { freshId } from "./pool-check-runs/check-run-records.ts";
 import type { Followed, WorkMemory } from "./pool-check-work.types.ts";
 
 /** The states of the work tickets are read from the tracker at most this often. */

@@ -12,7 +12,7 @@ import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.t
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
 import { claimTicket } from "../pool-start/tracker-start-writes.ts";
-import { finishCheckRun } from "../pool-tracker/pool-check-runs.ts";
+import { finishCheckRun } from "../pool-tracker/pool-check-runs/check-verdicts.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { WatchAction } from "../wait-on/wait-watch.types.ts";
 import { herdrName } from "./pool.ts";
