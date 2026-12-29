@@ -60,7 +60,7 @@ export function figureStore(result: readonly StoredMetric[]): Reply {
 const listOf = (all: readonly string[]) => ({ text: JSON.stringify({ status: "success", data: [...new Set(all)] }) });
 
 const isExcluded = (metric: Readonly<Record<string, string>>, filter: string): boolean =>
-  filter.matchAll(/(\w+)!=("(?:\\.|[^"\\])*")/g).some(([, name, value]) => metric[name ?? ""] === JSON.parse(value ?? ""));
+  filter.matchAll(/(\w+)!=("(?:\\.|[^"\\])*")/g).some(([, name = "", value = ""]) => metric[name] === JSON.parse(value));
 
 /** A log store that holds `lines` and answers the queries of the door over the window each names. */
 export function logStore(lines: readonly StoredLine[]): Reply {
