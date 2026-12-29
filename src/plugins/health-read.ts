@@ -13,7 +13,7 @@ import { settingsOfBlock } from "./loader.ts";
 import type { LoadResult } from "./loader.types.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
-import { cutOut, storedSecrets } from "./stored-secrets.ts";
+import { cutOut, scrubbedRefusals, storedSecrets, withheldWords } from "./stored-secrets.ts";
 import type { StoredSecrets } from "./stored-secrets.types.ts";
 import type { MessagingState } from "./view.types.ts";
 
@@ -127,7 +127,7 @@ function scrubbed(found: Checked, readings: readonly StoredSecrets[], messaging:
 }
 
 /**
- * A check row with the values cut out of every word of it, or, for a plugin whose secret is unknown, with none of its words but its name. `ok` and `warning` are no words.
+ * A check row with the values cut out of every word of it, or, for a plugin whose secret is unknown, with none of its words but its name; its repair still runs, under words of core's own. `ok` and `warning` are no words.
  * @param row the check row, as the plugin wrote it
  * @param row.name what the check is called
  * @param row.ok whether it passed
@@ -142,13 +142,10 @@ function scrubbedRow({ name, ok, detail, fix, warning, repair }: PluginCheck, sc
   const kept = { name: scrub(name), ok, ...(warning !== undefined && { warning }) };
   if (unread !== undefined) {
     const words = withheldWords(unread);
-    return { ...kept, detail: words.why, fix: words.fix };
+    return { ...kept, detail: words.why, fix: words.fix, ...(repair !== undefined && { repair: { ...repair, says: `the repair of ${kept.name} (its words are withheld)` } }) };
   }
   return { ...kept, detail: scrub(detail), fix: typeof fix === "string" ? scrub(fix) : fix, ...(repair !== undefined && { repair: { ...repair, says: scrub(repair.says) } }) };
 }
-
-/** What a check's words say instead, when the secret in `service` that may be in them is unknown. */
-const withheldWords = (service: string): Failure => ({ why: `its words are withheld: the Keychain service ${service} could not be read, so a secret in them could not be taken out`, fix: "unlock the Keychain, then read the plugins again" });
 
 /** The messaging plugin's entry among the late checks, when `messaging` says they did not finish. */
 function lateMessaging(messaging: MessagingChecked): readonly Late[] {
@@ -275,7 +272,5 @@ export async function loadPlugins(sources: HealthSources): Promise<Loaded> {
 /** The loader's refusals in `load` quote what a plugin threw while it was built, so they lose the secrets `sources` names as a check's words do. Nothing is read when there is none. */
 async function withoutSecrets(sources: HealthSources, load: LoadResult): Promise<LoadResult> {
   if (load.refusals.length === 0) return load;
-  const { values, unread } = await secretsNow(sources);
-  const scrub = cutOut(values);
-  return { ...load, refusals: load.refusals.map((refusal) => ({ ...refusal, why: unread[refusal.plugin] === undefined ? scrub(refusal.why) : withheldWords(unread[refusal.plugin]).why })) };
+  return { ...load, refusals: scrubbedRefusals(load.refusals, await secretsNow(sources)) };
 }

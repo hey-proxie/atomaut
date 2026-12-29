@@ -81,6 +81,12 @@ test("HEY-591: a setting a sibling is read in place of has no default asked for"
   assert.deepEqual(unset.asked, ["agent-org-linear"]);
 });
 
+test("HEY-591: a place two readings of the host file both name is asked for once", async () => {
+  const twice = reader({});
+  await read({ deps: twice.deps, providers: [tracker({}), tracker({})], platform: "darwin" });
+  assert.deepEqual(twice.asked, ["agent-org-linear"]);
+});
+
 test("HEY-591: cutOut takes the longest value first, so one that begins with another leaves no rest, and takes out nothing for an empty one", () => {
   assert.equal(cutOut(["abc", "abcdef", ""])("saw abcdef and abc"), "saw <redacted> and <redacted>");
 });

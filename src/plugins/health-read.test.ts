@@ -167,7 +167,7 @@ test("HEY-591: a secret stored while the checks ran and one replaced meanwhile a
 test("HEY-591: when the Keychain gives no answer, that plugin's rows keep their name and ok and say their words are withheld", async () => {
   const sources = sourcesOf({ linear: quoting, github: () => [row("app")] }, { deps: stored, platform: "darwin", providers: providersOfText(HOST.replace('"provider":"linear"', '"provider":"linear","key":{"keychain":"my-linear"}'), catalog) });
   const found = await checkPlugins(sources, await loadPlugins(sources));
-  assert.deepEqual(found.checks.linear, [{ name: "token <redacted>", ok: false, warning: true,
+  assert.deepEqual(found.checks.linear, [{ name: "token <redacted>", ok: false, warning: true, repair: { item: "access", says: "the repair of token <redacted> (its words are withheld)" },
     detail: "its words are withheld: the Keychain service my-linear could not be read, so a secret in them could not be taken out", fix: "unlock the Keychain, then read the plugins again" }]);
   assert.deepEqual(found.checks.github, [row("app")]);
 });
@@ -208,4 +208,12 @@ test("HEY-591: a place the host file names only as it reads now is read too", as
   const sources = sourcesOf({ linear: () => [{ name: "token", ok: false, detail: "token-of-now", fix: null }] }, { deps: dependencies, platform: "linux", providersNow: providersMoved });
   const found = await checkPlugins(sources, await loadPlugins(sources));
   assert.equal(found.checks.linear[0].detail, "<redacted>");
+});
+
+const movedAside = async () => ({ ok: true, line: "moved" });
+
+test("HEY-591: a row whose words are withheld keeps its repair, so doctor --fix still runs it, and says it in words that are not the plugin's", async () => {
+  const sources = sourcesOf({ linear: () => [{ name: "calls file", ok: false, detail: "unreadable", fix: "move it", repair: { says: `move ${SECRET} aside`, run: movedAside } }] }, { deps: stored, platform: "darwin" });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.deepEqual(found.checks.linear[0].repair, { says: "the repair of calls file (its words are withheld)", run: movedAside });
 });

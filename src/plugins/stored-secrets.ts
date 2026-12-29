@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../lib/attempt.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Failure } from "./health.types.ts";
+import type { LoadResult } from "./loader.types.ts";
 import { messagingReport } from "./manage.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
@@ -43,10 +45,11 @@ export async function storedSecrets(sources: SecretSources): Promise<StoredSecre
  */
 function placesOf({ catalog, providers, blocks, messaging }: SecretSources): PluginPlace[] {
   const reports = [...providers.flatMap((one) => blocks.map((block) => one.blocks[block])), messagingReport(messaging)];
-  return reports.flatMap((report) => {
+  const places = reports.flatMap((report) => {
     const plugin = report.enabled ? pluginNamed(catalog, report.provider) : undefined;
     return plugin === undefined ? [] : placesOfPlugin(plugin, report);
   });
+  return new Map(places.map((found) => [JSON.stringify(found), found])).values().toArray();
 }
 
 /**
@@ -129,3 +132,19 @@ export const cutOut = (values: readonly string[]) => {
     return said;
   };
 };
+
+/** What a check's words say instead, when the secret in `service` that may be in them is unknown. */
+export const withheldWords = (service: string): Failure => ({ why: `its words are withheld: the Keychain service ${service} could not be read, so a secret in them could not be taken out`, fix: "unlock the Keychain, then read the plugins again" });
+
+/**
+ * The loader's refusals with the stored secrets cut out of why, or, for a plugin whose secret is unknown, with none of its words.
+ * @param refusals the plugins the loader refused
+ * @param stored what is stored now
+ */
+export function scrubbedRefusals(refusals: LoadResult["refusals"], stored: StoredSecrets): LoadResult["refusals"] {
+  const scrub = cutOut(stored.values);
+  return refusals.map((refusal) => {
+    const service = stored.unread[refusal.plugin];
+    return { ...refusal, why: service === undefined ? scrub(refusal.why) : withheldWords(service).why };
+  });
+}
