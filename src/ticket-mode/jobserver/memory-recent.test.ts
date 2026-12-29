@@ -185,6 +185,7 @@ test("HEY-560: without room a run that uses a little more than it books is raise
   const made = running();
   looks(made, 1, { gigabytes: 3.3 });
   looks(made, 14, { gigabytes: 0.9 });
+  look(made, { seconds: 5, availableBytes: FLOOR });
   look(made, { bytes: 2 * GB, seconds: 5, availableBytes: FLOOR });
   assert.equal(tenths(first(made).memoryBytes), 2.5);
 });
