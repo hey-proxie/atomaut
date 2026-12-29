@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
 
 const MIN = 60_000;

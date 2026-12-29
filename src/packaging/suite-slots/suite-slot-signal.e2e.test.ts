@@ -10,11 +10,14 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots-program.ts", import.meta.url));
 const LIMIT_MS = 10_000;
@@ -96,7 +99,7 @@ echo $child >> "$0"; echo $mid >> "$0"
 ${LOOP}`;
 
 describe("a slot run that is sent SIGTERM", () => {
-  test("ends the command, everything it started and the child that ignores SIGTERM, frees the slot, and never reports 0", async () => {
+  test("ends the command, everything it started and the child that ignores SIGTERM, frees the slot, and never reports 0", SKIP, async () => {
     const directory = fresh("tree");
     const file = join(directory, "pids");
     const run = wrapper(directory, ["-c", TREE, file]);

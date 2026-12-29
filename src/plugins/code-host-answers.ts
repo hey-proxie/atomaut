@@ -6,7 +6,7 @@ import { withoutNulls } from "../lib/received.ts";
 import type { Method, Present, Receive } from "./code-host-answers.types.ts";
 import { ASYNC_ROW_ANSWERS, presentedReviewState, ROW_ANSWERS } from "./code-host-row-answers.ts";
 import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
-import type { ReviewState } from "./contracts/code-host.types.ts";
+import type { ReviewState } from "./contracts/code-host/review.types.ts";
 import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
 import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
 import { hasFeatures } from "./has-features.ts";

@@ -1,6 +1,6 @@
 /**
  * Brings the installed collector's rules up to date, as one of the upkeep steps `atomaut update` runs (HEY-372): the installer copies what it runs, so without this a release's rules reach no host
- * until somebody runs it again. Only Vector's configuration files, its unit and the tunnel's release script are written. The containers, the rest of the tunnel and Vector itself stay the installer's; the dashboards are `project-dashboards/`'s.
+ * until somebody runs it again. Only Vector's configuration files, its unit and the tunnel's release script are written. The read door and the tunnel's script are `read-door/`'s; the containers, the rest of the tunnel and Vector itself stay the installer's; the dashboards are `project-dashboards/`'s.
  * @module
  */
 import { execFileSync } from "node:child_process";

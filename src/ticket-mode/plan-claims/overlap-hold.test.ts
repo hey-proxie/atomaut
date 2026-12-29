@@ -47,13 +47,13 @@ test("A11-212: the A11-200 morning: whole folders held by a running ticket hold 
   const entries = holderAndWaiter(["agent-org:ui/src/shell/", "agent-org:ui/e2e/", "agent-org:ui/captures/"], ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/e2e/fixtures.ts", "agent-org:ui/captures/settings/home.png"]);
   assert.equal(runStatus(entries[1], entries), "blocked");
   assert.equal(waitNote(entries[1], entries),
-    "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts, ui/captures/settings/home.png; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/`, `ui/e2e/`, `ui/captures/` in its plan");
+    "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts, ui/captures/settings/home.png; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/`, `ui/e2e/`, `ui/captures/` in its plan; still held: it is at work");
 });
 
 test("A11-212: the card names every file both write, not only the first", () => {
   const files = ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/e2e/fixtures.ts"];
   const entries = holderAndWaiter(files, files);
-  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts");
+  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts; still held: it is at work");
   assert.deepEqual(overlapWait(entries[1], entries)?.overlaps, [
     { path: "ui/src/shell/App.tsx", folderOf: null, folder: null },
     { path: "ui/e2e/fixtures.ts", folderOf: null, folder: null },
@@ -62,16 +62,16 @@ test("A11-212: the card names every file both write, not only the first", () => 
 
 test("A11-212: a hold caused by a folder claim alone is flagged as one to narrow, naming whose folder; one shared file takes the flag away", () => {
   const folderOnly = holderAndWaiter(["agent-org:ui/src/shell/"], ["agent-org:ui/src/shell/App.tsx"]);
-  assert.equal(waitNote(folderOnly[1], folderOnly), "Waits on A11-196: both touch ui/src/shell/App.tsx; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/` in its plan");
+  assert.equal(waitNote(folderOnly[1], folderOnly), "Waits on A11-196: both touch ui/src/shell/App.tsx; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/` in its plan; still held: it is at work");
   const own = holderAndWaiter(["agent-org:ui/src/shell/App.tsx"], ["agent-org:ui/src/shell/"]);
-  assert.equal(waitNote(own[1], own), "Waits on A11-196: both touch ui/src/shell/App.tsx; a folder claim, not a shared file: narrow A11-200's `ui/src/shell/` in its plan", "the waiting ticket's own folder is the one to narrow");
+  assert.equal(waitNote(own[1], own), "Waits on A11-196: both touch ui/src/shell/App.tsx; a folder claim, not a shared file: narrow A11-200's `ui/src/shell/` in its plan; still held: it is at work", "the waiting ticket's own folder is the one to narrow");
   const shared = holderAndWaiter(["agent-org:ui/src/shell/", "agent-org:ui/e2e/fixtures.ts"], ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/e2e/fixtures.ts"]);
-  assert.equal(waitNote(shared[1], shared), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts", "a file both name is shared for real, so nothing is flagged");
+  assert.equal(waitNote(shared[1], shared), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts; still held: it is at work", "a file both name is shared for real, so nothing is flagged");
 });
 
 test("A11-212: a folder inside another's folder overlaps at the narrower folder, and the one whose folder is wider is the one to narrow", () => {
   const entries = holderAndWaiter(["agent-org:ui/e2e/"], ["agent-org:ui/e2e/settings/"]);
-  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/e2e/settings/; a folder claim, not a shared file: narrow A11-196's `ui/e2e/` in its plan");
+  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/e2e/settings/; a folder claim, not a shared file: narrow A11-196's `ui/e2e/` in its plan; still held: it is at work");
 });
 
 test("A11-212: a hold is still one hold: the first run that overlaps is named, and `path`, which Start anyway records, is the waiting run's own first overlapping claim", () => {
@@ -95,7 +95,7 @@ function unreadHold() {
 
 test("A11-212: a run held for a pull request whose files are not read yet says so, as before", () => {
   const { waiting, entries } = unreadHold();
-  assert.equal(waitNote(waiting, entries), "Waits on A11-196 #12: its changed files are not read yet");
+  assert.equal(waitNote(waiting, entries), "Waits on A11-196 #12: its changed files are not read yet; still held: its pull request is not merged");
   const wait = overlapWait(waiting, entries);
   assert.deepEqual([wait?.key, wait?.pull, wait?.path], ["A11-196", "12", null]);
 });
@@ -111,7 +111,7 @@ test("A11-212: a hold over many files names the first five and how many more, an
   const holder = { ticket: { key: "A11-196" }, phase: "finished", paths: [], outcome: { kind: "draft-pr", prs: [{ url, repo: "agent-org" }] }, pullFiles: { [url]: files } } as unknown as ViewEntry;
   const waiting = { ticket: { key: "A11-200" }, phase: "queued", paths: ["agent-org:ui/"] } as unknown as ViewEntry;
   assert.equal(waitNote(waiting, [holder, waiting]),
-    "Waits on A11-196 #12: both touch ui/src/f0.ts, ui/src/f1.ts, ui/src/f2.ts, ui/src/f3.ts, ui/src/f4.ts, and 3 more; a folder claim, not a shared file: narrow A11-200's `ui/` in its plan");
+    "Waits on A11-196 #12: both touch ui/src/f0.ts, ui/src/f1.ts, ui/src/f2.ts, ui/src/f3.ts, ui/src/f4.ts, and 3 more; a folder claim, not a shared file: narrow A11-200's `ui/` in its plan; still held: its pull request is not merged");
 });
 
 const MIDDLEWARE = ["lab:middleware/runtime/main.py", "lab:middleware/pyproject.toml", "lab:middleware/src/", "lab:middleware-spike.yml"];

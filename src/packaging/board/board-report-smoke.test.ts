@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { filedAndClosedPerDay, flowReadings, mergeFlowRows, render } from "../../board/board-report.ts";
+import { render } from "../../board/board-report.ts";
+import { filedAndClosedPerDay, flowReadings, mergeFlowRows } from "../../board-report/queue-flow-readings.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { FixtureRow, IssueLabelEvent, LabelEventAt } from "./board-report-smoke.types.ts";

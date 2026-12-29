@@ -1,5 +1,5 @@
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Restart } from "../pool-resume/owed-runs.types.ts";
 import type { HandReview, LostTurnOption } from "../pool-reviewers/pool-review-by-hand.types.ts";

@@ -1,4 +1,4 @@
-import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 
 /** A pull request a run is said to name in its reason, as the review of the run: its repository and its address. */

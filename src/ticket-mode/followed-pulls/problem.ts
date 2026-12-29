@@ -1,6 +1,6 @@
 // @ts-check
 /** What waits on a person about a followed pull request, in words, and the one line that says how it stands. PURE. */
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import { decisionVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";

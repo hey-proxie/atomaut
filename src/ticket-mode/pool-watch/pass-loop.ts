@@ -3,6 +3,7 @@
 
 import { ageHolds } from "../ci-spend/hold.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
+import { takeBackFiles } from "../file-release/take-back.ts";
 import { syncTrialWaits } from "../fleet-trial-waits/sync.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
 import { sweepMergeHolds } from "../merge-holds/sweep.ts";
@@ -106,7 +107,7 @@ async function fillPass(context: PoolContext): Promise<void> {
   if (draining !== null) await draining;
   const releasing = releaseTicketWaits(context);
   if (releasing !== null) await releasing;
-  ageCiHolds(context);
+  settleHolds(context);
   retryCrashed(context);
   recoverCrashed(context);
   if (!isBoardStopping()) refreshStartReads(context, () => tick(context));
@@ -127,6 +128,12 @@ function noteWaits(context: PoolContext): void {
   noteWaitDay(context, next, at);
   noteSpans(context, { queue: next, at });
   noteRetro(context, next, at);
+}
+
+/** Settle what the runs of `context` hold before a queued one is offered anything: the files a woken run takes back (HEY-595), and the age of the CI holds. */
+function settleHolds(context: PoolContext): void {
+  takeBackFiles(context);
+  ageCiHolds(context);
 }
 
 /** One pass of the board has gone by for the runs held for their CI spend (A11-261). Written only when a hold changed.

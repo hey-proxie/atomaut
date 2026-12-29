@@ -46,7 +46,7 @@ test("HEY-297: two runs that change one source file still take turns", () => {
   assert.deepEqual(started(both), ["A-1"], "only the first starts");
   const running = markRunning(markStarting(both, "A-1", { now: 2 }), "A-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(started(running), [], "the second waits while the first runs");
-  assert.equal(waitNote(running.entries[1], running.entries), "Waits on A-1: both touch src/ticket-mode/queue-store/queue.ts", "and the test file they share is not named");
+  assert.equal(waitNote(running.entries[1], running.entries), "Waits on A-1: both touch src/ticket-mode/queue-store/queue.ts; still held: it is at work", "and the test file they share is not named");
   const ended = { ...running, entries: running.entries.map((entry) => (entry.ticket.key === "A-1" ? { ...entry, phase: "finished" as const } : entry)) };
   assert.deepEqual(started(ended), ["A-2"]);
 });

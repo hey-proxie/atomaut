@@ -1,6 +1,7 @@
 /** One ticket's entry on the queue: the fields a run keeps from its queueing to its outcome, and the phase and model choice it runs on. Types only. */
 import type { Blocker, PullState, StateMove, Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { CancelledStop } from "../../board-view/cancelled-rerun-words.types.ts";
+import type { FileRelease } from "../../board-view/file-release.types.ts";
 import type { MovedPath, ReplanMove } from "../../board-view/moved-paths.types.ts";
 import type { OverlapStackRecord } from "../../board-view/overlap-stack.types.ts";
 import type { MergedStep, PlanStep, StepBase } from "../../board-view/plan-steps.types.ts";
@@ -287,6 +288,8 @@ export type Entry = Readonly<{
    * empty name in a list marks a list cut short: the files past those listed are unknown and hold nothing (`footprintOf`).
    */
   pullFiles?: Readonly<Record<string, readonly string[]>>;
+  /** What the board last read of an idle run's files, and what it gave up on it (HEY-595). Dropped with the run; a new round or step starts with none. */
+  fileRelease?: FileRelease;
   /**
    * Why a reviewer's verdict is not on one of the run's pull requests (A11-83): its reviewer ended without a review at the head, and the pool could
    * not post the verdict file it wrote. Set as the watch finds it, and cleared once a review at that head is on the pull request. The board shows it.

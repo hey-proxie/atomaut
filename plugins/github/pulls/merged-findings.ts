@@ -1,4 +1,4 @@
-import type { FindingsSection, MergedDescription, MergedFindings } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { FindingsSection, MergedDescription, MergedFindings } from "../../../src/plugins/contracts/code-host/pull-reads.types.ts";
 import { parseReply } from "../calls/conditional-reads.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";

@@ -20,6 +20,7 @@ import { GH_OPEN, reviewedVerdict } from "./hook/pre-pr-review.ts";
 import { heldReadyRefusal, ownReadyRefusal, readyRefusal } from "./hook/ready-refusals.ts";
 import { ALLOW, errorLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
 import type { HookResult, Refusal } from "./hook/refusal.types.ts";
+import { releasedRefusal } from "./hook/released-files.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import type { StopOptions } from "./hook/stop-types.types.ts";
 import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
@@ -153,6 +154,8 @@ function preToolVerdict(ticketDirectory: string, tool: string, payload: ToolPayl
   const input = payload.tool_input ?? {};
   const folder = readFolderSettings(ticketDirectory);
   const resolved = resolvedInput(input);
+  const released = releasedRefusal({ ticketDirectory, tool, input: resolved, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined, git: gitIn });
+  if (released !== null) return withNotes(refuse(`refused, because ${released}`), folder.notes);
   const verdict = toolVerdict(tool, resolved, toolOptions(ticketDirectory, payload, folder));
   const reviewed = reviewedVerdict({ toolName: tool, input: resolved, ticketDir: ticketDirectory, verdict });
   const gated = tool === "Bash" && reviewed.code === 0 ? checkVerdict(input, payload.cwd) : reviewed;

@@ -37,7 +37,7 @@ test("A11-125: a finished run with a pull request whose files are not read yet h
   const entryOfTicketD = present(open({}).entries.find((entry) => entry.ticket.key === "D"), "the open-pull queue entry of ticket D");
   assert.equal(runStatus(entryOfTicketD, open({}).entries), "blocked", "D shows Blocked");
   const entryOfTicketB = present(open({}).entries.find((entry) => entry.ticket.key === "B"), "the open-pull queue entry of ticket B");
-  assert.equal(waitNote(entryOfTicketB, open({}).entries), "Waits on A #1: its changed files are not read yet");
+  assert.equal(waitNote(entryOfTicketB, open({}).entries), "Waits on A #1: its changed files are not read yet; still held: its pull request is not merged");
   assert.deepEqual(nextStarts(open({ pullFiles: { [pr.url]: ["README.md"] } }), { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["B", "C", "D"], "read: only what it changes holds, and B and D start");
 });
 
@@ -100,7 +100,7 @@ test("A11-117: two queued runs in one repository start together up to the queue'
   const shared = recordPaths(resumeQueue(enqueuedShared), paths("app:eslint.config.ts"));
   assert.deepEqual(nextStarts(shared, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A"], "B shares eslint.config.ts with A, so it waits for A in this pass");
   const running = markRunning(markStarting(shared, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
-  assert.equal(waitNote(running.entries[1], running.entries), "Waits on A: both touch eslint.config.ts", "and the board names the shared file, not the directories");
+  assert.equal(waitNote(running.entries[1], running.entries), "Waits on A: both touch eslint.config.ts; still held: it is at work", "and the board names the shared file, not the directories");
 });
 
 test("A11-82: tickets of one batch whose plans share a path are held against each other: the earlier starts and the later waits", () => {

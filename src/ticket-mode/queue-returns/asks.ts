@@ -5,7 +5,7 @@
 import { personHoldWords } from "../../holds/person-hold.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
+import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { reviewNoteOf, standingHoldWords } from "../merge-holds/person.ts";
 import { readPersonHold } from "../merge-holds/person-read.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";

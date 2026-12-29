@@ -53,7 +53,7 @@ import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts"
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";
 import type { ParentTicket } from "../worker-files/worker-files.ts";
-import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, SEARCH_ROOTS_FILE, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
+import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, READY_FILE, RELEASED_FILE, REVIEW_FILE, reviewBriefText, SEARCH_ROOTS_FILE, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
 import { emptyPlanDirectory, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
 import { unclonedNames } from "./pool-org-repos.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";
@@ -312,7 +312,7 @@ export function clearRunDirectory(context: PoolContext, folder: string, director
   const problems = [...unreachable, ...rows.map(({ why }) => why)];
   if (problems.length > 0) throw new Error(problems.join(" "));
   mkdirSync(directory, { recursive: true });
-  for (const file of [OUTCOME_FILE, STOP_COUNT_FILE, WORKING_STOP_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, SENT_BACK_FILE, OUTCOME_SENT_BACK_FILE, REVIEW_FILE, PUBLISH_FILE, OPENED_FILE, TALK_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, STACK_BASE_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, STANDOFF_DECISION_FILE, CAP_PLANNER_FILE, CAP_DECISION_FILE, CYCLE_PLANNER_FILE, CYCLE_DECISION_FILE, DECISIONS_ROUND_FILE, LIMITS_FILE, LIMITS_STAMP]) {
+  for (const file of [OUTCOME_FILE, STOP_COUNT_FILE, WORKING_STOP_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, SENT_BACK_FILE, OUTCOME_SENT_BACK_FILE, REVIEW_FILE, PUBLISH_FILE, OPENED_FILE, TALK_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, STACK_BASE_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, STANDOFF_DECISION_FILE, CAP_PLANNER_FILE, CAP_DECISION_FILE, CYCLE_PLANNER_FILE, CYCLE_DECISION_FILE, DECISIONS_ROUND_FILE, RELEASED_FILE, LIMITS_FILE, LIMITS_STAMP]) {
     rmSync(join(directory, file), { force: true });
   }
 }

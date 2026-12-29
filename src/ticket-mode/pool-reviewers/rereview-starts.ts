@@ -3,7 +3,7 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { holdWhileRunning, startAfter } from "../../lib/running-work.ts";
-import type { Reply, Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Reply, Review } from "../../plugins/contracts/code-host/review.types.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
 import { SESSION_AUTHOR } from "../decisions/answered-question.ts";

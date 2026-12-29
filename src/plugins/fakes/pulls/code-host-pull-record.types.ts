@@ -1,4 +1,4 @@
-import type { ClosedCommit } from "../../contracts/code-host.types.ts";
+import type { ClosedCommit } from "../../contracts/code-host/pull-reads.types.ts";
 import type { PullRecord } from "../../contracts/code-host-pull-record.types.ts";
 
 /** What the fake needs of a pull request it holds: the fields a `FakePull` has. */

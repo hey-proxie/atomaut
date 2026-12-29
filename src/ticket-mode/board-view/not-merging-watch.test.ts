@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { FakeClock } from "../../packaging/fixtures/fake-clock.ts";
-import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

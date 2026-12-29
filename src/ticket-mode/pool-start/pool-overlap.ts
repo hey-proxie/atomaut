@@ -237,7 +237,7 @@ async function committedFilesOf(git: Git, worktree: string, repository: string):
  * @param git the git runner
  * @param worktree the folder of the worktree
  */
-async function firstDiffBase(git: Git, worktree: string): Promise<string | undefined> {
+export async function firstDiffBase(git: Git, worktree: string): Promise<string | undefined> {
   for (const base of DIFF_BASES) if (await hasRevision(git, worktree, base)) return base;
   return undefined;
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { saveFindings } from "./findings-file.ts";

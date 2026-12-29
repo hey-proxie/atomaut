@@ -1,4 +1,4 @@
-import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
 import type { ReplanMove } from "../board-view/moved-paths.types.ts";

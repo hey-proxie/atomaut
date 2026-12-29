@@ -1,4 +1,5 @@
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { CheckLogOptions } from "../../plugins/contracts/code-host/ci.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -45,3 +46,6 @@ export type RefusalDetails = { detailsUrl?: unknown };
 
 /** A workflow run of a head that a rerun was asked for. */
 export type RerunRecord = { url: string; head: string; run: string };
+
+/** Told that the host answered nothing about a log, with why, so the caller asks again. */
+export type OnNoAnswer = CheckLogOptions["onNoAnswer"];

@@ -3,7 +3,7 @@ import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { GuardCheckRun } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { CheckRunBrief, RowsQueue } from "../../contracts/code-host-rows-queue.types.ts";
 import type { FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
-import { queuePullOf } from "./code-host-merge.ts";
+import { queuePullOf } from "./code-host-merge/merge-world.ts";
 import type { FakeQueue, GhFailure } from "./code-host-queue.types.ts";
 import { isClosedUnmerged } from "./pull-closed.ts";
 

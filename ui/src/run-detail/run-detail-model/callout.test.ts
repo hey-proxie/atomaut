@@ -118,7 +118,7 @@ describe("the callout says the backend's own words", () => {
   });
 
   it("says what a blocked run waits on (waitNote)", () => {
-    expect(calloutFor("blocked")).toEqual({ title: "Blocked", paragraphs: ["Waits on A11-183: both touch fleet.ts"], help: null });
+    expect(calloutFor("blocked")).toEqual({ title: "Blocked", paragraphs: ["Waits on A11-183: both touch fleet.ts; still held: it is at work"], help: null });
   });
 
   it("says nothing of a queued run that waits on nothing, rather than the board's example", () => {

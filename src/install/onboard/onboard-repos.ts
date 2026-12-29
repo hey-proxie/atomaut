@@ -1,6 +1,6 @@
 import { basename, isAbsolute, join, resolve } from "node:path";
 
-import type { HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import { organisationsAmong } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import type { Choice, Prompts } from "../prompts.types.ts";
 import type { AddableHintContext, AskedPicks, ChooseAddableContext, ClashCandidate, ClashOf, CloneOfferContext, CloneResultContext, FolderPickContext, Held, HeldPickerContext, HeldRepository, HostStep, Others, PickedRepository, PickerContext, PickerDependencies, PlacedRepository, PlannedClone, Row, SplitRepositories } from "./onboard-repos.types.ts";

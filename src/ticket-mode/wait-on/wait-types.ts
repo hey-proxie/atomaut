@@ -24,6 +24,7 @@ export function waitKey(wait: Wait): string {
     case "pullRequest": { return `pullRequest:${wait.url}:${wait.until}`; }
     case "ticket": { return `ticket:${wait.key}:${wait.until}`; }
     case "session": { return `${wait.kind}:${wait.ask}`; }
+    case "file": { return `${wait.kind}:${wait.path}`; }
     case "fleetLease": { return `fleetLease:${wait.name}`; }
     case "fleetFree": { return wait.boxes === undefined ? "fleet:free" : `fleet:boxes:${JSON.stringify(wait.boxes)}`; }
   }
@@ -64,6 +65,7 @@ export function subjectOf(wait: Wait): string {
     case "pullRequest": { return `pull request ${wait.url}`; }
     case "ticket": { return `ticket ${wait.key}`; }
     case "session": { return `the person's session: ${askCut(wait.ask)}`; }
+    case "file": { return `the file ${oneLine(wait.path)}`; }
     case "fleetLease": { return `the fleet lease of ${wait.name}`; }
     case "fleetFree": { return freeSubject(wait); }
   }
@@ -103,6 +105,7 @@ export function waitLabel(wait: Wait): string {
     case "pullRequest": { return `${wait.kind} ${wait.url}`; }
     case "ticket": { return `${wait.kind} ${wait.key}`; }
     case "session": { return `${wait.kind} ${askCut(wait.ask)}`; }
+    case "file": { return `${wait.kind} ${oneLine(wait.path)}`; }
     case "fleetLease": { return `${wait.kind} ${wait.name}`; }
     case "fleetFree": { return wait.boxes === undefined ? wait.kind : `fleetBoxes ${[wait.boxes].flat().join(", ")}`; }
   }

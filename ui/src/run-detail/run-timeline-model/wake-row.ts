@@ -5,7 +5,7 @@ import { joined } from "./row-words.ts";
 import type { WakeEvent } from "./wake-row.types.ts";
 
 /** The words for the kind an item of a `wake` event's `wait` begins with, as the board's card says them (HEY-43). */
-const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", fleetBoxes: "free boxes:", background: "background work" } satisfies Record<Wait["kind"] | "background" | "fleetBoxes", string>;
+const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", fleetBoxes: "free boxes:", background: "background work", file: "file" } satisfies Record<Wait["kind"] | "background" | "fleetBoxes", string>;
 
 /** The row of the wake prompt `event`, sent `ago`: that the board woke the worker and why, or that herdr refused the prompt. PURE. */
 export function wakeRow(event: WakeEvent, ago: string): TimelineRow {

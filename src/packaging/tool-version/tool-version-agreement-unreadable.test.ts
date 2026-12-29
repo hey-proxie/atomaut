@@ -24,7 +24,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { readLastCiRun, memoFile, RESOLVER_LINE } = await import("../../lib/versions/tool-version-agreement-program.ts");
+const { readLastCiRun, RESOLVER_LINE } = await import("../../lib/versions/tool-version-agreement/ci-reading.ts");
+const { memoFile } = await import("../../lib/versions/tool-version-agreement/ci-run-memo.ts");
 
 const WHERE = { checkout: "/c", tool: "/t", repo: "a11ign/a11ign" };
 /** The resolver's notice as GitHub prints it into a run's log: the reader takes the newest-at-run-time meaning from it. */

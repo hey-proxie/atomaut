@@ -1,4 +1,4 @@
-import type { NamingPull } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { NamingPull } from "../../../src/plugins/contracts/code-host/pull-reads.types.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import type { ReadablePull, SearchedPull, SearchedPullAnswer } from "./ticket-pulls.types.ts";
 
