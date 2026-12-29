@@ -195,7 +195,7 @@ function doesSedWrite(words: readonly string[], { isPath, named }: Names): boole
 const uniqOutput = (words: readonly string[]): readonly string[] => words.slice(programAt(words) + 1).filter((word) => !word.startsWith("-")).slice(1);
 
 /** Whether a program is given a path of the board's, as `isPath` tells one, as its own: among its `words` and in no script it hands on, or, through `xargs`, among what `seen` has piped to it. */
-function isGivenPath({ words, seen }: Given, { isPath }: Names): boolean {
+export function isGivenPath({ words, seen }: Given, { isPath }: Names): boolean {
   const isPiped = words.some((word) => baseName(word) === "xargs") && seen.upstream().some((before) => before.words.some(isPath));
   return isPiped || hasOwnWord(words, words.filter(isPath));
 }

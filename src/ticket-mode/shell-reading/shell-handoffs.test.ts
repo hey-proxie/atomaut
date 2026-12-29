@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
-import { canWriteBoardFile } from "./board-file-writes.ts";
+import { canWriteBoardFile, isGivenPath } from "./board-file-writes.ts";
 import { pushesOf } from "./git-commands.ts";
 import { handedScripts, programAt } from "./shell-handoffs.ts";
 import type { CommandShape, WordReader } from "./shell-handoffs.types.ts";
@@ -116,4 +116,13 @@ test("HEY-564: the first script handed on costs no more than the words, however 
 
 test("HEY-564: a shell that is handed its script reads no file the command wrote", () => {
   assert.equal(readCommand("cp a run.sh; bash -c true").sure, true);
+});
+
+/** What a program that runs `words`, with nothing piped to it, is given. */
+const givenTo = (words: readonly string[]) => ({ program: "eval", words, seen: { command: {}, upstream: () => [] } }) as unknown as Parameters<typeof isGivenPath>[0];
+
+test("HEY-564: the board-file reader builds no handed script after the one that holds the path", () => {
+  const names = { isPath: (word: string) => word === "ready-run", named: /ready-run/ };
+  const [once, twice] = [100, 200].map((times) => wordReads(`${"env -a eval ".repeat(times)}cp a b ready-run`.split(" "), (words) => isGivenPath(givenTo(words), names))) as [number, number];
+  assert.ok(once > 0 && twice <= once * 2.2, `${once} reads for 100 repeats, ${twice} for 200`);
 });
