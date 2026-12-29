@@ -90,4 +90,3 @@ export type AuthorSpec = { login: string; __typename: string };
 
 /** A check run of a test that may carry a name: the minute it completed, and whether the base requires it. */
 export type NamedRunSpec = RunSpec & { name?: string };
-

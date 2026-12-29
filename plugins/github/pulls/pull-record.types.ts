@@ -11,4 +11,3 @@ export type CheckWithTimes = PullRecordCheck & { completedAt: string | null; sta
 
 /** The labels a pull request carries, by name. */
 export type LabelList = { labels?: string[] };
-
