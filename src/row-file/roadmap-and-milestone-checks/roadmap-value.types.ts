@@ -1,7 +1,7 @@
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { roadmapFieldOf, roadmapItemsOf } from "../roadmap-value-reading.ts";
 import type { RoadmapField } from "../roadmap-value-reading.types.ts";
-import type { roadmapFieldOf, roadmapItemsOf } from "../title-kind-and-label-refusals.ts";
 
 /** The board field a row's Roadmap value is set on, and the option to set it to. */
 export type RoadmapSet = { field: RoadmapField; option: { id: string; name: string } };

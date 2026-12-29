@@ -25,7 +25,7 @@ import { ensureLabelsOn, moveTrackerStatus } from "./row-file/roadmap-and-milest
 import { chooseTracker, createIssue } from "./row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { PROMOTE_FLAG } from "./row-file/roadmap-and-milestone-checks/promotion-write.ts";
 import { promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks/spec-review.ts";
-import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
+import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals/filing-read-back.ts";
 
 /**
  * The discovery guard in `cli-flags.test.ts` requires every file that reads argv to call `refuseUnknownFlags`, and this file is not exempt.

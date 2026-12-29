@@ -8,7 +8,7 @@ import { flagValue } from "../../lib/cli-flags.ts";
 import type { loadLanes } from "../../ownership/lane-ownership.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { LANE_PREFIX, LANES_FILE_PATH } from "../../project/project-vocabulary.ts";
-import { BACKLOG_STATUS, EPIC_LABEL, READY_STATUS } from "../title-kind-and-label-refusals.ts";
+import { BACKLOG_STATUS, EPIC_LABEL, READY_STATUS } from "../title-kind-and-label-refusals/board-choice.ts";
 import { boardAndVerify } from "./board-and-verify.ts";
 import type { BoardExistingSeams, BoardingChoice, LaneChoice } from "./board-existing.types.ts";
 import { claimableBodyRefusal, openUnclaimedGate } from "./promotion-gate.ts";

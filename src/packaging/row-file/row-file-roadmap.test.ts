@@ -13,7 +13,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
-import { parentFromArgv, parentRef, roadmapFromArgv } from "../../row-file/title-kind-and-label-refusals.ts";
+import { parentFromArgv, parentRef, roadmapFromArgv } from "../../row-file/title-kind-and-label-refusals/parent-and-roadmap-arguments.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { CapturedRun, CapturedWork, FakeBoardOptions, OutputRedirect, Restore, ValueRow } from "./row-file-roadmap.types.ts";
 

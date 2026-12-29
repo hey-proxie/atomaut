@@ -13,7 +13,11 @@ import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";
 import { adopterRowKind, isAdopterFacingDeclared } from "../../work-gate/org-health/milestone-clock-rows.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
-import { isSameLabel, isSameTracker, labelRefusal, laneLabelsFor, milestoneFromArgv, milestoneRefusal } from "../title-kind-and-label-refusals.ts";
+import { laneLabelsFor } from "../region-lane-labels.ts";
+import { labelRefusal } from "../title-kind-and-label-refusals.ts";
+import { isSameLabel } from "../title-kind-and-label-refusals/label-arguments.ts";
+import { milestoneFromArgv, milestoneRefusal } from "../title-kind-and-label-refusals/release-declaration.ts";
+import { isSameTracker } from "../title-kind-and-label-refusals/tracker-choice.ts";
 import type { LaneLabelsResult, PrimaryMilestoneReads, PrimaryMilestoneTitlesOptions, RoutingDisagreement, UndeclaredReleaseReads, UntrimmedPattern } from "./filing-refusals.types.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
 

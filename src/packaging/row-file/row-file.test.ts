@@ -14,7 +14,9 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { filedByLine } from "../../row-claim-program.ts";
 import { appendFiledBy, bareKeyedRegionReason, bodyFromArgv, fileRefusalReason, sessionFromArgv, withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
-import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
+import { laneLabelsFor } from "../../row-file/region-lane-labels.ts";
+import { boardingFor } from "../../row-file/title-kind-and-label-refusals/board-choice.ts";
+import { issueNumberFromUrl, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals/filing-read-back.ts";
 import type { BodyFileStep } from "./row-file.types.ts";
 import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE } from "./row-file-fixture.ts";
 

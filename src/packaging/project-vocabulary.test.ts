@@ -44,7 +44,7 @@ import {
   STARTED_LABEL,
 } from "../project/project-vocabulary.ts";
 import { laneReason } from "../row-claim/runner-rule.ts";
-import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
+import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals/release-declaration.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
 import type { ParseOutcome } from "./project-vocabulary.types.ts";

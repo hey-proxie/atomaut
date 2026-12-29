@@ -6,7 +6,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { ensureLabelsExist, moveProjectStatus } from "../../row-claim-program.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
-import { homeTracker, isSameTracker } from "../title-kind-and-label-refusals.ts";
+import { homeTracker, isSameTracker } from "../title-kind-and-label-refusals/tracker-choice.ts";
 import type { EnsureLabelsOptions, MoveStatusOptions, StatusMove } from "./board-writes.types.ts";
 
 /**

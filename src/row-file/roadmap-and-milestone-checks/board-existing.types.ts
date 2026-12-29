@@ -1,7 +1,7 @@
 import type { loadLanes } from "../../ownership/lane-ownership.ts";
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
-import type { fetchIssueBoardStatus } from "../title-kind-and-label-refusals.ts";
+import type { fetchIssueBoardStatus } from "../title-kind-and-label-refusals/filing-read-back.ts";
 import type { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
 
 /** The seams of boarding an existing row: the `gh` call, the board and label reads, the writes, and the lanes file. */

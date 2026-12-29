@@ -31,7 +31,8 @@ const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings } = await import("../.
 const { declineRow, claimRecordComment } = await import("../../row-claim-program.ts");
 const { BACKLOG_LABEL } = await import("../../project/project-vocabulary.ts");
 const { reportStateLabels, CHECKS, invisibleRows } = await import("../../queue/ready-label-audit.ts");
-const { labelRefusal, boardingFor } = await import("../../row-file/title-kind-and-label-refusals.ts");
+const { labelRefusal } = await import("../../row-file/title-kind-and-label-refusals.ts");
+const { boardingFor } = await import("../../row-file/title-kind-and-label-refusals/board-choice.ts");
 
 afterEach(() => forgetActivation());
 
