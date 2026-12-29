@@ -18,11 +18,14 @@ export function writeFloor(directory: string, now: number = Date.now()): void {
 /** The floor in `directory` in milliseconds since the epoch, or null when the file is missing or holds no time. */
 export function floorOf(directory: string): number | null {
   try {
-    const text = readFileSync(join(directory, FLOOR_FILE), "utf8").trim();
-    const at = Date.parse(text);
-    // Only the whole time as it was written: a part of one would read as an earlier floor.
-    return Number.isNaN(at) || new Date(at).toISOString() !== text ? null : at;
+    return timeOf(readFileSync(join(directory, FLOOR_FILE), "utf8").trim());
   } catch {
     return null;
   }
+}
+
+/** The time `text` holds, or null unless it is the whole time as it was written: a part of one would read as an earlier floor. */
+function timeOf(text: string): number | null {
+  const at = Date.parse(text);
+  return Number.isNaN(at) || new Date(at).toISOString() !== text ? null : at;
 }

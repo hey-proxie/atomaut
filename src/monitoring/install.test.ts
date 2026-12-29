@@ -10,7 +10,6 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { BatchedConfig, ComposeFile, Dashboard, Place, ReceiveConfig, Rule, RuleDeletions, RuleFile, Seams, Service, VectorConfigShape } from "./install.types.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { doorUnit } from "./read-door/install-door.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { collectorUnit, expectedRuns, holdsNoSecret, missedRunRules, receiveConfig, serviceText, vectorConfig } from "./render.ts";
 import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
@@ -389,33 +388,6 @@ test("a second install of the store without --tunnel-to takes the tunnel away, s
   await install(optionsOf(["--role=store"]), place, seams);
   assert.ok(ran.includes("systemctl --user disable --now monitoring-tunnel.service"));
   assert.ok(!existsSync(join(place.unitDir, "monitoring-tunnel.service")));
-});
-
-test("the store with a tunnel gets the read door, with its floor, answering before the tunnel starts, and --uninstall takes both away (HEY-592)", async () => {
-  const { place, ran, seams } = fakeHost();
-  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, seams);
-  const floor = join(place.dir, "read-door.since");
-  assert.equal(readFileSync(join(place.unitDir, "monitoring-door.service"), "utf8"), doorUnit(place.dir));
-  assert.ok(existsSync(floor));
-  const at = (words: string) => ran.findIndex((line) => line.endsWith(words));
-  const order = [at("restart monitoring-door.service"), at(`probe-program.ts ${place.dir}/read-door.sock`), at("restart monitoring-tunnel.service")];
-  assert.deepEqual(order, order.toSorted((a, b) => a - b), ran.join("\n"));
-  assert.ok(!order.includes(-1), ran.join("\n"));
-  assert.ok(ran.includes("systemctl --user is-active monitoring-door.service"));
-  await install(optionsOf(["--role=store", "--uninstall"]), place, seams);
-  assert.deepEqual([existsSync(floor), existsSync(join(place.unitDir, "monitoring-door.service"))], [false, false]);
-  assert.ok(ran.includes("systemctl --user disable --now monitoring-door.service"));
-});
-
-test("a door that does not answer is stopped and fails the install, after the tunnel was started without it (HEY-592)", async () => {
-  const { place, ran, seams } = fakeHost();
-  const run = (command: string, arguments_: readonly string[]) => {
-    seams.run(command, arguments_);
-    if (command === process.execPath) throw new Error("the door did not answer");
-  };
-  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, run }), /the door did not answer/);
-  assert.ok(ran.indexOf("systemctl --user stop monitoring-door.service") < ran.indexOf("systemctl --user restart monitoring-tunnel.service"), ran.join("\n"));
-  assert.ok(ran.includes("systemctl --user restart monitoring-tunnel.service"));
 });
 
 test("--uninstall --dry-run names what it would remove and removes nothing", async () => {

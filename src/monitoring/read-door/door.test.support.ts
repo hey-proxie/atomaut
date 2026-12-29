@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { after } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { AnswerBody, Answered, Asked, Reply, Rig, RigOptions, StandIn, StoredLine } from "./door.test.types.ts";
 import { createReadDoor } from "./door.ts";
-import type { Asked, Rig, RigOptions, StoredLine, StoreReply } from "./door.test.types.ts";
 import { FLOOR_FILE } from "./floor.ts";
 
 export const NOW = Date.parse("2026-12-29T12:00:00.000Z");
@@ -21,20 +21,61 @@ after(() => {
   }
 });
 
-async function listening(server: Server): Promise<string> {
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+export const jsonLines = (rows: readonly object[]): string => rows.map((row) => `${JSON.stringify(row)}\n`).join("");
+
+export const matrix = (result: readonly object[]): string => JSON.stringify({ status: "success", data: { resultType: "matrix", result } });
+
+/**
+ * A door over a log store that answers as `logs`, a figure store as `metrics`, and a collector, with a floor long past unless `floor` says otherwise (empty for none), and the `limits` given.
+ */
+export async function rig({ logs = logStore([]), metrics = () => ({ text: matrix([]) }), floor = ago(30 * 86_400_000), limits }: RigOptions = {}): Promise<Rig> {
+  const directory = temporaryDirectory("read-door-");
+  if (floor !== "") writeFileSync(join(directory, FLOOR_FILE), `${floor}\n`);
+  const stores = await Promise.all([standIn(logs), standIn(metrics), standIn(() => ({ status: 204, text: "" }))]);
+  const [logStandIn, metricStandIn, collector] = stores;
+  const said: string[] = [];
+  const say = (line: string): void => void said.push(line);
+  const door = createReadDoor({ directory, stores: { logs: logStandIn.url, metrics: metricStandIn.url, write: collector.url }, now: () => NOW, say, limits });
+  const url = await listening(door);
+  const read = (path: string, parameters: Record<string, string> = {}) => answerOf(`${url}${path}?${new URLSearchParams(parameters).toString()}`);
+  return { url, read, said, directory, logs: logStandIn.asked, metrics: metricStandIn.asked, collector: collector.asked };
 }
 
-async function bodyOf(request: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
+async function answerOf(url: string): Promise<Answered> {
+  const response = await fetch(url);
+  const body = await response.json() as AnswerBody;
+  return { status: response.status, body, texts: (body.lines ?? []).map(({ text }) => text), examples: (body.errors ?? []).map(({ example }) => example) };
+}
+
+/** A log store that holds `lines` and answers the queries of the door over the window each names. */
+export function logStore(lines: readonly StoredLine[]): Reply {
+  return ({ fields }) => {
+    const query = fields.get("query") ?? "";
+    if (query.startsWith("event:in(failed, restart)")) return { text: "" };
+    const held = heldFor(lines, fields);
+    if (!query.startsWith("level:=error")) return { text: pageText(held, query) };
+    return { text: jsonLines(held.map(({ text }) => ({ host: "agents", unit: "a.service", kind: text, total: "1", example: text }))) };
+  };
+}
+
+/** The `lines` in the window `fields` name, newest first. */
+function heldFor(lines: readonly StoredLine[], fields: URLSearchParams): StoredLine[] {
+  const [start, end] = [fields.get("start") ?? "", fields.get("end") ?? "9"];
+  return lines.filter(({ time }) => time >= start && time <= end).toSorted((one, two) => two.time.localeCompare(one.time));
+}
+
+/** The page of `held` that `query` asks for, of the lines its text filter matches. */
+function pageText(held: readonly StoredLine[], query: string): string {
+  const offset = Number(/ offset (\d+)/.exec(query)?.[1] ?? 0);
+  const limit = Number(/ limit (\d+)/.exec(query)?.[1] ?? held.length);
+  const match = /_msg:~("(?:\\.|[^"\\])*")/.exec(query)?.[1] ?? '""';
+  const pattern = new RegExp(JSON.parse(match) as string);
+  const page = held.filter(({ text }) => pattern.test(text)).slice(offset, offset + limit);
+  return jsonLines(page.map(({ time, text }) => ({ _time: time, host: "agents", unit: "a.service", level: "error", _msg: text })));
 }
 
 /** A stand-in that records what it is asked and answers what `reply` says. */
-export async function standIn(reply: (asked: Asked) => StoreReply | Promise<StoreReply>): Promise<{ url: string; asked: Asked[] }> {
+export async function standIn(reply: Reply): Promise<StandIn> {
   const asked: Asked[] = [];
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const body = await bodyOf(request);
@@ -47,40 +88,16 @@ export async function standIn(reply: (asked: Asked) => StoreReply | Promise<Stor
   return { url: await listening(createServer((request, response) => void answer(request, response))), asked };
 }
 
-export const jsonLines = (rows: readonly object[]): string => rows.map((row) => `${JSON.stringify(row)}\n`).join("");
-
-export const matrix = (result: readonly object[]): string => JSON.stringify({ status: "success", data: { resultType: "matrix", result } });
-
-const isWithin = (fields: URLSearchParams) => ({ time }: StoredLine): boolean => time >= (fields.get("start") ?? "") && time <= (fields.get("end") ?? "9");
-
-/** A log store that holds `lines` and answers the queries of the door over the window each names. */
-export function logStore(lines: readonly StoredLine[]): (asked: Asked) => StoreReply {
-  return ({ fields }) => {
-    const query = fields.get("query") ?? "";
-    const held = lines.filter(isWithin(fields)).toSorted((one, two) => two.time.localeCompare(one.time));
-    if (query.startsWith("event:in(failed, restart)")) return { text: "" };
-    if (query.startsWith("level:=error")) return { text: jsonLines(held.map(({ text }) => ({ host: "agents", unit: "a.service", kind: text, total: "1", example: text }))) };
-    const offset = Number(/ offset (\d+)/.exec(query)?.[1] ?? 0);
-    const limit = Number(/ limit (\d+)/.exec(query)?.[1] ?? held.length);
-    const match = /_msg:~("(?:\\.|[^"\\])*")/.exec(query)?.[1];
-    const matching = match === undefined ? held : held.filter(({ text }) => new RegExp(JSON.parse(match) as string).test(text));
-    return { text: jsonLines(matching.slice(offset, offset + limit).map(({ time, text }) => ({ _time: time, host: "agents", unit: "a.service", level: "error", _msg: text }))) };
-  };
+async function listening(server: Server): Promise<string> {
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-/** A door over a log store, a figure store and a collector, with a floor long past unless `floor` says otherwise. */
-export async function rig({ logs = logStore([]), metrics = () => ({ text: matrix([]) }), floor = ago(30 * 86_400_000), limits }: RigOptions = {}): Promise<Rig> {
-  const directory = temporaryDirectory("read-door-");
-  if (floor !== null) writeFileSync(join(directory, FLOOR_FILE), `${floor}\n`);
-  const [logStandIn, metricStandIn, collector] = [await standIn(logs), await standIn(metrics), await standIn(() => ({ status: 204, text: "" }))];
-  const said: string[] = [];
-  const door = createReadDoor({ directory, stores: { logs: logStandIn.url, metrics: metricStandIn.url, write: collector.url }, now: () => NOW, say: (line) => said.push(line), limits });
-  const url = await listening(door);
-  const read = async (path: string, parameters: Record<string, string> = {}) => {
-    const response = await fetch(`${url}${path}?${new URLSearchParams(parameters).toString()}`);
-    return { status: response.status, body: await response.json() as Record<string, never> };
-  };
-  return { url, read, said, directory, logs: logStandIn.asked, metrics: metricStandIn.asked, collector: collector.asked };
+async function bodyOf(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
 }
 
 /** The status of `method` on `path` of the door at `url`, the path sent as it stands. */

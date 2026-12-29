@@ -255,21 +255,25 @@ function replaceServices(options: Options, place: Place, seams: Seams): void {
   startUnits(units, place, seams);
 }
 
-/** Starts each of `units`. A door that does not answer is stopped and fails the install only after the rest is started: the tunnel carries the lines without it. */
+/** Starts each of `units` in `place` through `seams`. A door that does not answer is stopped and fails the install only after the rest is started: the tunnel carries the lines without it. */
 function startUnits(units: readonly Unit[], place: Place, seams: Seams): void {
   let doorFailure: Error | null = null;
-  for (const unit of units) doorFailure = startUnit(unit, place, seams) ?? doorFailure;
+  for (const unit of units) {
+    if (unit === DOOR_UNIT) doorFailure = startDoorUnit(place, seams);
+    else enableAndRestart(unit, seams);
+  }
   if (doorFailure !== null) throw doorFailure;
 }
 
-/** Starts `unit`, and returns why a door does not answer. The door has its floor before it starts, and is asked before the tunnel, which ends at it, is started after it. */
-function startUnit(unit: Unit, place: Place, seams: Seams): Error | null {
-  if (unit !== DOOR_UNIT) {
-    enableAndRestart(unit, seams);
-    return null;
-  }
+/** Starts the door of `place` through `seams`, its floor written first, and returns why it does not answer. It is asked before the tunnel, which ends at it, is started. */
+function startDoorUnit(place: Place, seams: Seams): Error | null {
   writeFloor(place.dir);
-  enableAndRestart(unit, seams);
+  enableAndRestart(DOOR_UNIT, seams);
+  return doorProblem(place, seams);
+}
+
+/** Why the door of `place`, asked through `seams`, does not answer, after it is stopped; null when it does. */
+function doorProblem(place: Place, seams: Seams): Error | null {
   try {
     proveDoor(place.dir, seams);
     return null;

@@ -13,6 +13,9 @@ export type QueryPair = Readonly<{ failedUnits: string; errors: string }>;
 /** A range the store reads: its address, the time the lines start at, the time they end at when not now, and the signal that gives up the read. */
 export type Reading = Readonly<{ logs: string; sinceMs: number; untilMs?: number; signal: AbortSignal; post?: StorePost }>;
 
+/** How a read is made when not as `atomaut errors` makes it: how long it may take, and what posts its queries. */
+export type ReadThrough = Readonly<{ readMs?: number; post?: StorePost }>;
+
 /** Posts the fields of one query to a store, given up at `signal`. */
 export type StorePost = (url: string, body: URLSearchParams, signal: AbortSignal) => Promise<AskedResponse>;
 

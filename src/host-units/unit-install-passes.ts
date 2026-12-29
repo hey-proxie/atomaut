@@ -102,14 +102,13 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
 }
 
 /**
- * The steps that bring an installed monitoring up to date, each doing nothing on a host without it.
+ * The steps that bring an installed monitoring up to date, each doing nothing on a host without it. The read door comes after the rules, so that the collector has this release's secret patterns before anything can be read.
  * @param dependencies the seams the collector and the store are placed with
  */
 function monitoringSteps(dependencies: UnitsInstallDependencies): UpkeepStep[] {
   const { place, seams, store, alerts, dashboards } = dependencies.monitoring ?? {};
   return [
     { name: "the monitoring rules", run: () => refreshRules({ place, seams }) },
-    // After the rules, so that the collector has this release's secret patterns before anything can be read.
     { name: "the read door", run: () => refreshDoor({ place, seams }) },
     { name: "the store's settings", run: () => refreshStoreSettings({ place, seams: store }) },
     { name: "the alert rules", run: () => refreshAlertRules({ place, seams: alerts }) },

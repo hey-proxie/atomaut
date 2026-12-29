@@ -4,20 +4,23 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { upkeepSteps } from "../../host-units/unit-install-passes.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../place.ts";
 import { tunnelScript } from "../render.ts";
 import { FLOOR_FILE, floorOf, writeFloor } from "./floor.ts";
+import type { Refusal, StoreOptions } from "./install-door.test.types.ts";
 import { DOOR_UNIT, doorUnit, refreshDoor } from "./install-door.ts";
 
 const OLD_SCRIPT = "#!/bin/sh\n# the script of the release before\n";
 const TOOL = "/home/x/.atomaut/tool/current";
 const DOOR = "monitoring-door.service";
 const TUNNEL = "monitoring-tunnel.service";
+const NONE: Refusal = () => false;
+const AT = Date.parse("2026-12-29T10:00:00.000Z");
 
-/** A store with the tunnel installed, and a stand-in that records each command and refuses one whose words `refused` picks. */
-function store({ tunnel = true, refused = (_words: string): boolean => false } = {}) {
+/** A store with a `tunnel` installed unless told otherwise, and a stand-in that records each command and refuses one whose words `refused` picks. */
+function store({ tunnel = true, refused = NONE }: StoreOptions = {}) {
   const place = defaultPlace(temporaryDirectory("door-install-"));
   mkdirSync(place.dir, { recursive: true });
   mkdirSync(place.unitDir, { recursive: true });
@@ -34,7 +37,7 @@ function store({ tunnel = true, refused = (_words: string): boolean => false } =
   const seams = { run, say: (line: string) => void said.push(line), settle: () => void ran.push("settle") };
   const refresh = () => refreshDoor({ place, seams, tool: TOOL });
   const read = (name: string, folder = place.dir) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
-  const refuse = (next: (words: string) => boolean) => { isRefusing = next; };
+  const refuse = (isNext: Refusal) => { isRefusing = isNext; };
   return { place, ran, said, refresh, read, refuse, unit: () => read(DOOR, place.unitDir) };
 }
 
@@ -52,7 +55,8 @@ test("the door answers before the tunnel's script is replaced and the tunnel res
   assert.deepEqual(ran, FIRST_RUN);
   assert.equal(unit(), doorUnit(place.dir, TOOL));
   assert.deepEqual([read("tunnel.sh"), read("tunnel.sh.bak"), read("tunnel.owed")], [tunnelScript(), OLD_SCRIPT, null]);
-  assert.ok(!Number.isNaN(Date.parse((read(FLOOR_FILE) ?? "").trim())));
+  const floor = read(FLOOR_FILE) ?? "";
+  assert.ok(floorOf(place.dir) !== null, floor);
   assert.equal(said.length, 1);
 });
 
@@ -142,15 +146,19 @@ test("a new door an update was cut off in before it was enabled is installed, no
 
 test("a floor that holds no whole time is written again, and a whole one is never moved", () => {
   const { place, read } = store();
-  for (const broken of ["", "2026", "2026-12-29T1"]) {
-    writeFileSync(join(place.dir, FLOOR_FILE), broken);
-    assert.equal(floorOf(place.dir), null, broken);
-    writeFloor(place.dir, Date.parse("2026-12-29T10:00:00.000Z"));
-    assert.equal(read(FLOOR_FILE), "2026-12-29T10:00:00.000Z\n");
-  }
-  writeFloor(place.dir, Date.now());
+  const written = ["", "2026", "2026-12-29T1"].map((broken) => rewritten(place.dir, broken));
+  assert.deepEqual(written, [[null, AT], [null, AT], [null, AT]]);
+  writeFloor(place.dir, AT + 1000);
   assert.equal(read(FLOOR_FILE), "2026-12-29T10:00:00.000Z\n");
 });
+
+/** What the floor in `directory` reads as when its file holds `broken`, and after it is written again. */
+function rewritten(directory: string, broken: string): (number | null)[] {
+  writeFileSync(join(directory, FLOOR_FILE), broken);
+  const before = floorOf(directory);
+  writeFloor(directory, AT);
+  return [before, floorOf(directory)];
+}
 
 test("an update takes the door as a step of its own, right after the collector's rules", () => {
   const names = upkeepSteps().map(({ name }) => name);

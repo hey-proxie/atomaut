@@ -1,11 +1,12 @@
 /** The limit on one answer's size: whole rows only. PURE. */
+import type { Fitted } from "./door.types.ts";
 import { ANSWER_BYTES } from "./limits.ts";
 
 /** Room kept for what stands around the rows. */
 const AROUND_BYTES = 4096;
 
 /** The first of `rows` that fit in one answer, and what to say when some did not. */
-export function fitted<T>(rows: readonly T[]): { rows: T[]; cut: string[] } {
+export function fitted<T>(rows: readonly T[]): Fitted<T> {
   let used = AROUND_BYTES;
   const end = rows.findIndex((row) => {
     used += Buffer.byteLength(JSON.stringify(row)) + 1;

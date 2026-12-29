@@ -164,13 +164,21 @@ async function answers(address: string, port: number): Promise<void> {
 /** The first answer of `url`, asked until there is one. */
 async function answered(url: string): Promise<Response> {
   const deadline = Date.now() + 60 * SECOND_MS;
-  for (;;) {
-    try {
-      return await fetch(url, { headers: { connection: "close" }, signal: AbortSignal.timeout(5 * SECOND_MS) });
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await sleep(200);
-    }
+  let response = await attempted(url);
+  while (response === null) {
+    if (Date.now() > deadline) throw new Error(`no answer from ${url}`);
+    response = await attempted(url, 200);
+  }
+  return response;
+}
+
+/** The answer of `url` after `waitMs`, or null when there is none. */
+async function attempted(url: string, waitMs = 0): Promise<Response | null> {
+  try {
+    await sleep(waitMs);
+    return await fetch(url, { headers: { connection: "close" }, signal: AbortSignal.timeout(5 * SECOND_MS) });
+  } catch {
+    return null;
   }
 }
 
@@ -262,14 +270,14 @@ describe("the monitoring tunnel", () => {
     const posted = door(made.receive.metrics);
     writeFileSync(join(made.store, FLOOR_FILE), "2026-01-01T00:00:00.000Z\n");
     const served = await serveReadDoor({ directory: made.store, stores: { logs: "http://127.0.0.1:1", metrics: "http://127.0.0.1:1", write: `http://127.0.0.1:${made.receive.metrics}` }, say: () => {} });
-    cleanups.push(() => { served.closeAllConnections(); served.close(); });
-    cleanups.push(() => endSessions(made.shipper.dir));
+    cleanups.push(() => { served.closeAllConnections(); served.close(); }, () => endSessions(made.shipper.dir));
     const tunnel = supervise(made.store, RETRY_MS);
     await eventually(`the tunnel is open; it said:\n${tunnel.log()}`, () => recordsOf(made.shipper.dir).length === 1);
     const url = `http://127.0.0.1:${made.ports.metrics}`;
     const probed = await answered(`${url}/read/v1`);
     assert.deepEqual(await probed.json(), { door: 1 });
-    assert.equal((await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } })).status, 200);
+    const written = await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } });
+    assert.equal(written.status, 200);
     assert.ok(posted.has("figures"), "the post reaches the collector's port through the door");
   });
 
@@ -282,15 +290,14 @@ describe("the monitoring tunnel", () => {
       request.on("data", (chunk) => { body += String(chunk); });
       request.on("end", () => {
         if (request.method === "POST") posted.add(body);
-        response.statusCode = request.method === "POST" ? 200 : 404;
-        response.end();
+        response.writeHead(request.method === "POST" ? 200 : 404).end();
       });
     }).listen(made.receive.metrics, "127.0.0.1");
-    cleanups.push(() => { collector.closeAllConnections(); collector.close(); });
-    cleanups.push(() => endSessions(made.shipper.dir));
+    cleanups.push(() => { collector.closeAllConnections(); collector.close(); }, () => endSessions(made.shipper.dir));
     supervise(made.store, RETRY_MS);
     const url = `http://127.0.0.1:${made.ports.metrics}`;
-    assert.equal((await answered(`${url}/read/v1`)).status, 404);
+    const unread = await answered(`${url}/read/v1`);
+    assert.equal(unread.status, 404);
     await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } });
     assert.ok(posted.has("figures"));
   });

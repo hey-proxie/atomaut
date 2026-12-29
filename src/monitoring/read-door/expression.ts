@@ -9,6 +9,6 @@ const COMMENT_OR_STRING = /#[^\n]*|(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1/g;
 
 /** Whether `expression`, its comments and quoted strings left out, names no label function, and holds no backslash that could spell one another way. An unclosed quote is refused. */
 export function isReadableExpression(expression: string): boolean {
-  const bare = expression.replace(COMMENT_OR_STRING, " ");
+  const bare = expression.replaceAll(COMMENT_OR_STRING, " ");
   return !/label|\\|["'`]/i.test(bare);
 }
