@@ -3,6 +3,7 @@
 
 import { ageHolds } from "../ci-spend/hold.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
+import { syncTrialWaits } from "../fleet-trial-waits/sync.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";
 import { sweepMergeHolds } from "../merge-holds/sweep.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
@@ -75,11 +76,19 @@ async function keepHost(context: PoolContext): Promise<void> {
   const checking = reconcileExposure(context);
   if (checking !== null) await checking;
   if (isBoardStopping()) return;
+  startBesides(context);
+  const sweeping = sweepRunTemporary(context);
+  if (sweeping !== undefined) await sweeping;
+}
+
+/** Starts what runs beside the pass and is not waited for.
+ * @param context the pool
+ */
+function startBesides(context: PoolContext): void {
+  syncTrialWaits(context);
   refreshHostAlerts(context);
   refreshClaudeLogin(context);
   keepLiaisonSeat(context);
-  const sweeping = sweepRunTemporary(context);
-  if (sweeping !== undefined) await sweeping;
 }
 
 /** {@link watch} the runs of `context`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */

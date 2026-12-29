@@ -3,7 +3,7 @@
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { unleasedServices } from "../host-pressure/services.ts";
 import { allowedPerJob, bookedAt, bookedBytes, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, mostThatFit, totalBooking, totalFor } from "./booking.ts";
-import { budgetFor, BYTES_PER_GB, gigabytes, heldToHost, memoryRoom, servicesNote, singleBytes } from "./budget.ts";
+import { budgetFor, BYTES_PER_GB, heldToHost, memoryRoom, memoryWait, singleBytes } from "./budget.ts";
 import type { Sizing, Waiter } from "./desk.types.ts";
 import type { Ask, Budget, Look, Wanted } from "./index.types.ts";
 
@@ -79,8 +79,7 @@ export function underLeast(waiter: Waiter, look: Look, peaks: Peaks): string | n
   if (isUnbounded || "unavailable" in look.sample) return null;
   const room = roomFor(budgetFor(waiter.asker, look), look);
   const needed = bookedBytes(peaks, ask, { jobs: Math.min(minJobs, jobs), basis: jobs });
-  if (needed <= room) return null;
-  return `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free${servicesNote(unleasedServices(look.ledger, look.sample.services))}`;
+  return needed <= room ? null : memoryWait(needed, room, unleasedServices(look.ledger, look.sample.services));
 }
 
 /** The memory that jobs may take together on `look`; for a host that cannot be read, what the `budget` estimates. PURE. */

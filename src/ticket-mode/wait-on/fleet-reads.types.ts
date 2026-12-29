@@ -1,7 +1,8 @@
+import type { FleetTrial } from "../fleet-trial-waits/index.types.ts";
 import type { WaitSeams } from "./wait-read.types.ts";
 
-/** The two reads of the fleet's job service a wait is judged by. */
-export type FleetReads = Required<Pick<WaitSeams, "fleetJobStatus" | "fleetLeases">>;
+/** The two reads of the fleet's job service a wait is judged by, and its `trial` commands, which share their limit. */
+export type FleetReads = Required<Pick<WaitSeams, "fleetJobStatus" | "fleetLeases">> & { fleetTrial: FleetTrial };
 
 /** One run of the client's read: its text, or the error it threw. */
 export type FleetRead = () => Promise<string>;

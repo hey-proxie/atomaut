@@ -11,6 +11,7 @@ import { cpus, freemem, loadavg } from "node:os";
 import { basename, join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
@@ -137,12 +138,35 @@ async function textOf(seams: MemorySeams, path: string): Promise<string> {
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
 const SERVICE_DEPTH = 4;
 
-/** Every service of the user manager outside the runs' slice, as `seams` read it now and `judged` by; none when the slice has no directory, or none under a user manager. */
+/**
+ * Every service of the user manager outside the runs' slice, and every one directly under `system.slice`, such as a model's server (HEY-552), as `seams` read it now and `judged` by; none when the slice has no
+ * directory, or none under a user manager.
+ */
 async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceRead[]> {
   const attemptedSlice = await attemptAsync(() => seams.sliceDir());
   const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
-  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice, judged }, manager, SERVICE_DEPTH);
+  if (slice === null || manager === undefined) return [];
+  const walk = { seams, runs: slice, judged };
+  const root = /^(.*)\/user\.slice\/user-\d+\.slice\/user@/.exec(slice)?.[1];
+  const system = root === undefined ? Promise.resolve([]) : servicesUnder(walk, join(root, "system.slice"), 0);
+  const [own, others] = await Promise.all([servicesUnder(walk, manager, SERVICE_DEPTH), system]);
+  return mergedByName([...own, ...others.map(memoryOnly)]);
+}
+
+/** A system service as `found`, with no word of its CPU: it is read for its memory, and the CPU stall is judged by the runs and the user's services as before (HEY-552). PURE. */
+const memoryOnly = (found: ServiceRead): ServiceRead => ("unread" in found ? found : { service: found.service, bytes: found.bytes, recentBytes: found.recentBytes });
+
+/** `found` with one entry a name: the history and the leases know a service by its name, and a user and a system one can share it (HEY-552). PURE. */
+const mergedByName = (found: readonly ServiceRead[]): ServiceRead[] => groupBy(found, (each) => each.service).values().map(addedUp).toArray();
+
+/** What the services `named` alike hold, added up; only their name when the `memory.stat` of one could not be read, since the rest alone would be too little (HEY-553). PURE. */
+function addedUp(named: readonly ServiceRead[]): ServiceRead {
+  const first = present(named[0], "a service of the name");
+  const read = named.filter((each): each is ServiceSample => !("unread" in each));
+  if (read.length < named.length) return { service: first.service, unread: true };
+  const bytes = read.reduce((sum, each) => sum + each.bytes, 0);
+  return { ...present(read[0], "a read service of the name"), bytes, recentBytes: bytes };
 }
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */

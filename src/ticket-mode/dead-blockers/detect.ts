@@ -19,6 +19,7 @@ import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { leftToAPersonBy } from "../queue/run-log.ts";
+import { unlinkCall } from "../queue/unlink-call.ts";
 import { isFollowed } from "../unblocked/detect.ts";
 import type { Board, Death, Edge, Graph, Held, ReachState, Root, Stuck, Verdict, Walk } from "./detect.types.ts";
 
@@ -320,13 +321,6 @@ function queueAgainAct(graph: Graph, key: string): string {
   const waiters = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.key === key)).map(([waiter]) => waiter).toSorted(byKey);
   return waiters.map((waiter) => `remove(key: "${waiter}", confirm: true) then queue(keys: ["${waiter}"])`).join(" and ") + " drops the wait";
 }
-
-/**
- * The `unlink` call that removes "`blocker` blocks `waiter`".
- * @param blocker the ticket that blocks
- * @param waiter the ticket it blocks
- */
-const unlinkCall = (blocker: string, waiter: string): string => `unlink(key: "${blocker}", other: "${waiter}", kind: "blocks", reason: "<why>", confirm: true)`;
 
 /**
  * A loop's root: the way round it from its smallest key, and the `unlink` of one relation of it.

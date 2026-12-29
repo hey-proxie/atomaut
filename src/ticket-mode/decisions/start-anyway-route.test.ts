@@ -7,6 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { requeueBehindBlocker } from "../queue/queue-blocker-wait.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -50,6 +51,15 @@ test("HEY-297: a refused start writes no decision", async () => {
   const { post, held, started } = routed();
   await assert.rejects(post("why not", "HEY-3"), /nothing overlaps HEY-3 now/);
   assert.deepEqual([await held("HEY-3"), started], ["Body.\n", []]);
+});
+
+test("HEY-557: the refusal of a run that waits on a ticket reaches the caller with the unlink call, and records no decision", async () => {
+  const tracker = createFakeTracker([ticket("HEY-2")]);
+  const live = markRunning(markStarting(heldQueue(), "HEY-2", { now: 3 }), "HEY-2", { workspace: "w2", pane: "w2:p1" });
+  const waiting = requeueBehindBlocker(live, "HEY-2", { keys: ["HEY-9"], others: [], now: 4 });
+  await assert.rejects(startAnywayRoute({ source: tracker, now: () => NOW, queue: () => waiting, start: async () => {} }, "HEY-2", { reason: "idle" }),
+    /its worker waits on HEY-9, until it is done\. To end the wait now: unlink\(key: "HEY-9", other: "HEY-2", kind: "blocks"/);
+  assert.equal(present(await tracker.read("HEY-2"), "the tracker ticket").description, "Body.\n");
 });
 
 testEach("HEY-297: a reason that says nothing writes and starts nothing", [{ name: "empty", reason: "  " }, { name: "not text", reason: 3 }, { name: "too long", reason: "x".repeat(4001) }], async ({ reason }) => {

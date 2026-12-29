@@ -3,7 +3,7 @@ import type { GithubCallCounts } from "./call-counts.types.ts";
 import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
 import type { BranchCiRun, CiRun, RunArtifact, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";
 import type { MergedPullsRepository, MergedPullsWindow } from "./code-host-merged-pulls.types.ts";
-import type { PullFeedback } from "./code-host-pull-feedback.types.ts";
+import type { CheckProgress, PullFeedback } from "./code-host-pull-feedback.types.ts";
 import type { PullRecord } from "./code-host-pull-record.types.ts";
 import type { CodeHostReleases } from "./code-host-releases.types.ts";
 import type { RepositoryPathRead } from "./code-host-repository-path.types.ts";
@@ -456,10 +456,12 @@ export interface CodeHost extends CodeHostPort, CodeHostReleases {
    */
   runsInProgress?(detailsUrls: readonly string[], head: string): Promise<boolean | null>;
   /**
-   * How long the check at `detailsUrl` usually takes (contract 4.17): the durations, in milliseconds and newest first, of the job of the same name in the newest successful runs of the same workflow, or null for "could not ask". Fewer, or none, when the job has seldom run: that
-   * is an answer, never null. It may take a call for each run read, so the board asks only about a check that is late already, and keeps the answer. A host without it is read as one that cannot tell.
+   * How long the check at `detailsUrl` has taken (contract 4.17): the durations, in milliseconds, of the job of the same name in successful runs of the same workflow, or null for "could not ask". Fewer, or none, when the job has seldom run: that is an answer, never null.
+   * From contract 5.15 they are those of the longest of the newest 100 successful runs, in no promised order. It may take a call for each run read, so the board asks only about a check that is late already, and keeps the answer. A host without it cannot tell.
    */
   readUsualDurations?(detailsUrl: string): Promise<readonly number[] | null>;
+  /** How far the running check at `detailsUrl` has got (contract 5.15), or null for "could not ask" (no job named, a refused read): never "no step has finished", which is `finishedAt: null`. The board stops a check over its time that it cannot ask about. */
+  readCheckProgress?(detailsUrl: string): Promise<CheckProgress | null>;
   /**
    * Cancels the runs the addresses in `detailsUrls` name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused one (its own first line, after it tried them all), or null once it took them all: the runs may still be going for a while after. An address that names no
    * run is left out (contract 4.17). A host without it is read as one that cannot, and the board then stops nothing.

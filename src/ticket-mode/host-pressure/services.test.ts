@@ -13,6 +13,7 @@ import { budgetFor, waitReason } from "../jobserver/budget.ts";
 import type { Waiter } from "../jobserver/desk.types.ts";
 import { underLeast } from "../jobserver/desk-whole.ts";
 import { freeMemory, serviceBytes } from "../jobserver/ledger.ts";
+import { underSuiteLeast } from "../jobserver/suite-asks.ts";
 import { admit } from "./admission.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
@@ -200,6 +201,17 @@ test("HEY-553: the wait of a start and of a command name the services and what i
   assert.doesNotMatch(commandWait, /herdr/);
   const startWait = waitReason({ unit: null, pid: 1 }, { jobs: 1, memoryBytes: 30 * GB }, leased) ?? "";
   assert.doesNotMatch(startWait, /herdr/);
+});
+
+test("HEY-553: the wait of a test suite names the services too, and none that a lease covers", () => {
+  const sample = hostSample({ availableBytes: 14 * GB + FLOOR, services: [holding("bookctx-mcp.service", 10 * GB)] });
+  const look = { sample, state: null, ledger: [], runCores: 0 };
+  const waiter = { ask: { pid: 1, name: "check:changed", at: 0, suite: true }, asker: { unit: null, pid: 1 } } as unknown as Waiter;
+  const wait = underSuiteLeast(waiter, look, { least: 3, peaks: {} }) ?? "";
+  assert.match(wait, /^waits for memory: .* free \(10\.0 GB kept for services outside runs: bookctx-mcp 10\.0 GB\)$/);
+  const leased = { ...look, sample: { ...sample, availableBytes: 3 * GB + FLOOR }, ledger: [lease({ service: "bookctx-mcp.service", memoryBytes: 0 })] };
+  const leasedWait = underSuiteLeast(waiter, leased, { least: 3, peaks: {} }) ?? "";
+  assert.match(leasedWait, /^waits for memory: .* free$/);
 });
 
 test("HEY-553: with nothing held for a service the wait says nothing of services", () => {

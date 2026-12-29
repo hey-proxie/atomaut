@@ -180,8 +180,12 @@ export const isShortOfMemoryWords = (reason: string): boolean => reason.startsWi
 /** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
 export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
   const { memory } = leasable(look);
-  if (memoryBytes <= memory) return null;
-  return `${SHORT_OF_MEMORY}: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free${servicesNote(unleasedServices(look.ledger, look.sample.services))}`;
+  return memoryBytes > memory ? memoryWait(memoryBytes, memory, unleasedServices(look.ledger, look.sample.services)) : null;
+}
+
+/** The wait of a command that needs `neededBytes` with `freeBytes` free, naming what is kept for the `services` that no lease covers. PURE. */
+export function memoryWait(neededBytes: number, freeBytes: number, services: readonly ServiceSample[]): string {
+  return `${SHORT_OF_MEMORY}: needs about ${gigabytes(neededBytes)}, ${gigabytes(freeBytes)} free${servicesNote(services)}`;
 }
 
 /** The most services a wait names; the rest are counted. */

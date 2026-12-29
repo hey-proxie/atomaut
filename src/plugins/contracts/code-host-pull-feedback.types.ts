@@ -8,6 +8,9 @@ export type FailingCheck = Readonly<{ name: string; detailsUrl: string | null }>
 /** A check in progress on a pull request's head (contract 4.17): its name, when its run started (epoch milliseconds), and the address of the page its run reports, or null. */
 export type RunningCheck = Readonly<{ name: string; startedAt: number; detailsUrl: string | null }>;
 
+/** How far a running check has got (contract 5.15): `finishedAt` is when its newest step that was not skipped ended, in epoch milliseconds, or null when none has; `step` is the name of the step in progress, or null when none is. */
+export type CheckProgress = Readonly<{ finishedAt: number | null; step: string | null }>;
+
 /** GitHub's decision on a pull request's reviews: null is a branch that requires none. */
 export type ReviewDecision = "approved" | "changes-requested" | "review-required" | null;
 
