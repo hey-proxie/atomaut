@@ -11,7 +11,7 @@ const VIEW: BudgetView = {
   budget: { jobs: 3, memoryBytes: 6.25 * GB, state: "busy", reason: "busy (load): a fair share of what is free, among 3" },
   runs: 2,
   leases: [
-    { id: "a", unit: "agent-org-run-HEY_1", name: "suite", jobs: 4, memoryBytes: 2 * GB, at: 0 },
+    { id: "a", unit: "agent-org-run-HEY_1", name: "suite", jobs: 4, memoryBytes: 2 * GB, at: 0, usedBytes: 1.5 * GB },
     { id: "b", unit: null, name: "build", jobs: 1, memoryBytes: GB, at: 0 },
   ],
 };
@@ -33,8 +33,8 @@ test("HEY-143: the concise answer is the budget, why, and each lease", async () 
   assert.equal(text, [
     "jobs=3 memory=6.3 GB state=busy; 2 live runs",
     "busy (load): a fair share of what is free, among 3",
-    "suite (agent-org-run-HEY_1): 4 jobs, 2.0 GB",
-    "build (a person's shell): 1 job, 1.0 GB",
+    "suite (agent-org-run-HEY_1): 4 jobs, 2.0 GB booked, uses 1.5 GB",
+    "build (a person's shell): 1 job, 1.0 GB booked, use not seen",
   ].join("\n"));
   assert.deepEqual(calls, [{ method: "GET", path: "/api/budget" }]);
 });
@@ -52,7 +52,7 @@ test("HEY-143: detail: true answers the record as JSON", async () => {
 test("HEY-291: a lease that holds far less than it could says how long it was held and what it could hold", async () => {
   const lease = { id: "c", unit: "agent-org-run-A11_869", name: "replay", jobs: 3, memoryBytes: 2.1 * GB, at: 0, heldMinutes: 46, couldHold: 9 };
   const { text } = await call({}, { ...VIEW, leases: [lease] });
-  assert.equal(text.split("\n", 3)[2], "replay (agent-org-run-A11_869): 3 jobs, 2.1 GB; held 46 min, could hold 9");
+  assert.equal(text.split("\n", 3)[2], "replay (agent-org-run-A11_869): 3 jobs, 2.1 GB booked, use not seen; held 46 min, could hold 9");
 });
 
 test("HEY-306: the asks that wait are listed after the leases, or after `no leases`, and detail: true has their record", async () => {

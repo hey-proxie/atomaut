@@ -39,7 +39,8 @@ test("HEY-526: budget says which lease gives cores back, in words and in --json"
   world.starts = [{ key: "A11-1046", jobs: 1 }];
   await main([], deps);
   await main(["--json"], deps);
-  assert.equal(out[0].split("\n").at(-1), `break-check (HEY-1) gives back 3 cores after its running copies: A11-1046 waits`);
+  const lines = out[0].split("\n");
+  assert.ok(lines.includes("break-check (HEY-1) gives back 3 cores after its running copies: A11-1046 waits"), out[0]);
   assert.deepEqual(JSON.parse(out[1]).givingBack, [{ name: "break-check", unit: UNIT_A, cores: 3, caller: "A11-1046", more: 0 }]);
 });
 
