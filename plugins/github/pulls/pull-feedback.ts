@@ -336,7 +336,7 @@ function reviewOf(reading: Reading): Pick<PullFeedback, "head" | "approvedAtHead
 function waitOf(reading: Reading): Pick<PullFeedback, "pendingRequired" | "running" | "cancelled" | "body" | "queue"> {
   const { pr, contexts, ask, flowRequires } = reading;
   return {
-    pendingRequired: pendingRequired(contexts, ask.policy, flowRequires),
+    pendingRequired: pendingRequired(contexts, ask.policy, { flowRequires, red: new Set(reading.red.map(({ name }) => name)) }),
     running: runningChecks(contexts, new Set([...requiredNamesOf(pr.baseRef), ...flowRequires])),
     cancelled: cancelledChecks(contexts, ask.policy),
     body: typeof pr.body === "string" ? pr.body : "",

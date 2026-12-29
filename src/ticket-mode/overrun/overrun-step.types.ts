@@ -13,3 +13,6 @@ export type StopRead = Readonly<{ read: Pick<PullFeedback, "failing" | "failures
 
 /** One step of stopping an overrun run. */
 export type StopStep = "cancel" | "ask-busy" | "wait" | "stuck" | "passed" | "failed" | "rerun" | "round";
+
+/** The record a head has, and the failure a later record of it answers. */
+export type HeldHead = Readonly<{ known: CheckHead | undefined; head: string; answeredTo: number }>;

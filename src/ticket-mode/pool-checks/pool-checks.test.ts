@@ -85,7 +85,7 @@ test("A11-179: a check that fails on the default branch too starts no round and 
   const mixed = await answerAfterRerun(context, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners", "suite"]) }], reds: onMain() });
   assert.match(mixed.feedback ?? "", /^suite failed on the head commit of /m, "the run's own check gets its round");
   assert.match(mixed.feedback ?? "", /refusalOwners also failed on the head commit of .* fails on the default branch or on pull requests that touch none of your files: that is not a fault in your change, so leave it\.$/, "and the brief says the other is not its");
-  assert.deepEqual(mixed.heads, { [OWN_URL]: { head: HEAD, step: "round" } });
+  assert.deepEqual(mixed.heads, { [OWN_URL]: { head: HEAD, step: "round", answeredTo: context.now(), reruns: 1 } });
   const only = await answerChecks(context, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: onMain() });
   assert.equal(only.feedback, null, "nothing is red that the run can mend: no round");
   assert.deepEqual(only.heads, { [OWN_URL]: { head: HEAD, step: "not-ours", note: "refusalOwners is red on main / not this run's; owned by A11-127", notOurs: { refusalOwners: "A11-127" }, waitingOnMain: ["refusalOwners"] } });

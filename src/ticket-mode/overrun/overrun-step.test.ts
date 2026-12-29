@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { carryOverrun, isOverlong, isQuiet, longestOf, overrunAt, overrunFound, stopStep, withoutHold } from "./overrun-step.ts";
+import type { CheckStep } from "../pr-state-machine/red-check-transitions.types.ts";
+import { carryOverrun, isOverlong, isQuiet, longestOf, overrunAt, overrunFound, roundOn, stopStep, withoutAnotherRerun, withoutHold } from "./overrun-step.ts";
 import { logEnd, reranNote, stoppedNote } from "./overrun-words.ts";
 
 const MINUTE = 60_000;
@@ -75,4 +76,24 @@ test("HEY-278: a hold whose checks are green again leaves only that the head was
   assert.deepEqual(withoutHold({ head: HEAD, step: "not-ours", note: "lint is red on main", waitingOnMain: ["lint"], rerun: lostRunner }), { head: HEAD, step: "rerun" });
   const { rerun } = found();
   assert.deepEqual(withoutHold({ head: HEAD, step: "not-ours", rerun }), { head: HEAD, step: "rerun", rerun });
+});
+
+/** What `step` does, and what its record says it answered and how many reruns it counts. */
+const answeredOf = (step: CheckStep) => ("record" in step ? [step.do, step.record.answeredTo, step.record.reruns] : [step.do]);
+
+test("HEY-583: at a head where a check ran too long, a later failure goes to the worker or a person with no rerun, saying what it answered", () => {
+  const known: CheckHead = { ...found(), step: "round", answeredTo: 1, reruns: 1 };
+  const check = { name: "ui", lines: [], refusals: [], infrastructure: null, readable: true, detailsUrl: UI.detailsUrl };
+  const rerun = { do: "rerun", checks: [check], record: { head: HEAD, step: "rerun", note: "Reran ui" } } as const;
+  const steps: CheckStep[] = [
+    { ...rerun, for: "code", own: [check], infrastructure: [] },
+    { ...rerun, for: "infrastructure", own: [], infrastructure: [{ ...check, infrastructure: "a runner was lost" }] },
+  ];
+  const records = steps.map((step) => answeredOf(withoutAnotherRerun(step, { known, head: HEAD, answeredTo: 7 })));
+  assert.deepEqual(records, [["round", 7, 1], ["name", 7, 1]]);
+});
+
+test("HEY-583: the round for an overrun says what it answered, and a hold that ends keeps the rerun count", () => {
+  assert.equal(roundOn(found(), 9).answeredTo, 9);
+  assert.equal(withoutHold({ head: HEAD, step: "not-ours", reruns: 2 }).reruns, 2);
 });
