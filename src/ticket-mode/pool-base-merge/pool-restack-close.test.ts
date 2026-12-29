@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

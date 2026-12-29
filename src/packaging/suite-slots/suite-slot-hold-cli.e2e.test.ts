@@ -10,9 +10,12 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { runLow } from "../../suite-slots/suite-slot-hold-program.ts";
 import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { PollCondition } from "./suite-slot-hold-cli.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
@@ -66,7 +69,7 @@ async function niceUnder(extra: Record<string, string | undefined>): Promise<num
 }
 
 describe("the typecheck runs at low priority and takes no slot", () => {
-  test("its command runs niced and in the idle I/O class, in no slot, and its status comes back", () => {
+  test("its command runs niced and in the idle I/O class, in no slot, and its status comes back", SKIP, () => {
     const { stdout, status } = low(`cat /proc/$$/stat; ionice -p $$; echo "slot=\${${SLOT_ENV}-none}"; exit 7`);
     const [stat, io, slot] = stdout.split("\n", 3);
     assert.equal(status, 7);
@@ -75,11 +78,11 @@ describe("the typecheck runs at low priority and takes no slot", () => {
     assert.equal(slot, "slot=none");
   });
 
-  test("on a runner, or inside a slot, which already has the priority, it runs as it is", async () => {
+  test("on a runner, or inside a slot, which already has the priority, it runs as it is", SKIP, async () => {
     for (const extra of [{ CI: "true" }, { [SLOT_ENV]: "0" }]) assert.equal(await niceUnder(extra), ownNice(), JSON.stringify(extra));
   });
 
-  test("off Linux it runs as it is", async () => {
+  test("off Linux it runs as it is", SKIP, async () => {
     const seen = join(fresh("low-mac"), "stat");
     const arguments_ = ["-c", 'cat /proc/$$/stat > "$0"', seen];
     const runEnvironment = environment(fresh("low"));
@@ -87,7 +90,7 @@ describe("the typecheck runs at low priority and takes no slot", () => {
     assert.equal(niceOf(readFileSync(seen, "utf8")), ownNice());
   });
 
-  test("a signal sent to it reaches the command, which does not outlive it", async () => {
+  test("a signal sent to it reaches the command, which does not outlive it", SKIP, async () => {
     const pidFile = join(fresh("low-signal"), "pid");
     const script = 'echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; exec sleep 30';
     const wrapper = spawn(process.execPath, [SELF, "low", "--", "sh", "-c", script, pidFile], { env: environment(fresh("low")), stdio: "ignore" });

@@ -8,7 +8,7 @@
  */
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { Block, HeadReview, PullFailedAt, TicketlessPull, ViewReview } from "./detect.types.ts";

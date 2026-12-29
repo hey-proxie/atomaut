@@ -37,9 +37,15 @@ export function installedToolLink(tool: string): string | null {
 }
 
 /**
- * The version this process runs: {@link toolVersionAt} of `TOOL_ROOT`, which node sets to the real folder even when started through `current`. A run's hooks and brief commands name that folder, and an update that moves `current` changes nothing under a run that started before it.
+ * The version this process runs: {@link toolVersionAt} of `TOOL_ROOT`, which node sets to the real folder even when started through `current`. A run's hooks name that folder, and an update that moves `current` changes none of them under a run that started before it. A brief's commands go through `current`.
  */
 export const runningToolVersion = (): string | null => toolVersionAt(TOOL_ROOT);
+
+/**
+ * The `src/bin.ts` to name to something that runs it after this process's version folder may be gone: a run's brief, or a hook of a session that nothing holds a folder for.
+ * @param root the tool's version folder, or a checkout install
+ */
+export const toolBinOf = (root: string): string => join(toolEntryOf(root), "src", "bin.ts");
 
 /**
  * The path a unit or the launcher runs the tool through: `<tool>/current` when `root` is a version folder (so an update moves what they run without rewriting either), else `root` itself,

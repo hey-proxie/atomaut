@@ -23,6 +23,9 @@ after(untrackedGit);
 /** Imported once `git` is answered: the fixture asks it where the repository is when it loads. */
 const { importFresh, TOOL_ROOT } = await import("./row-claim-stale-rule-fixture.ts");
 
+/** The parts `blank-comments.ts` imports, which an install holds beside it. */
+const BLANKING_PARTS = ["code-frames", "code-tokens", "frame-stack", "jsx-frames", "scan", "token-patterns"];
+
 /**
  * Writes the guard and its modules under `directory` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
  * The guard reads row-claim.ts and the rule file as text, so those two stay TypeScript. The guard is a leaf and spawns no `gh`, so the question for GitHub is handed to it by its caller.
@@ -36,6 +39,7 @@ async function guardInstalled(directory: string = PNPM_DIR) {
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
     "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-environment.js": built("src/lib/git-environment.ts"),
     "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
+    ...Object.fromEntries(BLANKING_PARTS.map((part) => [`src/lib/blank-comments/${part}.js`, built(`src/lib/blank-comments/${part}.ts`)])),
     "src/lib/versions/release-tag.js": built("src/lib/versions/release-tag.ts"),
     "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
     "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };

@@ -1,4 +1,4 @@
-import type { StackSettle } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { StackSettle } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 
 /** A row of GitHub's answer. */

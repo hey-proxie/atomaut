@@ -9,7 +9,7 @@ export const MCP_SERVER_NAME = "atomaut";
  * A generic name such as `stop` is refused only under `agent-org`, so another server's tool of that name stays the connector allow-list's to decide.
  */
 export const MCP_TOOL_NAMES = [
-  "check_in", "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "errors", "retro", "budget", "pane", "config", "doctor",
+  "check_in", "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "errors", "monitoring", "retro", "budget", "pane", "config", "doctor",
   "answer_session_ask", "queue", "retry", "respond", "approve", "stop", "remove", "dismiss", "close", "pause", "unpause", "add_decision", "start_anyway", "restart_board", "set_max",
   "file_ticket", "comment", "set_state", "link", "unlink", "write_tickets", "check_now", "record_check", "check_here",
   "pr", "review", "close_pr", "arm", "disarm", "hold_pr", "release_pr", "repo_file", "pair_code", "follow_pr",

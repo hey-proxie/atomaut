@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { FailedHandOff, HandOffCase, HandOffRead } from "./index.types.ts";

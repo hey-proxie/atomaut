@@ -6,10 +6,13 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { holdersIn, waitersIn, WAITING_PREFIX } from "../../suite-slots/suite-slot-record.ts";
 import { runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, waitReport } from "../../suite-slots/suite-slots-program.ts";
 import { heldHost } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 const scratch = temporaryDirectoryForFile("suite-waiting-");
 const started: ChildProcess[] = [];
@@ -35,7 +38,7 @@ const until = async (what: string, isHeld: Condition): Promise<void> => {
   }
 };
 
-test("a record of a waiter that is gone is skipped, and the next waiter deletes it; so is one whose pid a later process took", async () => {
+test("a record of a waiter that is gone is skipped, and the next waiter deletes it; so is one whose pid a later process took", SKIP, async () => {
   const directory = fresh();
   const gone = spawn("true", [], { stdio: "ignore" });
   await new Promise((done) => gone.on("close", done));
@@ -47,7 +50,7 @@ test("a record of a waiter that is gone is skipped, and the next waiter deletes 
   assert.deepEqual(waitersIn(directory).map(({ label }) => label), ["ticket HEY-3 · y"]);
 });
 
-test("a run of runUnderSlot that waits to start is listed as a waiter while it waits, and not once it has run", async () => {
+test("a run of runUnderSlot that waits to start is listed as a waiter while it waits, and not once it has run", SKIP, async () => {
   const directory = fresh();
   const held = heldHost();
   const environment = { ...process.env, ...held.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-235", [SLOT_DIR_ENV]: directory };
@@ -59,7 +62,7 @@ test("a run of runUnderSlot that waits to start is listed as a waiter while it w
   assert.deepEqual(waitersIn(directory), []);
 });
 
-test("a holder counts only while its lock is held: a record in an unlocked slot is no holder", async () => {
+test("a holder counts only while its lock is held: a record in an unlocked slot is no holder", SKIP, async () => {
   const directory = fresh();
   writeFileSync(join(directory, "slot-0.lock"), "4242\t1000\tticket HEY-227 · check:changed\n");
   assert.deepEqual(holdersIn(directory), []);
@@ -69,7 +72,7 @@ test("a holder counts only while its lock is held: a record in an unlocked slot 
   assert.deepEqual(holdersIn(directory), [{ slot: 0, pid: 4242, since: 1000, label: "ticket HEY-227 · check:changed" }]);
 });
 
-test("what a waiting run prints says what ends an idle suite, which suites run, and that one is its own run", async () => {
+test("what a waiting run prints says what ends an idle suite, which suites run, and that one is its own run", SKIP, async () => {
   const directory = fresh();
   const lock = join(directory, "slot-0.lock");
   const holder = holdLock(lock);

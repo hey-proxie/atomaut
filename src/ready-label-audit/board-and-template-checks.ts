@@ -1,7 +1,8 @@
 /**
  * The checks that compare a row with the Project board, and the `ready` rows that row-claim would refuse for a missing template section.
  */
-import { fetchBoardItems, PROJECT_NUMBER } from "../board/board-snapshot.ts";
+import { fetchBoardItems } from "../board-snapshot/board-items-read.ts";
+import { PROJECT_NUMBER } from "../board-snapshot/board-project.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../row-claim/template-fields-rule.ts";

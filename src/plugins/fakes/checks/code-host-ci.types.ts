@@ -1,5 +1,5 @@
 import type { BranchCiRun, WorkflowRunBrief } from "../../contracts/code-host.ts";
-import type { WorkflowStanding } from "../../contracts/code-host.types.ts";
+import type { WorkflowStanding } from "../../contracts/code-host/ci.types.ts";
 import type { WorkflowRun } from "../../contracts/code-host-rows/answer-shapes.types.ts";
 import type { CiJob } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRowsWorld } from "../code-host-rows.ts";

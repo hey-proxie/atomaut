@@ -1,7 +1,7 @@
 // @ts-check
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";

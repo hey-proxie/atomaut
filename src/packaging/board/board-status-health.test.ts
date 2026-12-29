@@ -28,7 +28,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { RESTING_STATUS, statusCensus, statusContradictions, vocabularyDrift, WRITTEN_STATUSES }
-  from "../../board/board-status-health.ts";
+  from "../../board-snapshot/board-status-health.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
@@ -116,7 +116,7 @@ const readSource = (p: string) => readFileSync(new URL(p, import.meta.url), "utf
 const codeLines = (s: string) => s.split("\n").filter((line) => !/^\s*(\*|\/\/)/.test(line));
 
 test("#1996: the resting status has exactly one copy, and the settle path spells no second one", () => {
-  const health = readSource("../../board/board-status-health.ts");
+  const health = readSource("../../board-snapshot/board-status-health.ts");
   const settle = readSource("../../settle-closed-status.ts");
   assert.equal(codeLines(health).filter((line) => line.includes('"Done"')).length, 1,
     'board-status-health.ts must spell "Done" exactly once -- the RESTING_STATUS declaration. A second '

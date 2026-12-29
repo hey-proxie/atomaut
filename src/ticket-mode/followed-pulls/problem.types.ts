@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { BodyRed } from "../body-checks/body-rerun.types.ts";
 import type { FollowedLook } from "./store.types.ts";
 

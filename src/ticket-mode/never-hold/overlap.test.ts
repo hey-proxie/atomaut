@@ -36,7 +36,7 @@ for (const [setting, neverHold] of [["on", NEVER_HOLD], ["off", undefined]] as c
 test("HEY-319: with the setting on, a claim on a source folder still holds", () => {
   const holder = run("A11-1", { phase: "running", paths: inRepository("src/shell/"), neverHold: NEVER_HOLD });
   const waiting = run("A11-2", { paths: inRepository("src/shell/App.tsx"), neverHold: NEVER_HOLD });
-  assert.equal(waitNote(waiting, [holder, waiting]), "Waits on A11-1: both touch src/shell/App.tsx; a folder claim, not a shared file: narrow A11-1's `src/shell/` in its plan");
+  assert.equal(waitNote(waiting, [holder, waiting]), "Waits on A11-1: both touch src/shell/App.tsx; a folder claim, not a shared file: narrow A11-1's `src/shell/` in its plan; still held: it is at work");
 });
 
 test("HEY-319: a claim wider than a never-hold folder still holds, for the source in it", () => {

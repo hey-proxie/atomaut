@@ -1,5 +1,6 @@
 # The store's write-only door for a shipping host, beside vector.yaml on a store with a tunnel. THE TUNNEL REACHES THESE TWO PORTS AND NOT THE STORES: VictoriaLogs and VictoriaMetrics ask for no
 # sign-in, so a shipping host that reached them could read every host's journal and delete what is kept. Here it can only add to it.
+# The metrics forward ends at the read door's socket where there is one (HEY-592): it passes the figures on to the port here, and answers limited reads of its own.
 sources:
   received_lines:
     type: http_server

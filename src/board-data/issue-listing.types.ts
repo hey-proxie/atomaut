@@ -1,4 +1,4 @@
-import type { GhRun } from "../board/board-data.types.ts";
+import type { GhRun } from "./checkout-commands.types.ts";
 
 /** One step of the issue walk: the cursor of the next page, the tracker's own total, and whether the walk is done. */
 export type IssueWalk = { after: string | null; totalCount: number; done: boolean; };
@@ -20,3 +20,6 @@ export type IssueNode = {
 
 /** One issue in the shape every consumer of the listing reads: its labels as a list, and their names. */
 export type IssueRow = Omit<IssueNode, "labels"> & { labels: { name: string }[]; labelNames: string[] };
+
+/** The options of the issues listing: the gh call it is read through, and the tracker asked. */
+export type IssuesDependencies = { run?: GhRun; repo?: string; };

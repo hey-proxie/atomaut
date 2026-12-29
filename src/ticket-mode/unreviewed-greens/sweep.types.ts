@@ -1,4 +1,4 @@
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 
 /** One open pull request of a finished run: its address and the run's ticket. */

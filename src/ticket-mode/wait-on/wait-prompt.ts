@@ -1,3 +1,4 @@
+import type { OutPath } from "../board-view/file-release.types.ts";
 import type { AskAnswer } from "../session-asks/session-answers.types.ts";
 import type { Woke } from "./index.types.ts";
 import type { DeclaredWakeParts, WakeBound } from "./wait-prompt.types.ts";
@@ -44,10 +45,19 @@ const undeclaredPrompt = (deadline: string): string => `your wait has passed its
  * @param said the wait's bound, in ms since the epoch (`deadline`), and the session's `answers` the worker has not been told and `verdict` does not word, added after what happened
  * @param said.deadline the wait's bound, in ms since the epoch
  * @param said.answers the answers to add
+ * @param said.held the files the run gave up that another run still holds
  */
-export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answers = [] }: WakeBound): string {
+export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answers = [], held = [] }: WakeBound): string {
   const until = new Date(deadline).toISOString();
-  return verdict === null ? `${undeclaredPrompt(until)}${alsoAnswered(answers)}` : declaredPrompt({ woke, verdict: withAnswered(verdict, answers), deadline: until, also: alsoAnswered(answers) });
+  const said = verdict === null ? `${undeclaredPrompt(until)}${alsoAnswered(answers)}` : declaredPrompt({ woke, verdict: withAnswered(verdict, answers), deadline: until, also: alsoAnswered(answers) });
+  return `${said}${stillOut(held)}`;
+}
+
+/** The sentence for `held`, the files the run gave up that another run still holds (HEY-595), or nothing. PURE. */
+function stillOut(held: readonly OutPath[]): string {
+  if (held.length === 0) return "";
+  const named = held.map(({ path, key, pull }) => `${oneLine(path)} is with ${key}${pull === undefined ? "" : ` #${pull}`}`).join(", ");
+  return ` Files you gave up while you waited are still out: ${named}. Do not edit them; to wait for one, declare {"file":"<repo>:<path>"}.`;
 }
 
 /**

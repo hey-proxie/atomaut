@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { repositoryOfClone } from "../../project/declared-clone.ts";
@@ -22,7 +22,7 @@ import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
 import type { SearchHookFor } from "../reviewer-gate/search-hook.types.ts";
 import type { Clock, ClonedRepository, Clones, GateHolder, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerAccount, ReviewerGate, ReviewKeep, ReviewWordEntry, WorkersAccount } from "./reviewer-port.types.ts";
-export type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+export type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 export type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.types.ts";
 export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
 

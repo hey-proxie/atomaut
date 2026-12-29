@@ -20,6 +20,16 @@ import type { BoardDependenciesHolder, ClosableServer, ListeningAddress, StandIn
 const servers: ClosableServer[] = [];
 after(() => { for (const server of servers) server.close() });
 
+function board(monitoring: MonitoringSettings | null) {
+  const stateDirectory = temporaryDirectory("failure-alerts-");
+  const clock = { at: Date.parse("2026-12-23T03:00:00Z") };
+  const calls = createCallLedger(() => clock.at);
+  return { stateDirectory, clock, ctx: { settings: { stateDir: stateDirectory, monitoring }, now: () => clock.at, calls, deps: {} } as never, calls };
+}
+
+/** What was posted to the metrics address of `store`: its other requests are the reads of the read door (HEY-592). */
+const sendsTo = (store: Awaited<ReturnType<typeof standIn>>) => store.state.requests.filter(({ url }) => !url.startsWith("/read/"));
+
 /** A stand-in Grafana and metrics store on one port, answering the alerts `alerts` holds. */
 async function standIn() {
   const state: StandInState = { alerts: [], status: 200, requests: [], removed: [] };
@@ -33,13 +43,6 @@ async function standIn() {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   servers.push(server);
   return { state, url: `http://127.0.0.1:${(server.address() as ListeningAddress).port}` };
-}
-
-function board(monitoring: MonitoringSettings | null) {
-  const stateDirectory = temporaryDirectory("failure-alerts-");
-  const clock = { at: Date.parse("2026-12-23T03:00:00Z") };
-  const calls = createCallLedger(() => clock.at);
-  return { stateDirectory, clock, ctx: { settings: { stateDir: stateDirectory, monitoring }, now: () => clock.at, calls, deps: {} } as never, calls };
 }
 
 function reading(url: string): MonitoringSettings {
@@ -129,8 +132,9 @@ test("the board's calls and failed calls are sent to the metrics address by remo
   const { ctx, calls } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
   calls.record("linear", true);
   await syncFailureAlerts(ctx);
-  assert.equal(store.state.requests[0]?.url, "/api/v1/write");
-  const body = store.state.requests[0]?.body.toString("latin1") ?? "";
+  const [sent] = sendsTo(store);
+  assert.equal(sent?.url, "/api/v1/write");
+  const body = sent?.body.toString("latin1") ?? "";
   assert.match(body, /atomaut_call_failures_last_hour/);
   assert.match(body, /linear/);
 });
@@ -164,11 +168,11 @@ test("HEY-490: the board thread's holds of the last hour are sent with the count
   const store = await standIn();
   const { ctx, clock } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
   await syncFailureAlerts(ctx);
-  assert.doesNotMatch(store.state.requests[0]?.body.toString("latin1") ?? "", /atomaut_loop/);
+  assert.doesNotMatch(sendsTo(store)[0]?.body.toString("latin1") ?? "", /atomaut_loop/);
   loopHoldRecord.watch();
   loopHoldRecord.add({ ms: 4256, running: "spin" });
   await syncFailureAlerts(ctx);
-  const body = store.state.requests[1].body;
+  const body = sendsTo(store)[1].body;
   assert.ok(body.includes(seriesOf("atomaut_loop_holds_last_hour", 1, clock.at)), "the count, by host");
   assert.ok(body.includes(seriesOf("atomaut_loop_hold_longest_ms_last_hour", 4256, clock.at)), "the longest hold, by host");
 });

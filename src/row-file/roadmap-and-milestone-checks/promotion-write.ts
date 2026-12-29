@@ -1,7 +1,7 @@
 /**
  * The promote act: the argument checks, then the Status move and the one label write, then the read-back that is the only place a promotion may report success.
  */
-import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
+import { PROJECT_NUMBER } from "../../board-snapshot/board-project.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";

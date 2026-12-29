@@ -7,6 +7,15 @@ dir=$(cd "$(dirname "$0")" && pwd)
 
 say() { echo "monitoring tunnel: $*" >&2; }
 
+# A stop on purpose (SIGTERM, which systemd sends) ends this script clean, or each update would leave a failed unit: ssh itself ends with 255 on SIGTERM. A tunnel that ends by itself keeps ssh's status.
+tunnel=
+stopped() {
+  if [ -n "$tunnel" ]; then kill "$tunnel" 2>/dev/null; wait; fi
+  exit 0
+}
+# INT too: a child in the background ignores it, so a Ctrl-C on a run by hand would leave ssh behind.
+trap stopped INT TERM
+
 tunnel_ssh() {
   host=$1
   shift
@@ -56,6 +65,17 @@ case $answer in
   *atomaut-monitoring:hold*) session=-n; remote=hold ;;
   *) session=-N; remote= ;;
 esac
+# The metrics forward ends at the read door's socket where there is one, else at the store's write-only port. An enabled door may still be starting, at boot say: it is given 10 seconds.
+door="$dir/read-door.sock"
+if [ ! -S "$door" ] && systemctl --user is-enabled --quiet monitoring-door.service 2>/dev/null; then
+  waited=0
+  while [ ! -S "$door" ] && [ "$waited" -lt 10 ]; do sleep 1; waited=$((waited + 1)); done
+fi
+metrics_end=127.0.0.1:@RECEIVE_METRICS_PORT@
+if [ -S "$door" ]; then metrics_end=$door; fi
+
 say "opening the tunnel to $address"
-exec ssh -F "$dir/tunnel.ssh_config" -o "HostName=$address" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" -o ExitOnForwardFailure=yes $session \
-  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R 127.0.0.1:@METRICS_PORT@:127.0.0.1:@RECEIVE_METRICS_PORT@ tunnel $remote
+# ssh is a child and not this process, so that the trap above decides the status of a stop. The shell reads the last line whole before it waits, so an update may replace this file under it.
+ssh -F "$dir/tunnel.ssh_config" -o "HostName=$address" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" -o ExitOnForwardFailure=yes $session \
+  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R "127.0.0.1:@METRICS_PORT@:$metrics_end" tunnel $remote &
+tunnel=$!; wait "$tunnel"; exit $?

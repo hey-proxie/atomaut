@@ -5,7 +5,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { fetchBoardItems, PROJECT_NUMBER, PROJECT_OWNER, SNAPSHOT_DIR, snapshotStamp, withBoardSnapshot, writeBoardSnapshot } from "../../board/board-snapshot.ts";
+import { withBoardSnapshot, writeBoardSnapshot } from "../../board/board-snapshot.ts";
+import { fetchBoardItems } from "../../board-snapshot/board-items-read.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../../board-snapshot/board-project.ts";
+import { SNAPSHOT_DIR } from "../../board-snapshot/on-disk/snapshot-directory.ts";
+import { snapshotStamp } from "../../board-snapshot/on-disk/snapshot-file.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { SeamPageOptions, WrittenFile } from "./board-snapshot.types.ts";
 import { board, boardOfPages, failedProcess, onBoard } from "./board-snapshot-fixture.ts";

@@ -1,5 +1,6 @@
 // @ts-check
-import type { ClosedWork, CodeHost } from "../../contracts/code-host.types.ts";
+import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { ClosedWork } from "../../contracts/code-host/pull-reads.types.ts";
 import { MAX_OVERLAPPING } from "../../contracts/code-host-pull-record.ts";
 import type { PullRecord } from "../../contracts/code-host-pull-record.types.ts";
 import type { HeldPull } from "./code-host-pull-record.types.ts";

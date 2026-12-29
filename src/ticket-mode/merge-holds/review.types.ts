@@ -1,4 +1,4 @@
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { Hold, ReviewHold } from "./decide.types.ts";
 
 /** A review's hold as the board has it, and the review state it is read against. */

@@ -13,8 +13,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { REPO } from "../../board/board-data.ts";
-import { daysSince, EXIT, hostWorkflowFile, hoursSincePreviousRun, livenessVerdict, missedTodaysWindow, newestEditionDay, watchdogSilenceLine }
-  from "../../board/board-schedule-liveness.ts";
+import { daysSince, livenessVerdict, newestEditionDay } from "../../board/board-schedule-liveness/edition-gap.ts";
+import { EXIT } from "../../board/board-schedule-liveness/liveness-verdict.ts";
+import { missedTodaysWindow } from "../../board/board-schedule-liveness/missed-morning-run.ts";
+import { hostWorkflowFile, hoursSincePreviousRun, watchdogSilenceLine } from "../../board/board-schedule-liveness/watchdog-silence.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";

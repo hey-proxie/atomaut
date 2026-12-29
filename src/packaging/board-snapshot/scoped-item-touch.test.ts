@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { forgetProcessSnapshot, PROJECT_NUMBER, PROJECT_OWNER, withBoardSnapshot } from "../../board/board-snapshot.ts";
+import { forgetProcessSnapshot, withBoardSnapshot } from "../../board/board-snapshot.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../../board-snapshot/board-project.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { board, boardOfPages, sweepOnce } from "./board-snapshot-fixture.ts";

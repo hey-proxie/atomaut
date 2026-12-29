@@ -1,5 +1,5 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { IdleReason } from "../background-work/idle-reason.ts";

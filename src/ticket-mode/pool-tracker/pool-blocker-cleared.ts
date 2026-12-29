@@ -1,6 +1,6 @@
 // @ts-check
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { isReleasable, namedBlockers } from "../board-view/blocker-cleared.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";

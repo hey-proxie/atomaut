@@ -13,6 +13,8 @@ import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { FLOOR_FILE } from "./read-door/floor.ts";
+import { serveReadDoor } from "./read-door/serve.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
@@ -79,7 +81,7 @@ function supervise(store: string, restartMs: number): Supervision {
     running.stderr?.on("data", (chunk) => { said += String(chunk); });
     running.on("exit", () => setTimeout(start, restartMs).unref());
   };
-  cleanups.push(() => { isStopped = true; running?.kill("SIGKILL"); });
+  cleanups.push(() => { isStopped = true; running?.kill("SIGTERM"); });
   start();
   return { log: () => said };
 }
@@ -157,6 +159,27 @@ async function answers(address: string, port: number): Promise<void> {
     const socket = connect(port, address).on("connect", () => { isOpen = true; socket.destroy(); }).on("error", () => socket.destroy());
   };
   await eventually(`${address}:${port} answers`, () => { attempt(); return isOpen; });
+}
+
+/** The first answer of `url`, asked until there is one. */
+async function answered(url: string): Promise<Response> {
+  const deadline = Date.now() + 60 * SECOND_MS;
+  let response = await attempted(url);
+  while (response === null) {
+    if (Date.now() > deadline) throw new Error(`no answer from ${url}`);
+    response = await attempted(url, 200);
+  }
+  return response;
+}
+
+/** The answer of `url` after `waitMs`, or null when there is none. */
+async function attempted(url: string, waitMs = 0): Promise<Response | null> {
+  try {
+    await sleep(waitMs);
+    return await fetch(url, { headers: { connection: "close" }, signal: AbortSignal.timeout(5 * SECOND_MS) });
+  } catch {
+    return null;
+  }
 }
 
 async function eventually(what: string, holds: Holds, withinMs = 60 * SECOND_MS): Promise<void> {
@@ -240,6 +263,44 @@ describe("the monitoring tunnel", () => {
       assert.deepEqual(recordsOf(made.shipper.dir), [], "no session was asked for");
     });
   }
+
+  test("with the read door's socket, a read and a metrics post go through the one forwarded port", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const made = await world();
+    await startSshd(made.shipper.dir, made.shipper.sshd);
+    const posted = door(made.receive.metrics);
+    writeFileSync(join(made.store, FLOOR_FILE), "2026-01-01T00:00:00.000Z\n");
+    const served = await serveReadDoor({ directory: made.store, stores: { logs: "http://127.0.0.1:1", metrics: "http://127.0.0.1:1", write: `http://127.0.0.1:${made.receive.metrics}` }, say: () => {} });
+    cleanups.push(() => { served.closeAllConnections(); served.close(); }, () => endSessions(made.shipper.dir));
+    const tunnel = supervise(made.store, RETRY_MS);
+    await eventually(`the tunnel is open; it said:\n${tunnel.log()}`, () => recordsOf(made.shipper.dir).length === 1);
+    const url = `http://127.0.0.1:${made.ports.metrics}`;
+    const probed = await answered(`${url}/read/v1`);
+    assert.deepEqual(await probed.json(), { door: 1 });
+    const written = await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } });
+    assert.equal(written.status, 200);
+    assert.ok(posted.has("figures"), "the post reaches the collector's port through the door");
+  });
+
+  test("with no socket at the start, the post reaches the store's write-only port and a read fails", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const made = await world();
+    await startSshd(made.shipper.dir, made.shipper.sshd);
+    const posted = new Set<string>();
+    const collector = createServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        if (request.method === "POST") posted.add(body);
+        response.writeHead(request.method === "POST" ? 200 : 404).end();
+      });
+    }).listen(made.receive.metrics, "127.0.0.1");
+    cleanups.push(() => { collector.closeAllConnections(); collector.close(); }, () => endSessions(made.shipper.dir));
+    supervise(made.store, RETRY_MS);
+    const url = `http://127.0.0.1:${made.ports.metrics}`;
+    const unread = await answered(`${url}/read/v1`);
+    assert.equal(unread.status, 404);
+    await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } });
+    assert.ok(posted.has("figures"));
+  });
 
   test("the key runs no command of its holder's, opens no other port either way and reaches no Unix socket", { skip, timeout: 120 * SECOND_MS }, async () => {
     const made = await world();

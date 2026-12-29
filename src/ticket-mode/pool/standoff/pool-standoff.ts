@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { attemptAsync } from "../../../lib/attempt.ts";
-import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
+import type { Reply } from "../../../plugins/contracts/code-host/review.types.ts";
 import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
 import type { Verdict } from "../../../review/review-verdict.types.ts";
 import { decisionsWithoutAutomatic } from "../../auto-answers/entry.ts";

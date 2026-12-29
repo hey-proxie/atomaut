@@ -1,4 +1,4 @@
-import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import type { ArmState, AsyncHoldChange, ChangeAddress, GroupRun, HoldChange, JobsRun, JobStep } from "./merge-queue.types.ts";

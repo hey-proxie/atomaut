@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";

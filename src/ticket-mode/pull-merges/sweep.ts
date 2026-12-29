@@ -14,7 +14,8 @@ import * as promises from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { PullMerge } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";

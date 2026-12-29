@@ -28,8 +28,11 @@ export type FleetFreeWait = Readonly<{ kind: "fleetFree"; boxes?: number | reado
 /** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API. `holdsMerge: false` says the ask does not concern the run's pull request, which is then not held (HEY-404). */
 export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: string; holdsMerge?: false }>;
 
+/** A file the run gave up and another run holds, as `<repo>:<path>`, until the board has given it back (HEY-595). */
+export type FileWait = Readonly<{ kind: "file"; path: string }>;
+
 /** One event a worker declared it waits on. */
-export type Wait = FleetJobWait | CiRunWait | PullRequestWait | TicketWait | SessionWait | FleetLeaseWait | FleetFreeWait;
+export type Wait = FleetJobWait | CiRunWait | PullRequestWait | TicketWait | SessionWait | FleetLeaseWait | FleetFreeWait | FileWait;
 
 /** Why the board woke a worker: what it waited on finished, one of it failed, or the wait passed its deadline (`on` says what was still pending then, when the wait was declared). */
 export type Woke = Readonly<{ at: number; why: "finished" | "failed" | "late"; on?: string; stuck?: readonly string[] }>;
@@ -68,6 +71,7 @@ export type Reading =
   | Readonly<{ wait: TicketWait; status: Settled; stateType: string; mergedBefore?: readonly string[]; endedBy?: TicketPull }>
   | Readonly<{ wait: SessionWait; status: "pending" | "finished"; result: string | null }>
   | Readonly<{ wait: FleetLeaseWait | FleetFreeWait; status: "pending" | "finished"; held: readonly HeldLease[] }>
+  | Readonly<{ wait: FileWait; status: "pending" | "finished"; holder: string | null }>
   | Readonly<{ wait: BoxWait; status: Settled; rows: readonly BoxRow[]; kept: readonly KeptBox[]; given: readonly string[]; why?: string }>;
 
 /**

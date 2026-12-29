@@ -13,6 +13,7 @@ import { log } from "../pool/pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { askAboutLongWaits, confirmedMerges } from "./confirm.ts";
 import type { Held, Pass, ReadText } from "./file.types.ts";
+import { recordFileWaits } from "./file-waits.ts";
 import { emptyWaitDays, heldWaits, recordDay } from "./record.ts";
 import type { RecordedWait, WaitDays } from "./record.types.ts";
 
@@ -49,7 +50,7 @@ function keep(before: WaitDays | null, path: string, pass: Pass): WaitDays {
   const { context, queue, at } = pass;
   const waits = heldWaits(queue, at, { record: before ?? undefined, confirmed: confirmedMerges(context) });
   askAboutLongWaits(context, waits, at);
-  const next = recordDay(before ?? emptyWaitDays(at), waits, at);
+  const next = recordFileWaits(recordDay(before ?? emptyWaitDays(at), waits, at), queue, at);
   if (next !== before) saveWaitDays(path, next);
   return next;
 }
@@ -91,7 +92,13 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 /** Whether `value` is what {@link saveWaitDays} writes: a part that is missing or malformed is not an empty one. PURE. */
 function isRecord(value: unknown): value is WaitDays {
   if (!isPlainObject(value) || typeof value.since !== "string" || !isPlainObject(value.days)) return false;
-  return Object.values(value.days).every((day) => isPlainObject(day) && isPlainObject(day.waits) && Object.values(day.waits).every(isWait));
+  return Object.values(value.days).every((day) => isPlainObject(day) && isPlainObject(day.waits) && Object.values(day.waits).every(isWait) && (day.files === undefined || isFileDay(day.files)));
+}
+
+/** Whether `value` is a day's file figures. PURE. */
+function isFileDay(value: unknown): boolean {
+  if (!isPlainObject(value) || !isPlainObject(value.overrides) || !isPlainObject(value.free)) return false;
+  return Object.values(value.overrides).every((each) => isPlainObject(each) && Number.isFinite(each.at)) && Object.values(value.free).every((each) => isPlainObject(each) && Number.isFinite(each.minutes) && Number.isFinite(each.last));
 }
 
 /** Whether `value` is one recorded wait. PURE. */
