@@ -11,6 +11,7 @@ const CWD_RESET = /^Shell cwd was reset to .*$/;
 
 /** The first line of the text of a command that ended with another code than 0. */
 const EXIT_LINE = /^(?:Error: )?Exit code (\d+)\n?/;
+const TIMED_OUT = /^Error: Exit code \d+\nCommand timed out after /;
 
 /**
  * The Bash calls of a transcript's `text`, in the order they were made.
@@ -90,13 +91,21 @@ function answeredCall(call: BashCall, given: ReadBlock): BashCall {
 function answerOf({ entry, block, fullOutput }: ReadBlock): Pick<BashCall, "output" | "exit" | "refused"> {
   const result = entry.toolUseResult;
   if (!isRecord(result)) return textAnswerOf({ text: typeof result === "string" ? result : textOf(block.content), isError: block.is_error });
-  return result.interrupted === true ? { output: "", refused: "was interrupted" } : { output: printedOf(streamsOf(result, fullOutput)) };
+  const unfinished = unfinishedOf(result);
+  return unfinished === null ? { output: printedOf(streamsOf(result, fullOutput)) } : { output: "", refused: unfinished };
+}
+
+/** Why the command of a structured `result` did not run to its end, or null when it did. */
+function unfinishedOf(result: TranscriptEntry): string | null {
+  if (result.interrupted === true) return "was interrupted";
+  return typeof result.backgroundTaskId === "string" ? "was moved to the background and had not ended" : null;
 }
 
 /** What a result given as text says (`result`): a command with an exit code ran, and another error is a refusal. */
 function textAnswerOf(result: TextResult): Pick<BashCall, "output" | "exit" | "refused"> {
   const { text } = result;
   const exit = EXIT_LINE.exec(text);
+  if (TIMED_OUT.test(text)) return { output: "", refused: "ran out of its time before it ended" };
   if (exit !== null) return { output: printedOf(text.slice(exit[0].length)), exit: Number(exit[1]) };
   return result.isError === true ? { output: "", refused: `was refused: ${text.replace(/^Error: /, "").split("\n", 1)[0]}` } : { output: printedOf(text) };
 }

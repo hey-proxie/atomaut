@@ -33,7 +33,13 @@ const readOnce = new WeakSet<PoolContext>();
  */
 export function finishHereRun(context: PoolContext, run: WriterRun, outcomePath: string): Promise<void> {
   context.finishing.add(run.id);
-  return underWayStillReported(context, `the end of the check run ${run.id}`, finish(context, run, outcomePath));
+  return underWayStillReported(context, `the end of the check run ${run.id}`, finishAndSettle(context, run, outcomePath));
+}
+
+/** Finish the `run` of the pool `context` on the outcome at `outcomePath`, then settle: one whose outcome was refused is told `not run` at once. */
+async function finishAndSettle(context: PoolContext, run: WriterRun, outcomePath: string): Promise<void> {
+  await finish(context, run, outcomePath);
+  await settle(context);
 }
 
 /** Finish the `run` of the pool `context`, held as finishing until this ends, on the outcome at `outcomePath`. */
@@ -81,14 +87,21 @@ export function settleHereRuns(context: PoolContext): void {
 
 /** Whether the pool `context` holds no run of `check_here`, and has read once that no kept call lacks a result: a call lost in an update or a restart is found by that first read. */
 function hasNothingToSettle(context: PoolContext): boolean {
-  return readOnce.has(context) && (context.store.get().writers ?? []).every((run) => run.mode !== "here");
+  return readOnce.has(context) && holdsNoRun(context);
+}
+
+/** Whether the board of the pool `context` holds no run of `check_here`. */
+function holdsNoRun(context: PoolContext): boolean {
+  return (context.store.get().writers ?? []).every((run) => run.mode !== "here");
 }
 
 /** Settle the lost calls of the pool `context`, and say in its log that they could not be. */
 async function settle(context: PoolContext): Promise<void> {
+  const wasIdle = holdsNoRun(context);
   const settled = await attemptAsync(() => settleLost(context));
-  if (settled.ok) readOnce.add(context);
-  else log(`the checks run here could not be settled: ${messageOf(settled.error).split("\n", 1)[0]}`);
+  if (wasIdle && settled.ok) readOnce.add(context);
+  else readOnce.delete(context);
+  if (!settled.ok) log(`the checks run here could not be settled: ${messageOf(settled.error).split("\n", 1)[0]}`);
 }
 
 /** Settle each call of the pool `context` whose run ended without giving it a result. */
@@ -109,7 +122,8 @@ async function settleOne(context: PoolContext, call: HereCall): Promise<void> {
 /** Make the result of `call` of the pool `context` from how its run ended (`ending`), and keep it. */
 async function keepResult(context: PoolContext, call: HereCall, ending: Ending): Promise<void> {
   const result = await resultOf(context, call, ending);
-  await changeHereCalls(checksHerePath(context.settings.stateDir), (file) => ({ calls: file.calls.map((each) => (each.id === call.id && each.result === undefined ? { ...each, result } : each)) }));
+  const isStoppedSince = (): boolean => ending.outcome !== null && !isWriterAgentRunning(context, call.id);
+  await changeHereCalls(checksHerePath(context.settings.stateDir), (file) => (isStoppedSince() ? file : { calls: file.calls.map((each) => (each.id === call.id && each.result === undefined ? { ...each, result } : each)) }));
 }
 
 /** The result of `call` on the pool `context`, whose run ended as `ending` says. */

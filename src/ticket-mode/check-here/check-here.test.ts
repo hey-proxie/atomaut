@@ -20,6 +20,7 @@ import { PLANNING_DENY } from "../worker-files/worker-files.ts";
 import { ran, startPath, T0, world } from "./check-here.test.support.ts";
 import type { Asking, ReplayedCall, RunSettings } from "./check-here.test.support.types.ts";
 import { changeHereCalls, checksHerePath, HERE_KEPT_MS, loadHereCalls, withCall } from "./store.ts";
+import { redacted } from "./text.ts";
 
 const MIN = 60_000;
 
@@ -115,7 +116,8 @@ testEach("HEY-580: the verdict table: only a run whose every listed command ran 
   { name: "a command with no result", replayed: [{ command: "b" }], commands: ["b"], verdict: "not run", reason: /has no result: b/ },
   { name: "a silent command", replayed: [ran("b", "")], commands: ["b"], verdict: "not run", reason: /printed nothing: b/ },
   { name: "only the line Claude Code adds", replayed: [ran("b", "", "Shell cwd was reset to /x")], commands: ["b"], verdict: "not run", reason: /printed nothing: b/ },
-  { name: "a background command", replayed: [{ command: "b", result: { stdout: "", stderr: "", backgroundTaskId: "t" }, content: "Command running in background" }], commands: ["b"], verdict: "not run", reason: /printed nothing: b/ },
+  { name: "a command that timed out", replayed: [{ command: "b", result: "Error: Exit code 143\nCommand timed out after 8s", content: "Exit code 143\nCommand timed out after 8s", isError: true }], commands: ["b"], verdict: "not run", reason: /ran out of its time before it ended: b/ },
+  { name: "a command moved to the background", replayed: [{ command: "b", result: { stdout: "starting...", stderr: "", interrupted: false, backgroundTaskId: "bg1" } }], commands: ["b"], verdict: "not run", reason: /moved to the background and had not ended: b/ },
   { name: "an interrupted command", replayed: [{ command: "b", result: { stdout: "half", stderr: "", interrupted: true } }], commands: ["b"], verdict: "not run", reason: /was interrupted: b/ },
   { name: "the last of repeated calls is silent", replayed: [ran("b", "once"), ran("b", "")], commands: ["b"], verdict: "not run", reason: /printed nothing: b/ },
   { name: "a command that exits with a code ran", replayed: [{ command: "b", result: "Error: Exit code 2\nboom", content: "Exit code 2\nboom", isError: true }], commands: ["b"], verdict: "passed", reason: /input is closed/ },
@@ -319,6 +321,31 @@ test("HEY-580: an outcome the contract refuses ends the run `not run`", async ()
   const id = await board.start();
   await board.answers(id, { kind: "needs-human", reason: "which one?" });
   assert.match(board.resultOf(id).text, /NOT RUN[\s\S]*ends on "passed", "failed" or "not-run"/);
+});
+
+testEach("HEY-580: a line that names a password or a key, or stands in a PGP block, is left out", [
+  { name: "a password variable", lines: ["MY_PASS=hunter2hunter2"] },
+  { name: "a database password", lines: ["export DB_PWD=s3cretvalue123"] },
+  { name: "a key after a space", lines: ["AWS_SECRET_ACCESS_KEY wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"] },
+  { name: "a PGP block", lines: ["-----BEGIN PGP PRIVATE KEY BLOCK-----", "short", "-----END PGP PRIVATE KEY BLOCK-----"] },
+], ({ lines }) => {
+  const { text, left } = redacted(["before", ...lines, "after"].join("\n"));
+  assert.deepEqual([text, left], ["before\nafter", lines.length]);
+});
+
+testEach("HEY-580: a secret line stays left out when it is indented", Object.entries(MADE_UP_SECRETS).map(([name, secret]) => ({ name, secret })), ({ name, secret }) => {
+  assert.equal(redacted(`   ${lineWith(name, secret)}`).left, 1);
+});
+
+test("HEY-580: a run stopped while its result is being made keeps no `passed`", async () => {
+  const board = world();
+  const id = await board.start();
+  board.transcribe(id, [ran("a", "x")]);
+  const ending = board.answers(id, passed(["a"]));
+  board.pool.stopWriterRun(id);
+  await ending;
+  await board.tick();
+  assert.equal(board.resultOf(id).verdict, "not run");
 });
 
 testEach("HEY-580: the Stop hook sends a malformed outcome back", [

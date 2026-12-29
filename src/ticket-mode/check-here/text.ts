@@ -9,8 +9,10 @@ import type { BashCall, Block, Redacted, ResultFacts, Trim } from "./check-here.
 export const RESULT_CHARS = MAX_RESULT_CHARS;
 
 const SECRETS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);
-const KEY_BEGINS = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-const KEY_ENDS = /-----END [A-Z ]*PRIVATE KEY-----/;
+const KEY_BEGINS = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
+const KEY_ENDS = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
+/** A password or key given a value under its variable's name, which the log patterns do not all name. */
+const NAMED_VALUES = [/(?:PASS|PASSWD|PWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY)[A-Z0-9_]*\s*=\s*["']?[^\s"'$/]{8,}/, /\b[A-Z0-9_]*(?:SECRET|ACCESS_KEY)[A-Z0-9_]*[ :]+["']?[A-Za-z0-9+/=_-]{16,}/];
 
 /** The least room a command is given: with less left for each, the last ones are counted and not shown. */
 const BLOCK_CHARS = 120;
@@ -43,10 +45,16 @@ export function redacted(text: string): Redacted {
 function linesWithout(lines: readonly string[]): string[] {
   let isInKey = false;
   return lines.filter((line) => {
-    const isHidden = isInKey || KEY_BEGINS.test(line) || SECRETS.some((secret) => secret.test(line));
+    const isHidden = isInKey || KEY_BEGINS.test(line) || isSecret(line);
     isInKey = (isInKey || KEY_BEGINS.test(line)) && !KEY_ENDS.test(line);
     return !isHidden;
   });
+}
+
+/** Whether `line`, indented or not, looks like it holds a key or a token. */
+function isSecret(line: string): boolean {
+  const bare = line.trim();
+  return [...SECRETS, ...NAMED_VALUES].some((secret) => secret.test(line) || secret.test(bare));
 }
 
 /** The first lines of the text, which are always whole, from the `facts` of the run and `why`. */
