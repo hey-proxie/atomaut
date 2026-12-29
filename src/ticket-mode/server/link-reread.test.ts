@@ -24,6 +24,7 @@ import { recordLinkWritten } from "../queue/queue-start-reads.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
+import { testNoSaveIsLate } from "./late-save/no-late-save.test.support.ts";
 import type { TrackerState } from "./link-reread.types.ts";
 
 const keysOf = (blockers: readonly Blocker[] | undefined) => blockers?.map(({ key }) => key);
@@ -315,4 +316,9 @@ test("HEY-588: whatever fails as the board reads again is answered and not throw
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((each) => ({ ...each, blockers: [], blockersReadAt: 1 })) });
   Object.assign(made.store, { set: () => { throw new Error("no space left\non device"); } });
   assert.deepEqual(await made.pool.rereadBlockers({ blocker: "NBF-9", waiter: "nbf-1", made: true }), { error: "no space left" });
+});
+
+testNoSaveIsLate("link-reread", async () => {
+  const { board } = await linkBoard();
+  return board;
 });
