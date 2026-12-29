@@ -69,3 +69,6 @@ export type ProbeCheck = () => void;
 
 /** The memo of the one activation this process makes: its promise, or null before the first. */
 export type ActivationMemo = { promise: Promise<Active> | null };
+
+/** The blocks a process builds, with what names their plugins' stored secrets and reads them. */
+export type BuiltBlocks = Readonly<{ providers: Providers; catalog: Catalog; deps: PluginDependencies; blocks: readonly ProviderBlock[] }>;
