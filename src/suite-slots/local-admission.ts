@@ -7,7 +7,6 @@
  *
  * WHERE THERE IS NO BOARD AT ALL (a contributor's machine, no socket) the suite that has waited longest starts whenever none runs: a laptop that is always busy would otherwise never test.
  */
-import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { liveSampleSeams, takeSample } from "../ticket-mode/host-pressure/sample.ts";
@@ -19,7 +18,7 @@ import { suiteLeast } from "../ticket-mode/jobserver/suite-asks.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { LocalFacts } from "./local-admission.types.ts";
 import type { Asking, HostLook } from "./parked-lease.types.ts";
-import { holdersIn, waitersIn } from "./suite-slot-record.ts";
+import { holdersIn, isThere,waitersIn } from "./suite-slot-record.ts";
 
 /** The memory that must be free above the floor and the reserve for one more suite. */
 export const ROOM_BYTES = 4 * BYTES_PER_GB;
@@ -32,7 +31,7 @@ export const ROOM_BYTES = 4 * BYTES_PER_GB;
  */
 export async function admitLocally(asking: Asking, leasePid: number | null): Promise<void> {
   const { env: environment, report } = asking;
-  const hasSocket = existsSync(jobserverSocket(ticketStateDirectoryOf(environment)));
+  const hasSocket = isThere(jobserverSocket(ticketStateDirectoryOf(environment)));
   const held = { hasSocket, hasLease: leasePid !== null };
   report.record();
   let reason = await waitReason(asking, held);
@@ -51,13 +50,17 @@ async function sayThenLook(asking: Asking, held: Pick<LocalFacts, "hasSocket" | 
 async function waitReason(asking: Asking, held: Pick<LocalFacts, "hasSocket" | "hasLease">): Promise<string | null> {
   const { env: environment, dir: directory, signal, look = async () => lookAtHost(environment) } = asking;
   signal?.throwIfAborted();
-  return localWait({ ...(await look()), ...held, running: holdersIn(directory).length, isOldest: isOldestIn(directory) });
+  const facts = { ...held, running: holdersIn(directory).length, isOldest: isOldestIn(directory) };
+  return isFirstAlone(facts) ? null : localWait({ ...(await look()), ...facts });
 }
+
+/** Whether there is no board to ask (`hasSocket`), no suite runs (`running`) and none has waited longer (`isOldest`): such a suite starts with no look at the host, which starts programs. PURE. */
+const isFirstAlone = ({ running, hasSocket, isOldest }: Pick<LocalFacts, "running" | "hasSocket" | "isOldest">): boolean => !hasSocket && running === 0 && isOldest;
 
 /** Why the suite of `facts` waits, or null when it may start. PURE. */
 export function localWait(facts: LocalFacts): string | null {
-  const { running, hasSocket, hasLease, isOldest } = facts;
-  if (!hasSocket && running === 0 && isOldest) return null;
+  const { hasLease, isOldest } = facts;
+  if (isFirstAlone(facts)) return null;
   const held = hostHolds(facts);
   if (held !== null) return held;
   if (hasLease) return null;

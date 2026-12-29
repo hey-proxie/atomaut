@@ -6,10 +6,10 @@
  *
  * EVERY SUITE LOADS THIS, so it imports nothing of the jobserver.
  */
-import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 import type { NamedFilesSeams } from "./named-files.types.ts";
+import { isThere } from "./suite-slot-record.ts";
 
 /** A leased whole run on 16 cores starts 4 test workers, so up to 4 files are no wider than one suite's pool. */
 export const MOST_NAMED_FILES = 4;
@@ -21,7 +21,7 @@ const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const HEAVY = /\.(?:host|page)\.test\./;
 
 /** Whether `argv` is a run of a few named test files, whose paths are read from `cwd` by `exists`. */
-export function isNamedFilesRun(argv: readonly string[], { cwd = process.cwd(), exists = existsSync }: NamedFilesSeams = {}): boolean {
+export function isNamedFilesRun(argv: readonly string[], { cwd = process.cwd(), exists = isThere }: NamedFilesSeams = {}): boolean {
   if (!isRstestRun(argv)) return false;
   const files = filesOf(argv.slice(rstestAt(argv) + 2));
   if (files === null || files.length === 0 || files.length > MOST_NAMED_FILES) return false;

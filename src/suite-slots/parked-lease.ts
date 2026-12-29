@@ -8,7 +8,6 @@
  *
  * EVERY SUITE LOADS THIS, so it imports only the light modules of the jobserver.
  */
-import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attempt, attemptAsync } from "../lib/attempt.ts";
@@ -18,7 +17,7 @@ import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { Admission, AdmissionRequest, Asking, Release, SuiteCallOf } from "./parked-lease.types.ts";
-import { hasHolderBelow } from "./suite-slot-record.ts";
+import { hasHolderBelow, isThere } from "./suite-slot-record.ts";
 import { reasonOfWait, sayingAgain, waitReport } from "./suite-slot-wait-report.ts";
 import type { SayingWhy } from "./suite-slot-wait-report.types.ts";
 
@@ -78,7 +77,7 @@ export function leasePidOf(environment: AdmissionRequest["env"]): number | null 
 async function askBoard(pid: number, asking: Asking): Promise<Release | null> {
   const { env: environment, signal, now = Date.now } = asking;
   const socket = jobserverSocket(ticketStateDirectoryOf(environment));
-  if (!existsSync(socket)) return null;
+  if (!isThere(socket)) return null;
   const call = { pid, askedAt: now(), socket };
   let answered: Release | null = null;
   for (let tried = 1; answered === null && tried <= CONNECT_TRIES; tried += 1) answered = await tryBoard(call, asking, tried);

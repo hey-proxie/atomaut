@@ -14,7 +14,7 @@ import type { Start } from "../../suite-slots/hold-ceiling.types.ts";
 import type { TextWriter } from "../../suite-slots/index.types.ts";
 import { labelWithTicket } from "../../suite-slots/suite-slot-record.ts";
 import { CONFLICT_EXIT, findOnPath, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory, SuiteSlotRefusal, WAIT_REPORT_MS, WAITS_LOG } from "../../suite-slots/suite-slots-program.ts";
-import { heldHost, noBoard } from "./suite-board.test.support.ts";
+import { calmLook, heldHost, noBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 import type { FakeHolder } from "./suite-slots.types.ts";
 
@@ -24,7 +24,7 @@ const fresh = (() => {
   let counter = 0;
   return (name: string): string => { counter += 1; const directory = join(scratch, `${name}-${counter}`); mkdirSync(directory, { recursive: true }); return directory; };
 })();
-const quick = { pollMs: 15, write: () => {}, output: "ignore" as const };
+const quick = { pollMs: 15, write: () => {}, output: "ignore" as const, look: calmLook };
 /**
  * The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs).
  * @param extra the variables set over the host's, where a value of undefined removes one
@@ -119,7 +119,7 @@ describe("done-when 3: a queued run says it is queued, now and every minute", ()
       clock += 20_000;
       if (clock > 150_000) held.open();
     };
-    assert.equal(await runUnderSlot({ start: host.start, command: "true", dir: directory, env: environment(held.env), look: held.look, ...quick, now: () => clock, sleep, write: (text) => { messages.push(text); } }), 0);
+    assert.equal(await runUnderSlot({ start: host.start, command: "true", dir: directory, env: environment(held.env), ...quick, look: held.look, now: () => clock, sleep, write: (text) => { messages.push(text); } }), 0);
     assert.equal(WAIT_REPORT_MS, 60_000);
     assert.equal(messages.length, 3, `at 0 s, 60 s and 120 s: ${JSON.stringify(messages.map((text) => text.split("\n", 1)[0]))}`);
     for (const [index, wait] of [[0, "0m00s"], [1, "1m00s"], [2, "2m00s"]] as const) assert.match(messages[index], new RegExp(String.raw`waited ${wait}\): waits: the host is under pressure \(made up\)`));
@@ -143,7 +143,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     const holders = [await hold(host, directory, "a"), await hold(host, directory, "b")];
     assert.deepEqual(waits(directory), [], "the two that started at once recorded nothing");
     let clock = 1_000_000;
-    const third = runUnderSlot({ start: host.start, command: "true", dir: directory, cwd: scratch, label: "third", env: environment(held.env), look: held.look, ...quick, now: () => clock,
+    const third = runUnderSlot({ start: host.start, command: "true", dir: directory, cwd: scratch, label: "third", env: environment(held.env), ...quick, look: held.look, now: () => clock,
       sleep: async () => { clock += 5000; if (clock >= 1_015_000) held.open(); } });
     assert.equal(await third, 0);
     const [record, ...others] = waits(directory);
@@ -170,7 +170,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     const host = fakeHost();
     const waiter = async (label: string, at: string, write: TextWriter = () => {}): Promise<number> => {
       const held = heldHost();
-      return await runUnderSlot({ start: host.start, command: "true", dir: at, label, env: environment(held.env), look: held.look, ...quick, write, sleep: async () => held.open() });
+      return await runUnderSlot({ start: host.start, command: "true", dir: at, label, env: environment(held.env), ...quick, look: held.look, write, sleep: async () => held.open() });
     };
     assert.equal(await waiter("first-waiter", directory), 0);
     assert.equal(await waiter("second-waiter", directory), 0);

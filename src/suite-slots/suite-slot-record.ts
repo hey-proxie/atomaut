@@ -5,7 +5,7 @@
  * A PROCESS'S `/proc/<pid>/environ` IS WHAT IT WAS STARTED WITH. A process that took a slot for itself sets `SLOT_ENV` afterwards, which that file never shows, so it is known
  * by the holder it started (`HOLDER_NAME`). Its workers and children do show the variable.
  */
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
@@ -407,5 +407,10 @@ export function textOf(path: string): string {
 
 /** Whether slot `index` of `directory` has its lock file. */
 export function hasLockFile(directory: string, index: number): boolean {
-  return existsSync(lockFileOf(directory, index));
+  return isThere(lockFileOf(directory, index));
+}
+
+/** Whether there is anything at `path`. */
+export function isThere(path: string): boolean {
+  return statOf(path) !== undefined;
 }

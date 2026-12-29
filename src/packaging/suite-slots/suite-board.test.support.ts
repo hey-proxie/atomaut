@@ -20,6 +20,9 @@ const environmentOf = (file: string, lease: string | undefined): BoardEnvironmen
 /** The environment of a run that has a lease where no board listens: it starts unless this machine is under pressure or short of its floor, or at once when no other suite runs. */
 export const noBoard = (): BoardEnvironment => environmentOf(hostFile().file, `${LEASE_PID}:check`);
 
+/** A look at a calm made-up host with memory to spare, for a run that no board answers: a test is not held by this machine's figures. */
+export const calmLook = async (): Promise<HostLook> => ({ sample: hostSample(), state: { state: "calm", why: "made up", quiet: 0 } });
+
 /** A host file that names a state directory of its own, and that directory. */
 function hostFile(): HostFile {
   const state = socketStateDirectory();

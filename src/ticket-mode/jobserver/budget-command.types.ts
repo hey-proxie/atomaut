@@ -1,7 +1,6 @@
-import type { EndWait } from "./index.types.ts";
 import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { command } from "./budget-command.test.support.ts";
-import type { Ask, BudgetAnswer, BudgetRequest, CommandDependencies } from "./index.types.ts";
+import type { Ask, BudgetAnswer, BudgetRequest, CommandDependencies, EndWait } from "./index.types.ts";
 
 /** A verb of `budget`: it does what its request asks over the dependencies, and gives its exit code. */
 export type Verb = (dependencies: CommandDependencies, request: BudgetRequest) => Promise<number>;
