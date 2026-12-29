@@ -2,7 +2,8 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { withoutNulls } from "../../lib/received.ts";
-import type { DeliveryFields, KeyedLine, KeyRecord, KindChange, LedgerHandle, LedgerLine, LedgerOptions, NotificationChange, ParsedLine, TokenShape, WrittenLine } from "./ledger.types.ts";
+import { withSecretsReplaced } from "../../monitoring/secret-text.ts";
+import type { DeliveryFields, KeyedLine, KeyRecord, KindChange, LedgerHandle, LedgerLine, LedgerOptions, NotificationChange, ParsedLine, WrittenLine } from "./ledger.types.ts";
 
 /**
  * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the digest
@@ -29,21 +30,11 @@ const AS_WRITTEN = new WeakMap<LedgerLine, WrittenLine>();
 
 const REDACTED = "<redacted>";
 const CAUSE_DEPTH = 5;
-const SECRET_ASSIGNMENT = /\b(token|secret|password|passwd|api[_-]?key|authorization)(["']?\s*[=:]\s*["']?(?:(?:Bearer|Basic)\s+)?)[^\s"',;&]+/gi;
+/** Telegram's address, which carries the bot's token in its path: said apart from the list, so that the address stays readable. */
+const BOT_ADDRESS = /\/bot\d+:[A-Za-z0-9_-]+/g;
 
-/** Ordered, most specific first: the catch-all at the end is the net, not the rule. */
-const TOKEN_SHAPES: readonly TokenShape[] = [
-  [/\/bot\d+:[A-Za-z0-9_-]+/g, () => "/bot<redacted>"],
-  [/\b\d{6,}:[A-Za-z0-9_-]{20,}/g, () => REDACTED],
-  [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, () => REDACTED],
-  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, () => REDACTED],
-  [/\bxox[abprs]-[A-Za-z0-9-]{10,}/g, () => REDACTED],
-  [/\bsk-[A-Za-z0-9_-]{20,}/g, () => REDACTED],
-  [/\bAKIA[0-9A-Z]{16}\b/g, () => REDACTED],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g, () => REDACTED],
-  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_whole, scheme) => `${scheme} ${REDACTED}`],
-  [/\b[A-Za-z0-9_-]{32,}\b/g, () => REDACTED],
-];
+/** The net for what no shape of the list names: any long run of token characters. */
+const LONG_RUN = /\b[A-Za-z0-9_-]{32,}\b/g;
 
 /**
  * Whether a cause in the chain is there: neither null nor undefined.
@@ -70,11 +61,8 @@ export function describeError(error: unknown): string {
  * @param text the text to redact
  */
 export function redact(text: string): string {
-  let redacted = text.replaceAll(SECRET_ASSIGNMENT, (_whole, name, separator) => `${name}${separator}${REDACTED}`);
-  for (const [shape, replacement] of TOKEN_SHAPES) {
-    redacted = redacted.replace(shape, (whole, ...groups) => replacement(whole, ...groups));
-  }
-  return redacted;
+  const addressed = text.replaceAll(BOT_ADDRESS, () => `/bot${REDACTED}`);
+  return withSecretsReplaced(addressed, ({ kept }) => `${kept}${REDACTED}`).replaceAll(LONG_RUN, () => REDACTED);
 }
 
 /**

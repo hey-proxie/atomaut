@@ -4,9 +4,8 @@
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks } from "../pane-screen/pane-redact.ts";
-import { endingErrorLines, isExitLine, isPassedLine, isPassedResult, plainLines, testNamedBy } from "./job-failure.ts";
+import { endingErrorLines, isExitLine, isPassedLine, isPassedResult, plainLines, redacted, testNamedBy } from "./job-failure.ts";
 import type { ExcerptLimits, Failure, LineCheck } from "./log-excerpt.types.ts";
-import { TOKEN_PATTERNS } from "./token-patterns.ts";
 
 const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
 const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*FAIL\s|\s*Test Files\b)/;
@@ -32,7 +31,8 @@ const LINE_CHARS = 300;
  * @param limits.patterns the leak patterns hidden beside the token shapes
  */
 export function logExcerpt(log: string, { chars, patterns }: ExcerptLimits): string {
-  const { text } = redactLeaks(sections(plainLines(log)).join("\n"), [...TOKEN_PATTERNS, ...patterns]);
+  const found = sections(plainLines(log)).join("\n");
+  const { text } = redactLeaks(redacted(found), patterns);
   return cutMiddle(text.split("\n").map(clipped).join("\n"), chars);
 }
 

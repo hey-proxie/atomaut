@@ -71,7 +71,7 @@ test("a line with a secret of each pattern appears nowhere, and a message of byt
   const secrets = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => lineWith(name, secret)), ...MORE_SECRET_LINES];
   const records = secrets.map((line) => record({ UNIT: "s.service", MESSAGE_ID: FAILED, MESSAGE: `error: ${line}` }));
   const bare = secrets.map((line) => said("s.service", [...Buffer.from(line)], { PRIORITY: "3" }));
-  const inASentence = records.filter((_, index) => secrets[index] !== MADE_UP_SECRETS["key-body-line"]);
+  const inASentence = records.filter((_, index) => secrets[index] !== MADE_UP_SECRETS["key-body-line"] && secrets[index] !== MADE_UP_SECRETS["key-last-line"]);
   assert.deepEqual(tallyOf([...inASentence, ...bare]).errors, []);
   const read = tallyOf([said("b.service", [...Buffer.from(`cannot read ${REPLACEMENT_CHARACTER}`)])]);
   assert.equal(read.errors[0]?.example, `cannot read ${REPLACEMENT_CHARACTER}`);

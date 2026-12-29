@@ -2,8 +2,7 @@
  * A failed unit as an item of `needs_attention` (HEY-330): what a board knows of it, and the words. One unit is one item for as long as it is failed.
  * @module
  */
-import { secretPatterns } from "../../monitoring/journal.ts";
-import type { SecretPattern } from "../../monitoring/journal.types.ts";
+import { secretLines } from "../../monitoring/secret-text.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { DownUnit, Found, HandOver, LastLine } from "./items.types.ts";
 
@@ -14,13 +13,13 @@ const LINE_CHARS = 200;
 /** The services that run far more than whatever listens inside them (every pane, the board): only the holding process is ended, never the service. */
 const SHARED_SERVICE = /^((atomaut|agent-org)-(herdr|instance)|tmux)\.service$/;
 
-const isMatch = (line: string, { regex, ignoreCase }: SecretPattern): boolean => new RegExp(regex, ignoreCase ? "i" : "").test(line);
-
 /** `output`'s last line as it may be shown: cut short, and left out whole when it may hold a secret. PURE. */
 export function lastLineOf(output: string): LastLine {
-  const line = output.split("\n").map((each) => each.trim()).findLast((each) => each !== "");
-  if (line === undefined) return "none";
-  if (secretPatterns().some((pattern) => isMatch(line, pattern))) return "secret";
+  const lines = output.split("\n").map((each) => each.trim());
+  const at = lines.findLastIndex((each) => each !== "");
+  if (at === -1) return "none";
+  if (secretLines(lines)[at] === true) return "secret";
+  const line = lines[at];
   return { text: line.length <= LINE_CHARS ? line : `${line.slice(0, LINE_CHARS)}…` };
 }
 
