@@ -3,9 +3,13 @@
  * How a new-ticket request ends when its writer found nothing to file (HEY-555): finished with no failure, so it is neither retried nor listed in Needs you, with the reason on its record, in the log of the ticket whose run
  * asked and in one comment on that ticket, and recorded on the After-merge checks that wait on it.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
+import { endNeedWithNothingToFile } from "../after-merge/capability.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
 import { endWorkWithNothingToFile } from "../after-merge/work.ts";
@@ -16,7 +20,18 @@ import { isWriterAgentRunning, log, update } from "../pool/pool-state.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { writerEnded } from "../queue-store/queue.ts";
+import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { Ended, NothingEnding, NothingToFile } from "./nothing-to-file.types.ts";
+import { parseWriterOutcome } from "./writer.ts";
+
+/**
+ * What the run whose folder is `directory` found, when its outcome says there is nothing to file, or null: how a run cleared off the board before the dependency sweep read it is still told from one that is lost.
+ * @param directory the run's folder
+ */
+export function nothingFoundIn(directory: string): NothingToFile | null {
+  const read = attempt(() => parseWriterOutcome(readFileSync(join(directory, OUTCOME_FILE), "utf8")));
+  return read.ok && typeof read.value !== "string" && read.value.kind === "nothing-to-file" ? { reason: read.value.reason, tickets: read.value.tickets } : null;
+}
 
 /** The `agent` of a request a ticket's run made is that ticket's key; `mcp` and `board` are not keys. */
 const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
@@ -80,7 +95,7 @@ function endedQueue(queue: Queue, { run, found }: Ended, { askers, now }: Readon
 /** Record the end on the After-merge checks that wait on the request's work, as it ends: a finished run can be dismissed before the next sweep reads it. One that cannot be written is logged, and the sweep records it. */
 function noteOnChecks(context: PoolContext, { run, found }: Ended): void {
   const ended = new Map([run.id, run.retryOf?.id ?? run.id].map((id) => [id, found]));
-  const noted = attempt(() => changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => endWorkWithNothingToFile(file, ended)));
+  const noted = attempt(() => changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => endNeedWithNothingToFile(endWorkWithNothingToFile(file, ended), ended)));
   if (!noted.ok) log(`the end of ${run.id} could not be recorded on the After-merge checks: ${messageOf(noted.error)}`);
 }
 

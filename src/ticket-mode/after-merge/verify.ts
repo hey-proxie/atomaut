@@ -165,8 +165,9 @@ Then end on one of six outcomes:
 function workSection(check: CheckRecord, openWork: readonly string[]): string {
   const done = check.work?.doneBy === undefined ? "" : `\nThe work this check needed (${check.work.title}) was done by ${check.work.doneBy}: read that ticket and the result it records first. A second \`needs-work\` closes the check failed.\n`;
   const none = check.work?.nothingToFile === undefined ? "" : `\nA ticket was asked for the work this check needed (${check.work.title}), and there was nothing to file: ${check.work.nothingToFile.replaceAll(/\s+/g, " ")}\nRead the line again with that in mind. A second \`needs-work\` closes the check failed.\n`;
-  if (openWork.length === 0) return `${done}${none}`;
-  return `${done}${none}\nWork other checks already wait on. When one of these would also answer your line, give \`needs-work\` exactly that title, so they share its ticket:\n\n${openWork.map((title) => `- ${title}`).join("\n")}\n`;
+  const lacked = check.declinedNeed === undefined ? "" : `\nAn earlier run said this host lacks \`${check.declinedNeed.capability}\`, and there was nothing to file for it: ${check.declinedNeed.reason.replaceAll(/\s+/g, " ")}\nTry the line with that in mind. A second \`cannot-run-here\` for it closes the check failed.\n`;
+  if (openWork.length === 0) return `${done}${none}${lacked}`;
+  return `${done}${none}${lacked}\nWork other checks already wait on. When one of these would also answer your line, give \`needs-work\` exactly that title, so they share its ticket:\n\n${openWork.map((title) => `- ${title}`).join("\n")}\n`;
 }
 
 function outcomeFileHeadingOf(directory: string): string {

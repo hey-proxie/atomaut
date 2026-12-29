@@ -98,3 +98,14 @@ test("HEY-555: a request with nothing to file and no ticket is not asked again w
   await rig.sweep();
   assert.equal(rig.writers().length, 2);
 });
+
+test("HEY-555: a run that found nothing to file and was cleared off the board before the sweep read it is not asked again", async () => {
+  const rig = board({ foundNothing: () => ({ reason: "fixed already", tickets: [] }) });
+  rig.major();
+  await rig.sweep();
+  rig.store.set({ ...rig.store.get(), writers: [] });
+  await rig.sweep();
+  await rig.sweep();
+  const entry = rig.state().tickets["o/r:@x/y@2"];
+  assert.deepEqual([entry.state, entry.state === "failed" && entry.declined, rig.writers().length], ["failed", true, 0]);
+});

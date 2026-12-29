@@ -135,7 +135,7 @@ const isLeftOpen = (verdict: VerifyOutcome): verdict is OpenVerdict["verdict"] =
  * @param given.now the time
  */
 function leftOpen(file: ChecksFile, { id, verdict, now }: OpenVerdict): ChecksFile {
-  if (verdict.kind === "cannot-run-here") return parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence });
+  if (verdict.kind === "cannot-run-here") return parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence, now });
   if (verdict.kind === "read-again") return readAgain(file, { id, ...verdict }, now);
   return sendToWork(file, id, { title: verdict.ticket, why: verdict.evidence, now });
 }

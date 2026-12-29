@@ -7,6 +7,7 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { failedRequestItems } from "../../mcp/attention/failed-requests.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -18,6 +19,7 @@ import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { stopWriter, writerOf } from "../queue-store/queue.ts";
 import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { nothingFoundIn } from "./nothing-to-file.ts";
 import type { Said, Told } from "./nothing-to-file.test.types.ts";
 
 const REASON = "already fixed on main, by HEY-416\nran the test: it passes";
@@ -149,4 +151,13 @@ testEach("HEY-555: a run that cannot end with nothing to file fails", [
   if (filed.length > 0) recordFiled(world.dir, filed);
   await runEnds(world, NOTHING);
   assert.deepEqual([world.run().failure, world.run().nothingToFile], [failure, undefined]);
+});
+
+test("HEY-555: the run's folder says what it found, and only for a run that ended with nothing to file", () => {
+  const directory = temporaryDirectory("nothing-found-");
+  assert.equal(nothingFoundIn(directory), null);
+  leaveOutcome(directory, { kind: "needs-human", reason: "r" });
+  assert.equal(nothingFoundIn(directory), null);
+  leaveOutcome(directory, NOTHING);
+  assert.deepEqual(nothingFoundIn(directory), { reason: REASON, tickets: ["NBF-7"] });
 });

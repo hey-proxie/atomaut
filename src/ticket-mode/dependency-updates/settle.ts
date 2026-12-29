@@ -29,8 +29,16 @@ export async function settleRequests(context: SweepContext): Promise<void> {
 async function settleRun(context: SweepContext, key: string, entry: Requested): Promise<void> {
   const run = writerOf(context.deps.store.get(), entry.writerRun);
   if (run === undefined && entry.refusal !== undefined) failRunNotOnBoard(context, key, entry);
-  else if (run === undefined) dropRequestOfMissingRun(context, key, entry);
+  else if (run === undefined) settleMissingRun(context, key, entry);
   else if (run.phase === "finished") await settleFinishedRun(context, { key, entry, run });
+}
+
+/** A request whose run is not on the board: recorded as found nothing to file when its folder says so (HEY-555), else taken back. */
+function settleMissingRun(context: SweepContext, key: string, entry: Requested): void {
+  const found = context.deps.foundNothing?.(entry.writerRun) ?? null;
+  if (found === null) return dropRequestOfMissingRun(context, key, entry);
+  recordNothingToFile(context, { key, entry }, found);
+  context.commit();
 }
 
 function failRunNotOnBoard(context: SweepContext, key: string, entry: Requested): void {
@@ -83,7 +91,7 @@ function failNoTicket(context: SweepContext, ended: RequestEnd): void {
 }
 
 /** A request that found nothing to file (HEY-555): the existing ticket it named is the entry's, which the board does not queue; with none it is declined, and asked for again a day on at the earliest. */
-function recordNothingToFile(context: SweepContext, ended: RequestEnd, { reason, tickets }: NothingToFile): void {
+function recordNothingToFile(context: SweepContext, ended: Pick<RequestEnd, "key" | "entry">, { reason, tickets }: NothingToFile): void {
   const { key, entry } = ended;
   const { deps, state } = context;
   const [ticket] = tickets;
