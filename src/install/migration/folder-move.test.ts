@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { moveFolder, moveWhole, placeLink } from "./folder-move.ts";
+import { finishMove, moveFolder, moveWhole, placeLink } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
@@ -176,4 +176,16 @@ test("HEY-569: a move killed after a file was linked at its new path is finished
   moveFolder(folder, assert.fail);
   assert.equal(readlinkSync(old), next);
   assert.equal(existsSync(aside), false);
+});
+
+test("HEY-569: a file that both paths reach through a linked folder is not removed as its own second name", () => {
+  const root = temporaryDirectory("folder-move-linked-");
+  const [directory, linked] = [join(root, "next"), join(root, "old")];
+  mkdirSync(directory);
+  symlinkSync(directory, linked, "dir");
+  const [old, next] = [join(linked, "file"), join(directory, "file")];
+  writeFileSync(next, "only copy");
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  finishMove({ old, next }, assert.fail);
+  assert.equal(readFileSync(next, "utf8"), "only copy");
 });
