@@ -6,6 +6,7 @@ import { isReadableExpression } from "./expression.ts";
 import { fitted } from "./fit.ts";
 import { hasSecretIn } from "./hidden.ts";
 import { MAX_EXPRESSION_CHARS, MAX_POINTS, MAX_SERIES } from "./limits.ts";
+import { isSecretSeries, secretExclusion } from "./secret-series.ts";
 import { postedToStore } from "./store.ts";
 import { wholeSeries } from "./whole-series.ts";
 
@@ -43,14 +44,18 @@ async function storedFigures(input: ReadInput, named: CutWindow, ask: FiguresAsk
   }
 }
 
-/** The answer of the figure store of `stores`, within `limits`, to `query` in steps of `step` over the `window`, saying what was `cut` of the window and `raised` of the step. */
-async function figuresAnswer({ stores, limits }: ReadInput, { window, cut }: CutWindow, { query, step, cut: raised }: FiguresAsk): Promise<ReadAnswer> {
+/** The answer of the figure store of `input`, within its limits, to `query` in steps of `step` over the `window`, saying what was `cut` of the window and `raised` of the step. */
+async function figuresAnswer(input: ReadInput, { window, cut }: CutWindow, { query, step, cut: raised }: FiguresAsk): Promise<ReadAnswer> {
+  const { stores, limits } = input;
+  const signal = AbortSignal.timeout(limits.readMs);
   const body = new URLSearchParams({ query, start: String(window.sinceMs / 1000), end: String(window.untilMs / 1000), step: `${step}s` });
-  const answer = await postedToStore({ url: `${stores.metrics}/api/v1/query_range`, body, signal: AbortSignal.timeout(limits.readMs), limits });
+  const exclusion = await secretExclusion(input, signal);
+  if (exclusion !== null) body.set("extra_filters[]", exclusion);
+  const answer = await postedToStore({ url: `${stores.metrics}/api/v1/query_range`, body, signal, limits });
   if (!answer.response.ok) return storeRefusal(answer);
   const found = seriesOf(answer);
-  const { series, hidden, cut: left } = shown(found.series);
-  return answered({ step, series, hidden }, { ...window, rows: series.length, cut: [...cut, ...raised, ...found.cut, ...left], hidden });
+  const { series, cut: left } = shown(found.series);
+  return answered({ step, series }, { ...window, rows: series.length, cut: [...cut, ...raised, ...found.cut, ...left] });
 }
 
 /** The store's refusal of an expression or its failure, in the words of `text` where they pass the secret check, by the status of `response`. */
@@ -66,7 +71,7 @@ function seriesOf({ text, isStopped }: StoreAnswer): FoundSeries {
   return { series: (JSON.parse(text) as MatrixAnswer).data.result, cut: [] };
 }
 
-/** The series that are shown of `found`: none with a secret, at most the limit, each with its newest points. */
+/** The series that are shown of `found`: none with a secret, and no count of those, at most the limit, each with its newest points. */
 function shown(found: readonly StoredSeries[]): ShownSeries {
   const clean = found.filter((series) => !isSecretSeries(series));
   const kept = clean.slice(0, MAX_SERIES);
@@ -74,8 +79,5 @@ function shown(found: readonly StoredSeries[]): ShownSeries {
   const fit = fitted(kept.map(({ metric, values }) => ({ labels: metric, points: values.slice(-MAX_POINTS) })));
   const many = clean.length > MAX_SERIES ? [`${clean.length} series matched: the first ${MAX_SERIES} are kept`] : [];
   const points = long > 0 ? [`${long} series were cut to their newest ${MAX_POINTS} points`] : [];
-  return { series: fit.rows, hidden: found.length - clean.length, cut: [...many, ...points, ...fit.cut] };
+  return { series: fit.rows, cut: [...many, ...points, ...fit.cut] };
 }
-
-/** Whether a label of `metric` holds a secret, as its value or as `name=value`. */
-const isSecretSeries = ({ metric }: StoredSeries): boolean => hasSecretIn(Object.entries(metric).flatMap(([name, value]) => [value, `${name}=${value}`]));

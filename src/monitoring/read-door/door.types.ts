@@ -19,8 +19,8 @@ export type ReadInput = Readonly<{ parameters: URLSearchParams; now: number; dir
 /** What a read answers: the status, the body as sent, and what the door's log line says of it. */
 export type ReadAnswer = Readonly<{ status: number; body: Readonly<Record<string, unknown>>; log?: ReadLog }>;
 
-/** What the log line of an answered read says: never the text looked for, the expression or a row. */
-export type ReadLog = Readonly<{ sinceMs: number; untilMs: number; rows: number; cut: readonly string[]; hidden: number }>;
+/** What the log line of an answered read says: never the text looked for, the expression or a row. A read with `match` or an expression says no `hidden`, because the line is itself read through the door. */
+export type ReadLog = Readonly<{ sinceMs: number; untilMs: number; rows: number; cut: readonly string[]; hidden?: number }>;
 
 export type Read = (input: ReadInput) => Promise<ReadAnswer>;
 
@@ -90,6 +90,9 @@ export type NewestLines = Judged<Row> & Readonly<{ hasMore: boolean }>;
 /** One series as VictoriaMetrics sends it. */
 export type StoredSeries = Readonly<{ metric: Record<string, string>; values: [number, string][] }>;
 
+/** A list of label names or values as VictoriaMetrics sends it. */
+export type LabelList = Readonly<{ data: string[] }>;
+
 /** A VictoriaMetrics answer, as far as the door reads it. */
 export type MatrixAnswer = Readonly<{ data: { result: StoredSeries[] } }>;
 
@@ -99,8 +102,8 @@ export type Series = Readonly<{ labels: Record<string, string>; points: [number,
 /** The series of a store's answer, and what was cut on the way. */
 export type FoundSeries = Readonly<{ series: readonly StoredSeries[]; cut: string[] }>;
 
-/** The series that are shown, how many were hidden, and what was cut. */
-export type ShownSeries = Readonly<{ series: Series[]; hidden: number; cut: string[] }>;
+/** The series that are shown, and what was cut. */
+export type ShownSeries = Readonly<{ series: Series[]; cut: string[] }>;
 
 /** A figures ask that the door takes: the expression, the step in seconds, and what was changed of it. */
 export type FiguresAsk = Readonly<{ query: string; step: number; cut: string[] }>;

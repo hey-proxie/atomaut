@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { KEY_BLOCKS, lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "../secrets.test.support.ts";
-import { ago, jsonLines, logStore, matrix, NOW, rig, statusOf } from "./door.test.support.ts";
-import type { Asking, Rig, StoredLine } from "./door.test.types.ts";
+import { ago, figureStore, jsonLines, logStore, NOW, rig, statusOf } from "./door.test.support.ts";
+import type { Answered, Asking, Rig, StoredLine } from "./door.test.types.ts";
 
 const ERRORS = "/read/v1/errors";
 const LINES = "/read/v1/lines";
@@ -97,7 +97,7 @@ describe("what the door refuses", () => {
     const quoted = String.raw`up{name="label_replace \" x"}`;
     const { status } = await door.read(FIGURES, { query: quoted });
     assert.equal(status, 200);
-    assert.deepEqual([door.metrics[0]?.path, door.metrics[0]?.fields.get("query")], ["/api/v1/query_range", quoted]);
+    assert.deepEqual([door.metrics.at(-1)?.path, door.metrics.at(-1)?.fields.get("query")], ["/api/v1/query_range", quoted]);
   });
 });
 
@@ -151,7 +151,7 @@ describe("each cut is said", () => {
 
   test("a figure store's answer past the limit keeps its whole series", async () => {
     const big = Array.from({ length: 4 }, (_, at) => series(`{${at}"}`, 30_000));
-    const door = await rig({ metrics: () => ({ text: matrix(big) }), limits: { storeBytes: 1024 * 1024 } });
+    const door = await rig({ metrics: figureStore(big), limits: { storeBytes: 1024 * 1024 } });
     const { status, body } = await door.read(FIGURES, { query: "up" });
     const names = body.series?.map(({ labels }) => labels["name"]) ?? [];
     assert.equal(status, 200);
@@ -162,16 +162,16 @@ describe("each cut is said", () => {
 
   test("50 series of 200 points, and a smaller step is raised and said", async () => {
     const found = Array.from({ length: 51 }, (_, at) => series(`s${at}`, at === 0 ? 201 : 2));
-    const door = await rig({ metrics: () => ({ text: matrix(found) }) });
+    const door = await rig({ metrics: figureStore(found) });
     const { body } = await door.read(FIGURES, { query: "up", since: String(NOW - DAY), step: "1" });
     assert.deepEqual([body.series?.length, body.series?.[0]?.points.length, body.series?.[0]?.points[0]?.[0], body.step], [50, 200, 1, 439]);
     assert.deepEqual(body.cut, ["the step 1 s was raised to 439 s: a series holds at most 200 points", "51 series matched: the first 50 are kept", "1 series were cut to their newest 200 points"]);
-    const sent = door.metrics[0]?.fields;
+    const sent = door.metrics.at(-1)?.fields;
     assert.deepEqual([sent?.get("start"), sent?.get("end"), sent?.get("step"), sent?.get("timeout")], [String((NOW - DAY) / 1000), String(NOW / 1000), "439s", "10s"]);
   });
 
   test("exactly 200 points say nothing", async () => {
-    const door = await rig({ metrics: () => ({ text: matrix([series("a", 200)]) }) });
+    const door = await rig({ metrics: figureStore([series("a", 200)]) });
     const { body } = await door.read(FIGURES, { query: "up" });
     assert.deepEqual([body.cut, body.step], [[], 60]);
   });
@@ -190,6 +190,22 @@ describe("each cut is said", () => {
   });
 });
 
+/** Each search for "token" with a limit of `limits`, over two ordinary lines, answers and logs the same with `hidden` lines stored as without; the answers. */
+async function assertSameSearch(hidden: readonly StoredLine[], limits: readonly string[]): Promise<Answered[]> {
+  return Promise.all(limits.map((limit) => assertSame(hidden, limit)));
+}
+
+async function assertSame(hidden: readonly StoredLine[], limit: string): Promise<Answered> {
+  const clean = [{ time: ago(10_000), text: "token one" }, { time: ago(11_000), text: "token two" }];
+  const options = { storeBytes: 1024 * 1024 };
+  const [withHidden, without] = [await rig({ logs: logStore([...hidden, ...clean]), limits: options }), await rig({ logs: logStore(clean), limits: options })];
+  const answer = await withHidden.read(LINES, { match: "token", limit });
+  assert.deepEqual(answer, await without.read(LINES, { match: "token", limit }));
+  assert.deepEqual(withHidden.said, without.said);
+  assert.doesNotMatch(withHidden.said.join("\n"), /hidden/);
+  return answer;
+}
+
 const SECRET_LINES = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => lineWith(name, secret)), ...MORE_SECRET_LINES, `a key\n${KEY_BLOCKS[0]?.join("\n")}\nafter`];
 const STORED = [...SECRET_LINES, ...ORDINARY_LINES].map((text, at) => ({ time: ago(1000 + at), text }));
 
@@ -202,16 +218,16 @@ describe("secrets", () => {
     assert.deepEqual([sorted(errors.examples), errors.body.hidden], [sorted(ORDINARY_LINES), SECRET_LINES.length]);
   });
 
-  test("a search says nothing of a hidden line: the same answer whether lines with a secret hold the text or none does", async () => {
+  test("a search answers and logs the same whether a hidden line holds the text or none does, at, under and over its limit", async () => {
     const hidden = Array.from({ length: 600 }, (_, at) => ({ time: ago(1000 + at), text: `token ${GITHUB_TOKEN} ${at}` }));
-    const clean = [{ time: ago(10_000), text: "token one" }, { time: ago(11_000), text: "token two" }];
-    const withHidden = await rig({ logs: logStore([...hidden, ...clean]) });
-    const without = await rig({ logs: logStore(clean) });
-    const asked = { match: "token", limit: "1" };
-    const one = await withHidden.read(LINES, asked);
-    const other = await without.read(LINES, asked);
-    assert.deepEqual(one, other);
-    assert.deepEqual([one.texts, one.body.cut, one.body.hidden], [["token one"], ["more than 1 lines matched: the newest 1 are kept"], undefined]);
+    const [one, two, three] = await assertSameSearch(hidden, ["1", "2", "3"]);
+    assert.deepEqual([one?.texts, one?.body.cut, one?.body.hidden], [["token one"], ["more than 1 lines matched: the newest 1 are kept"], undefined]);
+    assert.deepEqual([two?.body.cut, three?.body.cut], [[], []]);
+  });
+
+  test("a hidden line too large to be read by itself hides no older line from a search", async () => {
+    const [answer] = await assertSameSearch([{ time: ago(1000), text: `token ${GITHUB_TOKEN} ${"word ".repeat(300_000)}` }], ["5"]);
+    assert.deepEqual(answer?.texts, ["token two", "token one"]);
   });
 
   test("a search for the start of a hidden secret finds nothing", async () => {
@@ -236,17 +252,36 @@ describe("secrets", () => {
     assert.deepEqual([body.failedUnits?.map(({ unit }) => unit), body.hidden], [["b.service"], 1]);
   });
 
-  test("a series with one in a label, as its value or as name=value, is left out and counted", async () => {
+  test("a series with one in a label, as its value or as name=value, is kept out of what the expression reads", async () => {
     const found = [...Object.values(MADE_UP_SECRETS).map((secret) => series(secret)), { metric: { api_key: "abcdefghijklmnop" }, values: [] }, series("ordinary")];
-    const door = await rig({ metrics: () => ({ text: matrix(found) }) });
-    const { body } = await door.read(FIGURES, { query: "up" });
+    const door = await rig({ metrics: figureStore(found) });
+    const { body } = await door.read(FIGURES, { query: "count(up)" });
     assert.deepEqual(body.series?.map(({ labels }) => labels), [{ name: "ordinary" }]);
-    assert.equal(body.hidden, found.length - 1);
+    const filter = door.metrics.at(-1)?.fields.get("extra_filters[]") ?? "";
+    assert.ok(filter.includes(`name!=${JSON.stringify(GITHUB_TOKEN)}`) && filter.includes(`api_key!="abcdefghijklmnop"`), filter);
+    assert.ok(!filter.includes("ordinary"), filter);
+  });
+
+  test("figures answer and log the same whether a hidden series is there or not: no count, no place among the 50 and no cut", async () => {
+    const clean = Array.from({ length: 50 }, (_, at) => series(`s${at}`));
+    const hidden = series(GITHUB_TOKEN);
+    const [withHidden, without] = [await rig({ metrics: figureStore([hidden, ...clean]) }), await rig({ metrics: figureStore(clean) })];
+    const asked = { query: `up{name=~"ghp_.*"} or up` };
+    const answer = await withHidden.read(FIGURES, asked);
+    assert.deepEqual(answer, await without.read(FIGURES, asked));
+    assert.deepEqual(withHidden.said, without.said);
+    assert.deepEqual([answer.body.hidden, answer.body.cut], [undefined, []]);
+  });
+
+  test("a figure store that cannot list its labels refuses the read, and its expression is not asked", async () => {
+    const door = await rig({ metrics: () => ({ status: 500, text: "" }) });
+    const { status } = await door.read(FIGURES, { query: "up" });
+    assert.deepEqual([status, door.metrics.map(({ path }) => path)], [502, ["/api/v1/labels"]]);
   });
 
   test("a store's refusal is given in its words only when they hold none", async () => {
     let said = "cannot parse near )";
-    const door = await rig({ metrics: () => ({ status: 422, text: said }), logs: () => ({ status: 500, text: said }) });
+    const door = await rig({ metrics: (asked) => (asked.path === "/api/v1/query_range" ? { status: 422, text: said } : figureStore([])(asked)), logs: () => ({ status: 500, text: said }) });
     const figures = await door.read(FIGURES, { query: "up" });
     const errors = await door.read(ERRORS);
     assert.match(figures.body.error ?? "", /refused the query \(422\): cannot parse near/);
@@ -342,8 +377,11 @@ describe("its own bounds", () => {
     await door.read(FIGURES, { query: `up{name="zzz"}` });
     await door.read(LINES, { level: "nonsense" });
     assert.equal(door.said.length, 3);
-    assert.match(door.said[0] ?? "", /^read door: lines 2026-12-29T11:00:00\.000Z to 2026-12-29T12:00:00\.000Z: 1 rows, 0 hidden, cut: nothing in 0 ms level=info$/);
+    assert.match(door.said[0] ?? "", /^read door: lines 2026-12-29T11:00:00\.000Z to 2026-12-29T12:00:00\.000Z: 1 rows, cut: nothing in 0 ms level=info$/);
     assert.match(door.said[2] ?? "", /^read door: lines answered 400 in 0 ms level=info$/);
+    assert.match(door.said[1] ?? "", /^read door: figures [^,]+: 0 rows, cut: nothing in 0 ms level=info$/);
     assert.doesNotMatch(door.said.join("\n"), /row's|zzz|words/);
+    await door.read(LINES);
+    assert.match(door.said[3] ?? "", /: 1 rows, 0 hidden, cut: nothing/);
   });
 });

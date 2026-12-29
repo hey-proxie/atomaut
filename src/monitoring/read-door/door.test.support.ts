@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { AnswerBody, Answered, Asked, Reply, Rig, RigOptions, StandIn, StoredLine } from "./door.test.types.ts";
+import type { AnswerBody, Answered, Asked, Reply, Rig, RigOptions, StandIn, StoredLine, StoredMetric } from "./door.test.types.ts";
 import { createReadDoor } from "./door.ts";
 import { FLOOR_FILE } from "./floor.ts";
 
@@ -28,7 +28,7 @@ export const matrix = (result: readonly object[]): string => JSON.stringify({ st
 /**
  * A door over a log store that answers as `logs`, a figure store as `metrics`, and a collector, with a floor long past unless `floor` says otherwise (empty for none), the `limits` given, and `write` for the collector's address when given.
  */
-export async function rig({ logs = logStore([]), metrics = () => ({ text: matrix([]) }), floor = ago(30 * 86_400_000), limits, write }: RigOptions = {}): Promise<Rig> {
+export async function rig({ logs = logStore([]), metrics = figureStore([]), floor = ago(30 * 86_400_000), limits, write }: RigOptions = {}): Promise<Rig> {
   const directory = temporaryDirectory("read-door-");
   if (floor !== "") writeFileSync(join(directory, FLOOR_FILE), `${floor}\n`);
   const stores = await Promise.all([standIn(logs), standIn(metrics), standIn(() => ({ status: 204, text: "" }))]);
@@ -46,6 +46,21 @@ async function answerOf(url: string): Promise<Answered> {
   const body = await response.json() as AnswerBody;
   return { status: response.status, body, texts: (body.lines ?? []).map(({ text }) => text), examples: (body.errors ?? []).map(({ example }) => example) };
 }
+
+/** A figure store that holds `result`: it lists its labels, and answers a query with the series that the query's extra filter leaves. */
+export function figureStore(result: readonly StoredMetric[]): Reply {
+  return ({ path, fields }) => {
+    if (path === "/api/v1/labels") return listOf(result.flatMap(({ metric }) => Object.keys(metric)));
+    const label = /^\/api\/v1\/label\/([^/]+)\/values$/.exec(path)?.[1];
+    if (label !== undefined) return listOf(result.flatMap(({ metric }) => metric[label] ?? []));
+    return { text: matrix(result.filter(({ metric }) => !isExcluded(metric, fields.get("extra_filters[]") ?? ""))) };
+  };
+}
+
+const listOf = (all: readonly string[]) => ({ text: JSON.stringify({ status: "success", data: [...new Set(all)] }) });
+
+const isExcluded = (metric: Readonly<Record<string, string>>, filter: string): boolean =>
+  filter.matchAll(/(\w+)!=("(?:\\.|[^"\\])*")/g).some(([, name, value]) => metric[name ?? ""] === JSON.parse(value ?? ""));
 
 /** A log store that holds `lines` and answers the queries of the door over the window each names. */
 export function logStore(lines: readonly StoredLine[]): Reply {

@@ -23,6 +23,9 @@ export type RigOptions = { logs?: Reply; metrics?: Reply; floor?: string; limits
 /** The requests a test makes: each method on each path. */
 export type Asking = { paths: readonly string[]; methods: readonly string[] };
 
+/** One series of the stand-in figure store. */
+export type StoredMetric = { metric: Record<string, string>; values: unknown[] };
+
 /** What the door answered: its status, its body, and the parts of it the tests read. */
 export type Answered = { status: number; body: AnswerBody; texts: string[]; examples: string[] };
 

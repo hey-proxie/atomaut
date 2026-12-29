@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 import { refusal } from "./answers.ts";
 import { iso } from "./asked.ts";
-import type { AskedPath, Door, DoorOptions, ReadAnswer, ReadInput, ReadRequest } from "./door.types.ts";
+import type { AskedPath, Door, DoorOptions, ReadAnswer, ReadInput, ReadLog, ReadRequest } from "./door.types.ts";
 import { errorsRead } from "./errors-read.ts";
 import { figuresRead } from "./figures.ts";
 import { DOOR_LIMITS, READS_AT_ONCE } from "./limits.ts";
@@ -101,6 +101,12 @@ async function readOrFailed(read: ReadRequest["read"], input: ReadInput): Promis
 
 /** What the door logs of the read `name`, which took `tookMs`: its `status`, or what its `log` says, never the text looked for, the expression or a row. */
 function logLine(name: string, { status, log }: ReadAnswer, tookMs: number): string {
-  const what = log === undefined ? `answered ${status}` : `${iso(log.sinceMs)} to ${iso(log.untilMs)}: ${log.rows} rows, ${log.hidden} hidden, cut: ${log.cut.join("; ") || "nothing"}`;
+  const what = log === undefined ? `answered ${status}` : readWords(log);
   return `read door: ${name} ${what} in ${tookMs} ms level=${status >= 500 ? "warn" : "info"}`;
+}
+
+/** The window from `sinceMs` to `untilMs`, the `rows`, what was `hidden` where the read may say it, and what was `cut`. */
+function readWords({ sinceMs, untilMs, rows, hidden, cut }: ReadLog): string {
+  const left = hidden === undefined ? "" : ` ${hidden} hidden,`;
+  return `${iso(sinceMs)} to ${iso(untilMs)}: ${rows} rows,${left} cut: ${cut.join("; ") || "nothing"}`;
 }

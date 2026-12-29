@@ -12,3 +12,5 @@ VictoriaLogs and VictoriaMetrics ask for no sign-in and serve reading, writing a
 ## Consequences
 
 Whatever can reach the shipping host's loopback can ask the door, so the door itself is the boundary: it alone decides what is read, how much, and what is hidden. A new kind of read is a change to its code, not a setting.
+
+A search by `match` and a figures expression can ask about what is hidden, so their answers and the door's log lines for them must not depend on it (HEY-592, the decision of 2026-12-29). The door therefore says no hidden count for either, pages a search until it has its lines, and keeps series with a secret label out of what an expression reads. One difference remains and is accepted: the time an answer takes. A search passes each hidden line that fits before it reaches the older ones, so very many of them make it slow, up to the read's time running out.

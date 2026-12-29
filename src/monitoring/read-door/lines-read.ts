@@ -34,7 +34,7 @@ async function linesAnswer(input: ReadInput, ask: LinesAsk, { window, cut }: Cut
   const stopped = ask.isSearch ? [] : store.cut();
   const all = [...cut, ...ask.cut, ...more, ...stopped, ...shortenedCut(found.shortened), ...fit.cut];
   const count = ask.isSearch ? {} : { hidden: found.hidden };
-  return answered({ lines: fit.rows.toReversed(), ...count }, { ...window, rows: fit.rows.length, cut: all, hidden: found.hidden });
+  return answered({ lines: fit.rows.toReversed(), ...count }, { ...window, rows: fit.rows.length, cut: all, ...count });
 }
 
 /** The search of the `filter` over `window` through `store`, given up after the time `limits` give a read. */
@@ -73,12 +73,14 @@ async function cleanMatches(input: ReadInput, search: Search, limit: number): Pr
 /** How far the search is after the page of `search`, asked as `input` says, that follows the `offset` lines passed, its clean lines added to `clean`. */
 async function afterPage(input: ReadInput, search: Search, { offset, clean }: SearchSoFar): Promise<SearchSoFar> {
   const rows = await pageOf(input, search, { offset, size: MAX_LINES + 1 });
-  return { offset: offset + rows.length, clean: [...clean, ...rows.filter((row) => isClean(row))], isDone: isLastPage(rows.length, search) };
+  return { offset: offset + Math.max(rows.length, 1), clean: [...clean, ...rows.filter((row) => isClean(row))], isDone: isLastPage(rows.length, search) };
 }
 
-/** Whether a page of `count` lines was the last of its search: a short page is, unless the door `isStopped` reading it. */
+/**
+ * Whether a page of `count` lines was the last of its search: a short page is, unless the door `isStopped` reading it. A stopped page with no whole line holds one line that is over the limit by itself: the
+ * search passes it, so that a hidden line of that size hides no older one.
+ */
 function isLastPage(count: number, { isStopped }: Search): boolean {
-  if (count === 0) return true;
   return count <= MAX_LINES && !isStopped();
 }
 
