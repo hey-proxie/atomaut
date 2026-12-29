@@ -52,7 +52,7 @@ test("HEY-560: only the next try of a wide run is limited to what it books", () 
 test("HEY-560: a test run given the one job that does not fit is still limited to what it books", () => {
   const look = { ledger: [], sample: hostSample({}), state: null, runCores: 0 };
   const budget = { jobs: 1, memoryBytes: GB, state: null, reason: "made up" };
-  const given = oneThatDoesNotFit({ pid: 1, name: "sw", wide: true }, { peaks: PEAKS, budget, look });
+  const given = oneThatDoesNotFit({ pid: 1, name: "sw", wide: true }, { peaks: PEAKS, budget, look, room: GB });
   assert.deepEqual([given.isLimitBooked, given.memoryBytes], [true, Math.ceil(3 * GB * 1.2)]);
 });
 
