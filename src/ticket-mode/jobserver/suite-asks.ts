@@ -119,7 +119,7 @@ export function suiteWaiter(lease: Lease, reply: Reply, { since, sample, peaks }
   const least = leaseLeast(lease, sample);
   const isRaised = had < least && asked === undefined && single !== true;
   const jobs = isRaised ? least : had;
-  const ask: Ask = { pid, name, ...(command !== undefined && { command }), suite: true, wide: true, capsApart: true };
+  const ask: Ask = { pid, name, ...(command !== undefined && { command }), suite: true, wide: true };
   const needed = isRaised && !isWide(lease) ? cutTo(peaks, ask, { jobs, basis: jobs }).memoryBytes : hadBytes;
   const resumes = { id: lease.id, wanted: { jobs, memoryBytes: Math.max(hadBytes, needed) }, ...(isWide(lease) && { least: Math.min(least, jobs) }) };
   return { ask, asker: { unit, pid }, reply, since, service, patience: { from: since }, resumes };
