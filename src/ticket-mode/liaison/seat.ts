@@ -17,49 +17,34 @@
  * answered, twice (the second reading is the write's own, as `startSeat`'s is), and shows no liaison that is alive.
  * @module
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdirSync, readFileSync,writeFileSync } from "node:fs";
+import { dirname,join } from "node:path";
 
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
-import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
+import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { isPaneShellNotReady } from "../pool-start/pool-start.ts";
-import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
-import type { ParsedHost } from "./index.types.ts";
-import type { AgentListAnswer, AgentListRow, HerdrCall, LiaisonMcpConfig, LiaisonTier, OpenedPane, ShippedRoster, ShippedSeat, TicketsWithAssistant, TicketsWithTier } from "./seat.types.ts";
-import { readHost, wantedSeat } from "./seat-host.ts";
-import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
+import type { HerdrCall, OpenedPane, SeatPlace, ShippedRoster, ShippedSeat } from "./seat.types.ts";
+import { startAgent } from "./seat/agent-start.ts";
+import { liaisonAssistantFlags, liaisonFirstPrompt } from "./seat/assistant.ts";
+import { IdleCompaction } from "./seat/compaction.ts";
+import { livenessOf } from "./seat/listing.ts";
+import { LIAISON_SEAT } from "./seat/name.ts";
+import { LIAISON_ROSTER } from "./seat/roster.ts";
+import { liaisonMcpConfig, liaisonPaneEnvironment, liaisonTierOf } from "./seat/start-line.ts";
+import { readHost,wantedSeat } from "./seat-host.ts";
+import { seatStartFlags } from "./seat-launch.ts";
 import { continueFlags, keepStyleNote } from "./seat-memory.ts";
-import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
-export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
-
-/** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
-export const LIAISON_SEAT = "liaison";
 
 /** The least time between two sweeps: the pool's pass runs every 30 s, and a seat that keeps dying is started again at most once a minute, each time said in the log. */
 export const LIAISON_EVERY_MS = 60_000;
-
-
-/** The roster the tool ships for a ticket-only host, and the brief it names, beside this file. */
-export const LIAISON_ROSTER = fileURLToPath(new URL("sessions.json", import.meta.url));
 
 /** The seat's folder under the state directory: not a ticket's worktree, so no ticket hook applies there. */
 export const LIAISON_FOLDER = "liaison";
 
 /** How long one of herdr's reads or closes is waited for, in ms. */
 const READ_MS = 30_000;
-
-/** How long `agent start` is waited for: herdr waits on Claude's start, and a slow one has been measured past 30 s. */
-const START_MS = 90_000;
-
-/** herdr refuses an agent start until the new pane's shell is at its prompt: the start is tried again this often, this many times. */
-const SHELL_TRY_MS = 500;
-const SHELL_TRIES = 30;
 
 const keepers = new WeakMap<PoolContext, SeatKeeper>();
 
@@ -92,12 +77,12 @@ class SeatKeeper {
   #sweptAt: number | null = null;
   #last: string | null = null;
   #running: Promise<void> | null = null;
-  #idleSince: number | null = null;
   readonly #call: HerdrCall;
   readonly #ctx: PoolContext;
   readonly #hostFile: string;
   readonly #session: string;
   readonly #folder: string;
+  readonly #compaction: IdleCompaction;
 
   constructor(context: PoolContext, hostFile: string) {
     this.#ctx = context;
@@ -105,6 +90,7 @@ class SeatKeeper {
     this.#session = context.settings.herdrSession;
     this.#folder = join(context.settings.stateDir, LIAISON_FOLDER);
     this.#call = (commandArguments, options) => context.herdrCall(commandArguments, READ_MS, options);
+    this.#compaction = new IdleCompaction({ context, call: this.#call, session: this.#session, folder: this.#folder, say: (line) => this.#say(line) });
   }
 
   /** Settles when the sweep begun last has ended. */
@@ -161,65 +147,19 @@ class SeatKeeper {
    * @param seat the workspaces herdr lists with the seat's label
    */
   async #keepRunning(seat: readonly ListedAgent[]): Promise<void> {
-    const alive = await this.#alive(seat);
+    const alive = await livenessOf({ call: this.#call, session: this.#session }, seat);
     if (alive === null) this.#say("liaison: not checked: herdr's agent list could not be read, so a seat that may be running was left alone");
-    else if (alive) await this.#compactWhenIdle(seat);
+    else if (alive) await this.#compactIfIdle(seat);
     else await this.#start(seat);
   }
 
   /**
-   * Compact a running seat that has sat idle for {@link LIAISON_IDLE_BEFORE_COMPACT_MS} and whose last turn is over {@link compactThresholdFor} its model, so the compaction is not left for the
-   * next order to wait behind. Said once, and a refusal said too.
+   * A running seat has nothing wrong to say any more, and is compacted when it has sat idle long enough.
    * @param seat the workspaces herdr lists with the seat's label
    */
-  async #compactWhenIdle(seat: readonly ListedAgent[]): Promise<void> {
+  async #compactIfIdle(seat: readonly ListedAgent[]): Promise<void> {
     this.#last = null;
-    if (!this.#idleLongEnough(seat)) return;
-    const turn = LIAISON_CONTEXT.lastTurn(this.#folder);
-    if (turn === null || turn.cacheRead <= compactThresholdFor(turn.model)) return;
-    this.#idleSince = null;
-    const workspace = seat.find((agent) => agent.paneless !== true && agent.workspace !== undefined)?.workspace;
-    if (workspace !== undefined) await this.#compact(rootPaneOf(workspace), turn.cacheRead);
-  }
-
-  /** Whether the `seat` (the workspaces herdr lists with its label) has been idle, at every sweep, for {@link LIAISON_IDLE_BEFORE_COMPACT_MS}. */
-  #idleLongEnough(seat: readonly ListedAgent[]): boolean {
-    const isIdle = seat.some((agent) => agent.paneless !== true && (agent.status === "idle" || agent.status === "done"));
-    if (isIdle) this.#idleSince ??= this.#ctx.now();
-    else this.#idleSince = null;
-    return this.#idleSince !== null && this.#ctx.now() - this.#idleSince >= LIAISON_IDLE_BEFORE_COMPACT_MS;
-  }
-
-  /** Send the seat in `pane` `/compact`, saying so with `tokens`, its last cache read; a refusal is said and left for the next sweep. Herdr is asked by pane: it answers `agent_not_found` to a name. */
-  async #compact(pane: string, tokens: number): Promise<void> {
-    try {
-      await this.#call(["--session", this.#session, "agent", "prompt", pane, "/compact"], { resent: true });
-      log(`liaison: compacted while idle, at ${tokens} tokens (session ${this.#session})`);
-    } catch (error) {
-      this.#say(atRefusalLevel(`liaison: not compacted: ${herdrRefusal(error)}`, error));
-    }
-  }
-
-  /**
-   * Whether a liaison is running, or null when that cannot be told. A workspace whose pane herdr no longer has is ended. One listed in any status but `unknown` has an agent in it. One that reads `unknown` is a
-   * workspace with no agent, or an agent herdr cannot classify: `agent list` says which.
-   * @param seat the workspaces herdr lists with the seat's label
-   */
-  async #alive(seat: readonly ListedAgent[]): Promise<boolean | null> {
-    const standing = seat.filter((agent) => agent.paneless !== true);
-    if (standing.some((agent) => agent.status !== "unknown")) return true;
-    if (standing.length === 0) return false;
-    const housed = await this.#housed();
-    return housed === null ? null : standing.some(({ workspace }) => workspace !== undefined && housed.has(workspace));
-  }
-
-  /** The workspaces `herdr agent list` shows an agent in; null when herdr cannot be asked or does not answer a list. */
-  async #housed(): Promise<Set<string> | null> {
-    try {
-      return housedWorkspaces(JSON.parse(await this.#call(["--session", this.#session, "agent", "list"])));
-    } catch {
-      return null;
-    }
+    await this.#compaction.whenIdle(seat);
   }
 
   /** Start the seat in its own workspace, after closing the workspaces `stale` that were left with its label and no agent. Every refusal is said and leaves nothing half open. */
@@ -247,23 +187,10 @@ class SeatKeeper {
    */
   #launch(): string[] | string {
     try {
-      return this.#prepared();
+      return preparedLaunch({ context: this.#ctx, hostFile: this.#hostFile, folder: this.#folder });
     } catch (error) {
       return messageOf(error).split("\n", 1)[0];
     }
-  }
-
-  /** The folder made and trusted, `mcp.json` written, and the start line's tail. Throws when any of that cannot be done. */
-  #prepared(): string[] {
-    const { entry, brief } = shippedSeat();
-    const host = readHost(this.#hostFile);
-    const seat = { ...entry, ...liaisonTierOf(host) };
-    mkdirSync(this.#folder, { recursive: true });
-    this.#ctx.trustDirs([this.#folder]);
-    const mcp = join(this.#folder, "mcp.json");
-    writeFileSync(mcp, `${JSON.stringify(liaisonMcpConfig(this.#hostFile), null, 2)}\n`);
-    keepStyleNote(this.#folder, host);
-    return [liaisonFirstPrompt(brief, host), "--mcp-config", mcp, ...continueFlags(this.#folder), ...liaisonAssistantFlags(host), ...seatStartFlags(seat)];
   }
 
   /**
@@ -273,36 +200,10 @@ class SeatKeeper {
    * @param stale the workspaces of a seat that died, which this replaces; none for a first start
    */
   async #launchIn(opened: OpenedPane, launch: readonly string[], stale: readonly ListedAgent[]): Promise<void> {
-    const refused = await this.#startAgent(agentStartArguments(LIAISON_SEAT, "claude", { pane: opened.pane, agentTail: [...launch], session: this.#session }));
+    const refused = await startAgent(this.#ctx, agentStartArguments(LIAISON_SEAT, "claude", { pane: opened.pane, agentTail: [...launch], session: this.#session }));
     if (refused !== null && !(await this.#listedUp())) return this.#say(`liaison: not started: herdr refused to start it (${herdrRefusal(refused)})${await closedNoteAsync(this.#call, opened.workspace, { session: this.#session })}`);
     const where = `in workspace ${opened.workspace} (session ${this.#session})`;
     this.#done(stale.length > 0 ? `liaison: started again ${where}` : `liaison: started ${where}`);
-  }
-
-  /**
-   * Run herdr's `agent start` for `commandArguments`, trying again while the pane's shell is not ready. Null when it started; else what herdr refused with.
-   * @param commandArguments the arguments of the start
-   */
-  async #startAgent(commandArguments: string[]): Promise<unknown> {
-    let refused = await this.#tryStart(commandArguments);
-    for (let attempt = 1; refused !== null && isPaneShellNotReady(refused) && attempt < SHELL_TRIES; attempt++) {
-      await this.#ctx.wait(SHELL_TRY_MS);
-      refused = await this.#tryStart(commandArguments);
-    }
-    return refused;
-  }
-
-  /**
-   * One `agent start`: null when herdr started it, else what it refused with.
-   * @param commandArguments the arguments of the start
-   */
-  async #tryStart(commandArguments: string[]): Promise<unknown> {
-    try {
-      await this.#ctx.herdrAsync(commandArguments, START_MS);
-      return null;
-    } catch (error) {
-      return error;
-    }
   }
 
   /** Whether herdr lists the seat with an agent in it: a start can outlast its timeout and still succeed. */
@@ -368,103 +269,23 @@ class SeatKeeper {
   }
 }
 
-/** The workspaces `answer`, herdr's `agent list`, shows an agent in, by the workspace id or the id its pane `<workspace>:<pane>` carries; null when it is not a list. */
-function housedWorkspaces(answer: unknown): Set<string> | null {
-  const agents = (answer as AgentListAnswer | null)?.result?.agents;
-  return Array.isArray(agents) ? new Set(agents.flatMap(workspaceIdsOf)) : null;
-}
-
-/**
- * The ids of the workspace one row of `agent list` names, by its `workspace_id` and by its pane.
- * @param agent one row of the list
- */
-function workspaceIdsOf(agent: AgentListRow | null): string[] {
-  const ids = [agent?.workspace_id, String(agent?.pane_id ?? "").split(":", 1)[0]];
-  return ids.filter((id): id is string => typeof id === "string" && id !== "");
-}
-
-/** The words a `tickets.liaison` value may hold for the seat's model and effort: what `claude --model` and `--effort` take, and nothing that could carry another flag. */
-const TIER_WORD = /^[a-z0-9][a-z0-9.-]*$/;
-
-/** Whether `value` is a string that {@link TIER_WORD} accepts. */
-const isTierWord = (value: unknown): value is string => typeof value === "string" && TIER_WORD.test(value);
-
-/**
- * The seat's `model` and `effort` from the host file's `tickets.liaison`, each only when it is one {@link TIER_WORD}: a voice host may run its liaison on a faster tier, so a spoken question is answered in a
- * second and not in a Sonnet turn. Nothing, or a value that is not a word, keeps the shipped defaults. A change takes effect when the seat is next started.
- * @param host the parsed host file, or null when it could not be read
- */
-export function liaisonTierOf(host: ParsedHost | null): LiaisonTier {
-  const tickets = host?.tickets as TicketsWithTier | undefined;
-  const tier = tickets?.liaison ?? {};
-  return { ...(isTierWord(tier.model) && { model: tier.model }), ...(isTierWord(tier.effort) && { effort: tier.effort }) };
-}
-
-/** The brief beside the roster that widens the seat into the person's assistant, read when `tickets.liaison.assistant` is on. */
-export const LIAISON_ASSISTANT_BRIEF = join(dirname(LIAISON_ROSTER), "assistant.md");
-
-/**
- * The flags an assistant liaison adds: `--chrome`, so the Claude in Chrome tools are there. None for a liaison that is not one. They go before the seat's own flags, which end with the list `--disallowedTools` takes.
- * @param host the parsed host file, or null when it could not be read
- */
-export function liaisonAssistantFlags(host: ParsedHost | null): string[] {
-  return isLiaisonAssistant(host) ? ["--chrome"] : [];
-}
-
-/**
- * What the seat is told when it starts: the seat's first prompt, and for an assistant liaison, the brief that widens it ({@link LIAISON_ASSISTANT_BRIEF}) to read next.
- * @param brief the path of the seat's brief
- * @param host the parsed host file, or null when it could not be read
- */
-export function liaisonFirstPrompt(brief: string, host: ParsedHost | null): string {
-  const first = seatFirstPrompt(LIAISON_SEAT, brief);
-  return isLiaisonAssistant(host) ? `${first} ${ASSISTANT_START_LINE}` : first;
-}
-
-/** What an assistant seat's start prompt adds, and only that: herdr types the start command as ONE shell line, which a terminal caps at {@link TERMINAL_LINE_BYTES} (2026-12-17: 1689 bytes, no start). */
-export const ASSISTANT_START_LINE = "Then read `assistant.md` beside it: on this host you are also the person's assistant on their Mac. Its write rule, and its step before your first reply, hold from your first message.";
-
-/** The longest line a macOS terminal takes in canonical mode (`MAX_CANON`). */
-export const TERMINAL_LINE_BYTES = 1024;
-
-/** An assistant seat's rule for every write, quoted word for word in its brief (2026-12-17: it may do anything, never without a yes). */
-export const ASSISTANT_WRITES_ASK_FIRST = "You may make any write, including changing a ticket and messaging someone else. A write the person asked for (\"comment and cancel it\", \"assign it back to Anita\") is already their yes: do it, then say in one line what you did. Ask first, saying exactly what you will do and where, only for a write they did not ask for, and read out a message to someone else before sending it, unless they gave you its words; then act only on their yes. Reading, opening and looking need no yes: when you are working through a list with the person, once they have said what to do with one item and you have done it, open the next and tell them about it, without asking whether to. Telling them about an item is not doing it: then wait for their call, however long they take, and never move on by yourself. When they spoke to you, your written answer after the spoken reply is one short line: they are listening, not reading. Never push, merge or reveal a secret.";
-
-/** What an assistant seat does before its first reply, quoted word for word in its brief, so the person does not wait in silence for tools (2026-12-17: 5 to 9 s). */
-export const ASSISTANT_TOOLS_FIRST = "Before your first reply, load in one ToolSearch call the tools you have for Linear issues and their comments, for Slack channels, threads and search, and the Claude in Chrome tools for a tab.";
-
-/**
- * Whether the host file's `tickets.liaison.assistant` is on: the person wants the liaison to act for them on the machine, and in their Chrome, and not only read the board. Anything but `true` is off.
- * @param host the parsed host file, or null when it could not be read
- */
-export function isLiaisonAssistant(host: ParsedHost | null): boolean {
-  const tickets = host?.tickets as TicketsWithAssistant | undefined;
-  return tickets?.liaison?.assistant === true;
+/** The seat's `folder` made and trusted through `context`, `mcp.json` written naming `hostFile`, and the start line's tail. Throws when any of that cannot be done. */
+export function preparedLaunch({ context, hostFile, folder }: SeatPlace): string[] {
+  const { entry, brief } = shippedSeat();
+  const host = readHost(hostFile);
+  const seat = { ...entry, ...liaisonTierOf(host) };
+  mkdirSync(folder, { recursive: true });
+  context.trustDirs([folder]);
+  const mcp = join(folder, "mcp.json");
+  writeFileSync(mcp, `${JSON.stringify(liaisonMcpConfig(hostFile), null, 2)}\n`);
+  keepStyleNote(folder, host);
+  return [liaisonFirstPrompt(brief, host), "--mcp-config", mcp, ...continueFlags(folder), ...liaisonAssistantFlags(host), ...seatStartFlags(seat)];
 }
 
 /** The shipped roster's entry for the seat, and the path of the brief beside it. Throws when the file is not what the tool ships. */
-function shippedSeat(): ShippedSeat {
+export function shippedSeat(): ShippedSeat {
   const { live } = JSON.parse(readFileSync(LIAISON_ROSTER, "utf8")) as ShippedRoster;
   const entry = live.find(({ name }) => name === LIAISON_SEAT);
   if (entry?.brief === undefined) throw new Error(`the shipped roster ${LIAISON_ROSTER} names no brief for ${LIAISON_SEAT}`);
   return { entry, brief: join(dirname(LIAISON_ROSTER), entry.brief) };
-}
-
-/**
- * The environment of the seat's pane: the host file, so `atomaut` finds this host, and the GitHub account the board runs as, which `chairman:reply` asks for. No ticket variable: `atomaut mcp` refuses to start
- * under one.
- * @param hostFile the host file the board runs on
- * @param environment the board's own environment, for its GitHub account
- */
-export function liaisonPaneEnvironment(hostFile: string, environment: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
-  const account = environment.GH_CONFIG_DIR;
-  return { ATOMAUT_HOST: hostFile, ...(!(account === undefined || account === "") && { GH_CONFIG_DIR: account }) };
-}
-
-/**
- * What `--mcp-config` names: the board's own tools, served by the `atomaut` on the `PATH` (the one the units run), for the host at `hostFile`.
- * @param hostFile the host file the board runs on
- */
-export function liaisonMcpConfig(hostFile: string): LiaisonMcpConfig {
-  return { mcpServers: { [MCP_SERVER_NAME]: { command: "atomaut", args: ["mcp"], env: { ATOMAUT_HOST: hostFile } } } };
 }
