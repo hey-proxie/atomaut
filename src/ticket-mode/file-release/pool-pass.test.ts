@@ -61,6 +61,7 @@ test("HEY-595: the pass releases a waiting run's file, starts the ticket behind 
   made.status.set(NAME, "idle");
   for (let count = 0; count < 3; count += 1) await pass();
   assert.equal(made.entry("NBF-1").working?.woke, undefined, "not woken while the other run holds it");
+  assert.equal(made.entry("NBF-1").working?.waitText, `Waiting on the file ${FILE} (with NBF-2)`, "the wait reads who has that file");
   patch("NBF-2", { paths: [`${REPO}:src/other.ts`] });
   for (let count = 0; count < 3; count += 1) await pass();
   assert.match(promptsSent().join("\n"), /src\/session\.ts is yours again/);
