@@ -1,9 +1,11 @@
 /** A small checkout the `slow-core` command is run on (HEY-441). */
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Check } from "./slow-core.e2e.types.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
 export const CLI = join(REPOSITORY, "scripts", "slow-core", "slow-core.ts");
@@ -28,4 +30,9 @@ export function checkoutWith(files: Record<string, string>): string {
   }
   symlinkSync(join(REPOSITORY, "node_modules"), join(root, "node_modules"));
   return root;
+}
+
+/** Look ten times a second until `isDone`. */
+export async function until(isDone: Check): Promise<void> {
+  while (!isDone()) await delay(100);
 }

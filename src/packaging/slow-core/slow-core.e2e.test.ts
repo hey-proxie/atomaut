@@ -5,15 +5,13 @@ import { once } from "node:events";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { ENDS_ON_TIME } from "../../../scripts/slow-core/ends-on-time.ts";
 import { runFiles } from "../../../scripts/slow-core/run.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
-import type { Check } from "./slow-core.e2e.types.ts";
-import { checkoutWith, CLI, STEADY } from "./slow-core.test.support.ts";
+import { checkoutWith, CLI, STEADY, until } from "./slow-core.test.support.ts";
 
 /** Ends a program that starts another every 250 ms as soon as it has started one, so ending it late starts more. */
 const COUNTS_ON_SPEED = `import { test } from "@rstest/core";
@@ -93,10 +91,6 @@ test("a test or hook has a minute, so that a hang fails while the check still ha
   const { default: slow } = await import("../../../scripts/slow-core/rstest.config.ts");
   assert.deepEqual([slow.testTimeout, slow.hookTimeout], [60_000, 60_000]);
 });
-
-async function until(isDone: Check): Promise<void> {
-  while (!isDone()) await delay(100);
-}
 
 test("interrupting the command ends the test run it started", async () => {
   const root = checkoutWith({ "src/hangs.e2e.test.ts": HANGS });
