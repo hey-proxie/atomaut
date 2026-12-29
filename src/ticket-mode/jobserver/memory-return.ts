@@ -45,7 +45,7 @@ const withMoved = (ledger: readonly Lease[], moved: Lease): Lease[] => ledger.ma
 /** `lease` with its watch ended, which a later look starts anew. PURE. */
 const unwatched = ({ recent: _ended, ...lease }: Lease): Lease => lease;
 
-/** `lease` with what its scopes hold together by `sample`, taken at `now`: the most they ever held, and each look of the last {@link IDLE_WINDOW_MS}. A scope that is not seen ends the watch. PURE. */
+/** `lease`, when it has a scope, with what it uses by `sample` ({@link leaseBytes}), taken at `now`: the most they ever held, and each look of the last {@link IDLE_WINDOW_MS}. A use that is not seen ends the watch. PURE. */
 function withUseSeen(lease: Lease, { sample, now }: UseSeen): Lease {
   const { recent } = lease;
   const used = lease.scope === undefined ? null : leaseBytes(lease, sample);

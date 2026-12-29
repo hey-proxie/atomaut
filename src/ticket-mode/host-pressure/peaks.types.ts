@@ -1,7 +1,7 @@
 import type { CgroupCpu } from "./lease-trees.types.ts";
 import type { HostSample, ScopeSample } from "./sample.types.ts";
 
-/** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. `jobs` is how many jobs a command's lease held, so its memory can be shared out for each (HEY-246); a peak from an earlier release has none. `whole` marks one made of the lease's process tree (HEY-584). */
+/** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. `jobs` is how many jobs a command's lease held, so its memory can be shared out for each (HEY-246); a peak from an earlier release has none. `whole` marks one recorded since a command is read by its process tree (HEY-584), which no migration drops. */
 export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number; jobs?: number; busiest?: Busiest; whole?: true }>;
 
 /** The most cores a command used between two looks (HEY-581), the cores `of` which its scope could use then, and whether its quota stopped it (`held`). */

@@ -78,7 +78,7 @@ export function lentBy(ledger: Ledger): Lent {
   };
 }
 
-/** The reserved memory of the leases of `ledger` that their scopes, among those of the `sample`, do not use yet. PURE. */
+/** The reserved memory of the leases of `ledger` with a scope that they do not use yet by `sample`. PURE. */
 function unusedInScopes(ledger: Ledger, sample: HostSample): number {
   return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - (leaseBytes(lease, sample) ?? 0))), 0);
 }
