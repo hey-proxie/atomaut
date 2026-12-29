@@ -334,6 +334,11 @@ export function originRepositoryOf(git: CommandRead, code: readonly CodeReposito
   return code.some((entry) => entry.repo === remote) ? remote : undefined;
 }
 
+/**
+ * The `owner/name` of the GitHub repository `origin` is, or undefined when it cannot be read or is none. The host is read in any case, with a port
+ * before the path (`ssh.github.com:443/`), and the address may end in `.git`, a slash, or both.
+ * @param git runs one git command
+ */
 export function remoteSlugOf(git: CommandRead): string | undefined {
   try {
     return /github\.com(?::\d+\/|[:/])([^/\s]+\/[^/\s]+?)(?:\.git)?\/?\s*$/i.exec(git(["remote", "get-url", "origin"]))?.[1];

@@ -326,7 +326,7 @@ function invocationOf(argv: string[], dependencies: InvocationDependencies): Inv
   const placed = mode === "edit" ? editRepository(given, dependencies.git ?? defaultGit) : { rest: given };
   if ("refusal" in placed) return { refusal: `${placed.refusal}\n`, exitCode: EXIT_NOTHING_SENT };
   const crossRepository = otherRepositoryOf({ mode, rest: given, body, ...dependencies });
-  return { mode, body, crossRepo: crossRepository, rest: crossRepository !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepository] : placed.rest };
+  return { mode, body, crossRepo: crossRepository, rest: crossRepository !== null && flagAfter(given, "--repo") === null ? [...placed.rest, "--repo", crossRepository] : placed.rest };
 }
 
 /**
