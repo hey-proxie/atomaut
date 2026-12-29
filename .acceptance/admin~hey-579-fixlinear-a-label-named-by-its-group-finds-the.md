@@ -6,5 +6,5 @@ Acceptance:
 ```bash
 node --import ./src/test-host/test-host-setup.ts --test plugins/linear/team-label.test.ts plugins/linear/run-filing.test.ts plugins/linear/tracker-writes.test.ts plugins/linear/setup.test.ts src/ticket-mode/run-filing/label-names.test.ts src/ticket-mode/run-filing/file.test.ts
 node --import ./src/test-host/test-host-setup.ts --test --test-name-pattern="HEY-579|HEY-285" src/ticket-mode/pool/reviewers/reviewer-waits-and-queued-writes.test.ts
-! git grep -nE "labelIdOf|labelFor\(" -- plugins/linear
+test -z "$(git grep -nE 'labelIdOf|labelFor\(' -- plugins/linear)"
 ```
