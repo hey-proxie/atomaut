@@ -94,3 +94,22 @@ test("HEY-575: faults of what the code does are chosen before those of literals 
   assert.deepEqual(starts(3), [1, 3, 4]);
   assert.deepEqual(starts(1), [4]);
 });
+
+test("HEY-575: a tie between files goes by name, in whatever order the faults come", () => {
+  const faults = ["c.ts", "b.ts", "a.ts"].flatMap((file) => faultsIn(file, 3));
+  const changedLines = linesOf({ "a.ts": 5, "b.ts": 5, "c.ts": 5 });
+  assert.deepEqual(perFile(chosenOf(faults, { most: 2, changedLines }).faults), { "a.ts": 1, "b.ts": 1 });
+  assert.deepEqual(perFile(chosenOf(faults, { most: 4, changedLines }).faults), { "a.ts": 2, "b.ts": 1, "c.ts": 1 });
+});
+
+const at = (start: number, end: number, text: string): Fault => ({ ...fault("a.ts", start), end, text });
+const picked = (faults: readonly Fault[], most: number): string[] =>
+  chosenOf(faults, { most, changedLines: null }).faults.map(({ start, end, text }) => `${start}-${end} ${text}`).toSorted((a, b) => a.localeCompare(b));
+
+test("HEY-575: a file's faults are stepped through by where they start, then where they end, then what they put there, whatever order they come in", () => {
+  for (const faults of [[at(0, 1, "x"), at(1, 2, "x"), at(2, 3, "x"), at(3, 4, "x")], [at(2, 3, "x"), at(0, 1, "x"), at(3, 4, "x"), at(1, 2, "x")]]) {
+    assert.deepEqual(picked(faults, 2), ["1-2 x", "3-4 x"]);
+  }
+  for (const faults of [[at(0, 2, "x"), at(0, 5, "x")], [at(0, 5, "x"), at(0, 2, "x")]]) assert.deepEqual(picked(faults, 1), ["0-5 x"]);
+  for (const faults of [[at(0, 1, "a"), at(0, 1, "b")], [at(0, 1, "b"), at(0, 1, "a")]]) assert.deepEqual(picked(faults, 1), ["0-1 b"]);
+});

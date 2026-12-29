@@ -19,7 +19,7 @@ export function chosenOf(faults: readonly Fault[], { most, changedLines }: Limit
 /** The names `a` and `b` in the order of their code units, which no locale changes. */
 const byName = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
-/** Each file of `faults`, by name, with its faults down the file and the weight `changedLines` gives it. */
+/** Each file of `faults`, by name, with its faults down the file and the weight `changedLines` gives it. The sorts by weight keep this order, so a tie goes by name. */
 function partsOf(faults: readonly Fault[], changedLines: Limit["changedLines"]): FilePart[] {
   const files = Map.groupBy(faults, ({ file }) => file);
   return [...files].toSorted(([a], [b]) => byName(a, b)).map(([file, own]) => ({
@@ -30,7 +30,7 @@ function partsOf(faults: readonly Fault[], changedLines: Limit["changedLines"]):
 }
 
 const oneForEachOfTheHeaviest = (parts: readonly FilePart[], most: number): Map<string, number> =>
-  new Map(parts.toSorted((a, b) => b.weight - a.weight || byName(a.file, b.file)).slice(0, most).map(({ file }) => [file, 1]));
+  new Map(parts.toSorted((a, b) => b.weight - a.weight).slice(0, most).map(({ file }) => [file, 1]));
 
 /** One fault for each of `parts`, and the rest of `most` shared by their weight. */
 function sharesOf(parts: readonly FilePart[], most: number): Map<string, number> {
@@ -53,7 +53,7 @@ function byLargestRemainder(claims: readonly Claim[], left: number, weights: num
   const whole = new Map(claims.map(({ file, weight }) => [file, Math.floor((left * weight) / weights)]));
   const over = left - whole.values().reduce((sum, part) => sum + part, 0);
   const remainderOf = ({ weight }: Claim): number => (left * weight) % weights;
-  const first = claims.toSorted((a, b) => remainderOf(b) - remainderOf(a) || byName(a.file, b.file)).slice(0, over);
+  const first = claims.toSorted((a, b) => remainderOf(b) - remainderOf(a)).slice(0, over);
   for (const { file } of first) whole.set(file, (whole.get(file) ?? 0) + 1);
   return whole;
 }
