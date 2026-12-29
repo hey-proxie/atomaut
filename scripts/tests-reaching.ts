@@ -3,4 +3,4 @@
 import { testsReaching } from "./tests-reaching-program.ts";
 
 const [root, ...files] = process.argv.slice(2);
-process.stdout.write(JSON.stringify(testsReaching(root!, files)));
+process.stdout.write(JSON.stringify(testsReaching(root, files)));

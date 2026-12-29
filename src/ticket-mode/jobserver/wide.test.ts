@@ -198,20 +198,21 @@ test("HEY-552: a run leased 1 core at its start, on a host that then has 11 free
   const { desk, world } = madeUpDesk();
   desk.hold({ pid: 2, name: "other", jobs: 13, memoryBytes: 1, at: 0 });
   const suite = asked(desk, { pid: 1, name: "suite", wide: true, jobs: 8, minJobs: 1, scope: "agent-org-run-HEY_1-cmd-1.scope" });
-  const [answer] = suite.answers;
-  assert.ok(answer!.ok, JSON.stringify(answer));
-  assert.deepEqual([answer!.lease.jobs, answer!.lease.elastic!.workers! >= 4], [1, true]);
+  const answer = present(suite.answers[0], "the desk's answer to the suite");
+  assert.ok(answer.ok, JSON.stringify(answer));
+  const workers = present(answer.lease.elastic?.workers, "the workers of the suite's lease");
+  assert.deepEqual([answer.lease.jobs, workers >= 4], [1, true]);
   world.dead.add(2);
   desk.sweep();
   world.now += 60_000;
   desk.sweep();
-  assert.ok(desk.leases().find((lease) => lease.pid === 1)!.jobs >= 4, JSON.stringify(desk.leases()));
+  assert.ok(present(desk.leases().find((lease) => lease.pid === 1), "the suite's lease").jobs >= 4, JSON.stringify(desk.leases()));
 });
 
 test("HEY-552: a run stopped for memory is learnt over the jobs its memory was sized for, not the workers added to them", () => {
   const added: Lease = leaseOf("wide", { jobs: 1, mostJobs: 4, elastic: { startedJobs: 1, perJobBytes: GB, most: 4, workers: 4, added: 3 } });
   const learnt: number[] = [];
-  const seams = { now: () => 1000, peaks: () => ({}), look: () => lookOf([added]), learn: (_keys: unknown, peak: Peak) => { learnt.push(peak.jobs!); }, stopped: () => {} };
+  const seams = { now: () => 1000, peaks: () => ({}), look: () => lookOf([added]), learn: (_keys: unknown, peak: Peak) => { learnt.push(present(peak.jobs, "the jobs of the peak")); }, stopped: () => {} };
   noteStop(seams as never, added, 4 * GB);
   assert.deepEqual(learnt, [1]);
 });
@@ -234,7 +235,7 @@ test("HEY-552: added workers are booked and allowed a quarter gigabyte each, and
   const extra = 0.75 * GB;
   assert.deepEqual([wanted.added, wanted.memoryBytes, wanted.allowedBytes], [3, without.memoryBytes + extra, (without.allowedBytes ?? without.memoryBytes) + extra]);
   const elastic = wideElastic({}, { pid: 9, name: "sw", jobs: 8, minJobs: 1 }, { ...wanted, workers: 4 });
-  assert.deepEqual([elastic.added, elastic.allowedPerJobBytes ?? elastic.perJobBytes], [3, wanted.allowedBytes! / 4]);
+  assert.deepEqual([elastic.added, elastic.allowedPerJobBytes ?? elastic.perJobBytes], [3, present(wanted.allowedBytes, "the allowed memory") / 4]);
 });
 
 test("HEY-552: only as many workers are added as the free memory holds, and none when it holds none", () => {
@@ -243,7 +244,7 @@ test("HEY-552: only as many workers are added as the free memory holds, and none
 
 test("HEY-552: a run that names its memory and is cut to fewer than 4 jobs is given no added worker, though memory would hold one", () => {
   const wanted = shortOfMemory(7, { memoryBytes: 16 * GB });
-  assert.deepEqual([wanted.workers! < 4, wanted.added], [true, undefined], JSON.stringify(wanted));
+  assert.deepEqual([present(wanted.workers, "the workers of the run") < 4, wanted.added], [true, undefined], JSON.stringify(wanted));
 });
 
 test("HEY-552: the jobs a lease's memory was sized for leave out the workers added to it, and so does its next run", () => {
@@ -258,7 +259,8 @@ test("HEY-552: the lease the desk makes for a run short of memory keeps how many
   const { desk, world } = madeUpDesk();
   world.peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
   world.sample = hostSample({ availableBytes: FLOOR + 7 * GB });
-  const [answer] = asked(desk, { pid: 1, name: "sw", wide: true, jobs: 8, minJobs: 1 }).answers;
-  assert.ok(answer!.ok, JSON.stringify(answer));
-  assert.equal(answer!.lease.elastic!.added, 3);
+  const suite = asked(desk, { pid: 1, name: "sw", wide: true, jobs: 8, minJobs: 1 });
+  const answer = present(suite.answers[0], "the desk's answer to the suite");
+  assert.ok(answer.ok, JSON.stringify(answer));
+  assert.equal(answer.lease.elastic?.added, 3);
 });

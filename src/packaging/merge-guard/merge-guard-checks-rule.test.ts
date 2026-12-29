@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { checkReasons, newestPerName, SATISFIED } from "../../merge-guard/checks-rule.ts";
 import { lookupCheckRuns } from "../../merge-guard/lookups.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
@@ -123,7 +124,7 @@ function assertMutationTarget(host: ReturnType<typeof seededMutationHost>) {
 function assertNewestGateRuns(host: ReturnType<typeof seededMutationHost>) {
   const runs = lookupCheckRuns(pr.headRefOid);
   assert.deepEqual(runs?.map((run) => (run as CheckRunWithOptionalId).id), [11, 12], "lookupCheckRuns no longer carries `id`, so newest-per-name has no ordering key and silently reverts");
-  assert.deepEqual(checkReasons(pr, ["gate"], runs!), [], "the newer attempt of `gate` is the verdict");
+  assert.deepEqual(checkReasons(pr, ["gate"], present(runs, "the check runs of the head")), [], "the newer attempt of `gate` is the verdict");
   host.rowsWorld.failures.set("checkRunsOfCommit", new Error("HTTP 502"));
   assert.equal(lookupCheckRuns(pr.headRefOid), null, "a refused read is null -- could not ask -- and never an empty list of runs");
 }

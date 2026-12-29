@@ -29,6 +29,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { allLeaksIn, GENERIC_LEAK_PATTERNS, leakPatterns, leakRefusalReason } from "../../lib/leak-patterns.ts";
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -90,7 +91,7 @@ function assertLeakFiresOnItsShape(name: string) {
   assert.ok(sample, `no synthetic sample defined for "${name}" -- add one so this stays proven`);
   const reason = leakRefusalReason(`some body text\n${sample}\nmore text`);
   assert.ok(reason, `leakRefusalReason did not fire on "${name}"'s own shape`);
-  assert.match(reason!, new RegExp(RegExp.escape(name)),
+  assert.match(reason, new RegExp(RegExp.escape(name)),
     `the refusal for "${name}" must name the pattern that fired`);
 }
 
@@ -98,12 +99,12 @@ test("#891 leakRefusalReason: names the offending line and the matched value", (
   const address = ipv4({ a: 10, b: 20, c: 30, d: 40 });
   const body = "Intro paragraph, nothing wrong here.\n\n"
     + `The worker answered at ${address} during the run.\n\nMore prose after it.`;
-  const reason = leakRefusalReason(body);
-  assert.match(reason!, new RegExp(address.replaceAll('.', String.raw`\.`)),
+  const reason = present(leakRefusalReason(body), "the refusal of the leaking body");
+  assert.match(reason, new RegExp(address.replaceAll('.', String.raw`\.`)),
     "the matched value must appear in the refusal");
-  assert.match(reason!, new RegExp(String.raw`The worker answered at ${address.replaceAll('.', String.raw`\.`)} during the run\.`),
+  assert.match(reason, new RegExp(String.raw`The worker answered at ${address.replaceAll('.', String.raw`\.`)} during the run\.`),
     "the offending line itself must appear, so a filer can find it without re-deriving the match");
-  assert.match(reason!, /documentation range/i, "must say the documentation ranges are allowed");
+  assert.match(reason, /documentation range/i, "must say the documentation ranges are allowed");
 });
 
 test("#891 leakRefusalReason: a clean body is null -- nothing to refuse", () => {
@@ -138,7 +139,7 @@ test("#891: the exemption is the narrowest unit that buys it -- one /24, not the
   const justOutside = ipv4({ a: 192, b: 168, c: 65, d: 4 });
   const reason = leakRefusalReason(`reach it at ${justOutside}`);
   assert.ok(reason, "the neighbouring /24 is NOT the exempt bridge and must still be flagged");
-  assert.match(reason!, new RegExp(justOutside.replaceAll('.', String.raw`\.`)));
+  assert.match(reason, new RegExp(justOutside.replaceAll('.', String.raw`\.`)));
 });
 
 test("#891: the positive control from the row's own history -- the broadcast address of 10/8, "
@@ -155,7 +156,7 @@ test("#891 ACCEPTANCE: row-file's fileRefusalReason names the SAME matched value
   const [leak] = allLeaksIn(body.replaceAll(/\s+/g, " "));
   const reason = fileRefusalReason(body);
   assert.ok(reason);
-  assert.match(reason!, new RegExp(leak.value.replaceAll('.', String.raw`\.`)),
+  assert.match(reason, new RegExp(leak.value.replaceAll('.', String.raw`\.`)),
     "row-file's own refusal must quote the exact value the shared predicate matched, not a re-derived one");
 });
 
@@ -181,7 +182,7 @@ test("#891 ACCEPTANCE: tracker-comment's editRefusal refuses a leaking `next`, i
   const refusal = editRefusal({ current: "old text", expect: undefined,
     next: "run pct exec 121 -- diagnose" });
   assert.ok(refusal);
-  assert.match(refusal!, /pct exec/);
+  assert.match(refusal, /pct exec/);
 });
 
 test("#891 ACCEPTANCE: no comment is ever replaced for a leaking replacement, even with a correct --expect "
@@ -195,7 +196,7 @@ test("#891 ACCEPTANCE: no comment is ever replaced for a leaking replacement, ev
   const result = editComment(1, { next: "run pct exec 121 -- diagnose", expect: digest("old text"), run: NEVER_RUN });
   assert.equal(result.written, false);
   assert.deepEqual(watched.calls.filter(({ op }) => op === "editComment"), [], "no write may be issued for a leaking body");
-  assert.equal(row.comments[0]!.body, "old text");
+  assert.equal(row.comments[0].body, "old text");
 });
 
 /**

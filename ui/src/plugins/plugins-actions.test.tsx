@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import { a11ign, answerOf, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import type { PluginsStand } from "../../test/plugins/plugins-stand.types.ts";
@@ -25,6 +26,7 @@ const checkedAgain = (fetchWith: PathRecord) => fetchWith.paths.filter((path) =>
 const asking = () => asked("Publisher", () => within(card("Publisher")).getByRole("button", { name: "Uninstall slack" }), "Uninstall slack?");
 const switching = () => asked("Exposure", () => within(card("Exposure")).getByRole("radio", { name: /^local/ }), "Switch the exposure to another plugin?");
 const messagingStand = (messaging: MessagingState, fields: Partial<PluginsStand> = {}): PluginsStand => pluginsOf({ answer: () => answerOf({ messaging }), ...fields });
+const around = (element: HTMLElement): HTMLElement => present(element.parentElement, "the element around the text");
 const pickTelegram = () => { if (head("Messaging").getAttribute("aria-expanded") !== "true") opened("Messaging"); fireEvent.click(within(card("Messaging")).getByRole("radio", { name: /^telegram/ })); };
 const inputOf = (dialog: HTMLElement, setting: string) => within(dialog).getByLabelText(new RegExp(`^${setting}`)) as HTMLInputElement;
 const choice = () => within(card("Messaging")).getByRole("radio", { name: /^telegram/ }) as HTMLInputElement;
@@ -37,7 +39,7 @@ describe("disable and enable", () => {
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
     await screen.findByText(/Disabled slack: nothing is published/);
     expect(actions(fetchWith)).toEqual([{ action: "disable", name: "slack", base: "base-1" }]);
-    const text = screen.getByText(/Disabled slack/).parentElement!.textContent!;
+    const text = around(screen.getByText(/Disabled slack/)).textContent;
     expect(text).toContain("In force after the board restarts: ticket:serve and ticket:ui.");
     expect(text).toContain("The previous host file is kept as host.json.bak.");
   });
@@ -235,7 +237,7 @@ describe("installing telegram, which asks for its two files first (HEY-239)", ()
     pickTelegram();
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Switch" }));
     const banner = await screen.findByText("Nothing was changed.");
-    expect(banner.parentElement!.textContent).toContain(sentence);
+    expect(around(banner).textContent).toContain(sentence);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
@@ -247,8 +249,8 @@ describe("a change that does not go through", () => {
     opened("Publisher");
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
     const banner = await screen.findByText("Nothing was changed.");
-    expect(banner.parentElement!.textContent).toBe(`Nothing was changed. ${sentence.replaceAll("`", "")}`);
-    expect([...banner.parentElement!.querySelectorAll("code")].map((code) => code.textContent)).toEqual(["tickets.workers"]);
+    expect(around(banner).textContent).toBe(`Nothing was changed. ${sentence.replaceAll("`", "")}`);
+    expect([...around(banner).querySelectorAll("code")].map((code) => code.textContent)).toEqual(["tickets.workers"]);
     expect(banner.closest("[role=alert]")).not.toBeNull();
   });
 
@@ -259,7 +261,7 @@ describe("a change that does not go through", () => {
     opened("Publisher");
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
     const banner = await screen.findByText("Nothing was changed.");
-    expect(banner.parentElement!.textContent).toBe("Nothing was changed. The file changed since you looked: read it again.");
+    expect(around(banner).textContent).toBe("Nothing was changed. The file changed since you looked: read it again.");
     await waitFor(() => expect(reads(fetchWith)).toBe(2));
     await pressOnceOffered("Read the plugins again");
     await waitFor(() => expect(reads(fetchWith)).toBe(3));

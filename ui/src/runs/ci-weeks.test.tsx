@@ -1,5 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import type { Fetch } from "../api/request.types.ts";
@@ -22,7 +23,7 @@ async function noteWhen(answer: Parameters<typeof pageWith>[0]): Promise<HTMLEle
   return waitFor(() => {
     const found = bar.querySelector<HTMLElement>(".pool-ci-weeks");
     expect(found).not.toBeNull();
-    return found!;
+    return present(found, "the CI weeks in the bar");
   });
 }
 
@@ -40,7 +41,7 @@ function pageWith(answer: CiWeeksView | number | "held") {
 
 const poolBar = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(".pool-bar")).not.toBeNull());
-  return document.querySelector<HTMLElement>(".pool-bar")!;
+  return present(document.querySelector<HTMLElement>(".pool-bar"), "the bar over the runs");
 };
 
 describe("HEY-26: the weekly CI totals on the pool bar", () => {
