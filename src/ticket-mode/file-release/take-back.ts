@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { writeMark } from "./mark.ts";
+import { sayUnmarked, writeMark } from "./mark.ts";
 
 /**
  * Settle the record of every run that has one, one after another: each sees what the earlier ones took.
@@ -32,7 +32,7 @@ function settle(context: PoolContext, entry: Entry, record: FileRelease): void {
   if (next === null) return drop(context, entry, record);
   if (JSON.stringify(next) === JSON.stringify(record)) return;
   update(context, (queue) => replace(queue, entry.ticket.key, (held) => ({ ...held, fileRelease: next })));
-  void writeMark(context, entry);
+  void writeMark(context, entry).catch(sayUnmarked(entry));
 }
 
 /** Whether `entry` is still idle in the wait it gave files up in, as its `record` says. PURE. */
@@ -53,7 +53,7 @@ function takenBack(entry: Entry, record: FileRelease, entries: readonly Entry[])
 /** Forget the `record` of `entry`, and mark nothing through `context` when it had marked something. */
 function drop(context: PoolContext, entry: Entry, record: FileRelease): void {
   update(context, (queue) => replace(queue, entry.ticket.key, (held) => withoutKeys(held, "fileRelease")));
-  if (record.released !== undefined || record.out !== undefined || record.marked === true) void writeMark(context, entry);
+  if (record.released !== undefined || record.out !== undefined || record.marked === true) void writeMark(context, entry).catch(sayUnmarked(entry));
 }
 
 /** The paths of `candidates` a run of `entries` other than that of `entry` holds, each with the run and its pull request: inside a folder or a repository given up, the narrower paths the other run holds. PURE. */

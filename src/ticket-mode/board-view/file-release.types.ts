@@ -14,8 +14,8 @@ export type FileRelease = Readonly<{
   at: number;
   idleSince: number;
   readAt: number;
-  /** The states of the run's pull requests and whether it waited on outside work when it was read, so a change since reads it again. */
-  pulls: string;
+  /** What of the run a new read is owed for, as it was when it was read: whether it waited on outside work, and its pull requests. */
+  seen: string;
   unmerged?: readonly string[];
   released?: readonly string[];
   why?: string;

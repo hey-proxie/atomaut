@@ -40,7 +40,7 @@ const stuck = (unmerged: string[] = []) => {
   const queue = queueOf(idle(waitingOn([{ kind: "pullRequest", url: "https://github.com/o/r/pull/1", until: "merged" }])));
   const [holder, waiting] = queue.entries;
   const { at, idleSince } = holder.working as Stamp;
-  return { ...queue, entries: [{ ...holder, fileRelease: { at, idleSince, readAt: 0, pulls: "", unmerged } }, waiting] };
+  return { ...queue, entries: [{ ...holder, fileRelease: { at, idleSince, readAt: 0, seen: "", unmerged } }, waiting] };
 };
 
 const passAt = (record: WaitDays, queue: ReturnType<typeof stuck>, at: number): WaitDays => recordFileWaits(recordDay(record, [], at), queue, at);

@@ -12,5 +12,8 @@ export type NoteStamp = Pick<FileRelease, "at" | "idleSince">;
 /** What a read found: the unmerged files, or why it could not say. */
 export type Found = Readonly<{ unmerged?: readonly string[]; why?: string }>;
 
-/** One read to record: the run as it was when the read began, the note it was made for, what it found and when. */
-export type ReadResult = Readonly<{ run: Entry; stamp: NoteStamp; found: Found; readAt: number }>;
+/** One read to record: the run as it was when the read began, what it found and when. */
+export type ReadResult = Readonly<{ run: Entry; found: Found; readAt: number }>;
+
+/** A change to one ticket's queue entry. */
+export type EntryChange = (entry: Entry) => Entry;

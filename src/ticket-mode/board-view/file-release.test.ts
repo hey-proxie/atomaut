@@ -15,7 +15,7 @@ const stamp = { at: 1, idleSince: 2 };
 /** A run idle on a fleet job, with a merged pull request of its step and a read of this wait, with the fields of `patch` over it. */
 const holder = (patch: Partial<ViewEntry> = {}): ViewEntry => holderOf("APP-1", {
   paths: [FILE], opened: [{ repo: "agent-org", url: PULL }], pullStates: { [PULL]: "merged" },
-  working: { reason: "w", ...stamp, waiting: true, waits: [{ kind: "fleetJob" }] }, fileRelease: { ...stamp, readAt: 3, pulls: "", unmerged: [FILE] }, ...patch,
+  working: { reason: "w", ...stamp, waiting: true, waits: [{ kind: "fleetJob" }] }, fileRelease: { ...stamp, readAt: 3, seen: "", unmerged: [FILE] }, ...patch,
 });
 
 const REASONS: [string, Partial<ViewEntry>][] = [
@@ -24,7 +24,7 @@ const REASONS: [string, Partial<ViewEntry>][] = [
   ["it waits on a ticket, a pull request, a file or its own shell, not on outside work", { working: { reason: "w", ...stamp, waiting: true, waits: [{ kind: "ticket", key: "A-1" }] } }],
   ["its changes to the file are not merged", {}],
   ["its worktree is not read yet", { fileRelease: undefined }],
-  ["its worktree could not be read (fatal: nope)", { fileRelease: { ...stamp, readAt: 3, pulls: "", why: "fatal: nope" } }],
+  ["its worktree could not be read (fatal: nope)", { fileRelease: { ...stamp, readAt: 3, seen: "", why: "fatal: nope" } }],
   ["its pull request is not merged", { phase: "finished", pullStates: {} }],
 ];
 
@@ -44,7 +44,7 @@ test("HEY-595: a holder that claims its whole repository keeps its line, with th
   assert.equal(waitNote(waiting, [held, waiting]), "Waits on APP-1: same repository, files not known; still held: it is at work");
 });
 
-const released = holder({ fileRelease: { ...stamp, readAt: 3, pulls: "", unmerged: [], released: [FILE] } });
+const released = holder({ fileRelease: { ...stamp, readAt: 3, seen: "", unmerged: [], released: [FILE] } });
 
 test("HEY-595: the card of a run that gave files up says who has them, or that nobody does", () => {
   assert.equal(gaveUpLine(released, [released], named), "Gave up src/session.ts while it waits; nobody has it");
@@ -53,7 +53,7 @@ test("HEY-595: the card of a run that gave files up says who has them, or that n
 });
 
 test("HEY-595: after it wakes with a file still out, the card names the run that has it", () => {
-  const woken = holder({ fileRelease: { ...stamp, readAt: 3, pulls: "", out: [{ path: FILE, key: "APP-3", pull: "290" }] } });
+  const woken = holder({ fileRelease: { ...stamp, readAt: 3, seen: "", out: [{ path: FILE, key: "APP-3", pull: "290" }] } });
   assert.equal(gaveUpLine(woken, [woken], named), "src/session.ts is with APP-3 #290 until that run lets go");
 });
 
@@ -62,6 +62,6 @@ test("HEY-595: a run that gave nothing up shows no line", () => {
 });
 
 test("HEY-595: a file wait on a file another run holds is a wait edge to that run", () => {
-  const waiter = holder({ working: { reason: "w", ...stamp, waiting: true, waits: [{ kind: "file", path: FILE }] }, fileRelease: { ...stamp, readAt: 3, pulls: "", out: [{ path: FILE, key: "APP-3" }] } });
+  const waiter = holder({ working: { reason: "w", ...stamp, waiting: true, waits: [{ kind: "file", path: FILE }] }, fileRelease: { ...stamp, readAt: 3, seen: "", out: [{ path: FILE, key: "APP-3" }] } });
   assert.deepEqual(declaredWaits([waiter]).get("APP-1"), ["APP-3"]);
 });

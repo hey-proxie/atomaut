@@ -1,6 +1,6 @@
 /** module: a woken run takes its files back, and no two runs hold one (HEY-595). */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 
 import { holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
@@ -104,7 +104,16 @@ for (const [claim, unmerged] of [["a11ign:src/own-nvda/", {}], ["a11ign:", {}], 
 test("HEY-595: a run whose whole repository another now claims keeps only its unmerged files", async () => {
   const pool = contextOf(queueOf(idle({ paths: [], projectRepo: "a11ign" })), gitHolding({ changed: { "src/mine.ts": "a".repeat(40) } }));
   pool.change({ pullFiles: {} });
-  pool.change({ fileRelease: { at: 0, idleSince: 0, readAt: 0, pulls: "", unmerged: ["a11ign:src/mine.ts"], out: [{ path: "a11ign:", key: "A11-2" }] } });
+  pool.change({ fileRelease: { at: 0, idleSince: 0, readAt: 0, seen: "", unmerged: ["a11ign:src/mine.ts"], out: [{ path: "a11ign:", key: "A11-2" }] } });
   assert.deepEqual(holderClaimOf(pool.entry()), { paths: ["a11ign:src/mine.ts"], repoWide: null });
   assert.equal(holderOfFile([pool.entry()], FILE), "A11-2", "a file of a repository another run holds is with that run");
+});
+
+test("HEY-595: a mark that cannot be written is said, and the record is settled all the same", async () => {
+  const pool = await released();
+  rmSync(pool.markFile);
+  mkdirSync(pool.markFile);
+  pool.change({ working: woke });
+  takeBackFiles(pool.context);
+  assert.equal(pool.entry().fileRelease, undefined);
 });
