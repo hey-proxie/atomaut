@@ -140,9 +140,10 @@ export function bookedAsSuite(lease: Lease, { jobs, memoryBytes }: Wanted, least
   return lentAbove(resumed, Math.min(least, jobs));
 }
 
-/** `lease` as a suite's that starts on `least` cores: what it holds above them is lent, unless its command made scopes of its own, which keeps all its cores. PURE. */
+/** `lease` as a suite's that starts on `least` cores: what it holds above them is lent, unless its command made scopes of its own, which keeps all its cores. One that booked what it was seen to use may then use its least (HEY-581). PURE. */
 export function lentAbove(lease: Lease, least: number): Lease {
   const suite = { ...lease, suite: least };
   if (lease.elastic === undefined || lease.coresUsed?.hasParts === true) return suite;
-  return { ...suite, elastic: { ...lease.elastic, startedJobs: least, least } };
+  const most = lease.learnt === undefined ? {} : { most: Math.max(lease.elastic.most ?? least, least) };
+  return { ...suite, elastic: { ...lease.elastic, ...most, startedJobs: least, least } };
 }

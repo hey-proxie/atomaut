@@ -28,7 +28,7 @@ const isLeftOut = (device: string) => present(config.sources.host.disk, "the hos
 /** The names of the figures a board with a lease, a command that waits for cores and a readable host sends. */
 function boardSends(): string[] {
   const services = [{ service: "bookctx.service", bytes: 0, recentBytes: 1024 ** 3 }];
-  const sample = hostSample({ services, scopes: [scopeSample({ unit: "u", scope: "build.scope", bytes: 1024 ** 3 })] });
+  const sample = hostSample({ services, scopes: [scopeSample({ unit: "u", scope: "build.scope", bytes: 1024 ** 3, cores: 1 })] });
   const host = { sample, state: null, ledger: [lease({ scope: "build.scope" })], peaks: {}, runs: 1, couldHold: { cores: { wide: 0, fixed: 0 }, seconds: { wide: 0, fixed: 0 } } };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
   const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });
@@ -117,4 +117,18 @@ test("HEY-338: the root drive is collected whatever its device is called, and on
   const { host, root_drive: root } = config.sources;
   assert.deepEqual(root.filesystem, { mountpoints: { includes: ["/"] } });
   assert.ok(present(host.filesystem.mountpoints.excludes, "the excluded mountpoints of the host filesystem collector").includes("/"));
+});
+
+test("HEY-581: a panel directly under booked and used memory shows booked and used cores by lease name, the used line dashed", () => {
+  const panel = present(panelTitled("Booked and used cores"), "the panel titled Booked and used cores");
+  const above = present(panelTitled("Booked and used memory"), "the panel titled Booked and used memory").gridPos;
+  assert.deepEqual(panel.gridPos, { x: 0, y: above.y + above.h, w: 24, h: 8 });
+  assert.deepEqual((panel.targets ?? []).map(({ expr }) => expr), ['sum by (name) (atomaut_cores_leased{host=~"$host"})', 'sum by (name) (atomaut_cores_lease_used{host=~"$host"})']);
+  const { custom, noValue } = present(panel.fieldConfig, "the field config of the cores panel").defaults;
+  assert.equal(present(custom, "its custom settings").stacking?.mode, "none");
+  assert.equal(noValue, "This host's board sends no figures");
+  const dashed = (panel.fieldConfig?.overrides ?? []).filter(({ properties }) => properties.some(({ id }) => id === "custom.lineStyle"));
+  assert.deepEqual(dashed.map(({ matcher }) => matcher.options), ["B"]);
+  const overlapping = dashboard.panels.filter((each) => each !== panel && each.gridPos.y < panel.gridPos.y + panel.gridPos.h && panel.gridPos.y < each.gridPos.y + each.gridPos.h);
+  assert.deepEqual(overlapping.map(({ title }) => title), []);
 });

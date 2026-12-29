@@ -26,7 +26,7 @@ export const IDLE_WINDOW_MS = 180_000;
 const MARGIN_CORES = 1;
 const MARGIN_FACTOR = 1.5;
 /** How far over a whole number of cores a figure is not rounded up: one process with a little work beside it shows as slightly over 1. */
-const ROUNDING_SLACK = 0.25;
+export const ROUNDING_SLACK = 0.25;
 
 /** A scope that uses this much of what its lease holds would use more. */
 const BUSY_SHARE = 0.8;
@@ -73,7 +73,7 @@ function looked(lease: Lease, seen: LeaseSeen): Lease {
 /** Whether the command of the lease whose own scope is `scope` made a scope of its own among `scopes`. PURE. */
 const hasParts = ({ scope }: WatchableLease, scopes: readonly ScopeSample[]): boolean => scopes.some((each) => isPartOfLease(each.scope, scope));
 
-/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back, or came back without, is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked is only marked, so it comes back whole (`resumed-lease.ts`), and gets the rest once it has resumed. PURE. */
+/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back, came back without, or did not book for what it was seen to use (HEY-581), is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked is only marked, so it comes back whole (`resumed-lease.ts`), and gets the rest once it has resumed. PURE. */
 function leftToParts(lease: WatchableLease): Lease {
   const { elastic, jobs, parked, coresUsed } = lease;
   if (parked !== undefined) return { ...lease, coresUsed: { ...coresUsed, jobs: coresUsed?.jobs ?? jobs, hasParts: true } };
@@ -81,8 +81,8 @@ function leftToParts(lease: WatchableLease): Lease {
   if (elastic === undefined) return left;
   const { workers } = elastic;
   const isFixed = coresUsed?.wasFixed === true;
-  const had = isFixed ? workers : (coresUsed?.gaveBack?.of ?? jobs);
-  return { ...left, jobs: Math.max(jobs, had), elastic: { ...elastic, most: workers, ...(isFixed && { startedJobs: workers }) } };
+  const had = lease.learnt?.had ?? (isFixed ? workers : (coresUsed?.gaveBack?.of ?? jobs));
+  return { ...left, jobs: Math.max(jobs, had), elastic: { ...elastic, most: workers, ...((isFixed || lease.learnt !== undefined) && { startedJobs: Math.max(jobs, had) }) } };
 }
 
 /** What says of a `record` that its lease was fixed. PURE. */

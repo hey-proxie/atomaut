@@ -96,19 +96,19 @@ function boardShare(seams: ShareSeams, ask: Ask, { client, answer }: Asked): Sha
   return ask.detached === true ? share : keptHeld(seams, share, { held: heldAsBoardGave(ask, answer.lease), client });
 }
 
-/** The figures of the lease the board gave (`id`, `coreCut`, `jobs`, `elastic`): its memory is what the command is held to (`allowedBytes`, else `memoryBytes`), with what is booked beside it when that is less (HEY-446), and `isLimitBooked` when the cap is just that (HEY-560). PURE. */
-function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic, isLimitBooked }: Lease): Omit<Share, "close"> {
+/** The figures of the lease the board gave (`id`, `coreCut`, `jobs`, `elastic`): its memory is what the command is held to (`allowedBytes`, else `memoryBytes`), with what is booked beside it when that is less (HEY-446), `isLimitBooked` when the cap is just that (HEY-560), and what was `learnt` of its cores (HEY-581). PURE. */
+function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic, isLimitBooked, learnt }: Lease): Omit<Share, "close"> {
   const held = allowedBytes === undefined ? { memoryBytes } : { memoryBytes: allowedBytes, bookedBytes: memoryBytes };
   const perJob = elastic === undefined ? {} : { perJobBytes: elastic.perJobBytes, ...(elastic.allowedPerJobBytes !== undefined && { allowedPerJobBytes: elastic.allowedPerJobBytes }) };
   const workers = elastic?.workers === undefined ? {} : { workers: elastic.workers };
-  return { lease: id, ...(coreCut !== undefined && { coreCut }), ...(isLimitBooked !== undefined && { isLimitBooked }), jobs, ...workers, ...held, ...perJob };
+  return { lease: id, ...(coreCut !== undefined && { coreCut }), ...(isLimitBooked !== undefined && { isLimitBooked }), ...(learnt !== undefined && { learnt }), jobs, ...workers, ...held, ...perJob };
 }
 
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */
 function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
   const { pid, command, scope } = ask;
-  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack, suite } = lease;
-  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }), ...(suite !== undefined && { suite }) };
+  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack, suite, learnt, coresUsed } = lease;
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }), ...(suite !== undefined && { suite }), ...(learnt !== undefined && { learnt }), ...(coresUsed?.wasFixed === true && { wasFixed: true }) };
 }
 
 /** The board's answer to `ask` through `seams`, on the connection that holds it, telling `onWaiting` when it says the ask waits. REJECTS when the board does not answer, its connection closed: left open it would keep this process alive, and hold a late grant. */

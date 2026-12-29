@@ -164,3 +164,10 @@ test("HEY-560: a name whose used bytes move under other is sent a 0 of its own",
   const used = valuesOf(figures({ host, earlier }), "atomaut_memory_lease_used_bytes");
   assert.deepEqual([used.a, used.other], [0, 3]);
 });
+
+test("HEY-581: the cores each lease's scope and its parts use are sent by name, and none for a scope that was not seen, not even 0", () => {
+  const sample = hostSample({ scopes: [scopeSample({ unit: "u", scope: "a-cmd-1.scope", bytes: GB, cores: 1.5 }), scopeSample({ unit: "u", scope: "a-cmd-12-break-check.scope", bytes: GB, cores: 2 })] });
+  const ledger = [lease({ name: "build", scope: "a-cmd-1.scope" }), lease({ id: "l2", name: "lint", scope: "gone.scope" }), lease({ id: "l3", name: "bare" })];
+  const samples = figures({ host: view(ledger, { sample }), earlier: new Map([["atomaut_cores_lease_used", ["lint", "over"]]]) });
+  assert.deepEqual(valuesOf(samples, "atomaut_cores_lease_used"), { build: 3.5, over: 0 });
+});

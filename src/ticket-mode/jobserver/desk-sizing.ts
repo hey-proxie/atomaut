@@ -5,6 +5,7 @@ import { tokensFor } from "./budget.ts";
 import type { Sizer, Waiter } from "./desk.types.ts";
 import { sizedByAsk, underLeast } from "./desk-whole.ts";
 import type { Look, Wanted } from "./index.types.ts";
+import { learntWanted } from "./learnt-cores.ts";
 import { leastOf } from "./reservation.ts";
 import { suiteLeast, suiteSized, underSuiteLeast } from "./suite-asks.ts";
 import { cutAsk, wideSized } from "./wide.ts";
@@ -12,9 +13,14 @@ import { cutAsk, wideSized } from "./wide.ts";
 /** What an ask that only waits for the host asks for. */
 const NOTHING: Wanted = { jobs: 0, memoryBytes: 0 };
 
-/** What `waiter` would be given on the host now, by `sizer`: what it is sized at, cut to the free cores when they are at least the fewest it may start with (HEY-306). */
+/** What `waiter` would be given on the host now, by `sizer`: what it is sized at, cut to the free cores when they are at least the fewest it may start with (HEY-306), and then to the cores its command was seen to use (HEY-581). */
 export function wantedNow(sizer: Sizer, waiter: Waiter): Wanted {
   const look = sizer.look();
+  return learntWanted(sizer.peaks(), waiter, { wanted: cutToFree(sizer, waiter, look), sample: look.sample });
+}
+
+/** What `waiter` is sized at on `look` by `sizer`, cut to the free cores as {@link wantedNow} says. */
+function cutToFree(sizer: Sizer, waiter: Waiter, look: Look): Wanted {
   const sized = sizedOn(sizer, waiter, look);
   const least = leastNow(sizer, waiter);
   const { sample } = look;

@@ -15,6 +15,7 @@ import { present } from "../../lib/present.ts";
 import type { Desk } from "./desk.ts";
 import { idleLeases } from "./idle-cores.ts";
 import type { Ask, HoldAsk, Message, ShareAsk, StoppedAsk } from "./index.types.ts";
+import { learntLines } from "./learnt-cores.ts";
 import { readLines, sendLine } from "./lines.ts";
 import { parkedIn } from "./parking.ts";
 import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, KeptRequest, Serving, ValueTest } from "./socket.types.ts";
@@ -181,7 +182,7 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
 
-/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, what each lease has booked and uses, the leases that hold too little, those their CPU quota holds back, those that use far fewer cores than they have or had, those that give cores back and the asks that wait when there are any. */
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, what each lease has booked and uses, the leases that hold too little, those their CPU quota holds back, those booked at what their command was seen to use, those that use far fewer cores than they have or had, those that give cores back and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
   const waiting = desk.waiting();
@@ -190,7 +191,8 @@ function budget({ desk, socket, message }: Call): void {
   const givingBack = desk.givingBack();
   const idleCores = idleLeases(desk.leases());
   const leases = desk.leaseMemory();
-  sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }), ...(leases.length > 0 && { leases }) });
+  const learnt = learntLines(desk.leases());
+  sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }), ...(leases.length > 0 && { leases }), ...(learnt.length > 0 && { learnt }) });
 }
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
@@ -266,6 +268,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   wide: (value) => typeof value === "boolean",
   suite: (value) => typeof value === "boolean",
   askedAt: (value) => Number.isFinite(value),
+  learnCores: (value) => typeof value === "boolean",
 };
 
 const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -301,6 +304,13 @@ function isElasticPart(value: unknown): boolean {
   return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isBytes)(allowedPerJobBytes) && [most, least, workers].every(optional(isCount));
 }
 
+/** Whether `value` is the record of a lease booked at what its command was seen to use. PURE. */
+function isLearntPart(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { had, used, runs, limit } = value as Message;
+  return isCount(had) && isBytes(used) && isCount(runs) && optional(isBytes)(limit);
+}
+
 /** The parts of a `hold`, as {@link SHARE_PARTS} are those of a `share`. */
 const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   pid: isCount,
@@ -317,6 +327,8 @@ const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   baselineBytes: optional(isBytes),
   givesBack: optional((value) => typeof value === "boolean"),
   suite: optional(isCount),
+  learnt: optional(isLearntPart),
+  wasFixed: optional((value) => typeof value === "boolean"),
   estimated: optional((value) => typeof value === "string" && value.length <= REASON_LIMIT),
 };
 

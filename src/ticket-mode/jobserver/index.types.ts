@@ -6,6 +6,7 @@ import type { GivingBack } from "./called-back.types.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { CoresUsed, IdleCores } from "./idle-cores.types.ts";
+import type { Learnt, LearntLine } from "./learnt-cores.types.ts";
 import type { LeaseMemory } from "./lease-memory.types.ts";
 import type { RecentUse } from "./memory-return.types.ts";
 import type { ParkedWords } from "./parking.types.ts";
@@ -17,7 +18,7 @@ export type BudgetRequest = Readonly<{ wide?: boolean; suite?: boolean; name?: s
 export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void; journal?: (line: string) => void; pause?: (ms: number) => Promise<unknown> }>;
 
 /** A share of the host: its figures, the lease it is held by, and how to give it back by closing. */
-export type Share = Readonly<{ lease: string; jobs: number; workers?: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; isLimitBooked?: true; close: () => void }>;
+export type Share = Readonly<{ lease: string; jobs: number; workers?: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; isLimitBooked?: true; learnt?: Learnt; close: () => void }>;
 
 /** What the command reads and does on the machine: its share seams, its unit control and its own process figures. */
 export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Readonly<{
@@ -62,13 +63,13 @@ export type Reserve = Readonly<{ tokens: number; memoryBytes: number }>;
 export type ReadLook = Look & Readonly<{ sample: HostSample }>;
 
 /** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). `memoryBytes` is what is booked, and `allowedBytes` what the command is held to when that is more (HEY-446). `workers` is how many a wide ask starts, whose memory `memoryBytes` is (HEY-528). `isLimitBooked` says the limit of its scope is that memory, with no headroom (HEY-560). */
-export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number; added?: number; isLimitBooked?: true }>;
+export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number; added?: number; isLimitBooked?: true; learnt?: Learnt }>;
 
 /** The answer to a release: whether it was done, and the reason when it was not. */
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
 /** A budget, with what each lease has booked and uses (HEY-560), the leases that hold too little (HEY-291), those their CPU quota holds back (HEY-501) and the asks that wait (HEY-306) when there are any. */
-export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[]; givingBack?: readonly GivingBack[]; idleCores?: readonly IdleCores[]; leases?: readonly LeaseMemory[] }>;
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[]; givingBack?: readonly GivingBack[]; idleCores?: readonly IdleCores[]; leases?: readonly LeaseMemory[]; learnt?: readonly LearntLine[] }>;
 
 /** What the leases hold together, and the live runs with the cores they hold (HEY-446). An older board does not say. */
 export type Held = Readonly<{ jobs: number; memoryBytes: number; runs: number; runCores: number }>;
@@ -94,14 +95,14 @@ export type JobserverClient = Readonly<{
   [Symbol.dispose]: () => void;
 }>;
 
-/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). `wide` may start more workers than it is given cores (HEY-528). `suite` is a test suite's, which the desk holds to a least and serves in turn, by `askedAt`, when it first asked (HEY-552). */
-export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean; wide?: boolean; suite?: boolean; askedAt?: number }>;
+/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). `capsApart` says its client caps by `allowedBytes`, so it may be booked at less (HEY-446). `command` is what the command is, whatever it is named (`command-key.ts`, HEY-467). `wide` may start more workers than it is given cores (HEY-528). `suite` is a test suite's, which the desk holds to a least and serves in turn, by `askedAt`, when it first asked (HEY-552). `learnCores` says its caller named no cores, so it may be booked at what its command was seen to use (HEY-581). */
+export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; command?: string; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean; capsApart?: boolean; wide?: boolean; suite?: boolean; askedAt?: number; learnCores?: boolean }>;
 
 /** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
 export type ShareAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; allowedPerJobBytes?: number; least?: number; running: number; jobs?: number }>;
 
 /** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), for one that started on a local estimate, why (`estimated`), and whether its command named no memory, so what it does not use goes back (`givesBack`, HEY-525). */
-export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string; givesBack?: boolean; suite?: number }>;
+export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; scope?: string; jobs: number; memoryBytes: number; allowedBytes?: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string; givesBack?: boolean; suite?: number; learnt?: Learnt; wasFixed?: boolean }>;
 
 /** What `budget run` tells of a command that was stopped at the cap of its scope (HEY-467). */
 export type StoppedAsk = Readonly<{ pid: number; scope: string; peakBytes: number; capBytes: number }>;
@@ -126,8 +127,8 @@ export type Message = Record<string, unknown>;
 /** A lease that holds far less than the host could give, with how long it has been held. */
 export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
 
-/** A lease on the ledger. `givesBack` marks one whose booking follows what its command uses (HEY-525), `peakBytes` is the most its scopes have held, `recent` what they held of late and `startBytes` what it booked before the booking first came down (HEY-560), and `stepAt` is when the minute before a part of its booking goes back began. `coresUsed` is what is known of the cores its scope uses (HEY-541). `suite` marks a test suite's by the fewest cores it keeps (HEY-552). */
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; recent?: RecentUse; startBytes?: number; stepAt?: number; coresUsed?: CoresUsed; isLimitBooked?: true; suite?: number; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
+/** A lease on the ledger. `givesBack` marks one whose booking follows what its command uses (HEY-525), `peakBytes` is the most its scopes have held, `recent` what they held of late and `startBytes` what it booked before the booking first came down (HEY-560), and `stepAt` is when the minute before a part of its booking goes back began. `coresUsed` is what is known of the cores its scope uses (HEY-541). `suite` marks a test suite's by the fewest cores it keeps (HEY-552). `learnt` marks one booked at what its command was seen to use (HEY-581). */
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; recent?: RecentUse; startBytes?: number; stepAt?: number; coresUsed?: CoresUsed; isLimitBooked?: true; suite?: number; learnt?: Learnt; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
 
 /** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
 export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;

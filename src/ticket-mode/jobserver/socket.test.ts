@@ -213,3 +213,15 @@ test("HEY-560: the budget answer says what each lease booked and uses, and has n
   const after = await client.budget(1);
   assert.deepEqual(after.leases, [{ name: "suite", unit: UNIT_A, bookedBytes: 10 }]);
 });
+
+test("HEY-581: a hold keeps what a lease booked by use knows, and refuses a record that is none", async () => {
+  const { desk, path } = await served();
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  const hold = { pid: 1, name: "replay", jobs: 2, memoryBytes: 10, at: 0 };
+  const learnt = { had: 8, used: 0.9, runs: 3, limit: 2 };
+  assert.deepEqual(await client.hold({ ...hold, learnt: { ...learnt, had: 0 } }), { ok: false, reason: "learnt is not of its kind" });
+  const taken = await client.hold({ ...hold, learnt, wasFixed: true });
+  assert.ok(taken.ok);
+  assert.deepEqual(desk.leases().map((lease) => [lease.learnt, lease.coresUsed]), [[learnt, { jobs: 2, wasFixed: true }]]);
+});

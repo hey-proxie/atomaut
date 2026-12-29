@@ -237,3 +237,19 @@ test("HEY-576: a lease that came back on fewer cores, and whose command then mad
   const unseen = fixed({ jobs: 0, parked: { jobs: 12, memoryBytes: GB } });
   assert.deepEqual(look(unseen, withPart, 0).coresUsed, { jobs: 0, hasParts: true });
 });
+
+test("HEY-581: a lease booked at what was learnt grows when it is busy, to the cores it would have had and no further", () => {
+  const booked = fixed({ jobs: 4, elastic: { startedJobs: 11, perJobBytes: GB, workers: 11, most: 4 }, learnt: { had: 11, used: 2.6, runs: 5 }, coresUsed: { jobs: 4, wasFixed: true } });
+  const held = busyLooks(booked, 4);
+  assert.deepEqual(held, [8, 8, 11, 11]);
+});
+
+/** What `booked` holds after each of `count` looks 40 s apart at which its scope uses all it holds. */
+function busyLooks(booked: Lease, count: number): number[] {
+  let lease = booked;
+  return Array.from({ length: count }, (_, step) => {
+    lease = look(lease, host({ cores: lease.jobs }), step * STEP_MS);
+    lease = { ...lease, jobs: Math.min(11, lease.elastic?.most ?? lease.jobs) };
+    return lease.jobs;
+  });
+}

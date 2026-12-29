@@ -13,8 +13,11 @@ export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   const asker = { pid, unit: maker.seams.unitOf(pid) };
   const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(single === true && { single }) };
   const made = leaseOf(maker, { asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }) });
-  return { ...made, at, ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
+  return { ...made, at, ...learntHeld(ask), ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
 }
+
+/** What a lease put back keeps of having booked what its command was seen to use (HEY-581): its `learnt` record, and that it was a fixed one (`wasFixed`) of the `jobs` it holds, by which its next memory is worked out. */
+const learntHeld = ({ learnt, wasFixed, jobs }: HoldAsk): Pick<Lease, "learnt" | "coresUsed"> => ({ ...(learnt !== undefined && { learnt }), ...(wasFixed === true && { coresUsed: { jobs, wasFixed: true } }) });
 
 /** What a lease put back keeps of its `elastic` record. An elastic one is marked `recalled`, for its holder's next `share` to correct; a wide one is not, since no `share` comes, and it keeps the most its workers held (HEY-528). */
 function elasticHeld(elastic: HoldAsk["elastic"]): Pick<Lease, "elastic" | "recalled" | "mostJobs"> {
