@@ -102,6 +102,9 @@ export const AFTER_MERGE_ORG_SENTENCE = "An After-merge check is not a stop eith
   + "which records passed or failed with evidence (`POST /api/after-merge/<KEY>/<n>` with `{ \"result\": \"passed\" | \"failed\" | \"superseded\", \"evidence\": \"<one line>\", \"by\": \"agent\" }`). "
   + "The person's session runs none of them, and a `person` check is only for an item of the list above.";
 
+/** The ask for a check that must run on another host: the call of `check_here` (HEY-580), with what the run fills in between angle brackets. */
+export const CHECK_ELSEWHERE_ASK = "On <host>'s atomaut MCP server: check_here {\"check\": \"<each command and what a pass looks like>\", \"from\": \"<KEY>\", \"minutes\": 10, \"confirm\": true}; then check_here {\"id\": \"<the id it answers>\"}, and give its text to answer_session_ask for <KEY> unchanged.";
+
 /**
  * Where an ask only the person's session can do goes: a declared `session` wait, never a stop, and how the session answers it. A `session` wait waits on a person, so it names the item of the list it needs, as a `needs-human` does,
  * in its own `escalation`, and the Stop hook refuses one that names none. It is never a watch over time, which is an After-merge check.
@@ -114,6 +117,8 @@ export const SESSION_WAIT_SENTENCE = "An ask that only the person's session can 
   + "If you are woken at `until` with the ask unanswered, declare it again with a new `until`; never stop on it. "
   + "A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one. "
   + "An ask whose result closes an After-merge check names `record_check(id, result, evidence, confirm: true)` of the board's MCP server, never a POST to `/api/after-merge`. "
+  + "A check that must run on another host is asked as the call itself, ready to copy, in place of steps by hand, with `\"escalation\": \"access\"`, the whole ask still at most 1000 characters: "
+  + `\`${CHECK_ELSEWHERE_ASK}\`. `
   + "A run whose outcomes include no `working` (a plan, say) declares nothing: it names the ask in its plan or pull request body, as a command for the person's session to run, and goes on. "
   + "New tickets are never a session ask: to have tickets written, write `writer-request.json` in your ticket's folder (an array of at most 3 `{ \"request\": \"...\" }`), and the board hands each to the ticket writer within the daily cap; never ask the person or the session to call `/api/writer` or `write_tickets`.";
 

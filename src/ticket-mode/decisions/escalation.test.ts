@@ -5,8 +5,10 @@ import { planDecisionWords } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { checkOutcome, OUTCOME_EXAMPLES } from "../ticket-source/outcome.ts";
+import { longObservation } from "../wait-on/long-ask.ts";
+import { MAX_ASK_CHARS, parseWaits } from "../wait-on/wait-parse.ts";
 import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files/worker-files.ts";
-import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, escalationItem, escalationList, escalationReason, OFF_LIST_PREFIX, offListRefusal, questionEscalation, questionText, SESSION_WAIT_SENTENCE } from "./escalation.ts";
+import { CHECK_ELSEWHERE_ASK, ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, escalationItem, escalationList, escalationReason, OFF_LIST_PREFIX, offListRefusal, questionEscalation, questionText, SESSION_WAIT_SENTENCE } from "./escalation.ts";
 import type { OutcomeProblem } from "./escalation.types.ts";
 
 const ticket = { key: "A11-257", title: "Fully autonomous runs", description: "Do it.", url: "https://linear.app/x/issue/A11-257", branch: "a11-257", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 1 } as Ticket;
@@ -109,4 +111,14 @@ test("HEY-161: the rule tells a run that new tickets are never a session ask, an
 
 test("HEY-491: a session ask that closes an After-merge check names record_check, never a POST", () => {
   assert.ok(SESSION_WAIT_SENTENCE.includes("An ask whose result closes an After-merge check names `record_check(id, result, evidence, confirm: true)` of the board's MCP server, never a POST to `/api/after-merge`."));
+});
+
+test("HEY-580: a check for another host is asked as the call itself, which fits the ask's limit with HEY-568's check filled in", () => {
+  assert.ok(SESSION_WAIT_SENTENCE.includes(`A check that must run on another host is asked as the call itself, ready to copy, in place of steps by hand, with \`"escalation": "access"\`, the whole ask still at most ${MAX_ASK_CHARS} characters: \`${CHECK_ELSEWHERE_ASK}\`.`));
+  const check = JSON.stringify('cat > "${TMPDIR:?}/hey-430"; echo after; readlink /proc/$$/fd/0; cat < /dev/null\necho "${ZSH_VERSION-not zsh}"\nPass: after, /dev/null and the zsh version.').slice(1, -1);
+  const ask = CHECK_ELSEWHERE_ASK.replace("<host>", "agents").replace("<each command and what a pass looks like>", () => check).replaceAll("<KEY>", "HEY-568");
+  assert.ok(ask.length <= MAX_ASK_CHARS, String(ask.length));
+  const waits = parseWaits([{ session: ask, escalation: "access" }]);
+  assert.deepEqual(waits, [{ kind: "session", ask, escalation: "access" }]);
+  assert.equal(longObservation(ask), null);
 });

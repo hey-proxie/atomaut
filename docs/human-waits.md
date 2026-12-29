@@ -108,7 +108,7 @@ Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `revie
 | `after-merge/work.ts`, `pool-tracker/pool-check-work.ts` | A check needs work first: a plan's `ticket` runner, or a verifier ended `needs-work` | none | one ticket per piece of work, queued; its completion sends the check back to a verifier, its cancellation supersedes it | a request that filed no ticket is only logged |
 | `after-merge/read-again.ts` | A verifier ended `read-again` | none | held until `dueAt`, or the event it named (`waitsFor`) or `check_now` sooner; failed after 3 | none |
 | `after-merge/dispatch.ts` (`handOverdueToAgent`) | A `board` check unseen for 7 days | none | handed to an agent | none |
-| `session-asks.ts:36`, `session-answers.ts:91`, `:114`, `wait-on/wait-read.ts:167`, `mcp/needs-attention.ts:37-126` | A worker declared a `session` wait; `needs-attention` lists Needs you, crashed, not-merging, not-starting, conflicts and red checks | none | woken at `until`, declares again | the waitingOn-a-session ticket filed with this one |
+| `session-asks.ts:36`, `session-answers.ts:91`, `:114`, `wait-on/wait-read.ts:167`, `mcp/needs-attention.ts:37-126` | A worker declared a `session` wait; `needs-attention` lists Needs you, crashed, not-merging, not-starting, conflicts and red checks | none | woken at `until`, declares again. A check that must run on another host is asked as `check_here` on that host's atomaut MCP server (HEY-580): the session makes the call and gives its result to `answer_session_ask` | the waitingOn-a-session ticket filed with this one |
 
 ## E. Dependency updates, main-red, CI spend, retro, host alerts
 

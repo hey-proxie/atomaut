@@ -15,7 +15,7 @@ import { changeHereCalls, checksHerePath, loadHereCalls, withCall } from "./stor
 export const MAX_HERE_RUNS = 2;
 
 /** The longest a run may be given, as a verifier's limit is. */
-const MAX_MINUTES = 60;
+export const MAX_MINUTES = 60;
 /** The longest a check's text may be. */
 export const MAX_CHECK_CHARS = 4000;
 const START = /^\/api\/queue\/([A-Za-z0-9_-]{1,40})\/check-here$/;
