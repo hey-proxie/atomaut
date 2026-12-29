@@ -7,6 +7,7 @@ import type { StepPaths } from "../plan-claims/step-region.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { GitSync } from "./index.types.ts";
 import type { LocalReviewRecord, TextReader } from "./local-review-record.types.ts";
+import type { BranchPullsReader, StackedBase } from "./stacked-base-check.types.ts";
 
 /** A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. */
 export type TicketContext = Readonly<{
@@ -40,6 +41,8 @@ export type TicketContext = Readonly<{
    * Absent is off, and nothing is checked.
    */
   localReview?: Readonly<{ record: LocalReviewRecord | null }>;
+  /** The branch this tree was built on (`stack-base.json`), whose open pull request stops a create (HEY-567). Absent is none. */
+  stackBase?: StackedBase;
   /** The run's own directory on the board (`<stateDir>/tickets/<key>`), where `pr:open --hold` records a hold (HEY-561). */
   runDirectory: string;
   /** This invocation holds the pull request (`--hold`, HEY-561), so it is opened as a draft whatever the machine's draft policy. */
@@ -66,6 +69,8 @@ export type TicketReadDependencies = Readonly<{
   exists?: FileExists;
   /** Reads the local review's record beside the outcome file. */
   read?: TextReader;
+  /** Reads a branch's pull requests from the code host, uncached. */
+  pulls?: BranchPullsReader;
 }>;
 
 /** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */

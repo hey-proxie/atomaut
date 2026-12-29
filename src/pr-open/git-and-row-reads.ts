@@ -8,6 +8,7 @@ import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/git/diff-base.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { PullState } from "../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { readVerifyStamp } from "../specs/verify-stamp.ts";
@@ -39,6 +40,14 @@ export const defaultPrHead = (repository: string, number: string): PrHead | null
  */
 export const defaultPullState = (repository: string, number: string): string | null =>
   rows().pullStateOf({ repo: repository, number, run: rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false, env: UNCACHED }) });
+
+/**
+ * The pull requests whose head is `branch`, in any state, read fresh: the one a stacked run waits on may have merged a moment ago (HEY-567).
+ * @param repository the repository the branch is in
+ * @param branch the branch name
+ */
+export const defaultBranchPulls = (repository: string, branch: string): PullState[] =>
+  rows().pullStatesOfBranchIn({ repo: repository, branch, run: rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false, env: UNCACHED }) });
 
 /**
  * Row N's body, over REST like `defaultPrHead` (the core pool, not the GraphQL one that runs out), as the caller. It is

@@ -24,6 +24,7 @@ import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { stepRegionName, stepRegionOf } from "../plan-claims/step-region.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
+import { readStackBase, stackBaseFile } from "../stacked-pulls/stack-rebase.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
@@ -32,6 +33,8 @@ import type { GitSync } from "./index.types.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews } from "./local-review-record.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import type { BodyReportsOptions, ChangesetOptions, ContextInputs, DiffNames, LocalReviewStepInputs, PreReviewReport, RegionCheckInputs, RegionFilesInputs, RegionVerdictInputs, StepCheck, StepVerdict, TicketChecks, TicketChecksInputs, TicketContext, TicketEnvironment, TicketPlaceInputs, TicketReadDependencies, TicketRegion, TrackerOpener } from "./pr-open-ticket.types.ts";
+import { stackedBaseCheck } from "./stacked-base-check.ts";
+import type { BranchPullsReader, StackedBaseField } from "./stacked-base-check.types.ts";
 export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 /**
@@ -45,8 +48,9 @@ export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
  * @param dependencies.git runs `git` in the tree `pr:open` runs in
  * @param dependencies.exists whether a file exists
  * @param dependencies.read reads the local review's record
+ * @param dependencies.pulls reads a branch's pull requests, for a tree built on another branch
  */
-export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read }: TicketReadDependencies): Promise<TicketContext> {
+export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read, pulls }: TicketReadDependencies): Promise<TicketContext> {
   const key = environment[TICKET_ENV.key] ?? "";
   const branch = environment[TICKET_ENV.branch] ?? "";
   if (branch === "") throw new Error(`${TICKET_ENV.branch} is unset, so the branch the ticket's worktrees are made on is not known`);
@@ -56,7 +60,25 @@ export async function readTicketContext(environment: TicketEnvironment, { settin
   if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
   const region = await regionOf(tracker, ticket, host.plan);
   const tree = gitOrNull(git, ["rev-parse", "--show-toplevel"]);
-  return contextOf({ key, branch, host, tracker, region, tree, exists, read });
+  return withStackedBase(contextOf({ key, branch, host, tracker, region, tree, exists, read }), host, pulls);
+}
+
+/** `context` with the base `stack-base.json` under `host` records for this tree's repository, whose pull requests `pulls` reads (HEY-567). */
+async function withStackedBase(context: TicketContext, host: TicketSettings, pulls?: BranchPullsReader): Promise<TicketContext> {
+  return { ...context, ...(await stackedBaseIn(context, host, pulls)) };
+}
+
+/** The recorded base, or nothing: `host` and the `key` locate the record, and one of another repository than `treeKey` says nothing of this tree. `pulls` reads its pull requests, the code host's by default. */
+async function stackedBaseIn({ key, treeKey }: TicketContext, host: TicketSettings, pulls?: BranchPullsReader): Promise<StackedBaseField> {
+  const record = await readStackBase(stackBaseFile(host, key));
+  if (record === null || record.repo !== treeKey) return {};
+  return { stackBase: { branch: record.branch, sha: record.sha, pulls: pulls ?? await codeHostPulls() } };
+}
+
+/** Imported only when a tree has a recorded base: the module reads the project's identity as it loads, which `ticket:paperwork`, a reader of this file, does not need. */
+async function codeHostPulls(): Promise<BranchPullsReader> {
+  const { defaultBranchPulls } = await import("../../pr-open/git-and-row-reads.ts");
+  return defaultBranchPulls;
 }
 
 /**
@@ -176,7 +198,7 @@ const gitOrNull = (git: GitSync, commandArguments: string[]): string | null => {
 const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
 
 /**
- * THE CHECKS OF A TICKET'S PULL REQUEST, in the order a row's are made: the owner, the draft policy, the review of the local diff (A11-440), the Region, and the changeset. The first refusal
+ * THE CHECKS OF A TICKET'S PULL REQUEST, in the order a row's are made: the owner, the draft policy, the base, the stacked base (HEY-567), the review of the local diff (A11-440), the Region, and the changeset. The first refusal
  * stops the create, and the notes say what each check found. `base` is the `origin/<base>` the diff is read against, and `diff` the local tree's
  * changed files, read the way the body's checks read them.
  * @param mode the `gh pr` subcommand the create runs
@@ -196,6 +218,7 @@ export function ticketChecks(mode: string, rest: string[], given: TicketChecksIn
   if (early !== null) return { refusal: early, notes: [] };
   if (given.isSettled) return { refusal: null, notes: [] };
   return firstRefusal([
+    () => stackedBaseCheck({ mode, rest, base: ticket.stackBase, git }),
     () => localReviewStep({ mode, body, ticket, git, base }),
     () => regionCheck(body, ticket, { git, base, rootFiles }),
     () => changesetCheck(body, diff, { hasChangesets: ticket.hasChangesets }),

@@ -5,8 +5,8 @@ import { stepBranchOf } from "./board-view/plan-steps.ts";
 import { HOST_FILE_ENV,RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
 import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
-import type { CommandResult, MakeWorktreeOptions, Seams, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
+import { readStackBase, stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
+import type { CommandResult, MakeWorktreeOptions, Seams, StackRecordInputs, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { addWorktree, defaultGit, reuseWorktree, worktreePath } from "./worktree-ready/worktree.ts";
 import type { Prepared } from "./worktree-ready/worktree.types.ts";
@@ -70,9 +70,22 @@ async function makeInstallReport({ settings, install, git, repository, key, opti
   const { from } = options;
   const current = settings();
   const made = await makeWorktree(repository, { settings: current, key, branch, git, ...(from && { from }) });
-  if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo: repository, branch: from, sha: made.sha });
+  if (from !== undefined) await writeWorktreeBase({ path: stackBaseFile(current, key), repository, from, made, git });
   const installed = await install(made.path);
   return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
+}
+
+/**
+ * Record at `path` that the worktree `made` of `repository` is built on `from` (HEY-567). A new branch records the commit it was made at. A reused or reattached one is where the worker merges `from` in, so
+ * it records the commit `from` is pushed at, read through `git`, unless it already has this record: that one says what the tree already holds, which the board merges a moved base against.
+ */
+async function writeWorktreeBase({ path, repository, from, made, git }: StackRecordInputs): Promise<void> {
+  if (made.sha !== undefined) return writeStackBase(path, { repo: repository, branch: from, sha: made.sha });
+  const recorded = await readStackBase(path);
+  if (recorded?.repo === repository && recorded.branch === from) return;
+  await git(made.path, ["fetch", "--quiet", "origin", from]);
+  const sha = await git(made.path, ["rev-parse", `origin/${from}`]);
+  writeStackBase(path, { repo: repository, branch: from, sha: sha.trim() });
 }
 
 /**
