@@ -3,7 +3,8 @@
  * This is the only thing that moves a version, and it proves the move before it keeps it.
  */
 import { recordIncidents } from "../agent-tool-update/drift-incidents.ts";
-import { describe, TOOLS } from "../agent-tool-update/host-seams.ts";
+import { describe } from "../agent-tool-update/host-seams/cause-words.ts";
+import { TOOLS } from "../agent-tool-update/host-seams/tool-names.ts";
 import type { Tool, Versions } from "../agent-tool-update/index.types.ts";
 import { liveDependencies } from "../agent-tool-update/live-dependencies.ts";
 import { moveAndReadBack } from "../agent-tool-update/move.ts";

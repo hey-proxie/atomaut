@@ -1,6 +1,6 @@
 /** MOVE, then read back: the tools are installed one by one, and the versions are read again to see that each took. */
 import type { Dependencies, Plan } from "../agents/agent-tool-update.types.ts";
-import { describe } from "./host-seams.ts";
+import { describe } from "./host-seams/cause-words.ts";
 import type { InstallToolOptions, MoveErrorOptions, MoveOutcome } from "./move.types.ts";
 
 /**

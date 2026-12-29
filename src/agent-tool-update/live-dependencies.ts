@@ -8,10 +8,11 @@ import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue } from "../lib/cli-flags.ts";
 import type * as workerProfileModule from "../worker-profile.ts";
-import { describe, hostSeams } from "./host-seams.ts";
+import { hostSeams } from "./host-seams.ts";
+import { describe } from "./host-seams/cause-words.ts";
+import { smokeEntryOf } from "./host-seams/tool-names.ts";
 import type { SmokeKind, SmokeRaw, Tool } from "./index.types.ts";
 import type { ProfileKinds } from "./live-dependencies.types.ts";
-import { smokeEntryOf } from "./smoke-entry.ts";
 
 /**
  * The real {@link Dependencies}: the profile's own launch arguments, the wake ledger's directory and the pane-prompt reader come from the modules that own them, loaded here.

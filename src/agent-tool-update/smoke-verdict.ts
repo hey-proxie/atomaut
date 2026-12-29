@@ -2,7 +2,8 @@
  * The proof of a move: each seat kind is smoke-started, and what its screen shows is judged.
  */
 import type { Dependencies } from "../agents/agent-tool-update.types.ts";
-import { describe, SMOKES } from "./host-seams.ts";
+import { describe } from "./host-seams/cause-words.ts";
+import { SMOKES } from "./host-seams/tool-names.ts";
 import type { SmokeKind, SmokeRaw } from "./index.types.ts";
 import type { DialogOf, PlainDialog, SmokeResult } from "./smoke-verdict.types.ts";
 

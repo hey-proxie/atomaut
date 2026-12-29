@@ -1,7 +1,7 @@
 /** The failure-ledger record of a move whose smoke start failed. */
 import type { Dependencies, Plan } from "../agents/agent-tool-update.types.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
-import { smokeEntryOf } from "./smoke-entry.ts";
+import { smokeEntryOf } from "./host-seams/tool-names.ts";
 import type { SmokeResult } from "./smoke-verdict.types.ts";
 import { pairs } from "./version-pairs.ts";
 

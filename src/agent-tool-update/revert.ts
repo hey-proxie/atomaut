@@ -1,6 +1,6 @@
 /** REVERT, then read back: every touched tool is put back, and the versions are read again to see that each did. */
 import type { Dependencies } from "../agents/agent-tool-update.types.ts";
-import { describe } from "./host-seams.ts";
+import { describe } from "./host-seams/cause-words.ts";
 import type { Tool, Versions } from "./index.types.ts";
 import type { RevertReadBack, RevertToolOptions, StillAfterRevertOptions } from "./revert.types.ts";
 
