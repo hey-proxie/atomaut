@@ -15,7 +15,7 @@ import { hostSample, scopeSample } from "../ticket-mode/host-pressure/samples.te
 import { dashboardFile, queriedBy } from "./dashboard-queries.test.support.ts";
 import { secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";
-import type { VectorConfigFile } from "./what-holds-us-back.types.ts";
+import type { Panel, VectorConfigFile } from "./what-holds-us-back.types.ts";
 
 const dashboard = dashboardFile("what-holds-us-back.json");
 
@@ -39,6 +39,16 @@ function boardSends(): string[] {
 const queried = (): string[] => queriedBy(dashboard);
 
 const panelTitled = (title: string) => dashboard.panels.find((panel) => panel.title === title);
+
+/** The line fill each memory query of `panel` is drawn with, by the figure it asks for; undefined is the solid default. */
+function lineFills(panel: Panel): Record<string, unknown> {
+  const memory = (panel.targets ?? []).filter(({ expr }) => expr.includes("_bytes"));
+  return Object.fromEntries(memory.map(({ refId, expr }) => {
+    const own = (panel.fieldConfig?.overrides ?? []).filter(({ matcher }) => matcher.id === "byFrameRefID" && matcher.options === refId);
+    const style = own.flatMap(({ properties }) => properties).find(({ id }) => id === "custom.lineStyle");
+    return [/atomaut_\w+/.exec(expr)?.[0] ?? expr, (style?.value as { fill?: string } | undefined)?.fill];
+  }));
+}
 
 test("HEY-496: the panels of the bottleneck figures are there, and each new figure is asked for", () => {
   for (const title of ["What holds us back now", "Who holds the cores", "Booked memory", "Commands waiting for cores", "Longest wait for cores", "Tickets that wait"]) assert.ok(panelTitled(title), title);
@@ -64,6 +74,7 @@ test("HEY-560: a panel of its own shows booked beside used by lease name, the us
   for (const name of ["atomaut_memory_leased_bytes", "atomaut_memory_lease_used_bytes"]) assert.ok(expressions.includes(`sum by (name) (${name}`), name);
   const { custom } = present(panel.fieldConfig, "the field config of the booked and used panel").defaults;
   assert.equal(present(custom, "its custom settings").stacking?.mode, "none");
+  assert.deepEqual(lineFills(panel), { atomaut_memory_leased_bytes: undefined, atomaut_memory_lease_used_bytes: "dash" });
 });
 
 test("HEY-528: a panel each shows the free cores a run could have held and the oldest 'could hold' line", () => {
