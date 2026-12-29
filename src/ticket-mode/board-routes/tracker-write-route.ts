@@ -10,12 +10,13 @@ import type { Found } from "../board-filing/same-defect.types.ts";
 import { WHO_CHARS, withDecision } from "../decisions/answer-decision.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
+import { isTicketArchived } from "../missing-tickets/archived.ts";
 import { dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { Answer, Body } from "./index.types.ts";
 import { earlierComment, earlierTicket } from "./repeated-writes.ts";
-import type { ActedWrite, CommentingDependencies, CreatingDependencies, DecidedWrite, MovedClone, MovingDependencies, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, SearchingDependencies, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, UnlinkingDependencies, WhoField } from "./tracker-write-route.types.ts";
+import type { ActedWrite, CommentingDependencies, CreatingDependencies, DecidedWrite, LinkingSource, MovedClone, MovingDependencies, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, SearchingDependencies, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, UnlinkingDependencies, WhoField } from "./tracker-write-route.types.ts";
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;
@@ -132,7 +133,23 @@ async function linkTickets(dependencies: TrackerWriteDependencies, key: string, 
   const absent = await relationOtherRefusal(source, { key, other }, "nothing was recorded or linked");
   if (absent !== null) return absent;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: async () => ({ other, kind, ...(await source.link(key, other, kind)) }), refused: `did not record that ${said}` });
+  return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: () => addRelation(source, { key, other, kind }), refused: `did not record that ${said}` });
+}
+
+/** The tracker `source`'s answer to the making of `relation`. One of an archived ticket is not made, and answers `added: false, archived: true`: the Decisions entry already names the other ticket (HEY-555).
+ * @param source the tracker's source
+ * @param relation the relation to make
+ * @param relation.key the ticket it is made on
+ * @param relation.other the other ticket
+ * @param relation.kind the kind of relation
+ */
+async function addRelation(source: LinkingSource, { key, other, kind }: RelationChange): Promise<Record<string, unknown>> {
+  try {
+    return { other, kind, ...(await source.link(key, other, kind)) };
+  } catch (error) {
+    if (!isTicketArchived(error)) throw error;
+    return { other, kind, added: false, archived: true };
+  }
 }
 
 /**
@@ -246,6 +263,7 @@ async function postRefusal(dependencies: CommentingDependencies, key: string, bo
     await writeComment(dependencies, key, body);
     return null;
   } catch (error) {
+    if (isTicketArchived(error)) return refuse(409, `${key} is archived and takes no comment: nothing was posted`);
     return refuse(502, `the tracker did not post the comment on ${key}: ${firstLine(error)}`);
   }
 }

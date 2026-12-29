@@ -32,3 +32,12 @@ export type KeyAndName = Readonly<{ key: string; name: string }>;
 
 /** Holds the ids a run's tickets were filed under, by reference. */
 export type WithIds = Readonly<{ ids: IdsByRef }>;
+
+/** The tracker a ticket is created through: its source, which names an archived ticket, and its filing. */
+export type Creator = Readonly<{ source: TicketSource; filer: RunFiling }>;
+
+/** One create: the ticket as the run wrote it, with its names found, and the ids to file it under. */
+export type Creation = ReadyTicket & Readonly<{ at: Parameters<RunFiling["create"]>[1] }>;
+
+/** A new ticket's key, with the keys it is blocked by and related to. */
+export type KeyedRelations = RelationsOf & Readonly<{ key: string }>;

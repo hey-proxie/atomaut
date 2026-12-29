@@ -9,6 +9,8 @@ import type { Guard, PostOptions } from "./post.types.ts";
 import { loadMissing, missingTicketsPath } from "./record.ts";
 import { refusingWrite } from "./refusing-fixture.ts";
 
+const refusedAsArchived = async (): Promise<never> => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); };
+
 function world() {
   const lines: string[] = [];
   const path = missingTicketsPath(temporaryDirectory("missing-tickets-"));
@@ -66,4 +68,20 @@ test("HEY-272: a record that cannot be read is said once, the board posts as bef
   const answers = [await post(), await post(), await post(), await post()];
   assert.deepEqual(answers, ["thrown", "thrown", "thrown", "thrown"]);
   assert.deepEqual([gone.calls.length, lines.length, readFileSync(path, "utf8")], [4, 1, "not json"]);
+});
+
+test("HEY-555: a post refused as archived makes one call, one record and one info line", async () => {
+  const { guard, path, lines } = world();
+  let calls = 0;
+  const archived = (): Promise<never> => { calls += 1; return refusedAsArchived(); };
+  assert.deepEqual([await postOnTicket(guard, "HEY-2", archived), await postOnTicket(guard, "HEY-2", archived)], [GONE, GONE]);
+  assert.equal(calls, 1);
+  assert.deepEqual(loadMissing(path).tickets, { "HEY-2": { refusals: 1, goneAt: "2026-12-22T00:00:00.000Z", said: "Linear answered 200: issue archived" } });
+  assert.deepEqual(lines, ["HEY-2: the ticket is archived and takes no post (Linear answered 200: issue archived), so the board posts on it no more level=info"]);
+});
+
+test("HEY-555: a completion refused as archived is thrown and records nothing, so it is tried again once the ticket is out of the archive", async () => {
+  const { guard, path } = world();
+  await assert.rejects(writeOnTicket(guard, "HEY-3", refusedAsArchived), /issue archived/);
+  assert.deepEqual([loadMissing(path).tickets, isGone(guard, "HEY-3")], [{}, false]);
 });

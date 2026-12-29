@@ -4,6 +4,8 @@
  *
  * CHECKED, THEN CREATED. A team, project, label or named ticket the tracker has none of files nothing. Before the first create each ticket's `ref` and a fresh UUID go to `filing.json`, and each is created under that
  * UUID, so a board that restarts and finds the run's agent still there repeats the same calls and each ticket is filed once. Each key also goes to the run's created record, which the board's checks and its retry rule already read.
+ *
+ * AN ARCHIVED TICKET IS NAMED, NOT RELATED (HEY-555). A relation the tracker refuses for one is written in the new ticket's description instead (`archived.ts`), and the filing goes on.
  */
 import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -12,9 +14,10 @@ import { join } from "node:path";
 import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { RunFiling } from "../../plugins/contracts/tracker-records.types.ts";
-import { hasFeatures } from "../../plugins/has-features.ts";
-import type { Offering } from "../../plugins/has-features.types.ts";
-import type { Filed, FiledKeysByRef, Filing, FilingPlan, IdsByRef, KeyAndName, ReadyTicket, RelationsOf, WithIds } from "./file.types.ts";
+import { isTicketArchived } from "../missing-tickets/archived.ts";
+import { nameArchived, offering, relateOne, withArchivedSection } from "./archived.ts";
+import type { RefusedByTicket } from "./archived.types.ts";
+import type { Creation, Creator, Filed, FiledKeysByRef, Filing, FilingPlan, IdsByRef, KeyAndName, KeyedRelations, ReadyTicket, WithIds } from "./file.types.ts";
 import { ATTACH_DIR, attachmentProblem, isExistingKey } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
 import { CREATED_FILE, createdLine, readCreatedKeys } from "./writer.ts";
@@ -47,10 +50,11 @@ async function fileAll(filing: Filing, made: FiledKeysByRef): Promise<void> {
   const chosen = withIds(filing.dir, ids, tickets.map(({ ticket }) => ticket.ref));
   for (const ready of tickets) {
     if (filing.stopped()) return;
-    made.set(ready.ticket.ref, await filedOnce(filing.dir, filer, { ...ready, ids: chosen }));
+    made.set(ready.ticket.ref, await filedOnce(filing, filer, { ...ready, ids: chosen }));
   }
-  if (!filing.stopped()) await relate(filing, made);
+  const refused = filing.stopped() ? new Map() : await relate(filing, made);
   if (!filing.stopped()) await attach(filing, made);
+  if (!filing.stopped()) await nameArchived(filing.source, refused);
 }
 
 /**
@@ -155,21 +159,56 @@ function parentsFirst(tickets: readonly WrittenTicket[]): WrittenTicket[] {
 
 /**
  * File one ticket under its recorded id, and add its key to the run's created record.
- * @param directory the run's folder
+ * @param filing what filing needs
+ * @param filing.source the tracker
+ * @param filing.dir the run's folder
  * @param filer the tracker's filing
  * @param next what to file
  * @param next.ticket the ticket as the run wrote it
  * @param next.resolved the ticket with its names found
  * @param next.ids the ids chosen so far, by ref
  */
-async function filedOnce(directory: string, filer: RunFiling, { ticket, resolved, ids }: ReadyTicket & WithIds): Promise<string> {
+async function filedOnce({ source, dir: directory }: Filing, filer: RunFiling, { ticket, resolved, ids }: ReadyTicket & WithIds): Promise<string> {
   const id = ids[ticket.ref];
   const parentId = ticket.parent === null || isExistingKey(ticket.parent) ? null : ids[ticket.parent];
-  const { key } = await filer.create(resolved, { id, parentId });
+  const { key } = await createdUnder({ source, filer }, { ticket, resolved, at: { id, parentId } });
   const recorded = readCreatedKeys(directory);
   if (recorded === null) throw new Error(`${key} was filed, and ${CREATED_FILE} cannot be read`);
   if (!recorded.includes(key)) appendFileSync(join(directory, CREATED_FILE), createdLine(key, id));
   return key;
+}
+
+/**
+ * The ticket created, or what {@link createdWithoutParent} creates for one refused because its existing parent is archived.
+ * @param tracker the tracker and its filing
+ * @param tracker.source the tracker
+ * @param tracker.filer its filing
+ * @param create what to create, and under which ids
+ */
+async function createdUnder({ source, filer }: Creator, create: Creation): ReturnType<RunFiling["create"]> {
+  try {
+    return await filer.create(create.resolved, create.at);
+  } catch (error) {
+    return createdWithoutParent({ source, filer }, create, error);
+  }
+}
+
+/**
+ * A ticket refused because its existing parent is archived (HEY-555), created under the same id without the parent, in the team already found, with the parent named in its description: the refused create filed nothing. THROWS `error` for any other refusal.
+ * @param tracker the tracker and its filing
+ * @param tracker.source the tracker
+ * @param tracker.filer its filing
+ * @param create what to create, and under which ids
+ * @param create.ticket the ticket as the run wrote it
+ * @param create.resolved the ticket with its names found
+ * @param create.at the ids to file it under
+ * @param error what the create threw
+ */
+async function createdWithoutParent({ source, filer }: Creator, { ticket, resolved, at }: Creation, error: unknown): ReturnType<RunFiling["create"]> {
+  const { parent } = ticket;
+  if (parent === null || !isExistingKey(parent) || !isTicketArchived(error)) throw error;
+  const description = await withArchivedSection(source, ticket.description, [{ label: "Part of", key: parent }]);
+  return filer.create(await filer.resolve(asked({ ...ticket, description, parent: null }, resolved.team)), at);
 }
 
 /**
@@ -204,27 +243,28 @@ function writeIds(directory: string, ids: IdsByRef): void {
 const keysFor = (names: readonly string[], made: FiledKeysByRef): string[] => names.map((name) => (isExistingKey(name) ? name : present(made.get(name), "the key filed for the ref")));
 
 /**
- * Record each ticket's blockers and related tickets. Both writes add nothing the tracker already has.
+ * Record each ticket's blockers and related tickets, and answer those refused because a ticket is archived, by the new ticket's key. Both writes add nothing the tracker already has.
  * @param filing what filing needs
  * @param filing.source the tracker
  * @param filing.tickets the run's tickets
  * @param made the keys filed, by ref
  */
-async function relate({ source, tickets }: Filing, made: FiledKeysByRef): Promise<void> {
-  for (const ticket of tickets) await relateOne(source, present(made.get(ticket.ref), "the key filed for the ticket"), { blockers: keysFor(ticket.blockedBy, made), related: keysFor(ticket.relatedTo, made) });
+async function relate({ source, tickets }: Filing, made: FiledKeysByRef): Promise<RefusedByTicket> {
+  const refused: RefusedByTicket = new Map();
+  for (const ticket of tickets) await relateInto(refused, source, { key: present(made.get(ticket.ref), "the key filed for the ticket"), blockers: keysFor(ticket.blockedBy, made), related: keysFor(ticket.relatedTo, made) });
+  return refused;
 }
 
 /**
- * Record one ticket's blockers and related tickets.
+ * Record one ticket's relations, and put those refused into `refused`.
+ * @param refused the refused relations, by the new ticket's key
  * @param source the tracker
- * @param key the ticket
- * @param names what it is related to
- * @param names.blockers the keys that block it
- * @param names.related the keys it is related to
+ * @param ticket the new ticket's key, and what it is related to
+ * @param ticket.key its key
  */
-async function relateOne(source: TicketSource, key: string, { blockers, related }: RelationsOf): Promise<void> {
-  if (blockers.length > 0) await offering(source, "addBlockers").addBlockers(key, blockers);
-  for (const other of related) await offering(source, "link").link(key, other, "related");
+async function relateInto(refused: RefusedByTicket, source: TicketSource, { key, ...names }: KeyedRelations): Promise<void> {
+  const archived = await relateOne(source, key, names);
+  if (archived.length > 0) refused.set(key, archived);
 }
 
 /**
@@ -244,17 +284,6 @@ async function attach({ source, dir, tickets }: Filing, made: FiledKeysByRef): P
     const key = present(made.get(ref), "the key filed for the ticket");
     await offering(source, "attachPlan").attachPlan(key, names.map((name) => titledCopy(dir, { key, name })), null);
   }
-}
-
-/**
- * The tracker with a feature the tickets need, which {@link lackingOperation} found it to have before the first create.
- * @param source the tracker
- * @param feature the name of the feature
- * @throws when the tracker does not have it
- */
-function offering<Feature extends keyof TicketSource>(source: TicketSource, feature: Feature): Offering<TicketSource, Feature> {
-  if (!hasFeatures(source, feature)) throw new Error(`this tracker has no ${feature}`);
-  return source;
 }
 
 /**

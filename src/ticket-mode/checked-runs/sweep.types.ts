@@ -32,3 +32,6 @@ export type FailingOn = { on: "nothing" | "read" | "stateTypes" };
 
 /** How a test closes a run's one After-merge check: with what, and by whom. No `result` leaves it open. */
 export type Closing = Readonly<{ result?: CheckResult; by?: CloseOptions["request"]["by"] }>;
+
+/** The tracker that completes a checked run's ticket, and where a line is said. */
+export type Completer = Readonly<{ source: CompletingSource; say: Say }>;

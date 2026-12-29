@@ -113,6 +113,7 @@ async function link(dependencies: TrackerToolDependencies, arguments_: Arguments
   const unconfirmed = confirmRefusal(arguments_, `recording that ${said}`);
   if (unconfirmed !== null) return unconfirmed;
   const linked = (await dependencies.board.send(pathOf(key, "link"), withWho(arguments_, { other, kind, reason, confirm: true }), { accepts: true })) as Linked;
+  if (linked.archived === true) return { text: "not linked: one of them is archived, so the tracker takes no relation; recorded the decision" };
   return { text: linked.added ? `${said}; recorded the decision` : `already linked: ${said}; recorded the decision` };
 }
 

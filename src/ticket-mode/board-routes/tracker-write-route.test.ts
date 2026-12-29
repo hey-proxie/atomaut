@@ -485,3 +485,16 @@ testEach("HEY-420: foundBy that is not a list of ticket keys is a 400", [
   assert.match((refusal as ErrorBody).error, /^foundBy must be a list of tickets' keys/);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
 });
+
+const archivedRefusal = async (): Promise<never> => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); };
+test("HEY-555: a link of an archived ticket is recorded in the Decisions and answers that it was not made", async () => {
+  const { post, tracker } = overTracker(() => ({ link: archivedRefusal }));
+  const answer = await post("/api/tracker/A11-1/link", { other: "A11-2", kind: "related", reason: "r", who: "the chairman", confirm: true });
+  assert.deepEqual(answer, [200, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "related", added: false, archived: true }]);
+  assert.match(tracker.ticketOf("A11-1")?.description ?? "", /A11-1 is related to A11-2: r\n$/);
+  const [status] = await overTracker(() => ({ link: async () => { throw new Error("Access denied"); } })).post("/api/tracker/A11-1/link", { other: "A11-2", kind: "related", reason: "r", who: "the chairman", confirm: true }); assert.equal(status, 502);
+});
+
+test("HEY-555: a comment on an archived ticket is a 409 that says so", async () => {
+  assert.deepEqual(await overTracker(() => ({ comment: archivedRefusal })).post("/api/tracker/A11-1/comment", { body: "x", confirm: true }), [409, { error: "A11-1 is archived and takes no comment: nothing was posted" }]);
+});

@@ -6,6 +6,7 @@ import { hasFeatures } from "../../plugins/has-features.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
+import { postUnlessArchived } from "../missing-tickets/archived.ts";
 import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -126,7 +127,7 @@ async function commentOnce(context: CommentingContext, entry: Entry, text: strin
     const read = await source.readComments(key);
     if (read.complete && read.comments.some(({ body }) => body === text)) return;
   }
-  await source.comment(key, text);
+  await postUnlessArchived(key, () => source.comment(key, text), log);
 }
 
 /**
@@ -143,7 +144,7 @@ async function completeOrComment(context: CompletingContext, entry: Entry, outco
   const retrying = writeRetries.has(runPlace(context, entry).name);
   const ticket = retrying && source.comment !== undefined ? await source.read(key) : null;
   if (ticket?.statusType === "completed" && source.comment !== undefined) {
-    await source.comment(key, comment);
+    await postUnlessArchived(key, async () => source.comment?.(key, comment), log);
     return null;
   }
   return source.complete(key, comment);
