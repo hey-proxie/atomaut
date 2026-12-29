@@ -21,7 +21,7 @@ import { dirname, join, resolve } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { nameStamp } from "../write-atomic.ts";
-import type { FolderPaths } from "./folder-move.types.ts";
+import type { FolderPaths, TakeAway } from "./folder-move.types.ts";
 import type { MovableFolder, Warn } from "./index.types.ts";
 import type { StandingFacts } from "./standing-facts.types.ts";
 
@@ -66,8 +66,9 @@ function finishCutShort(folder: FolderPaths): void {
   const { old, next } = folder;
   const link = preparedLink(old);
   if (!isLinkTo(link, next)) return;
-  if (!isPresent(old) && isPresent(next)) symlinkSync(next, old, "dir");
-  rmSync(link);
+  if (isSecondName(old, next)) drop(old);
+  if (!isPresent(old) && isPresent(next)) makeLink(next, old);
+  drop(link);
 }
 
 /**
@@ -76,7 +77,7 @@ function finishCutShort(folder: FolderPaths): void {
 export function moveWhole(folder: MovableFolder, warn: Warn): string[] {
   const { old, next } = folder;
   const moved = attempt(() => {
-    if (isLinkTo(next, old)) rmSync(next);
+    if (isLinkTo(next, old)) drop(next);
     renameLeavingLink(folder, () => moveWithoutReplacing(folder));
   });
   if (moved.ok) return [`moved ${old} to ${next}`];
@@ -96,52 +97,44 @@ function setAside(folder: MovableFolder, warn: Warn): string[] {
 }
 
 /** Take what is at the old path of `folder` away with `take`, with the link to the new one prepared beside it. A refusal takes the prepared link away again. THROWS what the filesystem refuses. */
-function renameLeavingLink(folder: MovableFolder, take: () => void): void {
+function renameLeavingLink(folder: MovableFolder, take: TakeAway): void {
   const link = preparedLink(folder.old);
-  symlinkSync(folder.next, link, "dir");
+  makeLink(folder.next, link);
   const taken = attempt(take);
   if (!taken.ok) {
-    rmSync(link);
+    drop(link);
     throw taken.error;
   }
   placeLink(folder, link);
 }
 
-/** Move what is at the old path of `folder` to the new one. THROWS what the filesystem refuses, a file already at the new path included. */
-function moveWithoutReplacing(folder: MovableFolder): void {
-  if (lstatSync(folder.old).isDirectory()) {
-    renameSync(folder.old, folder.next);
-    return;
-  }
-  linkSync(folder.old, folder.next);
-  takeLinked(folder);
-}
-
-/**
- * Take the old name of a file of `folder` that is now linked at its new path. A live run can have replaced it since the link was made, so it is renamed aside first, and removed only when it is the file
- * the new path holds. THROWS what the filesystem refuses.
- */
-export function takeLinked(folder: MovableFolder): void {
-  const aside = asidePathOf(folder);
-  renameSync(folder.old, aside);
-  const [taken, moved] = [lstatSync(aside), lstatSync(folder.next)];
-  if (taken.dev === moved.dev && taken.ino === moved.ino) rmSync(aside);
+/** Give what is at the `old` path of a folder its `next` one. A folder is renamed; a file is linked there, and `placeLink` takes its old name. THROWS what the filesystem refuses, a file already there included. */
+function moveWithoutReplacing({ old, next }: MovableFolder): void {
+  const give = statOf(old)?.isDirectory() ? renameSync : linkSync;
+  give(old, next);
 }
 
 /** Where the link that will stand at `old` is prepared. */
 const preparedLink = (old: string): string => `${old}.moved-link`;
 
 /**
- * Put a link at the old path of `folder` and drop the prepared `link`. A live run can recreate what stood there in the moment since it was renamed: what the run wrote is set aside, and the link tried once
- * more. THROWS what the filesystem refuses.
+ * Put a link at the old path of `folder` and drop the prepared `link`. Something can stand there still: the old name of a file that is now linked at the new path, or what a live run wrote since. It is renamed
+ * aside and the link tried once more; aside, the old name of the moved file is removed and anything else stays. THROWS what the filesystem refuses.
  */
 export function placeLink(folder: MovableFolder, link: string): void {
-  const place = () => symlinkSync(folder.next, folder.old, "dir");
+  const place = () => makeLink(folder.next, folder.old);
   if (!attempt(place).ok) {
-    if (isPresent(folder.old)) renameSync(folder.old, asidePathOf(folder));
+    if (isPresent(folder.old)) takeAway(folder);
     place();
   }
-  rmSync(link);
+  drop(link);
+}
+
+/** Rename what stands at the old path of `folder` aside, and remove it there when the new path holds that very file. */
+function takeAway(folder: MovableFolder): void {
+  const aside = asidePathOf(folder);
+  renameSync(folder.old, aside);
+  if (isSecondName(aside, folder.next)) drop(aside);
 }
 
 /** Where what is set aside from the old path of `folder` goes. */
@@ -154,7 +147,7 @@ const asidePathOf = (folder: MovableFolder): string => folder.asideIn?.() ?? joi
  */
 export function linkBackToOld(folder: FolderPaths): void {
   if (hasMoved(folder) || isPresent(folder.next)) return;
-  attempt(() => symlinkSync(folder.old, folder.next, "dir"));
+  attempt(() => makeLink(folder.old, folder.next));
 }
 
 /** Whether a call of {@link moveFolder} would move something: the `folder` itself, or what was left at its old path. */
@@ -171,9 +164,21 @@ const isPresentAtNext = (folder: FolderPaths): boolean => isPresent(folder.next)
 
 /** Whether `path` is a link whose own target, not what that target leads to, is `target`. */
 export function isLinkTo(path: string, target: string): boolean {
-  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  const isLink = statOf(path)?.isSymbolicLink() ?? false;
   return isLink && resolve(dirname(path), readlinkSync(path)) === target;
 }
 
 /** Whether anything stands at `path`, a link that leads nowhere included. */
-const isPresent = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+const isPresent = (path: string): boolean => statOf(path) !== undefined;
+
+/** Whether `path` and `other` are two names of one file, so that removing `path` loses nothing. One name reached through a linked folder is not: the file has no second one. */
+function isSecondName(path: string, other: string): boolean {
+  const [one, two] = [statOf(path), statOf(other)];
+  return one !== undefined && one.nlink > 1 && one.dev === two?.dev && one.ino === two.ino;
+}
+
+const statOf = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+const makeLink = (target: string, path: string): void => symlinkSync(target, path, "dir");
+
+const drop = (path: string): void => rmSync(path);

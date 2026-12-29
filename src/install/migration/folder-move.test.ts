@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { moveFolder, moveWhole, placeLink, takeLinked } from "./folder-move.ts";
+import { moveFolder, moveWhole, placeLink } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
@@ -160,18 +160,20 @@ test("HEY-569: a file written at the new path after it was found empty is not re
   assert.equal(readlinkSync(old), next);
 });
 
-test("HEY-569: a file that replaced the old one after it was linked at the new path is kept aside", () => {
-  const { old, next, aside, folder } = oldFile();
-  writeFileSync(next, "linked");
-  takeLinked(folder);
-  assert.equal(readFileSync(aside, "utf8"), "old");
-  assert.equal(existsSync(old), false);
-});
-
-test("HEY-569: the old name of the file that was linked is taken away, and nothing is set aside", () => {
+test("HEY-569: the old name of a file that is linked at its new path is taken away, and nothing is set aside", () => {
   const { old, next, aside, folder } = oldFile();
   linkSync(old, next);
-  takeLinked(folder);
-  assert.equal(existsSync(old), false);
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  placeLink(folder, `${old}.moved-link`);
+  assert.equal(readlinkSync(old), next);
+  assert.equal(existsSync(aside), false);
+});
+
+test("HEY-569: a move killed after a file was linked at its new path is finished, and nothing is set aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  linkSync(old, next);
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  moveFolder(folder, assert.fail);
+  assert.equal(readlinkSync(old), next);
   assert.equal(existsSync(aside), false);
 });
