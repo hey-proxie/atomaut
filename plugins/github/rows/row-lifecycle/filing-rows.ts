@@ -147,13 +147,13 @@ export function roadmapItemsOf({ repo, number, field, run }: RoadmapItemsOfArgum
 
 /** Adds the items of the page of row `number`'s project items, read by `run` for the `field` of `repo`, that starts `after` the cursor to `items`, and answers the cursor of the page after it (`null` for the last). THROWS on a failed call or an unexpected shape. */
 function collectRoadmapPage(items: RoadmapItemRead[], { repo, number, field, after, run }: CollectRoadmapPageArguments): string | null {
-  const [owner, name] = repo.split("/", 2);
-  const afterClause = after === null ? "" : `, after: "${after}"`;
+  const [owner, name] = repo.split("/", 2), afterClause = after === null ? "" : `, after: "${after}"`;
   const query = `query { repository(owner: "${owner}", name: "${name}") { issue(number: ${number}) `
     + `{ projectItems(first: ${PROJECT_ITEMS_PAGE}${afterClause}) { pageInfo { hasNextPage endCursor } `
     + `nodes { id project { number owner { ... on Organization { login } ... on User { login } } } fieldValueByName(name: "${field}") `
     + `{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } }`;
-  const page = (JSON.parse(run(["api", "graphql", "-f", `query=${query}`])) as RoadmapItemsAnswer | null)?.data?.repository?.issue?.projectItems;
+  const answered: RoadmapItemsAnswer | null = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]));
+  const page = answered?.data?.repository?.issue?.projectItems;
   if (!Array.isArray(page?.nodes)) throw new TypeError(`gh's Project-membership response for ${repo}#${number} did not have the expected shape (is the issue there?)`);
   items.push(...page.nodes.map(roadmapItemOf));
   return page.pageInfo?.hasNextPage === true ? (page.pageInfo.endCursor ?? null) : null;

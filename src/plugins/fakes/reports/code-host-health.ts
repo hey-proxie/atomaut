@@ -5,7 +5,8 @@ import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
-import type { FakeForeignPull, FakeHealth, FakeWindowNode, HealthOperations, HeldRepositoryContents, HostWithRowReads, NodeList, NodesConnection } from "./code-host-health.types.ts";
+import { hasNodeList } from "../rows/code-host-rows-windows.ts";
+import type { FakeForeignPull, FakeHealth, FakeWindowNode, HealthOperations, HeldRepositoryContents, HostWithRowReads } from "./code-host-health.types.ts";
 
 export type { FakeForeignPull } from "./code-host-health.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
@@ -169,7 +170,7 @@ function readMergedOf(world: FakeRowsWorld, merged: CodeHostRows["readMergedPull
 }
 
 function flatNode(node: FakeWindowNode) {
-  return Object.fromEntries(Object.entries(node).map(([key, value]: [string, unknown]) => [key, Array.isArray((value as NodesConnection)?.nodes) ? (value as NodeList).nodes : value]));
+  return Object.fromEntries(Object.entries(node).map(([key, value]: [string, unknown]) => [key, hasNodeList(value) ? value.nodes : value]));
 }
 
 function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): FakeWindowNode[] {

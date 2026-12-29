@@ -31,9 +31,6 @@ export type HeldRepositoryContents = { rows?: FakeRow[]; pulls?: FakeForeignPull
 /** A host whose list reads the retro wraps: its rows reads, and the world they read. */
 export type HostWithRowReads = { rows?: CodeHostRows; rowsWorld: FakeRowsWorld };
 
-/** A connection of nodes as a read answers it, when the nodes are not yet known to be a list. */
-export type NodesConnection = { nodes?: unknown };
-
 /** A connection of nodes, once the nodes are known to be a list. */
 export type NodeList = { nodes: unknown[] };
 

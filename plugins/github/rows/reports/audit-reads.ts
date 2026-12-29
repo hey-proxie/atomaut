@@ -1,7 +1,7 @@
 import type { AuditUnreadable, ClosingReference, ListedIssue, ListedIssueField, ListedPage, ListedPull, MergedCloser, StockTimelineEvent } from "../../../../src/plugins/contracts/code-host-rows-audit.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { LabelName, OptionalLabelName, RepositoryArguments, RepositoryRowArguments } from "../index.types.ts";
-import type { AliasedAnswer, AliasedNode, AliasedNodesArguments, BlockedByArguments, BlockerTimelineEvent, ClosersAnswer, ClosingIssueNumbersResult, ClosingReferencesResult, DescribedMilestone, HeartbeatVariableArguments, IssueListingArguments, ListedEntries, MilestoneTitleArguments, NewestLabeledArguments, NodesOfArguments, ParsedAnswer, PullListingArguments, ReopenedAtResult, ReportedOpenIssues, RepositoryNode, RepositoryNumbersArguments, RowLabelsAndState, ValuesById,ViewedLabelsAndState } from "./audit-reads.types.ts";
+import type { AliasedAnswer, AliasedNode, AliasedNodesArguments, BlockedByArguments, BlockerTimelineEvent, ClosersAnswer, ClosingIssueNumbersResult, ClosingReferencesResult, DescribedMilestone, HeartbeatVariableArguments, IssueListingArguments, ListedEntries, MilestoneTitleArguments, NewestLabeledArguments, NodesOfArguments, NumberedNode, ParsedAnswer, PullListingArguments, ReopenedAtResult, ReportedOpenIssues, RepositoryNode, RepositoryNumbersArguments, RowLabelsAndState, ValuesById,ViewedLabelsAndState } from "./audit-reads.types.ts";
 
 /**
  * An answer of the wrong shape is refused in the words its caller would use (the audit's "refusing to guess" lines), so each line's prefix is the caller's.
@@ -67,7 +67,7 @@ function entriesOf(raw: string, what: string): ListedEntries | AuditUnreadable {
   return { entries: read.parsed };
 }
 
-function jsonParsedFrom(raw: string): ParsedAnswer | null {
+function jsonParsedFrom<Answer = unknown>(raw: string): ParsedAnswer<Answer> | null {
   try {
     return { parsed: JSON.parse(raw) };
   } catch {
@@ -123,22 +123,27 @@ function aliasedRepositoryNodes<Value>({ repo, alias, numbers, select, response,
 }
 
 function repositoryNodeIn(raw: string, response: string): RepositoryNode | AuditUnreadable {
-  const read = jsonParsedFrom(raw);
+  const read = jsonParsedFrom<AliasedAnswer | null>(raw);
   if (read === null) return unreadable(`gh's ${response} response was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}`);
-  const node = (read.parsed as AliasedAnswer | null)?.data?.repository;
+  const node = read.parsed?.data?.repository;
   if (!node || typeof node !== "object") return unreadable(`gh's ${response} response had no repository -- refusing to guess. Got: ${JSON.stringify(read.parsed).slice(0, 300)}`);
   return { node };
 }
 
 function valuesOfNodes<Value>({ node, alias, numbers, response, readNodes }: NodesOfArguments<Value>): ValuesById<Value> | AuditUnreadable {
-  const values = new Map<number, Value>();
-  const at = (index: number): AliasedNode => node[`${alias}${index}`] as AliasedNode;
-  for (const [index, asked] of numbers.entries()) {
-    if (typeof at(index)?.number !== "number") return unreadable(`${alias === "p" ? "PR" : "issue"} #${asked} is missing from the ${response} response -- refusing to guess. Got: ${JSON.stringify(at(index) ?? null).slice(0, 300)}`);
-    values.set(Number(at(index).number), readNodes(at(index), index) as Value);
+  const found = numbers.map((_, index) => node[`${alias}${index}`]);
+  if (found.some((one) => !isNumbered(one))) {
+    const at = found.findIndex((one) => !isNumbered(one));
+    return missingNode(`${alias === "p" ? "PR" : "issue"} #${numbers[at]}`, response, found[at]);
   }
-  return { values };
+  return { values: new Map(found.map((one, index) => [one.number, readNodes(one, index)])) };
 }
+
+const isNumbered = (node: AliasedNode | undefined): node is NumberedNode => typeof node?.number === "number";
+
+/** The refusal for `named`, which the `response` answer does not hold as `found`. */
+const missingNode = (named: string, response: string, found: AliasedNode | undefined): AuditUnreadable =>
+  unreadable(`${named} is missing from the ${response} response -- refusing to guess. Got: ${JSON.stringify(found ?? null).slice(0, 300)}`);
 
 export function latestReopenedAtOf({ repo, numbers, run }: RepositoryNumbersArguments): ReopenedAtResult | AuditUnreadable {
   const read = aliasedRepositoryNodes<string | null>({ repo, alias: "i", numbers, response: "reopen-history", run,

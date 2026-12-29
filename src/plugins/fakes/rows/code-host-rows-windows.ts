@@ -8,7 +8,7 @@ import type { LabelNode } from "../checks/code-host-rules.types.ts";
 import type { WindowLabels } from "../code-host-rows.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
-import type { NodesConnection } from "../reports/code-host-health.types.ts";
+import type { NodeList } from "../reports/code-host-health.types.ts";
 
 /** The pages a window read may walk when its ask names no `maxPages` (the plugin's `SINCE_MAX_PAGES`). */
 const SINCE_DEFAULT_PAGES = 10;
@@ -95,8 +95,7 @@ export const withSelectedCommentsPage = (node: SelectedRow, row: FakeRow, select
  * @param node the node, with its connections still in their `{ nodes }` shape
  */
 export const asListJsonOf = (node: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(node).map(([key, value]) => {
-  const nodes = (value as NodesConnection | null)?.nodes;
-  return [key, Array.isArray(nodes) ? nodes : value] as const;
+  return [key, hasNodeList(value) ? value.nodes : value] as const;
 }));
 
 /**
@@ -109,3 +108,6 @@ export function projected(pull: FakeRowPull, fields: string): Record<string, unk
     url: `https://github.com/fake/pull/${pull.number}`, comments: pull.comments.map((body) => ({ body })), ...(pull.headRefOid !== undefined && { headRefOid: pull.headRefOid }) };
   return Object.fromEntries(fields.split(",").filter((field) => Object.hasOwn(all, field)).map((field) => [field, all[field]]));
 }
+
+/** Whether `value` is a connection, `{ nodes }` with a list. */
+export const hasNodeList = (value: unknown): value is NodeList => typeof value === "object" && value !== null && "nodes" in value && Array.isArray(value.nodes);

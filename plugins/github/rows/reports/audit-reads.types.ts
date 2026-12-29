@@ -1,5 +1,5 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { AuditUnreadable, ClosingReference, ListedIssueField, ListedPullField } from "../../../../src/plugins/contracts/code-host-rows-audit.types.ts";
+import type { ClosingReference, ListedIssueField, ListedPullField } from "../../../../src/plugins/contracts/code-host-rows-audit.types.ts";
 import type { LabelName } from "../index.types.ts";
 
 /** The open issue numbers GitHub reports for a repository, as the search lists them. */
@@ -12,7 +12,7 @@ export type IssueListingArguments = { repo: string; state: "open" | "closed" | "
 export type ListedEntries = { entries: unknown[] };
 
 /** The parsed answer of a `gh` call that printed JSON. */
-export type ParsedAnswer = { parsed: unknown };
+export type ParsedAnswer<Answer> = { parsed: Answer };
 
 /** The arguments of a listing of a repository's pull requests: its state, how many, the fields to print. */
 export type PullListingArguments = { repo: string; state: "open" | "closed"; limit: number; fields: readonly ListedPullField[]; what: string; run: RowsRun };
@@ -29,7 +29,7 @@ export type ValuesById<Value> = { values: Map<number, Value> };
 /** The arguments of one GraphQL round trip for aliased sub-queries of a repository. */
 export type AliasedNodesArguments<Value> = {
   repo: string; alias: string; numbers: number[]; select: (number: number) => string; response: string; run: RowsRun;
-  readNodes: (node: AliasedNode, index: number) => Value | AuditUnreadable;
+  readNodes: (node: AliasedNode, index: number) => Value;
 };
 
 /** The repository node of a GraphQL answer. */
@@ -38,7 +38,7 @@ export type RepositoryNode = { node: AliasedNodes };
 /** The arguments that read each aliased node of a repository node. */
 export type NodesOfArguments<Value> = {
   node: AliasedNodes; alias: string; numbers: number[]; response: string;
-  readNodes: (node: AliasedNode, index: number) => Value | AuditUnreadable;
+  readNodes: (node: AliasedNode, index: number) => Value;
 };
 
 /** The times at which each number was last reopened, `null` where it never was. */
@@ -93,3 +93,6 @@ export type BlockerTimelineEvent = { event?: string; created_at?: string; blocke
 
 /** A row's labels and state as `gh issue view` prints them. */
 export type ViewedLabelsAndState = { labels?: LabelName[]; state?: string };
+
+/** An aliased node the answer holds: it names its number. */
+export type NumberedNode = AliasedNode & { number: number };

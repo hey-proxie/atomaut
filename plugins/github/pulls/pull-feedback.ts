@@ -4,7 +4,7 @@ import { isWrittenByNamed } from "../account-match.ts";
 import type { AsyncGh, Gh, PullAddressParts } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";
 import { cancelledChecks, cancelledRequired, checksFrom, failingChecks, pendingRequired, runningChecks, time } from "./pull-check-reading.ts";
-import type { AuthorPredicate, ChangedFiles, CheckRollup, CommentReviewFeedback, FeedbackAsk, FeedbackItem, FeedbackWithoutFiles, FilesPage, FlowRequiresReading, ForcePush, ListedFile, Login, PullFeedbackAsk, QueueFeedback, Reading, ReviewDecisionFeedback } from "./pull-feedback.types.ts";
+import type { AuthorPredicate, ChangedFiles, CheckRollup, CommentReviewFeedback, FeedbackAsk, FeedbackItem, FeedbackWithoutFiles, FilesPage, FlowRequiresReading, ForcePush, Login, PullFeedbackAsk, QueueFeedback, Reading, ReviewDecisionFeedback } from "./pull-feedback.types.ts";
 import type { CommentEntryNode, ReviewEntryNode, TimelineNode } from "./pull-node.types.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf } from "./pull-snapshot.ts";
 import type { PullNode, PullSnapshots } from "./pull-snapshot.types.ts";
@@ -112,7 +112,7 @@ async function flowRequiresOf(reading: FlowRequiresReading): Promise<string[]> {
 }
 
 const isFilesPage = (page: unknown): page is FilesPage =>
-  page !== null && typeof page === "object" && "nodes" in page && Array.isArray(page.nodes) && page.nodes.every((file: unknown) => typeof (file as ListedFile | null)?.path === "string")
+  page !== null && typeof page === "object" && "nodes" in page && Array.isArray(page.nodes) && page.nodes.every((file: unknown) => typeof file === "object" && file !== null && "path" in file && typeof file.path === "string")
   && "pageInfo" in page && page.pageInfo !== null && typeof page.pageInfo === "object" && "hasNextPage" in page.pageInfo && typeof page.pageInfo.hasNextPage === "boolean";
 
 /**
