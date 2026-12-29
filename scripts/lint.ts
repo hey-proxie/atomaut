@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { eslintEntryOf, isEntryScript, LINT_TARGETS, runKeyedEslint } from "./lint-cache.ts";
 import { memoryLimit } from "./memory-limit.ts";
-import { isOneProcess, leaseWholeLint, namedFiles } from "./whole-lint.ts";
+import { isOneProcess, leaseWholeLint, lintScope, refuseMixed } from "./whole-lint.ts";
 import type { LintFacts, RunLint } from "./whole-lint.types.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -18,7 +18,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export async function main(arguments_: readonly string[], facts: LintFacts = {}, run: RunLint = runKeyedEslint): Promise<number> {
   const { env: environment = process.env, limit = memoryLimit, lease } = facts;
   const eslintEntry = eslintEntryOf(root);
-  const isWhole = namedFiles({ root, eslintEntry, args: arguments_ }).length === 0;
+  const scope = lintScope({ root, eslintEntry, args: arguments_ });
+  if (scope === "mixed") return refuseMixed();
+  const isWhole = scope === "whole";
   const leased = isWhole ? await leaseWholeLint("lint", { ...lease, env: environment }) : null;
   return leased ?? run({ root, eslintEntry, targets: isWhole ? LINT_TARGETS : [], extraArgs: arguments_, env: environment, isOneProcess: isWhole && isOneProcess(environment, limit()) }).status;
 }

@@ -13,7 +13,7 @@ import { eslintArguments, eslintEntryOf, lintCacheFile } from "../../../scripts/
 import type { LintRun } from "../../../scripts/lint-cache.types.ts";
 import { main as lintTypes } from "../../../scripts/lint-types.ts";
 import type { TypedLintCommand } from "../../../scripts/typed-lint.types.ts";
-import { BOOKINGS, namedFiles } from "../../../scripts/whole-lint.ts";
+import { BOOKINGS, lintScope } from "../../../scripts/whole-lint.ts";
 import type { LintFacts, WholeLint } from "../../../scripts/whole-lint.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Granted } from "../../suite-slots/leased-start.types.ts";
@@ -130,16 +130,46 @@ async function assertStillWhole(name: WholeLint, words: readonly string[]): Prom
 
 test("an option's value and a folder are no named file, so the lint is still a whole one", async () => {
   const words = ["--config", "eslint.config.ts", "-c", "package.json", "--rule", "gh: off", "src"];
-  assert.deepEqual(namedFiles({ root: ROOT, eslintEntry: ENTRY, args: words }), []);
-  assert.deepEqual(namedFiles({ root: ROOT, eslintEntry: ENTRY, args: ["--fix", "package.json", "src/no-such.ts"] }), ["package.json"]);
+  assert.equal(scopeOf(words), "whole");
   for (const name of WHOLE) await assertStillWhole(name, words);
 });
 
-test("arguments ESLint refuses name no file", () => {
-  assert.deepEqual(namedFiles({ root: ROOT, eslintEntry: ENTRY, args: ["--no-such-option", "package.json"] }), []);
+const scopeOf = (words: readonly string[]) => lintScope({ root: ROOT, eslintEntry: ENTRY, args: words });
+
+test("a named file beside a path that is not on disk is still a lint of named files", () => {
+  assert.equal(scopeOf(["--fix", "package.json", "src/no-such.ts"]), "as-given");
+  assert.equal(scopeOf(["src/no-such.ts"]), "whole");
 });
 
-const namesOf = (environment: NodeJS.ProcessEnv | undefined): string[] => Object.keys(environment ?? {}).toSorted((first, second) => first.localeCompare(second));
+async function assertRefused(name: WholeLint, words: readonly string[]): Promise<void> {
+  const seen = await ran(name, { words, extra: IN_RUN });
+  assert.deepEqual([seen.status, seen.asked, seen.arguments_], [2, [], null]);
+}
+
+test("a named file beside a folder or a pattern is refused: nothing is asked and nothing is linted", async () => {
+  for (const name of WHOLE) await assertRefused(name, ["package.json", "src"]);
+  for (const name of WHOLE) await assertRefused(name, ["package.json", "src/**/*.ts"]);
+});
+
+async function assertPassedOn(name: WholeLint, words: readonly string[]): Promise<void> {
+  const seen = await ran(name, { words, extra: IN_RUN });
+  assert.deepEqual(seen.asked, []);
+  assert.deepEqual(seen.arguments_?.slice(-words.length), words);
+  assert.equal(seen.arguments_?.includes("src"), false);
+}
+
+test("a flag that lints no file of the tree asks nothing and adds no target", async () => {
+  for (const words of [["--help"], ["--version"], ["--env-info"], ["--stdin"], ["--print-config", "package.json"]]) {
+    await assertPassedOn("lint", words);
+    await assertPassedOn("lint:types", words);
+  }
+});
+
+test("arguments ESLint refuses ask for the whole tree, under a lease", () => {
+  assert.equal(scopeOf(["--no-such-option", "package.json"]), "whole");
+});
+
+const namesOf = (environment: NodeJS.ProcessEnv = {}): string[] => Object.keys(environment).toSorted((first, second) => first.localeCompare(second));
 const ON_RUNNER = ["ATOMAUT_HOST", "ATOMAUT_RUN_UNIT", "ATOMAUT_SUITE_SLOT_DIR", "CI"];
 
 test("on a runner nothing is asked, and `lint` gets the arguments and environment it had", async () => {

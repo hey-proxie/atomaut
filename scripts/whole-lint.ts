@@ -10,7 +10,7 @@ import { attempt } from "../src/lib/attempt.ts";
 import { isInsideBudget, startLeased, startUnderBudget } from "../src/suite-slots/leased-start.ts";
 import type { LeasedStart } from "../src/suite-slots/leased-start.types.ts";
 import { RUN_UNIT_ENV } from "../src/ticket-mode/run-scope/scope.ts";
-import type { CreateEslintOptions, LintWords, WholeLint } from "./whole-lint.types.ts";
+import type { CreateEslintOptions, LintScope, LintWords, ParsedWords, WholeLint } from "./whole-lint.types.ts";
 
 /**
  * What each whole lint books: the `memory.peak` of one cold run in one process on ai-server, plus 10%, rounded up to 512 MB. The limit is the one every lease has (`capOf`, ADR 0035).
@@ -18,15 +18,36 @@ import type { CreateEslintOptions, LintWords, WholeLint } from "./whole-lint.typ
  */
 export const BOOKINGS: Readonly<Record<WholeLint, string>> = { lint: "2G", "lint:types": "6G" };
 
+/** What a `mixed` lint is told: the folder or pattern would be linted with no lease, and leaving it out would pass it unread. */
+const MIXED_REFUSED = "lint: name files, or folders and patterns, not both: beside a named file, a folder or a pattern would be linted with no lease (HEY-573)\n";
+
+/** Say why a `mixed` lint is refused, and answer the exit status of one. */
+export function refuseMixed(): number {
+  process.stderr.write(MIXED_REFUSED);
+  return 2;
+}
+
 /**
- * The words of `args` that name a file on disk under `root`, read with the options of the ESLint at `eslintEntry`, so an option's value is not one. A folder is not one. Arguments ESLint refuses
- * name none: the lint then says why itself.
+ * What `args` ask a lint script for, read with the options of the ESLint at `eslintEntry`, so an option's value is not a file. A named file is a word that is one on disk under `root`.
+ * Arguments ESLint refuses ask for the whole tree: the lint then says why itself.
  */
-export function namedFiles({ root, eslintEntry, args }: LintWords): string[] {
+export function lintScope({ root, eslintEntry, args }: LintWords): LintScope {
   const createOptions = createRequire(eslintEntry)(join(dirname(eslintEntry), "..", "lib", "options.js")) as CreateEslintOptions;
-  const parsed = attempt(() => createOptions().parse(args, { slice: 0 })._);
-  if (!parsed.ok) return [];
-  return parsed.value.filter((word) => statSync(resolve(root, word), { throwIfNoEntry: false })?.isFile() === true);
+  const parsed = attempt(() => createOptions().parse(args, { slice: 0 }));
+  if (!parsed.ok) return "whole";
+  if (isLintless(parsed.value)) return "as-given";
+  const kinds = new Set(parsed.value._.map((word) => kindOf(root, word)));
+  if (!kinds.has("file")) return "whole";
+  return kinds.has("wide") ? "mixed" : "as-given";
+}
+
+const isLintless = ({ help, version, envInfo, stdin, printConfig }: ParsedWords): boolean => [help, version, envInfo, stdin].includes(true) || printConfig !== undefined;
+
+/** Whether `word`, under `root`, names a file, something that stands for many (a folder or a pattern), or nothing on disk, which ESLint passes over. */
+function kindOf(root: string, word: string): "file" | "wide" | "missing" {
+  const found = statSync(resolve(root, word), { throwIfNoEntry: false });
+  if (found?.isFile() === true) return "file";
+  return found?.isDirectory() === true || word.includes("*") ? "wide" : "missing";
 }
 
 /**

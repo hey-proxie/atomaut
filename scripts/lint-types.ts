@@ -10,7 +10,7 @@ import { eslintEntryOf, isEntryScript } from "./lint-cache.ts";
 import { memoryLimit } from "./memory-limit.ts";
 import { TYPED_LINT_CONFIG } from "./typed-lint.ts";
 import type { TypedLintCommand } from "./typed-lint.types.ts";
-import { isOneProcess, leaseWholeLint, namedFiles } from "./whole-lint.ts";
+import { isOneProcess, leaseWholeLint, lintScope, refuseMixed } from "./whole-lint.ts";
 import type { LintFacts, RunTypedLint, TypedRun } from "./whole-lint.types.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,18 +31,20 @@ const runInherited = ({ command, args, cwd, env }: TypedLintCommand): number => 
  */
 export async function main(arguments_: readonly string[], facts: LintFacts = {}, run: RunTypedLint = runInherited): Promise<number> {
   const { env: environment = process.env, limit = memoryLimit, lease } = facts;
-  const isWhole = namedFiles({ root, eslintEntry: eslintEntryOf(root), args: arguments_ }).length === 0;
+  const scope = lintScope({ root, eslintEntry: eslintEntryOf(root), args: arguments_ });
+  if (scope === "mixed") return refuseMixed();
+  const isWhole = scope === "whole";
   const leased = isWhole ? await leaseWholeLint("lint:types", { ...lease, env: environment }) : null;
   if (leased !== null) return leased;
-  const isAlone = isWhole && isOneProcess(environment, limit());
-  return run(typedCommand({ targets: isWhole ? TYPED_TARGETS : [], isAlone, args: arguments_, env: environment }));
+  const isSingleProcess = isWhole && isOneProcess(environment, limit());
+  return run(typedCommand({ targets: isWhole ? TYPED_TARGETS : [], isSingleProcess, args: arguments_, env: environment }));
 }
 
-function typedCommand({ targets, isAlone, args, env }: TypedRun): TypedLintCommand {
-  const heap = isAlone ? { NODE_OPTIONS: [HEAP, env.NODE_OPTIONS].filter(Boolean).join(" ") } : {};
+function typedCommand({ targets, isSingleProcess, args, env }: TypedRun): TypedLintCommand {
+  const heap = isSingleProcess ? { NODE_OPTIONS: [HEAP, env.NODE_OPTIONS].filter(Boolean).join(" ") } : {};
   return {
     command: process.execPath,
-    args: [eslintEntryOf(root), "--no-config-lookup", "--config", TYPED_LINT_CONFIG, "--concurrency", isAlone ? "off" : "2", ...targets, ...args],
+    args: [eslintEntryOf(root), "--no-config-lookup", "--config", TYPED_LINT_CONFIG, "--concurrency", isSingleProcess ? "off" : "2", ...targets, ...args],
     cwd: root,
     env: { ...env, TSESTREE_SINGLE_RUN: "true", ...heap },
   };

@@ -64,6 +64,8 @@ const LINT_SCRIPT = "node scripts/lint.ts";
 /** The run of the rules that need types: the same source files, with no cache, by a config of its own (`scripts/lint-types.ts`, HEY-573). */
 const TYPED_LINT_SCRIPT = "node scripts/lint-types.ts";
 const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json", "eslint.config.ts"];
+/** The config of the typed run, then what it lints. */
+const TYPED_SCOPE = ["eslint.types.config.ts", "src", "plugins", "scripts", "ui", "eslint.config.ts"];
 
 /**
  * Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers.
@@ -86,9 +88,8 @@ function pinProblems(pins: Pins): string[] {
 
 /** What is wrong with what `lint:types` covers: the config it names and the folders it lints. That it keeps no cache is held in `whole-lint/whole-lint.test.ts`, which writes its arguments out in full. */
 function typedScopeProblems(): string[] {
-  const scope = [TYPED_LINT_CONFIG, ...TYPED_TARGETS].join(" ");
-  const expected = "eslint.types.config.ts src plugins scripts ui eslint.config.ts";
-  return scope === expected ? [] : [`lint:types lints with and over ${scope}, not ${expected}`];
+  const scope = [TYPED_LINT_CONFIG, ...TYPED_TARGETS];
+  return JSON.stringify(scope) === JSON.stringify(TYPED_SCOPE) ? [] : [`lint:types lints with and over ${scope.join(" ")}, not ${TYPED_SCOPE.join(" ")}`];
 }
 
 /**
