@@ -1,7 +1,7 @@
 /**
  * The `index.html` that links a publication's pages and says what it was read at.
  */
-import { esc } from "../reports/swimlane.ts";
+import { esc } from "../reports/swimlane/figure-text.ts";
 import type { IndexPageInput, PageLink } from "./index-page.types.ts";
 
 const indexItem = ({ file, label }: PageLink) => `<li><a href="${esc(file)}">${esc(label)}</a></li>`;
