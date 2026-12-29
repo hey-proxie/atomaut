@@ -1,6 +1,6 @@
 import type { DecisionDependencies } from "../../decisions/decision-provider.types.ts";
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
-import type { reviewSpec } from "../../specs/spec-lint.ts";
+import type { reviewSpec } from "../../spec-lint/spec-review.ts";
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { ensureLabelsOn } from "./board-writes.ts";
 import type { promoteRow } from "./promotion-write.ts";
