@@ -9,8 +9,9 @@ import { boxReading } from "./box-wait.ts";
 import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
 import type { CiJudged } from "./ci-run-judge.types.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./index.types.ts";
+import { endingPull, mergedPullsOf } from "./ticket-pulls.ts";
 import { isFleetJobId } from "./wait-parse.ts";
-import type { Attempt, FleetJobStatusRead, FleetRun, KilledError, LeaseFacts, ListingRead, ReadOf, WaitSeams } from "./wait-read.types.ts";
+import type { Attempt, FleetJobStatusRead, FleetRun, KilledError, LeaseFacts, ListingRead, PullTicketWait, ReadOf, TicketRead, WaitSeams } from "./wait-read.types.ts";
 import { waitKey } from "./wait-types.ts";
 
 const MS_PER_SECOND = 1000;
@@ -78,7 +79,7 @@ const textOf = (value: unknown): string | null => (typeof value === "string" && 
 export function readWaits(waits: readonly Wait[], earlier: ReadonlyMap<string, Reading>, seams: WaitSeams): Promise<Reading[]> {
   return Promise.all(waits.map((wait) => {
     const kept = earlier.get(waitKey(wait));
-    return kept !== undefined && shouldKeepReading(kept) ? Promise.resolve(kept) : readWait(wait, seams);
+    return kept !== undefined && shouldKeepReading(kept) ? Promise.resolve(kept) : readWait(wait, seams, kept);
   }));
 }
 
@@ -93,11 +94,17 @@ function shouldKeepReading(kept: Reading): boolean {
 }
 
 /**
- * One item, read once. Never throws: a host that answers in a shape the contract does not allow is an item that could not be read. A read that says nothing, throws or runs out of time is unreadable, never a verdict.
+ * One item, read once, with its `earlier` reading when it has one. Never throws: a host that answers in a shape the contract does not allow is an item that could not be read. A read that says nothing, throws or runs out of time is unreadable, never a verdict.
  * @param wait the item
  * @param seams the seams the read is given
+ * @param earlier the reading of the item from the check-in before
  */
-export async function readWait(wait: Wait, seams: WaitSeams): Promise<Reading> {
+export async function readWait(wait: Wait, seams: WaitSeams, earlier?: Reading): Promise<Reading> {
+  return wait.kind === "ticket" ? readTicket(wait, seams, earlier) : readOther(wait, seams);
+}
+
+/** An item `wait` that is not a ticket's, read once over `seams`: unreadable when the read throws. */
+async function readOther(wait: Exclude<Wait, TicketWait>, seams: WaitSeams): Promise<Reading> {
   try {
     return await readByKind(wait, seams);
   } catch (error) {
@@ -105,12 +112,11 @@ export async function readWait(wait: Wait, seams: WaitSeams): Promise<Reading> {
   }
 }
 
-async function readByKind(wait: Wait, seams: WaitSeams): Promise<Reading> {
+async function readByKind(wait: Exclude<Wait, TicketWait>, seams: WaitSeams): Promise<Reading> {
   switch (wait.kind) {
     case "fleetJob": { return await readFleetJob(wait, seams); }
     case "ciRun": { return await readCiRun(wait, seams); }
     case "pullRequest": { return await readPullRequest(wait, seams); }
-    case "ticket": { return await readTicket(wait, seams); }
     case "session": { return readSession(wait, seams); }
     case "fleetLease": case "fleetFree": { return await readLeases(wait, seams); }
   }
@@ -275,33 +281,56 @@ export function reviewOnHead(state: ReviewState): PullFacts["review"] {
 }
 
 /**
- * The state of a ticket, read once from the tracker. A duplicate will never finish, as a canceled ticket will not: the wait on it fails, and the card says which it was.
+ * The state of a ticket, read once from the tracker, and, for a wait on a pull request, the pull requests it links. A duplicate will never finish, as a canceled ticket will not: the wait on it fails, and the card says which it was.
+ * What had merged at the first read is kept through every later one, an unreadable one too: it does not count for the wait (HEY-557). Never throws.
  * @param wait the ticket item
  * @param seams the tracker's answer and how long it may take
+ * @param earlier the reading of the item from the check-in before
  */
-async function readTicket(wait: TicketWait, seams: WaitSeams): Promise<Reading> {
+async function readTicket(wait: TicketWait, seams: WaitSeams, earlier?: Reading): Promise<Reading> {
+  const mergedBefore = earlier !== undefined && "mergedBefore" in earlier ? earlier.mergedBefore : undefined;
   try {
-    return await readTicketState(wait, seams);
+    return await readTicketState(wait, seams, mergedBefore);
   } catch (error) {
-    return unreadable(wait, whyOf(error));
+    return { wait, status: "unreadable", why: whyOf(error), ...(mergedBefore !== undefined && { mergedBefore }) };
   }
 }
 
 /**
- * The reading of a ticket from the tracker's answer, which the caller reads for any failure.
+ * The reading of a ticket from the tracker's answers; the caller reads any failure.
  * @param wait the ticket item
- * @param seams the tracker's answer and how long it may take
+ * @param seams the tracker's answers and how long each may take
+ * @param mergedBefore what had merged at the first read of the wait, when it has been read
  */
-async function readTicketState(wait: TicketWait, seams: WaitSeams): Promise<Reading> {
-  if (seams.source.stateTypes === undefined) return unreadable(wait, "the tracker cannot say where a ticket stands");
-  const states = await within(seams.source.stateTypes([wait.key]), seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${wait.key}`);
-  return ticketReading(wait, states.get(wait.key));
+async function readTicketState(wait: TicketWait, seams: WaitSeams, mergedBefore?: readonly string[]): Promise<Reading> {
+  if (seams.source.stateTypes === undefined) throw new Error("the tracker cannot say where a ticket stands");
+  const states = await askTracker(seams.source.stateTypes([wait.key]), wait, seams);
+  const stateType = states.get(wait.key);
+  if (stateType === undefined) throw new Error("the tracker did not know the ticket");
+  const status = stateType === "completed" ? "finished" : (stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending");
+  if (status !== "pending" || wait.until === "done") return { wait, status, stateType };
+  return pullReading({ ...wait, until: wait.until }, seams, { stateType, mergedBefore });
 }
 
-function ticketReading(wait: TicketWait, stateType: string | undefined): Reading {
-  if (stateType === undefined) return unreadable(wait, "the tracker did not know the ticket");
-  return { wait, status: stateType === "completed" ? "finished" : (stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending"), stateType };
+/**
+ * The reading of a wait on a pull request of a ticket that is not over: finished once one ends it ({@link endingPull}).
+ * @param wait the ticket item
+ * @param seams the tracker's answers and how long each may take
+ * @param read the ticket's state, and what had merged at the first read of the wait
+ */
+async function pullReading(wait: PullTicketWait, seams: WaitSeams, read: TicketRead): Promise<Reading> {
+  const { stateType, mergedBefore } = read;
+  if (seams.source.pullStates === undefined) throw new Error("the tracker cannot say which pull requests a ticket links");
+  const linked = await askTracker(seams.source.pullStates([wait.key]), wait, seams);
+  const pulls = linked.get(wait.key);
+  if (pulls === undefined) throw new Error("the tracker did not say which pull requests the ticket links");
+  const before = mergedBefore ?? mergedPullsOf(pulls);
+  const pull = endingPull(wait.until, pulls, before);
+  return { wait, status: pull === undefined ? "pending" : "finished", stateType, mergedBefore: before, ...(pull !== undefined && { endedBy: pull }) };
 }
+
+/** The tracker's `answer` about the ticket of a wait, by its `key`, cut after the time `seams` gives it. */
+const askTracker = <T>(answer: Promise<T>, { key }: TicketWait, seams: WaitSeams): Promise<T> => within(answer, seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${key}`);
 
 /**
  * The promise's answer, or a rejection saying `what` once `ms` have passed. The timer is cleared either way.

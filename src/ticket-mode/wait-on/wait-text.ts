@@ -1,7 +1,7 @@
 import { boxDetail } from "./box-wait.ts";
 import { ciDetail } from "./ci-run-judge.ts";
 import type { Progress, Reading, Wait } from "./index.types.ts";
-import type { JobReading, PullReading, UnreadableReading } from "./wait-text.types.ts";
+import type { JobReading, PullReading, TicketReading, UnreadableReading } from "./wait-text.types.ts";
 import { failedWord, heldWords, isReadingFleetClient, subjectOf } from "./wait-types.ts";
 
 const MINUTE_MS = 60_000;
@@ -37,7 +37,19 @@ function detailOf(reading: Reading, now: number): string {
   if ("held" in reading) return reading.status === "finished" ? (reading.wait.kind === "fleetLease" ? "no longer held" : "free") : heldWords(reading.held);
   if ("rows" in reading) return boxDetail(reading);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";
-  return reading.status === "finished" ? "done" : (reading.status === "failed" ? failedWord(reading.stateType) : reading.stateType);
+  return ticketDetail(reading);
+}
+
+/**
+ * The ticket's detail: the pull request that ended the wait, done, the failure's word, or the state with the pull request still waited for.
+ * @param reading the reading of the ticket
+ */
+function ticketDetail(reading: TicketReading): string {
+  if (reading.endedBy !== undefined) return `pull request ${reading.endedBy.state === "open" ? "opened" : "merged"}`;
+  if (reading.status === "finished") return "done";
+  if (reading.status === "failed") return failedWord(reading.stateType);
+  const { until } = reading.wait;
+  return until === "done" ? reading.stateType : `${reading.stateType}, no pull request ${until} yet`;
 }
 
 /**

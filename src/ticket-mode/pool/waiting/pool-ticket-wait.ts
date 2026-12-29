@@ -3,18 +3,20 @@ import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
 import { recordRelations, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
-import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
+import type { BlockerWait, PullWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import type { TicketWait, Wait } from "../../wait-on/index.types.ts";
 import { waitKey } from "../../wait-on/wait-types.ts";
+import type { Judged } from "../../wait-on/wait-verdict.types.ts";
 import { judgedWait } from "../../wait-on/wait-watch.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { forgetRun, log, runPlace, update } from "../pool-state.ts";
+import { duePullWaits, releasePullWaits } from "./ended-pull-waits.ts";
 import { expiredWaitsOf, releaseExpiredWait } from "./ended-ticket-waits.ts";
-import type { BehindBlocker, BlockerRelease, UnlistedRead, WaitSettlePlan } from "./pool-ticket-wait.types.ts";
+import type { BehindBlocker, BlockerRelease, PullGrounds, UnlistedRead, WaitSettlePlan } from "./pool-ticket-wait.types.ts";
 import { isWaitCyclesDue, tellWaitCycles } from "./pool-wait-cycles.ts";
-import { blockInTracker } from "./wait-relations.ts";
+import { awaitedWords, blockInTracker } from "./wait-relations.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 
@@ -45,7 +47,7 @@ const isPast = (note: WorkingNote, now: number): boolean => note.until !== undef
 const isOpenWait = (note: WorkingNote, now: number): boolean => isInUnwokenWait(note) && !isPast(note, now);
 
 /**
- * One pass: end every queued wait whose deadline has passed (`ended-ticket-waits.ts`, HEY-557), let go of every live run whose worker waits on a ticket not done, and, at once, every run in a wait cycle whose worker waits on another ticket of it, since a ticket on the board in the same cycle is not
+ * One pass: end every queued wait whose deadline has passed (`ended-ticket-waits.ts`) or whose pull request was opened or merged (`ended-pull-waits.ts`, HEY-557), let go of every live run whose worker waits on a ticket not done, and, at once, every run in a wait cycle whose worker waits on another ticket of it, since a ticket on the board in the same cycle is not
  * done (A11-272); then tell the chairman's session of the cycles found (`pool-wait-cycles.ts`), and read the tickets queued stopped runs wait on that the tracker does not list. Null when none of it is due, so a tick
  * with nothing to do here awaits nothing, and its slots are filled in the same turn as before.
  * A run left running holds its slot and its files for the whole wait, and a ticket that needs those files waits behind it.
@@ -56,11 +58,12 @@ export function releaseTicketWaits(context: PoolContext): Promise<void> | null {
   const entries = store.get().entries;
   const cycles = waitCycles(entries);
   const expired = expiredWaitsOf(entries, now());
+  const pulls = duePullWaits(entries, now());
   const releases = blockerReleasesOf(context, entries, cycles);
   const reads = entries.map((entry) => ({ entry, keys: unlistedKeysDue(entry, now()) })).filter(({ keys }) => keys.length > 0);
-  const hasNothingToSettle = [expired, releases, reads].every((due) => due.length === 0);
+  const hasNothingToSettle = [expired, pulls, releases, reads].every((due) => due.length === 0);
   if (hasNothingToSettle && !isWaitCyclesDue(context, cycles)) return null;
-  return settleWaits(context, { expired, releases, cycles, reads });
+  return settleWaits(context, { expired, pulls, releases, cycles, reads });
 }
 
 /**
@@ -78,12 +81,13 @@ function blockerReleasesOf(context: PoolContext, entries: readonly Entry[], cycl
 }
 
 /**
- * End the expired waits, let the runs go, tell the chairman's session of the cycles, and read the unlisted tickets, in that order.
+ * End the expired waits and those a pull request ended, let the runs go, tell the chairman's session of the cycles, and read the unlisted tickets, in that order.
  * @param context the pool's context
  * @param plan the runs to let go, the wait cycles on the board, and the queued stopped runs with the tickets to read
  */
 async function settleWaits(context: PoolContext, plan: WaitSettlePlan): Promise<void> {
   for (const wait of plan.expired) await releaseExpiredWait(context, wait);
+  await releasePullWaits(context, plan.pulls);
   const released = new Set<string>();
   for (const run of plan.releases) if (await wasReleased(context, run)) released.add(run.entry.ticket.key);
   await tellWaitCycles(context, plan.cycles, { released, unfinished: new Set(plan.releases.map(({ entry }) => entry.ticket.key).filter((key) => !released.has(key))) });
@@ -122,7 +126,7 @@ function cycleMates(cycles: readonly WaitCycle[], key: string): ReadonlySet<stri
 /**
  * What lets a live run go, or null when nothing does: its worker is idle in a declared wait it has not been woken from, and the wait is not over. The wait's latest reading is still pending and found some ticket of
  * it, other than the run's own, not done; or, with no reading yet, the run is in a wait cycle (`cycle` holds the tickets of the cycle) and the wait names another ticket of it, which is on the board and so not done
- * (A11-272). Every ticket the wait names, not done, is what it is queued behind, and the wait's other events and its deadline are kept beside them. A wait whose deadline has passed lets nothing go (HEY-557): the worker is woken for it where it is.
+ * (A11-272). Every ticket the wait names, not over, is what it is queued behind, and the wait's other events, its deadline and what had merged for its waits on pull requests are kept beside them. A wait whose deadline has passed lets nothing go (HEY-557): the worker is woken for it where it is.
  * @param context the pool's context
  * @param entry the run's queue entry
  * @param cycle the other tickets of the run's wait cycle, when it is in one
@@ -136,7 +140,36 @@ function blockerWaitOf(context: PoolContext, entry: Entry, cycle?: ReadonlySet<s
   const tickets = note.waits.filter(isTicketWait).filter((wait) => wait.key !== entry.ticket.key && !ended.has(waitKey(wait)));
   const grounded = isReadingPending || (judged === null && tickets.some((wait) => cycle?.has(wait.key) === true));
   if (!grounded || tickets.length === 0) return null;
-  return { keys: tickets.map(({ key }) => key), others: note.waits.filter((wait) => !isTicketWait(wait)), ...(note.until !== undefined && { until: note.until }) };
+  const pullWaits = pullWaitsOf(context, tickets, { judged, isInCycle: tickets.some((wait) => cycle?.has(wait.key) === true) });
+  return pullWaits === null ? null : queuedWait(note, tickets, pullWaits);
+}
+
+/** The wait a run is queued behind: the tickets of `tickets`, the other events of its note's `waits` and its `until`, and `pullWaits` when it has any. PURE. */
+function queuedWait({ waits = [], until }: WorkingNote, tickets: readonly TicketWait[], pullWaits: Readonly<Record<string, PullWait>>): BlockerWait {
+  const others = waits.filter((wait) => !isTicketWait(wait));
+  return { keys: tickets.map(({ key }) => key), others, ...(until !== undefined && { until }), ...(Object.keys(pullWaits).length > 0 && { pullWaits }) };
+}
+
+/**
+ * The waits of `tickets` that end on a pull request, by key, each with what had merged at its first read (HEY-557). Null when one cannot be queued yet: no read has said what had merged. The run then stays where it is, and the card says
+ * what could not be read. A run in a wait cycle does not wait for that read, which the queued run then makes, unless the tracker cannot say which pull requests a ticket links.
+ * @param context the pool's context: its tracker source
+ * @param tickets the ticket waits the run would be queued behind
+ * @param given the latest reading and the cycle
+ * @param given.judged the latest reading of the wait, or null when none has completed
+ * @param given.isInCycle whether the wait names another ticket of the run's wait cycle
+ */
+function pullWaitsOf(context: PoolContext, tickets: readonly TicketWait[], { judged, isInCycle }: PullGrounds): Readonly<Record<string, PullWait>> | null {
+  const waits = tickets.flatMap((wait): [string, PullWait][] => (wait.until === "done" ? [] : [[wait.key, { until: wait.until, ...baselineOf(judged, wait) }]]));
+  const canReadQueued = isInCycle && context.source.pullStates !== undefined;
+  const isQueueable = waits.every(([, { mergedBefore }]) => mergedBefore !== undefined || canReadQueued);
+  return isQueueable ? Object.fromEntries(waits) : null;
+}
+
+/** What had merged when `wait` was first read, as the reading `judged` holds it; empty while it holds none. PURE. */
+function baselineOf(judged: Judged | null, wait: TicketWait): Pick<PullWait, "mergedBefore"> {
+  const reading = judged?.readings.find((each) => waitKey(each.wait) === waitKey(wait));
+  return reading !== undefined && "mergedBefore" in reading && reading.mergedBefore !== undefined ? { mergedBefore: reading.mergedBefore } : {};
 }
 
 /**
@@ -180,6 +213,6 @@ function queueBehind(context: PoolContext, run: BehindBlocker): number {
   const at = now();
   update(context, (queue) => requeueBehindBlocker(queue, key, { ...wait, session, recorded: [], now: at }));
   const deadline = wait.until === undefined ? "" : `, or ${new Date(wait.until).toISOString()} passes`;
-  log(`${key}: its worker waits on ${behind}, so its run was closed and queued behind ${behind}; it resumes its own session once ${wait.keys.length === 1 ? "that ticket is" : "those tickets are"} done${deadline}`);
+  log(`${key}: its worker waits on ${behind}, so its run was closed and queued behind ${behind}; it resumes its own session once ${awaitedWords(wait)}${deadline}`);
   return at;
 }

@@ -5,8 +5,10 @@ import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { Reading, Wait } from "./index.types.ts";
 import { readWait, readWaits } from "./wait-read.ts";
-import type { PullSeamAnswer, ReadFailure, WaitSeams, World } from "./wait-read.types.ts";
+import type { LinkedPulls, PullSeamAnswer, ReadFailure, WaitSeams, World } from "./wait-read.types.ts";
+import { waitText } from "./wait-text.ts";
 import { waitKey } from "./wait-types.ts";
+import { lineOf } from "./wait-verdict.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";
 const HEAD = "a".repeat(40);
@@ -293,4 +295,40 @@ test("HEY-264: the run is read before its artifacts", async () => {
   };
   await readWait({ kind: "ciRun", repository: "o/r", runId: 9, artifact: "k" }, { codeHost } as unknown as WaitSeams);
   assert.deepEqual(calls, ["run", "artifacts"]);
+});
+
+const oneMerged: LinkedPulls = () => ({ "p/1": "merged" });
+const linearDown: LinkedPulls = () => { throw new Error("Linear answered 500"); };
+
+const PULL_WAIT: Wait = { kind: "ticket", key: "A11-243", until: "merged" };
+
+/** The seams over a ticket in `state` whose linked pull requests are what `pulls` answers. */
+function pullSeams(pulls: LinkedPulls, state = "started"): WaitSeams {
+  return { ...seamsOf({}).seams, source: { stateTypes: async (keys) => new Map(keys.map((key) => [key, state])), pullStates: async (keys) => new Map(keys.map((key) => [key, pulls()])) } };
+}
+
+test("HEY-557: what had merged at the first read is kept through later reads, an unreadable one too, and only a later merge ends the wait", async () => {
+  let linked: LinkedPulls = oneMerged;
+  const seams = pullSeams(() => linked());
+  const [first] = await readWaits([PULL_WAIT], new Map(), seams);
+  assert.deepEqual([first.status, "mergedBefore" in first && first.mergedBefore], ["pending", ["p/1"]]);
+  linked = linearDown;
+  const [down] = await readWaits([PULL_WAIT], new Map([[waitKey(PULL_WAIT), first]]), seams);
+  assert.deepEqual([down.status, "mergedBefore" in down && down.mergedBefore], ["unreadable", ["p/1"]]);
+  linked = () => ({ "p/1": "merged", "p/2": "merged" });
+  const [done] = await readWaits([PULL_WAIT], new Map([[waitKey(PULL_WAIT), down]]), seams);
+  assert.deepEqual([done.status, "endedBy" in done && done.endedBy], ["finished", { url: "p/2", state: "merged" }]);
+  assert.equal(lineOf(done), "ticket A11-243 has merged a pull request: p/2");
+  assert.equal(waitText([done], 0), "Waiting on ticket A11-243 (pull request merged)");
+});
+
+test("HEY-557: a wait on a pull request says what has not happened yet, and ends with the ticket as a wait for done does", async () => {
+  const pending = await readWait(PULL_WAIT, pullSeams(() => ({ "p/1": "open" })));
+  assert.equal(lineOf(pending), "ticket A11-243 has not merged a pull request yet (started)");
+  assert.equal(waitText([pending], 0), "Waiting on ticket A11-243 (started, no pull request merged yet)");
+  const completed = await readWait(PULL_WAIT, pullSeams(() => ({}), "completed"));
+  const canceled = await readWait(PULL_WAIT, pullSeams(() => ({}), "canceled"));
+  assert.deepEqual([completed.status, canceled.status], ["finished", "failed"]);
+  const none = await readWait(PULL_WAIT, { ...seamsOf({}).seams, source: { stateTypes: async (keys) => new Map(keys.map((key) => [key, "started"])), pullStates: async () => new Map() } });
+  assert.equal(none.status, "unreadable");
 });

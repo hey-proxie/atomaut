@@ -1,8 +1,8 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { hasTicketWaitEnded, unlistedStops } from "../board-view/waits-on.ts";
+import { blockersOf, hasTicketWaitEnded, unlistedStops } from "../board-view/waits-on.ts";
 import { POLL_EVERY_MS } from "../wait-on/wait-watch.ts";
-import type { BlockerRequeueAt, BlockersRead, BlockerWait, FreedKeys, MadeRelations, Release, ReleasedWait, StoppedForBlocker, StoppedRunChange, StoppedStatesAt } from "./queue-blocker-wait.types.ts";
+import type { BlockerRequeueAt, BlockersRead, BlockerWait, FreedKeys, MadeRelations, PullBaselines, PullWait, Release, ReleasedWait, StoppedForBlocker, StoppedRunChange, StoppedStatesAt } from "./queue-blocker-wait.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { replace } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
@@ -30,7 +30,7 @@ const doesIncludeKey = (keys: readonly string[] | undefined, key: string): boole
 /**
  * The queued stopped run of the ticket `release` names (or the run a cycle round holds back, `cycleRound.before`) no longer waits on the tickets it lists (HEY-248), or on every ticket it waits on when they are null: they leave its `keys` and are recorded in `released` with what ended the wait (`by`) and when (`now`). The record stays, even with
  * no keys left, so the run resumes its own session and is not planned again. A run's blockers are read afresh before it starts. A released key whose relation the board made and the tracker still has is also broken on the run's own record (`brokenBlockers`): after a decision that is each
- * key in `recorded`, since a decision removes no relation, and after a deadline each key in `unremoved` (HEY-557). An `unlink` leaves none. A relation a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
+ * key in `recorded`, since a decision removes no relation, and after a deadline or a pull request each key in `unremoved` (HEY-557). An `unlink` leaves none. A relation a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
  * returned itself then. PURE.
  */
 export function releaseWait(queue: Queue, release: Release): Queue {
@@ -70,16 +70,13 @@ function onStoppedRun(queue: Queue, key: string, change: StoppedRunChange): Queu
   return replace(queue, own.ticket.key, () => (round === undefined ? changed : { ...own, cycleRound: { ...round, before: changed } }));
 }
 
-/** Why a key is broken on a run's own record, by what ended the wait. */
-const BROKEN_REASON: Readonly<Record<"decision" | "deadline", string>> = { decision: "a person's decision ended the wait", deadline: "the deadline its worker gave has passed" };
-
 /** The queued stopped run `entry` without its wait on the tickets `release` names, or undefined when it does not wait on one of them. See {@link releaseWait}. PURE. */
 function withoutWaits(entry: Entry, release: Release): Entry | undefined {
-  const { blockers, by, now } = release;
+  const { blockers, by, now, pull } = release;
   const stopped = entry.stoppedForBlocker;
   const freed = stopped?.keys.filter((waited) => blockers === null || blockers.some((named) => isSameKey(named, waited))) ?? [];
   if (stopped === undefined || freed.length === 0 || entry.phase !== "queued") return undefined;
-  const kept = { ...stopped, keys: stopped.keys.filter((waited) => !freed.includes(waited)), released: [...(stopped.released ?? []), ...freed.map((freedKey): ReleasedWait => ({ key: freedKey, by, at: now }))] };
+  const kept = { ...stopped, keys: stopped.keys.filter((waited) => !freed.includes(waited)), released: [...(stopped.released ?? []), ...freed.map((freedKey): ReleasedWait => ({ key: freedKey, by, at: now, ...(pull !== undefined && { pull }) }))] };
   const brokenBlockers = withBrokenRelations(entry, { freed, release });
   return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...(brokenBlockers.length > 0 && { brokenBlockers }) };
 }
@@ -91,7 +88,13 @@ function withBrokenRelations(entry: Entry, { freed, release }: FreedKeys): NonNu
   if (by === "unlink") return before;
   const left = by === "decision" ? entry.stoppedForBlocker?.recorded : unremoved;
   const broken = freed.filter((freedKey) => doesIncludeKey(left, freedKey));
-  return [...before.filter(({ key }) => !broken.includes(key)), ...broken.map((key) => ({ key, reason: BROKEN_REASON[by], since: now, by }))];
+  return [...before.filter(({ key }) => !broken.includes(key)), ...broken.map((key) => ({ key, reason: brokenReason(release), since: now, by }))];
+}
+
+/** Why the key a release let go of is broken on a run's own record, by what ended the wait: `by` a cause, and the `pull` request where one did. PURE. */
+function brokenReason({ by, pull }: Release): string {
+  if (by === "decision") return "a person's decision ended the wait";
+  return pull === undefined ? "the deadline its worker gave has passed" : `the pull request its worker waited for has ${pull.state === "open" ? "opened" : "merged"}`;
 }
 
 /**
@@ -137,7 +140,10 @@ const hasBlockersRead = (entry: Entry): boolean => entry.phase === "queued" && e
  * @param stopped.readAt when its states were last read, in ms
  * @param now the time, in ms
  */
-const wasReadLately = ({ readAt }: StoppedForBlocker, now: number): boolean => readAt !== undefined && now - readAt < POLL_EVERY_MS;
+const wasReadLately = ({ readAt }: StoppedForBlocker, now: number): boolean => isWithinPoll(readAt, now);
+
+/** Whether `at` is less than {@link POLL_EVERY_MS} before `now`; false with no time. PURE. */
+const isWithinPoll = (at: number | undefined, now: number): boolean => at !== undefined && now - at < POLL_EVERY_MS;
 
 /**
  * Record the tracker's state of each unlisted key of the queued stopped run `key`, as read at `now` (see {@link unlistedKeysDue}). A key the read left out keeps what it had. PURE.
@@ -153,4 +159,34 @@ export function recordStoppedStates(queue: Queue, key: string, { states, now }: 
     if (stopped === undefined || entry.phase !== "queued") return entry;
     return { ...entry, stoppedForBlocker: { ...stopped, states: { ...stopped.states, ...Object.fromEntries(states) }, readAt: now } };
   });
+}
+
+/**
+ * The waits on pull requests a queued stopped run is due to read at `now` (HEY-557), by key: those on a ticket it still waits on whose state, as last read, has not ended the wait. At most one read a minute ({@link POLL_EVERY_MS}). PURE.
+ * @param entry the run
+ * @param now the time, in ms
+ */
+export function pullWaitsDue(entry: Entry, now: number): [string, PullWait][] {
+  const stopped = entry.stoppedForBlocker;
+  if (entry.phase !== "queued" || stopped?.pullWaits === undefined || isWithinPoll(stopped.pullsReadAt, now)) return [];
+  const ended = blockersOf(entry).filter(({ state }) => hasTicketWaitEnded(state));
+  return Object.entries(stopped.pullWaits).filter(([waited]) => doesIncludeKey(stopped.keys, waited) && ended.every(({ key }) => !isSameKey(key, waited)));
+}
+
+/**
+ * Record what a read of the pull request waits of the stopped run `key` found (HEY-557), when it is still queued on the same stop (`at`): what had merged at each key's first read, which is kept, and when it was read. PURE.
+ * @param queue the queue the stopped run is in
+ * @param key the ticket key of the stopped run
+ * @param read the stop's time, what had merged for each key read, and when
+ */
+export function recordPullReads(queue: Queue, key: string, read: PullBaselines): Queue {
+  return onStoppedRun(queue, key, (target) => withPullReads(target, read));
+}
+
+/** The queued stopped run `entry` with what a read found (`mergedBefore`, at `now`) recorded, or undefined when it is not queued on the stop of `at`. PURE. */
+function withPullReads(entry: Omit<Entry, "cycleRound">, { at, mergedBefore, now }: PullBaselines): Omit<Entry, "cycleRound"> | undefined {
+  const stopped = entry.stoppedForBlocker;
+  if (entry.phase !== "queued" || stopped?.at !== at) return undefined;
+  const pullWaits = Object.fromEntries(Object.entries(stopped.pullWaits ?? {}).map(([key, wait]) => [key, wait.mergedBefore === undefined && mergedBefore[key] !== undefined ? { ...wait, mergedBefore: mergedBefore[key] } : wait]));
+  return { ...entry, stoppedForBlocker: { ...stopped, pullWaits, pullsReadAt: now } };
 }

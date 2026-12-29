@@ -6,7 +6,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, update } from "../pool-state.ts";
 import type { ExpiredWait } from "./pool-ticket-wait.types.ts";
-import { wasRemoved } from "./wait-relations.ts";
+import { removeOwnRelations } from "./wait-relations.ts";
 
 /**
  * The queued stopped runs whose deadline has passed, a run held back by a cycle round included, each with the tickets it still waits on. A ticket last read as completed, canceled or a duplicate ended its wait by itself, so it is not among them.
@@ -35,12 +35,8 @@ function stillWaited(entry: Entry, keys: readonly string[]): string[] {
  * @param wait the run's key, the tickets it waits on, and those whose relation the board made
  */
 export async function releaseExpiredWait(context: PoolContext, wait: ExpiredWait): Promise<void> {
-  const { key, keys, recorded } = wait;
-  const unremoved: string[] = [];
-  const own = keys.filter((waited) => recorded.some((made) => isSameKey(made, waited)));
-  for (const blocker of own) {
-    if (!await wasRemoved(context, { blocker, waiter: key })) unremoved.push(blocker);
-  }
+  const { key, keys } = wait;
+  const unremoved = await removeOwnRelations(context, wait);
   update(context, (queue) => releaseWait(queue, { key, blockers: keys, by: "deadline", unremoved, now: context.now() }));
   log(`${key}: the deadline its worker gave has passed, so it no longer waits on ${keys.join(", ")}`);
 }
