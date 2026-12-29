@@ -1,4 +1,4 @@
-/** The state-dir migration: the old defaults move to their new names, and then each entry of `~/.cache/atomaut` into `~/.local/state/atomaut`, for a host that declares no `stateDir` */
+/** The state-dir migration: the old defaults move to their new names, for a host that declares no `stateDir`. The entry moves that follow are `state-entry-migration.test.ts`'s. */
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

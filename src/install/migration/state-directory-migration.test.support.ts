@@ -13,6 +13,7 @@ import { migrateInstall } from "../tool-copy/tool-migrate.ts";
  */
 export const markerOf = (directory: string): string => readFileSync(join(directory, "marker"), "utf8");
 
+/** Run the update's move over `host`, its warnings kept with the host's. */
 export const update = (host: ReturnType<typeof machine>) => {
   const tool = join(host.home, ".agent-org", "tool");
   return migrateInstall({
@@ -65,7 +66,7 @@ function layLabJobRecord(cacheDirectory: string): string {
 }
 
 /**
- * The machine `migrateInstall` runs over: the fixture's real home, a service manager whose every call succeeds and is recorded, and the host
+ * The machine `migrateInstall` runs over: the fixture's real home, a service manager whose every call succeeds, and the host
  * file at `hostPath`. `migrateInstall` needs a full `ServiceDependencies` even to reach the state-dir move, so the choke-point tests stand one up.
  * @param home the fixture's home
  * @param hostPath the host file the migration's gate reads
