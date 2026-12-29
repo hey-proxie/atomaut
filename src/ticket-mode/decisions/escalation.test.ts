@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { planDecisionWords } from "../../../plugins/atomic-reviewer/prompt.ts";
+import { planDecisionWords } from "../../../plugins/atomic-reviewer/prompt/decisions.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { checkOutcome, OUTCOME_EXAMPLES } from "../ticket-source/outcome.ts";
