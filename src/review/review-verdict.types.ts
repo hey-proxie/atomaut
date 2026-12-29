@@ -6,3 +6,6 @@ export type CommentVerdict = { verdict: Verdict | "unrecognised" | "none"; word:
 
 /** The head and the author a verdict's opener line names. */
 export type OpenerFields = { head: string | null; author: string | null; };
+
+/** A pull request as the equal-patch reading takes it: its head, and the patch id of each head `withPatchIds` read. */
+export type PatchedPull = { headRefOid?: string; patchIds?: Readonly<Record<string, string | null>> };
