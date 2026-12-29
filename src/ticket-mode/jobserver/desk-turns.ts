@@ -1,0 +1,126 @@
+// @ts-check
+/**
+ * Whose turn it is at the desk (HEY-306, HEY-552): the ask cores are kept for, why an ask the host has room for must still wait, and whether one that waits could start. It reads the desk through `judging` and
+ * changes nothing but an ask's `patience`.
+ */
+import type { HostSample } from "../host-pressure/sample.types.ts";
+import { shortOfMemory } from "./budget.ts";
+import type { Bounds, InTurn, Judging, Reservation, Waiter } from "./desk.types.ts";
+import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
+import { behindWords, heldBehind, inServingOrder } from "./gives-way.ts";
+import { holderOf, scopeBytes } from "./ledger.ts";
+import { capacityOf, countShortage, isOneJob, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
+import { isPassedEnough, isWaitingSuite, suiteAhead, turnWords } from "./suite-asks.ts";
+import { keptWords, namedAsk } from "./waiting.ts";
+
+/** Why `waiter`, which the host has room for, must leave the cores to an ask served before it, or to the ask they are kept for, by `judging`, or null. */
+export function heldBackFor(judging: Judging, waiter: Waiter): string | null {
+  if (waiter.below === true) return null;
+  return aheadWords(judging, waiter) ?? reservedWords(judging, waiter);
+}
+
+/** Why `waiter` waits behind one served before it, by `judging`, or null. */
+function aheadWords(judging: Judging, waiter: Waiter): string | null {
+  const asks = judging.asks(waiter);
+  const first = heldBehind(waiter, asks);
+  if (first !== undefined) return behindWords(namedAsk(first, judging.now()));
+  const ahead = suiteAhead(waiter, inServingOrder(asks), (each) => isKeptFor(judging, each));
+  return ahead === undefined ? null : turnWords(namedAsk(ahead, judging.now()));
+}
+
+/** Whether no later suite may pass that of `waiter` now, by `judging`: it has been passed over for all it may be, could start, and waits for no memory that nothing would free. */
+function isKeptFor(judging: Judging, waiter: Waiter): boolean {
+  return isPassedEnough(waiter, judging.now()) && canStart(judging, waiter) && isMemoryComing(judging, waiter);
+}
+
+/** Whether `waiter` is not short of memory by `judging`, or would not be once the leases of those who do not wait have ended and freed what they booked, or use when that is more. */
+function isMemoryComing(judging: Judging, waiter: Waiter): boolean {
+  const look = judging.look();
+  const { sample } = look;
+  if ("unavailable" in sample || look.state?.state === "pressure" || !isShortOfMemoryFor(judging, waiter)) return true;
+  const later = { ...look, sample: { ...sample, availableBytes: sample.availableBytes + heldByOthers(judging, waiter, sample) } };
+  return shortOfMemory(sizedOn(judging, waiter, later), later) === null && underLeastOn(judging, waiter, later) === null;
+}
+
+/** The memory that the leases of `judging` whose holders do not wait, `waiter` among those who do, booked, or use by `sample` when that is more. */
+function heldByOthers(judging: Judging, waiter: Waiter, sample: HostSample): number {
+  const waiting = new Set([waiter, ...judging.waiters()].map((each) => holderOf(each.asker)));
+  const others = judging.ledger().filter((lease) => !waiting.has(holderOf(lease)));
+  return others.reduce((sum, { memoryBytes, scope }) => sum + Math.max(memoryBytes, scope === undefined ? 0 : (scopeBytes(scope, sample) ?? 0)), 0);
+}
+
+/** Whether `waiter` is short of memory for what it would be given now, by `judging`. */
+export function isShortOfMemoryFor(judging: Judging, waiter: Waiter): boolean {
+  const look = judging.look();
+  const { sample } = look;
+  if ("unavailable" in sample) return false;
+  return shortOfMemory(wantedNow(judging, waiter), { ...look, sample }) !== null || underLeastOn(judging, waiter, look) !== null;
+}
+
+/** Whether leases that end can give `waiter` its cores by `judging`, and it has not been short of memory, which no lease's end promises, for {@link MEMORY_KEPT_MS}. */
+export function canStart(judging: Judging, waiter: Waiter): boolean {
+  const { least, capacity } = boundsOf(judging, waiter);
+  return least <= capacity && (judging.now() - waiter.since < MEMORY_KEPT_MS || !isShortOfMemoryFor(judging, waiter));
+}
+
+/** The fewest jobs `waiter` needs, and the cores it could take once leases end, by `judging`. */
+function boundsOf(judging: Judging, waiter: Waiter): Bounds {
+  const least = leastNow(judging, waiter) ?? waiter.resumes?.wanted.jobs ?? waiter.ask.minJobs ?? 1;
+  const askers = judging.waiters().map((each) => each.asker);
+  return { least, capacity: capacityOf(waiter.asker, judging.look(), askers) };
+}
+
+/** Why `waiter` must leave the cores to the ask they are kept for, by `judging`, or null. */
+function reservedWords(judging: Judging, waiter: Waiter): string | null {
+  const kept = reservationOf(judging, waiter);
+  if (kept === null || kept.waiter === waiter) return null;
+  const passed = judging.ledger().filter((lease) => lease.passed === true).length;
+  if (isOneJob(waiter.ask) && passed < kept.room) return null;
+  return keptWords(namedAsk(kept.waiter, judging.now()));
+}
+
+/** The reservation that stands now by `judging`, with `asking` among the asks: that of the first in serving order passed over for long which leases that end could satisfy. It has it until it is given its lease. */
+export function reservationOf(judging: Judging, asking?: Waiter): Reservation | null {
+  const asks = judging.asks(asking);
+  const inOrder = inServingOrder(asks);
+  for (const waiter of inOrder) {
+    const kept = isLetBy(judging, waiter, { asks, inOrder }) ? null : reservationFor(judging, waiter);
+    if (kept !== null) return kept;
+  }
+  return null;
+}
+
+/** The reservation `waiter` would have by `judging`, or null when it has waited too little or could not be satisfied by leases that end. A suite has none before it has been passed over for all it may be. */
+function reservationFor(judging: Judging, waiter: Waiter): Reservation | null {
+  if (!isOverdue(judging, waiter)) return null;
+  const { least, capacity } = boundsOf(judging, waiter);
+  if (least > capacity || !isMemoryComing(judging, waiter)) return null;
+  return { waiter, room: roomPast(capacity, least) };
+}
+
+/** Whether `waiter` has waited long enough by `judging` for cores to be kept for it. */
+function isOverdue(judging: Judging, waiter: Waiter): boolean {
+  if (judging.now() - waiter.patience.from < PASSED_OVER_MS) return false;
+  return !isWaitingSuite(waiter) || isPassedEnough(waiter, judging.now());
+}
+
+/** Whether `waiter`, one of the `asks` that are `inOrder`, gets no reservation by `judging` whatever it lacks: it only waits for the host, is a suite that cannot start, or is held behind another. */
+function isLetBy(judging: Judging, waiter: Waiter, { asks, inOrder }: InTurn): boolean {
+  const isUnableSuite = isWaitingSuite(waiter) && !asks.canStart(waiter);
+  if (isUnableSuite || waiter.below === true) return true;
+  return heldBehind(waiter, asks) !== undefined || suiteAhead(waiter, inOrder, (each) => isKeptFor(judging, each)) !== undefined;
+}
+
+/** Take the reservation from an ask that has been short of memory for {@link MEMORY_KEPT_MS} in all while it had it, by `judging`: it is passed over anew from now. */
+export function lapseForMemory(judging: Judging): void {
+  const kept = reservationOf(judging)?.waiter;
+  forgetShortages(judging.waiters(), kept);
+  if (kept === undefined) return;
+  if (!isShortOfMemoryFor(judging, kept)) return void delete kept.patience.shortAt;
+  countShortage(kept.patience, judging.now());
+}
+
+/** Forget when each of `waiters` but the `kept` one was last seen short of memory. */
+function forgetShortages(waiters: readonly Waiter[], kept: Waiter | undefined): void {
+  for (const waiter of waiters) if (waiter !== kept) delete waiter.patience.shortAt;
+}
