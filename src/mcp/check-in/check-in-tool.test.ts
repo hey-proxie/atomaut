@@ -45,6 +45,7 @@ const ROUTES: Routes = {
   [`GET /api/monitoring/errors?since=${SINCE}`]: ERRORS,
   "GET /api/budget": { runs: 1, leases: [] },
   "GET /api/pulls/unqueued": { repositories: [] },
+  "GET /api/checks-here": { checks: [] },
 };
 
 const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0];
@@ -144,6 +145,7 @@ testEach("a source that fails costs only its part, which says so", [
   { name: "the changes", path: `GET /api/run-changes?since=${SINCE}`, says: /Changes: not read \(/, keeps: /Under way \(1\)/ },
   { name: "the host", path: "GET /api/host", says: /Host: unknown \(\/api\/host: /, keeps: /needs you: 1/ },
   { name: "the errors", path: `GET /api/monitoring/errors?since=${SINCE}`, says: /Errors: not read \(/, keeps: /needs you: 1/ },
+  { name: "the checks run here", path: "GET /api/checks-here", says: /Checks run here: not read \(no route GET \/api\/checks-here\)/, keeps: /needs you: 1/ },
   { name: "the health", path: "GET /api/health", says: /board health unread/, keeps: /Since 17:40Z/ },
 ], async ({ path, says, keeps }) => {
   const text = await textOf({ ...ROUTES, [path]: undefined });

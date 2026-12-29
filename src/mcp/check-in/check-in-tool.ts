@@ -5,6 +5,7 @@
  */
 import { detailText } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
+import { checksHerePart, checksInWindow } from "../check-here/check-in-part.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { readTool } from "../read-tools.ts";
 import type { ReadDependencies } from "../read-tools.types.ts";
@@ -33,6 +34,7 @@ const LISTS: readonly TrimmableList[] = [
   { path: ["unqueued"], drop: "back", get: () => "check_in without detail" },
   { path: ["paperworkHolds"], drop: "back", get: () => "pr on each pull request" },
   { path: ["postponedChecks"], drop: "back", get: () => "check_in without detail" },
+  { path: ["checksHere"], drop: "back", get: () => "check_here with each id" },
 ];
 
 /**
@@ -42,7 +44,7 @@ const LISTS: readonly TrimmableList[] = [
 export function checkInTools(dependencies: ReadDependencies): Tool[] {
   return [readTool(dependencies, { name: "check_in", title: "Check in", inputSchema: objectSchema({ since: SINCE_SCHEMA, detail: DETAIL_SCHEMA }),
     description: "The first call of a check-in on the board: one read in place of needs_attention, board_status, board_log, errors and budget. How many items need a person, are watched, are unhealthy or are held filings, each item that needs a person in full; the automatic answers since the last check-in, each with the call that overrules it; "
-      + "what changed since `since` (runs started and finished, pull requests merged, runs handed to a person); the reviews that sent a pull request back since then, by kind (code or paperwork), and the heads held back for missing paperwork before a review; each pull request held for paperwork now, with how much is missing and since when; every open pull request that is approved and neither armed nor in the merge queue, with what the queue last did to it, and every approved one whose head has had no check run for over 5 minutes; the runs under way and what each waits for; each round on an open pull request that has waited over 5 minutes, and for what; the other queued runs that cannot start, and why, with each command's ask for cores that has waited 10 minutes and cannot start while the runs now live are live; the host's load, pressure, free memory and version; the After-merge checks postponed, each with what it waits for; how many person checks are parked, and when the next comes back; and the errors that repeat. "
+      + "what changed since `since` (runs started and finished, pull requests merged, runs handed to a person); the reviews that sent a pull request back since then, by kind (code or paperwork), and the heads held back for missing paperwork before a review; each pull request held for paperwork now, with how much is missing and since when; every open pull request that is approved and neither armed nor in the merge queue, with what the queue last did to it, and every approved one whose head has had no check run for over 5 minutes; the runs under way and what each waits for; each round on an open pull request that has waited over 5 minutes, and for what; the other queued runs that cannot start, and why, with each command's ask for cores that has waited 10 minutes and cannot start while the runs now live are live; the host's load, pressure, free memory and version; the After-merge checks postponed, each with what it waits for; how many person checks are parked, and when the next comes back; the results of the checks this board ran for other tickets (check_here) that ended since `since`, and those under way; and the errors that repeat. "
       + "Concise by default; detail: true answers JSON." }, checkIn)];
 }
 
@@ -56,7 +58,7 @@ async function checkIn(dependencies: ReadDependencies, arguments_: Arguments): P
   const reads = await readCheckIn(dependencies.board, { since, isAsked: arguments_.since !== undefined });
   const now = dependencies.now();
   const record = checkInOf(reads, since, now);
-  return { text: isDetailWanted(arguments_) ? detailText(detailRecord(record, reads), LISTS, "needs_attention, board_status, board_log and errors") : [checkInText({ record, reads, now }), ...postponedPart(reads.queue.value?.afterMergePostponed), ...parkedPart(reads.queue.value?.afterMergeChecks)].join("\n") };
+  return { text: isDetailWanted(arguments_) ? detailText(detailRecord(record, reads), LISTS, "needs_attention, board_status, board_log and errors") : [checkInText({ record, reads, now }), ...checksHerePart(reads.checksHere, since), ...postponedPart(reads.queue.value?.afterMergePostponed), ...parkedPart(reads.queue.value?.afterMergeChecks)].join("\n") };
 }
 
 /**
@@ -86,5 +88,5 @@ function minutesBack(minutes: number, now: number): number {
 function detailRecord(checked: CheckIn, reads: CheckInReads): Readonly<Record<string, unknown>> {
   const { attention, since, ...record } = checked;
   const failures = Object.fromEntries(Object.entries(reads).flatMap(([name, { failure }]) => (failure === null ? [] : [[name, failure]])));
-  return { since: new Date(since).toISOString(), counts: attention?.counts ?? null, items: attention?.items ?? [], ...record, postponedChecks: reads.queue.value?.afterMergePostponed ?? [], host: reads.host.value, failures };
+  return { since: new Date(since).toISOString(), counts: attention?.counts ?? null, items: attention?.items ?? [], ...record, postponedChecks: reads.queue.value?.afterMergePostponed ?? [], host: reads.host.value, checksHere: reads.checksHere.value === null ? [] : checksInWindow(reads.checksHere.value, checked.since), failures };
 }
