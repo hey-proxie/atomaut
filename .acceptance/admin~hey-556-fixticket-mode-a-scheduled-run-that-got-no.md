@@ -3,6 +3,5 @@ A scheduled run that GitHub gave no machine is watched until its workflow's next
 Acceptance:
 
 ```bash
-set -euo pipefail
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/scheduled-runs/unacquired.test.ts src/ticket-mode/unacquired-jobs/unacquired.test.ts src/ticket-mode/unacquired-jobs/board.test.ts src/ticket-mode/unacquired-jobs/signals.test.ts src/ticket-mode/followed-pulls/unacquired.test.ts src/mcp/attention/lanes.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/scheduled-runs/unacquired.test.ts src/ticket-mode/unacquired-jobs/unacquired.test.ts src/ticket-mode/unacquired-jobs/board.test.ts src/ticket-mode/unacquired-jobs/signals.test.ts src/ticket-mode/followed-pulls/unacquired.test.ts src/mcp/attention/lanes.test.ts plugins/github/workflow-runs/workflow-runs.test.ts
 ```
