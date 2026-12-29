@@ -5,7 +5,8 @@ import { ciClosesReport, closesDeclarationReport } from "../../acceptance-comman
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { closingMentionsIn, ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import { ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import { closingMentionsIn } from "../ticket-source/ticket-references/reference-lines.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 
 const KEY = "NBF-1";

@@ -2,7 +2,7 @@
 /**
  * The reading of what `fleet trial wait ... --json` prints (HEY-558). PURE. The answer is checked before any of it is typed into a pane or handed back to the client.
  */
-import { isTicketKey } from "../ticket-source/ticket-references.ts";
+import { isTicketKey } from "../ticket-source/ticket-references/reference-lines.ts";
 import { parsedStatus } from "../wait-on/wait-read.ts";
 import type { Ask, WaitAnswer } from "./index.types.ts";
 
