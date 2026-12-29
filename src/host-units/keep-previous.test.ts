@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { changedLines, keepPrevious, stampOf } from "./keep-previous.ts";
+import { changedLines, keepPrevious, stampOf, withoutSecret } from "./keep-previous.ts";
 import type { KeepRequest } from "./keep-previous.types.ts";
 
 const WHEN = new Date("2026-10-27T21:15:09.382Z");
@@ -66,4 +66,9 @@ test("A11-354: a kept copy is private unless the caller names a mode, and a valu
   assert.equal(readFileSync(kept as string, "utf8").includes("ghp_abc123"), true, "the copy is the file as it was: it is the one place the value is kept");
   assert.ok(scratch.said.some((line) => line.endsWith("- Environment=GH_TOKEN=<not logged>")), scratch.said.join("\n"));
   assert.equal(scratch.said.join("\n").includes("ghp_abc123"), false, "and the log never holds it");
+});
+
+test("HEY-590: a line with a secret is said up to the secret, its name kept", () => {
+  assert.equal(withoutSecret(["Environment=DB_PW", "D=made-up-value", " X=1"].join("")), "Environment=DB_PWD=<not logged>");
+  assert.equal(withoutSecret("ExecStart=/bin/true --env=PWD=/home/x"), "ExecStart=/bin/true --env=PWD=/home/x");
 });

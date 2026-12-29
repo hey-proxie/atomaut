@@ -288,7 +288,7 @@ The store's install makes the token (a Grafana service account `atomaut-board` w
 
 ## Secrets
 
-Vector drops the whole line when it matches a pattern of [`secret-patterns.json`](../../host/monitoring/vector/secret-patterns.json), before the line leaves the host, and sends only its time, text, host, unit and kind of event. The dashboard counts the dropped lines. A pattern list cannot know every secret, and it reads one line at a time: of a printed private key it drops the first line and each full line of base64, and a short last line gets through. So scan a host and add what is missing:
+Vector drops the whole line when it matches a pattern of [`secret-patterns.json`](../../host/monitoring/vector/secret-patterns.json), before the line leaves the host, and sends only its time, text, host, unit and kind of event. The dashboard counts the dropped lines. A pattern list cannot know every secret. Vector judges each journal entry alone. An entry that holds a whole private key block, in one line or several, is dropped whole. Of a key printed as one entry for each line it drops the BEGIN and END lines, each full line of base64, a padded last line and PGP's checksum line: a last line under 64 characters with no `=` padding looks like any word, and is stored. The list is also what the board hides secrets by in its own log, in the excerpts of CI logs and in the texts it shows, where a key block is hidden from its BEGIN line to its END line. So scan a host and add what is missing:
 
 ```bash
 node ~/.atomaut/tool/current/src/monitoring/scan.ts

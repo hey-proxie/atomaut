@@ -199,6 +199,9 @@ test("HEY-330: a last line that may hold a secret is not quoted, and a long one 
   made.state.line = `token ghp_${"a1B2".repeat(9)}`;
   const [secret] = await board(made.seams).sync();
   assert.match(secret?.reason ?? "", /its last line may hold a secret: read it on the host$/);
+  made.state.line = ["-----BEGIN OPENSSH PRIVATE KEY-----", "c2hvcnQtbGFzdA"].join("\n");
+  const [inKey] = await board(made.seams).sync();
+  assert.match(inKey?.reason ?? "", /its last line may hold a secret: read it on the host$/);
   made.state.line = "no ".repeat(100);
   const [long] = await board(made.seams).sync();
   assert.ok(long?.reason.endsWith(`"${"no ".repeat(100).slice(0, 200)}…"`));

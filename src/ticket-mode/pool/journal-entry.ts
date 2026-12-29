@@ -4,23 +4,18 @@
  * @module
  */
 import { oneLine } from "../../lib/text/level-line.ts";
-import { secretPatterns } from "../../monitoring/journal.ts";
-import { compiledPatterns } from "../../monitoring/scan-program.ts";
+import { secretLines, withSecretsReplaced } from "../../monitoring/secret-text.ts";
 import { quietRefusedRead } from "../outside-calls/outage-lines.ts";
 import { STATED_LEVEL, stopLine } from "./board-stop.ts";
 
-const SECRET_PATTERNS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);
-const GLOBAL_SECRET_PATTERNS = SECRET_PATTERNS.map((pattern) => new RegExp(pattern.source, `${pattern.flags}g`));
-
-/** `line`, or what stands for it when it holds a secret, which keeps the level the line states. PURE. */
-const withoutSecretLine = (line: string): string => (SECRET_PATTERNS.some((secret) => secret.test(line)) ? `[withheld: a line holding a secret]${STATED_LEVEL.exec(line)?.[0] ?? ""}` : line);
-
-/** `words` with each secret replaced, for one that only the joined line shows, such as a `token:` whose value was on the next line. PURE. */
-const withoutSecrets = (words: string): string => {
-  let rest = words;
-  for (const secret of GLOBAL_SECRET_PATTERNS) rest = rest.replace(secret, "[withheld: a secret]");
-  return rest;
+/** `lines` with each that holds a secret, or is part of a key block, replaced by words that keep the level it states. PURE. */
+const withoutSecretsByLine = (lines: readonly string[]): string[] => {
+  const hidden = secretLines(lines);
+  return lines.map((line, index) => (hidden[index] === true ? `[withheld: a line holding a secret]${STATED_LEVEL.exec(line)?.[0] ?? ""}` : line));
 };
+
+/** `words` with each secret replaced, its name too, for one that only the joined line shows, such as a `token:` whose value was on the next line. PURE. */
+const withoutSecrets = (words: string): string => withSecretsReplaced(words, () => "[withheld: a secret]");
 
 /**
  * A line in the board's log, which is its standard error. The journal takes each line break as a new entry and judges it by its own words, so a message is written as one line ({@link journalEntry}).
@@ -39,5 +34,6 @@ export const log = (line: string): void => {
 export function journalEntry(message: string): string {
   const lines = message.trimEnd().split("\n");
   if (lines.length === 1) return lines[0];
-  return withoutSecrets(oneLine(lines.map((line) => withoutSecretLine(line.trimEnd())).join("\n")));
+  const trimmed = lines.map((line) => line.trimEnd());
+  return withoutSecrets(oneLine(withoutSecretsByLine(trimmed).join("\n")));
 }
