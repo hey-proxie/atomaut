@@ -75,7 +75,7 @@ test("HEY-541: a lease whose command made a scope of its own is left alone, and 
   assert.deepEqual([restored.jobs, restored.elastic?.most], [12, 12]);
   assert.deepEqual(idleLeases([{ ...restored, jobs: 2 }]), []);
   const parked = { ...shrunk, jobs: 0, parked: { jobs: 2, memoryBytes: GB } };
-  assert.deepEqual(look(parked, withPart, IDLE_WINDOW_MS + 1), parked);
+  assert.deepEqual(look(parked, withPart, IDLE_WINDOW_MS + 1), { ...parked, coresUsed: { ...parked.coresUsed, hasParts: true } });
   assert.equal(look(restored, host(), 2 * IDLE_WINDOW_MS).elastic?.most, 12);
 });
 

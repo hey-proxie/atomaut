@@ -213,3 +213,22 @@ test("HEY-576: a command stopped for memory after it came back with fewer cores 
   };
   assert.deepEqual(stopped(4), stopped(null));
 });
+
+test("HEY-576: a lease whose command made a scope of its own while it was parked waits for all it had", () => {
+  for (const op of ["suite", "resume"] as const) {
+    const made = parked({ jobs: 8 });
+    made.world.sample = hostSample({ ...made.world.sample, scopes: [scopeSample({ unit: UNIT_A, scope: PART, bytes: GB, cores: 4 })] });
+    made.desk.sweep();
+    assertWaitsForAll(made, op);
+  }
+});
+
+test("HEY-576: a resume of a lease that gave back 1 core takes it, and no 3 are asked of it", () => {
+  const made = madeUpDesk();
+  leased(made, { pid: 1, name: "check", jobs: 8, wide: true });
+  Object.assign(leaseOf(made, 1), { jobs: 1 });
+  made.desk.park(1, {});
+  leave(made, 2);
+  assert.equal(isBooked(back(made, "resume")), true);
+  assert.equal(leaseOf(made, 1).jobs, 2);
+});

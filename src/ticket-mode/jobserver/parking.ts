@@ -43,13 +43,13 @@ export function resumingWaiter(lease: ParkedLease, reply: Reply, { now, least }:
 }
 
 /**
- * What booking the parked `lease` again asks for, no fewer cores than `least` when it may take fewer than it had. A wide one was told the workers to start and not its cores, so it asks for the cores it began with, however few it last
+ * What booking the parked `lease` again asks for, no fewer cores than `least`, or than it gave back, when it may take fewer than it had. A wide one was told the workers to start and not its cores, so it asks for the cores it began with, however few it last
  * came back with (HEY-546). Its memory is whole either way. PURE.
  */
 function resumptionOf(lease: ParkedLease, least: number): Resumption {
   const isBeganWide = isWide(lease) && lease.coresUsed?.wasFixed !== true && !isBookedWhole(lease);
   const jobs = isBeganWide ? lease.elastic.startedJobs : resumedSize(lease);
-  return resumption(lease, { jobs, memoryBytes: lease.parked.memoryBytes }, least);
+  return resumption(lease, { jobs, memoryBytes: lease.parked.memoryBytes }, Math.min(least, lease.parked.jobs));
 }
 
 /** `lease` booked at no less than its `startBytes`, so its resume asks the host for all it may grow back to and owes it nothing while parked (HEY-560). PURE. */

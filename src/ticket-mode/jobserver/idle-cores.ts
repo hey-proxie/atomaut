@@ -73,10 +73,10 @@ function looked(lease: Lease, seen: LeaseSeen): Lease {
 /** Whether the command of the lease whose own scope is `scope` made a scope of its own among `scopes`. PURE. */
 const hasParts = ({ scope }: WatchableLease, scopes: readonly ScopeSample[]): boolean => scopes.some((each) => isPartOfLease(each.scope, scope));
 
-/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back, or came back without, is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked waits until it resumes. PURE. */
+/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back, or came back without, is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked is only marked, so it comes back whole (`resumed-lease.ts`), and gets the rest once it has resumed. PURE. */
 function leftToParts(lease: WatchableLease): Lease {
   const { elastic, jobs, parked, coresUsed } = lease;
-  if (parked !== undefined) return lease;
+  if (parked !== undefined) return { ...lease, coresUsed: { ...coresUsed, jobs: coresUsed?.jobs ?? jobs, hasParts: true } };
   const left = { ...lease, coresUsed: { jobs, hasParts: true as const, ...fixedMarkOf(coresUsed) } };
   if (elastic === undefined) return left;
   const { workers } = elastic;
