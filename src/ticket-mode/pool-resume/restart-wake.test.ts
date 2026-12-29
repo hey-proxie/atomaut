@@ -7,7 +7,7 @@ import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { BACKGROUND_GONE, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
+import { createdWith, liveRuns, MIN, T0 } from "./pool-resume-fixture.ts";
 import type { LiveRun, RestartedBy } from "./restart-wake.test.types.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 
@@ -54,9 +54,9 @@ testEach("HEY-398: a run waiting on a background shell is woken exactly once aft
   restart(run, by);
   await run.advance(30_000);
   const text = wakeText(by, run);
-  assert.deepEqual(run.prompts(PANES[KEY]), [text]);
+  assert.deepEqual(run.prompts(run.panes[KEY]), [text]);
   await goOn(run);
-  assert.deepEqual(run.prompts(PANES[KEY]), [text], "not again on a later pass, a new instance or an idle spell");
+  assert.deepEqual(run.prompts(run.panes[KEY]), [text], "not again on a later pass, a new instance or an idle spell");
   assert.deepEqual(wakeEvents(run), [`text "${text}"`]);
   assert.equal(run.entry(KEY).working?.resumed, true, "the stall watch does not say its background work is gone again");
 });
@@ -67,12 +67,12 @@ testEach("HEY-398: a restored run that reads working on the first pass after a r
   run.status.set(herdrName(KEY), "working");
   await run.advance(30_000);
   const text = wakeText(by, run);
-  assert.deepEqual(run.prompts(PANES[KEY]), []);
+  assert.deepEqual(run.prompts(run.panes[KEY]), []);
   run.status.set(herdrName(KEY), "idle");
   await run.advance(30_000);
-  assert.deepEqual(run.prompts(PANES[KEY]), [text]);
+  assert.deepEqual(run.prompts(run.panes[KEY]), [text]);
   await goOn(run);
-  assert.deepEqual(run.prompts(PANES[KEY]), [text]);
+  assert.deepEqual(run.prompts(run.panes[KEY]), [text]);
 });
 
 testEach("HEY-398: a run waiting on a pull request is not woken by a restart, and its note keeps the wait", RESTARTS, async ({ by }) => {
@@ -81,7 +81,7 @@ testEach("HEY-398: a run waiting on a pull request is not woken by a restart, an
   restart(run, by);
   await run.advance(30_000);
   await goOn(run);
-  assert.deepEqual([run.prompts(PANES[KEY]), wakeEvents(run)], [[], []]);
+  assert.deepEqual([run.prompts(run.panes[KEY]), wakeEvents(run)], [[], []]);
   assert.deepEqual([run.entry(KEY).working?.waits, run.entry(KEY).working?.until], [before?.waits, before?.until]);
 });
 
@@ -95,7 +95,7 @@ test("HEY-398: a wake herdr refuses after a herdr restart is tried again after a
   run.refusing.reason = null;
   await run.advance(61_000);
   await goOn(run);
-  assert.deepEqual(run.prompts(PANES[KEY]), [text]);
+  assert.deepEqual(run.prompts(run.panes[KEY]), [text]);
   assert.deepEqual(wakeEvents(run), [`text "${text}"`]);
 });
 
@@ -124,7 +124,7 @@ test("HEY-398: a run still working ten minutes after a restart is owed nothing, 
   await run.advance(11 * MIN);
   run.status.set(herdrName(KEY), "idle");
   await run.advance(30_000);
-  assert.deepEqual([run.prompts(PANES[KEY]), wakeEvents(run)], [[], []]);
+  assert.deepEqual([run.prompts(run.panes[KEY]), wakeEvents(run)], [[], []]);
 });
 
 test("HEY-398: a run whose background work the board found gone before the restart is not told the restart ended it", async () => {
@@ -132,7 +132,7 @@ test("HEY-398: a run whose background work the board found gone before the resta
   run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, working: { ...present(entry.working, "the working record of the run"), stallReason: BACKGROUND_GONE, noBackgroundSince: run.now() } })));
   restart(run, "boot");
   await run.advance(30_000);
-  assert.deepEqual(run.prompts(PANES[KEY]), [`${RESUME_PROMPT} You declared a wait on: ${SHELL}. Check each again before you declare it again.`]);
+  assert.deepEqual(run.prompts(run.panes[KEY]), [`${RESUME_PROMPT} You declared a wait on: ${SHELL}. Check each again before you declare it again.`]);
   assert.deepEqual(wakeEvents(run), []);
 });
 

@@ -4,6 +4,7 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
@@ -18,8 +19,6 @@ export const MIN = 60_000;
 export const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 
 export const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
-
-export const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1", "NBF-3": "w3:p1", "NBF-4": "w4:p1" } as const;
 
 /**
  * The calls that opened a workspace, with the `--env` pairs each carried, in order.
@@ -62,12 +61,18 @@ export function stopOnIdleWatchRead(run: Awaited<ReturnType<typeof liveRuns>>): 
  * @param keys the keys of the runs to start
  * @param dependencies what the pool is built with, over the fixture's fakes
  * @param beforeStart is given the fixture's herdr before the first pass, to set its screens or sessions
+ * @returns the fixture's parts, with `panes`: the pane each run had once started, by key. herdr numbers the panes in the order the starts reach it, so no test may assume one.
  */
 export async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], dependencies: Partial<PoolDependencies> = {}, beforeStart: HerdrSetup = () => {}) {
   const run = await startLive({ keys, deps: dependencies, beforeStart });
   const write = outcomeWriter(run.made.settings, run.now);
   await seeWorking({ run, keys, write });
-  return { ...run.made, pool: run.pool, reads: run.reads, held: run.held, refusing: run.refusing, write, ...paneReadersOf(run.made), advance: run.advance, restartHerdrAt: run.restartHerdrAt, now: run.now };
+  const panes = startedPanes(run.made, keys);
+  return { ...run.made, pool: run.pool, reads: run.reads, held: run.held, refusing: run.refusing, write, panes, ...paneReadersOf(run.made), advance: run.advance, restartHerdrAt: run.restartHerdrAt, now: run.now };
+}
+
+function startedPanes(made: Fixture, keys: readonly string[]): Readonly<Record<string, string>> {
+  return Object.fromEntries(keys.map((key) => [key, present(made.entry(key).pane, `the pane ${key} was started in`)]));
 }
 
 async function startLive({ keys, deps: dependencies, beforeStart }: StartLiveGiven) {

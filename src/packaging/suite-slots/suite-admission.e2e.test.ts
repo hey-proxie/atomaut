@@ -4,8 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -18,7 +18,7 @@ import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode
 import type { JobserverClient } from "../../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
 import { environment, freshIn, killAll, overruns, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
-import type { Asked, Board, End, Running, Suite } from "./suite-admission.e2e.types.ts";
+import type { Asked, Board, End, NamedEnd, Running, Suite } from "./suite-admission.e2e.types.ts";
 import { noBoard, pressureOn } from "./suite-board.test.support.ts";
 
 const GB = 1024 ** 3;
@@ -43,6 +43,8 @@ async function board(): Promise<Board> {
   closedAfter(async () => { for (const end of ends) await end(); });
   return { ...made, ...pressureOn(made), slots: fresh("slots"), hostFile, socket, order: [], ends };
 }
+
+const idleEnds = (directory: string): string[][] => readFileSync(join(directory, IDLE_ENDS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
 
 const slotFiles = (directory: string): string[] => readdirSync(directory).filter((name) => /^slot-\d+\.lock$/.test(name)).toSorted((a, b) => a.localeCompare(b));
 
@@ -158,27 +160,48 @@ async function run(host: Board, asking: Asked): Promise<JobserverClient> {
   return client;
 }
 
-/** A process in the slot folder `directory` that does what an rstest config of a named-file run does, with `limits` on it, and then sleeps. Answers the signal that ended it. */
-async function namedRun(directory: string, limits: Readonly<Record<string, number>>): Promise<NodeJS.Signals | null> {
+/**
+ * A process in the slot folder `directory` that does what an rstest config of a named-file run does, with `limits` on it, and then sleeps, in `variables` over the usual environment. Answers how it ended, with all
+ * it and the watch behind it wrote to stderr: that watch shares it, so the answer comes once both have ended.
+ */
+async function namedRun(directory: string, limits: Readonly<Record<string, number>>, variables: NodeJS.ProcessEnv = {}): Promise<NamedEnd> {
   const script = join(directory, "named.mjs");
   writeFileSync(script, `
 import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(HOLD).href)};
 await holdSuiteSlot({ label: "named", argv: ${JSON.stringify(NAMED_ARGV)}, ...${JSON.stringify(limits)} });
 setTimeout(() => {}, 60_000);
 `);
-  const run = spawn(process.execPath, [script], { env: environment(directory), stdio: "ignore" });
+  const run = spawn(process.execPath, [script], { env: { ...environment(directory), ...variables }, stdio: ["ignore", "ignore", "pipe"] });
   started.push(run);
-  return await new Promise((done) => run.once("exit", (_code, signal) => done(signal)));
+  const written: string[] = [];
+  run.stderr.setEncoding("utf8").on("data", (text: string) => { written.push(text); });
+  return await new Promise((done) => run.once("close", (code, signal) => done({ pid: run.pid, code, signal, stderr: written.join("") })));
 }
+
+/** What a failed assertion says of a run that ended with `code` or `signal` and wrote `stderr`. */
+const told = ({ code, signal, stderr }: NamedEnd): string => `the run ended with code ${code} and signal ${signal}; its stderr:\n${stderr}`;
+
+/** The process and the slot of each line of the end log `rows`. */
+const endedRuns = (rows: string[][]): string[][] => rows.map((fields) => [fields[1], fields[3]]);
 
 test("a run of named files is still ended at the ceiling", { timeout: 30_000 }, async () => {
   const directory = fresh("ceiling");
-  assert.notEqual(await namedRun(directory, { maxHoldMs: 2000, graceMs: 500 }), null);
-  assert.deepEqual(overruns(directory).map((fields) => fields[3]), [NAMED_RUN]);
+  const end = await namedRun(directory, { maxHoldMs: 2000, graceMs: 500 });
+  assert.notEqual(end.signal, null, told(end));
+  assert.deepEqual(endedRuns(overruns(directory)), [[String(end.pid), NAMED_RUN]], told(end));
 });
 
 test("a run of named files that does nothing is still ended", { timeout: 30_000 }, async () => {
   const directory = fresh("idle");
-  assert.notEqual(await namedRun(directory, { idleMs: 2000, graceMs: 500 }), null);
-  await until("the idle end to be logged", () => existsSync(join(directory, IDLE_ENDS_LOG)));
+  const end = await namedRun(directory, { idleMs: 2000, graceMs: 500 });
+  assert.notEqual(end.signal, null, told(end));
+  assert.deepEqual(endedRuns(idleEnds(directory)), [[String(end.pid), NAMED_RUN]], told(end));
+});
+
+test("a run of named files that is refused at its start says its code and why", { timeout: 30_000 }, async () => {
+  const bin = fresh("bin");
+  writeFileSync(join(bin, "ionice"), '#!/bin/sh\necho "stub ionice refuses" >&2; exit 1\n', { mode: 0o755 });
+  const end = await namedRun(fresh("refused"), {}, { PATH: `${bin}${delimiter}${process.env.PATH}` });
+  assert.deepEqual([end.code, end.signal], [1, null], told(end));
+  assert.match(told(end), /code 1 and signal null[\s\S]*`ionice` failed \(stub ionice refuses\)/);
 });

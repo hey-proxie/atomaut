@@ -11,7 +11,7 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { isStillOwed, owedAfter } from "./owed-runs.ts";
 import type { OwedRuns } from "./owed-runs.types.ts";
 import { RESTARTS_FILE } from "./pool-resume.ts";
-import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
+import { createdWith, liveRuns, MIN, T0 } from "./pool-resume-fixture.ts";
 import type { OwedFile, Run } from "./pool-resume-owed.types.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 
@@ -119,7 +119,7 @@ test("HEY-357: after a boot a wait outside the host stays: no prompt from that i
   boot(run, ["NBF-1"]);
   await run.advance(30_000);
   await newInstance(run);
-  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+  assert.deepEqual(run.resumes(run.panes["NBF-1"]), []);
   assert.deepEqual([run.entry("NBF-1").working?.waits, run.entry("NBF-1").working?.until], [note?.waits, note?.until]);
   assert.deepEqual(owedKeys(run), []);
 });
@@ -147,10 +147,10 @@ test("HEY-357: a run herdr cannot read in the boot's pass is resumed in a later 
   const run = await waitingOnShell();
   boot(run, ["NBF-1"], "unknown");
   await run.advance(30_000);
-  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+  assert.deepEqual(run.resumes(run.panes["NBF-1"]), []);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
-  assert.equal(run.resumes(PANES["NBF-1"]).length, 1);
+  assert.equal(run.resumes(run.panes["NBF-1"]).length, 1);
   assert.deepEqual(owedKeys(run), []);
 });
 
@@ -165,7 +165,7 @@ test("HEY-357: a resume prompt herdr refuses after a boot is tried again after a
   assert.equal(run.refusing.tried, 2);
   run.refusing.reason = null;
   await run.advance(61_000);
-  assert.equal(run.resumes(PANES["NBF-1"]).length, 1);
+  assert.equal(run.resumes(run.panes["NBF-1"]).length, 1);
   assert.deepEqual(owedKeys(run), []);
 });
 
@@ -177,7 +177,7 @@ test("HEY-357: a run already resumed whose key is still in the file is not promp
   const resumeRecord = present(run.entry("NBF-1").resume, "the resume record of NBF-1");
   writeFileSync(restartsFile(run), JSON.stringify({ ...record, owed: { "NBF-1": { restart: "boot", at: resumeRecord.at } } }));
   await newInstance(run);
-  assert.deepEqual(run.resumes(PANES["NBF-1"]).map((text) => text.startsWith(RESUME_PROMPT)), [true]);
+  assert.deepEqual(run.resumes(run.panes["NBF-1"]).map((text) => text.startsWith(RESUME_PROMPT)), [true]);
   assert.deepEqual(owedKeys(run), []);
 });
 
@@ -185,7 +185,7 @@ test("HEY-357: an instance restart with nothing owed still leaves a waiting run 
   const run = await waitingOnShell();
   run.status.set(herdrName("NBF-1"), "idle");
   await newInstance(run);
-  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+  assert.deepEqual(run.resumes(run.panes["NBF-1"]), []);
   assert.equal(existsSync(restartsFile(run)), true);
 });
 
@@ -208,7 +208,7 @@ test("HEY-357: a run with no outcome file whose boot prompt herdr refused is not
   await run.advance(30_000);
   await run.advance(30_000);
   const { phase, freshAgent, pane } = run.entry("NBF-1");
-  assert.deepEqual([phase, freshAgent, pane], ["running", undefined, PANES["NBF-1"]]);
+  assert.deepEqual([phase, freshAgent, pane], ["running", undefined, run.panes["NBF-1"]]);
 });
 
 test("HEY-357: after a boot an environment that cannot be read yet keeps a waiting run owed, and it is started again once the read shows the loss", async () => {
@@ -234,7 +234,7 @@ test("HEY-357: a herdr start that cannot be read in the boot's pass is no herdr 
   await run.advance(30_000);
   run.held.herdr = "2";
   await run.advance(30_000);
-  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+  assert.deepEqual(run.resumes(run.panes["NBF-1"]), []);
 });
 
 test("HEY-357: an owed run that wrote an outcome file since the boot is not told of the restart", async () => {
@@ -247,7 +247,7 @@ test("HEY-357: an owed run that wrote an outcome file since the boot is not told
   utimesSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), later, later);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
-  assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
+  assert.deepEqual(run.resumes(run.panes["NBF-1"]), []);
   assert.deepEqual(owedKeys(run), []);
 });
 

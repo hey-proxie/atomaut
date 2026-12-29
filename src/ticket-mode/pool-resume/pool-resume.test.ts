@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { reasonOf, resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
@@ -24,7 +26,8 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { agentTargetAsync, IDLE_RESUME_MS, readRestart, sendToAgentAsync } from "./pool-resume.ts";
 import type { DuringReadAct, FakeHerdrRun } from "./pool-resume.types.ts";
-import { INTERRUPTED, liveRuns, MIN, movableReads, PANES, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
+import { INTERRUPTED, liveRuns, MIN, movableReads, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
+import type { HerdrSetup } from "./pool-resume-fixture.types.ts";
 import type { RestartReads } from "./restart-reading.types.ts";
 import { RESUME_PROMPT, resumePrompt } from "./resume-prompt.ts";
 
@@ -35,14 +38,14 @@ test("A11-279: herdr restarts under two live runs: both are resumed at their pan
   run.held.herdr = "2";
   for (const key of ["NBF-1", "NBF-2"] as const) {
     run.status.set(herdrName(key), "idle");
-    run.herdr.screens.set(PANES[key], INTERRUPTED);
+    run.herdr.screens.set(run.panes[key], INTERRUPTED);
   }
   await run.advance(30_000);
   for (const key of ["NBF-1", "NBF-2"] as const) assertResumedAtItsPane(run, key);
   for (const key of ["NBF-1", "NBF-2"]) run.status.set(herdrName(key), "working");
   await run.advance(30_000);
   await run.advance(30_000);
-  for (const key of ["NBF-1", "NBF-2"] as const) assert.equal(run.resumes(PANES[key]).length, 1, `${key}: one resume`);
+  for (const key of ["NBF-1", "NBF-2"] as const) assert.equal(run.resumes(run.panes[key]).length, 1, `${key}: one resume`);
   for (const key of ["NBF-1", "NBF-2"]) {
     run.write(key, { kind: "checked", reason: "carried on and checked" });
     run.status.set(herdrName(key), "idle");
@@ -57,6 +60,7 @@ test("A11-279: an instance that starts up resumes the idle run with no outcome a
   let clock = T0;
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], max: 3, now: () => clock });
   await made.pool.tick();
+  const [idlePane, workingPane] = [made.entry("NBF-1").pane, made.entry("NBF-2").pane];
   for (const key of ["NBF-1", "NBF-2"]) made.status.set(herdrName(key), "working");
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "idle");
@@ -64,11 +68,11 @@ test("A11-279: an instance that starts up resumes the idle run with no outcome a
   const next = made.restart({});
   await next.tick();
   const prompts = (pane: string) => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" && arguments_[4] === pane);
-  assert.equal(prompts("w1:p1").length, 1, "the idle run is resumed");
-  assert.equal(prompts("w2:p1").length, 0, "the working run is sent nothing");
+  assert.equal(prompts(present(idlePane, "the pane of NBF-1")).length, 1, "the idle run is resumed");
+  assert.equal(prompts(present(workingPane, "the pane of NBF-2")).length, 0, "the working run is sent nothing");
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").resume?.after], ["running", "restart"], "not ended `no-outcome` by the status read before its prompt");
   await next.tick();
-  assert.equal(prompts("w1:p1").length, 1, "the instance's start is one restart");
+  assert.equal(prompts(present(idlePane, "the pane of NBF-1")).length, 1, "the instance's start is one restart");
 });
 
 test("A11-279: on a new boot a run whose workspace is gone is queued again at the front, and its brief says its worktree holds the earlier work", async () => {
@@ -306,51 +310,74 @@ test("A11-279: an instance-only restart leaves alone a run stalled after its wai
   const run = await liveRuns(["NBF-1", "NBF-2"], { waitSeams: { fleetJobStatus: async () => JSON.stringify({ id: "fj-1", state: "running", progress: { done: 1, total: 6 } }) } });
   run.write("NBF-1", { kind: "working", reason: "the capture runs", waitingOn: [{ fleetJob: "fj-1" }], until: new Date(T0 + 5 * MIN).toISOString() });
   run.status.set(herdrName("NBF-1"), "idle");
-  run.herdr.screens.set("w2:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
+  run.herdr.screens.set(run.panes["NBF-2"], "> \n  ⏵⏵ bypass permissions on · 1 shell");
   run.status.set(herdrName("NBF-2"), "idle");
   for (let i = 0; i < 8; i += 1) await run.advance(MIN);
   assert.equal(run.entry("NBF-1").working?.woke?.why, "late", "NBF-1 was woken once at its deadline");
-  const before = [run.prompts("w1:p1").length, run.prompts("w2:p1").length];
+  const before = [run.prompts(run.panes["NBF-1"]).length, run.prompts(run.panes["NBF-2"]).length];
   const next = run.restart({ restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   await next.tick();
-  assert.deepEqual([run.prompts("w1:p1").length, run.prompts("w2:p1").length], before, "the instance's start sends neither a prompt");
+  assert.deepEqual([run.prompts(run.panes["NBF-1"]).length, run.prompts(run.panes["NBF-2"]).length], before, "the instance's start sends neither a prompt");
 });
 
-test("HEY-126: an instance-only restart leaves alone an idle run waiting on a lone background agent, and resumes the one whose agent has ended", async () => {
-  const run = await liveRuns(["NBF-1", "NBF-2"]);
-  writeTranscript(run.root, "NBF-1", agentStarted);
-  writeTranscript(run.root, "NBF-2", agentEnded);
-  for (const [key, pane] of Object.entries(PANES)) {
-    run.herdr.screens.set(pane, LONE_AGENT_PANE);
-    run.status.set(herdrName(key), "idle");
-  }
-  await run.advance(MIN);
-  const next = run.restart({ restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
-  await next.tick();
-  assert.deepEqual([run.resumes("w1:p1").length, run.resumes("w2:p1").length], [0, 1]);
-});
+for (const [first, second] of [["NBF-1", "NBF-2"], ["NBF-2", "NBF-1"]] as const) {
+  test(`HEY-126: an instance-only restart leaves alone an idle run waiting on a lone background agent, and resumes the one whose agent has ended, with ${first} opened first`, async () => {
+    const order = openingFirst(first, second);
+    const run = await liveRuns(["NBF-1", "NBF-2"], { source: order.source }, order.watch);
+    assert.deepEqual([run.panes[first], run.panes[second]], ["w1:p1", "w2:p1"], "the starts reached herdr in the order asked for");
+    writeTranscript(run.root, "NBF-1", agentStarted);
+    writeTranscript(run.root, "NBF-2", agentEnded);
+    for (const [key, pane] of Object.entries(run.panes)) {
+      run.herdr.screens.set(pane, LONE_AGENT_PANE);
+      run.status.set(herdrName(key), "idle");
+    }
+    await run.advance(MIN);
+    const next = run.restart({ restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
+    await next.tick();
+    assert.deepEqual([run.resumes(run.panes["NBF-1"]).length, run.resumes(run.panes["NBF-2"]).length], [0, 1]);
+  });
+}
+
+/** A tracker that holds the read of `second` back until herdr has been asked for the workspace of `first`, so that the two starts of one pass reach herdr in that order; `watch` is given that herdr. */
+function openingFirst(first: string, second: string) {
+  const asked = Promise.withResolvers<null>();
+  const tracker = createFakeTracker();
+  const source: TicketSource = { ...tracker, read: async (key) => {
+    if (key === second) await asked.promise;
+    return tracker.read(key);
+  } };
+  const watch: HerdrSetup = (herdr) => {
+    const answer = herdr.run;
+    Object.assign(herdr, { run: (arguments_: string[]) => {
+      if (arguments_.includes("create") && arguments_.includes(herdrName(first))) asked.resolve(null);
+      return answer(arguments_);
+    } });
+  };
+  return { source, watch };
+}
 
 test("HEY-126: a restart's resume prompt herdr refused is tried again though the transcript still shows the agent the restart killed, and a pane that counts a shell still holds it", async () => {
   const run = await liveRuns(["NBF-1", "NBF-2"]);
   writeTranscript(run.root, "NBF-1", agentStarted);
   writeTranscript(run.root, "NBF-2", agentStarted);
-  run.herdr.screens.set("w1:p1", LONE_AGENT_PANE);
-  run.herdr.screens.set("w2:p1", ONE_SHELL_PANE);
+  run.herdr.screens.set(run.panes["NBF-1"], LONE_AGENT_PANE);
+  run.herdr.screens.set(run.panes["NBF-2"], ONE_SHELL_PANE);
   for (const key of ["NBF-1", "NBF-2"]) run.status.set(herdrName(key), "idle");
   run.held.herdr = "2";
   run.refusing.reason = "agent target is busy";
   await run.advance(30_000);
-  assert.deepEqual([run.resumes("w1:p1").length, run.entry("NBF-1").resume?.refused], [0, "agent target is busy"]);
+  assert.deepEqual([run.resumes(run.panes["NBF-1"]).length, run.entry("NBF-1").resume?.refused], [0, "agent target is busy"]);
   run.refusing.reason = null;
   const startIdleClockPastTheRestartPass = () => run.advance(MIN);
   await startIdleClockPastTheRestartPass();
   await run.advance(IDLE_RESUME_MS);
-  assert.deepEqual([run.resumes("w1:p1").length, run.resumes("w2:p1").length], [1, 0]);
+  assert.deepEqual([run.resumes(run.panes["NBF-1"]).length, run.resumes(run.panes["NBF-2"]).length], [1, 0]);
 });
 
 test("A11-279: a run whose workspace came back under a new id is reached at its new pane, and one whose workspace is still listed keeps its own", async () => {
   const run = await liveRuns(["NBF-1", "NBF-2"]);
   const label = herdrName("NBF-1");
+  const other = [run.entry("NBF-2").workspace, run.panes["NBF-2"]];
   const status = present(run.status.get(label), "the workspace status of the NBF-1 run");
   run.status.delete(label);
   run.status.set("t-nbf-31", status);
@@ -367,7 +394,7 @@ test("A11-279: a run whose workspace came back under a new id is reached at its 
   run.herdr.screens.set("w31:p1", INTERRUPTED);
   await next.tick();
   assert.deepEqual([run.entry("NBF-1").workspace, run.entry("NBF-1").pane], ["w31", "w31:p1"]);
-  assert.deepEqual([run.entry("NBF-2").workspace, run.entry("NBF-2").pane], ["w2", "w2:p1"]);
+  assert.deepEqual([run.entry("NBF-2").workspace, run.entry("NBF-2").pane], other);
   assert.equal(run.resumes("w31:p1").length, 1, "the resume reaches the agent where it is now");
 });
 
@@ -397,7 +424,7 @@ test("HEY-143: a run frozen for the host's memory is not idle-resumed, and its i
 });
 
 function assertResumedAtItsPane(run: Awaited<ReturnType<typeof liveRuns>>, key: "NBF-1" | "NBF-2"): void {
-  assert.deepEqual(run.resumes(PANES[key]), [RESUME_PROMPT], `${key} is sent the resume prompt once, at its pane, in the pass that sees the restart`);
+  assert.deepEqual(run.resumes(run.panes[key]), [RESUME_PROMPT], `${key} is sent the resume prompt once, at its pane, in the pass that sees the restart`);
   assert.deepEqual(run.entry(key).resume, { at: T0 + 30_000, after: "restart" });
   assert.equal(reasonOf(run.entry(key)).line, `Resumed after a restart at ${clockOf(T0 + 30_000)}; ${key}: step 2 of 7`, "the card says so");
 }

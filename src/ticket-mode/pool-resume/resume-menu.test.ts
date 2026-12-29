@@ -11,7 +11,7 @@ import { herdrName } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { logOf } from "../queue/run-log.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
+import { createdWith, liveRuns, MIN, T0 } from "./pool-resume-fixture.ts";
 import type { BootedMenuOptions, LiveRun } from "./resume-menu.test.types.ts";
 import { answerResumeMenu } from "./resume-menu.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
@@ -31,7 +31,7 @@ async function bootedOntoMenu(status: string, { screen = MENU, outcome = BUILD_W
   run.write(KEY, { kind: "working", reason: "building", ...outcome });
   run.status.set(herdrName(KEY), "idle");
   await run.advance(30_000);
-  run.herdr.screens.set(PANES[KEY], screen);
+  run.herdr.screens.set(run.panes[KEY], screen);
   run.held.boot = "boot-2";
   run.status.set(herdrName(KEY), status);
   return run;
@@ -42,7 +42,7 @@ const presses = (run: LiveRun): string[] => logOf(run.store.get(), KEY).flatMap(
 
 /** The summary of `run` is made and its agent sits at its prompt. */
 async function summarised(run: LiveRun): Promise<void> {
-  run.herdr.screens.set(PANES[KEY], IDLE_PANE);
+  run.herdr.screens.set(run.panes[KEY], IDLE_PANE);
   run.status.set(herdrName(KEY), "working");
   await run.advance(30_000);
   run.status.set(herdrName(KEY), "idle");
@@ -65,7 +65,7 @@ testEach("HEY-398: the menu gets one press of option 1, one board log line and o
     assert.deepEqual(keysSent(run), [["enter"]]);
     assert.equal(lines.filter((line) => line.includes(`board: ${KEY} pane`) && line.includes('typed choice "Resume from summary')).length, 1);
     assert.deepEqual(presses(run), ['choice "Resume from summary (instant, recommended)" (keys enter)']);
-    assert.deepEqual([run.prompts(PANES[KEY]), createdWith(run.herdr.calls).length, run.entry(KEY).waiting], [[], workspaces, false]);
+    assert.deepEqual([run.prompts(run.panes[KEY]), createdWith(run.herdr.calls).length, run.entry(KEY).waiting], [[], workspaces, false]);
   });
 
 test("HEY-398: with the selector on option 2, option 1 is still the one chosen", async () => {
@@ -79,7 +79,7 @@ testEach("HEY-398: after the summary, a run on a dead shell gets its wake once",
   await run.advance(30_000);
   await summarised(run);
   await run.advance(4 * MIN);
-  const prompts = run.prompts(PANES[KEY]);
+  const prompts = run.prompts(run.panes[KEY]);
   assert.equal(prompts.length, 1);
   assert.match(prompts[0], /ended with it: nothing will wake you for it/);
 });
@@ -90,7 +90,7 @@ test("HEY-398: after the summary, a run with no outcome file is prompted rather 
   await run.advance(30_000);
   await summarised(run);
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).freshAgent], ["running", undefined]);
-  assert.deepEqual(run.prompts(PANES[KEY]).map((text) => text.startsWith(RESUME_PROMPT)), [true]);
+  assert.deepEqual(run.prompts(run.panes[KEY]).map((text) => text.startsWith(RESUME_PROMPT)), [true]);
 });
 
 testEach("HEY-398: a menu still there a minute after the press waits for a person, with no second press and no fresh agent", [{ name: "blocked", status: "blocked" }, { name: "idle", status: "idle" }], async ({ status }) => {
@@ -101,7 +101,7 @@ testEach("HEY-398: a menu still there a minute after the press waits for a perso
   await run.advance(30_000);
   await run.advance(4 * MIN);
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).waiting, run.entry(KEY).prompt], ["running", true, HEADING]);
-  assert.deepEqual([keysSent(run).length, createdWith(run.herdr.calls).length, run.prompts(PANES[KEY])], [1, workspaces, []]);
+  assert.deepEqual([keysSent(run).length, createdWith(run.herdr.calls).length, run.prompts(run.panes[KEY])], [1, workspaces, []]);
 });
 
 test("HEY-398: a press herdr refuses puts the run in the lane, and is tried again on the next pass", async () => {
@@ -131,12 +131,12 @@ test("HEY-398: a pane that cannot be read keeps the run in the lane", async () =
   };
   const workspaces = createdWith(run.herdr.calls).length;
   await run.advance(30_000);
-  assert.deepEqual([run.entry(KEY).waiting, createdWith(run.herdr.calls).length, run.prompts(PANES[KEY])], [true, workspaces, []]);
+  assert.deepEqual([run.entry(KEY).waiting, createdWith(run.herdr.calls).length, run.prompts(run.panes[KEY])], [true, workspaces, []]);
 });
 
 test("HEY-398: a second look that finds the menu while the board is pressing it does not put the run in the lane", async () => {
   const run = await liveRuns([KEY]);
-  run.herdr.screens.set(PANES[KEY], MENU);
+  run.herdr.screens.set(run.panes[KEY], MENU);
   const context = newPoolContext(run.store, run.deps({}));
   const both = await Promise.all([answerResumeMenu(context, run.entry(KEY)), answerResumeMenu(context, run.entry(KEY))]);
   assert.deepEqual([both, keysSent(run)], [["pressed", "pressed"], [["enter"]]]);
@@ -144,7 +144,7 @@ test("HEY-398: a second look that finds the menu while the board is pressing it 
 
 test("HEY-398: a press that fails with something other than a refusal does not stop the board pressing a later menu", async () => {
   const run = await liveRuns([KEY]);
-  run.herdr.screens.set(PANES[KEY], MENU);
+  run.herdr.screens.set(run.panes[KEY], MENU);
   let later = 0;
   const wait = async (): Promise<void> => {
     if (later === 0) throw new Error("the wait broke");
@@ -161,7 +161,7 @@ test("HEY-398: the lane empties once the menu is answered in the terminal", asyn
   await run.advance(30_000);
   await run.advance(61_000);
   assert.equal(run.entry(KEY).waiting, true);
-  run.herdr.screens.set(PANES[KEY], IDLE_PANE);
+  run.herdr.screens.set(run.panes[KEY], IDLE_PANE);
   await run.advance(30_000);
   assert.equal(run.entry(KEY).waiting, false);
 });
@@ -170,5 +170,5 @@ test("HEY-398: a run waiting on a pull request has its menu answered and gets no
   const run = await bootedOntoMenu("idle", { outcome: { waitingOn: [{ pullRequest: "https://github.com/a11ign/nbl-ui-netbox/pull/7", until: "merged" }], until: UNTIL } });
   await run.advance(30_000);
   await summarised(run);
-  assert.deepEqual([keysSent(run), run.prompts(PANES[KEY])], [[["enter"]], []]);
+  assert.deepEqual([keysSent(run), run.prompts(run.panes[KEY])], [[["enter"]], []]);
 });
