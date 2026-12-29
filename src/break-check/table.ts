@@ -53,15 +53,20 @@ const waitWords = ({ files, waitedMs, overMs }: RunWait): string => `${files.joi
 /** Where not all faults are tried (HEY-575), which `choice` says: how many there were, how many were chosen and how, and that the choice is the whole of what is asked. */
 function choiceLineOf(choice: Choice | undefined): string[] {
   if (choice === undefined) return [];
-  const { total, files, isByLines, notChosen } = choice;
+  const { total, files, isByLines } = choice;
   const there = isByLines ? `can be made in ${counted(files, "changed file")}` : `are in the faults file, in ${counted(files, "file")}`;
-  const chosen = total - notChosen.length;
-  const were = chosen === 1 ? "was" : "were";
-  const others = notChosen.length === 1 ? "the other 1" : `the other ${notChosen.length}`;
-  const complete = isByLines
-    ? `The choice is the same for the same change, and it is complete: ${others} ${notChosen.length === 1 ? "needs" : "need"} no run.`
-    : `The choice is the same for the same faults file, and it is complete: ${others} ${notChosen.length === 1 ? "is" : "are"} in the table as \`not chosen\`, and a second file can try ${notChosen.length === 1 ? "it" : "them"}.`;
-  return [`${total} faults ${there}. ${chosen} ${were} chosen, the most a run tries here: ${howChosen(choice, chosen)}. ${complete}`, ""];
+  const chosen = chosenCount(choice);
+  return [`${total} faults ${there}. ${chosen} ${chosen === 1 ? "was" : "were"} chosen, the most a run tries here: ${howChosen(choice, chosen)}. ${completeWords(choice)}`, ""];
+}
+
+const chosenCount = ({ total, notChosen }: Choice): number => total - notChosen.length;
+
+/** That the chosen set is all that is asked, and what becomes of those `notChosen`; `isByLines` says they are of the change and not of a faults file. */
+function completeWords({ isByLines, notChosen }: Choice): string {
+  const isOne = notChosen.length === 1;
+  const others = `it is complete: the other ${notChosen.length}`;
+  if (isByLines) return `The choice is the same for the same change, and ${others} ${isOne ? "needs" : "need"} no run.`;
+  return `The choice is the same for the same faults file, and ${others} ${isOne ? "is" : "are"} in the table as \`not chosen\`, and a second file can try ${isOne ? "it" : "them"}.`;
 }
 
 /** How the `chosen` faults are shared among the files: `filesLeft` got none, and `isByLines` says their parts follow their changed lines. */
@@ -116,6 +121,6 @@ export function resultWords(outcome: Outcome, memoryBytes: number): string | nul
 function countWords(tried: readonly Tried[], choice: Choice | undefined): string {
   const of = (...kinds: Outcome["kind"][]): number => tried.filter(({ outcome }) => kinds.includes(outcome.kind)).length;
   const unreached = of("not-run");
-  const faults = choice === undefined ? `${tried.length} faults` : `${choice.total} faults, ${choice.total - choice.notChosen.length} chosen`;
+  const faults = choice === undefined ? `${tried.length} faults` : `${choice.total} faults, ${chosenCount(choice)} chosen`;
   return `break-check: ${faults}, ${tried.length - unreached} tried, ${of("caught", "limit")} caught, ${of("not-caught", "partial", "no-test")} not caught, ${unreached} not reached.`;
 }
