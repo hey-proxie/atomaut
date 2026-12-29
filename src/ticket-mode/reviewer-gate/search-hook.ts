@@ -1,5 +1,5 @@
 /**
- * The wide-search refusal of a pull request reviewer (HEY-482), which runs under no ticket hook: the command each engine runs before a tool call, and how each is given it. It imports the rule and
+ * What a pull request reviewer is refused before a tool call, since it runs under no ticket hook: a wide search (HEY-482) and the project's whole check (HEY-559). Here are the command each engine runs, and how each is given it. It imports the rules and
  * nothing of the plugin registry, because `ticket:search-hook` loads it for every tool call.
  *
  * @module
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { SEARCH_TOOLS, wideSearchRefusal } from "../wide-search/wide-search.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeHooks, HookAnswer, HookPayload } from "./search-hook.types.ts";
+import { wholeCheckRefusal } from "./whole-check.ts";
 
 const TOOL_ENTRY = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const HOOK_SECONDS = 30;
@@ -54,6 +55,6 @@ export function searchHookAnswer(rootsText: string | undefined, payloadText: str
 function judged(rootsText: string | undefined, payloadText: string): HookAnswer {
   const roots = JSON.parse(rootsText ?? "") as SearchRoots;
   const { tool_name: tool, tool_input: input = {}, cwd } = JSON.parse(payloadText) as HookPayload;
-  const why = wideSearchRefusal({ tool: String(tool), input, cwd }, { roots });
+  const why = wideSearchRefusal({ tool: String(tool), input, cwd }, { roots }) ?? (tool === "Bash" ? wholeCheckRefusal(String(input.command ?? "")) : undefined);
   return why === undefined ? { code: 0, error: "" } : { code: 2, error: why };
 }

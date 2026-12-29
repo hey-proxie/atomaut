@@ -182,10 +182,10 @@ test("HEY-143: a process that lives is told from one that cannot be", () => {
   assert.equal(isProcessLive(2 ** 30), false);
 });
 
-test("HEY-143: each look is handed on once judged, and the host's view has the services with the most each lately used", async () => {
+test("HEY-143: each look is handed on once judged, and the host's view has the level each service is held to", async () => {
   const host = { some: 50, scopes: {}, clock: 0 };
   const manager = "/sys/user.slice/user@1.service";
-  let bookctx = 4 * 1024 ** 3;
+  let bookctx = 1024 ** 3;
   const looks: (string | undefined)[] = [];
   const tree: SampleSeams = { ...seams(host), sliceDir: async () => `${manager}/agent-org-runs.slice`,
     list: async (directory) => (directory === manager ? ["bookctx.service"] : []), read: async () => `${bookctx}\n` };
@@ -193,10 +193,13 @@ test("HEY-143: each look is handed on once judged, and the host's view has the s
     onSample: async (_sample, state) => void looks.push(state?.state) });
   closedAfter(() => jobserver.close());
   await jobserver.tick();
-  bookctx = 1024 ** 3;
+  bookctx = 4 * 1024 ** 3;
   host.clock = 5000;
   await jobserver.tick();
-  assert.deepEqual(looks, ["pressure", "pressure"]);
+  bookctx = 1024 ** 3;
+  host.clock = 10_000;
+  await jobserver.tick();
+  assert.deepEqual(looks, ["pressure", "pressure", "pressure"]);
   const { sample } = jobserver.hostView();
   assert.ok(!("unavailable" in sample));
   assert.deepEqual(sample.services, [{ service: "bookctx.service", bytes: 1024 ** 3, recentBytes: 4 * 1024 ** 3 }]);

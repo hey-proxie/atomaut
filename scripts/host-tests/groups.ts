@@ -9,6 +9,7 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
     "src/ticket-mode/host-pressure/confined-load.host.e2e.test.ts",
     "src/break-check/copies.host.e2e.test.ts",
     "src/break-check/more-copies.host.e2e.test.ts",
+    "src/ticket-mode/run-scope/end-reviewer-scopes.host.e2e.test.ts",
   ],
   memory: ["src/ticket-mode/host-pressure/ramp.host.test.ts", "src/ticket-mode/jobserver/memory-replay.host.test.ts"],
   alerts: ["src/monitoring/replay.host.test.ts", "src/monitoring/stays-failed.host.test.ts", "src/monitoring/silence-rule.host.test.ts", "src/monitoring/collector-memory.host.test.ts"],

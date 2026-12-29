@@ -30,3 +30,6 @@ export type IssueUnarchiveAnswer = { issueUnarchive: { success: boolean } };
 
 /** A comment to post on a ticket: its id, the ticket's id and the comment's text. */
 export type CommentCreation = Readonly<{ comment: string; issueId: string; body: string }>;
+
+/** A ticket named by its key, with what was read of it before a write. */
+export type ReadTicket = Readonly<{ identifier: string; found: Archivable }>;

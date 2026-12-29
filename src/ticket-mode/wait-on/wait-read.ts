@@ -384,7 +384,7 @@ function isHoldingWait(wait: FleetLeaseWait | FleetFreeWait, lease: HeldLease): 
  * @param text what the client printed, possibly after a banner
  * @returns the leases, or null
  */
-export function leasesOf(text: string): readonly HeldLease[] | null {
+function leasesOf(text: string): readonly HeldLease[] | null {
   const answer = parsedStatus(text);
   if (!isObject(answer) || !Array.isArray(answer.leases)) return null;
   const entries: unknown[] = answer.leases;

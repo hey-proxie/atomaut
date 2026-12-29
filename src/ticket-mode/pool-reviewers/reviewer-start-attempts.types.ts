@@ -81,3 +81,6 @@ export type NextTry = Readonly<{ unclaimed?: string; restarts?: true }>;
 
 /** A pull request at a head, and the key its green gap is kept under. */
 export type GreenGapRequest = Readonly<{ url: string; head: string; key: string }>;
+
+/** A start that ends what the reviewer it replaces left running: the pool, the reviewer port, the pull request, the head and the brief. */
+export type EndingStart = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; head: string; brief: ReviewBrief }>;

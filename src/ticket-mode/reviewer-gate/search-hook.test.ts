@@ -148,3 +148,10 @@ test("the local review runs under the hook, its own ticket's folder left open, a
   assert.ok(guarded.includes("/srv/trees") && !guarded.includes("/srv/trees/HEY-1"), guarded.join(" "));
   assert.match(log.join(""), /no refusal of a wide search: no codex/);
 });
+
+test("HEY-559: a reviewer's whole check exits 2 with the refusal, and only as a shell command", () => {
+  const { code, error } = answer("Bash", { command: "npm run check:changed" });
+  assert.equal(code, 2);
+  assert.match(error, /^refused, because this is the project's whole check/);
+  assert.deepEqual(answer("Grep", { pattern: "x", command: "npm run check:changed" }), { code: 0, error: "" });
+});

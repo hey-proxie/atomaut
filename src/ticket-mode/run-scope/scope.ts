@@ -223,6 +223,9 @@ export async function stopScope(seams: ScopeSeams, scope: string): Promise<Scope
   }
 }
 
+/** Send SIGKILL to every process of `scope` through the manager that `seams` call. THROWS when the manager refuses. */
+export const killScope = (seams: ScopeSeams, scope: string): Promise<void> => seams.busctl([...MANAGER, "KillUnit", "ssi", scope, "all", "9"]);
+
 /**
  * Whether `scope`, a call on which has just failed, is gone, so that the failure is no refusal (HEY-484): only when the manager that `seams` ask answers that the unit is not loaded, never by the failure's text.
  * False when the manager cannot be asked.

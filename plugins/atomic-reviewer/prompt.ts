@@ -9,6 +9,7 @@ import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import type { AnsweredSince, AnsweredSinceOptions, ChangedWordsOptions, GateSparesOptions, RereviewWordsOptions, ReviewerAuthorTest } from "./prompt.types.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
 import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
+import { WHOLE_CHECK_RULE } from "./whole-check-rule.ts";
 
 /** What ends the sentence that gives the closing word (HEY-140): the word is worked out by the board, and a person's or the plan's decision on it outranks it. */
 export const CLOSING_DEFERS = "The ticket's Decisions, and then the plan's decisions, come before this word: where one says how this pull request names its ticket, follow it, and do not raise this word against it.";
@@ -384,7 +385,7 @@ export function unrequiredRedWords(names: readonly string[] | undefined): string
  */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions !== undefined && { decisions: brief.decisions }), ...(brief?.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief?.escalation !== undefined && { escalation: brief.escalation }), ...(brief?.step !== undefined && { step: brief.step }), ...(brief?.closing !== undefined && { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions !== undefined && { decisions: brief.decisions }), ...(brief?.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief?.escalation !== undefined && { escalation: brief.escalation }), ...(brief?.step !== undefined && { step: brief.step }), ...(brief?.closing !== undefined && { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${WHOLE_CHECK_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /**
@@ -451,7 +452,7 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
     ...diffWordsOf(diff), ...checkoutNoteWords(checkoutNote), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
     afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
-    SEARCH_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, TESTS_KEPT_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, SEND_BACK_RULE, POST_MERGE_RULE,
+    SEARCH_RULE, WHOLE_CHECK_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, TESTS_KEPT_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, SEND_BACK_RULE, POST_MERGE_RULE,
     askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }

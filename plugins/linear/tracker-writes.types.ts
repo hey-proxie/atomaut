@@ -1,5 +1,6 @@
 import type { LinkKind } from "../../src/plugins/contracts/tracker-records.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
+import type { linearSource } from "./linear.ts";
 
 /** A create that is safe to try again: its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */
 export type Create<T> = Readonly<{ text: string; variables: Record<string, unknown>; made: (data: unknown) => T | null; find: () => Promise<T | null> }>;
@@ -88,4 +89,7 @@ export type IdentifiedRequest = { query: string; variables: { id?: string; input
 export type QueryText = { query: string };
 
 /** What a refused link's error may carry to say a ticket of it is archived. */
-export type TicketArchivedError = { ticketArchived?: unknown };
+export type TicketArchivedError = { ticketArchived?: unknown; ticketMissing?: unknown };
+
+/** One write a test makes of the Linear source. */
+export type SourceWrite = (source: ReturnType<typeof linearSource>) => Promise<unknown>;

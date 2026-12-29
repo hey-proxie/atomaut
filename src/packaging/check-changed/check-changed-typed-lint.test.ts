@@ -3,15 +3,15 @@
  * `check-changed-typed-lint.e2e.test.ts`, and that it lints with CI's config is in `ci-workflow/ci-lint-commands.test.ts`.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { eslintEntryOf } from "../../../scripts/lint-cache.ts";
+import { TYPED_TARGETS } from "../../../scripts/lint-types-program.ts";
 import { describeTypedLint, typedLintCommand, typedLintFiles, typedLintStage } from "../../../scripts/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { Manifest } from "./check-changed-typed-lint.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -34,10 +34,8 @@ test("the typed lint takes the changed files the typed run covers, and passes ov
 });
 
 test("every path the `lint:types` script names holds files the stage takes", () => {
-  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as Manifest).scripts["lint:types"];
-  const targets = script.slice(script.indexOf(" src ") + 1).split(" ");
-  const files = targets.map((target) => (target.endsWith(".ts") ? target : `${target}/x.ts`));
-  assert.ok(files.length > 1, script);
+  const files = TYPED_TARGETS.map((target) => (target.endsWith(".ts") ? target : `${target}/x.ts`));
+  assert.ok(files.length > 1, files.join(" "));
   assert.deepEqual(typedLintFiles(checkout(files), files), files);
 });
 

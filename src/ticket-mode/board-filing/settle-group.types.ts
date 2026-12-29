@@ -22,9 +22,6 @@ export type FiledRecord = Readonly<{ key: string; title: string; placement: Plac
 /** A finding that a run found, by its id and the run's ticket key. */
 export type RelatedFinding = Readonly<{ id: string; runKey: string }>;
 
-/** What an error a tracker threw may carry to say a ticket of the write is archived. */
-export type TicketArchivedFlag = { ticketArchived?: unknown };
-
 /** A tracker that can relate two tickets. */
 export type Linking = Offering<TicketSource, "link">;
 

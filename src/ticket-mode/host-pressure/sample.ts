@@ -22,7 +22,7 @@ import { parsePsi } from "./psi.ts";
 import type { Psi } from "./psi.types.ts";
 import { liveProcSeams } from "./run-processes.ts";
 import { isHeldToShare, quotaCores, readRunnable } from "./runnable.ts";
-import type { HostSample, Judged, Resource, Sample, SampleSeams, ScopeSample, ServiceSample, ServiceWalk, UnitUsage } from "./sample.types.ts";
+import type { HostSample, Judged, Resource, Sample, SampleSeams, ScopeSample, ServiceRead, ServiceSample, ServiceWalk, UnitUsage } from "./sample.types.ts";
 
 /** How often the board looks at the host. PSI's `avg10` moves on this scale. */
 export const SAMPLE_MS = 5000;
@@ -56,8 +56,15 @@ async function hostOf(seams: SampleSeams): Promise<HostSample> {
   if (host === null) throw new Error("the memory figures lack MemTotal, MemAvailable, SwapTotal or SwapFree");
   const [load, cores, processors] = [seams.load(), seams.cores(), await processorsOf(seams)];
   const reads: Judged = { cores, isAsked: load > cores || cpu.some.avg10 >= CPU_SOME_MARK };
-  const [scopes, services] = await Promise.all([scopesOf(seams, reads), servicesOf(seams, reads)]);
-  return { ...host, at: seams.now(), psi: { memory, cpu, io }, load, cores, scopes, services, ...processorFigures(processors) };
+  const [scopes, found] = await Promise.all([scopesOf(seams, reads), servicesOf(seams, reads)]);
+  return { ...host, at: seams.now(), psi: { memory, cpu, io }, load, cores, scopes, ...serviceFigures(found), ...processorFigures(processors) };
+}
+
+/** The fields a sample takes from the services `found`. PURE. */
+function serviceFigures(found: readonly ServiceRead[]): Pick<HostSample, "services" | "unreadServices"> {
+  const services = found.filter((each): each is ServiceSample => !("unread" in each));
+  const unreadServices = found.filter((each) => "unread" in each).map(({ service }) => service);
+  return { services, ...(unreadServices.length > 0 && { unreadServices }) };
 }
 
 /** What `/proc/stat` says as `seams` read it, or null when it cannot be read: the share in use is then not known. */
@@ -135,7 +142,7 @@ const SERVICE_DEPTH = 4;
  * Every service of the user manager outside the runs' slice, and every one directly under `system.slice`, such as a model's server (HEY-552), as `seams` read it now and `judged` by; none when the slice has no
  * directory, or none under a user manager.
  */
-async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSample[]> {
+async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceRead[]> {
   const attemptedSlice = await attemptAsync(() => seams.sliceDir());
   const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
@@ -147,18 +154,23 @@ async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSa
   return mergedByName([...own, ...others.map(memoryOnly)]);
 }
 
-/** A system service by its name `service`, the `bytes` it holds and its `recentBytes`, with no word of its CPU: it is read for its memory, and the CPU stall is judged by the runs and the user's services as before (HEY-552). PURE. */
-const memoryOnly = ({ service, bytes, recentBytes }: ServiceSample): ServiceSample => ({ service, bytes, recentBytes });
+/** A system service as `found`, with no word of its CPU: it is read for its memory, and the CPU stall is judged by the runs and the user's services as before (HEY-552). PURE. */
+const memoryOnly = (found: ServiceRead): ServiceRead => ("unread" in found ? found : { service: found.service, bytes: found.bytes, recentBytes: found.recentBytes });
 
-/** `services` with one entry a name, what two of a name hold added up: the history and the leases know a service by its name, and a user and a system one can share it (HEY-552). PURE. */
-const mergedByName = (services: readonly ServiceSample[]): ServiceSample[] =>
-  groupBy(services, (each) => each.service).values().map((named) => {
-    const bytes = named.reduce((sum, each) => sum + each.bytes, 0);
-    return { ...present(named[0], "a service of the name"), bytes, recentBytes: bytes };
-  }).toArray();
+/** `found` with one entry a name: the history and the leases know a service by its name, and a user and a system one can share it (HEY-552). PURE. */
+const mergedByName = (found: readonly ServiceRead[]): ServiceRead[] => groupBy(found, (each) => each.service).values().map(addedUp).toArray();
+
+/** What the services `named` alike hold, added up; only their name when the `memory.stat` of one could not be read, since the rest alone would be too little (HEY-553). PURE. */
+function addedUp(named: readonly ServiceRead[]): ServiceRead {
+  const first = present(named[0], "a service of the name");
+  const read = named.filter((each): each is ServiceSample => !("unread" in each));
+  if (read.length < named.length) return { service: first.service, unread: true };
+  const bytes = read.reduce((sum, each) => sum + each.bytes, 0);
+  return { ...present(read[0], "a read service of the name"), bytes, recentBytes: bytes };
+}
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
-async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, depth: number): Promise<ServiceSample[]> {
+async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, depth: number): Promise<ServiceRead[]> {
   const attemptedNames = await attemptAsync(() => walk.seams.list(directory));
   const names = attemptedNames.ok ? attemptedNames.value : [];
   const found = await Promise.all(names.map(async (name) => {
@@ -169,13 +181,14 @@ async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, dep
   return found.flat();
 }
 
-/** The service whose cgroup is at `path`, read as `walk` reads, as a list of one, or none when it ended before it was read. */
-async function serviceAt(walk: Readonly<ServiceWalk>, path: string): Promise<ServiceSample[]> {
+/** The service whose cgroup is at `path`, read as `walk` reads, as a list of one, or none when it ended before it was read. One whose `memory.stat` cannot be read has no figure, since its charge alone would count its page cache (HEY-553). */
+async function serviceAt(walk: Readonly<ServiceWalk>, path: string): Promise<ServiceRead[]> {
   const { seams, judged } = walk;
   const name = basename(path);
   const [current, stat] = await Promise.all([textOf(seams, join(path, "memory.current")), textOf(seams, join(path, "memory.stat"))]);
   const charged = wholeNumber(current);
   if (charged === null) return [];
+  if (stat === "") return [{ service: name, unread: true }];
   const bytes = heldBytes(charged, stat);
   const share = await shareOf(seams, path, judged);
   return [{ service: name, bytes, recentBytes: bytes, ...ofService(share) }];

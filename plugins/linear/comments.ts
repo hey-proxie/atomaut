@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { TicketComment, TicketComments } from "../../src/plugins/contracts/tracker-records.types.ts";
-import type { Archivable, Claims, CommentCreateAnswer, CommentCreation, CommentLookup, CommentPage, CommentsCursor, IssueCommentsAnswer, IssueUnarchiveAnswer, IssueWithComments, TicketRef } from "./comments.types.ts";
+import type { Archivable, Claims, CommentCreateAnswer, CommentCreation, CommentLookup, CommentPage, CommentsCursor, IssueCommentsAnswer, IssueUnarchiveAnswer, IssueWithComments, ReadTicket, TicketRef } from "./comments.types.ts";
 import { createOnce, eachIssue, issue, markedIfMissing, noSuchTicket, PAGE, query } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";
 
@@ -154,7 +154,38 @@ export async function commentOn(client: Client, identifier: string, body: string
   const found = await issue<Archivable>(client, identifier, `id ${ARCHIVE}`);
   if (found === null) throw noSuchTicket(identifier);
   await unarchiveOpen(client, identifier, found);
-  await postComment(client, { identifier, id: found.id }, body);
+  await postOnRead(client, { identifier, found }, body);
+}
+
+/** Post `body` on the ticket as it was read: a refusal for a ticket left in the archive says it is archived, not missing.
+ * @param client the Linear client
+ * @param ticket the ticket's key and what was read of it
+ * @param ticket.identifier the ticket's key
+ * @param ticket.found the ticket as read
+ * @param body the comment's text
+ */
+async function postOnRead(client: Client, { identifier, found }: ReadTicket, body: string): Promise<void> {
+  try {
+    await postComment(client, { identifier, id: found.id }, body);
+  } catch (error: unknown) {
+    throw isLeftInArchive(found) ? markedArchivedNotMissing(error) : error;
+  }
+}
+
+/** Whether the ticket stays in the archive while it is written on: archived, not deleted (`trashed`), and closed. PURE.
+ * @param found the ticket as read, with whether it is archived and its state
+ * @param found.archivedAt when it was archived, or null
+ * @param found.trashed whether it is deleted
+ * @param found.state its state
+ */
+const isLeftInArchive = ({ archivedAt, trashed, state }: Archivable): boolean => Boolean(archivedAt) && !trashed && !OPEN_TYPES.has(state?.type ?? "");
+
+/** `error`, with the marker of a missing ticket turned into that of an archived one: Linear says `Entity not found` for a comment on an archived ticket, which was just read and is there.
+ * @param error the thing that was thrown
+ */
+function markedArchivedNotMissing(error: unknown): unknown {
+  if (!Error.isError(error) || !("ticketMissing" in error)) return error;
+  return Object.assign(error, { ticketMissing: false as const, ticketArchived: true as const });
 }
 
 /**
@@ -166,8 +197,8 @@ export async function commentOn(client: Client, identifier: string, body: string
  * @param found the ticket as read, with whether it is archived and its state
  */
 async function unarchiveOpen(client: Client, identifier: string, found: Archivable): Promise<void> {
-  const { id, archivedAt, trashed, state } = found;
-  if (!archivedAt || trashed || !OPEN_TYPES.has(state?.type ?? "")) return;
+  const { id, archivedAt, trashed } = found;
+  if (!archivedAt || trashed || isLeftInArchive(found)) return;
   const { issueUnarchive }: IssueUnarchiveAnswer = await query<IssueUnarchiveAnswer>(client, "mutation($id: String!) { issueUnarchive(id: $id) { success } }", { id });
   if (!issueUnarchive.success) throw new Error(`Linear did not unarchive ${identifier}`);
 }

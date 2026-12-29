@@ -157,3 +157,8 @@ test("file_ticket goes MCP to HTTP to the board's route to the tracker: the tick
   assert.deepEqual([filed?.team, filed?.parent, filed?.labels?.map(({ name }) => name)], ["A11", "A11-475", ["Ticket mode"]]);
   assert.match(filed?.description ?? "", /\n## Decisions \(Fake Person, 2026-12-04\)\n\n\* \*\*Decision:\*\* filed this ticket through atomaut mcp\n$/);
 });
+
+test("HEY-555: link of an archived ticket says it was not linked and the decision was recorded", async () => {
+  const answer = await call("link", { key: "A11-1", other: "A11-2", kind: "related", reason: "r", confirm: true }, { "POST /api/tracker/A11-1/link": { key: "A11-1", added: false, archived: true } });
+  assert.deepEqual([answer.text, answer.isError], ["not linked: one of them is archived, so the tracker takes no relation; recorded the decision", undefined]);
+});

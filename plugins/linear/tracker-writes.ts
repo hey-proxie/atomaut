@@ -74,20 +74,10 @@ export async function linkIssues(calls: LinearCalls, identifier: string, { other
   return { added: true };
 }
 
-/** Linear's whole answer when the only thing wrong with a write is that its ticket is archived. */
-const ISSUE_ARCHIVED = /^Linear answered \d+: issue archived$/i;
-
-/** Ask Linear, through `calls`, for the relation `variables` name. THROWS what Linear answered, marked `TicketArchived` when it is that a ticket is archived. */
-async function createRelation(calls: LinearCalls, variables: Record<string, unknown>): Promise<RelationCreated> {
-  try {
-    return await calls.query<RelationCreated>(
-      "mutation($issueId: String!, $relatedIssueId: String!, $type: IssueRelationType!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: $type }) { success } }",
-      variables);
-  } catch (error) {
-    if (Error.isError(error) && ISSUE_ARCHIVED.test(error.message)) throw Object.assign(error, { ticketArchived: true as const });
-    throw error;
-  }
-}
+/** Ask Linear, through `calls`, for the relation `variables` name. THROWS what Linear answered. */
+const createRelation = (calls: LinearCalls, variables: Record<string, unknown>): Promise<RelationCreated> => calls.query<RelationCreated>(
+  "mutation($issueId: String!, $relatedIssueId: String!, $type: IssueRelationType!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: $type }) { success } }",
+  variables);
 
 /** Whether `found` already has the relation of `kind` to `other`: `blocks` and `duplicate` are stored on the ticket they start from, and `related` may be stored on either. PURE. */
 export const isAlreadyLinked = (found: Pick<Related, "relations" | "inverseRelations">, other: string, kind: LinkKind): boolean => relationOf(found, other, kind) !== undefined;
