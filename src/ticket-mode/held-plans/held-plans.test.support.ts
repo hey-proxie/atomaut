@@ -143,7 +143,7 @@ function acts(world: HeldWorld, state: BoardState) {
   const describe = () => present(tracker.ticketOf(KEY), "the tracker ticket of the main key").description;
   const edit = async (change: TextChange) => { await tracker.updateTicketText(KEY, { description: change(describe()) }); };
   const change = (fields: Partial<Entry>) => state.store.set({ ...state.store.get(), entries: state.store.get().entries.map((each) => (each.ticket.key === KEY ? { ...each, ...fields } : each)) });
-  return { edit, change, retry: () => state.pool.retry(KEY), decide: (line = ACCEPTS) => edit((text) => `${text}\n## Decisions\n\n${line}\n`), ...boardMoves(world, state), start: async () => { status.clear(); await unpausedTick(state); } };
+  return { edit, change, retry: () => state.pool.retry(KEY), answer: (words: string) => state.pool.answer(KEY, { answer: words }), decide: (line = ACCEPTS) => edit((text) => `${text}\n## Decisions\n\n${line}\n`), ...boardMoves(world, state), start: async () => { status.clear(); await unpausedTick(state); } };
 }
 
 /** The own steps of the board of `world` in `state`: a restart, and a planner that ends with no plan. */

@@ -59,7 +59,7 @@ async function hasPlan(directory: string): Promise<boolean> {
 export async function retryHeldPlan(given: HeldRetry): Promise<Retried | undefined> {
   const { context, entry } = given;
   const { name } = runPlace(context, entry);
-  if (context.attaching.has(name)) throw new Error(`${entry.ticket.key}'s held plan is being checked, so it was not retried again`);
+  if (context.attaching.has(name)) throw new Error(`${entry.ticket.key}'s run has a plan of its own, or of its batch, being checked or attached, so it was not retried`);
   context.attaching.add(name);
   return checkThenRelease(given, name);
 }
@@ -75,10 +75,15 @@ async function checkThenRelease(given: HeldRetry, name: string): Promise<Retried
 
 async function checkThenTake({ context, entry, held, isStillFinished }: HeldRetry): Promise<Retried | undefined> {
   const verdict = await checkHeldPlan(context, entry, held);
-  if (!isStillFinished()) return undefined;
+  if (!isStillFinished()) return leftAlone(context, entry.ticket.key);
   await (verdict.path === "attached" ? attach(context, entry, verdict) : amend(context, entry, { held, verdict }));
   log(`${entry.ticket.key}: its held plan is ${verdict.path === "attached" ? "attached" : "to be amended"} (${verdict.why})`);
   return { path: verdict.path, why: verdict.why };
+}
+
+/** Nothing done for a retry whose run was queued again while its plan was checked, which is what was asked. THROWS for a run of the pool `context` that is doing something else now: ticket `key` was not retried. */
+function leftAlone(context: PoolContext, key: string): undefined {
+  if (find(context.store.get(), key)?.phase !== "queued") throw new Error(`${key} changed while its held plan was checked, so it was not retried`);
 }
 
 /**

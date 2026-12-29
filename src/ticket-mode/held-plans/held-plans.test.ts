@@ -132,7 +132,7 @@ test("HEY-589: a second retry while the held plan is being checked is refused", 
   const late: Late = {};
   const again = async () => late.made?.retry();
   const made = await heldBoard({ whileAsked: async () => {
-    second = assert.rejects(again, { message: `${KEY}'s held plan is being checked, so it was not retried again` });
+    second = assert.rejects(again, { message: `${KEY}'s run has a plan of its own, or of its batch, being checked or attached, so it was not retried` });
     await second;
   } });
   late.made = made;
@@ -176,6 +176,37 @@ test("HEY-589: retrying one held member of a batch attaches its own plan and lea
   const others = join(made.planFolder(OTHER), `${OTHER}-0001-plan-fit.md`);
   assert.ok(existsSync(others));
   assert.deepEqual([made.entry().phase, made.entry().batch, made.entry().plannedRepo, made.entry(OTHER).phase], ["queued", undefined, undefined, "finished"]);
+});
+
+test("HEY-589: a run that started something else while its plan was checked is not reported as retried", async () => {
+  const late: Late = {};
+  const made = await heldBoard({ whileAsked: () => late.made?.change({ phase: "running" }) });
+  late.made = made;
+  await made.decide();
+  await assert.rejects(made.retry(), { message: `${KEY} changed while its held plan was checked, so it was not retried` });
+  assert.deepEqual(made.attachments, {});
+});
+
+test("HEY-589: a Decision given as the card's answer still counts as new at the retry", async () => {
+  const made = await heldBoard();
+  made.change({ workspace: undefined });
+  await made.answer("Accept the narrowed line.");
+  const retried = await made.retry();
+  assert.equal(retried?.path, "attached");
+});
+
+const MOVE = "A queued round is measured on the live board.";
+
+test("HEY-589: an attach that failed after moving a line to After merge does not stop the next retry from attaching", async () => {
+  let refusals = 1;
+  const plan = `${conflictingPlan}\n## Moved to After merge\n\n- \`${MOVE}\` — machine — the person\n`;
+  const description = `## Done-when\n\n### Before merge\n\n* ${LINE}\n* ${MOVE}\n\n## Decisions\n\n* **Decision:** keep the wording.\n`;
+  const made = await heldBoard({ plan, description, attach: () => { if (refusals-- > 0) throw Object.assign(new Error("Linear answered 400"), { status: 400 }); } });
+  await made.decide();
+  await assert.rejects(made.retry(), /could not be attached/);
+  assert.ok(made.describe().includes("### After merge"), "the failed attach left the move on the ticket");
+  const retried = await made.retry();
+  assert.equal(retried?.path, "attached");
 });
 
 test("HEY-589: a talk session and a planner's own question hold no plan", async () => {
