@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { ResumeAction } from "../crash-recover.types.ts";
+import { present } from "../lib/present.ts";
 import type { LaunchModules } from "./launch-flags.types.ts";
 
 /**
@@ -29,10 +30,11 @@ export function launchFlags(modules: LaunchModules, action: ResumeAction): strin
 }
 
 function seatFlags({ seatLaunch }: LaunchModules, { profile: launch }: ResumeAction): string[] {
-  return seatLaunch.seatStartFlags({ model: launch.model, effort: launch.effort, autocompact: launch.autocompact });
+  return present(seatLaunch, "the tool's seat-launch module").seatStartFlags({ model: launch.model, effort: launch.effort, autocompact: launch.autocompact });
 }
 
-function oneShotFlags({ profile }: LaunchModules, { profile: launch }: ResumeAction): string[] {
+function oneShotFlags({ profile: loaded }: LaunchModules, { profile: launch }: ResumeAction): string[] {
+  const profile = present(loaded, "the tool's worker-profile module");
   const model = launch.model ?? "sonnet";
   const window = /haiku/.test(model) ? profile.HAIKU_AUTOCOMPACT_WINDOW_TOKENS : profile.AUTOCOMPACT_WINDOW_TOKENS;
   return profile.agentArgs({ kind: "claude", model, effort: launch.effort ?? "high", autocompactWindow: window }, {});
