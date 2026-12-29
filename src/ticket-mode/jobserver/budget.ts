@@ -83,7 +83,7 @@ function allFree(look: ReadLook): Budget {
 /** What is kept for short work, in words, as `2 cores and 2.0 GB kept for short work` from its `tokens` and `memoryBytes`; nothing when nothing is kept. PURE. */
 export const reserveWords = ({ tokens, memoryBytes }: Reserve): string => (tokens === 0 && memoryBytes === 0 ? "" : `${tokens} core${tokens === 1 ? "" : "s"} and ${gigabytes(memoryBytes)} kept for short work`);
 
-/** The tokens and memory of `look` that a lease may take: what is free less the host's reserve, though never less than half the memory, so a host with little left is not given a lease of nothing. While a running booking is lowered the whole reserve is kept (HEY-560). PURE. */
+/** The tokens and memory of `look` that a lease may take: what is free less the host's reserve, though never less than half the memory, so a host with little left is not given a lease of nothing. Once a running booking has come down, the whole reserve is kept while that lease lives (HEY-560). PURE. */
 function leasable(look: ReadLook): TokensAndMemory {
   const { tokens, memory } = free(look);
   const reserve = reserveOf(look.sample);

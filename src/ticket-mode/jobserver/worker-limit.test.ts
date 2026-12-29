@@ -8,7 +8,7 @@ import { isTakingLearntTotal, nextAllowed } from "./booking.ts";
 import { shortOfMemory } from "./budget.ts";
 import { oneThatDoesNotFit } from "./desk-whole.ts";
 import type { Lease } from "./index.types.ts";
-import { freeMemory } from "./ledger.ts";
+import { freeMemory, owingNoneTo } from "./ledger.ts";
 import { returnKept } from "./memory-return.ts";
 import { wideSized } from "./wide.ts";
 import { isSizedByWorkers } from "./worker-memory.ts";
@@ -63,7 +63,14 @@ test("HEY-560: a lease made again keeps what it booked before it came down", () 
 
 test("HEY-560: on a busy host a test run is given no workers past what its share holds", () => {
   const sample = hostSample({ availableBytes: FLOOR + 10 * GB });
-  const look = { ledger: [lease(0, { pid: 2 })], sample, state: { state: "busy" as const, why: "made up" }, runCores: 0 };
+  const look = { ledger: [lease(0, { pid: 2 })], sample, state: { state: "busy" as const, why: "made up", quiet: 0 }, runCores: 0 };
   const waiter = { ask: { pid: 1, name: "sw", wide: true as const }, asker: { unit: null, pid: 1 }, reply: () => true, since: 0, service: null, patience: { from: 0, shortMs: 0 } };
   assert.equal(wideSized(waiter, look, PEAKS).workers, 2);
+});
+
+test("HEY-560: nothing is held to grow back for a lease counted as ended", () => {
+  const sample = hostSample({ availableBytes: FLOOR + 10 * GB });
+  const ledger = [lease(GB, { startBytes: 4 * GB })];
+  const ended = owingNoneTo(ledger, () => true);
+  assert.deepEqual([freeMemory(ledger, sample), freeMemory(ended, sample)], [6 * GB, 9 * GB]);
 });

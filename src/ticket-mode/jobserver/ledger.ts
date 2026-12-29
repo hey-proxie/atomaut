@@ -14,7 +14,7 @@ import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure
 import { floorOf } from "./floor.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import { isOfLease } from "./lease-parts.ts";
-import type { LeaseHolder, Lent, WideOf } from "./ledger.types.ts";
+import type { LeaseHolder, LeaseTest, Lent, WideOf } from "./ledger.types.ts";
 
 /**
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what
@@ -33,7 +33,10 @@ export const freeMemory = (ledger: Ledger, sample: HostSample): number =>
 /** The most any one running lease of `ledger` could grow back: its `startBytes` less what it books now. A parked one runs nothing. PURE. */
 const heldToGrowBack = (ledger: Ledger): number => Math.max(0, ...ledger.map(({ startBytes, memoryBytes, parked }) => (startBytes === undefined || parked !== undefined ? 0 : startBytes - memoryBytes)));
 
-/** Whether a booking of `ledger` has come down while its run runs, so the host's reserve is not lent (HEY-560). PURE. */
+/** `ledger` with nothing held for the leases `isEnded` says are ended, for a look at what their end would free. PURE. */
+export const owingNoneTo = (ledger: Ledger, isEnded: LeaseTest): Ledger => ledger.map((lease) => (isEnded(lease) ? { ...lease, startBytes: undefined } : lease));
+
+/** Whether a booking of `ledger` has come down while its run ran, so the host's reserve is not lent for as long as that lease lives (HEY-560). PURE. */
 export const isAnyLowered = (ledger: Ledger): boolean => ledger.some((lease) => lease.startBytes !== undefined);
 
 /** The CPU tokens, of a `host`, that no lease of `ledger`, no live run's use (`runCores`) and no heavy service holds. PURE. */

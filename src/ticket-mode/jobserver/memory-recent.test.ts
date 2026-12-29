@@ -163,3 +163,20 @@ test("HEY-560: a use of less than 3 minutes ago holds the booking, though longer
   looks(made, 5, { gigabytes: 0.9 });
   assert.equal(tenths(first(made).memoryBytes), 4);
 });
+
+test("HEY-560: a lowered run that parks resumes at its start booking, so what it may grow back to is asked for again", () => {
+  const made = running();
+  looks(made, 14, { gigabytes: 0.9 });
+  made.desk.park(1, {});
+  assert.equal(tenths(first(made).parked?.memoryBytes ?? 0), 4);
+});
+
+test("HEY-560: a run that does not use more than it books is not booked its old peak without room", () => {
+  const made = running();
+  looks(made, 1, { gigabytes: 3.3 });
+  looks(made, 14, { gigabytes: 0.9 });
+  const booked = first(made).memoryBytes;
+  look(made, { seconds: 5, availableBytes: FLOOR });
+  look(made, { bytes: 0.9 * GB, seconds: 5, availableBytes: FLOOR });
+  assert.equal(first(made).memoryBytes, booked);
+});

@@ -4,7 +4,7 @@
  *
  * ONLY THE BOOKING MOVES. What the lease is allowed, which its scope's `MemoryMax` follows, stays as it was at the start, so giving back is never why a command is stopped.
  *
- * WHAT CAME BACK IS OWED (HEY-560): a lease of a fixed size keeps its `startBytes`, is booked up to that at once when it grows, with room or without, and `ledger.ts` holds the largest such difference out of the free memory.
+ * WHAT CAME BACK IS OWED (HEY-560): a lease of a fixed size keeps its `startBytes`, is booked at once what it uses above its booking, up to that, with room or without, and `ledger.ts` holds the largest such difference out of the free memory.
  *
  * WHAT IT KEEPS is the most its scopes held together in the last {@link IDLE_WINDOW_MS} and a margin (HEY-560): a test run's lint and typecheck peak in its first minutes, which its tests do not need. Until that long is watched, and for an elastic lease, whose figure is for each job, it is the most they ever held. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, past its start booking only as far as memory is free.
  */
@@ -69,7 +69,7 @@ function followed(lease: Returning, { look, now }: ReadSeen): Lease {
   const { share, allowed } = booking;
   const booked = lease.memoryBytes / share;
   const needed = neededBytes(lease, now);
-  const kept = Math.min(allowed, Math.max(needed * MARGIN, needed + STEP_BYTES));
+  const kept = Math.min(allowed, keptOver(needed));
   if (booked < kept) return bookedAs(lease, grownTo(lease, kept * share, look) / share, booking);
   if (booked === kept || now - (lease.stepAt ?? lease.at) < RETURN_EVERY_MS) return lease;
   const excess = booked - kept;
@@ -79,8 +79,15 @@ function followed(lease: Returning, { look, now }: ReadSeen): Lease {
 /** What `lease`, about to come down, owes its command again: its start booking. An elastic one owes none, since it grows by asking. PURE. */
 const startKept = (lease: Lease): Pick<Lease, "startBytes"> => (lease.elastic === undefined || isWide(lease) ? { startBytes: lease.startBytes ?? lease.memoryBytes } : {});
 
-/** The bytes `lease` is booked at on the way up to `wanted`: up to its start booking with room on `look` or without, and past that as {@link raisedTo}. PURE. */
-const grownTo = (lease: Returning, wanted: number, look: ReadSeen["look"]): number => Math.max(Math.min(wanted, lease.startBytes ?? 0), raisedTo(lease, wanted, look));
+/** The bytes `lease` is booked at on the way up to `wanted`: what it uses on `look` above its booking is booked with room or without, up to its start booking, and the rest as {@link raisedTo}. PURE. */
+function grownTo(lease: Returning, wanted: number, look: ReadSeen["look"]): number {
+  const used = scopeBytes(lease.scope, look.sample) ?? 0;
+  const owed = used > lease.memoryBytes ? Math.min(wanted, lease.startBytes ?? 0, keptOver(used)) : 0;
+  return Math.max(owed, raisedTo(lease, wanted, look));
+}
+
+/** What is booked for `bytes` used: them and the margin, at least {@link STEP_BYTES}. PURE. */
+const keptOver = (bytes: number): number => Math.max(bytes * MARGIN, bytes + STEP_BYTES);
 
 /** The bytes the booking of `lease` is kept over at `now`: the most used in the last {@link IDLE_WINDOW_MS} once that long is watched, else, and for an elastic lease, the most ever used. PURE. */
 function neededBytes(lease: Returning, now: number): number {
