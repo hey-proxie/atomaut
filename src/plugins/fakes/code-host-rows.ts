@@ -143,7 +143,7 @@ function pullReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullF
       const pull = pullOf(world, Number(number));
       return { id: `PR_fake_${pull.number}`, merged: pull.merged, armed: pull.armed, queued: !(Error.isError(world.queue.entries)) && world.queue.entries.some((entry) => entry.pull === pull.number) };
     },
-    pullRequestFieldsOf: ({ number, fields }) => (world.pulls.has(number) ? projected(pullOf(world, number), fields) : null),
+    pullRequestFieldsOf: ({ number, fields }) => (world.pulls.has(Number(number)) ? projected(pullOf(world, Number(number)), fields) : null),
     openPullBodiesOf: () => unmergedPulls(world).map(({ number, body }) => ({ number, body })),
   };
 }

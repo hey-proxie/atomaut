@@ -30,7 +30,7 @@ import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { askHoldLine, withAsks } from "../merge-holds/ask.ts";
-import { holdChanges } from "../merge-holds/decide.ts";
+import { holdChanges, purposeHoldLine } from "../merge-holds/decide.ts";
 import type { Holds } from "../merge-holds/decide.types.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../merge-holds/store.ts";
@@ -108,7 +108,9 @@ async function armRead(dependencies: ArmingDependencies, named: NamedPull, body:
 function askRefusalOf({ stateDir, queue, codeHost }: PullArmDependencies, url: string): string | null {
   if (stateDir === undefined || queue === undefined || !hasFeatures(codeHost, "holdFromQueue")) return null;
   const held = recordedHolds(stateDir);
-  return held === null ? null : askLineOf({ stateDir, queue, held, codeHost }, url);
+  if (held === null) return null;
+  const purpose = held[url]?.onPurpose;
+  return purpose === undefined ? askLineOf({ stateDir, queue, held, codeHost }, url) : purposeHoldLine(purpose);
 }
 
 /** {@link askRefusalOf} of `url` over the record `held` of `stateDir` and `queue`: the ask's line, or that the session's answers cannot be read. */
@@ -180,7 +182,7 @@ function unchangedHoldOf(seen: HandHeld, url: string): HandHeld | string {
 /** The hand hold on `url`, whose head is `head`, ended: the label lifted through its code host and the record dropped, or, when something else wants the label, only `byHand` dropped. Why the host did not lift it, else null. */
 async function endHandHold(byHand: HandHeld, { url, head }: UrlHead): Promise<string | null> {
   const { stateDir } = byHand;
-  if (otherHolderOf(byHand, url, head) !== null) {
+  if (otherHolderOf(byHand, { url, head }) !== null) {
     amendHolds(stateDir, (holds) => (holds[url] === undefined ? holds : { ...holds, [url]: withoutKeys(holds[url], "byHand") }));
     return null;
   }
@@ -201,11 +203,11 @@ function lifted(holds: Holds, url: string, seen: Holds): Holds {
 }
 
 /**
- * What else wants `hold:board` on the pull request at `url` than the hand hold, in words, or null when nothing does: the record without `byHand` is asked whether the sweep would then lift it, so this is no second rule.
+ * What else wants `hold:board` on the pull request at `url` than the hand hold (or, `ended`, the hold on purpose), in words, or null when nothing does: the record without it is asked whether the sweep would then lift it, so this is no second rule.
  * The record is `held`, the runs are what `queue` says, and the session's answers are those in `stateDir`. The hold after three removals is of the head it was made at: a push since, to `head`, has lifted it, though the card under a hand hold still says held.
  */
-function otherHolderOf({ queue, held, stateDir }: HandHeld, url: string, head: string): string | null {
-  const other = withoutKeys(held[url], "byHand");
+export function otherHolderOf({ queue, held, stateDir }: HandHeld, { url, head }: UrlHead, ended: "byHand" | "onPurpose" = "byHand"): string | null {
+  const other = withoutKeys(held[url], ended);
   const current = queue();
   const changes = holdChanges(current, { ...held, [url]: other }, loadAnswers(sessionAnswersPath(stateDir)));
   if (changes.lift.includes(url)) return null;
@@ -243,7 +245,7 @@ async function recordThenAsk(dependencies: ArmingDependencies, arming: Arming, b
 async function endUnchangedHold(seen: HandHeld, { pull, record }: Arming): Promise<string | null> {
   const now = unchangedHoldOf(seen, pull.url);
   if (typeof now === "string") return now;
-  return otherHolderOf(now, pull.url, record.head) ?? endHandHold(now, { url: pull.url, head: record.head });
+  return otherHolderOf(now, { url: pull.url, head: record.head }) ?? endHandHold(now, { url: pull.url, head: record.head });
 }
 
 /** The arm bot asked through `codeHost` for `arming`, whose decision stands under `heading`: what was done, or a 502 that says the decision was recorded. */
@@ -342,7 +344,7 @@ const baseReason = (facts: StackMergeFacts): string | null =>
  * How the head of `record` is approved, or why it is not, asking `codeHost` only when no review approves the head: the host's review decision must be `approved`, as the arm bot requires, and an approval must sit at the head (a review
  * whose author's newest verdict it is) or be the board reviewer's at a commit with an equal patch (`readEqualPatchApproval`, A11-482).
  */
-async function approvalOf(codeHost: CodeHost, record: PullRecord): Promise<Approval | Unmet> {
+export async function approvalOf(codeHost: CodeHost, record: PullRecord): Promise<Approval | Unmet> {
   const approval: Approval | Unmet = isApprovedAtHead(record) ? { at: "head" } : await approvalAtEqualPatch(codeHost, record);
   const { reviewDecision } = record.merge;
   if (reviewDecision === "approved") return approval;
@@ -388,7 +390,7 @@ function checksReasons(record: PullRecord): string[] {
  */
 function holdReason(record: PullRecord, byHand: HandHeld | null, url: string): string | null {
   if (record.labels === undefined) return labelsReason(record);
-  const other = byHand === null ? null : otherHolderOf(byHand, url, record.head);
+  const other = byHand === null ? null : otherHolderOf(byHand, { url, head: record.head });
   const holds = holdersOf([...record.labels]).filter((label) => byHand === null || other !== null || label !== BOARD_HOLD_LABEL);
   const named = holds.length === 0 ? null : `it is held by ${holds.join(", ")}`;
   if (other === null) return named;

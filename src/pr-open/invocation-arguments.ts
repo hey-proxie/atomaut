@@ -3,6 +3,8 @@
  */
 import { readFileSync } from "node:fs";
 
+import type { BodyAndRest } from "../pulls/pr-open.types.ts";
+
 export function messageOf(error: unknown) {
   return Error.isError(error) ? error.message : String(error);
 }
@@ -39,4 +41,13 @@ export function usage() {
   return "Usage:\n"
     + "  node packages/agent-org/src/commands/pulls/pr-open-cli.ts create <gh pr create args...>   (checks --body/--body-file first)\n"
     + "  node packages/agent-org/src/commands/pulls/pr-open-cli.ts edit <pr-number> <gh pr edit args...>   (same check, same refusal)\n";
+}
+
+/** Whether `argument` names the body of `gh pr`. PURE. */
+export const isBodyFlag = (argument: string | undefined): boolean => argument === "--body" || argument === "--body-file";
+
+/** `invocation` sending `body`, with `added` flags: the worker's own file is not rewritten. PURE. */
+export function withBody<T extends BodyAndRest>(invocation: T, body: string, added: readonly string[] = []): T {
+  const kept = invocation.rest.filter((argument, at) => !isBodyFlag(argument) && !isBodyFlag(invocation.rest[at - 1]));
+  return { ...invocation, body, rest: [...kept, "--body", body, ...added] };
 }

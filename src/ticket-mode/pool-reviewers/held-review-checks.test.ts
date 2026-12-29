@@ -266,6 +266,11 @@ test("HEY-468: under a disarm's hold alone, or beside a review's, the reviewer s
   }
 });
 
+test("HEY-561: under a hold on purpose no reviewer starts from the early pass or the full sweep, and the owner's review still starts one", async () => {
+  const hold: Hold = { key: "A11-955", since: NOW, forPerson: true, onPurpose: { reason: "the migration", who: null, at: "2026-12-25T01:00:00Z" } };
+  for (const [why, options] of STARTS) assert.deepEqual(await startedByEach({ ...options, hold }), [0, 0, 1], why);
+});
+
 const ENDED: World = { rollup: FAILED, hold: "none", labels: [] };
 
 test("HEY-468: a failed deliberateRefusals that an ended hold left behind gets its reviewer", async () => {
