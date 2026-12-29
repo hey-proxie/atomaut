@@ -56,6 +56,15 @@ case $answer in
   *atomaut-monitoring:hold*) session=-n; remote=hold ;;
   *) session=-N; remote= ;;
 esac
+# The metrics forward ends at the read door's socket where there is one, else at the store's write-only port. An enabled door may still be starting, at boot say: it is given 10 seconds.
+door="$dir/read-door.sock"
+if [ ! -S "$door" ] && systemctl --user is-enabled --quiet monitoring-door.service 2>/dev/null; then
+  waited=0
+  while [ ! -S "$door" ] && [ "$waited" -lt 10 ]; do sleep 1; waited=$((waited + 1)); done
+fi
+metrics_end=127.0.0.1:@RECEIVE_METRICS_PORT@
+if [ -S "$door" ]; then metrics_end=$door; fi
+
 say "opening the tunnel to $address"
 exec ssh -F "$dir/tunnel.ssh_config" -o "HostName=$address" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" -o ExitOnForwardFailure=yes $session \
-  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R 127.0.0.1:@METRICS_PORT@:127.0.0.1:@RECEIVE_METRICS_PORT@ tunnel $remote
+  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R "127.0.0.1:@METRICS_PORT@:$metrics_end" tunnel $remote
