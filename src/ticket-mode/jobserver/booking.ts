@@ -71,7 +71,7 @@ export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memo
 export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAllowed {
   const { pid, name, command, single, asked } = lease;
   const { elastic, jobs: started } = beforeGivingBack(lease);
-  const declared = elastic?.workers ?? asked;
+  const declared = elastic?.workers === undefined ? asked : elastic.workers - (elastic.added ?? 0);
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
   const again: Ask = { pid, name, ...(command !== undefined && { command }), ...(single === true && { single }), ...(declared !== undefined && { jobs: declared }), ...(isAskedElastic && { elastic: true }) };
   const jobs = declared ?? started;
