@@ -18,7 +18,19 @@ export const SPIKE_END_MS = 60_000;
 export const SPIKE_SETTLED_MS = 10 * 60_000;
 export const SPIKE_MEMORY_MS = 60 * 60_000;
 
-/** `track` once the service has been seen to hold `bytes` at `at`. PURE. */
+/** A watch over the services: given each sample as it is read, it answers the sample with the level each service is held to. A service that is gone is forgotten; one whose memory could not be read keeps its spikes, and what it last used is told in `unreadBytes`. */
+export function serviceWatch(): WatchSample {
+  let tracks: ReadonlyMap<string, ServiceTrack> = new Map();
+  return (sample) => {
+    const unread = (sample.unreadServices ?? []).flatMap((service): [string, ServiceTrack][] => (tracks.has(service) ? [[service, tracks.get(service)!]] : []));
+    const read = sample.services.map(({ service, bytes }): [string, ServiceTrack] => [service, { ...looked(tracks.get(service) ?? { base: bytes, bytes, open: null, spikes: [] }, sample.at, bytes), bytes }]);
+    tracks = new Map([...unread, ...read]);
+    const services = sample.services.map((each) => ({ ...each, recentBytes: levelOf(tracks.get(each.service)!, each.bytes) }));
+    return { ...sample, services, ...(unread.length > 0 && { unreadBytes: Object.fromEntries(unread.map(([service, track]) => [service, track.bytes])) }) };
+  };
+}
+
+/** A track (its `base`, the `open` spike and the ended `spikes`) once the service has been seen to hold `bytes` at `at`. PURE. */
 function looked({ base, open, spikes }: ServiceTrack, at: number, bytes: number): Omit<ServiceTrack, "bytes"> {
   const recent = spikes.filter(({ endedAt }) => at - endedAt < SPIKE_MEMORY_MS);
   if (open === null) {
@@ -31,22 +43,10 @@ function looked({ base, open, spikes }: ServiceTrack, at: number, bytes: number)
   return isOver ? { base: bytes, open: null, spikes: [...recent, { endedAt: at, peak }] } : { base, open: { peak, peakAt, quietSince }, spikes: recent };
 }
 
-/** The level a service of `track` that holds `bytes` is held to: never under what it holds. PURE. */
+/** The level a service with the `open` spike and the ended `spikes` that holds `bytes` is held to: never under what it holds. PURE. */
 function levelOf({ open, spikes }: Pick<ServiceTrack, "open" | "spikes">, bytes: number): number {
   const repeated = spikes.map(({ peak }) => peak).toSorted((a, b) => b - a)[1] ?? 0;
   return Math.max(bytes, open?.peak ?? 0, repeated);
-}
-
-/** A watch over the services: given each sample as it is read, it answers the sample with the level each service is held to. A service that is gone is forgotten; one whose memory could not be read keeps its spikes, and what it last used is told in `unreadBytes`. */
-export function serviceWatch(): WatchSample {
-  let tracks: ReadonlyMap<string, ServiceTrack> = new Map();
-  return (sample) => {
-    const unread = (sample.unreadServices ?? []).flatMap((service): [string, ServiceTrack][] => (tracks.has(service) ? [[service, tracks.get(service)!]] : []));
-    const read = sample.services.map(({ service, bytes }): [string, ServiceTrack] => [service, { ...looked(tracks.get(service) ?? { base: bytes, bytes, open: null, spikes: [] }, sample.at, bytes), bytes }]);
-    tracks = new Map([...unread, ...read]);
-    const services = sample.services.map((each) => ({ ...each, recentBytes: levelOf(tracks.get(each.service)!, each.bytes) }));
-    return { ...sample, services, ...(unread.length > 0 && { unreadBytes: Object.fromEntries(unread.map(([service, track]) => [service, track.bytes])) }) };
-  };
 }
 
 /** The `services` that are heavy, the one that used the most first. PURE. */

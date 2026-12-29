@@ -119,7 +119,8 @@ test("HEY-553: the memory held for each service no lease covers is sent by its n
   const ledger = [lease({ service: "leased.service", memoryBytes: 0 })];
   const samples = figures({ host: view(ledger, { sample: hostSample({ services }) }) });
   assert.deepEqual(valuesOf(samples, "atomaut_memory_services_bytes"), { "atomaut-herdr": 8 * GB, "atomaut-ticket-dev": GB });
-  const [without] = Object.values(valuesOf(figures({ host: view(ledger) }), "atomaut_memory_free_bytes"));
+  const bare = figures({ host: view(ledger) });
+  const [without] = Object.values(valuesOf(bare, "atomaut_memory_free_bytes"));
   assert.deepEqual(valuesOf(samples, "atomaut_memory_free_bytes"), { "": without - 9 * GB });
   const next = figures({ earlier: sentNames(samples) });
   assert.deepEqual(valuesOf(next, "atomaut_memory_services_bytes"), { "atomaut-herdr": 0, "atomaut-ticket-dev": 0 });

@@ -7,17 +7,17 @@ import { test } from "node:test";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { lease } from "../board-figures/budget-figures.test.support.ts";
+import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor, waitReason } from "../jobserver/budget.ts";
-import { underLeast } from "../jobserver/desk-whole.ts";
 import type { Waiter } from "../jobserver/desk.types.ts";
+import { underLeast } from "../jobserver/desk-whole.ts";
 import { freeMemory, serviceBytes } from "../jobserver/ledger.ts";
 import { admit } from "./admission.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
-import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 import type { HostSample } from "./sample.types.ts";
-import { SPIKE_END_MS, SPIKE_MEMORY_MS, SPIKE_SETTLED_MS, serviceMemory, serviceTokens, serviceWatch } from "./services.ts";
+import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
+import { serviceMemory, serviceTokens, serviceWatch,SPIKE_END_MS, SPIKE_MEMORY_MS, SPIKE_SETTLED_MS } from "./services.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
 const PSI = "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
@@ -123,23 +123,30 @@ test("HEY-553: a lease of a service this look could not read has still grown int
 /** A look at `at` at the service `bookctx-mcp.service` that could not read it. */
 const unread = (at: number): HostSample => hostSample({ at, services: [], unreadServices: ["bookctx-mcp.service"] });
 
+/** A watch that has seen the service spike to 6 GB twice, five minutes apart. */
+function spikedTwice() {
+  const watch = serviceWatch();
+  watch(using(0, 0.5 * GB));
+  for (const start of [LOOK, 5 * MINUTE]) oneSpike(watch, start);
+  return watch;
+}
+
+/** Show `watch` a spike to 6 GB that starts at `start` and is over {@link SPIKE_END_MS} later. */
+function oneSpike(watch: ReturnType<typeof serviceWatch>, start: number): void {
+  watch(using(start, 6 * GB));
+  watch(using(start + LOOK, 0.5 * GB));
+  watch(using(start + LOOK + SPIKE_END_MS, 0.5 * GB));
+}
+
 test("HEY-553: a look that cannot read a service gives no figure and keeps its spikes; a service that has ended is forgotten", () => {
-  const twice = () => {
-    const watch = serviceWatch();
-    watch(using(0, 0.5 * GB));
-    for (const start of [LOOK, 5 * MINUTE]) {
-      watch(using(start, 6 * GB));
-      watch(using(start + LOOK, 0.5 * GB));
-      watch(using(start + LOOK + SPIKE_END_MS, 0.5 * GB));
-    }
-    return watch;
-  };
-  const kept = twice();
+  const kept = spikedTwice();
   assert.deepEqual(kept(unread(10 * MINUTE)).services, []);
-  assert.equal(serviceMemory(kept(using(10 * MINUTE + LOOK, 0.5 * GB)).services), 5.5 * GB);
-  const gone = twice();
+  const next = kept(using(10 * MINUTE + LOOK, 0.5 * GB));
+  assert.equal(serviceMemory(next.services), 5.5 * GB);
+  const gone = spikedTwice();
   gone(hostSample({ at: 10 * MINUTE, services: [] }));
-  assert.equal(serviceMemory(gone(using(10 * MINUTE + LOOK, 0.5 * GB)).services), 0);
+  const afresh = gone(using(10 * MINUTE + LOOK, 0.5 * GB));
+  assert.equal(serviceMemory(afresh.services), 0);
 });
 
 test("HEY-553: a service whose memory.stat cannot be read is left out of the sample's services and named as unread", async () => {
@@ -153,7 +160,7 @@ test("HEY-553: a service whose memory.stat cannot be read is left out of the sam
   assert.deepEqual([sample.services.map(({ service }) => service), sample.unreadServices], [["bookctx-mcp.service"], ["atomaut-herdr.service"]]);
 });
 
-/** A service held for `held` bytes over the gigabyte it uses. */
+/** The `service` held for `held` bytes over the gigabyte it uses. */
 const holding = (service: string, held: number) => ({ service, bytes: GB, recentBytes: GB + held });
 
 test("HEY-553: the wait of a start and of a command name the services and what is held for each, three at most, the most first", () => {
@@ -161,15 +168,18 @@ test("HEY-553: the wait of a start and of a command name the services and what i
   const services = [holding("small.service", GB / 2), holding("atomaut-herdr.service", 8 * GB), holding("idle.service", 0), holding("bookctx-mcp.service", GB), holding("d.service", GB / 4), holding("e.service", GB / 4)];
   const sample = hostSample({ availableBytes: 14 * GB + FLOOR, services });
   const words = "(10.0 GB kept for services outside runs: atomaut-herdr 8.0 GB, bookctx-mcp 1.0 GB, small 0.5 GB, and 2 more)";
-  const started = admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 13 * GB + FLOOR }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] });
+  const host = { sample: { ...sample, availableBytes: 13 * GB + FLOOR }, state, ledger: [], peaks: {} };
+  const started = admit({ role: "worker", keys: [] }, host, { runs: 1, claims: [] });
   assert.ok("wait" in started && started.wait.includes(`1.0 GB free ${words}`), JSON.stringify(started));
   const look = { sample, state, ledger: [], runCores: 0 };
   assert.equal(waitReason({ unit: null, pid: 1 }, { jobs: 1, memoryBytes: 8 * GB }, look), `waits for memory: needs about 8.0 GB, 2.0 GB free ${words}`);
   const waiter = { ask: { pid: 1, name: "replay", at: 0, jobs: 8, minJobs: 8, memoryBytes: 16 * GB }, asker: { unit: null, pid: 1 } } as unknown as Waiter;
   assert.match(underLeast(waiter, look, {}) ?? "", /^waits for memory: needs about 16\.0 GB, 2\.0 GB free \(10\.0 GB kept for services outside runs: atomaut-herdr 8\.0 GB,/);
   const leased = { ...look, ledger: [lease({ service: "atomaut-herdr.service", memoryBytes: 0 })] };
-  assert.doesNotMatch(underLeast(waiter, leased, {}) ?? "", /herdr/);
-  assert.doesNotMatch(waitReason({ unit: null, pid: 1 }, { jobs: 1, memoryBytes: 30 * GB }, leased) ?? "", /herdr/);
+  const commandWait = underLeast(waiter, leased, {}) ?? "";
+  assert.doesNotMatch(commandWait, /herdr/);
+  const startWait = waitReason({ unit: null, pid: 1 }, { jobs: 1, memoryBytes: 30 * GB }, leased) ?? "";
+  assert.doesNotMatch(startWait, /herdr/);
 });
 
 test("HEY-553: with nothing held for a service the wait says nothing of services", () => {

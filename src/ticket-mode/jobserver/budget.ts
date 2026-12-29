@@ -177,6 +177,13 @@ const SHORT_OF_MEMORY = "waits for memory";
 /** Whether `reason` says an ask waits for memory. PURE. */
 export const isShortOfMemoryWords = (reason: string): boolean => reason.startsWith(SHORT_OF_MEMORY);
 
+/** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
+export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
+  const { memory } = leasable(look);
+  if (memoryBytes <= memory) return null;
+  return `${SHORT_OF_MEMORY}: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free${servicesNote(unleasedServices(look.ledger, look.sample.services))}`;
+}
+
 /** The most services a wait names; the rest are counted. */
 const NAMED_SERVICES = 3;
 
@@ -187,11 +194,4 @@ export function servicesNote(services: readonly ServiceSample[]): string {
   const named = held.slice(0, NAMED_SERVICES).map(({ name, bytes }) => `${name} ${gigabytes(bytes)}`);
   if (held.length > NAMED_SERVICES) named.push(`and ${held.length - NAMED_SERVICES} more`);
   return ` (${gigabytes(held.reduce((sum, { bytes }) => sum + bytes, 0))} kept for services outside runs: ${named.join(", ")})`;
-}
-
-/** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
-export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
-  const { memory } = leasable(look);
-  if (memoryBytes <= memory) return null;
-  return `${SHORT_OF_MEMORY}: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free${servicesNote(unleasedServices(look.ledger, look.sample.services))}`;
 }
