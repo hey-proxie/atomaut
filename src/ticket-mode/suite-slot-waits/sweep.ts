@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The suite-slots source of the board's signals (HEY-244). On 2026-12-21 four runs waited 2 to 5 hours for a suite slot that the finished run HEY-227 still held, and the only item `needs_attention` had was the waiter's own declared
- * `until`. When a run has waited more than {@link LONG_WAIT_MS} for a slot, this source writes one `long-wait` signal for EACH RUN THAT HOLDS A SLOT, keyed to the holder, because the holder is what can be acted on: the reason says
+ * `until`. When a run has waited more than {@link LONG_WAIT_MS} to start a suite, this source writes one `long-wait` signal for EACH RUN THAT HOLDS A SLOT, keyed to the holder, because the holder is what can be acted on: the reason says
  * whether it is finished, running or parked, and who waits on it.
  *
  * The waiters are read from the `waiting-<pid>` records the waiting runs keep in the slot directory (`suite-slot-record.ts`); the holders from the locked slots and what the holder recorded in its lock file. A slot counts as held only
@@ -95,7 +95,7 @@ function signalOf(run: HoldingRun, reading: Reading): BoardSignal {
   const command = run.command === "" ? "" : ` (${run.command})`;
   const verb = state === null ? "holds" : `is ${state} ${state === "running" ? "and holds" : "but still holds"}`;
   const [first, ...rest] = reading.long;
-  const waiting = [`${waiterName(first)} has waited ${minutesOf(first, reading.now)} min for a slot`, ...rest.map((waiter) => `${waiterName(waiter)} ${minutesOf(waiter, reading.now)} min`)];
+  const waiting = [`${waiterName(first)} has waited ${minutesOf(first, reading.now)} min to start a suite`, ...rest.map((waiter) => `${waiterName(waiter)} ${minutesOf(waiter, reading.now)} min`)];
   return { kind: "long-wait", key: run.ticket, reason: `${who} ${verb} ${slots}${command}; ${waiting.join(", ")}`, since: reading.since, target: `${TARGET_PREFIX}${run.ticket ?? `pid-${run.pid ?? "unknown"}`}`, act: actOf(run, state) };
 }
 
@@ -119,6 +119,6 @@ function stateOf(ticket: string, entries: readonly Entry[]): HolderState {
 function actOf(run: HoldingRun, state: HolderState | null): string {
   if (state === null || run.ticket === null) return `no board action: a person's shell holds it; read pid ${run.pid ?? "unknown"} and end it if it is finished`;
   if (state === "finished") return `the board ends a finished run's processes within a few minutes; if this item stays, read the board's log for a refused stop of ${run.ticket}'s scope`;
-  if (state === "running") return `pane(key: "${run.ticket}") shows the run; a run is ended by itself after 3 idle minutes or 60 minutes in a slot`;
-  return `answer ${run.ticket}'s run or dismiss it: it is parked for a person and holds the slot`;
+  if (state === "running") return `pane(key: "${run.ticket}") shows the run; a suite is ended by itself after 3 idle minutes or 60 minutes`;
+  return `answer ${run.ticket}'s run or dismiss it: it is parked for a person and its suite holds cores and memory`;
 }

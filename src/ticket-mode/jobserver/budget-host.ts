@@ -44,7 +44,7 @@ async function namedLeaseWait(environment: NodeJS.ProcessEnv): Promise<LeaseAnsw
 /** Record in the suite-slot folder of `environment` that this process's suite waits to start, as every waiting suite does; the answer says the wait is over, and appends it to the log of waits. */
 function recordedSuiteWait(environment: NodeJS.ProcessEnv): EndWait {
   const directory = slotDirectory(environment);
-  mkdirSync(directory, { recursive: true, mode: SLOT_DIR_MODE });
+  attempt(() => mkdirSync(directory, { recursive: true, mode: SLOT_DIR_MODE }));
   const [began, label] = [Date.now(), oneLine(labelWithTicket(process.argv.slice(2).join(" "), environment))];
   recordWaiting({ dir: directory, pid: process.pid, began, label, write });
   return () => {

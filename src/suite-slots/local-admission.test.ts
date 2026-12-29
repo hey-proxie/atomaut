@@ -25,8 +25,9 @@ test("no suite starts on a host under its memory floor", () => {
   assert.notEqual(localWait(facts({ sample: short, running: 0, hasLease: true })), null);
 });
 
-test("with no board at all a suite starts whenever none runs, whatever the host says", () => {
+test("with no board at all the longest waiting suite starts whenever none runs, whatever the host says", () => {
   assert.equal(localWait(facts({ hasSocket: false, running: 0, state: pressure })), null);
+  assert.notEqual(localWait(facts({ hasSocket: false, running: 0, isOldest: false })), null, "runs started together take turns");
   assert.notEqual(localWait(facts({ hasSocket: false, running: 1, state: pressure })), null);
 });
 

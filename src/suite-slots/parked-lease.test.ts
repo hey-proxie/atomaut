@@ -96,3 +96,14 @@ test("a signal that aborts the wait closes the connection, which withdraws the a
   await assert.rejects(admitSuite(asking), { name: "AbortError" });
   assert.deepEqual(waitersIn(asking.dir), []);
 });
+
+test("a signal that aborts while the board is being reached ends the wait, and the board is asked nothing", async () => {
+  const ending = new AbortController();
+  const served = board({ ok: true });
+  const connect = async (): Promise<JobserverClient> => {
+    ending.abort();
+    return await served.connect();
+  };
+  await assert.rejects(admitSuite(request({ connect, signal: ending.signal })), { name: "AbortError" });
+  assert.deepEqual(served.calls, ["close"]);
+});

@@ -11,8 +11,10 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { admitSuite } from "../../suite-slots/parked-lease.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { lockedSlots, lockFileOf, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { jobserverSocket } from "../../ticket-mode/jobserver/socket.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 
@@ -81,4 +83,21 @@ test("a process whose parent holds a slot of the folder the config names takes n
   const environment: Record<string, string | undefined> = {};
   await holdSuiteSlot({ label: "below", dir: directory, env: environment, platform: "linux", write: () => {} });
   assert.equal(environment[SLOT_ENV], "0");
+});
+
+test("a second suite under one budget run does not ask the board, which would park the cores the first one uses", async () => {
+  const directory = fresh("beside");
+  await lockedFor(directory, process.pid);
+  const state = fresh("board");
+  writeFileSync(join(state, "host.json"), JSON.stringify({ stateDir: state }));
+  writeFileSync(jobserverSocket(state), "");
+  const asked: string[] = [];
+  const connect = async (): Promise<never> => {
+    asked.push("connect");
+    throw new Error("away");
+  };
+  const environment_ = { ATOMAUT_HOST: join(state, "host.json"), ATOMAUT_BUDGET_RUN: `${process.ppid}:check` };
+  const admission = await admitSuite({ env: environment_, dir: directory, label: "beside", write: () => {}, pollMs: 20, reportMs: 1000, connect, sleep: async () => {} });
+  admission.release();
+  assert.deepEqual(asked, []);
 });

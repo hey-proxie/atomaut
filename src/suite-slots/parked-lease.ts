@@ -18,6 +18,7 @@ import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { Admission, AdmissionRequest, Asking, BoardConnect, Release, Said, SayingWhy, SuiteCallOf } from "./parked-lease.types.ts";
+import { hasHolderBelow } from "./suite-slot-record.ts";
 import { waitReport } from "./suite-slot-wait-report.ts";
 
 /** How often, and how far apart, a board that does not answer is tried: one that restarts is back by then. */
@@ -47,10 +48,13 @@ async function releaseOrForget(asking: Asking): Promise<Release> {
   }
 }
 
-/** Wait until the suite of `asking` may start, and answer what ends it: asked of the board under a lease, else decided here. */
+/**
+ * Wait until the suite of `asking` may start, and answer what ends it: asked of the board under a lease, else decided here. A lease under which a suite runs already is not asked for: the board may have forgotten that
+ * suite, as after a restart, and would park the cores it is using.
+ */
 async function releaseWhenAdmitted(asking: Asking): Promise<Release> {
   const pid = leasePidOf(asking.env);
-  const answered = pid === null ? null : await askBoard(pid, asking);
+  const answered = pid === null || hasHolderBelow(asking.dir, pid) ? null : await askBoard(pid, asking);
   if (answered !== null) return answered;
   const { admitLocally } = await import("./local-admission.ts");
   await admitLocally(asking, pid);
@@ -127,8 +131,9 @@ function sayingWhy(client: JobserverClient, call: SuiteCallOf, asking: Asking): 
   return { told, stop: () => { clearInterval(tick); unfollow(); } };
 }
 
-/** Close `client` when `signal` aborts, until what this answers is called. */
+/** Close `client` when `signal` aborts, until what this answers is called; one that has aborted already is thrown, since it says so to no listener. */
 function closingOnAbort(client: JobserverClient, signal: AbortSignal | undefined): Release {
+  signal?.throwIfAborted();
   const withdraw = (): void => client.close();
   signal?.addEventListener("abort", withdraw);
   return () => signal?.removeEventListener("abort", withdraw);

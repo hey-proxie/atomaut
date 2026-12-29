@@ -191,6 +191,17 @@ export function runUnitOfProcess(pid: number, procDirectory = "/proc"): string |
   return runUnitIn(cgroup);
 }
 
+/** Whether a suite that holds a slot of `directory` runs below the process `above`. */
+export const hasHolderBelow = (directory: string, above: number): boolean => holdersIn(directory).some((holder) => holder.pid !== null && isBelow(holder.pid, above));
+
+/** Whether `above` is among the parents of `pid`. */
+function isBelow(pid: number, above: number): boolean {
+  for (let parent = parentOf(pid, "/proc"); parent > 1; parent = parentOf(parent, "/proc")) {
+    if (parent === above) return true;
+  }
+  return false;
+}
+
 /** The runs that wait for a slot in `directory`, read from their records under `procDirectory`; a record whose process is gone is skipped, and the next waiter deletes it. */
 export function waitersIn(directory: string, procDirectory = "/proc"): Waiting[] {
   return recordsIn(directory).filter((waiting) => isLive(waiting, procDirectory));

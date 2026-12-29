@@ -5,7 +5,7 @@
  * NO SUITE STARTS ON A HOST UNDER PRESSURE OR UNDER ITS MEMORY FLOOR. With no lease, one more starts when its cores fit beside the reserve and {@link ROOM_BYTES} fit above the floor and the reserve, and only the run that has
  * waited longest may. A RUN THAT HAS A LEASE has had its cores and memory given it, so it is held only for pressure and the floor.
  *
- * WHERE THERE IS NO BOARD AT ALL (a contributor's machine, no socket) a suite starts whenever none runs: a laptop that is always busy would otherwise never test.
+ * WHERE THERE IS NO BOARD AT ALL (a contributor's machine, no socket) the suite that has waited longest starts whenever none runs: a laptop that is always busy would otherwise never test.
  */
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -57,7 +57,7 @@ async function waitReason(asking: Asking, held: Pick<LocalFacts, "hasSocket" | "
 /** Why the suite of `facts` waits, or null when it may start. PURE. */
 export function localWait(facts: LocalFacts): string | null {
   const { running, hasSocket, hasLease, isOldest } = facts;
-  if (!hasSocket && running === 0) return null;
+  if (!hasSocket && running === 0 && isOldest) return null;
   const held = hostHolds(facts);
   if (held !== null) return held;
   if (hasLease) return null;
