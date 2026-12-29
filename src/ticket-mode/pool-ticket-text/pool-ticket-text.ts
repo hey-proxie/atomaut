@@ -497,4 +497,3 @@ function copyInto(directory: string, path: string): string {
   copyFileSync(path, copy);
   return copy;
 }
-
