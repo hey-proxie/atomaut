@@ -1,10 +1,8 @@
 /**
  * How the closure walk reads one module: its parse, the code that can run for the names reached, the names it reaches through its imports, and the memo that keeps each answer while the tree does not change.
+ * Which names are used and what text is blanked are in `closure-scope-reading/`.
  */
 import { readFileSync } from "node:fs";
-
-import type * as typescriptModule from "typescript";
-import type { Node, SourceFile } from "typescript";
 
 import { blankComments } from "../../lib/blank-comments.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -12,18 +10,14 @@ import { importedNamesFor, localImports } from "../../lib/local-import-closure.t
 import { toolImports } from "../../lib/source-reading/installed-tool-imports.ts";
 import { tryResolveTypescript } from "../../lib/source-reading/resolve-typescript.ts";
 import type { TypescriptResolution } from "../../lib/source-reading/resolve-typescript.types.ts";
-import type { ClosureEdge, ClosureMemo, ClosureMemoOptions, MatchCache, NodeWithBody, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, StatementFacts, TypescriptCache, UnkeptBlankRequest, UnkeptScan } from "./closure-scope-reading.types.ts";
+import type { ClosureEdge, ClosureMemo, ClosureMemoOptions, MatchCache, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, TypescriptCache } from "./closure-scope-reading.types.ts";
+import { blankStringContent, blankUnkept } from "./closure-scope-reading/blanked-text.ts";
+import { referencedNames } from "./closure-scope-reading/referenced-names.ts";
 
 /**
  * `typescript` is loaded only when a closure is actually scanned. A static import would break the entries that run before `pnpm install`, where a package specifier fails. When no parser is available the fallback over-charges, which is the safe direction for a guard whose other failure would run a test reading `runs/`. `acorn` is not used, because it resolves here only as another package's transitive dependency.
  */
 const typescriptCache: TypescriptCache = {};
-
-/**
- * What `referencedNames` needs of each top-level statement, read off the tree once per parse, since `reachableScope` asks again at every step of its fixpoint. It is keyed on the parsed source, so a changed file can never read an old answer. Import and export declarations are not counted here: they bind or list a name and run nothing.
- */
-const statementFacts: WeakMap<SourceFile, StatementFacts[]> = new WeakMap();
-
 
 export function sourceOf(memo: ClosureMemo, file: string): SourceText {
   const held = memo.sources.get(file);
@@ -104,91 +98,6 @@ function parsedSource({ memo, ts, file, codeOnly }: ParsedSourceRequest) {
 }
 
 /**
- * @param ts the TypeScript module
- * @param source the parsed file
- * @param kept the names reached in the file, or null for the entry, where all of it runs
- */
-function referencedNames(ts: typeof typescriptModule, source: SourceFile, kept: Set<string> | null): Set<string> {
-  const scanned = topLevelStatements(ts, source).filter((statement) => isScanned(statement, kept));
-  return new Set(scanned.flatMap(({ identifiers }) => [...identifiers]));
-}
-
-function isScanned({ isGuard, functionName, isFunction }: StatementFacts, kept: Set<string> | null): boolean {
-  if (kept === null) return true;
-  if (isGuard) return false;
-  return !isFunction || (functionName !== null && kept.has(functionName));
-}
-
-function topLevelStatements(ts: typeof typescriptModule, source: SourceFile) {
-  const held = statementFacts.get(source);
-  if (held !== undefined) return held;
-  const facts: StatementFacts[] = [];
-  ts.forEachChild(source, (statement) => {
-    if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) return;
-    facts.push(statementFactsOf(ts, statement, source));
-  });
-  statementFacts.set(source, facts);
-  return facts;
-}
-
-function statementFactsOf(ts: typeof typescriptModule, statement: Node, source: SourceFile): StatementFacts {
-  const isFunction = ts.isFunctionDeclaration(statement);
-  return {
-    identifiers: identifiersIn(ts, statement), isGuard: isEntryGuard(ts, statement, source), isFunction,
-    functionName: isFunction && statement.name ? statement.name.text : null,
-  };
-}
-
-function identifiersIn(ts: typeof typescriptModule, statement: Node): string[] {
-  const identifiers: string[] = [];
-  const collect = (node: Node) => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
-    if (ts.isIdentifier(node)) identifiers.push(node.text);
-    ts.forEachChild(node, collect);
-  };
-  collect(statement);
-  return identifiers;
-}
-
-/**
- * A top-level `if` whose condition reads `import.meta.url` runs its body only when the module is the entry, so nothing in it is reached by an import.
- * @param ts the TypeScript module
- * @param node the top-level statement
- * @param source the parsed file
- */
-function isEntryGuard(ts: typeof typescriptModule, node: Node, source: SourceFile) {
-  return ts.isIfStatement(node) && node.expression.getText(source).includes("import.meta.url");
-}
-
-/**
- * A call-shaped pattern is matched on this copy, so a sentence naming `runsRoot()` inside a string is not charged as a read. Quotes and newlines are kept, so offsets and line numbers still hold, and a substitution inside a template is code and stays.
- * @param ts the TypeScript module
- * @param source the parsed file
- * @param text the file's text
- */
-function blankStringContent(ts: typeof typescriptModule, source: SourceFile, text: string): string {
-  const spans: [number, number][] = [];
-  const visit = (node: Node) => {
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) spans.push([node.getStart(source) + 1, node.getEnd() - 1]);
-    else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) spans.push([node.getStart(source) + 1, node.getEnd() - 2]);
-    else if (ts.isTemplateTail(node)) spans.push([node.getStart(source) + 1, node.getEnd() - 1]);
-    ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(source, visit);
-  return blankSpans(text, spans);
-}
-
-function blankSpans(text: string, spans: [number, number][]): string {
-  let out = "";
-  let from = 0;
-  for (const [start, end] of spans) {
-    out += text.slice(from, start) + text.slice(start, end).replaceAll(/[^\n]/g, " ");
-    from = end;
-  }
-  return out + text.slice(from);
-}
-
-/**
  * Only what can run is kept: the module's top level, the bodies of the names its importer uses, and any function those reach by name, grown to a fixpoint, since a kept body calling a local helper keeps the helper. Importing a name does not reach it, and neither does an import or export declaration or a top-level `if` on `import.meta.url`, the entry guard, which runs only when the file is the entry. With no parser every bound name is followed, which over-charges, the safe direction. The module is parsed rather than brace-matched, since a hand-rolled matcher fails in the direction that looks like success. Bodies are replaced by spaces of the same length, so line numbers still hold.
  * @param given the file's text, the names the importing file's reachable code uses from it, and the memo
  * @param given.codeOnly the file's text, comments already stripped
@@ -216,50 +125,6 @@ function reachableScope({ codeOnly, fileName, imported, memo = createClosureMemo
  */
 export function createClosureMemo({ parser }: ClosureMemoOptions = {}): ClosureMemo {
   return { sources: new Map(), parsed: new Map(), scopes: new Map(), edges: new Map(), texts: new Map(), visited: new Map(), ...(parser !== undefined && { parser }) };
-}
-
-/**
- * Blanks every body that `kept` does not reach. A declaration is blanked whole, signature included, since `export function runsRoot() {` matches a call-shaped pattern as a real call does. An expression's body alone is blanked, since what surrounds it may be top-level code that really runs. A nested function inside a blanked body needs no separate blanking. The bodies are sliced rather than spread into a character array, since this runs once per file per set of names and the spread was the largest cost left.
- * @param given the parsed file, its text with comments stripped, and the names reached
- * @param given.ts the TypeScript module
- * @param given.source the parsed file
- * @param given.codeOnly the file's text, comments already stripped
- * @param given.kept the names reached, whose declarations are kept
- */
-function blankUnkept({ ts, source, codeOnly, kept }: UnkeptBlankRequest): string {
-  return blankSpans(codeOnly, unkeptBodySpans(ts, source, kept));
-}
-
-function unkeptBodySpans(ts: typeof typescriptModule, source: SourceFile, kept: Set<string>): [number, number][] {
-  const state: UnkeptScan = { ts, source, kept, bodies: [] };
-  ts.forEachChild(source, (node) => visitUnkept(state, node));
-  return state.bodies;
-}
-
-function visitUnkept(state: UnkeptScan, node: Node): void {
-  const body = (node as NodeWithBody).body;
-  if (body && isDeclarationWithBody(state.ts, node)) {
-    if (!isReachedDeclaration(state.ts, node, state.kept)) state.bodies.push([node.getStart(state.source), node.getEnd()]);
-    return;
-  }
-  if (body && isFunctionOrArrow(state.ts, node)) {
-    state.bodies.push([body.getStart(state.source), body.getEnd()]);
-    return;
-  }
-  state.ts.forEachChild(node, (child) => visitUnkept(state, child));
-}
-
-function isDeclarationWithBody(ts: typeof typescriptModule, node: Node): boolean {
-  return ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node)
-    || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node);
-}
-
-function isReachedDeclaration(ts: typeof typescriptModule, node: Node, kept: Set<string>): boolean {
-  return ts.isFunctionDeclaration(node) && node.name !== undefined && kept.has(node.name.text);
-}
-
-function isFunctionOrArrow(ts: typeof typescriptModule, node: Node): boolean {
-  return ts.isFunctionExpression(node) || ts.isArrowFunction(node);
 }
 
 /**
