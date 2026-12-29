@@ -20,7 +20,7 @@ import { parse as parseYaml } from "yaml";
 import { REPO } from "../../board/board-data.ts";
 import { editionTitle, editionUrlIfPublished, OUTSIDE_BOARD_FLAG, outsideBoardOn, scheduledRunFindsWorkDone } from "../../board/board-discussion.ts";
 import { editionPosted } from "../../board/board-report.ts";
-import { postAbsence } from "../../board/board-summary-check.ts";
+import { postAbsence } from "../../board/board-summary-check/absence-comment.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
