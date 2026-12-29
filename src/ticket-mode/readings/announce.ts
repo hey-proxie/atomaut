@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 
 import type { MessagingOn } from "../../messaging/config.types.ts";
 import type { messagingProvider } from "../../messaging/providers/plugin.ts";
-import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import type { AnnounceSeams, Declaration, Messaging, MessengerDecision, OnRefusal, Sending } from "./announce.types.ts";
 import type { Reading } from "./reading.ts";
 

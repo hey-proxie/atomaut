@@ -1,7 +1,7 @@
 /** The asks as the ledger's lines add up to them. */
 import { ASKS_LIST_KIND, isKeyed, STATUS } from "../ledger/ledger.ts";
 import type { KeyedLine, LedgerLine } from "../ledger/ledger.types.ts";
-import { AUDIENCE } from "../providers/provider-contract.ts";
+import { AUDIENCE } from "../providers/provider-contract/audience.ts";
 import type { Ask, AsksState, AudienceOf, ListChange } from "./ask-fold.types.ts";
 import { rowOf } from "./ask-row.ts";
 

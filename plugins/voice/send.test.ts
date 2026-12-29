@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 
 import { speaking, writtenFormProblems } from "../../src/messaging/answers/spoken.ts";
 import { ACKNOWLEDGEMENT } from "../../src/messaging/converse.ts";
-import { AUDIENCES } from "../../src/messaging/providers/provider-contract.ts";
+import { AUDIENCES } from "../../src/messaging/providers/provider-contract/audience.ts";
 import * as copies from "./contract-constants.ts";
 import { FakeProcesses } from "./fakes/fake-processes.ts";
 import { fakeServers } from "./fakes/fake-servers.ts";

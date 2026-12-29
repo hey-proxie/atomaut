@@ -1,5 +1,4 @@
-import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.ts";
-import type { InboundEvent } from "../../../src/messaging/providers/provider-contract.types.ts";
+import type { InboundEvent, ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
 import type { DEFAULTS } from "../settings.ts";
 import type { ListenerPorts } from "./listen.types.ts";
 

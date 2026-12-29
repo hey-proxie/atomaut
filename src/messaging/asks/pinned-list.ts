@@ -1,6 +1,6 @@
 /** The pinned list message: sent, edited, replaced and pinned so that it matches the open asks. */
 import { ASKS_LIST_KIND, describeError, STATUS } from "../ledger/ledger.ts";
-import { AUDIENCE } from "../providers/provider-contract.ts";
+import { AUDIENCE } from "../providers/provider-contract/audience.ts";
 import { openAsks } from "./ask-fold.ts";
 import type { AsksEffects, Decision } from "./asks.types.ts";
 import { listFingerprint, renderList } from "./list-text.ts";

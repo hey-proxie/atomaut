@@ -10,7 +10,7 @@ import { excerptOf, HALF, isAnnouncementAsking, refusalEventOf } from "./ledger/
 import type { createLedger } from "./ledger/ledger.ts";
 import { applyLine, deliveredTimestamps, deliveryLine, describeError, foldLedger, STATUS } from "./ledger/ledger.ts";
 import type { KeyRecord, LedgerLine } from "./ledger/ledger.types.ts";
-import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
+import { AUDIENCE, AUDIENCES } from "./providers/provider-contract/audience.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";

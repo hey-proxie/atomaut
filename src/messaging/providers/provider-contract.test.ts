@@ -5,9 +5,10 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { ConformanceError } from "./conformance-error.ts";
 import { createFakeProvider, FULL_CAPABILITIES } from "./fake-provider.ts";
 import type { EditChange } from "./fake-provider.types.ts";
-import { ConformanceError, runProviderConformance } from "./provider-contract.ts";
+import { runProviderConformance } from "./provider-contract.ts";
 import type { BrokenOverride, ConformanceSkip } from "./provider-contract.types.ts";
 
 /**

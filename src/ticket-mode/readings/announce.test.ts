@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { readLedgerLines } from "../../messaging/ledger/ledger.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
-import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import { SecretFileRefusal } from "../../messaging/providers/secret.ts";
 import { announceReadings, NOTHING_ASKED, READING_CONFIG, renderAnnouncement, titleOf } from "./announce.ts";
 import type { AnnounceSeams, HostOptions } from "./announce.types.ts";

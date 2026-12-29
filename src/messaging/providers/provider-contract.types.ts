@@ -90,9 +90,6 @@ export interface MessagingProvider {
   identity?: Readonly<{ from: string }>;
 }
 
-/** How a check ends: resolved, rejected, or cut off by its deadline. */
-export type Settlement = "resolved" | "rejected" | "timed-out";
-
 /** A check that did not hold, with what was said about it. */
 export type ConformanceFailure = { check: string; message: string; };
 
@@ -107,24 +104,6 @@ export type ConformanceTally = { failures: ConformanceFailure[]; passed: string[
 
 /** The tally of a run, with the checks that did not apply. */
 export type ConformanceTallyWithSkips = ConformanceTally & { skipped: ConformanceSkip[]; };
-
-/** One condition a check asserts, with the name of what it asserts. */
-export type ConformanceCondition = { condition: boolean; };
-
-/** A check that runs only when its `applies` says so: the reason it is skipped, and what it runs. */
-export type ConditionalCheck = { applies: (provider: MessagingProvider) => boolean; reason: string; run: (provider: MessagingProvider) => Promise<void>; };
-
-/** A check that runs for every provider. */
-export type ProviderCheck = (provider: MessagingProvider) => Promise<void> | void;
-
-/** The reply from a poll, as a conformance check reads it. */
-export type PollReply = { updates?: unknown; };
-
-/** How a poll that was told to stop ended: with a reply, rejected, or not in time. */
-export type PollOutcome = { value?: PollReply; rejected?: boolean; timedOut?: boolean; };
-
-/** An action a check awaits, which may reject. */
-export type CheckAction = () => Promise<unknown>;
 
 /** A synchronous action a check attempts. */
 export type CheckAttempt = () => unknown;

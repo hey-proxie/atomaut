@@ -11,7 +11,7 @@ import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
 import { createMessenger } from "./messaging/core.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import type * as pluginModule from "./messaging/providers/plugin.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract/audience.ts";
 import type * as secretModule from "./messaging/providers/secret.ts";
 import { rows } from "./plugins/rows.ts";
 

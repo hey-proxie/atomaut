@@ -1,6 +1,6 @@
 /** A resolved ask's messages, edited to open with the tick and the outcome. */
 import { describeError, STATUS } from "../ledger/ledger.ts";
-import { AUDIENCE } from "../providers/provider-contract.ts";
+import { AUDIENCE } from "../providers/provider-contract/audience.ts";
 import type { Message } from "./ask-fold.types.ts";
 import type { AsksEffects } from "./asks.types.ts";
 import { fit } from "./cut-text.ts";
