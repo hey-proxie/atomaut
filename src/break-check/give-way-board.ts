@@ -6,7 +6,7 @@ import type { SlotRelease } from "../suite-slots/suite-slot-hold.types.ts";
 import { holdSuiteSlot, isOwnSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { waitersIn } from "../suite-slots/suite-slot-record.ts";
 import type { JobserverClient, WaitingAsk } from "../ticket-mode/jobserver/index.types.ts";
-import type { Connect, ParkableLease, Slot, Waits, Watching, WhoWaits } from "./give-way.types.ts";
+import type { Condition, Connect, ParkableLease, Slot, Waits, Watching, WhoWaits } from "./give-way.types.ts";
 
 /** An ask of the board counts once it has waited this long: a lease is called back at 60 seconds (HEY-526), so this is for what that did not serve. */
 const ASK_COUNTS_AFTER_MS = 90_000;
@@ -45,10 +45,10 @@ async function longAsks(connect: Connect): Promise<Waits[]> {
 
 const askWaits = ({ name, unit, since }: WaitingAsk): Waits => ({ key: `ask ${name} ${unit} ${since}`, name });
 
-/** The lease of the process `pid`, parked and booked again over connections of `connect`. */
-export function leaseOf(pid: number, connect: Connect): ParkableLease {
+/** The lease of the process `pid`, parked and booked again over connections of `connect`; `isShared` says whether something else computes under it. */
+export function leaseOf(pid: number, connect: Connect, isShared: Condition): ParkableLease {
   const lease = new HandedLease(pid, connect);
-  return { park: () => lease.park(), resume: (stop) => lease.resume(stop), drop: () => lease.drop() };
+  return { isShared, park: () => lease.park(), resume: (stop) => lease.resume(stop), drop: () => lease.drop() };
 }
 
 class HandedLease {

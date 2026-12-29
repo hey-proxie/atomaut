@@ -241,7 +241,9 @@ function spawnHolder(hold: Hold, index: number): ChildProcess {
 function keepUntilExit(holder: ChildProcess): void {
   holder.unref();
   holder.stdio[3]?.destroy();
-  process.once("exit", () => holder.kill("SIGKILL"));
+  const end = (): void => void holder.kill("SIGKILL");
+  process.once("exit", end);
+  holder.once("exit", () => void process.removeListener("exit", end));
 }
 
 /**

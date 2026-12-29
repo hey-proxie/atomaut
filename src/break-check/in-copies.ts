@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { present } from "../lib/present.ts";
-import { slotDirectory } from "../suite-slots/suite-slot-record.ts";
+import { hasSlotHolderBelow, slotDirectory } from "../suite-slots/suite-slot-record.ts";
 import { MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
@@ -259,7 +259,7 @@ function gateIn({ dependencies, plan }: CopyTrial, held: Held, { signal, clock, 
   const pid = Number(environment[RUN_ENV]?.split(":", 1)[0]);
   const connect = pid > 0 ? async () => connectJobserver(jobserverSocket(ticketStateDirectoryOf(environment))) : null;
   const waiting = whoWaits({ slotFolder: plan.slot.isHeld ? slotDirectory() : null, connect });
-  const lease = connect === null ? null : leaseOf(pid, connect);
+  const lease = connect === null ? null : leaseOf(pid, connect, () => hasSlotHolderBelow(slotDirectory(), pid));
   return gateOf({ waiting, slot: plan.slot, lease, shrink: () => held.shrink(), clock, stop: signal, say: complain, done });
 }
 

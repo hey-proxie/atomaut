@@ -20,6 +20,7 @@ const REQUEST: RunRequest = { job: 0, files: ["a.test.ts"], fault: null, timeLim
 const MINUTE = 60_000;
 
 const calledOff = (): void => {};
+const isNotShared = (): boolean => false;
 const neverTimed = () => calledOff;
 /** The parts of a handover that a stop ends where they are. */
 const WAITED_FOR: ReadonlySet<HandoverPart> = new Set(["look", "resume", "take"]);
@@ -118,10 +119,10 @@ async function assertRunMadeAfter(backMs: number): Promise<void> {
 }
 
 /**
- * A check whose slot, lease and time are made up: `slot` and `lease` say which it has of its own, and `parks` whether the board parks the lease. `events` is what it did. A waiter in `waiters` is served when the
+ * A check whose slot, lease and time are made up: `slot` and `lease` say which it has of its own, `parks` whether the board parks the lease, and `isShared` whether something else computes under it. `events` is what it did. A waiter in `waiters` is served when the
  * slot is released, unless it `stays`. `resume` takes `backMs`, and `during` is told of each part as it starts.
  */
-function madeUp({ slot = true, lease = true, parks = true, stays = false, backMs = 0, during = () => {} }: MadeUpCheck = {}) {
+function madeUp({ slot = true, lease = true, parks = true, stays = false, isShared = false, backMs = 0, during = () => {} }: MadeUpCheck = {}) {
   const world = { time: 0, waiters: [] as Waits[], events: [] as string[], said: [] as string[], isSlotHeld: slot, isParked: false };
   const stop = new AbortController();
   const step = (part: HandoverPart): void => {
@@ -145,6 +146,7 @@ function madeUp({ slot = true, lease = true, parks = true, stays = false, backMs
     },
     lease: lease
       ? {
+        isShared: () => isShared,
         park: async () => {
           step("park");
           world.isParked = parks;
@@ -206,6 +208,13 @@ test("HEY-575: a lease the board will not park is kept, and the slot alone is gi
   world.waiters = [WAITER];
   await run(REQUEST);
   assert.deepEqual(world.events, ["release", "shrink", "park", "take", "run"]);
+});
+
+test("HEY-575: a lease that something else computes under is neither shrunk nor parked", async () => {
+  const { world, run } = madeUp({ isShared: true });
+  world.waiters = [WAITER];
+  await run(REQUEST);
+  assert.deepEqual(world.events, ["release", "take", "run"]);
 });
 
 test("HEY-575: with no lease the slot alone is given, and in a slot of a process above the lease alone", async () => {
@@ -290,7 +299,7 @@ function parking({ lost = false, isAway = false }: MadeUpBoard = {}) {
 
 test("HEY-575: the connection that parked the lease is open until resume has answered", async () => {
   const { asked, connect } = parking();
-  const lease = leaseOf(7, connect);
+  const lease = leaseOf(7, connect, isNotShared);
   assert.equal(await lease.park(), true);
   await lease.resume(new AbortController().signal);
   assert.deepEqual(asked, ["park on 1", "resume on 1", "answered on 1", "close on 1"]);
@@ -298,23 +307,23 @@ test("HEY-575: the connection that parked the lease is open until resume has ans
 
 test("HEY-575: a connection lost during the handover is made again, and with no board the check goes on", async () => {
   const again = parking({ lost: true });
-  const lease = leaseOf(7, again.connect);
+  const lease = leaseOf(7, again.connect, isNotShared);
   await lease.park();
   await lease.resume(new AbortController().signal);
   assert.deepEqual(again.asked, ["park on 1", "resume on 1", "close on 1", "resume on 2", "answered on 2", "close on 2"]);
   const away = parking({ lost: true, isAway: true });
-  const gone = leaseOf(7, away.connect);
+  const gone = leaseOf(7, away.connect, isNotShared);
   await gone.park();
   await gone.resume(new AbortController().signal);
   assert.deepEqual(away.asked, ["park on 1", "resume on 1", "close on 1"]);
 });
 
 test("HEY-575: a board that is away parks nothing, and a stop ends the way back", async () => {
-  assert.equal(await leaseOf(7, async () => assert.fail("no board")).park(), false);
+  assert.equal(await leaseOf(7, async () => assert.fail("no board"), isNotShared).park(), false);
   const stop = new AbortController();
   stop.abort();
   const { asked, connect } = parking();
-  await assert.rejects(leaseOf(7, connect).resume(stop.signal), { name: "AbortError" });
+  await assert.rejects(leaseOf(7, connect, isNotShared).resume(stop.signal), { name: "AbortError" });
   assert.deepEqual(asked, []);
 });
 

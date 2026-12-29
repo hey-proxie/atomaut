@@ -11,8 +11,8 @@ export type WhoWaits = () => Promise<readonly Waits[]>;
 /** The suite slot of a check: `isHeld` says it is the check's own to give up, not one of a process above. */
 export type Slot = Readonly<{ isHeld: boolean; release: () => Promise<void>; take: (stop: AbortSignal) => Promise<void> }>;
 
-/** The lease a check runs under: `park` says whether the board parked it, `resume` books it again, and `drop` closes the connection, which books one still parked. */
-export type ParkableLease = Readonly<{ park: () => Promise<boolean>; resume: (stop: AbortSignal) => Promise<void>; drop: () => void }>;
+/** The lease a check runs under: `isShared` says that something else computes under it, which keeps it from being given up; `park` says whether the board parked it, `resume` books it again, and `drop` closes the connection, which books one still parked. */
+export type ParkableLease = Readonly<{ isShared: () => boolean; park: () => Promise<boolean>; resume: (stop: AbortSignal) => Promise<void>; drop: () => void }>;
 
 export type Pause = (ms: number, stop: AbortSignal) => Promise<void>;
 
@@ -60,7 +60,7 @@ export type Condition = () => boolean;
 export type HandoverPart = "release" | "shrink" | "park" | "look" | "resume" | "take";
 
 /** A check of a test whose slot, lease and time are made up: whether it has a `slot` of its own and a `lease`, which the board `parks`; whether a waiter `stays`, how long `resume` takes, and what is told of each part as it starts. */
-export type MadeUpCheck = Readonly<{ slot?: boolean; lease?: boolean; parks?: boolean; stays?: boolean; backMs?: number; during?: (part: HandoverPart) => void }>;
+export type MadeUpCheck = Readonly<{ slot?: boolean; lease?: boolean; parks?: boolean; stays?: boolean; isShared?: boolean; backMs?: number; during?: (part: HandoverPart) => void }>;
 
 /** A board of a test: its first connection is `lost` during `resume`, and it `isAway` after that one. */
 export type MadeUpBoard = Readonly<{ lost?: boolean; isAway?: boolean }>;

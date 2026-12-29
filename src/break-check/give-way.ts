@@ -4,7 +4,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { Gate, GaveWay, GiveWaySetup, RunsEnded, Tally, Waits } from "./give-way.types.ts";
+import type { Gate, GaveWay, GiveWaySetup, ParkableLease, RunsEnded, Tally, Waits } from "./give-way.types.ts";
 import type { OnSettled, Run, RunEnd, RunRequest } from "./index.types.ts";
 
 /** How long those given way to have to take what was given. */
@@ -133,13 +133,26 @@ class GivingWay {
 
   /** With the slot given up: give up the lease too, leave both to `who`, and take them again. */
   async #yieldTo(who: readonly Waits[]): Promise<void> {
-    const { shrink, lease, slot, stop } = this.#setup;
-    if (lease !== null) await shrink();
-    const isParked = (await lease?.park()) === true;
+    const { slot, stop } = this.#setup;
+    const lease = this.#ownLease();
+    const isParked = await this.#parked(lease);
     await this.#untilServed(who);
     stop.throwIfAborted();
     if (isParked) await lease?.resume(stop);
     await slot.take(stop);
+  }
+
+  /** The lease, where the check can give it up: asked once the slot is released, so that only others count. */
+  #ownLease(): ParkableLease | null {
+    const { lease } = this.#setup;
+    return lease === null || lease.isShared() ? null : lease;
+  }
+
+  /** Whether `lease` was asked down to few cores and parked. */
+  async #parked(lease: ParkableLease | null): Promise<boolean> {
+    if (lease === null) return false;
+    await this.#setup.shrink();
+    return lease.park();
   }
 
   /** Wait until none of `who` waits any more, at most a minute, and pass over from now on those who still do. */

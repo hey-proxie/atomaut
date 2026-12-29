@@ -6,9 +6,11 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { clearWaiting, lockedSlots, recordWaiting } from "../suite-slots/suite-slot-record.ts";
+import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
+import { clearWaiting, hasSlotHolderBelow, lockedSlots, recordWaiting } from "../suite-slots/suite-slot-record.ts";
 import { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
-import type { Condition } from "./give-way.types.ts";
+import type { Condition, Slot } from "./give-way.types.ts";
+import { slotOf } from "./give-way-board.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";
@@ -56,4 +58,26 @@ test("HEY-575: a waiting run gets the slot before a second trial starts, and the
   assert.equal(code, 0, report);
   assert.deepEqual(runs().toSorted((a, b) => a.localeCompare(b)), ["1", "2", "3"]);
   assertLines(report, "break-check: gives way to another run", "It gave way to other runs once", "2 faults, 2 tried, 2 caught");
+});
+
+test("HEY-575: taking the slot again and again leaves no listener behind", { skip }, async () => {
+  outsideSlots();
+  const before = process.listenerCount("exit");
+  const slot = slotOf(await holdSuiteSlot({ label: "again and again" }));
+  for (let time = 0; time < 4; time += 1) await releasedAndTaken(slot);
+  await slot.release();
+  assert.equal(process.listenerCount("exit"), before);
+});
+
+async function releasedAndTaken(slot: Slot): Promise<void> {
+  await slot.release();
+  await slot.take(new AbortController().signal);
+}
+
+test("HEY-575: a slot held below the budget run by another process counts, and the check's own does not", { skip }, async () => {
+  const folder = outsideSlots();
+  const release = await holdSuiteSlot({ label: "below" });
+  assert.equal(hasSlotHolderBelow(folder, process.ppid), false, "the check's own");
+  assert.equal(hasSlotHolderBelow(folder, process.ppid, 0), true, "another's");
+  await release();
 });
