@@ -407,6 +407,17 @@ test("the store with a tunnel gets the read door, with its floor, answering befo
   assert.ok(ran.includes("systemctl --user disable --now monitoring-door.service"));
 });
 
+test("a door that does not answer is stopped and fails the install, after the tunnel was started without it (HEY-592)", async () => {
+  const { place, ran, seams } = fakeHost();
+  const run = (command: string, arguments_: readonly string[]) => {
+    seams.run(command, arguments_);
+    if (command === process.execPath) throw new Error("the door did not answer");
+  };
+  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, run }), /the door did not answer/);
+  assert.ok(ran.indexOf("systemctl --user stop monitoring-door.service") < ran.indexOf("systemctl --user restart monitoring-tunnel.service"), ran.join("\n"));
+  assert.ok(ran.includes("systemctl --user restart monitoring-tunnel.service"));
+});
+
 test("--uninstall --dry-run names what it would remove and removes nothing", async () => {
   const { place, ran, said, seams } = fakeHost();
   await install(optionsOf(["--role=store"]), place, seams);

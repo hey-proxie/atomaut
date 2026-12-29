@@ -25,7 +25,8 @@ const METHODS: ReadonlyMap<string, string> = new Map([[PROBE_PATH, "GET"], [WRIT
 export function createReadDoor(options: DoorOptions): Server {
   const slots = slotsOf(READS_AT_ONCE, options.limits?.waitMs ?? DOOR_LIMITS.waitMs);
   return createServer((request, response) => {
-    void handled(request, response, { options, slots });
+    // A request that fails ends alone: the door carries the shipper's figures and must stay up.
+    handled(request, response, { options, slots }).catch(() => response.destroy());
   });
 }
 

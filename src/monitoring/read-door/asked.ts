@@ -8,7 +8,8 @@ export const iso = (at: number): string => new Date(at).toISOString();
 /** The window `since` and `until` name at `now`, both in milliseconds since the epoch: the last hour without them, and no further back than the stores keep. */
 export function windowOf(params: URLSearchParams, now: number): WindowOutcome {
   const asked = Number(params.get("since") ?? now - DEFAULT_WINDOW_MS);
-  const untilMs = Number(params.get("until") ?? now);
+  // Nothing is stored past now, and a time far past it is none the log line can name.
+  const untilMs = Math.min(Number(params.get("until") ?? now), now);
   if (!Number.isFinite(asked) || !Number.isFinite(untilMs)) return { error: "since and until are times in milliseconds since the epoch" };
   const sinceMs = Math.max(asked, now - MAX_BACK_MS);
   if (untilMs <= sinceMs) return { error: "until must be a time after since, and at most 30 days back" };

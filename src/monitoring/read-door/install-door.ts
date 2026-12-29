@@ -21,6 +21,8 @@ export const DOOR_UNIT = "monitoring-door.service";
 const TUNNEL_UNIT = "monitoring-tunnel.service";
 /** Left in the monitoring folder while the tunnel has not restarted on its way through the door, so that an update cut off in between restarts it the next time. */
 const TUNNEL_OWED = "tunnel.owed";
+/** Left there until a new door is enabled, so that one an update was cut off in is not taken for one somebody disabled. */
+const INSTALLING = "door.installing";
 const PROBE_PROGRAM = fileURLToPath(new URL("./probe-program.ts", import.meta.url));
 
 /** The door's unit for the monitoring folder `directory`, which runs the installed tool through `tool`, the link an update moves. */
@@ -33,13 +35,19 @@ export function proveDoor(directory: string, seams: Pick<RefreshSeams, "run">): 
   seams.run(process.execPath, [PROBE_PROGRAM, join(directory, SOCKET_FILE)]);
 }
 
+/** Stops the door and removes its socket, so that a tunnel started now goes past it. */
+export function stopDoor(directory: string, seams: Pick<RefreshSeams, "run">): void {
+  seams.run("systemctl", ["--user", "stop", DOOR_UNIT]);
+  rmSync(join(directory, SOCKET_FILE), { force: true });
+}
+
 /** Installs or renews the door of the store in `place`. A host with no tunnel gets none, and a door somebody disabled stays disabled. */
 export function refreshDoor({ place = defaultPlace(), seams = liveSeams, tool }: RefreshDoorOptions = {}): void {
   const script = join(place.dir, "tunnel.sh");
   if (!existsSync(join(place.unitDir, TUNNEL_UNIT)) || !existsSync(script)) return;
   const unit = join(place.unitDir, DOOR_UNIT);
   const installed = existsSync(unit) ? readFileSync(unit, "utf8") : null;
-  if (installed !== null && !succeeds(seams, ["--user", "is-enabled", DOOR_UNIT])) return;
+  if (installed !== null && !existsSync(join(place.dir, INSTALLING)) && !succeeds(seams, ["--user", "is-enabled", DOOR_UNIT])) return;
   const door: DoorInstall = { directory: place.dir, unit, script, seams, owed: join(place.dir, TUNNEL_OWED) };
   const old: OldFiles = { unit: installed, script: readFileSync(script, "utf8"), isTunnelRunning: succeeds(seams, ["--user", "is-active", TUNNEL_UNIT]) };
   try {
@@ -65,13 +73,17 @@ const systemctl = ({ seams }: DoorInstall, ...words: string[]): void => seams.ru
 
 /** Writes the floor and the unit, starts or restarts the door, which then runs this release's code, and waits until it answers. */
 function startDoor(door: DoorInstall, installed: string | null, rendered: string): void {
-  if (installed === null) writeFileSync(door.owed, "");
+  if (installed === null) {
+    writeFileSync(door.owed, "");
+    writeFileSync(join(door.directory, INSTALLING), "");
+  }
   writeFloor(door.directory);
   if (installed !== rendered) {
     writeFileSync(door.unit, rendered);
     systemctl(door, "daemon-reload");
   }
   systemctl(door, "enable", DOOR_UNIT);
+  rmSync(join(door.directory, INSTALLING), { force: true });
   systemctl(door, "restart", DOOR_UNIT);
   proveDoor(door.directory, door.seams);
 }
@@ -102,7 +114,9 @@ function putBack(door: DoorInstall, { unit, script, isTunnelRunning }: OldFiles)
   if (unit === null) rmSync(door.unit, { force: true });
   else writeFileSync(door.unit, unit);
   writeFileSync(door.script, script);
-  rmSync(door.owed, { force: true });
+  rmSync(join(door.directory, INSTALLING), { force: true });
+  // The tunnel now goes past the door, so the next update that gets the door up must restart it.
+  writeFileSync(door.owed, "");
   systemctl(door, "daemon-reload");
   // Said as the step's own failure, which a failed restart here must not take the place of.
   if (isTunnelRunning) succeeds(door.seams, ["--user", "restart", TUNNEL_UNIT]);

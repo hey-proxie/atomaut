@@ -77,7 +77,7 @@ Every limit that cuts an answer is said in its `cut`:
 | One store query | 10 s |
 | Reads at once | 2; a third waits 3 s and then gets a 503 |
 
-Every answer passes [the secret patterns](#secrets) again before it leaves the host. A row with a match is left out whole and counted in `hidden`. Of a key block that was logged as one entry for each line, a short last line without padding looks like any word, and can pass.
+Every answer passes [the secret patterns](#secrets) again before it leaves the host. A row with a match is left out whole and counted in `hidden`. The answer to a search by `match` is the same whether a hidden line holds the text or none does, and has no `hidden`: else a secret could be read one character at a time. A figure's labels are names the tool writes itself, so a selector on one is not held back that way. Of a key block that was logged as one entry for each line, a short last line without padding looks like any word, and can pass.
 
 **The floor.** The first install of the door writes the time to `read-door.since`, and `errors` and `lines` start no earlier: lines stored before may hold a saved secret that no pattern knows. Updates never move it, and `--uninstall` removes it. With the file missing both reads answer 503. Figures have no floor.
 

@@ -19,7 +19,7 @@ import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { FLOOR_FILE, writeFloor } from "./read-door/floor.ts";
-import { DOOR_UNIT, doorUnit, proveDoor } from "./read-door/install-door.ts";
+import { DOOR_UNIT, doorUnit, proveDoor, stopDoor } from "./read-door/install-door.ts";
 import { collectorUnit, expectedRuns, INGEST_PORTS, missedRunRules, receiveConfig, removedRules, serviceText, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan-program.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
@@ -252,14 +252,31 @@ function replaceServices(options: Options, place: Place, seams: Seams): void {
   if (dropped.length > 0) removeServices(dropped, place, seams);
   for (const unit of units) writeFileSync(join(place.unitDir, unit), unitText(unit, options, place));
   seams.run("systemctl", ["--user", "daemon-reload"]);
-  for (const unit of units) startUnit(unit, place, seams);
+  startUnits(units, place, seams);
 }
 
-/** Starts `unit`. The door has its floor before it starts, and answers before the tunnel, which ends at it, is started after it. */
-function startUnit(unit: Unit, place: Place, seams: Seams): void {
-  if (unit === DOOR_UNIT) writeFloor(place.dir);
+/** Starts each of `units`. A door that does not answer is stopped and fails the install only after the rest is started: the tunnel carries the lines without it. */
+function startUnits(units: readonly Unit[], place: Place, seams: Seams): void {
+  let doorFailure: Error | null = null;
+  for (const unit of units) doorFailure = startUnit(unit, place, seams) ?? doorFailure;
+  if (doorFailure !== null) throw doorFailure;
+}
+
+/** Starts `unit`, and returns why a door does not answer. The door has its floor before it starts, and is asked before the tunnel, which ends at it, is started after it. */
+function startUnit(unit: Unit, place: Place, seams: Seams): Error | null {
+  if (unit !== DOOR_UNIT) {
+    enableAndRestart(unit, seams);
+    return null;
+  }
+  writeFloor(place.dir);
   enableAndRestart(unit, seams);
-  if (unit === DOOR_UNIT) proveDoor(place.dir, seams);
+  try {
+    proveDoor(place.dir, seams);
+    return null;
+  } catch (error) {
+    stopDoor(place.dir, seams);
+    return error as Error;
+  }
 }
 
 /** What the file of `unit` holds for an install with `options` in `place`. */

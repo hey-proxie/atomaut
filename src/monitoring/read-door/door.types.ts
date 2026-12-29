@@ -1,3 +1,5 @@
+import type { StorePost } from "../../ticket-mode/failure-alerts/errors.types.ts";
+
 /** Where the door reads and passes on to: the two stores, and the port of the collector that takes the shipper's figures. */
 export type DoorStores = Readonly<{ logs: string; metrics: string; write: string }>;
 
@@ -36,8 +38,20 @@ export type StoreAnswer = Readonly<{ response: Response; text: string; isStopped
 /** A query posted to a store: its address, its fields, and how long and how much the door waits for. */
 export type StorePostInput = Readonly<{ url: string; body: URLSearchParams; signal: AbortSignal; limits: DoorLimits }>;
 
-/** The lines asked for: the LogsQL filter the door built, and how many of the newest. */
-export type LinesAsk = Readonly<{ filter: string; limit: number; cut: string[] }>;
+/** The lines asked for: the LogsQL filter the door built, whether it searches their text, and how many of the newest. */
+export type LinesAsk = Readonly<{ filter: string; isSearch: boolean; limit: number; cut: string[] }>;
+
+/** A post for the log store, whether its last answer was stopped, and what to say when one was. */
+export type WholeRows = Readonly<{ post: StorePost; isStopped: () => boolean; cut: () => string[] }>;
+
+/** A search of the log store: its filter and window, the post it goes by, and when it is given up. */
+export type Search = Readonly<{ filter: string; window: Window; post: StorePost; signal: AbortSignal }>;
+
+/** A page of a search: how many of the newest are left out, and how many are asked for. */
+export type Page = Readonly<{ offset: number; size: number }>;
+
+/** The newest lines that are shown, and whether more matched. */
+export type NewestLines = Judged<Row> & Readonly<{ hasMore: boolean }>;
 
 /** One series as VictoriaMetrics sends it. */
 export type StoredSeries = Readonly<{ metric: Record<string, string>; values: [number, string][] }>;

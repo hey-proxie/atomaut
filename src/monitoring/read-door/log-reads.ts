@@ -3,7 +3,7 @@ import { exactFilter, readErrors } from "../../ticket-mode/failure-alerts/errors
 import type { StorePost } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { literalPattern } from "../../ticket-mode/failure-alerts/journal.ts";
 import { countOf, iso, namesOf, windowOf } from "./asked.ts";
-import type { LinesAsk, ReadAnswer, ReadInput, Row, Window } from "./door.types.ts";
+import type { LinesAsk, NewestLines, Page, ReadAnswer, ReadInput, Row, Search, WholeRows, Window } from "./door.types.ts";
 import { fitted } from "./fit.ts";
 import { floorOf } from "./floor.ts";
 import { holdsSecret, judged, shortenedCut } from "./hidden.ts";
@@ -25,16 +25,18 @@ function flooredWindow({ params, now, directory }: ReadInput): { window: Window;
   return { window: { sinceMs: floor, untilMs: named.window.untilMs }, cut };
 }
 
-/** A post for the log store that keeps whole rows only of an answer the door stopped reading, and remembers that it did. */
-function wholeRows({ limits }: ReadInput): { post: StorePost; cut: () => string[] } {
+/** A post for the log store that keeps whole rows only of an answer the door stopped reading. It remembers whether the last answer was stopped, and whether any was. */
+function wholeRows({ limits }: ReadInput): WholeRows {
   let isStopped = false;
+  let wasEver = false;
   const post: StorePost = async (url, body, signal) => {
     const answer = await postedToStore({ url, body, signal, limits });
-    if (!answer.isStopped) return answer;
-    isStopped = true;
-    return { response: answer.response, text: answer.text.slice(0, answer.text.lastIndexOf("\n") + 1) };
+    isStopped = answer.isStopped;
+    wasEver ||= isStopped;
+    return isStopped ? { response: answer.response, text: answer.text.slice(0, answer.text.lastIndexOf("\n") + 1) } : answer;
   };
-  return { post, cut: () => (isStopped ? [`the store's answer was over ${limits.storeBytes / (1024 * 1024)} MB: its first whole rows are kept`] : []) };
+  const cut = () => (wasEver ? [`the store's answer was over ${limits.storeBytes / (1024 * 1024)} MB: its first whole rows are kept`] : []);
+  return { post, isStopped: () => isStopped, cut };
 }
 
 /** A store failure as the door says it. The store's words may quote the query, so they pass the secret check too. */
@@ -81,19 +83,46 @@ function linesAsk(params: URLSearchParams): LinesAsk | { error: string } {
   const match = params.get("match");
   const filter = [exactFilter("host", names.host), exactFilter("unit", names.unit), exactFilter("level", level ?? undefined), match ? ` _msg:~${JSON.stringify(literalPattern(match))}` : ""].join("").trim();
   const cut = asked > MAX_LINES ? [`the limit ${asked} was lowered to ${MAX_LINES} lines`] : [];
-  return { filter: filter || "*", limit: Math.min(asked, MAX_LINES), cut };
+  return { filter: filter || "*", isSearch: Boolean(match), limit: Math.min(asked, MAX_LINES), cut };
 }
 
 const lineOf = (row: Record<string, string>): Row => ({ time: row["_time"] ?? "", host: row["host"] ?? "", unit: row["unit"] ?? "", level: row["level"] ?? "", text: row["_msg"] ?? "" });
 
-/** The newest rows of `ask` in `window`, one more than the limit, so that a cut is known. */
-async function newestRows(input: ReadInput, ask: LinesAsk, { window, post }: { window: Window; post: StorePost }): Promise<Record<string, string>[]> {
-  if (window.untilMs <= window.sinceMs) return [];
-  const query = `${ask.filter} | sort by (_time desc) | limit ${ask.limit + 1} | fields _time, host, unit, level, _msg`;
+/** `size` of the newest lines of `filter` in `window`, the `offset` newest left out. */
+async function pageOf({ stores }: ReadInput, { filter, window, post, signal }: Search, { offset, size }: Page): Promise<Row[]> {
+  const query = `${filter} | sort by (_time desc) offset ${offset} limit ${size} | fields _time, host, unit, level, _msg`;
   const body = new URLSearchParams({ query, start: iso(window.sinceMs), end: iso(window.untilMs) });
-  const { response, text } = await post(`${input.stores.logs}/select/logsql/query`, body, AbortSignal.timeout(input.limits.readMs));
+  const { response, text } = await post(`${stores.logs}/select/logsql/query`, body, signal);
   if (!response.ok) throw new Error(`it answered ${response.status}`);
-  return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, string>);
+  return text.split("\n").filter((line) => line !== "").map((line) => lineOf(JSON.parse(line) as Record<string, string>));
+}
+
+/** The newest `limit` lines that hold no secret, how many were hidden, and whether more matched. One line more than the limit is asked for, so that a cut is known. */
+async function newestLines(input: ReadInput, search: Search, limit: number): Promise<NewestLines> {
+  const rows = await pageOf(input, search, { offset: 0, size: limit + 1 });
+  return { ...judged(rows.slice(0, limit)), hasMore: rows.length > limit };
+}
+
+/**
+ * The newest `limit` lines of a search by `match` that hold no secret, and whether more such lines matched. The store searches lines as they were stored, so the door asks on until it has them or there are no more:
+ * the answer is then the same whether a hidden line holds the text asked for or none does. It says no `hidden` either. Otherwise a secret could be read one character at a time.
+ */
+async function searchedLines(input: ReadInput, search: Search, { limit, isStopped }: { limit: number; isStopped: () => boolean }): Promise<NewestLines> {
+  const clean: Row[] = [];
+  let offset = 0;
+  while (clean.length <= limit) {
+    const rows = await pageOf(input, search, { offset, size: MAX_LINES + 1 });
+    clean.push(...rows.filter((row) => judged([row]).hidden === 0));
+    offset += rows.length;
+    if (rows.length === 0 || (rows.length <= MAX_LINES && !isStopped())) break;
+  }
+  return { ...judged(clean.slice(0, limit)), hasMore: clean.length > limit };
+}
+
+/** The lines `ask` asks for of `search`: none, without asking, for a window the floor left empty. */
+function linesOf(input: ReadInput, search: Search, { ask, isStopped }: { ask: LinesAsk; isStopped: () => boolean }): Promise<NewestLines> {
+  if (search.window.untilMs <= search.window.sinceMs) return Promise.resolve({ rows: [], hidden: 0, shortened: 0, hasMore: false });
+  return ask.isSearch ? searchedLines(input, search, { limit: ask.limit, isStopped }) : newestLines(input, search, ask.limit);
 }
 
 /** `GET /read/v1/lines`: the newest log lines of the window that the named fields hold, oldest first. */
@@ -104,14 +133,15 @@ export async function linesRead(input: ReadInput): Promise<ReadAnswer> {
   if ("status" in floored) return floored;
   const store = wholeRows(input);
   try {
-    const found = await newestRows(input, ask, { window: floored.window, post: store.post });
-    const clean = judged(found.slice(0, ask.limit).map(lineOf));
+    const { window } = floored;
+    const search: Search = { filter: ask.filter, window, post: store.post, signal: AbortSignal.timeout(input.limits.readMs) };
+    const clean = await linesOf(input, search, { ask, isStopped: store.isStopped });
     const fit = fitted(clean.rows);
-    const more = found.length > ask.limit ? [`more than ${ask.limit} lines matched: the newest ${ask.limit} are kept`] : [];
-    const cut = [...floored.cut, ...ask.cut, ...more, ...store.cut(), ...shortenedCut(clean.shortened), ...fit.cut];
+    const more = clean.hasMore ? [`more than ${ask.limit} lines matched: the newest ${ask.limit} are kept`] : [];
+    const cut = [...floored.cut, ...ask.cut, ...more, ...(ask.isSearch ? [] : store.cut()), ...shortenedCut(clean.shortened), ...fit.cut];
     return {
       status: 200,
-      body: { since: floored.window.sinceMs, until: floored.window.untilMs, lines: fit.rows.toReversed(), hidden: clean.hidden, cut },
+      body: { since: floored.window.sinceMs, until: floored.window.untilMs, lines: fit.rows.toReversed(), ...(!ask.isSearch && { hidden: clean.hidden }), cut },
       log: { ...floored.window, rows: fit.rows.length, cut, hidden: clean.hidden },
     };
   } catch (error) {

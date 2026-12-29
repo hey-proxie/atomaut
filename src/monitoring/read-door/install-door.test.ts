@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { upkeepSteps } from "../../host-units/unit-install-passes.ts";
 import { defaultPlace } from "../place.ts";
 import { tunnelScript } from "../render.ts";
-import { FLOOR_FILE } from "./floor.ts";
+import { FLOOR_FILE, floorOf, writeFloor } from "./floor.ts";
 import { DOOR_UNIT, doorUnit, refreshDoor } from "./install-door.ts";
 
 const OLD_SCRIPT = "#!/bin/sh\n# the script of the release before\n";
@@ -82,7 +82,7 @@ test("a new door that does not answer is taken away, and the tunnel is restarted
   const { ran, refresh, read, unit } = store({ refused: (words) => words.startsWith("probe") });
   assert.throws(refresh, /probe DIR\/read-door\.sock: refused/);
   assert.deepEqual(ran.slice(ran.indexOf("probe DIR/read-door.sock") + 1), [`disable --now ${DOOR}`, "daemon-reload", `restart ${TUNNEL}`]);
-  assert.deepEqual([unit(), read("tunnel.sh"), read("tunnel.owed")], [null, OLD_SCRIPT, null]);
+  assert.deepEqual([unit(), read("tunnel.sh"), read("tunnel.owed")], [null, OLD_SCRIPT, ""], "the restart stays owed for the update that gets the door up");
 });
 
 test("a tunnel that does not stay up gets its old script back, and its own failure is the one said", () => {
@@ -116,6 +116,40 @@ test("a tunnel that was not running is not asked whether it stays up, and an upd
   stopped.refresh();
   assert.ok(stopped.ran.includes(`try-restart ${TUNNEL}`));
   assert.equal(stopped.read("tunnel.owed"), null);
+});
+
+test("after a door was undone, the update that gets it up restarts the tunnel on it", () => {
+  const { place, ran, refresh, refuse, read } = store();
+  refresh();
+  refuse((words) => words.startsWith("probe"));
+  assert.throws(refresh, /refused/);
+  refuse(() => false);
+  ran.length = 0;
+  refresh();
+  assert.ok(ran.includes(`try-restart ${TUNNEL}`), ran.join("\n"));
+  assert.deepEqual([read("tunnel.owed"), read("tunnel.sh"), existsSync(join(place.dir, "door.installing"))], [null, tunnelScript(), false]);
+});
+
+test("a new door an update was cut off in before it was enabled is installed, not taken for a disabled one", () => {
+  const { place, ran, refresh, refuse, unit } = store();
+  writeFileSync(join(place.unitDir, DOOR), "[Unit]\n");
+  writeFileSync(join(place.dir, "door.installing"), "");
+  refuse((words) => words === `is-enabled ${DOOR}`);
+  refresh();
+  assert.ok(ran.includes(`enable ${DOOR}`));
+  assert.deepEqual([unit(), existsSync(join(place.dir, "door.installing"))], [doorUnit(place.dir, TOOL), false]);
+});
+
+test("a floor that holds no whole time is written again, and a whole one is never moved", () => {
+  const { place, read } = store();
+  for (const broken of ["", "2026", "2026-12-29T1"]) {
+    writeFileSync(join(place.dir, FLOOR_FILE), broken);
+    assert.equal(floorOf(place.dir), null, broken);
+    writeFloor(place.dir, Date.parse("2026-12-29T10:00:00.000Z"));
+    assert.equal(read(FLOOR_FILE), "2026-12-29T10:00:00.000Z\n");
+  }
+  writeFloor(place.dir, Date.now());
+  assert.equal(read(FLOOR_FILE), "2026-12-29T10:00:00.000Z\n");
 });
 
 test("an update takes the door as a step of its own, right after the collector's rules", () => {

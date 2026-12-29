@@ -60,8 +60,11 @@ export function logStore(lines: readonly StoredLine[]): (asked: Asked) => StoreR
     const held = lines.filter(isWithin(fields)).toSorted((one, two) => two.time.localeCompare(one.time));
     if (query.startsWith("event:in(failed, restart)")) return { text: "" };
     if (query.startsWith("level:=error")) return { text: jsonLines(held.map(({ text }) => ({ host: "agents", unit: "a.service", kind: text, total: "1", example: text }))) };
-    const limit = Number(/\| limit (\d+)/.exec(query)?.[1] ?? held.length);
-    return { text: jsonLines(held.slice(0, limit).map(({ time, text }) => ({ _time: time, host: "agents", unit: "a.service", level: "error", _msg: text }))) };
+    const offset = Number(/ offset (\d+)/.exec(query)?.[1] ?? 0);
+    const limit = Number(/ limit (\d+)/.exec(query)?.[1] ?? held.length);
+    const match = /_msg:~("(?:\\.|[^"\\])*")/.exec(query)?.[1];
+    const matching = match === undefined ? held : held.filter(({ text }) => new RegExp(JSON.parse(match) as string).test(text));
+    return { text: jsonLines(matching.slice(offset, offset + limit).map(({ time, text }) => ({ _time: time, host: "agents", unit: "a.service", level: "error", _msg: text }))) };
   };
 }
 

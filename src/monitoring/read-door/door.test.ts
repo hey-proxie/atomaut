@@ -54,10 +54,10 @@ describe("what the door refuses", () => {
       assert.equal((await door.read(LINES, { [name]: value })).status, 400, name);
     }
     assert.equal((await door.read(ERRORS, { host: "a\" or *" })).status, 400);
-    assert.deepEqual(door.logs, []);
+    assert.equal(door.logs.length, 0);
     await door.read(LINES, { host: "agents", unit: "a.service", level: "warn", match: `x" | delete .*` });
     const query = door.logs[0]?.fields.get("query") ?? "";
-    assert.equal(query, String.raw`host:="agents" unit:="a.service" level:="warn" _msg:~"x\" \\| delete \\.\\*" | sort by (_time desc) | limit 101 | fields _time, host, unit, level, _msg`);
+    assert.equal(query, `${String.raw`host:="agents" unit:="a.service" level:="warn" _msg:~"x\" \\| delete \\.\\*"`} | sort by (_time desc) offset 0 limit 501 | fields _time, host, unit, level, _msg`);
     assert.deepEqual([door.logs[0]?.path, door.logs[0]?.fields.get("timeout")], ["/select/logsql/query", "10s"]);
   });
 
@@ -66,7 +66,7 @@ describe("what the door refuses", () => {
     const refused = ["label_replace(up, \"a\", \"$1\", \"b\", \"(.*)\")", "LABEL_JOIN(up, \"a\", \"\", \"b\")", String.raw`l\x61bel_replace(up)`, "up # \"\nlabel_keep(up) # \"", "up{a=`x\\``} or label_del(up, \"a\")", "up{a=\"unclosed", ""];
     for (const query of refused) assert.equal((await door.read(FIGURES, { query })).status, 400, query);
     assert.equal((await door.read(FIGURES, { query: `up${" ".repeat(2000)}` })).status, 400);
-    assert.deepEqual(door.metrics, []);
+    assert.equal(door.metrics.length, 0);
     assert.equal((await door.read(FIGURES, { query: `up{name="label_replace \\" x"}` })).status, 200);
     assert.deepEqual([door.metrics[0]?.path, door.metrics[0]?.fields.get("query")], ["/api/v1/query_range", `up{name="label_replace \\" x"}`]);
   });
@@ -143,6 +143,9 @@ describe("each cut is said", () => {
     assert.equal(body["since"], NOW - 30 * DAY);
     assert.match(String(body["cut"]), /the store keeps 30 days/);
     assert.equal((await door.read(FIGURES, { query: "up" })).body["since"], NOW - 3_600_000, "the last hour without one");
+    assert.equal((await door.read(FIGURES, { query: "up", since: "9000000000000000", until: "9000000000000001" })).status, 400);
+    assert.equal((await door.read(FIGURES, { query: "up", until: "9000000000000000" })).body["until"], NOW, "nothing is stored past now");
+    assert.equal((await door.read("/read/v1")).status, 200);
   });
 });
 
@@ -159,6 +162,30 @@ describe("secrets", () => {
     const errors = await door.read(ERRORS);
     assert.deepEqual((errors.body["errors"] as { example: string }[]).map(({ example }) => example).toSorted((a, b) => a.localeCompare(b)), ordinary);
     assert.equal(errors.body["hidden"], secretLines.length);
+  });
+
+  test("a search says nothing of a hidden line: the same answer whether lines with a secret hold the text or none does", async () => {
+    const secret = MADE_UP_SECRETS["github-token"] ?? "";
+    // More hidden matches than one page holds, all newer than the clean ones.
+    const hidden = Array.from({ length: 600 }, (_, at) => ({ time: ago(1000 + at), text: `token ${secret} ${at}` }));
+    const clean = [{ time: ago(10_000), text: "token one" }, { time: ago(11_000), text: "token two" }];
+    const withHidden = await rig({ logs: logStore([...hidden, ...clean]) });
+    for (const limit of ["1", "2"]) {
+      const without = await (await rig({ logs: logStore(clean) })).read(LINES, { match: "token", limit });
+      assert.deepEqual(await withHidden.read(LINES, { match: "token", limit }), without);
+      assert.equal(without.body["hidden"], undefined);
+    }
+    const one = await withHidden.read(LINES, { match: "token", limit: "1" });
+    assert.deepEqual([textsOf(one.body), one.body["cut"]], [["token one"], ["more than 1 lines matched: the newest 1 are kept"]]);
+    assert.deepEqual(textsOf((await withHidden.read(LINES, { match: secret.slice(0, 6) })).body), []);
+  });
+
+  test("a search whose store answer the door stopped reading asks on for the rest", async () => {
+    const door = await rig({ logs: logStore(linesOf(300, "word ".repeat(800))), limits: { storeBytes: 1024 * 1024 } });
+    const { body } = await door.read(LINES, { match: "word", limit: "50" });
+    assert.equal(textsOf(body).length, 50);
+    const all = await door.read(LINES, { match: " 299", limit: "50" });
+    assert.equal(textsOf(all.body).length, 1);
   });
 
   test("a failed unit's row is judged too", async () => {
@@ -208,7 +235,7 @@ describe("the floor", () => {
     const door = await rig({ logs: logStore(around), floor });
     const before = { since: String(NOW - 900_000), until: String(NOW - 700_000) };
     assert.deepEqual([textsOf((await door.read(LINES, before)).body), (await door.read(ERRORS, before)).body["errors"]], [[], []]);
-    assert.deepEqual(door.logs, []);
+    assert.equal(door.logs.length, 0);
     assert.equal((await door.read(FIGURES, { query: "up" })).body["since"], NOW - 3_600_000);
   });
 
@@ -220,7 +247,7 @@ describe("the floor", () => {
         assert.equal(status, 503);
         assert.match(String(body["error"]), /read-door\.since is missing or unreadable/);
       }
-      assert.deepEqual(door.logs, []);
+      assert.equal(door.logs.length, 0);
       assert.equal((await door.read(FIGURES, { query: "up" })).status, 200);
     }
   });
