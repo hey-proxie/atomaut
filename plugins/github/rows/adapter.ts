@@ -1,7 +1,7 @@
 // @ts-check
 import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApiBudget, ChangeRef, Decision, EventFilter, ItemEvent, ItemRef, ItemRelations, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../../src/ticket-port/port.types.ts";
-import type { BudgetReporter, FlagEventsArguments, LabelEdits, PageCursor, Repository, StateEdit, StateTables, Subscriber, Vocab } from "./adapter.types.ts";
+import type { BudgetReporter, FlagEventsArguments, IssueAnswer, IssueNode, IssuesAnswer, LabelEdits, OpenIssuesConnection, PageCursor, ReferencedNode, Repository, StateEdit, StateTables, Subscriber, TimelineNode, Vocab } from "./adapter.types.ts";
 
 
 
@@ -74,10 +74,10 @@ const DECIDED_BY = /<!--\s*decided-by:/;
 /** The words a decision header may carry: a header is a statement of who decided, so one that cannot be written truthfully is not written. */
 const HEADER_WORD =/^[A-Za-z0-9._-]{1,64}$/;
 
-const refOf = (repository: Repository, node: any): ItemRef => ({ tracker: TRACKER, scope: String(node?.repository?.nameWithOwner ?? repository.scope), id: Number(node?.number) });
-const labelsOf = (node: any): string[] => (node?.labels?.nodes ?? []).map((label: any) => String(label?.name));
-const statusOf = (node: any, boardNumber: number): string | null => {
-  const item = (node?.projectItems?.nodes ?? []).find((n: any) => n?.project?.number === boardNumber);
+const refOf = (repository: Repository, node: ReferencedNode): ItemRef => ({ tracker: TRACKER, scope: String(node?.repository?.nameWithOwner ?? repository.scope), id: Number(node?.number) });
+const labelsOf = (node: IssueNode): string[] => (node?.labels?.nodes ?? []).map((label) => String(label?.name));
+const statusOf = (node: IssueNode, boardNumber: number): string | null => {
+  const item = (node?.projectItems?.nodes ?? []).find((n) => n?.project?.number === boardNumber);
   return typeof item?.fieldValueByName?.name === "string" ? item.fieldValueByName.name : null;
 };
 
@@ -86,7 +86,7 @@ const statusOf = (node: any, boardNumber: number): string | null => {
  * @param events the timeline events of the issue
  * @param label the label whose adder is sought
  */
-const newestAdder = (events: any[], label: string): string | null =>
+const newestAdder = (events: TimelineNode[], label: string): string | null =>
   events.findLast((event) => event.__typename === "LabeledEvent" && event.label?.name === label)?.actor?.login ?? null;
 
 /**
@@ -127,7 +127,7 @@ function readItemOf(repository: Repository, target: ItemRef): TicketItem | null 
   if (target.tracker !== TRACKER || target.scope !== repository.scope) return null;
   const node = readNode(repository, target.id);
   if (node === null) return null;
-  const timeline: any[] = node.timelineItems?.nodes ?? [];
+  const timeline: TimelineNode[] = node.timelineItems?.nodes ?? [];
   return {
     ref: target, title: String(node.title ?? ""), body: String(node.body ?? ""), state: stateOf(node, repository.vocab), flags: flagsOf(repository, node, timeline),
     relations: relationsOf(repository, node), events: eventsOf(node, timeline, repository.vocab),
@@ -175,20 +175,20 @@ function readOpenItemsFrom(repository: Repository, cursor: PageCursor, onBudget:
   if (cursor.page >= OPEN_ITEMS_MAX_PAGES) return null;
   const issues = readOpenPage(repository, cursor, onBudget);
   if (issues === null) return null;
-  const items: OpenItemSummary[] = issues.nodes.map((node: any) => openItemOf(repository, node));
+  const items: OpenItemSummary[] = issues.nodes.map((node) => openItemOf(repository, node));
   if (issues.pageInfo?.hasNextPage !== true) return items;
   const rest = readOpenItemsFrom(repository, { after: issues.pageInfo.endCursor, page: cursor.page + 1 }, onBudget);
   return rest === null ? null : [...items, ...rest];
 }
 
 /** The `issues` connection of `repository` at the page `cursor` names, or `null` for an answer with errors or without nodes. The first page's budget goes to `onBudget`. THROWS for an answer that does not parse. */
-function readOpenPage(repository: Repository, cursor: PageCursor, onBudget: BudgetReporter | undefined): any | null {
+function readOpenPage(repository: Repository, cursor: PageCursor, onBudget: BudgetReporter | undefined): OpenIssuesConnection | null {
   const arguments_ = ["api", "graphql", "-f", `query=${OPEN_ITEMS_QUERY}`, "-F", `owner=${repository.owner}`, "-F", `name=${repository.name}`];
   if (cursor.after !== null) arguments_.push("-f", `after=${cursor.after}`);
-  const parsed = JSON.parse(repository.run(arguments_));
+  const parsed: IssuesAnswer | null = JSON.parse(repository.run(arguments_));
   const issues = parsed?.errors ? null : parsed?.data?.repository?.issues;
-  if (!Array.isArray(issues?.nodes)) return null;
-  const budget: ApiBudget | null = cursor.page === 0 ? repository.vocab.pool.fromRateLimitField(parsed.data) : null;
+  if (issues === null || issues === undefined || !Array.isArray(issues.nodes)) return null;
+  const budget: ApiBudget | null = cursor.page === 0 ? repository.vocab.pool.fromRateLimitField(parsed?.data) : null;
   if (budget !== null) onBudget?.(budget);
   return issues;
 }
@@ -198,11 +198,11 @@ function readOpenPage(repository: Repository, cursor: PageCursor, onBudget: Budg
  * @param repository the repository the issue is read in
  * @param node the issue's node in the `issues` connection
  */
-function openItemOf(repository: Repository, node: any): OpenItemSummary {
+function openItemOf(repository: Repository, node: IssueNode): OpenItemSummary {
   const items = node?.projectItems;
-  const found = Array.isArray(items?.nodes) && items.nodes.some((n: any) => n?.project?.number === repository.vocab.board.number);
-  const isComplete = Array.isArray(items?.nodes) && items.nodes.length >= items.totalCount;
-  return { ref: { tracker: TRACKER, scope: repository.scope, id: node.number }, title: String(node.title ?? ""), openedAtMs: Date.parse(node.createdAt), onBoard: found ? true : (isComplete ? false : null) };
+  const found = Array.isArray(items?.nodes) && items.nodes.some((n) => n?.project?.number === repository.vocab.board.number);
+  const isComplete = Array.isArray(items?.nodes) && items.nodes.length >= Number(items.totalCount);
+  return { ref: { tracker: TRACKER, scope: repository.scope, id: node.number }, title: String(node.title ?? ""), openedAtMs: Date.parse(String(node.createdAt)), onBoard: found ? true : (isComplete ? false : null) };
 }
 
 /**
@@ -210,7 +210,7 @@ function openItemOf(repository: Repository, node: any): OpenItemSummary {
  * @param repository the repository the issue is in
  * @param id the issue's number
  */
-function readNode(repository: Repository, id: number): any | null {
+function readNode(repository: Repository, id: number): IssueNode | null {
   try {
     return issueNodeIn(JSON.parse(repository.run(["api", "graphql", "-f", `query=${ITEM_QUERY}`, "-F", `owner=${repository.owner}`, "-F", `name=${repository.name}`, "-F", `number=${id}`])), id);
   } catch {
@@ -219,7 +219,7 @@ function readNode(repository: Repository, id: number): any | null {
 }
 
 /** The issue `id` in the parsed answer `parsed`, or `null` when the answer carried errors or named another issue. */
-function issueNodeIn(parsed: any, id: number): any | null {
+function issueNodeIn(parsed: IssueAnswer | null, id: number): IssueNode | null {
   const issue = parsed?.errors ? null : parsed?.data?.repository?.issue;
   return issue !== null && typeof issue === "object" && issue.number === id ? issue : null;
 }
@@ -234,7 +234,7 @@ function wasStateChanged(repository: Repository, target: ItemRef, change: StateC
 }
 
 /** What `change` writes to the issue `node`, leaving out what the issue already has, in the project's `vocab`. */
-function editOf(vocab: Vocab, node: any, change: StateChange): StateEdit {
+function editOf(vocab: Vocab, node: IssueNode, change: StateChange): StateEdit {
   const have = new Set(labelsOf(node));
   const byState = stateLabelEdits(vocab.tables, have, change.state);
   const edit: StateEdit = { add: new Set(byState.add), remove: new Set(byState.remove), status: change.state === undefined ? null : statusToWrite(node, vocab.board.number, change.state) };
@@ -253,7 +253,7 @@ function stateLabelEdits(tables: StateTables, have: ReadonlySet<string>, state: 
 }
 
 /** The board Status a change to `state` moves the issue `node` to on board `boardNumber`, or `null` when the state has no Status or the issue is on it already. */
-function statusToWrite(node: any, boardNumber: number, state: TicketState): string | null {
+function statusToWrite(node: IssueNode, boardNumber: number, state: TicketState): string | null {
   const named = STATUS_OF[state];
   return named === null || statusOf(node, boardNumber) === named ? null : named;
 }
@@ -306,12 +306,12 @@ function isEventWanted(filter: EventFilter, event: PortEvent): boolean {
   return filter.ref === undefined || (filter.ref.tracker === event.ref.tracker && filter.ref.scope === event.ref.scope && filter.ref.id === event.ref.id);
 }
 
-function relationsOf(repository: Repository, node: any): ItemRelations {
+function relationsOf(repository: Repository, node: IssueNode): ItemRelations {
   const body = String(node.body ?? "");
   return {
-    blockedBy: (node.blockedBy?.nodes ?? []).filter((b: any) => b?.state !== "CLOSED").map((b: any) => refOf(repository, b)),
+    blockedBy: (node.blockedBy?.nodes ?? []).filter((b) => b?.state !== "CLOSED").map((b) => refOf(repository, b)),
     parent: node.parent ? refOf(repository, node.parent) : null,
-    children: (node.subIssues?.nodes ?? []).map((child: any) => refOf(repository, child)),
+    children: (node.subIssues?.nodes ?? []).map((child) => refOf(repository, child)),
     linkedChanges: linkedChangesOf(repository, node),
     notBefore: repository.vocab.waits.notBeforeDate(body),
     waitingFor: repository.vocab.waits.parse(body).map((wait) => wait.text),
@@ -320,17 +320,17 @@ function relationsOf(repository: Repository, node: any): ItemRelations {
 
 function linkedChangesOf(repository: Repository, node: Parameters<typeof relationsOf>[1]): ChangeRef[] {
   return (node.closedByPullRequestsReferences?.nodes ?? [])
-    .map((pr: any) => ({ host: TRACKER, id: `${String(pr?.repository?.nameWithOwner ?? repository.scope)}#${pr?.number}` }));
+    .map((pr) => ({ host: TRACKER, id: `${String(pr?.repository?.nameWithOwner ?? repository.scope)}#${pr?.number}` }));
 }
 
-function eventsOf(node: any, items: any[], vocab: Vocab): ItemEvent[] {
+function eventsOf(node: IssueNode, items: TimelineNode[], vocab: Vocab): ItemEvent[] {
   const out: ItemEvent[] = [{ at: String(node.createdAt), actor: node.author?.login ?? null, kind: "item-opened" }];
   for (const item of items) out.push(...eventsOfItem(item, vocab));
   return out;
 }
 
 /** The events one timeline `item` is, in the vocabulary's `labels` and `tables`: a posted decision, a change of state or a flag added or removed; none for any other item. */
-function eventsOfItem(item: any, { labels, tables }: Vocab): ItemEvent[] {
+function eventsOfItem(item: TimelineNode, { labels, tables }: Vocab): ItemEvent[] {
   const at = String(item.createdAt);
   if (item.__typename === "IssueComment") return DECIDED_BY.test(String(item.body ?? "")) ? [{ at, actor: item.author?.login ?? null, kind: "decision-posted" }] : [];
   const label = String(item.label?.name ?? "");
@@ -358,7 +358,7 @@ function flagOfLabel(label: string, { answerPrefix, lanePrefix, outOfRelease }: 
   return ["priority", "hold", outOfRelease].includes(label) ? (label as TicketFlag) : null;
 }
 
-function flagsOf(repository: Repository, node: any, events: any[]): TicketFlag[] {
+function flagsOf(repository: Repository, node: IssueNode, events: TimelineNode[]): TicketFlag[] {
   const flags = new Set<TicketFlag>();
   for (const label of labelsOf(node)) {
     const flag = carriedFlagOf(repository, label, events);
@@ -368,7 +368,7 @@ function flagsOf(repository: Repository, node: any, events: any[]): TicketFlag[]
 }
 
 /** The flag the label `label` carries in `repository` on an issue with the timeline `events`, or `null`. `chairman-priority` is carried only when a chairman added the label. */
-function carriedFlagOf(repository: Repository, label: string, events: any[]): TicketFlag | null {
+function carriedFlagOf(repository: Repository, label: string, events: TimelineNode[]): TicketFlag | null {
   if (label !== CHAIRMAN_PRIORITY_LABEL) return flagOfLabel(label, repository.vocab.labels);
   const adder = newestAdder(events, label);
   return adder !== null && repository.chairmanLogins.includes(adder) ? "chairman-priority" : null;
@@ -381,7 +381,7 @@ function carriedFlagOf(repository: Repository, label: string, events: any[]): Ti
  * @param vocab.tables the state labels, both ways
  * @param vocab.board the project's board
  */
-function stateOf(node: any, { tables, board }: Vocab): TicketState | null {
+function stateOf(node: IssueNode, { tables, board }: Vocab): TicketState | null {
   if (node.state === "CLOSED") return "done";
   for (const label of labelsOf(node)) {
     const state = tables.stateOfLabel.get(label);

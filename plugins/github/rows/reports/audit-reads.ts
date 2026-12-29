@@ -1,7 +1,7 @@
 import type { AuditUnreadable, ClosingReference, ListedIssue, ListedIssueField, ListedPage, ListedPull, MergedCloser, StockTimelineEvent } from "../../../../src/plugins/contracts/code-host-rows-audit.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { LabelName, OptionalLabelName, RepositoryArguments, RepositoryRowArguments } from "../index.types.ts";
-import type { AliasedNodesArguments, BlockedByArguments, ClosingIssueNumbersResult, ClosingReferencesResult, HeartbeatVariableArguments, IssueListingArguments, ListedEntries, MilestoneTitle, MilestoneTitleArguments, NewestLabeledArguments, NodesOfArguments, ParsedAnswer, PullListingArguments, ReopenedAtResult, ReportedOpenIssues, RepositoryNode, RepositoryNumbersArguments, RowLabelsAndState, ValuesById } from "./audit-reads.types.ts";
+import type { AliasedAnswer, AliasedNode, AliasedNodesArguments, BlockedByArguments, BlockerTimelineEvent, ClosersAnswer, ClosingIssueNumbersResult, ClosingReferencesResult, DescribedMilestone, HeartbeatVariableArguments, IssueListingArguments, ListedEntries, MilestoneTitleArguments, NewestLabeledArguments, NodesOfArguments, ParsedAnswer, PullListingArguments, ReopenedAtResult, ReportedOpenIssues, RepositoryNode, RepositoryNumbersArguments, RowLabelsAndState, ValuesById,ViewedLabelsAndState } from "./audit-reads.types.ts";
 
 /**
  * An answer of the wrong shape is refused in the words its caller would use (the audit's "refusing to guess" lines), so each line's prefix is the caller's.
@@ -13,7 +13,7 @@ const unreadable = (words: string): AuditUnreadable => ({ unreadable: words });
  * The lines `gh api --jq` printed, one JSON object per line.
  * @param out the text `gh` printed
  */
-const jsonLines = (out: string): any[] =>out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
+const jsonLines = <Line>(out: string): Line[] => out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
 
 export function reportedOpenIssueNumbersOf({ repo, run }: RepositoryArguments): ReportedOpenIssues | AuditUnreadable {
   const raw = run(["api", `search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open`)}`, "--paginate", "--jq", ".items[].number"]);
@@ -96,7 +96,7 @@ export function closingReferencesOf({ repo, numbers, run }: RepositoryNumbersArg
     select: (n) => `issue(number: ${n}) { number closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } }`,
     readNodes: (issue) => {
       const nodes = issue.closedByPullRequestsReferences?.nodes;
-      return Array.isArray(nodes) ? nodes.map((r: any) => ({ number: r.number, state: r.state, mergedAt: r.mergedAt ?? null })) : [];
+      return Array.isArray(nodes) ? nodes.map((r) => ({ number: r.number, state: r.state, mergedAt: r.mergedAt ?? null })) : [];
     } });
   return "values" in read ? { references: read.values } : read;
 }
@@ -125,17 +125,17 @@ function aliasedRepositoryNodes<Value>({ repo, alias, numbers, select, response,
 function repositoryNodeIn(raw: string, response: string): RepositoryNode | AuditUnreadable {
   const read = jsonParsedFrom(raw);
   if (read === null) return unreadable(`gh's ${response} response was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}`);
-  const node = (read.parsed as any)?.data?.repository;
+  const node = (read.parsed as AliasedAnswer | null)?.data?.repository;
   if (!node || typeof node !== "object") return unreadable(`gh's ${response} response had no repository -- refusing to guess. Got: ${JSON.stringify(read.parsed).slice(0, 300)}`);
   return { node };
 }
 
 function valuesOfNodes<Value>({ node, alias, numbers, response, readNodes }: NodesOfArguments<Value>): ValuesById<Value> | AuditUnreadable {
   const values = new Map<number, Value>();
-  const at = (index: number) => node[`${alias}${index}`];
+  const at = (index: number): AliasedNode => node[`${alias}${index}`] as AliasedNode;
   for (const [index, asked] of numbers.entries()) {
     if (typeof at(index)?.number !== "number") return unreadable(`${alias === "p" ? "PR" : "issue"} #${asked} is missing from the ${response} response -- refusing to guess. Got: ${JSON.stringify(at(index) ?? null).slice(0, 300)}`);
-    values.set(at(index).number, readNodes(at(index), index) as Value);
+    values.set(Number(at(index).number), readNodes(at(index), index) as Value);
   }
   return { values };
 }
@@ -155,7 +155,7 @@ export function closingIssueReferencesOf({ repo, numbers, run }: RepositoryNumbe
     select: (n) => `pullRequest(number: ${n}) { number closingIssuesReferences(first: 20) { nodes { number } } }`,
     readNodes: (pull) => {
       const nodes = pull.closingIssuesReferences?.nodes;
-      return Array.isArray(nodes) ? nodes.map((r: any) => r.number).filter((n: unknown) => typeof n === "number") : [];
+      return Array.isArray(nodes) ? nodes.map((r) => r.number).filter((n) => typeof n === "number") : [];
     } });
   return "values" in read ? { references: read.values } : read;
 }
@@ -178,13 +178,14 @@ export function newestCommentAtOf({ repo, number, run }: RepositoryRowArguments)
 }
 
 export function milestoneDescriptionOf({ repo, title, run }: MilestoneTitleArguments): string | null {
-  const milestones = JSON.parse(run(["api", `repos/${repo}/milestones?state=all`, "--jq", "[.[]|{title,description}]"]));
-  return milestones.find((m: MilestoneTitle) => m.title === title)?.description ?? null;
+  const milestones: DescribedMilestone[] = JSON.parse(run(["api", `repos/${repo}/milestones?state=all`, "--jq", "[.[]|{title,description}]"]));
+  return milestones.find((m) => m.title === title)?.description ?? null;
 }
 
 export function blockedByAddedAtOf({ repo, holder, blocker, run }: BlockedByArguments): string | null {
-  const events = JSON.parse(run(["api", `repos/${repo}/issues/${holder}/timeline`, "--paginate", "--slurp"])).flat();
-  const added = events.filter((event: any) => event.event === "blocked_by_added" && event.blocked_by?.number === blocker).map((event: any) => String(event.created_at));
+  const pages: BlockerTimelineEvent[][] = JSON.parse(run(["api", `repos/${repo}/issues/${holder}/timeline`, "--paginate", "--slurp"]));
+  const events = pages.flat();
+  const added = events.filter((event) => event.event === "blocked_by_added" && event.blocked_by?.number === blocker).map((event) => String(event.created_at));
   return added.length === 0 ? null : added.toSorted((a: string, b: string) => (a < b ? -1 : Number(a > b))).at(-1) ?? "";
 }
 
@@ -193,16 +194,17 @@ export function stockTimelineEventsOf({ repo, number, run }: RepositoryRowArgume
 }
 
 export function rowLabelsAndStateOf({ repo, number, run }: RepositoryRowArguments): RowLabelsAndState {
-  const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels,state"]));
-  return { labels: (read.labels ?? []).map((label: any) => String(label.name)), state: String(read.state) };
+  const read: ViewedLabelsAndState = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels,state"]));
+  return { labels: (read.labels ?? []).map((label) => String(label.name)), state: String(read.state) };
 }
 
 export function mergedClosersOf({ repo, number, run }: RepositoryRowArguments): MergedCloser[] {
   const [owner, name] = repo.split("/", 2);
   const query = `{ repository(owner: "${owner}", name: "${name}") { issue(number: ${number}) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }`;
-  const nodes = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  const answer: ClosersAnswer | null = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]));
+  const nodes = answer?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
   if (!Array.isArray(nodes)) throw new TypeError(`the closing pull requests of #${number} could not be read (an answer with no \`nodes\`)`);
-  return nodes.filter((n: any) => n?.state === "MERGED" && n?.mergedAt).map((n: any) => ({ number: Number(n.number), mergedAt: String(n.mergedAt) }));
+  return nodes.filter((n) => n?.state === "MERGED" && n?.mergedAt).map((n) => ({ number: Number(n.number), mergedAt: String(n.mergedAt) }));
 }
 
 export function closedAtOf({ repo, number, run }: RepositoryRowArguments): number | null {

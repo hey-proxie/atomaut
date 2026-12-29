@@ -1,7 +1,8 @@
 import { SWEEP_MS } from "../calls/call-counter.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { hasHeadMergeBotAsync, MERGE_BOT_FILE, MERGE_BOT_GATE } from "../merge-flow/merge-flow.ts";
-import type { Clock, FilesReadOptions, FlowGateAsk, HeadBotReading, OpenPage, OpenPageReader, PageInfoLike, ParsedRepository, PullNode, PullRead, PullReadOptions, PullSnapshotDependencies, PullSnapshots, ReadStarter, RepositoryReadOptions, RepositoryReads, RepositorySnapshot, RollupSummary, SettleOptions, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
+import type { BaseRuleNode, RequiredCheckNode } from "./pull-node.types.ts";
+import type { Clock, FilesAnswer, FilesReadOptions, FlowGateAsk, HeadBotReading, OpenPage, OpenPageReader, PageInfoLike, ParsedRepository, PullNode, PullRead, PullReadOptions, PullsAnswer, PullSnapshotDependencies, PullSnapshots, ReadStarter, RepositoryReadOptions, RepositoryReads, RepositorySnapshot, RollupSummary, SettleOptions, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
@@ -313,13 +314,13 @@ async function snapshotOfRepository({ gh, repository, now }: RepositoryReadOptio
 }
 
 async function readOpenPage(gh: AsyncGh, parsed: ParsedRepository, after: string | null): Promise<OpenPage> {
-  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${LIST_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, ...(after === null ? [] : ["-f", `after=${after}`])]));
+  const answer: PullsAnswer | null = JSON.parse(await gh(["api", "graphql", "-f", `query=${LIST_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, ...(after === null ? [] : ["-f", `after=${after}`])]));
   const repository = answer?.data?.repository;
   const list = repository?.pullRequests;
   if (typeof repository?.isPrivate !== "boolean" || !Array.isArray(list?.nodes)) throw new TypeError("the open pull requests were not in the answer");
   if (!list.nodes.every(isPullNode)) throw new Error("a pull request of the open list could not be read");
   const next = nextCursorOf(list.pageInfo);
-  const nodes: PullNode[] = await Promise.all(list.nodes.map((node: PullNode) => wholeNode(gh, parsed, node)));
+  const nodes: PullNode[] = await Promise.all(list.nodes.map((node) => wholeNode(gh, parsed, node)));
   return { flow: { private: repository.isPrivate, mergeBot: isPresent(repository.bot) }, nodes, next };
 }
 
@@ -332,7 +333,7 @@ async function readOnePull({ gh, repository, number }: PullReadOptions): Promise
 async function readMoreFiles({ gh, repository, number, cursor }: FilesReadOptions): Promise<unknown> {
   const parsed = repositoryOf(repository);
   if (parsed === null) throw new Error(`${repository} is not owner/name`);
-  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${FILES_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`, "-f", `cursor=${cursor}`]));
+  const answer: FilesAnswer | null = JSON.parse(await gh(["api", "graphql", "-f", `query=${FILES_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`, "-f", `cursor=${cursor}`]));
   return answer?.data?.repository?.pullRequest?.files;
 }
 
@@ -369,10 +370,10 @@ async function pullReadOrNull(gh: AsyncGh, parsed: ParsedRepository, number: num
 
 /** The pull request `number` of the repository `parsed` as `gh` reads it, or null for an answer that is not a whole pull request. THROWS for an answer that does not parse. */
 async function readPullNode(gh: AsyncGh, parsed: ParsedRepository, number: number): Promise<PullRead | null> {
-  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${ONE_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`]));
+  const answer: PullsAnswer | null = JSON.parse(await gh(["api", "graphql", "-f", `query=${ONE_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`]));
   const repository = answer?.data?.repository;
   const node: unknown = repository?.pullRequest;
-  if (!isPullNode(node) || typeof repository.isPrivate !== "boolean") return null;
+  if (!isPullNode(node) || typeof repository?.isPrivate !== "boolean") return null;
   return { node: await wholeNode(gh, parsed, node), flow: { private: repository.isPrivate, mergeBot: isPresent(repository.bot) } };
 }
 
@@ -386,7 +387,7 @@ async function withEveryCheck(gh: AsyncGh, parsed: ParsedRepository, node: PullN
   const commit = node.commits?.nodes?.[0]?.commit;
   const rollup = commit?.statusCheckRollup;
   if (rollup?.contexts?.pageInfo?.hasNextPage !== true) return node;
-  const { contexts, cut } = await readRestOfRollup(rollup.contexts, (cursor) => gh(laterPageArguments(CHECKS_QUERY, parsed, { oid: String(commit.oid), cursor })));
+  const { contexts, cut } = await readRestOfRollup(rollup.contexts, (cursor) => gh(laterPageArguments(CHECKS_QUERY, parsed, { oid: String(commit?.oid), cursor })));
   return { ...node, rollupCut: cut, commits: { nodes: [{ commit: { ...commit, statusCheckRollup: { ...rollup, contexts } } }] } };
 }
 
@@ -428,11 +429,11 @@ export function rollupOf(node: PullNode): RollupSummary {
  * The names of the checks the base branch requires: those of its rulesets (`REQUIRED_STATUS_CHECKS`) and of its branch protection. Each pull request's own base is read, so a stacked pull request is judged by its own.
  * @param baseRef the base branch as GitHub answered it, with its rules and branch protection
  */
-export function requiredNamesOf(baseRef: any): Set<string> {
+export function requiredNamesOf(baseRef: PullNode["baseRef"]): Set<string> {
   const names = new Set<string>();
-  const rules: any[] = baseRef?.rules?.nodes ?? [];
+  const rules = baseRef?.rules?.nodes ?? [];
   for (const rule of rules) if (rule?.type === "REQUIRED_STATUS_CHECKS") requireRuleChecks(names, rule);
-  const protectionChecks: any[] = baseRef?.branchProtectionRule?.requiredStatusChecks ?? [];
+  const protectionChecks = baseRef?.branchProtectionRule?.requiredStatusChecks ?? [];
   for (const check of protectionChecks) requireContext(names, check);
   return names;
 }
@@ -442,8 +443,8 @@ export function requiredNamesOf(baseRef: any): Set<string> {
  * @param names the required names gathered so far
  * @param rule the rule, as the query answers it
  */
-function requireRuleChecks(names: Set<string>, rule: any): void {
-  const ruleChecks: any[] = rule.parameters?.requiredStatusChecks ?? [];
+function requireRuleChecks(names: Set<string>, rule: BaseRuleNode): void {
+  const ruleChecks = rule.parameters?.requiredStatusChecks ?? [];
   for (const check of ruleChecks) requireContext(names, check);
 }
 
@@ -453,6 +454,6 @@ function requireRuleChecks(names: Set<string>, rule: any): void {
  * @param names the required names gathered so far
  * @param check the check the query answered, or a rule's required-status-check entry
  */
-function requireContext(names: Set<string>, check: any): void {
+function requireContext(names: Set<string>, check: RequiredCheckNode): void {
   if (typeof check?.context === "string") names.add(check.context);
 }

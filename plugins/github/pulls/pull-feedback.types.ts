@@ -4,7 +4,7 @@ import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { Authored } from "../account-match.types.ts";
 import type { failingChecks } from "./pull-check-reading.ts";
 import type { Check } from "./pull-check-reading.types.ts";
-import type { PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
+import type { PullNode, PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
 
 /** The author of a review or comment as GitHub gives it, or null for a deleted account. */
 export type Login = NonNullable<Authored["author"]> | null;
@@ -22,28 +22,13 @@ export type FilesPage = { nodes: { path: string }[]; pageInfo: { hasNextPage: bo
 export type ChangedFiles = { paths: string[]; complete: boolean };
 
 /** What `flowRequiresOf` is asked: the snapshots, the repository, the pull request's node and the repository's flow. */
-export type FlowRequiresReading = { snapshots: PullSnapshots; repository: string; pr: Record<string, any>; flow: RepositoryFlow };
+export type FlowRequiresReading = { snapshots: PullSnapshots; repository: string; pr: PullNode; flow: RepositoryFlow };
 
 /** Whether an author's review or comment is one that counts. */
 export type AuthorPredicate = (author: Login) => boolean;
 
-/** A review as the pull request's query answers it, with the fields the feedback reads. */
-export type Review = { state: string; submittedAt?: string; author: Login; commit: { oid?: string } | null };
-
-/** A review as the feedback items read it: its state, when it was submitted, and its author. */
-export type ReviewNode = { state: string; submittedAt: string; author: Login };
-
-/** A conversation comment or review comment as the feedback items read it: when it was posted and its author. */
-export type CommentNode = { createdAt: string; author: Login };
-
-/** A review thread as the query answers it: its comments, unread past the first page. */
-export type ReviewThreadNode = { comments?: { nodes?: unknown[] } };
-
 /** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
 export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } };
-
-/** A conversation comment as the query answers it, with the fields the review comment reads. */
-export type Comment = { createdAt?: string; lastEditedAt: string | null; body?: string; url?: string; author: Login };
 
 /** The queue's part of the feedback, left out when the host did not say. */
 export type QueueFeedback = { queue?: PullQueue };
@@ -64,7 +49,7 @@ export type ReviewDecisionFeedback = { reviewDecision?: ReviewDecision };
 export type CommentReviewFeedback = Pick<PullFeedback, "commentReviewAtHead">;
 
 /** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
-export type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: AuthorPredicate; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;
+export type Reading = Readonly<{ pr: PullNode; ask: FeedbackAsk; others: AuthorPredicate; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;
 
 /** The feedback of one pull request as `feedbackOf` gives it, before its files are added. */
 export type FeedbackWithoutFiles = Omit<PullFeedback, "files" | "filesComplete">;
@@ -105,3 +90,6 @@ export type AuthorSpec = { login: string; __typename: string };
 
 /** A check run of a test that may carry a name: the minute it completed, and whether the base requires it. */
 export type NamedRunSpec = RunSpec & { name?: string };
+
+/** A file of a page of changed files, before its path is checked. */
+export type ListedFile = { path?: unknown };

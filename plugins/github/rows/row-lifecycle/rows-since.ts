@@ -1,8 +1,9 @@
 /** The `run` is handed in and nothing here spawns `gh`. */
+import type { ListedRow, SelectedRow } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { Page, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CollectedRows } from "./index.types.ts";
 import { readUnlessRefused } from "./rows-by-label.ts";
-import type { CutShort, FoldPageArguments, FoldPageResult, NewestMergedOfArguments, NodesCarrying, PageCall, PageWalkResult, ReadMergedPullRequestsArguments, ReadRowsSinceArguments, ReadRowsSinceAsyncArguments, RowsSinceDependencies, WalkedRows, WindowCutShortCarrying } from "./rows-since.types.ts";
+import type { ConnectionAnswer, ConnectionRead, CutShort, FoldPageArguments, FoldPageResult, NewestMergedOfArguments, NodesCarrying, PageCall, PageWalkResult, ReadMergedPullRequestsArguments, ReadRowsSinceArguments, ReadRowsSinceAsyncArguments, RowsSinceDependencies, WalkedRows, WindowCutShortCarrying } from "./rows-since.types.ts";
 
 /** A GraphQL connection page is 100 at most. */
 export const SINCE_PAGE_SIZE = 100;
@@ -30,11 +31,11 @@ export function isSinceRead(arguments_: readonly string[]): boolean {
  * @param deps the read's helpers
  * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
-export async function readRowsSinceAsync({ ask, run }: ReadRowsSinceAsyncArguments, { WindowCutShort }: WindowCutShortCarrying): Promise<any[]> {
+export async function readRowsSinceAsync({ ask, run }: ReadRowsSinceAsyncArguments, { WindowCutShort }: WindowCutShortCarrying): Promise<ListedRow[]> {
   const walk = pageWalk(ask, WindowCutShort);
   let step: CollectedRows | PageCall = { args: walk.first };
   while ("args" in step) step = walk.fold(await run(step.args));
-  return step.rows.map(asListJson);
+  return step.rows.map((row) => asListJson(row) as ListedRow);
 }
 
 /**
@@ -80,12 +81,12 @@ export function foldPage({ ask, rows, page, pagesRead }: FoldPageArguments, Wind
 }
 
 /** The rows of `all` that are inside the window of `ask` when `all` reaches past it (the `newest` asked for, or those before the first row older than `since`), or `null` when it does not. */
-function windowCut(ask: SinceRead, all: any[]): any[] | null {
+function windowCut(ask: SinceRead, all: SelectedRow[]): SelectedRow[] | null {
   if (ask.newest !== undefined) return all.length >= ask.newest ? all.slice(0, ask.newest) : null;
   if (ask.since === undefined) return null;
   const from = Date.parse(ask.since);
   const field = orderField(ask);
-  const cut = all.findIndex((row) => Date.parse(row?.[field]) < from);
+  const cut = all.findIndex((row) => Date.parse(String(row?.[field])) < from);
   return cut === -1 ? null : all.slice(0, cut);
 }
 
@@ -95,7 +96,7 @@ function windowCut(ask: SinceRead, all: any[]): any[] | null {
  * @param ask the read's ask: the kind of rows and the repository
  */
 export function parsePage(raw: string, ask: SinceRead): Page {
-  const parsed = JSON.parse(raw);
+  const parsed: ConnectionAnswer | null = JSON.parse(raw);
   const connection = parsed?.data?.repository?.[ask.kind];
   if (!Array.isArray(connection?.nodes)) throw connectionRefusal(ask, parsed);
   const hasNextPage = connection.pageInfo?.hasNextPage === true;
@@ -109,7 +110,7 @@ export function parsePage(raw: string, ask: SinceRead): Page {
  * @param ask the read's ask: the kind of rows and the repository
  * @param parsed the payload the page came back as
  */
-function connectionRefusal(ask: SinceRead, parsed: any): Error {
+function connectionRefusal(ask: SinceRead, parsed: ConnectionAnswer | null): Error {
   return new Error(`the ${ask.kind} of ${ask.repo} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
 }
 
@@ -117,7 +118,7 @@ function connectionRefusal(ask: SinceRead, parsed: any): Error {
  * The page's end cursor when it names a non-empty one, else `null`.
  * @param connection the connection the page holds, already known to hold `nodes`
  */
-function endCursorOf(connection: any): string | null {
+function endCursorOf(connection: ConnectionRead): string | null {
   const cursor = connection.pageInfo?.endCursor;
   return typeof cursor === "string" && cursor !== "" ? cursor : null;
 }
@@ -185,7 +186,7 @@ export function readMergedPullRequests({ repo, select, run, window, base }: Read
   if ("newest" in window) return newestMergedOf({ ask: { kind: "pullRequests", states, orderBy: "CREATED_AT", repo, select: fields, newest: window.newest }, run, base }, dependencies);
   const ask: SinceRead = { kind: "pullRequests", states, orderBy: "UPDATED_AT", repo, select: fields, since: window.since, ...(window.maxPages !== undefined && { maxPages: window.maxPages }) };
   const from = Date.parse(window.since);
-  return readRowsSince({ ask, run }, dependencies).filter((row) => Date.parse(row.mergedAt) >= from && (base === undefined || row.baseRefName === base)).map(asListJson);
+  return readRowsSince({ ask, run }, dependencies).filter((row) => Date.parse(String(row.mergedAt)) >= from && (base === undefined || row.baseRefName === base)).map(asListJson);
 }
 
 function newestMergedOf({ ask, run, base }: NewestMergedOfArguments, dependencies: RowsSinceDependencies): Record<string, unknown>[] {
@@ -202,7 +203,7 @@ function newestMergedOf({ ask, run, base }: NewestMergedOfArguments, dependencie
  * @param deps.pool what core knows of GitHub's rate-limit answers, to note a refusal with
  * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
-export function readRowsSince({ ask, run, log }: ReadRowsSinceArguments, { pool, WindowCutShort }: RowsSinceDependencies): any[] {
+export function readRowsSince({ ask, run, log }: ReadRowsSinceArguments, { pool, WindowCutShort }: RowsSinceDependencies): SelectedRow[] {
   if (ask.since === undefined && ask.newest === undefined) throw new Error("readRowsSince needs `since` or `newest`: an unbounded read of a connection is a read of every row there is");
   if (ask.since !== undefined && !Number.isFinite(Date.parse(ask.since))) throw new Error(`readRowsSince: \`since\` is not a time: ${ask.since}`);
   const what = `the ${ask.kind} of ${ask.repo} (${ask.states.join("/")}), ${ask.since === undefined ? `${ask.newest} newest` : `since ${ask.since}`}`;

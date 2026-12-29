@@ -149,10 +149,9 @@ export type RollupCheck = {
   status?: string;
   state?: string;
   startedAt?: string;
-  detailsUrl?: string;
   targetUrl?: string;
   workflowName?: string;
-} & Partial<{ conclusion: string | null; completedAt: string | null }>;
+} & Partial<{ conclusion: string | null; completedAt: string | null; detailsUrl: string | null }>;
 
 /** A pull request of the newest listed against `main`, with what decides whether it is stalled. */
 export type MainPullRollup = { number: number; headRefOid: string; autoMergeRequest: { enabledAt: string } | null; statusCheckRollup: MainRollupCheck[] | null; isDraft: boolean };

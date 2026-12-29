@@ -32,10 +32,10 @@ export type ArchivedFlow = { archived: boolean; flow: RepositoryFlow };
 export type AliasesOf<T> = { named: (NamedRepositoryKey & RepositoryParts)[]; none: Record<string, T | null> };
 
 /** What reading an aliased answer is asked besides the repositories and their fields: the reader of one repository's answer and the `gh` runner. */
-export type AliasedRead<T> = { read: (answer: any) => T | null; run: Gh };
+export type AliasedRead<T> = { read: (answer: unknown) => T | null; run: Gh };
 
 /** What answering named repositories is asked besides them: every repository's null, the answer's `data` and the reader of one repository's answer. */
-export type AnsweredBy<T> = { none: Record<string, T | null>; data: Record<string, unknown> | null; read: (answer: any) => T | null };
+export type AnsweredBy<T> = { none: Record<string, T | null>; data: Record<string, unknown> | null; read: (answer: unknown) => T | null };
 
 /** What one page of an organisation's listing says: the whole answer (`listed`), that GitHub finds no organisation by that login, that the listing cannot be read, or the repositories of this page and the cursor of the next. */
 export type Page = "not an organisation" | null | Readonly<{ listed: readonly ListedRepository[]; after: string | undefined }>;
@@ -54,3 +54,17 @@ export type AnsweringOptions = { failing?: boolean };
 
 /** What a test's listed repository is made with: whether it is archived, its ruleset's rule types, whether it requires `gate`, its enforcement, and its auto-merge and arm flags. */
 export type ListedOptions = { archived?: boolean; rules?: string[]; gate?: boolean; enforcement?: string; autoMerge?: boolean; arm?: boolean };
+
+/** One rule of a ruleset, as the rulesets selection answers it. */
+export type RuleNode = { type?: unknown; parameters?: { requiredStatusChecks?: { context?: unknown }[] } };
+
+/** One ruleset of a repository: how it is enforced, and its rules. */
+export type RulesetNode = { enforcement?: unknown; rules?: { nodes?: RuleNode[] } };
+
+/** A repository as these queries answer it: each field is there when its query asked for it and GitHub could read it. */
+export type RepositoryAnswer = {
+  name?: unknown; autoMergeAllowed?: unknown; isPrivate?: unknown; isArchived?: unknown; bot?: unknown; headBot?: unknown; object?: unknown; rulesets?: { nodes?: RulesetNode[] };
+} & Partial<{ defaultBranchRef: { name?: unknown } | null }>;
+
+/** An organisation as one page of its listing answers it. */
+export type OrganisationAnswer = { repositories?: { nodes?: RepositoryAnswer[]; pageInfo?: { hasNextPage?: unknown; endCursor?: unknown } } };
