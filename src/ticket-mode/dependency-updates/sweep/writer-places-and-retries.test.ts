@@ -66,3 +66,35 @@ test("A11-255: a run the board no longer holds takes its request back, so the ne
   assert.equal(rig.writers().length, 1);
   assert.ok(rig.logs.some((line) => /is not on the board, so the next sweep asks again/.test(line)));
 });
+
+/** The first writer run of `rig`, ended with nothing to file, naming `tickets`. */
+function findsNothing(rig: ReturnType<typeof board>, tickets: readonly string[]): void {
+  rig.finish(0, []);
+  rig.store.set({ ...rig.store.get(), writers: rig.writers().map((run) => ({ ...run, nothingToFile: { reason: "fixed already", tickets } })) });
+}
+
+test("HEY-555: a request with nothing to file that names a ticket is recorded as filed with it, and is not queued", async () => {
+  const rig = board();
+  rig.major();
+  await rig.sweep();
+  findsNothing(rig, ["HEY-416"]);
+  await rig.sweep();
+  await rig.sweep();
+  assert.deepEqual(rig.state().tickets["o/r:@x/y@2"], { state: "filed", ticket: "HEY-416", queue: false, queued: false });
+  assert.deepEqual([rig.queued, rig.writers().length], [[], 1]);
+});
+
+test("HEY-555: a request with nothing to file and no ticket is not asked again within a day, even on a new release", async () => {
+  const rig = board();
+  rig.major();
+  await rig.sweep();
+  findsNothing(rig, []);
+  await rig.sweep();
+  rig.moveTo("v2.0.0");
+  rig.advance(SLOW_RETRY_MS - 1);
+  await rig.sweep();
+  assert.equal(rig.writers().length, 1);
+  rig.advance(1);
+  await rig.sweep();
+  assert.equal(rig.writers().length, 2);
+});

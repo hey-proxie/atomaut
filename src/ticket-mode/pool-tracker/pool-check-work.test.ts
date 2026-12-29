@@ -321,3 +321,31 @@ test("HEY-470: a verifier's other verdicts that close nothing still park the che
   const later = again.checks()["A-1#1"];
   assert.deepEqual([later.state, later.dueAt], ["open", START + 48 * HOUR]);
 });
+
+const NOTHING = { kind: "nothing-to-file", reason: "the recording\nis in NBF-1" };
+
+test("HEY-555: a work request with nothing to file sends its check back to a verifier run, which is given the reason", async () => {
+  const board = world([planned("A-1#1")]);
+  await board.sweep();
+  await board.tick();
+  await board.answers(board.quick()[0].id, NOTHING);
+  assert.deepEqual([board.checks()["A-1#1"].runner, board.checks()["A-1#1"].work?.nothingToFile], ["agent", NOTHING.reason]);
+  await board.sweep();
+  await board.tick();
+  const brief = readFileSync(join(writerDirectory(board.settings, board.verifiers()[0].id), "brief.md"), "utf8");
+  assert.match(brief, /there was nothing to file: the recording is in NBF-1\n/);
+  assert.equal(board.quick().length, 1, "no second request for the work");
+});
+
+test("HEY-555: a request the board stopped before recording is read by the sweep, and is not said to be stuck", async () => {
+  const { said, restore } = heardOnStderr();
+  const board = world([planned("A-1#1")]);
+  await board.sweep();
+  const { id } = board.quick()[0];
+  board.endWithKeys(id, []);
+  board.store.set({ ...board.store.get(), writers: board.writers().map((run) => (run.id === id ? { ...run, nothingToFile: { reason: "done already", tickets: ["N-7"] } } : run)) });
+  await board.sweep();
+  restore();
+  assert.deepEqual(board.checks()["A-1#1"].work?.tickets, ["N-7"]);
+  assert.deepEqual(said.filter((line) => line.includes("filed no ticket")), []);
+});

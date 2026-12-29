@@ -76,6 +76,7 @@ export type ApprovedPull = Readonly<{ url: string; head: string }>;
  * A `resumed` event is a run whose agent works again after the run had ended: a parked run, or one the board had marked crashed. A `talk-dropped` event is a queued talk session that did not happen, so the finished run it replaced is back: a person `removed` it, or it `failed` to start, with the first line of why.
  * A `finished` event's `outcome` is the kind of outcome the run ended on, and `reason` the one it gave, where it has one.
  * A `tracker-write` event is a failed write of the run's result to the tracker: the `failures`th, and the first line of the error the tracker or the network gave.
+ * A `request-ended` event is in the log of a ticket whose run asked for a new ticket (HEY-555): the request `request` found nothing to file, for `reason`, and names the existing `tickets`.
  * An `outcome-unread` event is a round whose transcript could not be read, so no outcome record was written for it: `reason` says why. Its tokens are unknown, never 0.
  */
 export type EventBody =
@@ -108,6 +109,7 @@ export type EventBody =
   | Readonly<{ kind: "talk-dropped"; step: TalkDroppedStep; reason?: string }>
   | Readonly<{ kind: "tracker-write"; step: TrackerWriteStep; failures: number; error: string }>
   | Readonly<{ kind: "outcome-unread"; reason: string }>
+  | Readonly<{ kind: "request-ended"; request: string; reason: string; tickets: readonly string[] }>
   | Readonly<{ kind: "dismissed"; left?: string }>
   | Readonly<{ kind: "removed" }> & PlanKept
   | Readonly<{ kind: "requeued"; why: RequeueWhy; from?: EventChoice; to?: EventChoice; next?: true }>;

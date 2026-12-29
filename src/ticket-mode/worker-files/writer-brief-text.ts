@@ -14,6 +14,7 @@ import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import type { Priority } from "../run-filing/writer.ts";
 import { MAX_CREATED, PRIORITIES } from "../run-filing/writer.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
+import { NOTHING_TO_FILE_RULE } from "../run-filing/brief.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import { reposText } from "./brief-sections.ts";
 import type { WriterRunInputs, WriterTeamInput } from "./writer-brief-text.types.ts";
@@ -196,8 +197,11 @@ Write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 \`\`\`json
 { "kind": "created", "created": ["A11-140"] }
 { "kind": "needs-human", "reason": "<why the run cannot finish, which the board shows as its failure>", "created": ["A11-140"] }
+{ "kind": "nothing-to-file", "reason": "<why there is no ticket to write, with the evidence>", "tickets": ["A11-12"] }
 \`\`\`
 
 List in \`created\` every ticket you made, each by its key. Write \`created\` once every ticket is filed and its plan is attached. Write \`needs-human\` only when the run cannot finish at all, and then list in \`created\` any ticket you made before it stopped, so the board shows it. The board checks each key against the tickets this run created, so a key it did not make fails the run.
+
+${NOTHING_TO_FILE_RULE}
 `;
 }

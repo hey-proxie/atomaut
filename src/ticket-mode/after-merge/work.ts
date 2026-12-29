@@ -3,6 +3,7 @@
  * The After-merge checks that need work before anyone can read them (HEY-470): a verifier run only reads, so a check that needs something made, switched, captured or deployed waits on a follow-up ticket. Its functions are PURE.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { closeCheck, EVIDENCE_CHARS, lineKey } from "./checks.ts";
 import type { BoardClose, CheckWork, SendToWork, SettledAt, TicketStates, WaitingCheck } from "./work.types.ts";
@@ -60,7 +61,8 @@ export function sendToWork(file: ChecksFile, id: string, sent: SendToWork): Chec
   const { title, why, now } = sent;
   const check = file.checks[id];
   if (check === undefined || check.state !== "open") return file;
-  if (check.work?.doneBy !== undefined) return closedByBoard(file, id, { result: "failed", evidence: `still needs work after ${check.work.doneBy}: ${why}`, now });
+  const had = check.work?.doneBy ?? (check.work?.nothingToFile === undefined ? undefined : "a request that found nothing to file");
+  if (had !== undefined) return closedByBoard(file, id, { result: "failed", evidence: `still needs work after ${had}: ${why}`, now });
   const waiting: CheckRecord = { ...withoutKeys(check, "needs", "waitingFor"), runner: "ticket", verifier: { run: null, tries: check.verifier?.tries ?? 0 }, work: { title, why, from: "verifier" } };
   return withChecks(file, [waiting]);
 }
@@ -131,6 +133,23 @@ export const recordWorkTickets = (file: ChecksFile, filed: ReadonlyMap<string, r
     const tickets = check.work.request === undefined ? undefined : filed.get(check.work.request);
     return tickets === undefined ? [] : { ...check, work: { ...check.work, tickets } };
   }));
+
+/**
+ * The file with each check that waits on a request of `ended`, which found nothing to file (HEY-555), following the existing tickets it named as if the request had filed them, or, when it named none, given back to a
+ * verifier run with the reason. A check that goes back has had its one round of work.
+ * @param file the checks on record
+ * @param ended what each request found, by request
+ */
+export const endWorkWithNothingToFile = (file: ChecksFile, ended: ReadonlyMap<string, NothingToFile>): ChecksFile =>
+  withChecks(file, awaitingWork(file).filter(({ work }) => work.tickets === undefined).flatMap((check) => {
+    const found = check.work.request === undefined ? undefined : ended.get(check.work.request);
+    return found === undefined ? [] : [afterNothing(check, found)];
+  }));
+
+function afterNothing(check: WaitingCheck, { reason, tickets }: NothingToFile): CheckRecord {
+  if (tickets.length > 0) return { ...check, work: { ...check.work, tickets } };
+  return { ...check, runner: "agent", verifier: { run: null, tries: 0 }, work: { ...check.work, nothingToFile: reason } };
+}
 
 /**
  * The file with the requests of `gone` forgotten, so their work is asked for again: they left the board with no ticket recorded.

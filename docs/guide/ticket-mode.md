@@ -249,7 +249,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   run's log keeps the crash's reason, a new-ticket run's retry is its own request (`<id>-retry`) naming the failed one, and a publish run records why it
   was started again. No retry repeats work already done or an outward act: a new-ticket run that filed a ticket, or whose record of them cannot be read,
   a publish run seen working or that wrote its links file, a grill run (its `needs-human` is its question), the board's check runs, the dependency
-  sweep's runs (it asks again itself) and a run you stopped are not retried. A new-ticket retry respects the three unfinished requests, and waits while
+  sweep's runs (it asks again itself) and a run you stopped are not retried. A writer that finds nothing to file (the defect is already fixed, or one ticket already asks for all of it) ends `nothing-to-file`, which is no failure: the request reads Done with the reason, is not retried and is not in Needs you, and the ticket whose run asked gets the reason in its run log and in one comment (HEY-555). A new-ticket retry respects the three unfinished requests, and waits while
   the queue is paused. The Timeline reads "Queued again — an automatic fallback instead of a stop for a
   person". Retry still works, and gives the ticket its retry again. A new-ticket request that failed for good is listed in `needs_attention` as
   `request-failed` (HEY-285): one item for all the requests whose failure reads the same once ids, keys, numbers and quoted names are taken out,

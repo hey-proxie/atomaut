@@ -388,3 +388,15 @@ describe("the Timeline's ticket process rows", () => {
     expect(rowOfStep("failed", "port 8080 is in use")[1]).toBe("port 8080 is in use · 1 min ago");
   });
 });
+
+describe("the Timeline of a run whose ticket request found nothing to file (HEY-555)", () => {
+  const ended: RunEvent = { at: NOW - MINUTE, kind: "request-ended", request: "w1", reason: "fixed already\nmore", tickets: [] };
+
+  it("says so in grey with the first line of why, and leaves the newest step of the run as it was", () => {
+    const rows = rowsOf([{ at: NOW - 30 * MINUTE, kind: "started", model: "opus", effort: "max", instance: "agents" }, ended]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Asked for a ticket: nothing to file", "1 min ago · fixed already", "grey"],
+      ["Started", "30 min ago · opus/max", "amber"],
+    ]);
+  });
+});

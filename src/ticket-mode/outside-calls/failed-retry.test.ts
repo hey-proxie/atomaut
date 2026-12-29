@@ -360,3 +360,9 @@ test("HEY-289: a publish run caught by a restart still says why it failed in the
   const written = await stderrOf(() => lostPublish({}));
   assert.ok(written.includes("ticket:serve: the publish run failed (the pool restarted while it was running) error=publish-run-failed run=p1\n"), written.join(""));
 });
+
+test("HEY-555: a retry keeps who asked for the request", () => {
+  const queued = queueWriter(emptyQueue(2), { ...REQUEST, model: "sonnet", effort: "medium", agent: "NBF-2" }, 0);
+  const failed = { ...queued, writers: queued.writers?.map((run) => ({ ...run, phase: "finished" as const, failure: "it crashed" })) };
+  assert.equal(writerOf(retryWriter(failed, "w1", 1).queue, "w1-retry")?.agent, "NBF-2");
+});

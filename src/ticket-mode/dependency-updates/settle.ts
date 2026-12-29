@@ -1,5 +1,6 @@
 // @ts-check
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import { STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
 import { firstLine, releaseOf, sayOnce } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";
@@ -61,6 +62,11 @@ async function settleFinishedRun(context: SweepContext, ended: RequestEnd): Prom
  * @param ended the ticket key the request is for, the request's state and the writer's run that ended
  */
 function recordEnd(context: SweepContext, ended: RequestEnd): void {
+  const { nothingToFile } = ended.run;
+  if (nothingToFile !== undefined) {
+    recordNothingToFile(context, ended, nothingToFile);
+    return;
+  }
   if (ended.run.tickets.length === 0) {
     failNoTicket(context, ended);
     return;
@@ -74,6 +80,17 @@ function failNoTicket(context: SweepContext, ended: RequestEnd): void {
   const reason = run.failure ?? "the run made no ticket";
   state.tickets[key] = failedEntry(context, entry, { attempts: entry.attempts + 1, reason });
   deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} made no ticket (${reason})`);
+}
+
+/** A request that found nothing to file (HEY-555): the existing ticket it named is the entry's, which the board does not queue; with none it is declined, and asked for again a day on at the earliest. */
+function recordNothingToFile(context: SweepContext, ended: RequestEnd, { reason, tickets }: NothingToFile): void {
+  const { key, entry } = ended;
+  const { deps, state } = context;
+  const [ticket] = tickets;
+  state.tickets[key] = ticket === undefined
+    ? { ...failedEntry(context, entry, { attempts: entry.attempts + 1, reason: `there is nothing to file: ${firstLine(reason)}` }), declined: true }
+    : { state: "filed", ticket, queue: false, queued: false };
+  deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} found nothing to file${ticket === undefined ? "" : ` and named ${ticket}`}`);
 }
 
 function recordMadeTickets(context: SweepContext, ended: RequestEnd): void {
