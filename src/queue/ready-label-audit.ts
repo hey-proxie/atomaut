@@ -15,14 +15,15 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
 export {READY_LABEL} from "../claims/claim-labels.ts";
-import { fetchOpenIssuesChecked, inScope,    } from "../ready-label-audit/tracker-walk.ts";
+import { fetchOpenIssuesChecked } from "../ready-label-audit/tracker-walk.ts";
+import { inScope } from "../ready-label-audit/tracker-walk/audit-scope.ts";
 export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
 export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
-export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk.ts";
+export { fetchReadyRowsWithBodies } from "../ready-label-audit/tracker-walk/labelled-row-reads.ts";
 import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
 import type { StaleClaim } from "../ready-label-audit/dead-claims.types.ts";
 import {  reportBothBoardLabels, reportHandClaims, reportMutexViolations, reportStateLabels, reportStrandedByIncompleteDecline } from "../ready-label-audit/label-contradictions.ts";
-import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk/audit-scope.types.ts";
 import type {
   AuditCheck, AuditCheckInput, AuditOptions, AuditResult, AuditTrackerInput, BranchAgeLine, CheckGaps, CommandRunner, CredentialGapInput, FailedCheck, PartialAudit, RefusalInput,
   RunCheckInput, SkippedCheckInput, TrackerDeclaration,

@@ -6,8 +6,9 @@ import { labelsToStrip } from "../close-rows-for-merged-pr.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { LabelledIssue } from "./index.types.ts";
 import type { ClosedDebrisRow } from "./reachability-and-debris.types.ts";
-import { fetchAllIssues, fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
+import { fetchAllIssues, fetchOpenIssuesChecked } from "./tracker-walk.ts";
 import type { StatedIssue } from "./tracker-walk.types.ts";
+import { rowName } from "./tracker-walk/audit-scope.ts";
 
 /**
  * Reports open rows that carry neither `backlog` nor `ready`, which the gate cannot reach at all.

@@ -5,7 +5,8 @@ import { READY_LABEL } from "../claims/claim-labels.ts";
 import { umbrellaEdge } from "../holds/wait-condition.ts";
 import { proseBlockers } from "../holds/waiting-condition.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
-import { ghRun, issuePages, listUntilShort, rowName, trackerRepository } from "./tracker-walk.ts";
+import { rowName, trackerRepository } from "./tracker-walk/audit-scope.ts";
+import { ghRun, issuePages, listUntilShort } from "./tracker-walk/page-walk.ts";
 import type { IssueWithWaits, RowWithEdges, UmbrellaEdge, UmbrellaEdgeInput } from "./waits-and-umbrella-edges.types.ts";
 
 /**

@@ -11,7 +11,10 @@ import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { OUT_OF_RELEASE_MILESTONE } from "../project/project-vocabulary.ts";
 import type { CoverageDisagreement, DriftRows, GuidanceDrift, NumberedRow, ReleaseDriftRead } from "./coverage-and-filing-checks.types.ts";
 import type { ClosedIssue } from "./index.types.ts";
-import { fetchClosedCompletedIssues, ghRun, issuePages, listUntilShort, readLabelledRows, trackerRepository } from "./tracker-walk.ts";
+import { fetchClosedCompletedIssues } from "./tracker-walk.ts";
+import { trackerRepository } from "./tracker-walk/audit-scope.ts";
+import { readLabelledRows } from "./tracker-walk/labelled-row-reads.ts";
+import { ghRun, issuePages, listUntilShort } from "./tracker-walk/page-walk.ts";
 
 const CRITERION_COVERAGE_PATH =
   fileURLToPath(new URL("../../../judge/src/criterion-coverage.ts", import.meta.url));

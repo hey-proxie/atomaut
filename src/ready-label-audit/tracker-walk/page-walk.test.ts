@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { substituteCodeHost } from "../plugins/active.ts";
-import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import { issuePages, pullPages } from "./tracker-walk.ts";
+import { substituteCodeHost } from "../../plugins/active.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import { issuePages, pullPages } from "./page-walk.ts";
 
 /** A code host of contract 5.11, whose listings answer `issues` and `pulls`: a field a row has none of given as `null`, or a listing that could not be read. */
 const hostListing = (issues: object, pulls: object) => ({ rows: { runnerWith, issueListingOf: () => issues, pullListingOf: () => pulls } }) as unknown as CodeHost;
