@@ -17,6 +17,13 @@ export type HealthSources = Readonly<{
   version: string;
   /** How long one plugin's checks may run, all of them at once, before they are reported as not finished (the board's page: `CHECK_MS`). Absent: they run one after another, to the end. */
   limitMs?: number;
+  /** The host file's providers as it reads now, so a secret whose place changed during a run is read there too. Absent: `providers` alone. */
+  providersNow?: () => Providers;
+  /** Values to take out beside the stored ones: a secret being saved, which may be replaced again within one run. */
+  alsoWithheld?: () => readonly string[];
+  /** The platform and home folder the stored secrets are read for. Absent: this process's. */
+  platform?: string;
+  home?: string;
 }>;
 
 /**
@@ -56,3 +63,6 @@ export type Deferred<T> = () => T | Promise<T>;
 
 /** Makes the messaging check of the host, which answers once it has run. */
 export type MessagingCheck = () => Promise<MessagingChecked>;
+
+/** Rewrites a sentence, such as to take a secret's value out of it. */
+export type ScrubText = (text: string) => string;

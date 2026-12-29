@@ -1,4 +1,6 @@
 // @ts-check
+import { homedir } from "node:os";
+
 import { TOOL_ROOT } from "../install/paths.ts";
 import { versionNameOf } from "../install/tool-copy/tool-versions.ts";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
@@ -6,10 +8,13 @@ import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { blockOf } from "./concerns.ts";
 import { pluginHealth } from "./health.ts";
 import type { Failure, PluginHealth } from "./health.types.ts";
-import type { Checked, CheckRun, Deferred, HealthSources, Late, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, PluginFound, Target, Task } from "./health-read.types.ts";
+import type { Checked, CheckRun, Deferred, HealthSources, Late, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, PluginFound, ScrubText, Target, Task } from "./health-read.types.ts";
 import { settingsOfBlock } from "./loader.ts";
+import type { LoadResult } from "./loader.types.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
+import { cutOut, scrubbedRefusals, storedSecrets, withheldWords } from "./stored-secrets.ts";
+import type { StoredSecrets } from "./stored-secrets.types.ts";
 import type { MessagingState } from "./view.types.ts";
 
 export const CHECK_MS = 10_000;
@@ -72,17 +77,74 @@ export function checkEnabled(sources: HealthSources, outOfProcess: OutOfProcess)
 
 /**
  * Asks each target, then the messaging plugin, for its checks: all at once, each within the limit, when there is one. A check that does not finish in time is one failing row of its own, so one hung program never holds up the rest. Without a limit (doctor) they run one after another, to the end.
+ * What they say is scrubbed of the stored secrets ({@link scrubbed}).
  * @param sources the health read, whose limit sets whether the checks run together
  * @param targets the plugins asked for their checks
  * @param messagingOf asks for the messaging plugin's checks, or null when none is enabled
  */
 async function checkTargets(sources: HealthSources, targets: readonly Target[], messagingOf: MessagingCheck): Promise<Checked> {
+  const before = await secretsNow(sources);
+  const found = await askedTargets(sources, targets, messagingOf);
+  const after = await secretsNow(sources);
+  const { provider } = await messagingStateOf(sources);
+  return scrubbed(found, [before, after], provider);
+}
+
+/**
+ * What is stored now, with the values being saved.
+ * @param sources the health read, which names the places and reads them
+ */
+async function secretsNow(sources: HealthSources): Promise<StoredSecrets> {
+  const { catalog, providers, providersNow, blocks, deps, platform = process.platform, home = homedir(), alsoWithheld } = sources;
+  const stored = await storedSecrets({ catalog, providers: providersNow === undefined ? [providers] : [providers, providersNow()], blocks, messaging: await messagingStateOf(sources), deps, platform, home });
+  return { values: [...stored.values, ...(alsoWithheld?.() ?? [])], unread: stored.unread };
+}
+
+/** What the checks of `targets` and `messagingOf` said, as they said it, within the limit of `sources`. */
+async function askedTargets(sources: HealthSources, targets: readonly Target[], messagingOf: MessagingCheck): Promise<Checked> {
   const { limitMs } = sources;
   const own = targets.map(({ name, run }) => () => checksOf(name, run, limitMs));
   const [found, messaging] = limitMs === undefined ? [await inTurn(own), await messagingOf()] : await Promise.all([together(own), messagingOf()]);
   const checks: Record<string, readonly PluginCheck[]> = Object.fromEntries(found.map(({ name, rows }) => [name, rows]));
   if (messaging !== null && "checks" in messaging) checks[messaging.provider] = messaging.checks;
   return { checks, messagingFailure: messaging !== null && "failure" in messaging ? messaging.failure : null, late: [...found.filter(({ isLate }) => isLate).map(({ name }) => ({ name, row: name })), ...lateMessaging(messaging)] };
+}
+
+/**
+ * The one place every check's words pass before they leave: the stored secrets, as they were before the checks started and as they are once all have ended, are cut out of them.
+ * @param found what the checks said
+ * @param readings what was stored before and after
+ * @param messaging the messaging plugin's name, or null when none is named
+ */
+function scrubbed(found: Checked, readings: readonly StoredSecrets[], messaging: string | null): Checked {
+  const scrub = cutOut(readings.flatMap(({ values }) => values));
+  const unread: Readonly<Record<string, string>> = Object.assign({}, ...readings.map((reading) => reading.unread));
+  const checks = Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map((row) => scrubbedRow(row, scrub, unread[name]))]));
+  const failure = found.messagingFailure;
+  if (failure === null) return { ...found, checks };
+  const service = messaging === null ? undefined : unread[messaging];
+  return { ...found, checks, messagingFailure: service === undefined ? { why: scrub(failure.why), fix: scrub(failure.fix) } : withheldWords(service) };
+}
+
+/**
+ * A check row with the values cut out of every word of it, or, for a plugin whose secret is unknown, with none of its words but its name; its repair still runs, under words of core's own. `ok` and `warning` are no words.
+ * @param row the check row, as the plugin wrote it
+ * @param row.name what the check is called
+ * @param row.ok whether it passed
+ * @param row.detail what it found
+ * @param row.fix the one thing to do
+ * @param row.warning whether a passing row is worth attention
+ * @param row.repair what repairs it, which says what it does
+ * @param scrub takes the values out of a sentence
+ * @param unread the Keychain service that could not be read, when the plugin's secret is unknown
+ */
+function scrubbedRow({ name, ok, detail, fix, warning, repair }: PluginCheck, scrub: ScrubText, unread: string | undefined): PluginCheck {
+  const kept = { name: scrub(name), ok, ...(warning !== undefined && { warning }) };
+  if (unread !== undefined) {
+    const words = withheldWords(unread);
+    return { ...kept, detail: words.why, fix: words.fix, ...(repair !== undefined && { repair: { ...repair, says: `the repair of ${kept.name} (its words are withheld)` } }) };
+  }
+  return { ...kept, detail: scrub(detail), fix: typeof fix === "string" ? scrub(fix) : fix, ...(repair !== undefined && { repair: { ...repair, says: scrub(repair.says) } }) };
 }
 
 /** The messaging plugin's entry among the late checks, when `messaging` says they did not finish. */
@@ -204,5 +266,11 @@ async function messagingChecksOf(sources: HealthSources, state: MessagingState, 
  */
 export async function loadPlugins(sources: HealthSources): Promise<Loaded> {
   const load = await sources.load(sources.providers, sources.catalog, { deps: sources.deps, blocks: sources.blocks });
-  return { load, messaging: await messagingStateOf(sources) };
+  return { load: await withoutSecrets(sources, load), messaging: await messagingStateOf(sources) };
+}
+
+/** The loader's refusals in `load` quote what a plugin threw while it was built, so they lose the secrets `sources` names as a check's words do. Nothing is read when there is none. */
+async function withoutSecrets(sources: HealthSources, load: LoadResult): Promise<LoadResult> {
+  if (load.refusals.length === 0) return load;
+  return { ...load, refusals: scrubbedRefusals(load.refusals, await secretsNow(sources)) };
 }

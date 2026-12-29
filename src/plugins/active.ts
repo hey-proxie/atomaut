@@ -1,8 +1,10 @@
 // @ts-check
+import { homedir } from "node:os";
+
 import { messagingHelpers } from "../messaging/providers/plugin-helpers.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
-import type { ActivationMemo, ActivationOptions, Active, ExposureDefaultInput, ImplementationInput, LoadedForBlocks, OptionalImplementationInput, RealPluginDependenciesOptions } from "./active.types.ts";
+import type { ActivationMemo, ActivationOptions, Active, BuiltBlocks, ExposureDefaultInput, ImplementationInput, LoadedForBlocks, OptionalImplementationInput, RealPluginDependenciesOptions } from "./active.types.ts";
 import { receivingCodeHost } from "./code-host-answers.ts";
 import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substitutedHost, substituteHost } from "./code-host-slot.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
@@ -13,8 +15,10 @@ import type { Reviewer } from "./contracts/reviewer.types.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
 import { loadDefault, loadEnabled } from "./loader.ts";
+import type { LoadResult } from "./loader.types.ts";
 import type { Catalog, LoadedPlugin, PluginDependencies } from "./manifest.types.ts";
 import { publishingHelpers } from "./publishing-helpers.ts";
+import { scrubbedRefusals, storedSecrets } from "./stored-secrets.ts";
 import { trackerAnswersRead } from "./tracker-answers.ts";
 export { coreRowsHelpers, loadedCodeHost, PluginActivationRefusal } from "./code-host-slot.ts";
 export { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
@@ -55,9 +59,17 @@ export function activatePlugins(providers: Providers, catalog: Catalog, options:
 export async function loadActive(providers: Providers, catalog: Catalog, options: ActivationOptions): Promise<Active> {
   const { deps, importModule, blocks = PROVIDER_BLOCKS } = options;
   const { loaded: enabled, refusals } = await loadEnabled(providers, catalog, { deps, importModule, blocks });
-  if (refusals.length > 0) return refused(refusals.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "), { final: refusals.every(({ final }) => final === true) });
+  if (refusals.length > 0) return refusedLoad(refusals, { providers, catalog, deps, blocks });
   const loaded = await loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled });
   return activeOf({ providers, loaded, blocks });
+}
+
+/** Refuses, naming each plugin of `refusals` and why, with the secrets the plugins of `built` have stored cut out of it: a plugin may quote one as it throws, and this reaches the log. */
+async function refusedLoad(refusals: LoadResult["refusals"], built: BuiltBlocks): Promise<never> {
+  const { providers, catalog, deps, blocks } = built;
+  const stored = await storedSecrets({ catalog, providers: [providers], blocks, messaging: { provider: null, why: "no messaging plugin is built here" }, deps, platform: process.platform, home: deps.env.HOME ?? homedir() });
+  const said = scrubbedRefusals(refusals, stored).map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; ");
+  return refused(said, { final: refusals.every(({ final }) => final === true) });
 }
 
 async function loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled }: ExposureDefaultInput): Promise<readonly LoadedPlugin[]> {
