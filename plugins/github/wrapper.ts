@@ -14,6 +14,7 @@ import { refusalOf } from "./wrapper/write-refusal.ts";
 
 /**
  * The host's `gh` wrapper: what it is rendered as, whether the installed copy still matches, whether it may be written, and whether the minter it names can mint. `wrapper/` holds the template and each of those; the two runs of the minter stay here.
+ * Imports Node's modules, core's types (ADR 0001), the parts in `wrapper/` and the roles in `app-token/`, and nothing else.
  */
 
 /**
