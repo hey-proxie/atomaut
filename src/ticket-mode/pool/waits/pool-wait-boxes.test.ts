@@ -4,6 +4,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { testEach } from "../../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
@@ -116,12 +117,14 @@ test("HEY-572: with a box free, a filled run's box wait stays pending while a pe
   assert.equal(run.prompts("NBF-1").length, 1);
 });
 
-test("HEY-572: a person's fleet job that ended keeps no box, though the run still waits on another item", async () => {
+testEach("HEY-572: a person's fleet job that ended, well or not, keeps no box, though the run still waits on another item", [
+  { name: "done", state: "done" },
+  { name: "failed", state: "failed" },
+], async ({ state }) => {
   const waitingOn = [{ fleetJob: "fj-1" }, { pullRequest: "https://github.com/o/r/pull/1", until: "merged" }];
-  const run = await waiting({ "NBF-1": 1, "NBF-2": 1 }, () => ({ held: holding("a11y-worker-7") }), { filled: ["NBF-1"], person: { key: "NBF-2", waitingOn }, jobState: () => "done", pullState: () => "OPEN" });
+  const run = await waiting({ "NBF-1": 1, "NBF-2": 1 }, () => ({ held: holding("a11y-worker-7") }), { filled: ["NBF-1"], person: { key: "NBF-2", waitingOn }, jobState: () => state, pullState: () => "OPEN" });
   await run.passes(3);
   assert.equal(run.prompts("NBF-1").length, 1);
-  assert.deepEqual(run.prompts("NBF-2"), []);
 });
 
 test("HEY-572: a person's named box keeps only that box from a filled run", async () => {

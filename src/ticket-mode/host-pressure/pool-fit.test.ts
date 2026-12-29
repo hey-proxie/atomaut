@@ -420,7 +420,15 @@ test("HEY-572: the board's log says once when a ticket begins to give way, with 
   run.host.waiting = [];
   const ended = await lines();
   assert.match(ended, /F-1 no longer gives way/);
+  assert.doesNotMatch(ended, /one at a time/, "a wait for another filled ticket is no give-way");
   assert.doesNotMatch(ended, /F-2 no longer gives way.*F-2 no longer gives way/s);
+});
+
+test("HEY-572: a run that begins to wait for the host is not said to give way or to stop doing so", async () => {
+  const run = watched(["NBF-1"], 1);
+  const log = await boardLogOf(() => run.pool.tick());
+  assert.equal(run.entry("NBF-1").fitWait?.on, "memory");
+  assert.doesNotMatch(log.join(""), /gives way/);
 });
 
 test("HEY-523: a run that gives way is not held by the host: it is not in heldForFit, and the board does not say the host cannot take it", async () => {
