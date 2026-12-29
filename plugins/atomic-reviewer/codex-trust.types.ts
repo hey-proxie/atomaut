@@ -34,3 +34,6 @@ export type UnsafeAppendCheck = Readonly<{ before: Readonly<Record<string, unkno
 
 /** Writes the text of a Codex config for the clone a test calls `alpha`. */
 export type AlphaConfigText = (alpha: string) => string;
+
+/** Codex's configuration as parsed, as far as a test reads it. */
+export type CodexToml = { model?: unknown; projects: Record<string, { trust_level?: string }> };

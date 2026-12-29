@@ -1,3 +1,4 @@
+import type { QueueTimelineNode } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { HoldEvent, QueueEjection } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { ArmedNode, ArmedNodeArguments, ArmedQueryRequest, PullTimeline } from "./armed-state.types.ts";
@@ -97,15 +98,15 @@ export function readQueueEjection({ number, repo, run }: ArmedNodeArguments): Qu
  * @param pr the pull request's queue and timeline read, or null when there is none
  */
 export function queueEjectionOf(pr: PullTimeline | null): QueueEjection | null {
-  const nodes: any = pr?.timelineItems?.nodes;
+  const nodes = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
-  const events: any = pr?.holdEvents?.nodes;
+  const events = pr?.holdEvents?.nodes;
   const ejection = ejectionIn(pr, nodes);
   return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events: events.map((event) => presentFields<HoldEvent>(event)) } } : ejection;
 }
 
 /** PURE. The ejection alone, from the queue and push events `nodes` of `pr`. */
-function ejectionIn(pr: PullTimeline | null, nodes: any[]): QueueEjection {
+function ejectionIn(pr: PullTimeline | null, nodes: QueueTimelineNode[]): QueueEjection {
   const notEjected = { ejected: false, removedAt: null };
   if (pr?.mergeQueueEntry !== null && pr?.mergeQueueEntry !== undefined) return notEjected;
   const lastQueueAt = nodes.map((n) => QUEUE_EVENTS.has(n?.__typename)).lastIndexOf(true);

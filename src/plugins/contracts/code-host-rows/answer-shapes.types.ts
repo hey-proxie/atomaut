@@ -167,3 +167,6 @@ export type CheckAnnotation = { annotation_level?: string; message?: string; tit
 
 /** A row a hold waits on, as `gh issue view` prints it: its body and comments carry the waits it declares. */
 export type HeldTargetRow = { number?: number; state?: string; body?: string; labels?: NamedLabel[]; comments?: RowCommentRead[]; closedByPullRequestsReferences?: ClosingReferenceNode[] };
+
+/** One event of a pull request's merge-queue timeline, as the ejection is read from it. */
+export type QueueTimelineNode = { __typename: string; reason?: string; createdAt?: string };

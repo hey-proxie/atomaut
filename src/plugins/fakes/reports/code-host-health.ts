@@ -5,7 +5,7 @@ import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 import type { SinceRead } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
-import type { FakeForeignPull, FakeHealth, HealthOperations, HeldRepositoryContents, HostWithRowReads, NodeList, NodesConnection } from "./code-host-health.types.ts";
+import type { FakeForeignPull, FakeHealth, FakeWindowNode, HealthOperations, HeldRepositoryContents, HostWithRowReads, NodeList, NodesConnection } from "./code-host-health.types.ts";
 
 export type { FakeForeignPull } from "./code-host-health.types.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
@@ -160,19 +160,19 @@ function readMergedOf(world: FakeRowsWorld, merged: CodeHostRows["readMergedPull
     if (isHome(world, request.repo)) return merged(request);
     refusal(world, "readMergedPullRequests", request.repo);
     const states = ["MERGED"] as const;
-    const isOnBase = (node: any) => request.base === undefined || node.baseRefName === request.base;
+    const isOnBase = (node: FakeWindowNode) => request.base === undefined || node.baseRefName === request.base;
     if ("newest" in request.window) return window({ kind: "pullRequests", states, orderBy: "CREATED_AT", repo: request.repo, select: request.select, newest: request.window.newest }).filter(isOnBase).map(flatNode);
     const from = Date.parse(request.window.since);
     return window({ kind: "pullRequests", states, orderBy: "UPDATED_AT", repo: request.repo, select: request.select, since: request.window.since, maxPages: request.window.maxPages })
-      .filter((node) => Date.parse(node.mergedAt) >= from && isOnBase(node)).map(flatNode);
+      .filter((node) => Date.parse(String(node.mergedAt)) >= from && isOnBase(node)).map(flatNode);
   };
 }
 
-function flatNode(node: any) {
-  return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, Array.isArray((value as NodesConnection)?.nodes) ? (value as NodeList).nodes : value]));
+function flatNode(node: FakeWindowNode) {
+  return Object.fromEntries(Object.entries(node).map(([key, value]: [string, unknown]) => [key, Array.isArray((value as NodesConnection)?.nodes) ? (value as NodeList).nodes : value]));
 }
 
-function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): any[] {
+function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): FakeWindowNode[] {
   const field = ask.orderBy === "CREATED_AT" ? "createdAt" : "updatedAt";
   const newestFirst = nodesOfWindow(world, ask).toSorted((a, b) => Date.parse(b[field]) - Date.parse(a[field]));
   if (ask.newest !== undefined) return newestFirst.slice(0, ask.newest);
@@ -184,7 +184,7 @@ function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): an
   return newestFirst.filter((node) => Date.parse(node[field]) >= from);
 }
 
-function nodesOfWindow(world: FakeRowsWorld, ask: SinceRead): any[] {
+function nodesOfWindow(world: FakeRowsWorld, ask: SinceRead): FakeWindowNode[] {
   return ask.kind === "issues" ? foreignRowsOf(world, ask.repo).filter((row) => ask.states.includes(row.state)).map(rowNode)
     : pullsOf(world, ask.repo).filter((pull) => ask.states.includes(pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"))).map(pullNode);
 }

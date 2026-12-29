@@ -2,6 +2,7 @@
  * This file names no `gh` and spawns nothing: `index.test.ts` holds this folder to that, and the spawn stays with whoever owns the runner.
  * It is here, not inline in `pr-hold.ts`, because `gh-call-ratchet.test.ts` baselines that file, and a new call shape goes into the plugin, never into a file that holds a baseline.
  */
+import type { PullViewFields } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { PullRequestFieldsRequest } from "./pull-request-fields.types.ts";
 
 /**
@@ -13,8 +14,7 @@ import type { PullRequestFieldsRequest } from "./pull-request-fields.types.ts";
  * @param read.fields the `--json` list of fields to read
  * @param read.run the executor that runs `gh`
  */
-export function pullRequestFieldsOf({ repo, number, fields, run }: PullRequestFieldsRequest): Record<string, any> | null {
-
+export function pullRequestFieldsOf({ repo, number, fields, run }: PullRequestFieldsRequest): PullViewFields | null {
   try {
     return JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", fields]));
   } catch (error) {

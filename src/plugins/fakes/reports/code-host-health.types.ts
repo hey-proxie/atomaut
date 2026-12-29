@@ -36,3 +36,6 @@ export type NodesConnection = { nodes?: unknown };
 
 /** A connection of nodes, once the nodes are known to be a list. */
 export type NodeList = { nodes: unknown[] };
+
+/** A row or a pull request of another repository as a window of the fake holds it: the fields the window is ordered and filtered by, beside the rest of the node. */
+export type FakeWindowNode = { number: number; state: string; createdAt: string; updatedAt: string; baseRefName?: string } & Partial<{ mergedAt: string | null }>;

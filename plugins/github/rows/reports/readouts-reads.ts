@@ -74,7 +74,7 @@ export function publishedReleasesOf({ repo, window, run }: ReleaseWindowArgument
  * @param text the JSON a `gh` call printed
  * @param what the name of the read, for the error
  */
-function jsonList(text: string, what: string): any[] {
+function jsonList<Item>(text: string, what: string): Item[] {
   const parsed = JSON.parse(text);
   if (!Array.isArray(parsed)) throw new TypeError(`${what} did not answer a list`);
   return parsed;

@@ -1,3 +1,4 @@
+import type { WorkflowRun } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { ArmingPullRead, QueueSeat } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { armedNodeOf, armedReason } from "./armed-state.ts";
 import type { AddLabelsArguments, ArmMergeSeams, ArmOutcome, BlockedByRow, CommentBody, CommentOnPullArguments, ErrorSink, JumpToFrontArguments, LabelName, PullReadArguments, PullRefArguments, RowOfRepositoryArguments, TrunkRunsPageArguments } from "./arming.types.ts";
@@ -231,7 +232,7 @@ export function armPullAuto({ repo, number, run }: PullRefArguments): void {
  * @param args.perPage how many runs a page holds
  * @param args.run the `gh` the read goes through
  */
-export function trunkRunsPage({ repo, workflow, page, perPage, run }: TrunkRunsPageArguments): any[] {
+export function trunkRunsPage({ repo, workflow, page, perPage, run }: TrunkRunsPageArguments): WorkflowRun[] {
   const url = `repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${perPage}&page=${page}`;
   return JSON.parse(run(["api", url])).workflow_runs ?? [];
 }

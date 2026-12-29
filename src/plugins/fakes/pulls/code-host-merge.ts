@@ -1,5 +1,6 @@
 // @ts-check
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
+import type { QueueTimelineNode } from "../../contracts/code-host-rows/answer-shapes.types.ts";
 import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows-world/index.types.ts";
 import type { ArmedPullNode, ArmingOperations, DispatcherOperations, GuardOperations, NothingLeftToArm, PullTimeline, RowWithBlockers, StateSpelling, SweepOperations } from "./code-host-merge.types.ts";
@@ -46,14 +47,14 @@ const QUEUE_EVENTS = new Set(["AddedToMergeQueueEvent", "RemovedFromMergeQueueEv
  * @param pr the pull request's timeline and hold events, or null
  */
 const queueEjectionOf = (pr: PullTimeline | null) => {
-  const nodes: any = pr?.timelineItems?.nodes;
+  const nodes = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return null;
-  const events: any = pr?.holdEvents?.nodes;
+  const events = pr?.holdEvents?.nodes;
   const ejection = ejectionIn(pr, nodes);
   return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events } } : ejection;
 };
 
-const ejectionIn = (pr: PullTimeline | null, nodes: any[]) => {
+const ejectionIn = (pr: PullTimeline | null, nodes: QueueTimelineNode[]) => {
   const notEjected = { ejected: false, removedAt: null };
   if (isSet(pr?.mergeQueueEntry)) return notEjected;
   const lastQueueAt = nodes.map((n) => QUEUE_EVENTS.has(n?.__typename)).lastIndexOf(true);

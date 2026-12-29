@@ -30,7 +30,7 @@ import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
 import { NOT_SIGNED_IN } from "./doctor-gh.ts";
-import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardRepairContext, ListedProject, MinterQuestion, Numbered, OwnedRepos, Owner, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
+import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardListAnswer, BoardNodeAnswer, BoardRepairContext, MadeBoardAnswer, MinterQuestion, Numbered, OwnedRepos, Owner, OwnerAnswer, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
 
 /** Something only a person can do on GitHub, so the row names it and no repair runs it. Its message, which a repair that met it prints, is why and what they do. */
 class NeedsPerson extends Error {
@@ -130,7 +130,7 @@ const rootOf = ({ kind }: Owner): "organization" | "user" => (kind === "User" ? 
 /** Whether the `owner` reached through `access` holds the board of `number` that the declaration gives `login`. THROWS when GitHub answers neither way. */
 async function hasBoard({ owner, access }: Reach, { owner: login, number }: Board): Promise<boolean> {
   try {
-    const data = await graphql(access.gh, `query($login:String!,$number:Int!){ ${rootOf(owner)}(login:$login){ projectV2(number:$number){ id } } }`, { login, number });
+    const data = await graphql<BoardNodeAnswer>(access.gh, `query($login:String!,$number:Int!){ ${rootOf(owner)}(login:$login){ projectV2(number:$number){ id } } }`, { login, number });
     return data[rootOf(owner)].projectV2 !== null;
   } catch (error) {
     if (NO_SUCH_BOARD.test(reasonOf(error))) return false;
@@ -139,7 +139,7 @@ async function hasBoard({ owner, access }: Reach, { owner: login, number }: Boar
 }
 
 /** The `data` of one GraphQL document `query` with its `variables` (a number is sent typed), asked through `gh`. */
-async function graphql(gh: AsyncGh, query: string, variables: Readonly<Record<string, string | number>>): Promise<any> {
+async function graphql<Data>(gh: AsyncGh, query: string, variables: Readonly<Record<string, string | number>>): Promise<Data> {
   const fields = Object.entries(variables).flatMap(([name, value]) => [typeof value === "number" ? "-F" : "-f", `${name}=${value}`]);
   return JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, ...fields])).data;
 }
@@ -167,7 +167,7 @@ async function accountReach(login: string, { settings, deps }: Asking): Promise<
 
 /** The owner `login` names, asked through `gh`. THROWS when GitHub has none. */
 async function ownerNamed(gh: AsyncGh, login: string): Promise<Owner> {
-  const response = await graphql(gh, "query($login:String!){ repositoryOwner(login:$login){ __typename id } }", { login });
+  const response = await graphql<OwnerAnswer>(gh, "query($login:String!){ repositoryOwner(login:$login){ __typename id } }", { login });
   const found = response.repositoryOwner;
   if (found === null) throw new Error(`GitHub has no organisation or user named ${login}`);
   return { id: found.id, kind: found.__typename };
@@ -278,11 +278,11 @@ const doesDeclare = (entry: TrackerEntry, board: Board): boolean => board.keys.i
  */
 async function boardOf({ owner, access }: Reach, board: Board, taken: readonly number[]): Promise<BoardAnswer> {
   const { title, owner: login } = board;
-  const listed = await graphql(access.gh, `query($login:String!,$title:String!){ ${rootOf(owner)}(login:$login){ projectsV2(first:100,query:$title){ nodes{ number title closed } } } }`, { login, title });
-  const projects = listed[rootOf(owner)].projectsV2.nodes as ListedProject[];
+  const listed = await graphql<BoardListAnswer>(access.gh, `query($login:String!,$title:String!){ ${rootOf(owner)}(login:$login){ projectsV2(first:100,query:$title){ nodes{ number title closed } } } }`, { login, title });
+  const projects = listed[rootOf(owner)].projectsV2.nodes;
   const found = projects.find((project) => project.title === title && !project.closed && !taken.includes(project.number));
   if (found !== undefined) return { number: found.number, did: `${login} has the project board "${title}" already, #${found.number}` };
-  const made = await graphql(access.gh, "mutation($ownerId:ID!,$title:String!){ createProjectV2(input:{ownerId:$ownerId,title:$title}){ projectV2{ number } } }", { ownerId: owner.id, title });
+  const made = await graphql<MadeBoardAnswer>(access.gh, "mutation($ownerId:ID!,$title:String!){ createProjectV2(input:{ownerId:$ownerId,title:$title}){ projectV2{ number } } }", { ownerId: owner.id, title });
   const { number } = made.createProjectV2.projectV2;
   return { number, did: `created the project board ${login}#${number} "${title}"` };
 }

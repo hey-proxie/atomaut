@@ -1,3 +1,4 @@
+import type { HeldTargetRow } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { AutoMergeRead, HoldTargetRead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.types.ts";
 import type { LabelName, OptionalLabelName, RepositoryRowArguments, StderrCarrying } from "../index.types.ts";
 import type { HeldPullLabelEdit, HeldPullRunArguments, HoldClosingReference, LabelCreateThenRetryArguments, PullLabelsRead, ReadAttempt } from "./pr-hold-calls.types.ts";
@@ -98,7 +99,7 @@ export function holdTargetRowOf({ repo, number, run }: RepositoryRowArguments): 
 }
 
 /** The facts of a hold's target that the `row` carries, or `null` when it is neither open nor closed or lacks its labels or closing references. */
-function holdTargetOf(row: any): HoldTargetRead | null {
+function holdTargetOf(row: HeldTargetRow): HoldTargetRead | null {
   const state = String(row.state ?? "").toLowerCase();
   if (!["open", "closed"].includes(state) || !Array.isArray(row.labels) || !Array.isArray(row.closedByPullRequestsReferences)) return null;
   const openPullRequests = row.closedByPullRequestsReferences.map((ref: HoldClosingReference) =>

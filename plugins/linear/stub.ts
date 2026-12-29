@@ -6,7 +6,7 @@
  * an error answer, so a test cannot pass on a call that went unanswered. A new team holds the states a new Linear team does and no label, which is what onboarding meets.
  */
 
-import type { Answerer, StubOptions, StubRequest, StubState, StubTeam, Ticket, TicketMatch } from "./stub.types.ts";
+import type { Answerer, StubInput, StubOptions, StubRequest, StubState, StubTeam, Ticket, TicketMatch } from "./stub.types.ts";
 
 const NEW_TEAM_STATES: readonly StubState[] = [
   { name: "Backlog", type: "backlog" }, { name: "Todo", type: "unstarted" }, { name: "In Progress", type: "started" },
@@ -75,19 +75,19 @@ function writesOf(teams: readonly StubTeam[], tickets: Ticket[]): Readonly<Recor
 }
 
 /** Holds the state `input` names in `team`, and answers as Linear does. */
-function addState(team: StubTeam, input: Readonly<Record<string, any>>) {
+function addState(team: StubTeam, input: StubInput) {
   team.states.push({ name: input.name, type: input.type });
   return { workflowStateCreate: { success: true } };
 }
 
 /** Holds the label `input` names in `team`, and answers as Linear does. */
-function addLabel(team: StubTeam, input: Readonly<Record<string, any>>) {
+function addLabel(team: StubTeam, input: StubInput) {
   team.labels.push({ name: input.name, isGroup: false });
   return { issueLabelCreate: { success: true } };
 }
 
 /** Files the ticket `input` describes in `team`, among `tickets`, and answers with its key. */
-function fileTicket(team: StubTeam, tickets: Ticket[], input: Readonly<Record<string, any>>) {
+function fileTicket(team: StubTeam, tickets: Ticket[], input: StubInput) {
   const identifier = `${team.key}-${tickets.length + 1}`;
   tickets.push({ identifier, team: team.key, title: input.title, description: input.description });
   return { issueCreate: { success: true, issue: { identifier } } };

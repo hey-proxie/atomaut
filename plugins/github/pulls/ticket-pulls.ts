@@ -1,6 +1,6 @@
 import type { NamingPull } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
-import type { SearchedPull } from "./ticket-pulls.types.ts";
+import type { ReadablePull, SearchedPull, SearchedPullAnswer } from "./ticket-pulls.types.ts";
 
 /** The most one search returns. A list AT this length may be cut short, so it is no reading (`null`). */
 export const TICKET_PULLS_LIMIT = 100;
@@ -15,13 +15,9 @@ const escapeRegExp = (text: string): string => RegExp.escape(text);
 /**
  * Whether a search result has the address, repository, state and title the contract's pull request is read from.
  *
- * @param url the pull request's address
- * @param options the search result's repository, state and title, each named below
- * @param options.repo the repository as `owner/name`
- * @param options.state the pull request's state: open, merged or closed
- * @param options.title the pull request's title
+ * @param pull the address, repository, state and title of one search result, as the search gives them
  */
-const isReadable = (url: unknown, { repo, state, title }: SearchedPull): boolean => typeof url === "string" && typeof repo === "string" && STATES.has(state as string) && typeof title === "string";
+const isReadable = (pull: SearchedPull): pull is ReadablePull => typeof pull.url === "string" && typeof pull.repo === "string" && STATES.has(pull.state as string) && typeof pull.title === "string";
 
 /**
  * The `gh` arguments that search `repositories` for the pull requests that mention `key`.
@@ -83,10 +79,11 @@ function namingIn(text: string, key: string): readonly NamingPull[] | null {
  *
  * @param found one pull request of the search's answer
  */
-function pullOf(found: any): NamingPull | null {
+function pullOf(found: SearchedPullAnswer | null): NamingPull | null {
   const { url, state, body, title } = found ?? {};
   const repository = found?.repository?.nameWithOwner;
-  return isReadable(url, { repo: repository, state, title }) ? { url, repo: repository, state, body: typeof body === "string" ? body : "" } : null;
+  const pull = { url, repo: repository, state, title };
+  return isReadable(pull) ? { url: pull.url, repo: pull.repo, state: pull.state, body: typeof body === "string" ? body : "" } : null;
 }
 
 /**

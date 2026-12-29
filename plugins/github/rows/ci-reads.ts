@@ -3,10 +3,11 @@
  * "could not ask" can never read a refused call as an empty one.
  * It stays in the plugin because the committed call baseline (`gh-call-ratchet.test.ts`) does not let a file outside the plugin gain a call to the tracker's CLI, and a new file has no entry.
  */
+import type { WorkflowRun } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { CiJob, RedRun, RowsRun as Run } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { ChangeHead, CheckRunPage, WorkflowRunsSelection } from "./ci-reads.types.ts";
+import type { ChangeBody, ChangeHead, CheckRunListBody, CheckRunPage, JobListBody, RowStateBody, RunListBody, WorkflowRunsSelection } from "./ci-reads.types.ts";
 
-const parse = (text: string, what: string): any => {
+const parse = <Body>(text: string, what: string): Body => {
   const body = JSON.parse(text);
   if (body === null || typeof body !== "object") throw new Error(`the API returned no ${what}`);
   return body;
@@ -32,8 +33,8 @@ export function headOfChange(repository: string, number: string | number, run: R
  * @param runs.eventFilter the `event=<name>` filter the runs are asked for
  * @param run the executor that runs `gh`
  */
-export function workflowRunsOf(repository: string, { workflow, eventFilter }: WorkflowRunsSelection, run: Run): any[] {
-  const body = parse(run(["api", "--method", "GET", `repos/${repository}/actions/workflows/${workflow}/runs`, "-f", "branch=main", "-f", eventFilter, "-f", "per_page=10"]), "run list");
+export function workflowRunsOf(repository: string, { workflow, eventFilter }: WorkflowRunsSelection, run: Run): WorkflowRun[] {
+  const body = parse<RunListBody>(run(["api", "--method", "GET", `repos/${repository}/actions/workflows/${workflow}/runs`, "-f", "branch=main", "-f", eventFilter, "-f", "per_page=10"]), "run list");
   return Array.isArray(body.workflow_runs) ? body.workflow_runs : [];
 }
 
@@ -44,7 +45,7 @@ export function workflowRunsOf(repository: string, { workflow, eventFilter }: Wo
  * @param run the executor that runs `gh`
  */
 export function jobsOfRun(repository: string, runId: string | number, run: Run): CiJob[] {
-  const body = parse(run(["api", `repos/${repository}/actions/runs/${runId}/jobs?per_page=100`]), "job list");
+  const body = parse<JobListBody>(run(["api", `repos/${repository}/actions/runs/${runId}/jobs?per_page=100`]), "job list");
   if (!Array.isArray(body.jobs)) throw new TypeError("the API returned no job list");
   return body.jobs;
 }
@@ -66,7 +67,7 @@ export function failedLogOfRun(repository: string, runId: string | number, run: 
  * @param run the executor that runs `gh`
  */
 export function stateOfRow(repository: string, number: string | number, run: Run): string {
-  const row = parse(run(["issue", "view", String(number), "--repo", repository, "--json", "state"]), "row");
+  const row = parse<RowStateBody>(run(["issue", "view", String(number), "--repo", repository, "--json", "state"]), "row");
   return String(row?.state ?? "").toUpperCase();
 }
 
@@ -85,7 +86,7 @@ const RUN_AND_JOB = /\/actions\/runs\/(\d+)\/job\/(\d+)/;
  * @param run the executor that runs `gh`
  */
 export function redRunOfHead(repository: string, { number, head8 }: ChangeHead, run: Run): RedRun | null {
-  const sha = String(parse(run(["api", `repos/${repository}/pulls/${number}`]), "change")?.head?.sha ?? "");
+  const sha = String(parse<ChangeBody>(run(["api", `repos/${repository}/pulls/${number}`]), "change")?.head?.sha ?? "");
   if (!sha.startsWith(head8)) return null;
   const reds = checkRunsOfHead(repository, sha, run).checks.filter((check) => RED_CONCLUSIONS.has(String(check.conclusion)));
   const red = reds.find((check) => !ROLL_UP_CHECK.test(String(check.name ?? ""))) ?? reds[0];
@@ -100,7 +101,7 @@ export function redRunOfHead(repository: string, { number, head8 }: ChangeHead, 
  * @param run the executor that runs `gh`
  */
 export function checkRunsOfHead(repository: string, head: string, run: Run): CheckRunPage {
-  const body = parse(run(["api", `repos/${repository}/commits/${head}/check-runs?per_page=100`]), "check-run list");
+  const body = parse<CheckRunListBody>(run(["api", `repos/${repository}/commits/${head}/check-runs?per_page=100`]), "check-run list");
   if (!Array.isArray(body.check_runs)) throw new TypeError("the API returned no check-run list");
   return { checks: body.check_runs, total: typeof body.total_count === "number" ? body.total_count : body.check_runs.length };
 }
