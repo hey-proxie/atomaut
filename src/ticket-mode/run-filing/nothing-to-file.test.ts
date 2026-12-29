@@ -157,7 +157,8 @@ test("HEY-555: a refused comment is logged and leaves the run ended", async () =
 });
 
 test("HEY-555: a tracker that cannot post a comment is said to, and the run log still has the reason", async () => {
-  const world = writing({ request: { agent: "NBF-2" }, tickets: WRITER, tracker: filingTracker() });
+  const request: Record<string, unknown> = { agent: "NBF-2" };
+  const world = writing({ request, tickets: WRITER, tracker: filingTracker() });
   const lines = await logged(() => runEnds(world, { ...NOTHING, tickets: [] }));
   assert.ok(lines.some((line) => line.includes("NBF-2: this tracker cannot post a comment, so only the run log says that w1 found nothing to file")), lines.join(""));
   assert.equal(logOf(world.store.get(), "NBF-2").filter(({ kind }) => kind === "request-ended").length, 1);
