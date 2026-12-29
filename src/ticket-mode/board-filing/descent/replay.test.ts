@@ -18,7 +18,7 @@ const found = (key: string) => [{ key, title: key, status: "Todo", statusType: "
 async function offered(made: ReturnType<typeof chainBoard>, onBoard: ReadonlySet<string> = new Set()): Promise<string[]> {
   const keys = ["FAKE-1", "FAKE-2", "FAKE-3", "FAKE-4", "FAKE-5", "FAKE-6"];
   const board = fakeBoard(Object.fromEntries(keys.map((key) => [`GET /api/search?q=${key}`, found(key)])));
-  const { items } = await filedUnqueued({ board, stateDir: made.stateDir, onBoard, now: made.now(), notOpen: new Map() });
+  const { items } = await filedUnqueued({ board, tracker: {}, stateDir: made.stateDir, onBoard, removed: new Set(), now: made.now(), leftAlone: new Map() });
   return items.map((item) => present(item.key, "the key of the filed item")).toSorted(compareCodeUnits);
 }
 

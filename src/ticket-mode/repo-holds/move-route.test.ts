@@ -97,6 +97,7 @@ test("HEY-138: a held queued run is filed on the owning board, commented, cancel
   assert.match(board.tracker.ticketOf("X-1")?.description ?? "", /## Decisions \(the chairman, 2026-12-16\)\n\n\* \*\*Decision:\*\* Moved to B-9 on atomaut: agent-org moved to hey-proxie\/atomaut/);
   assert.deepEqual(board.entries(), []);
   assert.equal(board.woken.length, 1);
+  assert.deepEqual(board.deps.store.get().removals, {}, "HEY-574: a move is no person's removal, so the record is written before the run log says removed");
 });
 
 testEach("a move that cannot start sends nothing and changes nothing here", [

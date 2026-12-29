@@ -6,6 +6,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
+import { removalsOf } from "../removals/removals.ts";
 import type { CapturedAct, Restore } from "./pool-settled-drop.types.ts";
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
@@ -41,6 +42,7 @@ test("HEY-158: a queued ticket moved to Done is dropped on the next tick, not st
   assert.equal(isOnQueue(made), false);
   assert.equal(made.herdr.envs.size, 0, "no pane was opened");
   assert.equal(logOf(made.store.get(), "NBF-1").at(-1)?.kind, "removed");
+  assert.deepEqual(removalsOf(made.store.get()), {}, "HEY-574: the board's own drop is no person's removal");
   assert.deepEqual(written.filter((line) => line.includes("dropped its queued run")), [dropLine("NBF-1", "completed")]);
 });
 

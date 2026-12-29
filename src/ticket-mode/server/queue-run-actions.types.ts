@@ -10,6 +10,9 @@ export type AnswerFunction = NonNullable<Board["pool"]["answer"]>;
 /** What one queued run's action is given: the board, the run's verb and key, and the request's body. */
 export type QueueActionGiven = Readonly<{ board: Board; verb: string; key: string; body: Json }>;
 
+/** What a person's Remove is given: the board, the run's key and the request's body. */
+export type RemoveGiven = Readonly<{ board: Board; key: string; body: Json }>;
+
 /** A step that is awaited and says nothing of what it answers. */
 export type RunAct = () => Promise<void>;
 

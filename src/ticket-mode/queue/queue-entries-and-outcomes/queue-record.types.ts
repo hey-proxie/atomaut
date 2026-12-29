@@ -1,5 +1,6 @@
 /** The queue as a whole (`Queue`): its entries and the records kept beside them, with the publish run and the repository holds it carries. Types only. */
 import type { TicketCi } from "../../ci-spend/store.types.ts";
+import type { Removals } from "../../removals/removals.types.ts";
 import type { Interventions } from "../interventions.types.ts";
 import type { RunEvent } from "../run-log.types.ts";
 import type { Entry, Phase } from "./queue-entry.types.ts";
@@ -68,6 +69,8 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
    * lists under the new. Unlike a `transfer` hold it is not released when the clone's origin is repointed: the old addresses still need translating after that. Unset until a move is learned.
    */
   repoMoves?: Readonly<Record<string, string>>;
+  /** The tickets a person took off the board and has not queued again (HEY-574, `removals/removals.ts`), by key: the operator run offers none of them. Unset until a person first removes or queues. */
+  removals?: Removals;
   /** When the board first read After-merge lines wherever a ticket writes them (HEY-549), and passed over the old runs. Unset until that pass. */
   afterMergeReadFrom?: number }>;
 

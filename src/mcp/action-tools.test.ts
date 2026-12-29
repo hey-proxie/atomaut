@@ -154,6 +154,11 @@ test("remove with confirm: true takes a queued run off, and says so only because
   assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-701/remove", body: {} }]);
 });
 
+test("HEY-574: remove sends who the removal is recorded under when it is given", async () => {
+  const { calls } = await act("remove", { key: "A11-701", confirm: true, who: "Ada" });
+  assert.deepEqual(posts(calls).map(({ body }) => body), [{ who: "Ada" }]);
+});
+
 test("HEY-107: remove of a queued talk session is done when the finished run it replaced comes back under the same key", async () => {
   const { text, isError } = await act("remove", { key: "A11-703", confirm: true });
   assert.deepEqual({ text, isError }, { text: "removed A11-703; A11-703 is now finished (needs-you)", isError: undefined });
