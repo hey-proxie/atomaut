@@ -120,7 +120,7 @@ export function declarationFrom(text: string): DeclaredTrackers {
 
 const isNamedTracker = (tracker: UncheckedTracker | null): tracker is NamedTracker => typeof tracker?.repo === "string" && tracker.repo !== "";
 
-/** The declaration's text as parsed, or `undefined` when it is not JSON. A value that is no object declares nothing. */
+/** The declaration's `text` as parsed, or `undefined` when it is not JSON. A value that is no object declares nothing. */
 function projectTextIn(text: string): ProjectText | undefined {
   const read = parseJsonOrUndefined(text);
   if (read === undefined) return undefined;
