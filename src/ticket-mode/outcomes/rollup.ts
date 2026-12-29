@@ -2,7 +2,7 @@
 
 import type { ModelTokens, OutcomeRecord, PriceRow } from "./index.types.ts";
 import { costAt } from "./prices.ts";
-import type { Dollars, FloorMark,OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate, RollupPricing, RunKeys, RunTest } from "./rollup.types.ts";
+import type { Dollars, FloorMark, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate, RollupPricing, RunKeys, RunTest } from "./rollup.types.ts";
 
 /** The group of a run with no label, or no repository. */
 export const NONE = "(none)";
