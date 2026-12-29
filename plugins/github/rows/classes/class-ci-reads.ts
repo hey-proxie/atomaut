@@ -1,7 +1,7 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RecentRunRead, RecentRunsKind, RedCheckRead, SharedFailureRowRead } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 import { ensureLabel, fileLabelledRow } from "../gate/gate-row-writes.ts";
-import type { ChangedFileEntry, ChangedFilesPageArguments, CheckRun, CheckUrlJob, ClosingPullReference, JobArguments, JobStep, LabelledRowsReader, LabelNode, PullArguments, RecentRunsArguments, RedCheckOfArguments, RedCheckReadParts, SharedFailureRowFiling, SharedFailureRowsArguments } from "./class-ci-reads.types.ts";
+import type { ChangedFileEntry, ChangedFilesPageArguments, CheckRun, CheckRunsAnswer, CheckUrlJob, ClosingPullReference, ComparisonAnswer, JobAnswer, JobArguments, LabelledRowsReader, LabelNode, PullAnswer, PullArguments, RecentRunsArguments, RedCheckOfArguments, RedCheckReadParts, RunsAnswer, SharedFailureRowFiling, SharedFailureRowsArguments, SharedFailureSelection, WorkflowRunAnswer } from "./class-ci-reads.types.ts";
 
 const RED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 /** The roll-up job (`gate`) reports OTHER jobs' results, so it names no cause. */
@@ -15,17 +15,17 @@ const NEW_ROW_NUMBER = /\/issues\/(\d+)/;
  * @param run the code host's runner
  * @param path the REST path to read
  */
-const json = (run: RowsRun, path: string): any => JSON.parse(run(["api", path]));
+const json = <Answer>(run: RowsRun, path: string): Answer => JSON.parse(run(["api", path]));
 
 export function redCheckOf({ repo, number, head8, run }: RedCheckOfArguments): RedCheckRead | null {
-  const pull = json(run, `repos/${repo}/pulls/${number}`);
+  const pull = json<PullAnswer | null>(run, `repos/${repo}/pulls/${number}`);
   const sha = String(pull?.head?.sha ?? "");
   if (!sha.startsWith(head8)) return null;
-  const checks: CheckRun[] = json(run, `repos/${repo}/commits/${sha}/check-runs?per_page=100`)?.check_runs ?? [];
+  const checks = json<CheckRunsAnswer | null>(run, `repos/${repo}/commits/${sha}/check-runs?per_page=100`)?.check_runs ?? [];
   const red = redCheckOfHead(checks);
   const ids = RUN_AND_JOB.exec(String(red?.details_url ?? ""));
   if (red === undefined || ids === null) return null;
-  const workflowRun = json(run, `repos/${repo}/actions/runs/${ids[1]}`);
+  const workflowRun = json<WorkflowRunAnswer>(run, `repos/${repo}/actions/runs/${ids[1]}`);
   return redCheckRead({ pull, workflowRun, ids, repo, run });
 }
 
@@ -74,7 +74,7 @@ const runsPathOf = (repository: string, kind: RecentRunsKind, limit: number): st
   : `repos/${repository}/actions/runs?status=failure&event=pull_request&per_page=${limit}`);
 
 export function recentRunsOf({ repo, kind, limit, run }: RecentRunsArguments): RecentRunRead[] {
-  const runs: any[] = json(run, runsPathOf(repo, kind, limit))?.workflow_runs ?? [];
+  const runs = json<RunsAnswer | null>(run, runsPathOf(repo, kind, limit))?.workflow_runs ?? [];
   return runs.map((entry) => ({ name: entry.name, conclusion: entry.conclusion, headBranch: entry.head_branch, updatedAt: entry.updated_at }));
 }
 
@@ -85,25 +85,25 @@ export function jobOfCheckUrl(detailsUrl: string): CheckUrlJob | null {
 }
 
 export function jobFailedStepOf({ repo, jobId, run }: JobArguments): string | null {
-  const job = json(run, `repos/${repo}/actions/jobs/${jobId}`);
-  const step = (job?.steps ?? []).find((candidate: JobStep) => candidate.conclusion === "failure");
+  const job = json<JobAnswer | null>(run, `repos/${repo}/actions/jobs/${jobId}`);
+  const step = (job?.steps ?? []).find((candidate) => candidate.conclusion === "failure");
   return step === undefined ? null : String(step.name);
 }
 
 export function changedFilesPageOf({ repo, number, perPage, run }: ChangedFilesPageArguments): string[] | null {
-  const files = json(run, `repos/${repo}/pulls/${number}/files?per_page=${perPage}`);
+  const files = json<unknown>(run, `repos/${repo}/pulls/${number}/files?per_page=${perPage}`);
   return Array.isArray(files) ? files.map((file: ChangedFileEntry) => String(file.filename)) : null;
 }
 
 export function pullMergedAtOf({ repo, number, run }: PullArguments): string | null {
-  const pull = json(run, `repos/${repo}/pulls/${number}`);
+  const pull = json<PullAnswer | null>(run, `repos/${repo}/pulls/${number}`);
   return pull?.merged_at ? String(pull.merged_at) : null;
 }
 
 export function openPullBehindBy({ repo, number, run }: PullArguments): number | null {
-  const pull = json(run, `repos/${repo}/pulls/${number}`);
+  const pull = json<PullAnswer | null>(run, `repos/${repo}/pulls/${number}`);
   if (pull?.state !== "open") return null;
-  const comparison = json(run, `repos/${repo}/compare/${pull.base?.ref ?? "main"}...${pull.head?.sha}`);
+  const comparison = json<ComparisonAnswer | null>(run, `repos/${repo}/compare/${pull.base?.ref ?? "main"}...${pull.head?.sha}`);
   return Number(comparison?.behind_by ?? 0);
 }
 
@@ -139,9 +139,9 @@ export function fileSharedFailureRow({ label, description, title, body, run }: S
  * @param args.run the code host's runner
  */
 export function sharedFailureRowsOf(read: LabelledRowsReader, { label, state, newest, run }: SharedFailureRowsArguments): SharedFailureRowRead[] {
-  return read({ label, state: state === "open" ? "OPEN" : "CLOSED", newest, run, select: SHARED_FAILURE_ROW_SELECT })
+  return read<SharedFailureSelection>({ label, state: state === "open" ? "OPEN" : "CLOSED", newest, run, select: SHARED_FAILURE_ROW_SELECT })
     .map((row) => ({
-      number: Number(row.number), body: String(row.body ?? ""), createdAt: row.createdAt, closedAt: row.closedAt,
+      number: Number(row.number), body: String(row.body ?? ""), createdAt: row.createdAt, ...(row.closedAt !== undefined && { closedAt: row.closedAt }),
       labels: (row.labels?.nodes ?? []).map((node: LabelNode) => String(node.name)),
       closedBy: (row.closedByPullRequestsReferences?.nodes ?? []).map((pull: ClosingPullReference) => ({ number: pull.number, repo: pull.repository?.nameWithOwner })),
     }));

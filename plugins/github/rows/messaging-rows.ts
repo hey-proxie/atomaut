@@ -1,5 +1,7 @@
+import type { OpenPullChecks, RowCommentRead } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RefusedRunFailure } from "./index.types.ts";
 import type { RepositoryLimitAsyncArguments, RepositoryRowAsyncArguments, RestPathAsyncArguments, RowAddress, RowCommentAsyncArguments, RowLabelAsyncArguments, RowStateRead } from "./messaging-rows.types.ts";
+import { presentedRows } from "./present-row.ts";
 
 const LABEL_ABSENT = /Label does not exist/i;
 
@@ -64,16 +66,17 @@ export async function addLabelAsync({ repo, number, label, run }: RowLabelAsyncA
   await run(["api", "--method", "POST", `${issuePath({ repo, number })}/labels`, "-f", `labels[]=${label}`]);
 }
 
-export async function issueCommentsAsync({ repo, number, run }: RepositoryRowAsyncArguments): Promise<any[]> {
+export async function issueCommentsAsync({ repo, number, run }: RepositoryRowAsyncArguments): Promise<RowCommentRead[]> {
   const row = JSON.parse(await run(["issue", "view", String(number), "-R", repo, "--json", "comments"]));
-  return Array.isArray(row?.comments) ? row.comments : [];
+  return Array.isArray(row?.comments) ? presentedRows<RowCommentRead>(row.comments) : [];
 }
 
-export async function openPullChecksAsync({ repo, limit, run }: RepositoryLimitAsyncArguments): Promise<any[]> {
-  return JSON.parse(await run(["pr", "list", "-R", repo, "--state", "open", "--json", "number,labels,statusCheckRollup", "--limit", String(limit)]));
+export async function openPullChecksAsync({ repo, limit, run }: RepositoryLimitAsyncArguments): Promise<OpenPullChecks[]> {
+  const answered: OpenPullChecks[] = JSON.parse(await run(["pr", "list", "-R", repo, "--state", "open", "--json", "number,labels,statusCheckRollup", "--limit", String(limit)]));
+  return presentedRows(answered);
 }
 
-export async function restGetAsync({ path, run }: RestPathAsyncArguments): Promise<any> {
+export async function restGetAsync({ path, run }: RestPathAsyncArguments): Promise<unknown> {
   return JSON.parse(await run(["api", path]));
 }
 

@@ -1,9 +1,10 @@
+import type { CheckAnnotation, ListedRun, MainPullRollup, WorkflowRun } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
 import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import { withOwnRun } from "../with-own-run.ts";
-import type { CheckoutWorkflowRunsArguments, CheckRunAnnotationsArguments, DispatchWorkflowArguments, NamedItem, QueueRows, RepositoryRunArguments, RepositoryShaRunArguments, TrunkRunsArguments, WorkflowAndCheckRows, WorkflowRunsOnMainArguments } from "./queue-rows.types.ts";
+import type { CheckoutWorkflowRunsArguments, CheckRunAnnotationsArguments, DispatchWorkflowArguments, NamedItem, QueueRows, RepositoryRunArguments, RepositoryShaRunArguments, RestOpenPull, RestOriginPull, RunsBody,TrunkRunsArguments, WorkflowAndCheckRows, WorkflowRunsOnMainArguments } from "./queue-rows.types.ts";
 
 /**
  * The queue field REST cannot carry, for every open pull request in ONE call -- `mergeQueueEntry` is a GraphQL-only object (the armed-state read says the same about its per-PR query), and that query asks about one pull
@@ -81,51 +82,51 @@ export function pullQueueStatesOf({ repo, run }: RepositoryRunArguments): PullQu
  * @param request.run the executor that runs `gh`
  */
 export function openPullRowsOf({ repo, run }: RepositoryRunArguments): OpenPullRow[] | null {
-  const pulls = JSON.parse(run(["api", `repos/${repo}/pulls?state=open&per_page=100`]));
+  const pulls: RestOpenPull[] = JSON.parse(run(["api", `repos/${repo}/pulls?state=open&per_page=100`]));
   if (!Array.isArray(pulls)) return null;
   return pulls.map((pull) => openPullRowOf(pull));
 }
 
-function openPullRowOf(pull: any): OpenPullRow {
+function openPullRowOf(pull: RestOpenPull): OpenPullRow {
   return {
     number: pull.number,
     headRefName: pull.head?.ref ?? "?",
     headRefOid: pull.head?.sha ?? "",
     updatedAt: pull.updated_at,
     draft: pull.draft ?? null,
-    labels: (pull.labels ?? []).map((label: any) => String(label?.name ?? "")),
+    labels: (pull.labels ?? []).map((label) => String(label?.name ?? "")),
     auto_merge: pull.auto_merge ?? null,
   };
 }
 
 export function originPullOfCommit({ repo, sha, run }: RepositoryShaRunArguments): OriginPull | null {
-  const pulls = JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`]));
+  const pulls: RestOriginPull[] = JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`]));
   if (!Array.isArray(pulls) || pulls.length === 0) return null;
   return { number: pulls[0].number, title: String(pulls[0].title ?? ""), labels: (pulls[0].labels ?? []).map((label: NamedItem) => String(label.name)) };
 }
 
-export function annotationsOfCheckRun({ repo, checkRunId, run }: CheckRunAnnotationsArguments): any[] | null {
+export function annotationsOfCheckRun({ repo, checkRunId, run }: CheckRunAnnotationsArguments): CheckAnnotation[] | null {
   const annotations = JSON.parse(run(["api", `repos/${repo}/check-runs/${checkRunId}/annotations`]));
   return Array.isArray(annotations) ? annotations : null;
 }
 
-export function trunkRunsOf({ repo, workflow, eventFilter, run }: TrunkRunsArguments): any[] | null {
-  const body = JSON.parse(run(["api", "--method", "GET", `repos/${repo}/actions/workflows/${workflow}/runs`,
+export function trunkRunsOf({ repo, workflow, eventFilter, run }: TrunkRunsArguments): WorkflowRun[] | null {
+  const body: RunsBody | null = JSON.parse(run(["api", "--method", "GET", `repos/${repo}/actions/workflows/${workflow}/runs`,
     "-f", "branch=main", ...(eventFilter === null ? [] : ["-f", eventFilter]), "-f", "per_page=10"]));
   if (body === null) throw new Error(`the runs of ${workflow} answered no body`);
   return Array.isArray(body.workflow_runs) ? body.workflow_runs : null;
 }
 
-export function workflowRunsOnMain({ repo, workflow, perPage, run }: WorkflowRunsOnMainArguments): any[] {
+export function workflowRunsOnMain({ repo, workflow, perPage, run }: WorkflowRunsOnMainArguments): WorkflowRun[] {
   return JSON.parse(run(["api", `repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${perPage}`])).workflow_runs ?? [];
 }
 
-export function openMainPullRollupsOf({ repo, run }: RepositoryRunArguments): any[] {
+export function openMainPullRollupsOf({ repo, run }: RepositoryRunArguments): MainPullRollup[] {
   return JSON.parse(run(["pr", "list", "--repo", repo, "--state", "open", "--base", "main", "--limit", "100",
     "--json", "number,headRefOid,autoMergeRequest,statusCheckRollup,isDraft"]));
 }
 
-export function checkoutWorkflowRunsOf({ workflow, limit, run }: CheckoutWorkflowRunsArguments): any[] | null {
+export function checkoutWorkflowRunsOf({ workflow, limit, run }: CheckoutWorkflowRunsArguments): ListedRun[] | null {
   const runs = JSON.parse(run(["run", "list", `--workflow=${workflow}`, "--limit", String(limit), "--json", "headSha,conclusion,status,databaseId"]));
   return Array.isArray(runs) ? runs : null;
 }

@@ -9,11 +9,11 @@ import { parse as parseToml } from "smol-toml";
  * A parse as plain data: `smol-toml`'s tables have no prototype, which `deepEqual` tells apart from an object literal.
  * @param text the TOML text to parse
  */
-const parse = (text: string): any => readBackFromJson(parseToml(text));
+const parse = (text: string): CodexToml => readBackFromJson(parseToml(text) as CodexToml);
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { readBackFromJson } from "../../src/lib/values/read-back-from-json.test.support.ts";
 import { codexConfigFile, ensureTrusted, readTrustConfig, untrustedHostRepositories } from "./codex-trust.ts";
-import type { AlphaConfigText } from "./codex-trust.types.ts";
+import type { AlphaConfigText, CodexToml } from "./codex-trust.types.ts";
 
 /** A machine: a CODEX_HOME, and two clones the host file names. */
 function machine() {

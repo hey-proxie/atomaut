@@ -92,7 +92,7 @@ function afterOf(hosts: Map<string, FakeHost>): Record<string, HoldRepositoryAft
  * @param operation the name of the operation called
  * @param request the argument the operation was called with
  */
-const noted = (operation: string, request: any): string =>
+const noted = (operation: string, request: RowRequest): string =>
   `${[operation, request?.how, request?.label, request?.createdWith && `(made with ${JSON.stringify(request.createdWith)})`, request?.fields].filter(Boolean).join(" ")} ${request?.repo ?? "(own)"}#${request?.number ?? ""}`;
 
 /**

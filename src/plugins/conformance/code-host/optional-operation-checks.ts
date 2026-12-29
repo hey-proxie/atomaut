@@ -37,8 +37,8 @@ async function rejects(call: PromiseCall): Promise<boolean> {
 }
 
 const isTime = (value: unknown): boolean => value === null || (isString(value) && !Number.isNaN(Date.parse(value)));
-const isRunRead = (run: any): boolean => isObject(run) && Number.isSafeInteger(run.id) && isString(run.headSha) && isString(run.createdAt) && CI_STATUSES.has(run.status) && Array.isArray(run.jobs);
-const isJobRead = (job: any): boolean => isObject(job) && Array.isArray(job.labels) && job.labels.every(isString) && isTime(job.startedAt) && isTime(job.completedAt);
+const isRunRead = (run: unknown): boolean => isObject(run) && Number.isSafeInteger(run.id) && isString(run.headSha) && isString(run.createdAt) && CI_STATUSES.has(run.status) && Array.isArray(run.jobs);
+const isJobRead = (job: unknown): boolean => isObject(job) && Array.isArray(job.labels) && job.labels.every(isString) && isTime(job.startedAt) && isTime(job.completedAt);
 
 export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   "readCheckLog reads the log behind a failing check": withCheck("no check's log is read", async ({ host, check }) => {

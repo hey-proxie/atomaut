@@ -8,7 +8,7 @@ import { createCodeHost } from "../code-host/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createPullSnapshots, FAILURE_TTL_MS, MAX_PAGES, rollupOf, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
-import type { PullSnapshots, RequiredCheck, ScriptedAnswer } from "./pull-snapshot.types.ts";
+import type { PullSnapshots, ScriptedAnswer } from "./pull-snapshot.types.ts";
 import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
 
 const HEAD = "a".repeat(40);
@@ -60,8 +60,8 @@ const own = (base: string, baseRef: unknown) => pull("o/r", base === "main" ? 1 
  */
 async function requiredOf(node: ReturnType<typeof pull>): Promise<string[] | undefined> {
   const read = await createPullSnapshots({ gh: github({ "o/r": { pulls: [node] } }).gh }).pull("o/r", node.number);
-  const checks: RequiredCheck[] | undefined = read?.node.commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
-  return checks?.filter((check) => check.isRequired).map((check) => check.name);
+  const checks = read?.node.commits?.nodes?.[0].commit?.statusCheckRollup?.contexts?.nodes;
+  return checks?.filter((check) => check.isRequired).map((check) => String(check.name));
 }
 
 /**

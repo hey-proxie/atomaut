@@ -3,9 +3,12 @@
  * where the answer is received, and nowhere else: a word of its own where `null` meant something a field left out does not (`verdictAtHead`, `bodyEditedAt`), and the field left out elsewhere.
  */
 import { withoutNulls } from "../lib/received.ts";
-import type { Method } from "./code-host-answers.types.ts";
+import type { Method, Present, Receive } from "./code-host-answers.types.ts";
+import { ASYNC_ROW_ANSWERS, presentedReviewState, ROW_ANSWERS } from "./code-host-row-answers.ts";
 import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
+import type { ReviewState } from "./contracts/code-host.types.ts";
 import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
+import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
 import { hasFeatures } from "./has-features.ts";
 
 /** The words 5.12 gives a `null` of 5.11 that is not the same as a field left out. */
@@ -19,7 +22,7 @@ const RECEIVED = new WeakMap<CodeHost, CodeHost>();
  * @param host the code host a plugin built
  */
 export function receivingCodeHost(host: CodeHost): CodeHost {
-  const received = RECEIVED.get(host) ?? (Object.assign({}, inheritedMethodsOf(host), host, feedbackReadOf(host), recordReadOf(host), runReadOf(host)) as CodeHost);
+  const received = RECEIVED.get(host) ?? (Object.assign({}, inheritedMethodsOf(host), host, feedbackReadOf(host), recordReadOf(host), runReadOf(host), reviewReadsOf(host), rowReadsOf(host)) as CodeHost);
   RECEIVED.set(host, received);
   return received;
 }
@@ -64,6 +67,36 @@ const runReadOf = (host: CodeHost): Partial<CodeHost> => (hasFeatures(host, "rea
     return run === null ? null : currentRun(run);
   },
 } : {});
+
+const reviewReadsOf = (host: CodeHost): Partial<CodeHost> => ({
+  ...(host.readReviewState !== undefined && { readReviewState: async (...asked) => presentedReviewState(await host.readReviewState(...asked)) as ReviewState | null }),
+  ...(host.peekReviewState !== undefined && { peekReviewState: (url: string) => presentedReviewState(host.peekReviewState?.(url) ?? null) as ReviewState | null }),
+});
+
+const rowReadsOf = (host: CodeHost): Partial<CodeHost> => (typeof host.rows === "object" && host.rows !== null ? { rows: receivingRows(host.rows) } : {});
+
+/**
+ * `rows`, each operation it has still called on it and its answer received by {@link ROW_ANSWERS}.
+ * @param rows the row operations a plugin built
+ */
+function receivingRows(rows: CodeHostRows): CodeHostRows {
+  const sync = receivedOperations(rows, ROW_ANSWERS, (answered, present) => present(answered));
+  const later = receivedOperations(rows, ASYNC_ROW_ANSWERS, async (answered, present) => present(await answered));
+  return Object.assign({}, inheritedMethodsOf(rows), rows, sync, later) as CodeHostRows;
+}
+
+/**
+ * The operations of `rows` that `answers` names, each answering what `receive` makes of its answer.
+ * @param rows the row operations a plugin built
+ * @param answers how each operation's answer is received
+ * @param receive how that is applied to what the operation answered
+ */
+function receivedOperations(rows: CodeHostRows, answers: Readonly<Record<string, Present>>, receive: Receive): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(answers).flatMap(([name, present]) => {
+    const operation: unknown = Reflect.get(rows, name);
+    return typeof operation === "function" ? [[name, (...asked: unknown[]) => receive(Reflect.apply(operation, rows, asked), present)]] : [];
+  }));
+}
 
 /**
  * `feedback` as 5.12 words it.

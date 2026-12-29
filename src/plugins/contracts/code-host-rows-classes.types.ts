@@ -13,8 +13,9 @@ export type RecentRunRead = Readonly<{ name?: string; conclusion: string | null;
 
 /** An incident row of a shared CI failure: its number and body, when it was created and closed (as the code host states them), its labels, and the pull requests that closed it (each with the repository it is in, `owner/name`). */
 export type SharedFailureRowRead = Readonly<{
-  number: number; body: string; createdAt?: string; closedAt?: string; labels: string[];
+  number: number; body: string; createdAt?: string; labels: string[];
   closedBy: { number: number; repo?: string }[];
+  closedAt?: string;
 }>;
 
 /** A closed row that is not a pull request, as the class-repeat fact reads it: when it closed (epoch ms, `null` where the code host states no time) and the names of its labels. */

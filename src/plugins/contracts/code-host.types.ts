@@ -8,6 +8,7 @@ import type { CheckProgress, PullFeedback } from "./code-host-pull-feedback.type
 import type { PullRecord } from "./code-host-pull-record.types.ts";
 import type { CodeHostReleases } from "./code-host-releases.types.ts";
 import type { RepositoryPathRead } from "./code-host-repository-path.types.ts";
+import type { ReviewedPull } from "./code-host-review-view.types.ts";
 import type { CodeHostRows } from "./code-host-rows.types.ts";
 import type { UnqueuedRepository } from "./code-host-unqueued.types.ts";
 import type { CodeHostWrapper } from "./code-host-wrapper.types.ts";
@@ -98,10 +99,9 @@ export type ReviewTrust = "inside" | "outside";
 
 /**
  * What the pool reads of a pull request's reviewer: its head, whether the org's own, the reviews on it, whether its required checks have settled green, and
- * the pull request as the gate's verdict prompt reads it (`view`). `unrequiredRed` (contract 1.6) names the checks that failed and are not required: they did not hold the review, and the
- * reviewer is told they are red. Absent when none, or when the host does not say.
+ * the pull request as the gate's verdict prompt reads it (`view`). `unrequiredRed` (contract 1.6) names the checks that failed and are not required: they did not hold the review, and the reviewer is told they are red. Absent when none, or when the host does not say.
  */
-export type ReviewState = Readonly<{ head: string; trust: ReviewTrust; reviews: readonly Review[]; settled: boolean; unrequiredRed?: readonly string[]; view: Readonly<Record<string, any>> }>;
+export type ReviewState = Readonly<{ head: string; trust: ReviewTrust; reviews: readonly Review[]; settled: boolean; unrequiredRed?: readonly string[]; view: ReviewedPull }>;
 
 /** One review of a pull request. `body` (contract 4.9, HEY-82) is its text, by which a `needs a decision` COMMENTED review is told from any other comment; a plugin of 4.8 gives none, and the board then reads no such verdict. */
 export type Review = Readonly<{ author: string; state: string; commit: string; at: number; body?: string }>;

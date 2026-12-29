@@ -6,7 +6,7 @@
  */
 import { jobOfDetails } from "../checks/check-runs.ts";
 import type { AsyncGh } from "../index.types.ts";
-import type { ActionsRead, Job, JobAddress, ListedRun, TimedRun } from "./usual-durations.types.ts";
+import type { ActionsRead, Job, JobAddress, JobsListing, ListedRun, NamedJob, RunOfWorkflow, RunsListing, TimedRun } from "./usual-durations.types.ts";
 
 /** How many of the workflow's newest successful runs are listed, which is the most GitHub answers in one page. */
 export const RUNS_LISTED = 100;
@@ -32,10 +32,10 @@ export async function readUsualDurations(detailsUrl: string, gh: AsyncGh): Promi
 
 /** The durations of the jobs named as `job` is in the longest successful runs of its workflow, through `read`. THROWS what a read throws, and for an answer of another shape. */
 async function durationsLike(job: JobAddress, read: ActionsRead): Promise<readonly number[]> {
-  const { name } = await read(`jobs/${job.jobId}`);
-  const { workflow_id: workflow } = await read(`runs/${job.runId}`);
+  const { name } = await read<NamedJob>(`jobs/${job.jobId}`);
+  const { workflow_id: workflow } = await read<RunOfWorkflow>(`runs/${job.runId}`);
   if (typeof name !== "string" || !Number.isSafeInteger(workflow)) throw new TypeError("the job names no workflow");
-  const { workflow_runs: runs } = await read(`workflows/${workflow}/runs?status=success&per_page=${RUNS_LISTED}`);
+  const { workflow_runs: runs } = await read<RunsListing>(`workflows/${workflow}/runs?status=success&per_page=${RUNS_LISTED}`);
   return durationsOf(longestFirst(runs), name, read);
 }
 
@@ -51,7 +51,7 @@ async function durationsOf(runs: readonly TimedRun[], name: string, read: Action
 
 /** The durations of the jobs called `name` in the run `id`, asked through `read`. THROWS what the read throws. */
 async function durationsOfRun(id: unknown, name: string, read: ActionsRead): Promise<number[]> {
-  const page = await read(`runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`);
+  const page = await read<JobsListing>(`runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`);
   return durationsIn(page.jobs, name);
 }
 

@@ -3,7 +3,7 @@ import { isWrittenByNamed } from "../account-match.ts";
 import type { PullAddressParts } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import type { PullNode, PullSnapshots } from "../pulls/pull-snapshot.types.ts";
-import type { ReplyNode, ReviewThreadNode } from "./replies.types.ts";
+import type { ReplyNode } from "./replies.types.ts";
 
 /**
  * The text of a node, or null when it has none a reviewer could read: not a string, or only whitespace.
@@ -44,9 +44,9 @@ async function repliesFromSnapshot(pull: PullAddressParts, request: RepliesReque
 
 /** Every node of `pr` a reply could be: its commented reviews, its conversation comments and the comments of its review threads, each with the time it was posted. */
 function candidatesOf(pr: PullNode): [ReplyNode, string | undefined][] {
-  const threaded: ReplyNode[] = (pr.reviewThreads?.nodes ?? []).flatMap((thread: ReviewThreadNode) => thread.comments?.nodes ?? []);
+  const threaded: ReplyNode[] = (pr.reviewThreads?.nodes ?? []).flatMap((thread) => thread.comments?.nodes ?? []);
   return [
-    ...(pr.reviews?.nodes ?? []).filter((review: ReplyNode) => review.state === "COMMENTED").map((review: ReplyNode): [ReplyNode, string | undefined] => [review, review.submittedAt]),
+    ...(pr.reviews?.nodes ?? []).filter((review) => review.state === "COMMENTED").map((review): [ReplyNode, string | undefined] => [review, review.submittedAt ?? undefined]),
     ...[...(pr.comments?.nodes ?? []), ...threaded].map((node: ReplyNode): [ReplyNode, string | undefined] => [node, node.createdAt]),
   ];
 }

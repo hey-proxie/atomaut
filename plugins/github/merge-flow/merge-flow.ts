@@ -2,7 +2,8 @@ import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLO
 import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
-import type { AliasedRead, AliasesOf, AnsweredBy, ArchivedFlow, AsyncAttempt, Attempt, HeadBotReply, ListedRepository, Listing, NamedRepositoryKey, Page, PageStep, PageSteps, PullMergeBotFlow, RepositoryFlow, RepositoryParts } from "./merge-flow.types.ts";
+import { presentFields } from "../present-fields.ts";
+import type { AliasedRead, AliasesOf, AnsweredBy, ArchivedFlow, AsyncAttempt, Attempt, HeadBotReply, ListedRepository, Listing, NamedRepositoryKey, OrganisationAnswer, Page, PageStep, PageSteps, PullMergeBotFlow, RepositoryAnswer, RepositoryFlow, RepositoryParts, RuleNode } from "./merge-flow.types.ts";
 
 /** The arm workflow's path the contract names (`ARM_WORKFLOW_PATH`); a plugin imports core's types only, so the type holds it to the contract's spelling. */
 export const ARM_WORKFLOW_PATH: typeof CONTRACT_ARM_WORKFLOW_PATH = ".github/workflows/auto-arm.yml";
@@ -29,8 +30,14 @@ const hasFile = (file: unknown): boolean => file !== null && typeof file === "ob
  */
 export const isMergeBotFlow = (flow: PullMergeBotFlow): boolean => flow.private && (flow.mergeBot || flow.headBot === true);
 
-/** {@link isMergeBotFlow}, read off a GraphQL `repository` answer that asked for {@link mergeBotFields}: false when the answer does not say. */
-export const isMergeBotFlowAnswer = (repository: any): boolean => isMergeBotFlow({ private: repository?.isPrivate === true, mergeBot: hasFile(repository?.bot), headBot: hasFile(repository?.headBot) });
+/** {@link isMergeBotFlow}, read off `answer`, a GraphQL `repository` answer that asked for {@link mergeBotFields}: false when the answer does not say. */
+export const isMergeBotFlowAnswer = (answer: unknown): boolean => {
+  const repository = repositoryAnswerOf(answer);
+  return isMergeBotFlow({ private: repository.isPrivate === true, mergeBot: hasFile(repository.bot), headBot: hasFile(repository.headBot) });
+};
+
+/** `answer` as a repository's answer: one that is no object says nothing. */
+const repositoryAnswerOf = (answer: unknown): RepositoryAnswer => (typeof answer === "object" && answer !== null ? presentFields<RepositoryAnswer>(answer) : {});
 
 /** The query that asks whether pull request `number` of `parsed` holds the merge bot on its head. */
 const headBotQuery = (parsed: RepositoryParts, number: number): string => `query { r0: repository(owner: "${parsed.owner}", name: "${parsed.name}") { ${headMergeBotFile(number)} } }`;
@@ -165,8 +172,13 @@ export const readMergeFlows = (repositories: readonly string[], run: Gh): Readon
  * A repository must allow auto-merge for the arm workflow to do anything.
  * @param answer one repository's GraphQL answer
  */
-function flowOf(answer: any): MergeFlow | null {
-  if (typeof answer?.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean" || typeof answer.defaultBranchRef?.name !== "string") return null;
+function flowOf(answer: unknown): MergeFlow | null {
+  return mergeFlowIn(repositoryAnswerOf(answer));
+}
+
+/** The merge flow `answer` says, or null when a field of it is missing. */
+function mergeFlowIn(answer: RepositoryAnswer): MergeFlow | null {
+  if (typeof answer.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean" || typeof answer.defaultBranchRef?.name !== "string") return null;
   return { autoMerge: answer.autoMergeAllowed, armWorkflow: hasFile(answer.object), defaultBranch: answer.defaultBranchRef.name, private: answer.isPrivate, mergeBot: hasFile(answer.bot) };
 }
 
@@ -240,16 +252,16 @@ const REPOSITORY_FIELDS = `name isArchived ${FLOW_FIELDS} ${RULESETS}`;
  * The rules of a repository's ACTIVE rulesets (one in evaluate mode or disabled enforces nothing).
  * @param answer one repository's GraphQL answer
  */
-const activeRulesOf = (answer: any): any[] => (Array.isArray(answer?.rulesets?.nodes) ? answer.rulesets.nodes : [])
-  .filter((ruleset: any) => ruleset?.enforcement === "ACTIVE")
-  .flatMap((ruleset: any) => (Array.isArray(ruleset.rules?.nodes) ? ruleset.rules.nodes : []));
+const activeRulesOf = (answer: RepositoryAnswer): RuleNode[] => (Array.isArray(answer.rulesets?.nodes) ? answer.rulesets.nodes : [])
+  .filter((ruleset) => ruleset?.enforcement === "ACTIVE")
+  .flatMap((ruleset) => (Array.isArray(ruleset.rules?.nodes) ? ruleset.rules.nodes : []));
 
 /**
  * Whether an active rule requires the `gate` check.
  * @param rules the active rules of a repository
  */
-const requiresGate = (rules: readonly any[]): boolean => rules.some((rule) => rule?.type === "REQUIRED_STATUS_CHECKS"
-  && Array.isArray(rule.parameters?.requiredStatusChecks) && rule.parameters.requiredStatusChecks.some((check: any) => check?.context === GATE));
+const requiresGate = (rules: readonly RuleNode[]): boolean => rules.some((rule) => rule?.type === "REQUIRED_STATUS_CHECKS"
+  && Array.isArray(rule.parameters?.requiredStatusChecks) && rule.parameters.requiredStatusChecks.some((check) => check?.context === GATE));
 
 /** Whether `owner` is a login that is safe to put in a query (no slash, space, quote or backslash). */
 const isOwner = (owner: string): boolean => /^[^/\s"\\]+$/.test(owner);
@@ -299,7 +311,7 @@ function* readPage(owner: string, after: string | null, listed: ListedRepository
  */
 function pageOf(owner: string, data: Record<string, unknown> | null): Page {
   if (data !== null && data.organization === null) return "not an organisation";
-  const repositories = (data?.organization as any)?.repositories;
+  const repositories = (data?.organization as OrganisationAnswer | undefined)?.repositories;
   if (!Array.isArray(repositories?.nodes)) return null;
   const listed: ListedRepository[] = [];
   for (const node of repositories.nodes) {
@@ -314,8 +326,8 @@ function pageOf(owner: string, data: Record<string, unknown> | null): Page {
  * One repository's answer as {@link REPOSITORY_FIELDS} asked it, or null when it says neither the setting nor whether it is private. An empty repository has no default branch, and is read with none, not as unread.
  * @param answer one repository's GraphQL answer
  */
-function repositoryFlowOf(answer: any): RepositoryFlow | null {
-  if (typeof answer?.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean") return null;
+function repositoryFlowOf(answer: RepositoryAnswer): RepositoryFlow | null {
+  if (typeof answer.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean") return null;
   const rules = activeRulesOf(answer);
   return {
     autoMerge: answer.autoMergeAllowed, armWorkflow: hasFile(answer.object), defaultBranch: typeof answer.defaultBranchRef?.name === "string" ? answer.defaultBranchRef.name : "", private: answer.isPrivate,
@@ -365,7 +377,12 @@ export function readRepositoryFlows(repositories: readonly string[], run: Gh): R
  * One repository's answer as {@link REPOSITORY_FIELDS} asked it, with whether it is archived, or null when it says neither the setting nor whether it is private.
  * @param answer one repository's GraphQL answer
  */
-function archivedFlowOf(answer: any): ArchivedFlow | null {
+function archivedFlowOf(answer: unknown): ArchivedFlow | null {
+  return archivedFlowIn(repositoryAnswerOf(answer));
+}
+
+/** The flow `answer` says with whether the repository is archived, or null when it says no flow. */
+function archivedFlowIn(answer: RepositoryAnswer): ArchivedFlow | null {
   const flow = repositoryFlowOf(answer);
   return flow === null ? null : { archived: answer.isArchived === true, flow };
 }

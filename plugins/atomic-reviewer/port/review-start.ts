@@ -196,12 +196,12 @@ function promptWords({ context, seat, facts, ref, brief }: Omit<PromptPlan, "run
   const { state, diff, checkoutNote } = facts;
   const { pr: url, head } = ref;
   const { orders } = gateOf(context);
-  const pr = { ...state.view, repoKey: seat.key };
+  const pr = { ...state.view, number: seat.number, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
     const standing = withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor));
     return rereviewWords({ number: Number(state.view.number), head, ...standing, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body !== undefined && { body: brief.rereview.body }), ...(brief.rereview.decisions !== undefined && { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions !== undefined && { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported !== undefined && { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision !== undefined && { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions !== undefined && { decisions: brief.decisions }), ...(brief.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief.escalation !== undefined && { escalation: brief.escalation }), ...(brief.step !== undefined && { step: brief.step }), ...(brief.closing !== undefined && { closing: brief.closing }), ...(state.unrequiredRed !== undefined && { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote !== undefined && { checkoutNote }) });
   }
-  const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
+  const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(pr, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords([gateWords, reviewDiffWords(diff), ...checkoutNoteWords(checkoutNote)].join("\n\n"), brief, state.unrequiredRed);
 }
 

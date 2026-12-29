@@ -1,6 +1,9 @@
 /** Each read takes the `run` its caller hands it, the board's own, behind its leak guard and buffer. */
+import type { CreatedDiscussionAnswer, DiscussionCategoriesAnswer, DiscussionEditionsAnswer, IssuePageAnswer, IssueSince, LabeledEventRecord, ListedRow, ListedRun, MilestoneRecord, OrgComment, RoadmapNode } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { presentFields } from "../present-fields.ts";
 import type { AllMilestonesArguments, BoardItemsPageArguments, CommentAuthorArguments, CommentBodiesOfIssueArguments, CreateDiscussionArguments, CreateDraftReleaseArguments, DiscussionCategoriesArguments, DiscussionEditionsArguments, DraftReleaseArguments, EditionCommentCountArguments, HeadedCommentIdsTextArguments, IssueCommentBody, IssuePageArguments, IssuesSinceArguments, LabeledEventsOfRowArguments, OrgCommentsSinceArguments, PullsListedInArguments, ReleaseDraftState, RoadmapFactsArguments, RowsListedInArguments, TouchedItemTextArguments, UpdateDiscussionArguments, UploadReleaseAssetArguments, WindowRowsTextArguments, WorkflowCreatedAtArguments, WorkflowRunListArguments } from "./board-rows.types.ts";
+import { presentedRows } from "./present-row.ts";
 
 const ISSUES_QUERY = "query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){"
   + "issues(first:100,after:$after){totalCount pageInfo{hasNextPage endCursor} nodes{number title state createdAt closedAt url "
@@ -14,7 +17,7 @@ const ISSUES_QUERY = "query($owner:String!,$name:String!,$after:String){reposito
  * @param input.after the cursor to read from, or null for the first page
  * @param input.run the runner that asks gh for the answer
  */
-export function issuePageOf({ repo, after, run }: IssuePageArguments): any {
+export function issuePageOf({ repo, after, run }: IssuePageArguments): IssuePageAnswer {
   const [owner, name] = repo.split("/", 2);
   const arguments_ = ["api", "graphql", "-f", `query=${ISSUES_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`];
   if (after) arguments_.push("-f", `after=${after}`);
@@ -28,7 +31,7 @@ export function issuePageOf({ repo, after, run }: IssuePageArguments): any {
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function allMilestonesOf({ repo, run }: AllMilestonesArguments): any[] {
+export function allMilestonesOf({ repo, run }: AllMilestonesArguments): MilestoneRecord[] {
   return JSON.parse(run(["api", `repos/${repo}/milestones?state=all`]));
 }
 
@@ -50,7 +53,7 @@ const UPDATE = "mutation($discussionId:ID!,$body:String!){ "
  * @param input.name the repository's name
  * @param input.run the runner that asks gh for the answer
  */
-export function discussionCategoriesOf({ owner, name, run }: DiscussionCategoriesArguments): any {
+export function discussionCategoriesOf({ owner, name, run }: DiscussionCategoriesArguments): DiscussionCategoriesAnswer {
   return graphql(run, CATEGORIES, { owner, name });
 }
 
@@ -61,7 +64,7 @@ export function discussionCategoriesOf({ owner, name, run }: DiscussionCategorie
  * @param query the GraphQL document
  * @param variables the document's variables, by name
  */
-function graphql(run: RowsRun, query: string, variables: Record<string, string>): any {
+function graphql<Data>(run: RowsRun, query: string, variables: Record<string, string>): Data {
   const arguments_ = ["api", "graphql", "-f", `query=${query}`];
   for (const [key, value] of Object.entries(variables)) arguments_.push("-f", `${key}=${value}`);
   return JSON.parse(run(arguments_)).data;
@@ -76,7 +79,7 @@ function graphql(run: RowsRun, query: string, variables: Record<string, string>)
  * @param input.categoryId the category's id
  * @param input.run the runner that asks gh for the answer
  */
-export function discussionEditionsOf({ owner, name, categoryId, run }: DiscussionEditionsArguments): any {
+export function discussionEditionsOf({ owner, name, categoryId, run }: DiscussionEditionsArguments): DiscussionEditionsAnswer {
   return graphql(run, EDITIONS, { owner, name, categoryId });
 }
 
@@ -90,7 +93,7 @@ export function discussionEditionsOf({ owner, name, categoryId, run }: Discussio
  * @param input.body the Discussion's body
  * @param input.run the runner that asks gh for the answer
  */
-export function createDiscussion({ repositoryId, categoryId, title, body, run }: CreateDiscussionArguments): any {
+export function createDiscussion({ repositoryId, categoryId, title, body, run }: CreateDiscussionArguments): CreatedDiscussionAnswer {
   return graphql(run, CREATE, { repositoryId, categoryId, title, body });
 }
 
@@ -102,7 +105,7 @@ export function createDiscussion({ repositoryId, categoryId, title, body, run }:
  * @param input.body the new body
  * @param input.run the runner that asks gh for the answer
  */
-export function updateDiscussion({ discussionId, body, run }: UpdateDiscussionArguments): any {
+export function updateDiscussion({ discussionId, body, run }: UpdateDiscussionArguments): unknown {
   return graphql(run, UPDATE, { discussionId, body });
 }
 
@@ -160,8 +163,9 @@ export function uploadReleaseAsset({ repo, tag, file, run }: UploadReleaseAssetA
  * @param input.fields the JSON fields to ask for, comma-separated
  * @param input.run the runner that asks gh for the answer
  */
-export function rowsListedIn({ repo, state, limit, fields, run }: RowsListedInArguments): any[] {
-  return JSON.parse(run(["issue", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+export function rowsListedIn({ repo, state, limit, fields, run }: RowsListedInArguments): ListedRow[] {
+  const answered: ListedRow[] = JSON.parse(run(["issue", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+  return presentedRows(answered);
 }
 
 /**
@@ -174,8 +178,9 @@ export function rowsListedIn({ repo, state, limit, fields, run }: RowsListedInAr
  * @param input.fields the JSON fields to ask for, comma-separated
  * @param input.run the runner that asks gh for the answer
  */
-export function pullsListedIn({ repo, state, limit, fields, run }: PullsListedInArguments): any[] {
-  return JSON.parse(run(["pr", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+export function pullsListedIn({ repo, state, limit, fields, run }: PullsListedInArguments): ListedRow[] {
+  const answered: ListedRow[] = JSON.parse(run(["pr", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+  return presentedRows(answered);
 }
 
 /**
@@ -228,7 +233,7 @@ export function commentBodiesOfIssue({ repo, number, run }: CommentBodiesOfIssue
  * @param input.limit how many runs to list at most
  * @param input.run the runner that asks gh for the answer
  */
-export function workflowRunListOf({ repo, workflow, fields, limit, run }: WorkflowRunListArguments): any[] {
+export function workflowRunListOf({ repo, workflow, fields, limit, run }: WorkflowRunListArguments): ListedRun[] {
   return JSON.parse(run(["run", "list", "--repo", repo, "--workflow", workflow, "--json", fields, "--limit", String(limit)]));
 }
 
@@ -358,13 +363,19 @@ const ROADMAP_ISSUE_FIELDS = `number repository { nameWithOwner } projectItems(f
  * @param input.numbers the numbers of the rows to read
  * @param input.run the runner that asks gh for the answer
  */
-export function roadmapFactsOf({ repo, numbers, run }: RoadmapFactsArguments): Record<string, any> {
+export function roadmapFactsOf({ repo, numbers, run }: RoadmapFactsArguments): Record<string, RoadmapNode> {
   const [owner, name] = repo.split("/", 2);
   const aliases = numbers.map((number) => `r${number}: issue(number: ${number}) { ...F parent { ...F parent { ...F } } }`).join("\n");
   const query = `fragment F on Issue { ${ROADMAP_ISSUE_FIELDS} }\nquery($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {\n${aliases}\n} }`;
   const answer = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`]))?.data?.repository;
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) throw new Error("roadmap read: no repository in the answer");
-  return answer;
+  return Object.fromEntries(Object.entries<RoadmapNode>(answer).map(([alias, node]) => [alias, presentedRoadmapNode(node)]));
+}
+
+/** `node` and each parent it names, presented: a row under nothing names no parent. */
+function presentedRoadmapNode(node: RoadmapNode): RoadmapNode {
+  const presented = presentFields<RoadmapNode>(node);
+  return presented?.parent === undefined ? presented : { ...presented, parent: presentedRoadmapNode(presented.parent) };
 }
 
 /**
@@ -402,7 +413,7 @@ export function headedCommentIdsText({ repo, row, since, heading, run }: HeadedC
  * @param input.loginPrefix the start of the commenting login
  * @param input.run the runner that asks gh for the answer
  */
-export function orgCommentsSinceOf({ repo, since, loginPrefix, run }: OrgCommentsSinceArguments): any[] {
+export function orgCommentsSinceOf({ repo, since, loginPrefix, run }: OrgCommentsSinceArguments): OrgComment[] {
   return jsonLines(run(["api", "--paginate", `repos/${repo}/issues/comments?since=${since}&per_page=100`, "--jq", `.[] | select(.user.login | startswith(${JSON.stringify(loginPrefix)}))
       | {number: (.issue_url | split("/") | last | tonumber), author: {login: .user.login}, body: .body, createdAt: .created_at, url: .html_url}`]));
 }
@@ -412,7 +423,7 @@ export function orgCommentsSinceOf({ repo, since, loginPrefix, run }: OrgComment
  *
  * @param text the output to parse
  */
-function jsonLines(text: string): any[] {
+function jsonLines<Line>(text: string): Line[] {
   return text.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
 }
 
@@ -424,7 +435,7 @@ function jsonLines(text: string): any[] {
  * @param input.since the time the issues are read from
  * @param input.run the runner that asks gh for the answer
  */
-export function issuesSinceOf({ repo, since, run }: IssuesSinceArguments): any[] {
+export function issuesSinceOf({ repo, since, run }: IssuesSinceArguments): IssueSince[] {
   return jsonLines(run(["api", "--paginate", `repos/${repo}/issues?state=all&since=${since}&per_page=100`, "--jq", String.raw`.[] | select(.pull_request | not) | {number: .number, state: .state, author: .user.login, createdAt: .created_at, text: (.title + "\n" + (.body // ""))}`]));
 }
 
@@ -436,7 +447,7 @@ export function issuesSinceOf({ repo, since, run }: IssuesSinceArguments): any[]
  * @param input.number the row's number
  * @param input.run the runner that asks gh for the answer
  */
-export function labeledEventsOfRow({ repo, number, run }: LabeledEventsOfRowArguments): any[] {
+export function labeledEventsOfRow({ repo, number, run }: LabeledEventsOfRowArguments): LabeledEventRecord[] {
   return jsonLines(run(["api", "--paginate", `repos/${repo}/issues/${number}/events?per_page=100`, "--jq", `.[] | select(.event == "labeled") | {number: ${number}, label: .label.name, actor: .actor.login, createdAt: .created_at}`]));
 }
 

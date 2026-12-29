@@ -103,7 +103,7 @@ test("HEY-237: realPluginDeps hands working messaging and publishing helpers", (
 test("HEY-237: the helpers row mode's own code host is given refuse by name, and are plain functions that a plugin can destructure", () => {
   const { readChairman, redactingFetch } = NO_MESSAGING_HELPERS;
   assert.throws(() => readChairman("/c"), /the messaging helper readChairman is not loaded/);
-  assert.throws(() => redactingFetch(() => Promise.resolve(), {} as never), /the messaging helper redactingFetch is not loaded/);
+  assert.throws(() => redactingFetch(() => Promise.resolve(new Response()), {} as never), /the messaging helper redactingFetch is not loaded/);
   assert.throws(() => NO_PUBLISHING_HELPERS.briefText({ dir: "/d", prs: [], run: "r" }), /the publishing helper briefText is not loaded/);
   assert.throws(() => NO_PUBLISHING_HELPERS.result("{}", "/d"), /the publishing helper result is not loaded/);
 });

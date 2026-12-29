@@ -26,7 +26,7 @@ test("the issues page by cursor: a hundred at a time, oldest first, with the tot
   assert.equal(first.nodes[1].milestone, null);
   const last = host.rows.issuePageOf({ repo: "x/y", after: "200", run: refused }).data.repository.issues;
   assert.deepEqual([last.nodes.length, last.pageInfo], [50, { hasNextPage: false, endCursor: null }]);
-  assert.deepEqual(last.nodes.map((n: any) => n.number).slice(0, 2), [201, 202]);
+  assert.deepEqual(last.nodes.map((n) => n.number).slice(0, 2), [201, 202]);
 });
 
 test("a listing by state is the newest first and cut at the limit, and a test can refuse one state of it, or one repository", () => {
@@ -75,7 +75,7 @@ test("the editions: a repository the world holds no Discussions of is refused, a
   assert.deepEqual(host.rows.discussionCategoriesOf({ owner: "x", name: "y", run: refused }), { repository: { id: "R_1", discussionCategories: { nodes: [{ id: "C_1", slug: "board-editions" }] } } });
   const created = host.rows.createDiscussion({ repositoryId: "R_1", categoryId: "C_1", title: "new", body: "the edition", run: refused });
   const editions = host.rows.discussionEditionsOf({ owner: "x", name: "y", categoryId: "C_1", run: refused }).repository.discussions.nodes;
-  assert.deepEqual(editions.map((entry: any) => entry.title), ["new", "old"]);
+  assert.deepEqual(editions.map((entry) => entry.title), ["new", "old"]);
   assert.equal(created.createDiscussion.discussion.url, editions[0].url);
   assert.deepEqual(present(host.rowsWorld.reports.board.discussions.get("x/y"), "the board discussions of the repository x/y").editions[0], { id: editions[0].id, title: "new", url: editions[0].url, body: "the edition", categoryId: "C_1" });
   host.rows.updateDiscussion({ discussionId: "D_old", body: "replaced", run: refused });
@@ -120,7 +120,8 @@ test("the Roadmap answer: a row the world holds (or has an entry for) is answere
   assert.deepEqual(Object.keys(answer), ["r1", "r2"], "row 3 is nowhere");
   assert.deepEqual(answer.r1.projectItems.nodes, [{ project: { number: 2, owner: { login: "a11ign" } }, value: null }, { project: { number: 3, owner: { login: "a11ign" } }, value: { name: "Spend" } }]);
   assert.equal(answer.r1.repository.nameWithOwner, "x/y");
-  assert.deepEqual([answer.r1.parent.number, answer.r1.parent.repository.nameWithOwner, answer.r1.parent.projectItems.nodes[0].value], [10, "x/other", { name: "Self-healing org" }]);
+  const parent = present(answer.r1.parent, "the parent of row 1");
+  assert.deepEqual([parent.number, parent.repository.nameWithOwner, parent.projectItems.nodes[0].value], [10, "x/other", { name: "Self-healing org" }]);
   assert.deepEqual([answer.r2.projectItems.totalCount, answer.r2.projectItems.nodes.length], [21, 20]);
   assert.equal(host.rows.roadmapFactsOf({ repo: "x/y", numbers: [10], run: refused }).r10.number, 10, "an entry alone is answered for");
 });

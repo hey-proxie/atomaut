@@ -9,9 +9,6 @@ export type RepositoryComparisonArguments = { repo: string; base: string; head: 
 /** The merge commit of a pull request, and when it merged. */
 export type PullMergeFacts = { mergeCommit: { oid?: string } | null; mergedAt: string | null };
 
-/** A value cast past the type of a repository read, which these tests build partially. */
-export type UncheckedValue = any;
-
 /** The arguments of a test's read of a repository's tags under one budget and one limit per call. */
 export type ReadWithArguments = { tags: number; budgetMs: number; timeoutMs: number; prSleepMs?: number };
 

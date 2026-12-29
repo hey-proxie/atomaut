@@ -1,4 +1,6 @@
+import type { LabelledRowBrief, NamingPull, ReleaseJob, ReleaseRun } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RepositoryArguments, RepositoryLimitArguments } from "../index.types.ts";
+import { presentedRows } from "../present-row.ts";
 import type { ReleaseJobsArguments, RepositoryWindowArguments, TeamRepositoriesArguments } from "./health-rows.types.ts";
 
 /** One repository per line, tab-separated with its six permission flags: what the access reading parses. */
@@ -34,7 +36,7 @@ export function lastMergeTextOf({ repo, window, run }: RepositoryWindowArguments
  * @param options.window how many runs to read
  * @param options.run the executor each `gh` call goes through
  */
-export function releaseRunsOf({ repo, window, run }: RepositoryWindowArguments): any {
+export function releaseRunsOf({ repo, window, run }: RepositoryWindowArguments): ReleaseRun[] {
   return JSON.parse(run(["api", "--method", "GET", `repos/${repo}/actions/workflows/release.yml/runs`, "-f", "branch=main", "-f", `per_page=${window}`,
     "--jq", "[.workflow_runs[] | {id, event, status, conclusion, sha: .head_sha, createdAt: .created_at, updatedAt: .updated_at, url: .html_url}]"]));
 }
@@ -48,9 +50,9 @@ export function releaseRunsOf({ repo, window, run }: RepositoryWindowArguments):
  * @param options.shape `named` for each job's name and conclusion, `failed` for the failed jobs and their failed steps
  * @param options.run the executor each `gh` call goes through
  */
-export function releaseJobsOf({ repo, runId, window, shape, run }: ReleaseJobsArguments): any {
+export function releaseJobsOf({ repo, runId, window, shape, run }: ReleaseJobsArguments): ReleaseJob[] {
   const jq = shape === "named" ? "[.jobs[] | {name, conclusion}]" : "[.jobs[] | select(.conclusion == \"failure\") | {id, name, steps: [.steps[] | select(.conclusion == \"failure\") | .name]}]";
-  return JSON.parse(run(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=${window}`, "--jq", jq]));
+  return presentedRows<ReleaseJob>(JSON.parse(run(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=${window}`, "--jq", jq])));
 }
 
 /** The `.changeset` tree of `main` as the Git Trees API answers it: `truncated` is the API's own statement that it cut the list, and `names` are the files (blobs) in it. */
@@ -79,7 +81,7 @@ export function changesetNamesOf({ repo, run }: RepositoryArguments): string[] {
  * @param options.limit how many open rows to read
  * @param options.run the executor each `gh` call goes through
  */
-export function openRowLabelsOf({ repo, limit, run }: RepositoryLimitArguments): any[] {
+export function openRowLabelsOf({ repo, limit, run }: RepositoryLimitArguments): LabelledRowBrief[] {
   return JSON.parse(run(["issue", "list", "-R", repo, "--state", "open", "--limit", String(limit), "--json", "number,labels"]));
 }
 
@@ -90,8 +92,7 @@ export function openRowLabelsOf({ repo, limit, run }: RepositoryLimitArguments):
  * @param options.limit how many open pull requests to read
  * @param options.run the executor each `gh` call goes through
  */
-export function openPullsNamingRowsOf({ repo, limit, run }: RepositoryLimitArguments): any[] {
-
+export function openPullsNamingRowsOf({ repo, limit, run }: RepositoryLimitArguments): NamingPull[] {
   return JSON.parse(run(["pr", "list", "-R", repo, "--state", "open", "--limit", String(limit), "--json", "number,body,headRefName,labels"]));
 }
 

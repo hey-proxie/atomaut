@@ -2,8 +2,9 @@
  * Kept out of `row-file.ts` on purpose: `row-file` imports `work-gate.ts`, which reaches `ci-failure-class.ts` again, so `ci-failure-class` importing `row-file` closes a cycle that crashes `claim-stall-tick.ts` at load.
  * It spawns nothing: the caller hands in the `gh` reader, as the adapter does.
  */
+import type { BoardMembershipItem } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { ReadGh, RowsTracker as Tracker } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { CursorCarrying, IsIssueOnBoardArguments, PageOfMembershipResult, ProjectItemCarrying, ProjectItemRead, ProjectItemsPageArguments, ProjectItemsPageResult, SearchPageArguments } from "./project-membership.types.ts";
+import type { CursorCarrying, IsIssueOnBoardArguments, MembershipAnswer, PageOfMembershipResult, ProjectItemCarrying, ProjectItemRead, ProjectItemsConnection, ProjectItemsPageArguments, ProjectItemsPageResult, SearchPageArguments } from "./project-membership.types.ts";
 
 /** Project items asked for per request; `fetchIssueBoardStatus` pages past it rather than trusting it. */
 export const PROJECT_ITEMS_PAGE = 100;
@@ -26,7 +27,7 @@ export function isIssueOnBoard(issueNumber: number, { read, tracker }: IsIssueOn
  * @param read the gh reader
  * @param tracker the tracker whose Project is asked
  */
-export function boardItemOf(issueNumber: number, read: ReadGh, tracker: Tracker): any | undefined {
+export function boardItemOf(issueNumber: number, read: ReadGh, tracker: Tracker): BoardMembershipItem | undefined {
   let cursor: string | null = null;
   do {
     const step = searchPage(issueNumber, cursor, { read, tracker });
@@ -85,9 +86,9 @@ function pageOfMembership(issueNumber: number, raw: string): PageOfMembershipRes
   return { nodes: items.nodes, hasNextPage, endCursor };
 }
 
-function projectItemsOf(issueNumber: number, parsed: unknown) {
-  const items = (parsed as any)?.data?.repository?.issue?.projectItems;
-  if (!Array.isArray(items?.nodes)) {
+function projectItemsOf(issueNumber: number, parsed: MembershipAnswer | null): ProjectItemsConnection {
+  const items = parsed?.data?.repository?.issue?.projectItems;
+  if (items === undefined || !Array.isArray(items?.nodes)) {
     throw new TypeError(`row-file: gh's Project-membership response for #${issueNumber} did not have the `
       + `expected shape -- refusing to guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
   }
@@ -95,7 +96,7 @@ function projectItemsOf(issueNumber: number, parsed: unknown) {
 }
 
 /** `raw` as JSON; THROWS, refusing to guess, when the Project-membership response for issue `issueNumber` is not JSON. */
-function parsedMembership(issueNumber: number, raw: string): unknown {
+function parsedMembership(issueNumber: number, raw: string): MembershipAnswer | null {
   try {
     return JSON.parse(raw);
   } catch (error) {

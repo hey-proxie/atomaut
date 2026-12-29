@@ -1,5 +1,6 @@
 import type { BranchCiRun, WorkflowRunBrief } from "../../contracts/code-host.ts";
 import type { WorkflowStanding } from "../../contracts/code-host.types.ts";
+import type { WorkflowRun } from "../../contracts/code-host-rows/answer-shapes.types.ts";
 import type { CiJob } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeRowsWorld } from "../code-host-rows.ts";
 
@@ -10,7 +11,7 @@ export type FakeCi = {
   /** The check runs of a head commit, and how many exist (`total`, more than `checks.length` when a page was not read). */
   checks: Map<string, Error | { checks: CiJob[]; total?: number }>;
   /** The runs of a workflow on `main`, by `<workflow>|<event filter>` (`ci.yml|event=push`), newest first. */
-  runs: Map<string, any[] | Error>;
+  runs: Map<string, WorkflowRun[] | Error>;
   /** The jobs of a workflow run, and its failed log, by run id. */
   jobs: Map<string, CiJob[] | Error>;
   logs: Map<string, string | Error>;

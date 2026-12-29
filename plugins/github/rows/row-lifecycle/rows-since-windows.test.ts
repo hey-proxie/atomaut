@@ -80,7 +80,7 @@ test("the window ends at the first row before it, and no page past that is asked
   const found = rows().readRowsSince({ ask: { ...MERGED_PULLS, select: "number" }, run });
   assert.equal(found.length, 120, "every row of the window, none of the older ones");
   assert.equal(calls.length, 2, "two pages: the second held the first older row, so a third was never asked");
-  assert.equal(found.every((row) => Date.parse(row.updatedAt) >= SINCE_MS), true);
+  assert.equal(found.every((row) => Date.parse(String(row.updatedAt)) >= SINCE_MS), true);
 });
 
 test("NEGATIVE CONTROL: a window longer than its pages is REFUSED, never returned in part -- and `newest` is the one that truncates, by its own name", () => {
@@ -92,7 +92,7 @@ test("NEGATIVE CONTROL: a window longer than its pages is REFUSED, never returne
   assert.equal(rows().readRowsSince({ ask: { kind: "pullRequests", states: ["MERGED"], orderBy: "CREATED_AT", repo: TRACKER, select: "number", newest: 150 }, run }).length, 150, "`newest` stops at its count");
   assert.throws(() => rows().readRowsSince({ ask: { ...ask, since: undefined as never }, run }), /needs `since` or `newest`/, "and a read bounded by neither is refused");
   assert.throws(() => rows().readRowsSince({ ask: { ...ask, since: "yesterday-ish" }, run }), /is not a time/);
-  assert.throws(() => rows().foldPage({ ask: { ...ask, maxPages: 1 }, rows: [], page: { nodes: [{ updatedAt: SINCE_ISO }], hasNextPage: true, endCursor: "c" }, pagesRead: 1 }), WindowCutShort);
+  assert.throws(() => rows().foldPage({ ask: { ...ask, maxPages: 1 }, rows: [], page: { nodes: [{ number: 1, updatedAt: SINCE_ISO }], hasNextPage: true, endCursor: "c" }, pagesRead: 1 }), WindowCutShort);
 });
 
 test("a payload that is not a connection THROWS: `could not read` is never an empty window", () => {

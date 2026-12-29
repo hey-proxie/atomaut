@@ -1,4 +1,5 @@
 import type { LabelEvent, MarkedComment, TierFacts } from "../code-host-rows-facts.types.ts";
+import type { ListedRow, RowCommentRead } from "./answer-shapes.types.ts";
 import type { ActionsJob, AimedRun, ClosedLabelledRow, RequiredContexts, RowsRun } from "./record-shapes.types.ts";
 
 /**
@@ -96,7 +97,7 @@ export interface RowsRowWrites {
    * @param request.fields the JSON fields to list
    * @param request.run the runner the read is made with
    */
-  openRowsOf(request: { limit: number; fields: string; run: RowsRun }): any[];
+  openRowsOf(request: { limit: number; fields: string; run: RowsRun }): ListedRow[];
   /**
    * The repository's labels that start with `prefix`, or `null` when the answer is not a list.
    * @param request the labels to read
@@ -130,7 +131,7 @@ export interface RowsRowWrites {
    * @param request.number the row's number
    * @param request.run the runner the read is made with
    */
-  titleAndCommentsOf(request: { repo: string; number: number; run: RowsRun }): { title: string; comments: any[] };
+  titleAndCommentsOf(request: { repo: string; number: number; run: RowsRun }): { title: string; comments: RowCommentRead[] };
   /**
    * The names of the labels on row `number` of `repo`, or `null` when the answer carries no list of labels. THROWS when the read is refused.
    * @param request the row to read
@@ -235,5 +236,5 @@ export interface RowsRowWrites {
    * @param request.args the arguments of `gh api`
    * @param request.run the runner the call is made with
    */
-  readRestJson(request: { args: string[]; run: RowsRun }): any;
+  readRestJson(request: { args: string[]; run: RowsRun }): unknown;
 }

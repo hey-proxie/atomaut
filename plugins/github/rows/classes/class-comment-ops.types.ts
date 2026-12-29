@@ -8,7 +8,7 @@ export type PostMarkedIssueCommentArguments = { repo: string; issue: number; mar
 export type CommentBodyArguments = { repo: string; id: number; run: RowsRun };
 
 /** A JSON document that parsed, wrapped so that the JSON `null` can be told from text that is not JSON. */
-export type ParsedJsonDocument = { parsed: any };
+export type ParsedJsonDocument = { parsed: unknown };
 
 /** The arguments of a comment posted on the checkout's own repository row, with its body on standard input. */
 export type CommentOnCheckoutRowArguments = { number: string | number; body: string; run: AnsweringRun };

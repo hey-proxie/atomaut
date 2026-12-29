@@ -21,7 +21,10 @@ export type SnapshotOf = (repository: string) => RepositorySnapshot | null;
 export type ReaderParts = Readonly<{ reads: SnapshotReads; snapshot: SnapshotOf; flow: RepositoryFlow; options: FixtureOptions }>;
 
 /** The fixture's pull requests of one repository, with the options that decide its snapshot. */
-export type HeldPulls = { held: readonly PullNode[] | undefined; repository: string; complete: boolean; flow: RepositoryFlow };
+export type HeldPulls = { held: readonly RawPullNode[] | undefined; repository: string; complete: boolean; flow: RepositoryFlow };
 
 /** The fixture's snapshots, with what was asked of them. */
 export type FixtureSnapshots = PullSnapshots & Readonly<{ reads: SnapshotReads }>;
+
+/** A pull request as a test states GitHub answered it: the fields a node has, each as given and unchecked. */
+export type RawPullNode = Partial<Record<keyof PullNode, unknown>>;

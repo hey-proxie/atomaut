@@ -1,5 +1,5 @@
 import type { PullNode, PullSnapshots, RepositoryFlow, RepositorySnapshot } from "./pull-snapshot.types.ts";
-import type { FixtureOptions, FixtureSnapshots, HeldPulls, ReaderParts, SnapshotOf, SnapshotReads } from "./pull-snapshot-fixture.types.ts";
+import type { FixtureOptions, FixtureSnapshots, HeldPulls, RawPullNode, ReaderParts, SnapshotOf, SnapshotReads } from "./pull-snapshot-fixture.types.ts";
 
 /** A repository that is not private, so it has no merge flow. */
 export const PUBLIC_REPOSITORY: RepositoryFlow = { private: false, mergeBot: false };
@@ -10,7 +10,7 @@ export const PUBLIC_REPOSITORY: RepositoryFlow = { private: false, mergeBot: fal
  * @param options the fixture's options
  * @param repository the repository the pull request is in, as owner/name
  */
-export function snapshotsHolding(pull: PullNode, options: FixtureOptions = {}, repository = "netboxlabs/nbl-ui-netbox"): FixtureSnapshots {
+export function snapshotsHolding(pull: RawPullNode, options: FixtureOptions = {}, repository = "netboxlabs/nbl-ui-netbox"): FixtureSnapshots {
   return snapshotsOf({ [repository]: [{ number: 806, ...pull }] }, options);
 }
 
@@ -20,7 +20,7 @@ export function snapshotsHolding(pull: PullNode, options: FixtureOptions = {}, r
  * @param pulls the pull requests each repository holds, keyed by owner/name
  * @param options the fixture's options
  */
-export function snapshotsOf(pulls: Readonly<Record<string, readonly PullNode[]>>, options: FixtureOptions = {}): FixtureSnapshots {
+export function snapshotsOf(pulls: Readonly<Record<string, readonly RawPullNode[]>>, options: FixtureOptions = {}): FixtureSnapshots {
   const flow = options.flow ?? PUBLIC_REPOSITORY;
   const reads: SnapshotReads = { pulls: [], invalidated: [], heads: [], files: [] };
   const snapshot: SnapshotOf = (repository) => snapshotIn({ held: pulls[repository], repository, complete: options.complete ?? true, flow });
@@ -39,7 +39,7 @@ function readersOf({ reads, snapshot, flow, options }: ReaderParts): PullSnapsho
 }
 
 function snapshotIn({ held, repository, complete, flow }: HeldPulls): RepositorySnapshot | null {
-  return held === undefined ? null : { repository, at: 0, complete, flow, pulls: new Map(held.map((node) => [node.number as number, node])) };
+  return held === undefined ? null : { repository, at: 0, complete, flow, pulls: new Map((held as readonly PullNode[]).map((node) => [node.number, node])) };
 }
 
 function pullReader(reads: SnapshotReads, snapshot: SnapshotOf, flow: RepositoryFlow): PullSnapshots["pull"] {

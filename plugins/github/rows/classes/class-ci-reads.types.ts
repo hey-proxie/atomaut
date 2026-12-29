@@ -1,3 +1,4 @@
+import type { SelectedRow } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { LabelledRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RecentRunsKind } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
@@ -14,7 +15,7 @@ export type JobArguments = { repo: string; jobId: string | number; run: RowsRun 
 export type RedCheckOfArguments = { repo: string; number: number; head8: string; run: RowsRun };
 
 /** The parts a red check read is made of, with the repository and runner that answer. */
-export type RedCheckReadParts = { pull: any; workflowRun: any; ids: RegExpExecArray; repo: string; run: RowsRun };
+export type RedCheckReadParts = { pull: PullAnswer | null; workflowRun: WorkflowRunAnswer; ids: RegExpExecArray; repo: string; run: RowsRun };
 
 /** The arguments of a read of the newest workflow runs. */
 export type RecentRunsArguments = { repo: string; kind: RecentRunsKind; limit: number; run: RowsRun };
@@ -32,7 +33,7 @@ export type ChangedFileEntry = { filename?: unknown };
 export type SharedFailureRowFiling = { label: string; description: string; title: string; body: string; run: RowsRun };
 
 /** A reader of a label's rows, as the plugin's `readRowsByLabel` is. */
-export type LabelledRowsReader = (ask: LabelledRead) => any[];
+export type LabelledRowsReader = <Row = SelectedRow>(ask: LabelledRead) => Row[];
 
 /** The arguments of a read of the incident rows of a label. */
 export type SharedFailureRowsArguments = { label: string; state: "open" | "closed"; newest: number; run: RowsRun };
@@ -48,3 +49,27 @@ export type RedRepositoryOptions = { log?: string; checks?: { name: string; conc
 
 /** One step of a job, as far as its conclusion is read. */
 export type JobStep = { conclusion?: string };
+
+/** A pull request as REST answers it, as far as these reads go. */
+export type PullAnswer = { state?: string; head?: { sha?: string; ref?: string }; base?: { ref?: string } } & { merged_at: string | null };
+
+/** A workflow run as REST answers it, as far as the red check's read goes. */
+export type WorkflowRunAnswer = { name?: string; run_attempt?: number };
+
+/** A workflow run as REST's listing gives it, with what a recent run is read from. */
+export type RunEntryAnswer = { name?: string; conclusion: string | null; head_branch?: string; updated_at?: string };
+
+/** The check runs of a commit, as REST answers them. */
+export type CheckRunsAnswer = { check_runs?: CheckRun[] };
+
+/** A listing of workflow runs, as REST answers it. */
+export type RunsAnswer = { workflow_runs?: RunEntryAnswer[] };
+
+/** A job as REST answers it, as far as its steps. */
+export type JobAnswer = { steps?: (JobStep & { name?: string })[] };
+
+/** A comparison of two refs, as far as how far behind the head is. */
+export type ComparisonAnswer = { behind_by?: number };
+
+/** An incident row as its selection asks for it. */
+export type SharedFailureSelection = SelectedRow & { createdAt?: string };

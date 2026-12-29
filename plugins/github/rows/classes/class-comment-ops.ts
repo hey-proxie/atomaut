@@ -54,11 +54,11 @@ function parseJson(raw: string): ParsedJsonDocument | undefined {
 }
 
 /** What the JSON document `parsed` is as a comment: its `body`, or what it is instead. */
-function commentBodyRead(parsed: any): CommentBodyRead {
+function commentBodyRead(parsed: unknown): CommentBodyRead {
   const isBodyRecord = parsed && typeof parsed === "object" && !Array.isArray(parsed) && "body" in parsed && typeof parsed.body === "string";
-  if (isBodyRecord) return { kind: "body", body: parsed.body };
-  const looksLikeAnError = parsed && typeof parsed === "object" && typeof parsed.message === "string";
-  return { kind: "not-a-comment", said: looksLikeAnError ? parsed.message : null, got: JSON.stringify(parsed).slice(0, SHOWN_CHARS) };
+  if (isBodyRecord) return { kind: "body", body: String(parsed.body) };
+  const looksLikeAnError = parsed && typeof parsed === "object" && "message" in parsed && typeof parsed.message === "string";
+  return { kind: "not-a-comment", said: looksLikeAnError ? String(parsed.message) : null, got: JSON.stringify(parsed).slice(0, SHOWN_CHARS) };
 }
 
 /**

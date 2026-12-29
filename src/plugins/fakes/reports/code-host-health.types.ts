@@ -31,11 +31,8 @@ export type HeldRepositoryContents = { rows?: FakeRow[]; pulls?: FakeForeignPull
 /** A host whose list reads the retro wraps: its rows reads, and the world they read. */
 export type HostWithRowReads = { rows?: CodeHostRows; rowsWorld: FakeRowsWorld };
 
-/** A connection of nodes as a read answers it, when the nodes are not yet known to be a list. */
-export type NodesConnection = { nodes?: unknown };
-
 /** A connection of nodes, once the nodes are known to be a list. */
 export type NodeList = { nodes: unknown[] };
 
-/** A comment as a test reads its body. */
-export type CommentWithBody = { body: string };
+/** A row or a pull request of another repository as a window of the fake holds it: the fields the window is ordered and filtered by, beside the rest of the node. */
+export type FakeWindowNode = { number: number; state: string; createdAt: string; updatedAt: string; baseRefName?: string; mergedAt?: string };

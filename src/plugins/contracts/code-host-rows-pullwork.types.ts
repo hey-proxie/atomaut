@@ -1,5 +1,6 @@
 /** Types of code-host-rows-pullwork. */
 
+import type { HeldTargetRow, ListedRow } from "./code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /** The head of a pull request: the branch it was opened from and the commit it is at. */
@@ -15,7 +16,7 @@ export type AutoMergeRead = { autoMergeRequest?: unknown; state?: unknown };
  * The row a hold waits on, as the hold reads it: its state, the names of its labels, the open pull requests that GitHub resolves as closing it, and the row itself (its body and comments, for the waits it declares).
  * `closedByPullRequestsReferences` lists a pull request that is open or MERGED, and a merged one has closed the row, so on an OPEN row every reference is an open pull request.
  */
-export type HoldTargetRead = { state: "open" | "closed"; labels: string[]; openPullRequests: { number: number; repo: string }[]; row: Record<string, any> };
+export type HoldTargetRead = { state: "open" | "closed"; labels: string[]; openPullRequests: { number: number; repo: string }[]; row: HeldTargetRow };
 
 /** One page of the pull requests' head branches, or why the answer is not one: the words the caller refuses in (it is neither a refusal, which throws, nor a page). */
 export type HeadRefsPage = { refs: string[] } | { unreadable: string };
@@ -204,5 +205,5 @@ export interface RowsPullwork {
    * @param request.limit how many pull requests to list at most
    * @param request.run the runner that asks the code host
    */
-  pullsListedForStop(request: { repo: string; limit: number; run: RowsRun }): Record<string, any>[];
+  pullsListedForStop(request: { repo: string; limit: number; run: RowsRun }): ListedRow[];
 }

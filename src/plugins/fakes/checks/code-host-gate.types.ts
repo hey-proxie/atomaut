@@ -17,10 +17,10 @@ export type FakeGate = {
   /** The tags that exist. */
   tags: Set<string>;
   /** The tracker's issue events and its closed pull requests, newest first, as the milestone clock reads them; an `Error` is a refused read. */
-  issueEvents: any[] | Error;
-  closedPulls: any[] | Error;
+  issueEvents: unknown[] | Error;
+  closedPulls: unknown[] | Error;
   /** The closed pull requests of a repository, where a test gives each its own (a repository with none here answers `closedPulls`). */
-  closedPullsByRepo?: Map<string, any[] | Error>;
+  closedPullsByRepo?: Map<string, unknown[] | Error>;
   /** `main`'s tip commit, or null when the answer is not JSON. */
   mainTip: { sha: string; date: string } | null;
   /** The diff `base...head` compares, by `<base>...<head>`; an absent one is refused. */

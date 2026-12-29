@@ -69,7 +69,7 @@ test("fetchBoardItems follows pagination across multiple pages", () => {
   const items = fetchBoardItems({ fetchReady: () => [] });
   assert.equal(items.length, 101);
   assert.deepEqual(items.map((i) => i.number), Array.from({ length: 101 }, (_, i) => i + 1));
-  const cursors = asked("boardItemsPageOf").map((call) => call.request.cursor);
+  const cursors = asked("boardItemsPageOf").map((call) => ("cursor" in call.request ? call.request.cursor : undefined));
   assert.equal(cursors[0], null, "the first page must not pass a cursor");
   assert.equal(typeof cursors[1], "string", "the second page must pass back the first page's endCursor");
   assert.equal(cursors.length, 2);

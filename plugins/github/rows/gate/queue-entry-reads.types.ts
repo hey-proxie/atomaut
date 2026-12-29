@@ -8,3 +8,6 @@ export type MergeGroupRunCountArguments = { repo: string; sha: string; run: Rows
 
 /** The arguments of the removal of a pull request from the merge queue. */
 export type DequeueArguments = { pullId: string; run: RowsRun };
+
+/** A merge queue entry as GraphQL answers it, before its fields are checked. */
+export type QueueEntryNode = { state?: unknown; enqueuedAt?: unknown; position?: unknown; headCommit: { oid?: unknown } | null; pullRequest: { number?: unknown; id?: unknown } | null };

@@ -1,4 +1,5 @@
 import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
+import type { WorkflowRun } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { RowsPlumbing } from "../../../src/plugins/contracts/code-host-rows-plumbing.types.ts";
 
@@ -19,3 +20,6 @@ export type WorkflowRunFixture = { id: number; head_sha: string; head_branch: st
 
 /** The fields of a CI run fixture that a test sets: when it was created, and its branch (`main` when left out). */
 export type RunFixtureOptions = { created_at: string; head_branch?: string };
+
+/** A listing of completed workflow runs, each with the event that started it. */
+export type CompletedRunsBody = { workflow_runs?: (WorkflowRun & { event: string })[] };

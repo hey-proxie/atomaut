@@ -1,7 +1,36 @@
 import type { AsyncGh } from "../index.types.ts";
+import type { AuthoredNode, BaseRefNode, CheckContextNode, CommentEntryNode, CommitNode, LabelNode, NodeConnection, ReviewEntryNode, ThreadNode, TimelineNode } from "./pull-node.types.ts";
 
 /** One pull request as GitHub's query answers it (`PULL_SELECTION`), with every page of its check list in its rollup, `isRequired` set on each check from the names its base requires, and `rollupCut` saying why when the list could not be read whole. */
-export type PullNode = Record<string, any>;
+export type PullNode = AuthoredNode & {
+  number: number;
+  url?: string;
+  state?: string;
+  title?: string;
+  body?: string;
+  isDraft?: boolean;
+  isCrossRepository?: boolean;
+  headRefName?: string;
+  headRefOid?: string;
+  baseRefName?: string;
+  updatedAt?: string;
+  mergeable?: string;
+  mergeStateStatus?: string;
+  labels?: NodeConnection<LabelNode>;
+  timelineItems?: NodeConnection<TimelineNode>;
+  holdEvents?: NodeConnection<TimelineNode>;
+  files?: NodeConnection<{ path?: string }>;
+  reviews?: NodeConnection<ReviewEntryNode>;
+  comments?: NodeConnection<CommentEntryNode>;
+  reviewThreads?: NodeConnection<ThreadNode>;
+  commits?: NodeConnection<{ commit?: CommitNode }>;
+  reviewDecision: string | null;
+  lastEditedAt: string | null;
+  mergeQueueEntry: { state?: string; position?: number } | null;
+  autoMergeRequest: { enabledAt?: string } | null;
+  baseRef: BaseRefNode | null;
+  rollupCut?: string;
+};
 
 /** Whether a repository is private and holds the merge bot on its default branch: what decides if its flow is the merge bot (`isMergeBotFlow`). */
 export type RepositoryFlow = Readonly<{ private: boolean; mergeBot: boolean }>;
@@ -104,13 +133,16 @@ export type OpenPageReader = (after: string | null) => Promise<OpenPage>;
 export type PageInfoLike = { hasNextPage?: unknown; endCursor?: unknown };
 
 /** The checks of a head's rollup as far as they were read, and whether more follow. */
-export type RollupSummary = Readonly<{ checks: readonly Record<string, any>[]; cut: boolean }>;
-
-/** A check of a head's rollup as the required-check test reads it: its name and whether the base requires it. */
-export type RequiredCheck = { isRequired: boolean; name: string };
+export type RollupSummary = Readonly<{ checks: readonly CheckContextNode[]; cut: boolean }>;
 
 /** The answer a stubbed `gh` gives: its exit status and what it printed. */
 export type ScriptedAnswer = { status: number; stdout: string };
 
 /** The arguments of `settleAndForget`: the reads in flight, the key of the read, the read itself, and the read that is current under the key. */
 export type SettleOptions<T> = { running: Map<string, Promise<T>>; key: string; load: ReadStarter<T>; currentRead: ReadStarter<T> };
+
+/** GraphQL's answer to one page of the open list, or to the read of one pull request, before the pull requests are checked. */
+export type PullsAnswer = { data?: { repository?: { isPrivate?: unknown; bot?: unknown; pullRequest?: unknown; pullRequests?: { nodes?: unknown[]; pageInfo?: PageInfoLike } } } };
+
+/** GraphQL's answer to one page of a pull request's changed files. */
+export type FilesAnswer = { data?: { repository?: { pullRequest?: { files?: unknown } } } };

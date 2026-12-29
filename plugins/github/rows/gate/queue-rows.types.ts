@@ -1,6 +1,7 @@
 import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.types.ts";
+import type { WorkflowRun } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { RowsQueue } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
+import type { OpenPullRow, RowsQueue } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
 
 /** The operations of this section. */
 export type QueueRows = Pick<CodeHostRows, keyof RowsQueue>;
@@ -34,3 +35,12 @@ export type DispatchWorkflowArguments = { repo: string; workflow: string; run: R
 
 /** The `stderr` a refused `gh` call carries, read off the error it threw. */
 export type StderrError = { stderr?: string };
+
+/** An open pull request as REST's listing gives it, as far as a row of it is made. */
+export type RestOpenPull = { number: number; head?: { ref?: string; sha?: string }; updated_at: string; labels?: { name?: string }[] } & { draft?: boolean; auto_merge: OpenPullRow["auto_merge"] };
+
+/** A pull request a commit came from, as REST names it. */
+export type RestOriginPull = { number: number; title?: string; labels?: NamedItem[] };
+
+/** The answer of a workflow's runs listing. */
+export type RunsBody = { workflow_runs?: WorkflowRun[] };
