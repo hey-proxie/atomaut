@@ -6,6 +6,7 @@ import type { Answerer, AnswererOptions, BackOffOptions, Batch, Caller, CallerOp
 import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
 import { TelegramApiError } from "./telegram-api-error.ts";
 import { TelegramCallError } from "./telegram-call-error.ts";
+import type { RawUpdate, TelegramBody } from "./wire.types.ts";
 export { TelegramApiError } from "./telegram-api-error.ts";
 
 
@@ -132,7 +133,7 @@ function callerFor({ token, fetch: fetchImpl, apiBase, redactingFetch }: CallerO
   return (method, payload, options) => callMethod({ guarded, token, apiBase, method, payload, options });
 }
 
-async function callMethod({ guarded, token, apiBase, method, payload, options = {} }: CallMethodInput): Promise<any> {
+async function callMethod({ guarded, token, apiBase, method, payload, options = {} }: CallMethodInput): Promise<unknown> {
   const { signal, timeoutMs = REQUEST_SLACK_MS } = options;
   const limit = AbortSignal.timeout(timeoutMs);
   const response = await guarded(`${apiBase}/bot${token.reveal()}/${method}`, {
@@ -151,15 +152,17 @@ function failureOf({ token, method, status, body }: { token: Secret; method: str
   return new TelegramCallError(token.scrub(`telegram ${method} failed: ${code} ${description}`), { status: code });
 }
 
+const isBody = (body: unknown): body is TelegramBody => body !== null && typeof body === "object";
+
 /**
  * Returns the JSON body, or `{}` when there is none to read.
  * Telegram's own failures are JSON; a proxy's error page is not, and the status alone then says what happened.
  * @param response the answer from Telegram, or a stand-in for it
  */
-async function readBody(response: Response | Record<string, any>): Promise<Record<string, any>> {
+async function readBody(response: Response): Promise<TelegramBody> {
   try {
-    const body = await response.json();
-    return body !== null && typeof body === "object" ? body : {};
+    const body: unknown = await response.json();
+    return isBody(body) ? body : {};
   } catch {
     return {};
   }
@@ -337,7 +340,7 @@ export function nextBackoff(previousMs: number | null): number {
  * @param given.answer answers a button press
  * @param given.perform does what the core said to do
  */
-async function handleBatch(updates: any[], { inbound, answer, perform }: HandlerParts) {
+async function handleBatch(updates: unknown[], { inbound, answer, perform }: HandlerParts) {
   for (const update of updates) {
     await answer(update);
     await perform(inbound.handle(update));
@@ -390,6 +393,12 @@ function chatToLeave(action: Handled, chairmanChatId: number): number | null {
 }
 
 /**
+ * There is an update to read: every entry but `null` and `undefined`, whose fields could not be asked for.
+ * @param update one entry of what Telegram answered
+ */
+const isRawUpdate = (update: unknown): update is RawUpdate => update !== null && update !== undefined;
+
+/**
  * Answers the update's button press, if it carries one.
  * Every button press is answered, whoever pressed it and whatever became of it: an unanswered press leaves the chairman's button spinning.
  * The answer goes first and carries no text, so a stranger learns nothing, and what the handler does next can fail without leaving a button stuck.
@@ -399,7 +408,7 @@ function chatToLeave(action: Handled, chairmanChatId: number): number | null {
  */
 function answererFor({ provider, log }: AnswererOptions): Answerer {
   return async (update) => {
-    const id = update?.callback_query?.id;
+    const id = isRawUpdate(update) ? update.callback_query?.id : undefined;
     if (typeof id !== "string") return;
     await didStepSucceed("answerCallbackQuery", () => provider.answerCallbackQuery(id), log);
   };

@@ -1,10 +1,12 @@
+import type { LedgerHandle, LedgerLine } from "./ledger/ledger.types.ts";
+import type { FlagValues } from "./ledger/record.types.ts";
 import type { createSessionQueue } from "./session-queue-program.ts";
 
 /** One ask in the queue: the closed schema, every field a string. */
 export type Ask = { id: string; askedAt: string; approvedByMessage: string; what: string; why: string; resultWanted: string };
 
 /** The delivery ledger as the queue reads and writes it. */
-export type QueueLedger = { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
+export type QueueLedger = Pick<LedgerHandle, "append" | "read">;
 
 /** The queue's working state: its file, its ledger, the clock and the id maker. */
 export type Desk = { path: string; ledger: QueueLedger; now: () => number; newId: () => string; };
@@ -22,16 +24,16 @@ export type Closing = { id: string; result: string; handFix: boolean; };
 export type SessionQueueDependencies = { path: string; ledger: QueueLedger; now: () => number; newId?: () => string; };
 
 /** An ask found in the queue, with its state. */
-export type FoundAsk = { ask: Ask; taken: boolean; done: Record<string, any> | null; };
+export type FoundAsk = { ask: Ask; taken: boolean; done: LedgerLine | null; };
 
 /** What has happened to one ask: whether it was taken, and the ledger line that closed it. */
-export type AskState = { taken: boolean; done: Record<string, any> | null; };
+export type AskState = { taken: boolean; done: LedgerLine | null; };
 
 /** The input of the status line: every ask in the queue file, and the delivery ledger lines. */
-export type StatusInput = { asks: Ask[]; lines: Record<string, any>[]; };
+export type StatusInput = { asks: Ask[]; lines: LedgerLine[]; };
 
 /** The input of the check on a new ask: the ledger lines, the asks already queued, its fields and the OK it names. */
-export type RefusalInput = { lines: Record<string, any>[]; asks: Ask[]; fields: Record<string, string>; ref: string; words: string; };
+export type RefusalInput = { lines: LedgerLine[]; asks: Ask[]; fields: Record<string, string>; ref: string; words: string; };
 
 /** The OK being checked: the message ref it names, and the chairman's own words from stdin. */
 export type ApprovalCheck = { ref: string; words: string; };
@@ -40,7 +42,7 @@ export type ApprovalCheck = { ref: string; words: string; };
 export type ApprovalResult = { ok: true; } | { ok: false; why: string; };
 
 /** The input of a command: its verb, its positional arguments, its option values and its stdin reader. */
-export type PerformInput = { verb: string; positionals: string[]; values: Record<string, any>; stdin: () => Promise<string>; };
+export type PerformInput = { verb: string; positionals: string[]; values: FlagValues; stdin: () => Promise<string>; };
 
 /** What a command prints, and the exit code it ends with. */
 export type PerformResult = { lines: string[]; code: number; };

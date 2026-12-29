@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { createAnswers, requestActions } from "./answers.ts";
 import { briefSource } from "./brief-source.test.support.ts";
-import type { RowOptions, WatchedRun } from "./forme-button.types.ts";
+import type { RecordingProvider, RowOptions, SentToChat, WatchedRun } from "./forme-button.types.ts";
 import { actionData, createInbound } from "./inbound.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue-program.ts";
@@ -65,12 +66,12 @@ async function watched(asking: Record<string, unknown>): Promise<WatchedRun> {
 /**
  * @returns a recording provider with the message ids a Telegram chat would give (a press names its message by an integer). It is inline, because the acceptance command is a bare `node --test` and cannot load `fake-provider.ts`.
  */
-function numericProvider(): any {
-  const sent: Record<string, any>[] = [];
+function numericProvider(): RecordingProvider {
+  const sent: SentToChat[] = [];
   return {
     id: "recording", sent,
     capabilities: { silent: true, buttons: true, replies: true, conversation: true, maxText: 4096 },
-    async send(message: any) { sent.push({ text: message.text, actions: message.actions }); return { messageRef: String(500 + sent.length), silent: false }; },
+    async send(message: SentToChat) { sent.push({ text: message.text, actions: message.actions }); return { messageRef: String(500 + sent.length), silent: false }; },
     async poll() { return { updates: [], cursor: 0 }; },
   };
 }
@@ -79,7 +80,7 @@ function numericProvider(): any {
  * @param sent the message the provider was handed, with its actions
  * @returns the callback data of the keyboard the provider was handed
  */
-const dataOf = (sent: any): string[] => (sent.actions ?? []).map((action: any) => action.data);
+const dataOf = (sent: SentToChat): string[] => (sent.actions ?? []).map((action) => action.data);
 
 describe("the brief names the act in one line", () => {
   test("parseChairmanAct reads the line, in any markup the other lines allow, and says nothing for a brief without one", () => {
@@ -135,7 +136,7 @@ describe("a keyboard carries the button only when the brief names the act", () =
 describe("the button that is drawn is the button that works", () => {
   test("the press its data carries reaches doItForMe and writes the one ledger line, once", async () => {
     const { sent, path, ledger } = await watched(row({ act: true }));
-    const drawn = sent.actions.find((action: any) => action.label === "Do it for me");
+    const drawn = present(sent.actions, "the keyboard").find((action) => action.label === "Do it for me");
     const inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN });
     const labels = new Set(["ready", NEEDS_CHAIRMAN]);
     const github = (({

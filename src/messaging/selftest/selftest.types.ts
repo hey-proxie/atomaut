@@ -1,7 +1,8 @@
 import type { QueuePort } from "../converse.types.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { createRecorder, selftestDue, sendSelftest } from "./selftest.ts";
 import type { readState } from "./selftest-state.ts";
-import type { SelftestPaths } from "./selftest-state.types.ts";
+import type { SelftestPaths, SelftestState } from "./selftest-state.types.ts";
 
 /** One stage of the chairman's path as the self-test judges it: `ok` true or false, or null when the stage was not reached. */
 export type Stage = { name: string; ok: boolean | null; note: string };
@@ -50,10 +51,10 @@ export type TickOptions = { home?: string; now?: () => number; current: string |
 export type DueInput = { state: ReturnType<typeof readState>; current: string | null; changedFiles: ChangedFilesSeam | undefined; at: number; };
 
 /** What the tick knows when it skips a run. */
-export type SkipRunInput = { path: string; state: Record<string, any>; current: string | null; due: ReturnType<typeof selftestDue>; };
+export type SkipRunInput = { path: string; state: SelftestState; current: string | null; due: ReturnType<typeof selftestDue>; };
 
 /** What the tick knows when it settles a run that was sent. */
-export type SettleSentInput = { paths: SelftestPaths; state: Record<string, any>; current: string; at: number; reading: SelftestReading; reason: string; };
+export type SettleSentInput = { paths: SelftestPaths; state: SelftestState; current: string; at: number; reading: SelftestReading; reason: string; };
 
 /** The reading a self-test send returns, before it is judged. */
 export type SelftestReading = Awaited<ReturnType<typeof sendSelftest>>;
@@ -62,16 +63,16 @@ export type SelftestReading = Awaited<ReturnType<typeof sendSelftest>>;
 export type VerdictSummary = { result: string; stage: string | null; detail: string; };
 
 /** What the finish step is given: the files, the state, the verdict and the update it was for. */
-export type FinishInput = { paths: SelftestPaths; state: Record<string, any>; current: string; verdict: VerdictSummary; at: number; updateId: number; lead: string; };
+export type FinishInput = { paths: SelftestPaths; state: SelftestState; current: string; verdict: VerdictSummary; at: number; updateId: number; lead: string; };
 
 /** What the state is updated with after a run: the release it was for, its verdict, and when it finished. */
 export type AfterRunInput = { version: string; verdict: VerdictSummary; at: number; };
 
 /** The result of a state update after a run: the new state, and the report owed when there is one. */
-export type AfterRunOutcome = { state: Record<string, any>; report: string | null; };
+export type AfterRunOutcome = { state: SelftestState; report: string | null; };
 
 /** What a pending run is settled with: where it writes, its state, and the clock and queue it is read with. */
-export type SettlePendingInput = { paths: SelftestPaths; state: Record<string, any>; at: number; queue?: QueuePort; queuePath?: string; };
+export type SettlePendingInput = { paths: SelftestPaths; state: SelftestState; at: number; queue?: QueuePort; queuePath?: string; };
 
 /** The inputs of the decision whether a run is due: the release state and the clock. */
 export type DueQuery = { lastPassed: string | null; current: string | null; changedFiles: readonly string[] | null; pending: boolean; lastAttemptAt: number | null; now: number; };
@@ -93,3 +94,12 @@ export type SeatLabel = { label: string; };
 
 /** The outcome of loading the project declaration at import: the module, or the reason it could not load. */
 export type QueueLoad = { module?: unknown; reason?: string; };
+
+/** An update in the shape of Telegram's `getUpdates` entry, as the self-test makes one. */
+export type SyntheticUpdate = {
+  update_id: number;
+  message: { message_id: number; from: { id: number; is_bot: boolean; first_name: string }; chat: { id: number; type: string }; date: number; text: string };
+};
+
+/** What the seat stage reads of the ledger line `converse` wrote. */
+export type SeatLine = Pick<LedgerLine, "delivery" | "handoff" | "taker">;

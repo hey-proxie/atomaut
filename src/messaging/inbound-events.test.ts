@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 import { createInbound, DROP_REASON, isAccepted, optionData } from "./inbound.ts";
 import type { VoiceIdentity } from "./inbound-events.types.ts";
 import { CHAIRMAN, freshLedgerPath, PASSWORD_LINE, scratchDirectory, update } from "./inbound-fixture.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import { asWritten, createLedger, readLedgerLines } from "./ledger/ledger.ts";
 
 const ROOM_IDENTITY: VoiceIdentity = { from: "room" };
 const event = (id: number, over: Record<string, unknown> = {}) => ({ id, from: "room", kind: "message" as const, text: "what is ready", ...over });
@@ -29,7 +29,7 @@ describe("HEY-68: an inbound event is checked against the provider's declared id
     assert.equal(isAccepted(action.accepted, CHAIRMAN), true);
     assert.deepEqual({ ...action.accepted }, { kind: "message", updateId: 1, userId: 4242, chatId: 4242, replyToMessageId: null, from: "room", messageId: 1, text: "what is ready" });
     const [line] = run.lines();
-    assert.deepEqual([line.verdict, line.userId, line.chatId, line.from, line.length], ["forward", null, null, "room", 13]);
+    assert.deepEqual([line.verdict, asWritten(line).userId, asWritten(line).chatId, line.from, line.length], ["forward", null, null, "room", 13]);
     assert.doesNotMatch(JSON.stringify(line), /what is ready/);
   });
 
@@ -63,7 +63,7 @@ describe("HEY-68: an inbound event is checked against the provider's declared id
     const secret = run.accept(event(5, { text: PASSWORD_LINE }));
     assert.ok(secret.action === "reply", JSON.stringify(secret));
     assert.equal(secret.deleteMessage, null);
-    assert.equal(run.lines()[0].sha256, null);
+    assert.equal(asWritten(run.lines()[0]).sha256, null);
     const unknown = run.accept({ id: 6, from: "room", kind: "button", data: "rm:all" });
     assert.equal(unknown.action === "ignore" && unknown.reason, DROP_REASON.unknownCallbackData);
     const pressed = run.accept({ id: 7, from: "room", kind: "button", data: optionData("A") });
@@ -89,7 +89,7 @@ describe("HEY-68: event ids and Telegram's update ids are two memories", () => {
     inbound.accept({ id: 60, from: "room", kind: "message", text: "hello" });
     inbound.handle(update(61));
     const [event, updated] = readLedgerLines(path);
-    assert.deepEqual([event.from, "from" in updated, "event" in event], [null, false, false]);
+    assert.deepEqual([asWritten(event).from, "from" in asWritten(updated), "event" in asWritten(event)], [null, false, false]);
   });
 
 

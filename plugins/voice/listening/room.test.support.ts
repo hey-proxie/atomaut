@@ -140,7 +140,7 @@ class FakeRoom implements Room {
     const { forward, onIntent, endWhenQuiet } = this.#run;
     return {
       ...(endWhenQuiet !== undefined && { endWhenQuiet }),
-      inbound: { handle: () => ({ action: "drop", reason: "unused" }), accept: (event) => this.#accepted(event) },
+      inbound: { handle: () => ({ action: "ignore", reason: "unused", chatId: null, chatType: null }), accept: (event) => this.#accepted(event) },
       offsets: { read: () => this.#offset, write: (value) => { this.#offset = value; this.did.push("offset"); } },
       chairman: { userId: 1, chatId: 1 }, sleep: async () => {}, log: (line) => { this.logged.push(line); },
       onForward: forward ?? ((message) => { this.did.push(`forward ${String((message as TextCarrier).text)}`); }),
@@ -151,7 +151,7 @@ class FakeRoom implements Room {
   #accepted(event: InboundEvent): ReturnType<NonNullable<ListenOptions["inbound"]["accept"]>> {
     this.accepted.push(event);
     const answer = (this.#run.reply ?? (() => null))(event);
-    return answer === null ? { action: "forward", accepted: { ...event, kind: "message" } as never } : { action: "reply", text: answer };
+    return answer === null ? { action: "forward", accepted: { ...event, kind: "message" } as never } : { action: "reply", text: answer, reason: "", chatId: 1, deleteMessage: null };
   }
 
   #interrupted(): void {

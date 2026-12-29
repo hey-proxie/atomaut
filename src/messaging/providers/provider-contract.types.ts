@@ -1,4 +1,4 @@
-import type { Accepted } from "../inbound.types.ts";
+import type { Accepted, Handled } from "../inbound.types.ts";
 import type { INTENT_KINDS } from "./provider-contract.ts";
 
 /**
@@ -7,7 +7,7 @@ import type { INTENT_KINDS } from "./provider-contract.ts";
  * (1.2) whether it listens while it speaks (`full`) or not (`half`): core only reads the first.
  * `destinations` of 1 means one chat for both audiences, so an announcement lands in the chairman's chat as it always did. A provider written before `edit` and `pin` is still a provider, since an absent one is false.
  */
-export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full"; acknowledges?: boolean; restartsWhenQuiet?: boolean; };
+export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full"; acknowledges?: boolean; restartsWhenQuiet?: boolean; };
 
 /** The intents a provider can tell core: a kind from `INTENT_KINDS`. */
 export type Intent = Readonly<{ kind: (typeof INTENT_KINDS)[number] }>;
@@ -28,7 +28,7 @@ export type InboundEvent = Readonly<{ id: number; from: string } & ({ kind: "mes
  * through `onForward`, which leads to the liaison's queue. A provider calls it as soon as it hears it, without waiting for an `onForward` in flight.
  */
 export type ListenOptions = Readonly<{
-  inbound: { handle: (update: unknown) => any; accept?: (event: InboundEvent) => any };
+  inbound: { handle: (update: unknown) => Handled; accept?: (event: InboundEvent) => Handled };
   offsets: { read: () => number | undefined; write: (offset: number) => void };
   chairman: { userId: number; chatId: number };
   onForward?: (accepted: Accepted) => Promise<void> | void;
@@ -53,8 +53,8 @@ export interface MessagingProvider {
    * @param message.replyTo the ref of the message this one answers
    * @param message.audience the destination, `ask` or `announcement`
    */
-  send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }): Promise<{ messageRef: string; silent: boolean; audience: string; interrupted?: boolean }>;
-  poll?(cursor: number | undefined, signal?: AbortSignal): Promise<{ updates: Record<string, any>[]; cursor: number | undefined }>;
+  send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }): Promise<{ messageRef: string; silent?: boolean; audience?: string; interrupted?: boolean }>;
+  poll?(cursor: number | undefined, signal?: AbortSignal): Promise<{ updates: unknown[]; cursor: number | undefined }>;
   /**
    * Writes new text over a sent message and reports `unchanged: true` when the text already was that. It takes the audience the message was sent to, since a message ref means something only inside its own chat.
    * The suite asks only for `unchanged: false`, because the first needs the provider's own wire answer ("message is not modified" for Telegram), which the provider's own test pins.
@@ -112,10 +112,10 @@ export type ConformanceTallyWithSkips = ConformanceTally & { skipped: Conformanc
 export type ConformanceCondition = { condition: boolean; };
 
 /** A check that runs only when its `applies` says so: the reason it is skipped, and what it runs. */
-export type ConditionalCheck = { applies: (provider: any) => boolean; reason: string; run: (provider: any) => Promise<void>; };
+export type ConditionalCheck = { applies: (provider: MessagingProvider) => boolean; reason: string; run: (provider: MessagingProvider) => Promise<void>; };
 
 /** A check that runs for every provider. */
-export type ProviderCheck = (provider: any) => Promise<void> | void;
+export type ProviderCheck = (provider: MessagingProvider) => Promise<void> | void;
 
 /** The reply from a poll, as a conformance check reads it. */
 export type PollReply = { updates?: unknown; };
@@ -133,4 +133,4 @@ export type CheckAttempt = () => unknown;
 export type BrokenMembers = { id?: string; send?: (message: { text: string; silent?: boolean; }) => Promise<unknown>; poll?: unknown; capabilities?: unknown; edit?: unknown; pin?: unknown; };
 
 /** Replaces some of the working fake's members, given that fake, for a test's broken provider. */
-export type BrokenOverride = (real: any) => BrokenMembers;
+export type BrokenOverride = (real: MessagingProvider) => BrokenMembers;

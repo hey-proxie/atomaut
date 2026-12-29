@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT, RECIPIENT } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { measure } from "./measure-program.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
@@ -49,7 +51,7 @@ export function fakePort({ lies = false }: FakePortOptions = {}) {
   const port = (({
     EXIT, NOT_QUEUED_PREFIX, run: () => "", STANCE: { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }, attributed, handoffId,
     readHandoffs: (path: string) => entries(path),
-    promptOrQueue({ label, text, path, agents, sender }: Record<string, any>) {
+    promptOrQueue({ label, text, path, agents, sender }: Parameters<QueuePort["promptOrQueue"]>[0]) {
       const seat = agents?.find((agent: SeatLabel) => agent.label === label);
       if (seat && ["idle", "done"].includes(seat.status)) {
         typed.push({ label, text: attributed(text, sender) });
@@ -227,7 +229,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     writeFileSync(chairmanPath, real.map((line) => `${JSON.stringify(line)}\n`).join(""));
     await sendSelftest(rig.deps);
     const window = { since: START - 60_000, until: START + 60_000 };
-    const counted = (lines: Record<string, any>[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
+    const counted = (lines: LedgerLine[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
     assert.notEqual(selftestPaths(rig.home).ledger, chairmanPath);
     assert.equal(counted(readLedgerLines(chairmanPath)), 1, "only the chairman's own message is counted");
     assert.equal(counted(rig.ledgerLines()), 1, "POSITIVE CONTROL: the synthetic line IS countable, so its absence above is the file it is in and not a blind measure");

@@ -4,7 +4,8 @@
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { notReached } from "../converse.ts";
-import { describeError } from "../ledger/ledger.ts";
+import { asWritten, describeError } from "../ledger/ledger.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { NoticePorts, NoticeRetryOptions, NoticeSend, NoticeSendOutcome, RetryPasses, RetryPorts, StopRetries, Unsent } from "./notice-retries.types.ts";
 
 /** How often the listener looks for a notice it could not send (A11-502): about one poll, the "next tick" the chairman's message missed. */
@@ -83,12 +84,12 @@ async function retryNotice(unsent: Unsent, ports: NoticePorts): Promise<void> {
  * @param lines the ledger lines to read
  * @param nowMs the time, in milliseconds, the age of each refusal is taken at
  */
-export function undeliveredNotices(lines: Record<string, any>[], nowMs: number): Unsent[] {
+export function undeliveredNotices(lines: LedgerLine[], nowMs: number): Unsent[] {
   const notices = lines.filter((line) => line.origin === NOTICE_ORIGIN);
   return lines
     .filter((line) => isUntoldRefusal(line, nowMs))
     .map((line) => ({ line, tries: notices.filter((notice) => notice.updateId === line.updateId) }))
-    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && tries.every((notice) => notice.ackRef === null))
+    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && tries.every((notice) => asWritten(notice).ackRef === null))
     .map(({ line, tries }) => ({ updateId: line.updateId, messageRef: String(line.messageRef), tries: tries.length }));
 }
 
@@ -99,8 +100,9 @@ export function undeliveredNotices(lines: Record<string, any>[], nowMs: number):
  * @param line the ledger line to test
  * @param nowMs the time, in milliseconds, the line's age is taken at
  */
-function isUntoldRefusal(line: Record<string, any>, nowMs: number): boolean {
-  return line.origin === "converse" && line.verdict === "refused" && !("delivery" in line) && line.ackRef === null && nowMs - Date.parse(String(line.ts)) <= NOTICE_MAX_AGE_MS;
+function isUntoldRefusal(line: LedgerLine, nowMs: number): boolean {
+  const written = asWritten(line);
+  return line.origin === "converse" && line.verdict === "refused" && !("delivery" in written) && written.ackRef === null && nowMs - Date.parse(String(line.ts)) <= NOTICE_MAX_AGE_MS;
 }
 
 /**

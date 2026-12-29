@@ -6,7 +6,7 @@ import type { QueuePort } from "./converse.types.ts";
 import type { Accepted } from "./inbound.types.ts";
 import type { createLedger } from "./ledger/ledger.ts";
 import type { readChairman } from "./ledger/state.ts";
-import type { NoticeSend } from "./listen/notice-retries.types.ts";
+import type { NoticeLedger, NoticeSend } from "./listen/notice-retries.types.ts";
 import type { Readers } from "./placeholders.types.ts";
 
 /** What one run of `main` gave back: its exit code, the lines it printed and wrote as errors, and how many requests reached the fake. */
@@ -55,7 +55,7 @@ export type ProjectSite = { root: string; now: () => number; err: LineSink };
 /** The ports the forwarder answers, sends, converses and clears keyboards through. */
 export type ForwarderPorts = {
   answers: { answer: (accepted: Accepted) => Promise<Answered> };
-  send: (message: { text: string; actions?: { label: string; data: string }[] }) => Promise<any>;
+  send: (message: { text: string; actions?: { label: string; data: string }[] }) => Promise<SendAnswer>;
   converse: (accepted: Accepted) => Promise<void> | void;
   log: LineSink;
   clearKeyboard?: ClearKeyboard;
@@ -78,7 +78,7 @@ export type NotWrittenPorts = { send: (message: { text: string }) => Promise<unk
 
 /** The ports of a message that converse could not take: the ledger, the notice send and the queue. */
 export type TellPorts = {
-  ledger: { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown };
+  ledger: NoticeLedger;
   send: NoticeSend;
   converse: (accepted: Accepted) => Promise<unknown> | unknown;
 };
@@ -111,3 +111,6 @@ export type RefusalMarked = { refusal?: unknown };
 
 /** A read that gives its value when it settles. */
 export type Read = () => Promise<unknown>;
+
+/** What a send through the forwarder's provider answers with, cut to the ref the reply is remembered under. */
+export type SendAnswer = { messageRef?: string };

@@ -1,8 +1,9 @@
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { Readers } from "../placeholders.types.ts";
 import type { CannotAsk, LineLogger } from "./stall.types.ts";
 
 /** The options of `observeWatched`: what the tick reads from. */
-export type WatchedOptions = { lines: Record<string, any>[]; readers: Readers; now: () => number; repo: string; log?: LineLogger; };
+export type WatchedOptions = { lines: LedgerLine[]; readers: Readers; now: () => number; repo: string; log?: LineLogger; };
 
 /** What `observeWatched` reports: the events to send, and the watched things that could not be read. */
 export type WatchedObservation = { events: Record<string, unknown>[]; cannotAsk: CannotAsk[]; };

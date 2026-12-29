@@ -20,7 +20,7 @@ import { createForwarder } from "../listen-program.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { latestBrief, NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { createGithubWriter } from "./github-writer.ts";
-import type { ListenConsumer, ListenRun, TextMessage } from "./github-writer.types.ts";
+import type { ListenConsumer, ListenRun, RowAsk, RowWrite, TextMessage } from "./github-writer.types.ts";
 
 /** The herdr a call reaches without a seam of its own is not there. */
 const noHerdr = standInForFile(({ file }) => (file === "herdr" ? { error: "ENOENT" } : undefined));
@@ -107,7 +107,7 @@ const ASK_A = { message: 501, row: 2885 };
 const ASK_B = { message: 601, row: 2886 };
 
 /** The chairman's press under bot message 501, a reply to bot message 601, and a message that replies to nothing. */
-const updates: any[] = [
+const updates: unknown[] = [
   { update_id: 1, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: buttonData("A"), message: { message_id: ASK_A.message, chat: { id: CHAIRMAN.chatId, type: "private" } } } },
   { update_id: 2, message: { message_id: 902, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "hold it until Monday", reply_to_message: { message_id: ASK_B.message } } },
   { update_id: 3, message: { message_id: 903, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "how is the queue today?" } },
@@ -119,14 +119,14 @@ const updates: any[] = [
  * @returns what happened, in order
  * The forwarder's converse port reports nothing, so the wrapper drops what the real converse reports.
  */
-async function listen(stream: any[], consumer: ListenConsumer = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<ListenRun> {
+async function listen(stream: unknown[], consumer: ListenConsumer = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<ListenRun> {
   const host = world(Object.fromEntries([ASK_A, ASK_B].map(({ row }) => [row, { labels: ["ready", NEEDS_CHAIRMAN], comments: [{ ...manyComments(1)[0], body: brief(`Ask ${row}`) }] }])));
   const hostRows = present(host.rows, "the rows of the fake host");
   const events: string[] = [];
-  for (const [operation, say] of [["commentOnRowAsync", ({ number }: any) => `row ${number} comment`], ["removeLabelAsync", ({ number, label }: any) => `row ${number} remove ${label}`],
-    ["addLabelAsync", ({ number, label }: any) => `row ${number} add ${label}`]] as const) {
-    const done = hostRows[operation].bind(hostRows);
-    (host.rows as any)[operation] = (request: any) => { events.push(say(request)); return done(request); };
+  for (const [operation, say] of [["commentOnRowAsync", ({ number }: RowAsk) => `row ${number} comment`], ["removeLabelAsync", ({ number, label }: RowAsk) => `row ${number} remove ${label}`],
+    ["addLabelAsync", ({ number, label }: RowAsk) => `row ${number} add ${label}`]] as const) {
+    const done: RowWrite = hostRows[operation].bind(hostRows);
+    Object.assign(hostRows, { [operation]: (request: RowAsk) => { events.push(say(request)); return done(request); } });
   }
   substituteCodeHost(host);
   const writer = createGithubWriter();

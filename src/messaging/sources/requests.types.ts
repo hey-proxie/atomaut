@@ -1,3 +1,5 @@
+import type { WatchReader } from "../watch.types.ts";
+
 /** One comment on a request's row, as GitHub gives it. */
 export type RowComment = { body: string; createdAt: string; authorAssociation?: string };
 
@@ -71,16 +73,22 @@ export type NextNumber = () => number;
 export type ObservedRow = { events: Record<string, unknown>[]; options: { id: string; label: string; }[]; problems: string[]; };
 
 /** The options of the watch rig: the GitHub reads it runs over and the day it starts on. */
-export type WatchRigOptions = { github: any; startIso?: string; };
+export type WatchRigOptions = { github: WatchReader; startIso?: string; };
 
 /** A message the fake provider sent, as the assertions read it. */
 export type SentMessage = { text: string; };
 
 /** A pull the fake code host holds: its number, its rollup and its labels. */
-export type PullSpec = [number, any[] | undefined, string[]?];
+export type PullSpec = [number, unknown[] | undefined, string[]?];
 
 /** Command builders, by operation name, each taking the request and giving the argv it runs. */
-export type ArgvBuilders = Record<string, (request: any) => string[]>;
+export type ArgvBuilders = Record<string, (request: ReadAsk) => string[]>;
+
+/** What an operation of the fake code host is asked, cut to what the builders and the run read. */
+export type ReadAsk = { path: string; run: (argv: string[]) => Promise<string> };
 
 /** A row that carries its number. */
 export type NumberedRow = { number: number; };
+
+/** One row as a test hands it to be read: its number, its comments, and any other field. */
+export type ObservedInput = { number?: number; comments?: unknown[] } & Record<string, unknown>;

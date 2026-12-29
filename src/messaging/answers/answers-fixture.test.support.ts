@@ -196,7 +196,7 @@ function rowIn(state: GithubState, ref: RowRef): FixtureRow {
 
 /** @param lines @returns {string[]} the steps recorded as done, in order */
 export function stepsDone(lines: ReturnType<typeof readLedgerLines>): string[] {
-  return lines.filter((line) => line.direction === "answer" && STEPS.includes(line.step)).map((line) => line.step);
+  return lines.filter((line) => line.direction === "answer" && STEPS.includes(String(line.step))).map((line) => String(line.step));
 }
 
 /** An orders port that records each order and answers as `outcome` says. */

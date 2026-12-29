@@ -37,7 +37,7 @@ function freshHome(): string {
  * @param home the HOME whose ledger the listener writes
  * @param updates what Telegram sent the listener, handled as the listener handles them
  */
-function listenerSaw(home: string, updates: Record<string, any>[]): void {
+function listenerSaw(home: string, updates: unknown[]): void {
   const inbound = createInbound({ ledger: createLedger({ path: defaultLedgerPath(home), now: () => Date.parse("2026-10-10T10:00:00Z") }), chairman: CHAIRMAN });
   for (const update of updates) inbound.handle(update);
 }
@@ -46,7 +46,7 @@ function listenerSaw(home: string, updates: Record<string, any>[]): void {
  * @param id the update's id
  * @param chat fields that replace the channel's default ones
  */
-function added(id: number, chat: Record<string, any> = {}) {
+function added(id: number, chat: Record<string, unknown> = {}) {
   return { update_id: id, my_chat_member: { chat: { id: CHANNEL_ID, type: "channel", title: "announcements", ...chat }, from: { id: CHAIRMAN.userId }, date: 1, new_chat_member: { status: "administrator" } } };
 }
 

@@ -13,15 +13,17 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
 import { createInbound } from "../../src/messaging/inbound.ts";
+import type { Accepted } from "../../src/messaging/inbound.types.ts";
 import { createLedger, readLedgerLines } from "../../src/messaging/ledger/ledger.ts";
 import { acquireLock, EXIT, ListenerLockHeld, main, processStart } from "../../src/messaging/listen-program.ts";
 import { createOffsetStore } from "../../src/messaging/offsets.ts";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
+import type { FakeFetchInit } from "./index.types.ts";
 import {
   ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff, nextCursor, PollConflictError, runListener,
 } from "./poll.ts";
-import type { HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
+import type { FakeTelegramHandle, HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
 import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update } from "./poll-fixture.ts";
 import type { Request } from "./poll-fixture.types.ts";
 
@@ -67,7 +69,7 @@ function listener({ directory, telegram }: ListenerSetup) {
   let clock = Date.parse("2026-10-02T10:00:00Z");
   const sleeps: number[] = [];
   const logs: string[] = [];
-  const forwarded: any[] = [];
+  const forwarded: Accepted[] = [];
   return {
     ledgerPath, offsetPath, sleeps, logs, forwarded,
     run({ signal = telegram.signal }: RunOptions = {}) {
@@ -85,7 +87,7 @@ function listener({ directory, telegram }: ListenerSetup) {
  * @param telegram the fake Telegram whose `getUpdates` requests are read
  * @returns the offset each `getUpdates` asked from
  */
-const offsetsAsked = (telegram: any): (number | undefined)[] => telegram.calls("getUpdates").map((call: Request) => call.body.offset);
+const offsetsAsked = (telegram: FakeTelegramHandle): (number | undefined)[] => telegram.calls("getUpdates").map((call: Request) => call.body.offset);
 
 /**
  * A fetch that never answers: it rejects only when the request's signal aborts.
@@ -332,7 +334,7 @@ describe("what the listener does about what the core said", () => {
   test("a failed step is logged and the next one still runs", async () => {
     const telegram = fakeTelegram({ updates: [update(61, { text: PASSWORD_LINE })] });
     const original = (telegram.fetch);
-    telegram.fetch = (async (url: string, init: any) => (url.endsWith("/deleteMessage")
+    telegram.fetch = (async (url: string, init: FakeFetchInit) => (url.endsWith("/deleteMessage")
       ? reply(400, { ok: false, error_code: 400, description: "message can't be deleted" }) : original(url, init)));
     const run = listener({ directory: freshDirectory(), telegram });
     await run.run();

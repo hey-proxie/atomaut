@@ -1,5 +1,8 @@
+import { isKeyed } from "../ledger/ledger.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
+import type { ReleaseAnswer } from "./answers.types.ts";
 import type { ReleaseNote, ReleaseReading, ReleasesObservation, ReleasesOptions, RepositoryReadingQuery } from "./releases.types.ts";
-import { instant, observe } from "./stall.ts";
+import { answerOf, instant, isReleaseAnswer, observe } from "./stall.ts";
 import type { Observation } from "./stall.types.ts";
 
 export const RELEASE_KIND = "release";
@@ -18,9 +21,10 @@ const SENTENCE_END = /(?<=[.!?])\s/;
  * here and does not need to be: the core's own ledger refuses it as a duplicate.
  * @param history the ledger lines from earlier runs
  */
-export function seenKeys(history: Record<string, any>[]): Set<string> {
+export function seenKeys(history: LedgerLine[]): Set<string> {
   return new Set(history
-    .filter((line) => line.kind === "source-note" && typeof line.key === "string" && (line.key.startsWith(KEY_PREFIX) || line.key.startsWith(BASELINE_PREFIX)))
+    .filter(isKeyed)
+    .filter((line) => line.kind === "source-note" && (line.key.startsWith(KEY_PREFIX) || line.key.startsWith(BASELINE_PREFIX)))
     .map((line) => line.key));
 }
 
@@ -62,7 +66,7 @@ export function releaseKey(repository: string, tag: string): string {
   return `${KEY_PREFIX}${repository}@${tag}`;
 }
 
-function eventOf(repository: string, release: Record<string, any>): Record<string, unknown> {
+function eventOf(repository: string, release: ReleaseAnswer): Record<string, unknown> {
   const sentence = firstSentence(release.body);
   const named = `${packageOf(repository)} ${versionOf(release.tag_name)} is out`;
   return {
@@ -151,7 +155,7 @@ export function baselineKey(repository: string): string {
  * @param repository the `owner/name` of the repository
  * @param releases the releases GitHub returned for it
  */
-function baselineNotes(repository: string, releases: Record<string, any>[]): ReleaseNote[] {
+function baselineNotes(repository: string, releases: ReleaseAnswer[]): ReleaseNote[] {
   const existing = releases.map((release) => ({ key: releaseKey(repository, release.tag_name), reason: "existed before the releases source was enabled: recorded as seen, not told" }));
   const count = existing.length === 1 ? "1 release" : `${existing.length} releases`;
   return [...existing, { key: baselineKey(repository), reason: `first read of ${repository}: ${count} recorded as seen and none told` }];
@@ -161,9 +165,9 @@ function baselineNotes(repository: string, releases: Record<string, any>[]): Rel
  * The told releases, the oldest first.
  * @param releases what GitHub returned, which must be an array
  */
-function toldOldestFirst(releases: unknown): Record<string, any>[] {
+function toldOldestFirst(releases: unknown): ReleaseAnswer[] {
   if (!Array.isArray(releases)) throw new TypeError("releases: an array was expected");
-  return releases.filter(isTold)
+  return releases.map((release) => answerOf(release, isReleaseAnswer)).filter(isTold)
     .map((release) => ({ release, at: instant(release.published_at ?? release.created_at, `${release.tag_name}.published_at`) }))
     .toSorted((a, b) => a.at - b.at)
     .map(({ release }) => release);
@@ -173,6 +177,6 @@ function toldOldestFirst(releases: unknown): Record<string, any>[] {
  * A published, final release: the only kind the chairman is told about. A draft or pre-release is not recorded either, so one promoted later is a release then, and is told then.
  * @param release a release as GitHub returns it
  */
-function isTold(release: Record<string, any>): boolean {
+function isTold(release: ReleaseAnswer): boolean {
   return release.draft !== true && release.prerelease !== true;
 }

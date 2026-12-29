@@ -9,7 +9,8 @@ import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
-import { createLedger, describeError, STATUS } from "../ledger/ledger.ts";
+import { createLedger, describeError, isKeyed, STATUS } from "../ledger/ledger.ts";
+import type { KeyedLine, LedgerLine } from "../ledger/ledger.types.ts";
 import { checkMessage } from "../ledger/record-program.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledger/state.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
@@ -17,7 +18,7 @@ import type { Readers } from "../placeholders.types.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli-program.ts";
 import { stateFingerprint } from "./event.ts";
 import type { ReadDependencies } from "./walk.types.ts";
-import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchableKind, WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
+import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, ThingLine, Watch, WatchableKind, WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.
@@ -57,7 +58,7 @@ export function watchKey(thing: string): string {
   return `${KEY_PREFIX}${thing}`;
 }
 
-const isTold = (line: Record<string, any>): boolean => line.direction !== "in" && (line.status === STATUS.sent || line.status === STATUS.digested);
+const isTold = (line: LedgerLine): boolean => line.direction !== "in" && (line.status === STATUS.sent || line.status === STATUS.digested);
 
 /**
  * `gh`, as the code host starts it, behind the read-only check: asked when the first call is made, not when the runner is.
@@ -239,7 +240,7 @@ export async function readState({ kind, id }: WatchThing, { readers, now }: Read
  * Returns the watches still running: added, not removed, and not yet told their final state.
  * @param lines the ledger's lines
  */
-export function activeWatches(lines: Record<string, any>[]): Watch[] {
+export function activeWatches(lines: LedgerLine[]): Watch[] {
   return foldWatches(lines).values().filter((watch) => watch.active && !watch.ended).toArray();
 }
 
@@ -248,16 +249,18 @@ export function activeWatches(lines: Record<string, any>[]): Watch[] {
  * ledger's watch lines and the core's telling lines, so nothing else has to be kept in step with it.
  * @param lines the ledger's lines
  */
-export function foldWatches(lines: Record<string, any>[]): Map<string, Watch> {
+export function foldWatches(lines: LedgerLine[]): Map<string, Watch> {
   const watches: Map<string, Watch> = new Map();
   for (const line of lines) {
-    if (line.direction === WATCH_DIRECTION && typeof line.thing === "string") noteWatchLine({ line, watches });
-    else if (typeof line.key === "string" && line.key.startsWith(KEY_PREFIX) && isTold(line)) noteToldLine({ line, watches });
+    if (line.direction === WATCH_DIRECTION && isThingLine(line)) noteWatchLine({ line, watches });
+    else if (isKeyed(line) && line.key.startsWith(KEY_PREFIX) && isTold(line)) noteToldLine({ line, watches });
   }
   return watches;
 }
 
-function noteWatchLine({ line, watches }: WatchFold): void {
+const isThingLine = (line: LedgerLine): line is ThingLine => typeof line.thing === "string";
+
+function noteWatchLine({ line, watches }: WatchFold<ThingLine>): void {
   const existing = watches.get(line.thing);
   if (line.op === "add") watches.set(line.thing, { ...splitThing(line.thing), thing: line.thing, messageRef: String(line.messageRef), addedAt: String(line.ts), baselineHash: String(line.stateHash), toldHash: null, active: true, ended: false });
   else if (existing !== undefined && line.op === "remove") existing.active = false;
@@ -271,7 +274,7 @@ function noteWatchLine({ line, watches }: WatchFold): void {
  * @param entry.line the core's delivery line for a watch
  * @param entry.watches the watches folded so far, by thing
  */
-function noteToldLine({ line, watches }: WatchFold): void {
+function noteToldLine({ line, watches }: WatchFold<KeyedLine>): void {
   const watch = watches.get(line.key.slice(KEY_PREFIX.length));
   if (watch !== undefined && watch.active && !watch.ended) Object.assign(watch, { toldHash: String(line.stateHash), ended: isTerminalHash(watch.kind, String(line.stateHash)) });
 }

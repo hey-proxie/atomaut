@@ -10,4 +10,4 @@ export type HarnessOptions = HarnessSettings & { overrides?: Partial<Readers>; }
 export type CountedRead = (...given: never[]) => unknown;
 
 /** Wraps a reader so that its calls are counted, given the reader's name and the reader itself. */
-export type CountedReader = (name: string, read: CountedRead) => (...arguments_: any[]) => Promise<any>;
+export type CountedReader = <Read extends CountedRead>(name: string, read: Read) => Read;

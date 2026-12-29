@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
+import type { PostedBody } from "../../../plugins/telegram/wire.types.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { main } from "../watch-program.ts";
@@ -62,7 +63,7 @@ async function run({ root, home }: WorldPaths, fetchImpl: typeof fetch) {
 /** A Telegram that answers every `sendMessage`. `requests` is the URLs it received and `bodies` the payloads. */
 function fakeTelegram() {
   const requests: string[] = ([]);
-  const bodies: any[] = ([]);
+  const bodies: PostedBody[] = ([]);
   const fetchImpl = ((async (url: string, init: FetchInit) => {
     requests.push(url);
     bodies.push(JSON.parse(init?.body ?? "{}"));

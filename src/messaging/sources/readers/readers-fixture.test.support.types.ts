@@ -1,7 +1,7 @@
 import type { Github } from "../readers.types.ts";
 
 /** The answers a healthy host gives, and the ones a test replaces: the merge, the trunk runs, the waiting rows and the CI runs. */
-export type HealthyAnswers = Partial<{ merged: string | null; trunk: unknown; waiting: unknown; ci: unknown; }>;
+export type HealthyAnswers = Partial<{ merged: string; trunk: unknown; waiting: unknown; ci: unknown; }>;
 
 /** The options of `readersFor`: what the readers are built from. */
 export type ReadersForOptions = {

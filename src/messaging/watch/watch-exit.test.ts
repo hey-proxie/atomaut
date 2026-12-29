@@ -11,6 +11,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReaders } from "../sources/readers.ts";
+import { unreadGithub } from "../sources/requests-fixture.ts";
 import { exitCodeOf, HOST_SOURCES, main, RELEASES, runWatch } from "../watch-program.ts";
 import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
@@ -48,6 +49,7 @@ function watch(github: ReturnType<typeof githubWithoutTrunk>, { fleetAgeMs }: Wa
 function githubWithoutTrunk({ repository = true, releases = true, failedRuns = 0 }: Answers = {}) {
   const runs = Array.from({ length: failedRuns }, (_, id) => ({ id: id + 1, name: "deploy", status: "completed", conclusion: "failure", updated_at: "2026-12-23T11:00:00Z" }));
   return {
+    ...unreadGithub(),
     api: async (path: string): Promise<unknown> => {
       if (!repository || path.includes("actions/workflows/")) throw notFound();
       if (path.includes("/releases")) {
@@ -114,7 +116,7 @@ function watchWithFullHour() {
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], messaging }));
   const ledger = createLedger({ path: defaultLedgerPath(home), now: () => NOW });
   for (let sent = 0; sent < 12; sent += 1) ledger.append({ key: `release:${sent}`, status: "sent" });
-  const github = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
+  const github = { ...unreadGithub(), issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
   const tick = async () => {
     const out: string[] = [];
     const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github, providers: { telegram: async () => createFakeProvider() }, now: () => NOW, out: (line) => { out.push(line); }, err: () => {} });

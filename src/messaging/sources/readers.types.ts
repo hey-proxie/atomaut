@@ -1,7 +1,8 @@
+import type { RunAnswer } from "./answers.types.ts";
 import type { FixRow } from "./stall.types.ts";
 
 /** A GET of one REST path, as `gh api <path>` parses it. */
-export type Github = { api: (path: string) => Promise<any> };
+export type Github = { api: (path: string) => Promise<unknown> };
 
 /** The GitHub reads, and the repository they are asked of. */
 export type Repository = { github: Github; repo: string };
@@ -75,16 +76,29 @@ export type GateUnitOptions = { unit: string | undefined; systemctl: Systemctl; 
 export type CiRunsQuery = Repository & { stateDir: string; };
 
 /** The failed runs to read annotations of, and the state directory that caches them. */
-export type RunAnnotationsQuery = Repository & { runs: Record<string, any>[]; stateDir: string; };
+export type RunAnnotationsQuery = Repository & { runs: RunAnswer[]; stateDir: string; };
 
 /** The annotations read so far, by run id, and how many failed runs are still unread. */
-export type RunAnnotations = { known: Record<string, any>; unreadCount: number; };
+export type RunAnnotations = { known: AnnotationCache; unreadCount: number; };
 
 /** One failed run, as the GitHub runs listing gives it. */
-export type RunRef = Repository & { run: Record<string, any>; };
+export type RunRef = Repository & { run: RunAnswer; };
+
+/** The annotation messages kept for each run id. */
+export type AnnotationCache = Record<string, string[]>;
 
 /** The repository and the workflow whose trunk runs are read. */
 export type TrunkRunsQuery = Repository & { workflow?: string; };
 
 /** One case of a red `main`: when it went red, how long ago that was, the trunk runs, and how many messages the case expects. */
 export type RedMainCase = { redSince: number; minutes: number; trunk: unknown[]; expected: number; };
+
+/** A mirrored drift record before it is checked. */
+export type UncheckedDrift = {
+  checkedAt?: unknown; differences?: unknown; carryLost?: unknown; firstSeenAt?: unknown; unreadable?: unknown; reachable?: unknown; total?: unknown;
+};
+
+/** A mirrored drift record whose own fields are checked; each difference is checked as it is read. */
+export type DriftRecord = {
+  checkedAt: string; differences: Record<string, unknown>[]; carryLost: string[]; firstSeenAt: string | null; unreadable: string | null; reachable: number; total: number;
+};

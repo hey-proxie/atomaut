@@ -1,6 +1,7 @@
 import type * as promptSessionProgramModule from "../sessions/prompt-session-program.ts";
 import type { Chairman } from "./answers.types.ts";
 import type { REROUTED } from "./converse.ts";
+import type { LedgerHandle } from "./ledger/ledger.types.ts";
 
 /** Where the queue file is, herdr's roster, and the recipients typed into while working: what every attempt at a recipient reads. */
 export type Route = { queuePath: string | undefined; agents: () => AgentRoster; live: readonly string[]; until?: AbortSignal; };
@@ -21,7 +22,7 @@ export type AgentRow = { label: string; status: string; };
 export type AgentRoster = AgentRow[] | null;
 
 /** The ledger a converse writes its lines to. */
-export type ConverseLedger = { append: (entry: Record<string, unknown>) => Record<string, any>; };
+export type ConverseLedger = Pick<LedgerHandle, "append">;
 
 /** A message the converse sends to the chairman, and the reply it answers, if any. */
 export type OutgoingMessage = { text: string; replyTo?: string; };

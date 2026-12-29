@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import { createTelegramProvider as create, MAX_PARTS, REQUEST_TIMEOUT_MS, splitText, TELEGRAM_MAX_MESSAGE, TelegramSendError } from "./send.ts";
-import type { AsyncAction, DeadlineCall, HarnessOptions, SendFetchInit, SendReply, ThrownBy } from "./send.types.ts";
+import type { AsyncAction, DeadlineCall, HarnessOptions, SendFetchInit, SendReply, ThrownBy, ThrownError } from "./send.types.ts";
 
 /**
  * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
@@ -358,7 +358,7 @@ test("edit: 'message is not modified' is a success that reports unchanged, and i
 
 test("edit refuses empty text, text past one message, and a ref that is not an id, all before any request", async () => {
   const { provider, requests } = harness();
-  for (const text of ["", undefined]) assert.ok((await rejection(() => provider.edit({ messageRef: "501", text: text as any }))) instanceof RangeError, String(text));
+  for (const text of ["", undefined]) assert.ok((await rejection(() => provider.edit(Object.assign({ messageRef: "501", text: "" }, { text })))) instanceof RangeError, String(text));
   assert.ok((await rejection(() => provider.edit({ messageRef: "501", text: "x".repeat(TELEGRAM_MAX_MESSAGE + 1) }))) instanceof RangeError);
   for (const ref of ["abc", "", "0", "-3"]) assert.ok((await rejection(() => provider.edit({ messageRef: ref, text: "x" }))) instanceof TypeError, ref);
   assert.ok((await rejection(() => provider.edit({ messageRef: "501", text: "x", audience: "everyone" }))) instanceof RangeError);
@@ -417,9 +417,11 @@ function harness({ script, token = TOKEN }: HarnessOptions = {}) {
  * @param action the action expected to reject
  * @returns what it rejected with, failing if it did not
  */
-async function rejection(action: AsyncAction): Promise<any> {
+async function rejection(action: AsyncAction): Promise<ThrownError> {
   const thrown = await thrownBy(action);
-  return thrown === null ? assert.fail("expected a rejection and there was none") : thrown.error;
+  if (thrown === null) return assert.fail("expected a rejection and there was none");
+  assert.ok(Error.isError(thrown.error), "what was thrown is an Error");
+  return thrown.error;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { writtenFormProblems } from "../answers/spoken.ts";
-import type { ChannelDeclared, Cut, DeclaredCapabilities, EditChange, FakeBooks, FakeOptions, FakeProfile, FakeWiring, Fields, Inbox, InterruptTarget, LimitDeclared, Listener, OutgoingMessage, PinTarget, Pollable, PollRequest, Position, RefusalContext, SelfProvider, Speech } from "./fake-provider.types.ts";
+import type { Handled } from "../inbound.types.ts";
+import type { ChannelDeclared, Cut, DeclaredCapabilities, EditChange, FakeBooks, FakeOptions, FakeProfile, FakeUpdate, FakeWiring, Inbox, InterruptTarget, LimitDeclared, Listener, OutgoingMessage, PinTarget, Pollable, PollRequest, Position, RefusalContext, SelfProvider, SentRecord, Speech } from "./fake-provider.types.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import type { InboundEvent, Intent, ListenOptions } from "./provider-contract.types.ts";
 
@@ -59,7 +60,7 @@ function controlsOf({ intents, events, sent, edits, pinned, deleted, failures, i
     pinned,
     deleted,
     failNext(error: unknown) { failures.push(error); },
-    receive(update: Fields) { inbox.push(update); },
+    receive(update: FakeUpdate) { inbox.push(update); },
   };
 }
 
@@ -116,13 +117,13 @@ async function pinOver({ failures, sent, pinned }: FakeBooks, { messageRef }: Pi
   return { messageRef };
 }
 
-function sentRecord(sent: Fields[], messageRef: string): Fields {
+function sentRecord(sent: SentRecord[], messageRef: string): SentRecord {
   const record = sent.find((entry) => entry.messageRef === messageRef);
   if (record === undefined) throw new RangeError(`fake provider: no message ${JSON.stringify(messageRef)} was sent`);
   return record;
 }
 
-async function pollOver(inbox: Fields[], { cursor, signal }: PollRequest) {
+async function pollOver(inbox: FakeUpdate[], { cursor, signal }: PollRequest) {
   const after = typeof cursor === "number" ? cursor : 0;
   const updates = signal?.aborted ? [] : inbox.filter((update) => idOf(update) > after);
   let highest = after;
@@ -227,12 +228,12 @@ async function takeNextBatch(listener: Listener, { cursor }: Position): Promise<
  * @param listener.inbound the core's inbound handler
  * @param event the event a test queued
  */
-function acceptedBy({ inbound }: Listener, event: InboundEvent): unknown {
+function acceptedBy({ inbound }: Listener, event: InboundEvent): Handled {
   if (!hasFeatures(inbound, "accept")) throw new TypeError("fake provider: the core's inbound accepts no events");
   return inbound.accept(event);
 }
 
-async function actOn({ provider, deleted, onForward }: Listener, action: any): Promise<void> {
+async function actOn({ provider, deleted, onForward }: Listener, action: Handled): Promise<void> {
   if (action.action === "reply") {
     if (action.deleteMessage !== null) deleted.push(action.deleteMessage);
     await provider.send({ text: action.text });
@@ -243,4 +244,4 @@ async function actOn({ provider, deleted, onForward }: Listener, action: any): P
  * An update's id: `updateId` as a test writes it, or `update_id` as the wire's updates carry it, which is what the core's inbound reads.
  * @param update the update, as a test or the wire writes it
  */
-const idOf = (update: Fields): number => update.updateId ?? update.update_id;
+const idOf = (update: FakeUpdate): number => Number(update.updateId ?? update.update_id);

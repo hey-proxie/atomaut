@@ -42,7 +42,7 @@ describe("explain and stuck queue ONE order for the liaison and nobody else (don
     assert.ok(!INTERNAL.test(refused.text), "the chairman reads none of the queue's words");
     const failed = refusingRig.lines().find((entry) => entry.step === "failed");
     assert.equal(failed?.failedStep, "stuck");
-    assert.match(failed?.error, /NOT PROMPTED, AND NOT QUEUED/, "the queue's words are kept in the ledger");
+    assert.match(String(failed?.error), /NOT PROMPTED, AND NOT QUEUED/, "the queue's words are kept in the ledger");
     refusing.outcome = { queued: true, say: "ok", handoff: "h2", taker: null, told: null };
     Object.assign(refusing, { liaison: async (order: FixtureOrder) => { refusing.calls.push(order); return { queued: true, say: "ok", handoff: "h2" }; } });
     const retried = await refusingRig.hear(press(2, { data: actionData("stuck") }));
