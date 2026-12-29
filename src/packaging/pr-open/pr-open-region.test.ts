@@ -250,7 +250,7 @@ test("#2417 done-when 5: the Region is read through `region-paths.ts`, so its fo
   const result = drive(create(prBody("Closes #9")), { rows: { 9: row },
     changed: ["scripts/git-hooks/pre-push", "packages/control/ansible/roles/x/tasks/main.yml"] });
   assert.equal(result.code, 0, result.err);
-  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.\/specs\/region-paths\.ts"/);
+  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "(?:\.\.\/)+specs\/region-paths\.ts"/);
   assert.doesNotMatch(PR_OPEN_WHOLE_SOURCE, /PATH_IN_PROSE|pathInProse\(|extractRegionSection/, "no second reading of a row's paths");
 });
 

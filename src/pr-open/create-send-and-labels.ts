@@ -9,7 +9,7 @@ import { defaultGit } from "./git-and-row-reads.ts";
 import type { CommandRead } from "./index.types.ts";
 import { flagAfter, messageOf } from "./invocation-arguments.ts";
 import { ownerOfTree } from "./pr-owner.ts";
-import { isOwnerSession } from "./tree-and-author-refusals.ts";
+import { isOwnerSession } from "./tree-and-author-refusals/create-only-refusals.ts";
 
 /** What a session label made by pr-open says it is for. */
 const SESSION_LABEL_DESCRIPTION = "The session that owns the pull request (pr:open)";
