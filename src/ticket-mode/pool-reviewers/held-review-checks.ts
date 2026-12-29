@@ -5,8 +5,11 @@
  * A required `gate` may need `deliberateRefusals`, whose step waits while `hold:board` is the only hold and then fails, and the hold ends only with a review the board starts on a head whose checks have settled.
  *
  * SKIPPED RUNS HIDE NOTHING HERE. One head holds more than one run of a workflow (a code run and a `labeled` or `edited` one that skips the heavy jobs), so each name is read by its newest run that is not skipped.
+ *
+ * A CANCELLED JOB SAYS NOTHING WHERE AN EARLIER RUN OF THE SAME HEAD ANSWERED. An `edited` run is cancelled by the next one, which skips the jobs it does not need, so "cancelled" would be all that is left of them for good (a11ign#5842). It
+ * holds the head only when no earlier run gave that job a result, as when the code run itself was cancelled.
  */
-import { newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
+import { isAtLeastAsNew, newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
@@ -64,7 +67,7 @@ export function areOtherChecksPassing(state: ReviewState): boolean {
   if (isRequiredMissing(state, checks)) return false;
   const holdRuns = new Set<number | null>(checks.filter((check) => HOLD_OWN_JOBS.includes(check.name)).map(workflowRunIdOf).filter((run) => run !== null));
   const isExcused = (check: Check): boolean => check.conclusion !== null && (state.unrequiredRed ?? []).includes(check.name) && !holdRuns.has(workflowRunIdOf(check));
-  return newestUnskipped(checks).every((check) => HOLD_OWN_JOBS.includes(check.name) || isGreen(check) || isExcused(check));
+  return newestUnskipped(withoutAnswered(checks)).every((check) => HOLD_OWN_JOBS.includes(check.name) || isGreen(check) || isExcused(check));
 }
 
 /** Whether a required check of `state` other than `gate` is not among `checks`, which is all that has reported: it may yet fail. PURE. */
@@ -84,6 +87,16 @@ function checkOfEntry(entry: any): Check {
   const detailsUrl = typeof entry?.detailsUrl === "string" ? entry.detailsUrl : null;
   return { name: String(entry?.name ?? entry?.context ?? ""), conclusion, detailsUrl, startedAt: entry?.startedAt, completedAt: entry?.completedAt };
 }
+
+/** `checks` without each cancelled one whose job an earlier run of the head had already concluded, skipped included. PURE. */
+function withoutAnswered(checks: readonly Check[]): Check[] {
+  const answers = checks.filter((check) => check.conclusion !== null && check.conclusion !== "cancelled");
+  const isAnswered = (cancelled: Check): boolean => answers.some((answer) => answer.name === cancelled.name && !isAtLeastAsNew(stampOf(answer), stampOf(cancelled)));
+  return checks.filter((check) => check.conclusion !== "cancelled" || !isAnswered(check));
+}
+
+/** `check` as the comparator of runs takes it: an address it does not have is empty. PURE. */
+const stampOf = (check: Check) => ({ ...check, detailsUrl: check.detailsUrl ?? "" });
 
 /** The newest run of each name among the `checks` that are not skipped. PURE. */
 function newestUnskipped(checks: readonly Check[]): Check[] {

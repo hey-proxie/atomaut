@@ -40,6 +40,6 @@ export type BranchCiRun = Readonly<{
 
 /**
  * One workflow run of a repository as the board reads it for a trigger that never starts (contract 4.7): `workflow` is its workflow's path (`.github/workflows/ci.yml`) and `name` its name, `runId` and `url` the run and its page, `event`
- * what started it (`pull_request_target`), `conclusion` how it ended (`startup_failure`), or null while it has not, and `createdAt` when the host created it (ms).
+ * what started it (`pull_request_target`), `conclusion` how it ended (`startup_failure`), or null while it has not, and `createdAt` when the host created it (ms). `attempt` (contract 5.16, HEY-556, OPTIONAL) is the number of the attempt listed: a rerun keeps the run's id and takes the next one.
  */
-export type WorkflowRunBrief = Readonly<{ workflow: string; name: string; runId: number; url: string; event: string; conclusion: string | null; createdAt: number }>;
+export type WorkflowRunBrief = Readonly<{ workflow: string; name: string; runId: number; url: string; event: string; conclusion: string | null; createdAt: number; attempt?: number }>;

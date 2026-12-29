@@ -12,6 +12,8 @@ import { parse } from "yaml";
 import untypedRun from "../../../eslint.config.ts";
 import typedRun from "../../../eslint.types.config.ts";
 import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";
+import { TYPED_TARGETS } from "../../../scripts/lint-types-program.ts";
+import { TYPED_LINT_CONFIG } from "../../../scripts/typed-lint.ts";
 import type { BumpedTools, Job, Lock, Pins, Step, Workflow } from "./ci-lint-job.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -59,9 +61,11 @@ const runsOf = (job: Job): string[] => (job.steps ?? []).map((step) => step.run 
  * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled atomaut plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
  */
 const LINT_SCRIPT = "node scripts/lint.ts";
-/** The run of the rules that need types: the same source files, with no cache, by a config of its own. */
-const TYPED_LINT_SCRIPT = /^TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint\.types\.config\.ts --concurrency \d+ src plugins scripts ui eslint\.config\.ts$/;
+/** The run of the rules that need types: the same source files, with no cache, by a config of its own (`scripts/lint-types.ts`, HEY-573). */
+const TYPED_LINT_SCRIPT = "node scripts/lint-types.ts";
 const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json", "eslint.config.ts"];
+/** The config of the typed run, then what it lints. */
+const TYPED_SCOPE = ["eslint.types.config.ts", "src", "plugins", "scripts", "ui", "eslint.config.ts"];
 
 /**
  * Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers.
@@ -76,9 +80,16 @@ function pinProblems(pins: Pins): string[] {
     else if (!EXACT_VERSION.test(range)) problems.push(`${name} is ${range} in devDependencies, a range and not an exact version`);
   }
   if (pins.scripts?.lint !== LINT_SCRIPT) problems.push(`the lint script is ${JSON.stringify(pins.scripts?.lint)}, not \`${LINT_SCRIPT}\``);
-  if (!TYPED_LINT_SCRIPT.test(pins.scripts?.["lint:types"] ?? "")) problems.push(`the lint:types script is ${JSON.stringify(pins.scripts?.["lint:types"])}, not ESLint with eslint.types.config.ts over every source folder`);
+  if (pins.scripts?.["lint:types"] !== TYPED_LINT_SCRIPT) problems.push(`the lint:types script is ${JSON.stringify(pins.scripts?.["lint:types"])}, not \`${TYPED_LINT_SCRIPT}\``);
+  problems.push(...typedScopeProblems());
   if (JSON.stringify(LINT_TARGETS) !== JSON.stringify(LINT_SCOPE)) problems.push(`the lint script lints ${LINT_TARGETS.join(" ")}, not ${LINT_SCOPE.join(" ")}`);
   return problems;
+}
+
+/** What is wrong with what `lint:types` covers: the config it names and the folders it lints. That it keeps no cache is held in `whole-lint/whole-lint.test.ts`, which writes its arguments out in full. */
+function typedScopeProblems(): string[] {
+  const scope = [TYPED_LINT_CONFIG, ...TYPED_TARGETS];
+  return JSON.stringify(scope) === JSON.stringify(TYPED_SCOPE) ? [] : [`lint:types lints with and over ${scope.join(" ")}, not ${TYPED_SCOPE.join(" ")}`];
 }
 
 /**

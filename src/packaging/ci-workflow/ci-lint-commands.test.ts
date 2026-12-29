@@ -14,7 +14,7 @@ import { parse } from "yaml";
 import { stagesOf } from "../../../scripts/check-changed-program.ts";
 import type { CheckPlan } from "../../../scripts/check-plan.types.ts";
 import { eslintArguments, eslintEntryOf } from "../../../scripts/lint-cache.ts";
-import { typedLintCommand } from "../../../scripts/typed-lint.ts";
+import { TYPED_LINT_CONFIG, typedLintCommand } from "../../../scripts/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Pins, Step, Workflow } from "./ci-lint-job.types.ts";
 
@@ -55,6 +55,7 @@ function configsOf(command: string, known: Record<string, string>): string[] | n
   const script = /^npm run (\S+)(?: -- (.*))?$/.exec(command);
   if (script !== null) return configsOfScript(`${known[script[1]] ?? "unknown"} ${script[2] ?? ""}`.trim(), known);
   if (/^node scripts\/lint\.ts(?: |$)/.test(command)) return [configOf(command)];
+  if (/^node scripts\/lint-types\.ts(?: |$)/.test(command)) return [/ (?:--config|-c)[ =]/.test(command) ? configOf(command) : TYPED_LINT_CONFIG];
   return /^(?:npx )?eslint(?: |$)/.test(command) ? [configOf(command)] : null;
 }
 
