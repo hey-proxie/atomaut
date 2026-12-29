@@ -23,7 +23,8 @@ import { deliberateHold, DRAINING, fitHold, holdForDrain, holdForStop, isShutToS
 import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
 export { ensureSession, isPaneShellNotReady } from "./agent-pane-start.ts";
-export { isHeadsToRead, readBlockers, readHeads, readPaths } from "./blocker-and-plan-reads.ts";
+export { isHeadsToRead, readBlockers, readHeads } from "./blocker-and-plan-reads.ts";
+export { readPaths } from "./blocker-and-plan-reads/plan-paths.ts";
 export { didAnswerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
 export { deliberateHold, PREFLIGHT_FAILING, whyNothingStarts } from "./start-holds.ts";
 export { talkTo } from "./ticket-run-starts.ts";
