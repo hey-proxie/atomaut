@@ -133,7 +133,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/monitoring/vector.host.test.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run as `vector test <file>`; a host test nothing runs without it",
   "src/monitoring/collector-restart-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal logger",
   "src/monitoring/idle-connections-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal docker",
-  "src/install/shell-command/shell-command.ts": "the commands are the person's login shell (`$SHELL`, run as `-lic 'type agent-org'` or `-n <file>`), which is a shell and never git",
+  "src/install/shell-command/shell-command/login-shell.ts": "the commands are the person's login shell (`$SHELL`, run as `-lic 'type agent-org'` or `-n <file>`), which is a shell and never git",
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",
   "src/host-kernel-program.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value before the spawn; the other argv literals are systemctl",
   "src/host/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",

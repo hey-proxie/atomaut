@@ -5,7 +5,8 @@
 
 import { restartChecks } from "../restart-watch/row.ts";
 import { realGit, uncommittedSettingsChecks } from "../settings-uncommitted.ts";
-import { judgeShellCommand, shellContext } from "../shell-command/shell-command.ts";
+import { shellContext } from "../shell-command/shell-command/context.ts";
+import { judgeShellCommand } from "../shell-command/shell-command/verdict.ts";
 import { PAIRING_STEPS } from "../terminal.ts";
 import { toolRepair } from "./atomaut-repairs.ts";
 import { claudeRows } from "./doctor-claude-login.ts";
