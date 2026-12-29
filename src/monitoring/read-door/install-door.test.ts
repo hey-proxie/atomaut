@@ -9,7 +9,8 @@ import { defaultPlace } from "../place.ts";
 import { tunnelScript } from "../render.ts";
 import { FLOOR_FILE, floorOf, writeFloor } from "./floor.ts";
 import type { Refusal, StoreOptions } from "./install-door.test.types.ts";
-import { DOOR_UNIT, doorUnit, refreshDoor } from "./install-door.ts";
+import { doorUnit, refreshDoor } from "./install-door.ts";
+import { DOOR_UNIT } from "./unit-name.ts";
 
 const OLD_SCRIPT = "#!/bin/sh\n# the script of the release before\n";
 const TOOL = "/home/x/.atomaut/tool/current";

@@ -17,8 +17,8 @@ import { serviceText, tunnelScript } from "../render.ts";
 import { writeFloor } from "./floor.ts";
 import type { DoorInstall, OldFiles, RefreshDoorOptions } from "./install-door.types.ts";
 import { SOCKET_FILE } from "./serve.ts";
+import { DOOR_UNIT } from "./unit-name.ts";
 
-export const DOOR_UNIT = "monitoring-door.service";
 const TUNNEL_UNIT = "monitoring-tunnel.service";
 /** Left in the monitoring folder while the tunnel has not restarted on its way through the door, so that an update cut off in between restarts it the next time. */
 const TUNNEL_OWED = "tunnel.owed";
