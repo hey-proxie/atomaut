@@ -13,6 +13,7 @@ export type MadeHost = Readonly<{
   end: (pid: number) => void;
   remove: (path: string) => void;
   fail: (path: string, code: string) => void;
+  mend: (path: string) => void;
 }>;
 
 /** The processes, cgroups and failing paths of a made-up host. */

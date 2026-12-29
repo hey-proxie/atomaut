@@ -116,14 +116,15 @@ test("HEY-584: a lease of a person's shell shows 1 GB in another scope in the me
 /** One run of the command on a rig of `jobserver`, `client`, `made`, `scopes`, `acquire`, `startPass` and `endPass`, in which the second look is refused, so its use is not seen. */
 async function unreadRun({ jobserver, client, made, scopes, acquire, startPass, endPass }: Awaited<ReturnType<typeof rig>>): Promise<void> {
   const lease = await acquire({ scope: SCOPE, memoryBytes: 10 * GB });
-  Object.assign(scopes, { [SCOPE]: GB / 10 });
+  Object.assign(scopes, { [SCOPE]: GB / 8 });
   startPass(8 * GB);
   await jobserver.tick();
+  assert.equal(jobserver.view().leases[0].usedBytes, 8 * GB + GB / 8);
   made.fail(`/sys/fs/cgroup${PASS}/memory.current`, "EACCES");
   await jobserver.tick();
   const [seen] = jobserver.view().leases;
   assert.equal(seen.usedBytes, undefined);
-  made.fail(`/sys/fs/cgroup${PASS}/memory.current`, "ENOENT");
+  made.mend(`/sys/fs/cgroup${PASS}/memory.current`);
   endPass();
   await client.release(lease.id);
   await jobserver.tick();

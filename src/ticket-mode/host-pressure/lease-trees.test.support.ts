@@ -20,6 +20,7 @@ export function madeHost(): MadeHost {
     end: (pid) => void processes.delete(pid),
     remove: (path) => void cgroups.delete(path),
     fail: (path, code) => void failures.set(path, code),
+    mend: (path) => void failures.delete(path),
   };
 }
 
