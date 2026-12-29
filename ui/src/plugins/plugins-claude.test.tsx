@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { a11ign, answerOf, claudePlugin, PLUGIN_FILES, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { card, pageOn, posts } from "./plugins-harness.tsx";
 
@@ -16,6 +17,7 @@ async function tabOver(options: Parameters<typeof pageOn>[0]) {
   fireEvent.click(screen.getByRole("tab", { name: /^Claude plugins/ }));
   return page;
 }
+const around = (element: HTMLElement): HTMLElement => present(element.parentElement, "the element around the text");
 const removeA11ign = () => fireEvent.click(within(card("a11ign")).getByRole("button", { name: "Remove from workers" }));
 const skillSelect = (label: RegExp) => within(card("a11ign")).getByLabelText(label) as HTMLSelectElement;
 const sent = (fetchWith: Parameters<typeof posts>[0], suffix: string) => posts(fetchWith).filter(({ path }) => path.endsWith(suffix)).map(({ body }) => body);
@@ -132,7 +134,7 @@ describe("removing a Claude plugin, and a change that does not go through", () =
     await tabOver({ plugins: plugins(a11ign()), settings });
     removeA11ign();
     const banner = await screen.findByText("Nothing was changed.");
-    expect(banner.parentElement!.textContent).toBe("Nothing was changed. ticket mode: tickets.plugins must be a list");
+    expect(around(banner).textContent).toBe("Nothing was changed. ticket mode: tickets.plugins must be a list");
   });
 
   it("is a conflict when the host file changed since the preview", async () => {
@@ -143,7 +145,7 @@ describe("removing a Claude plugin, and a change that does not go through", () =
     settings.base = "base-2";
     fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
     const banner = await screen.findByText("Nothing was changed.");
-    expect(banner.parentElement!.textContent).toBe("Nothing was changed. The file changed since you looked: read it again.");
+    expect(around(banner).textContent).toBe("Nothing was changed. The file changed since you looked: read it again.");
     expect(screen.getByRole("button", { name: "Read the plugins again" })).toBeTruthy();
   });
 });
@@ -161,7 +163,8 @@ describe("which skill does each job", () => {
   });
 
   it("changes only the skill the writer's instruction names, so its {request} and {dir} stay", async () => {
-    const stand = pluginsOf({ answer: () => answerOf({ claude: { readable: true, plugins: [a11ign({ contract: { ...a11ign().contract!, provides: { writer: { skill: "a11ign:other-writer" } } } })] } }) });
+    const contract = present(a11ign().contract, "the contract of the a11ign plugin");
+    const stand = pluginsOf({ answer: () => answerOf({ claude: { readable: true, plugins: [a11ign({ contract: { ...contract, provides: { writer: { skill: "a11ign:other-writer" } } } })] } }) });
     const { fetchWith } = await tabOver({ plugins: stand });
     const select = skillSelect(/Writing a new ticket/);
     expect([...select.options].map((option) => option.value)).toEqual(["a11ign:create-ticket", "a11ign:other-writer"]);

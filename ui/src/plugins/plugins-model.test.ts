@@ -1,3 +1,4 @@
+import { present } from "../../../src/lib/present.ts";
 import { skillRefs } from "../../../src/ticket-mode/plugin-settings/plugin-contract.ts";
 import { a11ign, A11IGN_CONTRACT, answerOf, claudePlugin, failing } from "../../test/plugins/plugins-stand.ts";
 import { chosenSkill, claudeStatusOf, healthLinesOf, isPluginEntry, needsOf, SKILL_JOBS, skillChange, skillsNamedIn } from "./claude-model.ts";
@@ -5,7 +6,8 @@ import { checkedWords, checkRowsOf, NOT_CHECKED_YET, notChecked, pickOf, shownPl
 
 const WRITER = SKILL_JOBS[0];
 const REVIEW = SKILL_JOBS[1];
-const concernOf = (answer: ReturnType<typeof answerOf>, name: string) => answer.concerns.find((concern) => concern.concern === name)!;
+const concernOf = (answer: ReturnType<typeof answerOf>, name: string) => present(answer.concerns.find((concern) => concern.concern === name), `the concern ${name}`);
+const pluginOf = ({ plugins }: ReturnType<typeof concernOf>, wanted: string) => present(plugins.find(({ name }) => name === wanted), `the plugin named ${wanted}`);
 
 describe("a card's status, in words", () => {
   it("says Checks pass for a whole plugin, N checks failing for a failing one, and Disabled for one that is switched off", () => {
@@ -63,10 +65,10 @@ describe("a card's status, in words", () => {
 describe("what picking another plugin of a concern does", () => {
   it("installs one that is not installed, which the backend confirms where it replaces another, and enables one that is switched off", () => {
     const exposure = concernOf(answerOf(), "exposure");
-    expect(pickOf(exposure.plugins.find(({ name }) => name === "local")!)).toEqual({ action: "install", reason: null });
-    expect(pickOf(exposure.plugins.find(({ name }) => name === "tailscale")!)).toBeNull();
+    expect(pickOf(pluginOf(exposure, "local"))).toEqual({ action: "install", reason: null });
+    expect(pickOf(pluginOf(exposure, "tailscale"))).toBeNull();
     const off = concernOf(answerOf({ host: { tickets: { providers: { exposure: { provider: "tailscale", enabled: false } } } } }), "exposure");
-    expect(pickOf(off.plugins.find(({ name }) => name === "tailscale")!)).toEqual({ action: "enable", reason: null });
+    expect(pickOf(pluginOf(off, "tailscale"))).toEqual({ action: "enable", reason: null });
   });
 });
 

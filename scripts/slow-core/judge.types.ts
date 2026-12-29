@@ -7,6 +7,9 @@ export interface Reading {
   programs?: number | undefined;
 }
 
+/** A run that wrote both parts, so it can be judged. */
+export type JudgedReading = Readonly<{ passed: boolean; programs: number }>;
+
 /** One file and the runs of it that finished. `late` is also absent for a file that opts out of the late end. */
 export interface FileReadings {
   file: string;

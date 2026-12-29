@@ -6,7 +6,7 @@ import { ChildProcess } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { BroadcastChannel, isMainThread } from "node:worker_threads";
 
-import type { Look, Pass, PassState, Spawning, Tell } from "./loop-load-pass.types.ts";
+import type { Look, Pass, PassFiles, PassState, Spawning, Tell } from "./loop-load-pass.types.ts";
 
 /** How often the board is looked at, in ms. */
 const POLL_MS = 50;
@@ -17,14 +17,14 @@ const PROGRAMS = "loop-load-programs";
 const { LOOP_LOAD_PASS_START: start, LOOP_LOAD_PASS_SETTLED: settled, ATOMAUT_TICK_MS: passMs } = process.env;
 
 /** Whether this is the instance's board thread: the main thread of `ticket-mode/server-cli.ts`. The programs the instance starts inherit this preload through NODE_OPTIONS. */
-const isBoardThread = (): boolean => isMainThread && (process.argv[1] ?? "").endsWith("ticket-mode/server-cli.ts") && start !== undefined && settled !== undefined;
+const isBoardThread = (): boolean => isMainThread && (process.argv[1] ?? "").endsWith("ticket-mode/server-cli.ts");
 
-if (isBoardThread()) askedBoard();
+if (start !== undefined && settled !== undefined && isBoardThread()) askedBoard({ start, settled });
 else if (!isMainThread && settled !== undefined) tellBoard();
 
-/** Makes this thread's board pass only when asked, and say when it has settled. */
-function askedBoard(): void {
-  const state: PassState = { running: 0, started: 0, pass: undefined, isMade: false };
+/** Makes this thread's board pass only when asked, and say when it has settled, through the test's `files`. */
+function askedBoard(files: PassFiles): void {
+  const state: PassState = { ...files, running: 0, started: 0, pass: undefined, isMade: false };
   countPrograms(state);
   keepPass(state);
 }
@@ -85,22 +85,22 @@ function keepPass(state: PassState): void {
   interval(lookAt(state), POLL_MS).unref();
 }
 
-/** One look at the board in `state`, each time it is called: makes the asked pass, once, and writes into the file at `settled` that the board has settled, before the pass or after it. */
+/** One look at the board in `state`, each time it is called: makes the asked pass, once, and writes into the state's file at `settled` that the board has settled, before the pass or after it. */
 function lookAt(state: PassState): Pass {
   const look: Look = { quiet: 0, seen: 0 };
   return () => {
     if (makeAskedPass(state)) look.quiet = 0;
     noteQuiet(state, look);
-    if (look.quiet === SETTLED_LOOKS) writeFileSync(settled!, state.isMade ? "passed" : "started");
+    if (look.quiet === SETTLED_LOOKS) writeFileSync(state.settled, state.isMade ? "passed" : "started");
   };
 }
 
-/** Makes the pass of the board in `state` when the file at `start` asks for one not yet made, and says whether it did. */
+/** Makes the pass of the board in `state` when its file at `start` asks for one not yet made, and says whether it did. */
 function makeAskedPass(state: PassState): boolean {
-  const isAsked = !state.isMade && state.pass !== undefined && existsSync(start!);
-  if (!isAsked) return false;
+  const { pass } = state;
+  if (pass === undefined || state.isMade || !existsSync(state.start)) return false;
   Object.assign(state, { isMade: true });
-  state.pass!();
+  pass();
   return true;
 }
 

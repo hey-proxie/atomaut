@@ -136,6 +136,6 @@ for (const [name, activation] of ACTIVATIONS) {
     } as unknown as ActivationSeams;
     await activation({ stateDir: socketStateDirectory(), clones: {}, herdrSession: "s", providers: {}, pick: {} } as never, seams);
     await given[0]?.("reviewer-7", "w7:p1");
-    assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_7-\d+\.scope$/);
+    assert.match(present(host.processes[shell], "the reviewer's shell").cgroup, /\/agent-org-run-reviewer_7-\d+\.scope$/);
   });
 }

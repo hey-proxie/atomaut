@@ -95,7 +95,11 @@ async function assertLoopLineThenCapture(page: Page, { name, text, warn, title }
   expect(await line.textContent()).toBe(text);
   expect(await line.getAttribute("title")).toBe(title);
   expect(await line.evaluate((element) => element.classList.contains("loop-line-warn"))).toBe(warn);
-  const sizes = await page.evaluate(() => [".loop-line", ".pill"].map((selector) => getComputedStyle(document.querySelector(selector)!).fontSize));
+  const sizes = await page.evaluate(() => [".loop-line", ".pill"].map((selector) => {
+    const element = document.querySelector(selector);
+    if (element === null) throw new Error(`expected ${selector} on the page, and there is none`);
+    return getComputedStyle(element).fontSize;
+  }));
   expect(sizes[0]).toBe(sizes[1]);
   expect(overflowProblem({ route: `/tickets (loop ${name})`, width: screen.width, ...(await fits(page)) })).toBeNull();
   await page.evaluate(async () => { await document.fonts.ready; });

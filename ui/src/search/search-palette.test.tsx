@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { queueingConfig, ticket } from "../../test/fixtures.ts";
 import type { Page } from "../shell/routes.types.ts";
 import {
@@ -43,7 +44,7 @@ describe("the entry point", () => {
   it.each<Page>(["tickets", "runs", "models"])("ends the sidebar's top group on %s, below the connection pill, with a full-width Search tickets button and its shortcut", async (page) => {
     await shellOn(searching(() => []).instance, page);
     await waitFor(() => button());
-    const head = document.querySelector(".sidebar-head")!;
+    const head = present(document.querySelector(".sidebar-head"), "the head of the sidebar");
     expect(head.lastElementChild).toBe(button());
     expect(button().previousElementSibling?.textContent).toBe("Connected");
     expect(button().className).toBe("search-button");
