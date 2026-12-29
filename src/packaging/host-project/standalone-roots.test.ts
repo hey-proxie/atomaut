@@ -42,17 +42,9 @@ function upThreeSpellings(source: string, depth = LIB_DEPTH): boolean {
 /** How many folders the module `name`, a path relative to `src`, is below the tool's root. */
 const depthOf = (name: string): number => name.split("/").length;
 
-/**
- * Non-test `.mjs` and `.ts` under `src`, folders and `src/lib` included, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
- */
-/** The folders the layout refactor made from loose files of src: their modules were top-level modules, so they are read as those were, with their paths under the folder. */
-const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags", "board-data", "board-document", "board-report", "board-snapshot", "project-config", "decision-provider", "wait-condition", "run-eval", "ready-label-audit"];
 const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
-const nonTestModules = (): string[] => [
-  ...readdirSync(SRC).filter(isModule),
-  ...readdirSync(join(SRC, "lib"), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join("lib", name)),
-  ...MOVED_FOLDERS.flatMap((folder) => readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(folder, name))),
-];
+/** Every non-test `.mjs` and `.ts` under `src`, in any folder, as a path relative to it: a module that moves to a new folder stays in the scan. */
+const nonTestModules = (): string[] => readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter(isModule);
 
 test("POSITIVE CONTROL: the scan flags a fixture string of each of the three shapes", () => {
   assert.equal(upThreeSpellings('const R = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");'), true);
@@ -76,13 +68,6 @@ test("the scan reads a real population, and it contains SELF (so SELF's exemptio
   assert.equal(upThreeSpellings(selfSource), true,`SELF no longer spells it: ${SELF.reason}`);
   assert.ok(modules.includes(join("lib", "tree-wide-guard.ts")), "the scan reaches lib/");
   assert.ok(modules.some((name) => name.startsWith("lib/")) && modules.some((name) => !name.startsWith("lib/")), "both directories are read");
-});
-
-test("the scan reads the folders that modules split out of a scanned folder went to", () => {
-  const modules = nonTestModules();
-  for (const folder of ["project-config", "decision-provider", "wait-condition", "run-eval", "ready-label-audit"]) {
-    assert.ok(modules.some((name) => name.startsWith(`${folder}/`)), folder);
-  }
 });
 
 test("no non-test packages/agent-org/src/*.mjs or src/lib/*.mjs resolves import.meta.url three levels up, except SELF", () => {
