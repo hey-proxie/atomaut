@@ -1,0 +1,86 @@
+name: suite-start-repeat
+
+# TEMPORARY (HEY-586), removed before the pull request opens: starts the child of `suite-admission.e2e.test.ts`'s named run again and again on a real runner, to read why it once exited by itself.
+on:
+  push:
+    branches: [admin/hey-586-fixtests-two-tests-that-fail-by-the-order-or]
+
+permissions:
+  contents: read
+
+jobs:
+  starts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - name: The fixture project, and the host declaration that names it
+        run: |
+          project="$RUNNER_TEMP/project"
+          mkdir "$project"
+          cp -r src/packaging/fixtures/project-tree/. "$project"
+          sed -i "s|@@PROJECT@@|$project|" "$project/.agent-org/host.json"
+          git -C "$project" init -q
+          git -C "$project" add -A
+          git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
+          echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
+      - name: pnpm
+        run: npm install --global pnpm@10.34.5
+      - name: Install the tool's dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Start the named run beside a busy loop for each core, until one does not exit 0
+        run: |
+          cat > starts.mjs <<'EOF'
+          import { spawn } from "node:child_process";
+          import { mkdtempSync, writeFileSync } from "node:fs";
+          import { availableParallelism, tmpdir } from "node:os";
+          import { delimiter, join } from "node:path";
+          import { pathToFileURL } from "node:url";
+
+          const at = (path) => pathToFileURL(join(process.cwd(), path)).href;
+          const { environment } = await import(at("src/packaging/slot-ceiling/slot-ceiling.test.support.ts"));
+          const scratch = mkdtempSync(join(tmpdir(), "starts-"));
+          const script = join(scratch, "named.mjs");
+          writeFileSync(script, `
+          import { holdSuiteSlot } from ${JSON.stringify(at("src/suite-slots/suite-slot-hold-program.ts"))};
+          await holdSuiteSlot({ label: "named", argv: ["node", "rstest", "run", "src/lib/attempt.test.ts"], idleMs: 2000, graceMs: 500 });
+          process.exit(0);
+          `);
+
+          function start(variables = {}) {
+            const directory = mkdtempSync(join(scratch, "slots-"));
+            const run = spawn(process.execPath, [script], { env: { ...environment(directory), ...variables }, stdio: ["ignore", "ignore", "pipe"] });
+            let stderr = "";
+            run.stderr.setEncoding("utf8").on("data", (text) => { stderr += text; });
+            return new Promise((done) => run.once("close", (code, signal) => done({ code, signal, stderr })));
+          }
+
+          const bin = mkdtempSync(join(scratch, "bin-"));
+          writeFileSync(join(bin, "ionice"), '#!/bin/sh\necho "stub ionice refuses" >&2; exit 1\n', { mode: 0o755 });
+          const refused = await start({ PATH: `${bin}${delimiter}${process.env.PATH}` });
+          console.log("a refusing ionice:", refused);
+          if (refused.code !== 1 || !refused.stderr.includes("stub ionice refuses")) throw new Error("the loop cannot see a refusal");
+
+          const cores = availableParallelism();
+          const load = Array.from({ length: cores }, () => spawn(process.execPath, ["-e", "for (;;) {}"], { stdio: "ignore" }));
+          const until = Date.now() + 11 * 60_000;
+          let starts = 0;
+          let failure = null;
+          await Promise.all(Array.from({ length: cores }, async () => {
+            while (failure === null && Date.now() < until) {
+              const end = await start();
+              starts += 1;
+              if (end.code !== 0) failure ??= end;
+            }
+          }));
+          for (const each of load) each.kill("SIGKILL");
+          console.log(`${starts} starts on ${cores} cores`);
+          if (failure !== null) {
+            console.log(`code ${failure.code}, signal ${failure.signal}, stderr:\n${failure.stderr}`);
+            process.exit(1);
+          }
+          EOF
+          node starts.mjs
