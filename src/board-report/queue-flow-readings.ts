@@ -7,9 +7,9 @@ import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims
 import type { LabelEvent } from "../claims/claim-provenance.types.ts";
 import { present } from "../lib/present.ts";
 import { presentFields } from "../lib/received.ts";
+import { everyItemShaped } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
 import { BACKLOG_LABEL, READY_LABEL } from "../project/project-vocabulary.ts";
-import { everyItemShaped } from "../trace/shaped.ts";
 import type { DayCount, FlowIssueRow, FlowListedRow, FlowReadingsInput, MeasureClaimInput, NumberedRow, OpenRowAgeInput, ReadyToClaimWaits } from "./queue-flow-readings.types.ts";
 
 export const FLOW_DAYS = 14;

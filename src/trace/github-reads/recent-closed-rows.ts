@@ -1,7 +1,7 @@
 /**
  * The rows CLOSED most recently in a repository, read from its issues list newest-updated first, and the rule that stops that list as early as it can.
  */
-import { everyItemShaped } from "../shaped.ts";
+import { everyItemShaped } from "../../lib/shaped.ts";
 import type { conditionalReader } from "./conditional-github-reads.ts";
 import type { DisplaceInput, GatherInput, IssueListItem, ListedIssue, RecentWindow, WantedRow } from "./recent-closed-rows.types.ts";
 

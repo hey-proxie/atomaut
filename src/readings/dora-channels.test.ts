@@ -14,7 +14,7 @@ import { test } from "node:test";
 
 import type { Repository } from "../dora/index.types.ts";
 import { present } from "../lib/present.ts";
-import { isShaped } from "../trace/shaped.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { dora, DORA_METRICS, measureRepository, metricState, promotionRecordsFrom, promotionTimeFrom, renderDora } from "./dora.ts";
 import type { RepositoryReading } from "./dora.types.ts";
 import type { MeasureOptions, ReaderOptions } from "./dora-channels.types.ts";

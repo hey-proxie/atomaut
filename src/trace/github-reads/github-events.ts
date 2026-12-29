@@ -1,7 +1,7 @@
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import { presentFields } from "../../lib/received.ts";
+import { everyItemShaped, isShaped } from "../../lib/shaped.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
-import { everyItemShaped, isShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import type { CheckRun, CheckRunsInput, CheckRunsReply, CountedGh, DraftInput, Gh, GithubEventsInput, GithubKind, IssueReply, MadeRecord, MergeContext, PageItems, RecordInput, SubjectRead, TimelineEvent, TimelineInput } from "./github-events.types.ts";
 

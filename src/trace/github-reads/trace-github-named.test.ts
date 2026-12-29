@@ -5,10 +5,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { present } from "../../lib/present.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { aggregate } from "../aggregate/report.ts";
 import { readValidators, saveValidators } from "../publish-program.ts";
-import { isShaped } from "../shaped.ts";
 import { type TraceEvent } from "../store.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";
 import { at, linesPrintedBy } from "../trace-fixture.ts";

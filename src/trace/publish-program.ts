@@ -34,6 +34,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { stateEntryPath } from "../host/host-config.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./github-reads/conditional-github-reads.ts";
 import { recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 import type { WantedRow } from "./github-reads/recent-closed-rows.types.ts";
@@ -41,7 +42,6 @@ import type { CodeRepository, DrawnRow, IndexPageInput, Page, PageHoldsInput, Pa
 import { leaseTrace } from "./reports/memory-share.ts";
 import type { Held } from "./reports/memory-share.types.ts";
 import { esc } from "./reports/swimlane.ts";
-import { isShaped } from "./shaped.ts";
 export { conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators, VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
 export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 

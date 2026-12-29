@@ -2,7 +2,7 @@
  * Reads GraphQL's own `errors` out of a code host's answer, so a refusal names the cause that GraphQL gave rather than the bare exit failure.
  * It parses text only and runs no command.
  */
-import { isShaped } from "../trace/shaped.ts";
+import { isShaped } from "../lib/shaped.ts";
 import type { ErrorAnswer, FailedRun, GraphqlError, RawGraphqlError } from "./graphql-error-reading.types.ts";
 
 /**

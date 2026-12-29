@@ -14,8 +14,8 @@ import { LOOKBACK_DAYS, MINUTES_PER_DAY, MS_PER_DAY, NEVER_PUBLISHED, UNKNOWN } 
 import { duration, failureText, frequencyText, leadText, promotionText, qualifiedText, restoreText } from "../dora/reading-text.ts";
 import { messageOf } from "../lib/attempt.ts";
 import { present } from "../lib/present.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
-import { isShaped } from "../trace/shaped.ts";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasuredReading, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadingOfInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 

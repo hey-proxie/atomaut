@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { messageOf } from "../lib/attempt.ts";
-import { isShaped } from "../trace/shaped.ts";
+import { isShaped } from "../lib/shaped.ts";
 import type { CloneDeclaration, CloneRangeRequest, CloneReaderOptions, CloneSourceCount, CloneTally, CommitPair, MissingCommitQuery, NamedClones, ParentInCloneQuery } from "./clone-ancestry.types.ts";
 import type { CloneGit } from "./clone-git.types.ts";
 import { cloneGitCli } from "./clone-git-cli.ts";

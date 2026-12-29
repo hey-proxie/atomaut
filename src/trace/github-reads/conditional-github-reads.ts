@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 
 import { present } from "../../lib/present.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { isShaped } from "../shaped.ts";
 import type { BodyReducer, BranchReply, ConditionalReaderInput, HeadReader, KeptAnswer, ReadCounts, Reply, ReplyText, UnvalidatedRead, Validated, ValidatedRead, Validators, ValidatorSave } from "./conditional-github-reads.types.ts";
 
 const MS_PER_MINUTE = 60 * 1000;

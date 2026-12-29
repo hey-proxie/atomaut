@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
-import { isShaped } from "../shaped.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import type { EmptyStateInput, IngestState, LoadedState, LoadStateInput, PlanReadInput, ReadPlan } from "./ingest-state.types.ts";
 
 /**

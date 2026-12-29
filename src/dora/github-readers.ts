@@ -2,10 +2,10 @@
  * The readers that fetch a repository's releases, merged pull requests, regression rows and promotion records from GitHub and the npm registry.
  */
 import { presentFields } from "../lib/received.ts";
+import { everyItemShaped, isShaped, onlyShapedItems } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
-import { everyItemShaped, isShaped, onlyShapedItems } from "../trace/shaped.ts";
 import type { Attestation, Attestations, ClosingReference, CommitRead, ComparedPage, FixByReferenceOptions, FixedBy, FixOutcome, MergedListing, MergeReader, NpmDocument, NpmReleasesFromOptions, NpmRepository, PromotionRecordsOptions, ProvenanceStatement, RegressionListing, RegressionRow, ReleaseListing, ResolveCommitOptions, ResolvedDependency, TaggedRelease, TagReleasesFromOptions } from "./github-readers.types.ts";
 import type { PromotionRecords, Readers, Regression, Release, ReleaseWindow, Repository } from "./index.types.ts";
 import { attempt, ghText, READ_TIMEOUT_SECONDS, run } from "./read-budget.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import { isShaped } from "../trace/shaped.ts";
+import { isShaped } from "../lib/shaped.ts";
 import type { GateVerdict, RecordedGate } from "./board-gates.types.ts";
 /**
  * This file reads no file and starts no process, so CI can test the selection: an import of `board-data.ts`, which spawns `gh` and `git`, would be classed as needing a token. `board-data.ts` re-exports every name, so none of its importers changes.
