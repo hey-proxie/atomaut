@@ -180,3 +180,11 @@ test("HEY-560: a run that does not use more than it books is not booked its old 
   look(made, { bytes: 0.9 * GB, seconds: 5, availableBytes: FLOOR });
   assert.equal(first(made).memoryBytes, booked);
 });
+
+test("HEY-560: without room a run that uses a little more than it books is raised by that use, not to its old peak", () => {
+  const made = running();
+  looks(made, 1, { gigabytes: 3.3 });
+  looks(made, 14, { gigabytes: 0.9 });
+  look(made, { bytes: 2 * GB, seconds: 5, availableBytes: FLOOR });
+  assert.equal(tenths(first(made).memoryBytes), 2.5);
+});
