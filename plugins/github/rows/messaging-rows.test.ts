@@ -11,6 +11,7 @@ import { createGhReaders } from "../../../src/messaging/placeholders.ts";
 import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/replies/reply-cli-program.ts";
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch-program.ts";
 import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
+import type { FakeRow } from "../../../src/packaging/row-state/rows-by-label-fixtures.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../../src/plugins/active.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
@@ -243,7 +244,7 @@ const SINCE = Date.parse("2026-10-01T07:00:00Z");
  * @param commands the list each argv is kept in
  * @param rows the rows the connection holds
  */
-const pagesOf = (commands: string[][], rows: readonly any[] = []) => async (argv: readonly string[]): Promise<string> => {
+const pagesOf = (commands: string[][], rows: readonly FakeRow[] = []) => async (argv: readonly string[]): Promise<string> => {
   commands.push([...argv]);
   return sinceAnswer(argv, rows);
 };

@@ -9,7 +9,7 @@ import { createCodeHost } from "../../code-host/code-host.ts";
 import { recording } from "../recording-run.test.support.ts";
 import { EMPTY_MERGED_PAGE, NOW } from "./dora-rows.test.support.ts";
 import { commitAndParentsTextOf, compareRangeOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
-import type { CallRecord, ReadWithArguments, UncheckedValue } from "./dora-rows.types.ts";
+import type { CallRecord, ReadWithArguments } from "./dora-rows.types.ts";
 
 test("the commit a tag names is ONE read that carries the parents: the tag is encoded in the path, and the text is handed back as printed", () => {
   const { run, asked } = recording("0123 9876,5555\n");
@@ -103,7 +103,7 @@ function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: ReadWithArgument
   substituteCodeHost(createCodeHost(fakePluginDependencies({ exec })));
   const commitCalls = () => calls.filter(({ line }) => line.includes("/commits/")).length;
   Date.now = () => NOW + COMMIT_MS * commitCalls();
-  const reading = readRepository({ repository: REPOSITORY as UncheckedValue, readers: githubReaders, now: NOW, limits: { timeoutMs, repositoryMs: budgetMs }, clones: { clones: {} } }) as UncheckedValue;
+  const reading = readRepository({ repository: REPOSITORY, readers: githubReaders, now: NOW, limits: { timeoutMs, repositoryMs: budgetMs }, clones: { clones: {} } });
   return { reading, calls, commitCalls: commitCalls() };
 }
 
