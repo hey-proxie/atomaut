@@ -176,3 +176,9 @@ test("HEY-467: a stop says what the next run is given, whether this run named me
   assert.equal(await words({ nextBytes: 3.6 * GB, isMost: false }, { isMemoryNamed: true }), `${stopped}The next try without --memory is given 3.6 GB and stopped past 5.6 GB; a --memory you name is kept as it is`);
   assert.equal(await words({ nextBytes: 24 * GB, isMost: true }, {}), `${stopped}The host can give it no more than 24.0 GB: find what grows, or start fewer jobs`);
 });
+
+test("HEY-560: a command whose limit is what it booked is told so, and what its next try is stopped past", async () => {
+  const made = manager([oom(6 * GB, 6 * GB)]);
+  const words = await stoppedWords(made.control, { name: "sw", scope: SCOPE, leasedBytes: 6 * GB, isLimitBooked: true }, async () => ({ nextBytes: 7 * GB, isMost: false, isLimitBooked: true }));
+  assert.equal(words, "budget: sw was stopped: it grew past 6.0 GB, what it booked. Run it again without --memory: the next try is given 7.0 GB and stopped past 7.0 GB. If that is more than it should take, find what grows");
+});

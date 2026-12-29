@@ -23,11 +23,11 @@ export const CREATED_FILE = "created-issues.jsonl";
 export const DECISIONS_FILE = "decisions.md";
 
 /** A ticket's key, such as `A11-12`. */
-const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+export const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 /** The longest reason a run's outcome may give. */
 const REASON_CHARS = 2000;
 /**
- * A writer run's outcome, from its file's text: `created` with the keys it made, or `needs-human` with the reason and any keys it made before it stopped.
+ * A writer run's outcome, from its file's text: `created` with the keys it made, `needs-human` with the reason and any keys it made before it stopped, or `nothing-to-file` with why there is no ticket to write.
  * Anything else, or text that is not JSON, is the failure the caller shows, named. PURE.
  * @param text the outcome file's text
  * @param mode the run's mode, `quick` when absent
@@ -67,6 +67,7 @@ function outcomeOf(outcome: Record<string, unknown>, mode: WriterMode): WriterOu
   if (outcome.kind === "created") return createdOutcomeOf(keys);
   if (outcome.kind === "needs-human") return needsHumanOutcomeOf(outcome, keys);
   if (outcome.kind === "decided") return decidedOutcomeOf(outcome, keys);
+  if (outcome.kind === "nothing-to-file") return nothingOutcomeOf(outcome, keys);
   return `it wrote the outcome ${JSON.stringify(outcome.kind)}, which a new-ticket run cannot end on`;
 }
 
@@ -114,6 +115,19 @@ function createdOutcomeOf(keys: string[]): WriterOutcome | string {
 function needsHumanOutcomeOf(outcome: Record<string, unknown>, keys: string[]): WriterOutcome | string {
   if (typeof outcome.reason !== "string" || outcome.reason.trim() === "") return "its needs-human outcome gives no reason";
   return { kind: "needs-human", reason: outcome.reason.slice(0, REASON_CHARS), created: keys };
+}
+
+/**
+ * A run that found nothing to file: its reason, cut as a needs-human reason is, and the existing tickets it names, or what is wrong with them. PURE.
+ * @param outcome the outcome file's parsed text
+ * @param keys the ticket keys the outcome names as created
+ */
+function nothingOutcomeOf(outcome: Record<string, unknown>, keys: string[]): WriterOutcome | string {
+  const { reason, tickets = [] } = outcome;
+  if (typeof reason !== "string" || reason.trim() === "") return "its nothing-to-file outcome gives no reason";
+  if (keys.length > 0) return "its nothing-to-file outcome names tickets it created: a run that made one ends created";
+  if (!Array.isArray(tickets) || tickets.some((key) => typeof key !== "string" || !TICKET_KEY.test(key))) return "its nothing-to-file outcome's tickets are not a list of ticket keys such as A11-12";
+  return { kind: "nothing-to-file", reason: reason.slice(0, REASON_CHARS), tickets: [...new Set<string>(tickets)], created: [] };
 }
 
 /**

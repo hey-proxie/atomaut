@@ -43,7 +43,7 @@ const isOptional = (value: unknown, type: "string" | "boolean"): boolean => valu
  * @param entry the value to check
  */
 const isEntry = (entry: unknown): boolean =>
-  isPlainObject(entry) && STATES.has(entry.state) && isOptional(entry.refusal, "string") && isOptional(entry.reasked, "boolean") && isOptional(entry.release, "string");
+  isPlainObject(entry) && STATES.has(entry.state) && isOptional(entry.refusal, "string") && isOptional(entry.reasked, "boolean") && isOptional(entry.release, "string") && isOptional(entry.declined, "boolean");
 
 /**
  * Whether `value` is what {@link saveState} writes: `tickets` maps keys to entries of a known state, and `reruns` maps keys to the head (text) rerun. Both maps are required: a part that is missing or malformed is not empty.

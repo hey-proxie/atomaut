@@ -16,5 +16,7 @@ export type Filed = Readonly<{ state: "filed"; ticket: string; queue: boolean; q
  * A request whose run ended making no ticket, why, when, how many runs have, and the tool's release that recorded it (absent on an entry an older release wrote, and when the release could not be read). A re-ask that made none
  * keeps the refusal it was asked with. The sweep removes it once its pull request is no longer open, so no one edits the file by hand.
  */
-export type Failed = Readonly<{ state: "failed"; attempts: number; at: number; reason: string; release?: string }> & Refused;
+export type Failed = Readonly<{ state: "failed"; attempts: number; at: number; reason: string; release?: string;
+  /** The writer found nothing to file (HEY-555): it is not asked again for a day, whatever its attempts or the release. */
+  declined?: boolean }> & Refused;
 export type Entry = Requested | Filed | Failed;

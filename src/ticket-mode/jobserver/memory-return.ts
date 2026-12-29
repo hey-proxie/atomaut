@@ -4,14 +4,16 @@
  *
  * ONLY THE BOOKING MOVES. What the lease is allowed, which its scope's `MemoryMax` follows, stays as it was at the start, so giving back is never why a command is stopped.
  *
- * WHAT IT KEEPS is the most its scopes held together and a margin. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, as far as memory is free.
+ * WHAT CAME BACK IS OWED (HEY-560): a lease of a fixed size keeps its `startBytes`, is booked at once what it uses above its booking, up to that, with room or without, and `ledger.ts` holds the largest such difference out of the free memory.
+ *
+ * WHAT IT KEEPS is the most its scopes held together in the last {@link IDLE_WINDOW_MS} and a margin (HEY-560): a test run's lint and typecheck peak in its first minutes, which its tests do not need. Until that long is watched, and for an elastic lease, whose figure is for each job, it is the most they ever held. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, past its start booking only as far as memory is free.
  */
-import type { HostSample } from "../host-pressure/sample.types.ts";
 import { MARGIN } from "./booking.ts";
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
+import { IDLE_WINDOW_MS } from "./idle-cores.ts";
 import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk } from "./index.types.ts";
 import { isWide, scopeBytes } from "./ledger.ts";
-import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen } from "./memory-return.types.ts";
+import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen, UseSeen } from "./memory-return.types.ts";
 
 /** What marks the lease of an ask that named no `memoryBytes`, so what its command does not use goes back: none for a `detached` one, whose process is gone. PURE. */
 export const givingBack = ({ memoryBytes, detached }: Ask): Pick<Lease, "givesBack"> => (memoryBytes === undefined && detached !== true ? { givesBack: true } : {});
@@ -28,8 +30,8 @@ const NAMED_MOST = 3;
 /** The ledger of the `look`, on a host that can be read, each lease's peak noted and the booking of those that give back brought to what they use `now`. PURE. */
 export function returnedMemory({ look, now }: ReturnSeen): Lease[] {
   const { sample } = look;
-  if ("unavailable" in sample) return [...look.ledger];
-  let ledger = look.ledger.map((lease) => waitedOut(withPeakSeen(lease, sample), now));
+  if ("unavailable" in sample) return look.ledger.map(unwatched);
+  let ledger = look.ledger.map((lease) => waitedOut(withUseSeen(lease, { sample, now }), now));
   const returning = ledger.filter(isReturning);
   for (const each of returning) {
     ledger = withMoved(ledger, followed(each, { look: { ...look, sample, ledger }, now }));
@@ -40,14 +42,23 @@ export function returnedMemory({ look, now }: ReturnSeen): Lease[] {
 /** `ledger` with `moved` in the place of the lease of its id. PURE. */
 const withMoved = (ledger: readonly Lease[], moved: Lease): Lease[] => ledger.map((lease) => (lease.id === moved.id ? moved : lease));
 
-/** `lease` with the most its scopes have held together, by `sample`. PURE. */
-function withPeakSeen(lease: Lease, sample: HostSample): Lease {
+/** `lease` with its watch ended, which a later look starts anew. PURE. */
+const unwatched = ({ recent: _ended, ...lease }: Lease): Lease => lease;
+
+/** `lease` with what its scopes hold together by `sample`, taken at `now`: the most they ever held, and each look of the last {@link IDLE_WINDOW_MS}. A scope that is not seen ends the watch. PURE. */
+function withUseSeen(lease: Lease, { sample, now }: UseSeen): Lease {
+  const { recent } = lease;
   const used = lease.scope === undefined ? null : scopeBytes(lease.scope, sample);
-  return used === null || used <= (lease.peakBytes ?? -1) ? lease : { ...lease, peakBytes: used };
+  if (used === null) return unwatched(lease);
+  const looks = [...(recent?.looks ?? []).filter((each) => now - each.at <= IDLE_WINDOW_MS), { at: now, bytes: used }];
+  return { ...lease, peakBytes: Math.max(used, lease.peakBytes ?? 0), recent: { since: recent?.since ?? now, looks } };
 }
 
-/** `lease` with its minute counted from `now` while it is parked, so it starts anew once it resumes. PURE. */
-const waitedOut = (lease: Lease, now: number): Lease => (lease.parked === undefined || lease.givesBack !== true ? lease : { ...lease, stepAt: now });
+/** `lease` with its minute and its watch counted from `now` while it is parked, so both start anew once it resumes. PURE. */
+function waitedOut(lease: Lease, now: number): Lease {
+  if (lease.parked === undefined || lease.givesBack !== true) return lease;
+  return { ...unwatched(lease), stepAt: now };
+}
 
 /** Whether the booking of `lease` follows its command. A parked one books nothing until its run resumes (HEY-506), so it is left as it is. PURE. */
 const isReturning = (lease: Lease): lease is Returning => lease.givesBack === true && lease.parked === undefined && lease.scope !== undefined && lease.peakBytes !== undefined;
@@ -57,11 +68,33 @@ function followed(lease: Returning, { look, now }: ReadSeen): Lease {
   const booking = bookingOf(lease);
   const { share, allowed } = booking;
   const booked = lease.memoryBytes / share;
-  const kept = Math.min(allowed, Math.max(lease.peakBytes * MARGIN, lease.peakBytes + STEP_BYTES));
-  if (booked < kept) return bookedAs(lease, raisedTo(lease, kept * share, look) / share, booking);
+  const needed = neededBytes(lease, now);
+  const kept = Math.min(allowed, keptOver(needed));
+  if (booked < kept) return bookedAs(lease, grownTo(lease, kept * share, look) / share, booking);
   if (booked === kept || now - (lease.stepAt ?? lease.at) < RETURN_EVERY_MS) return lease;
   const excess = booked - kept;
-  return { ...bookedAs(lease, excess <= STEP_BYTES ? kept : booked - excess / 2, booking), stepAt: now };
+  return { ...bookedAs(lease, excess <= STEP_BYTES ? kept : booked - excess / 2, booking), stepAt: now, ...startKept(lease) };
+}
+
+/** What `lease`, about to come down, owes its command again: its start booking. An elastic one owes none, since it grows by asking. PURE. */
+const startKept = (lease: Lease): Pick<Lease, "startBytes"> => (lease.elastic === undefined || isWide(lease) ? { startBytes: lease.startBytes ?? lease.memoryBytes } : {});
+
+/** The bytes `lease` is booked at on the way up to `wanted`: what it uses on `look` above its booking is booked with room or without, up to its start booking, and the rest as {@link raisedTo}. PURE. */
+function grownTo(lease: Returning, wanted: number, look: ReadSeen["look"]): number {
+  const used = scopeBytes(lease.scope, look.sample) ?? 0;
+  const owed = used > lease.memoryBytes ? Math.min(wanted, lease.startBytes ?? 0, keptOver(used)) : 0;
+  return Math.max(owed, raisedTo(lease, wanted, look));
+}
+
+/** What is booked for `bytes` used: them and the margin, at least {@link STEP_BYTES}. PURE. */
+const keptOver = (bytes: number): number => Math.max(bytes * MARGIN, bytes + STEP_BYTES);
+
+/** The bytes the booking of `lease` is kept over at `now`: the most used in the last {@link IDLE_WINDOW_MS} once that long is watched, else, and for an elastic lease, the most ever used. PURE. */
+function neededBytes(lease: Returning, now: number): number {
+  const { recent, elastic, peakBytes } = lease;
+  const isForEachJob = elastic !== undefined && !isWide(lease);
+  if (isForEachJob || recent === undefined || now - recent.since < IDLE_WINDOW_MS) return peakBytes;
+  return Math.max(...recent.looks.map((each) => each.bytes));
 }
 
 /** The jobs the booking of `lease` is worked out over: an elastic one's is for the most it has held, of which it holds a share now; a wide one's is for all its workers, as a fixed one's (HEY-528). PURE. */
@@ -114,5 +147,5 @@ export function restartedWhenGrown(resized: Lease, lease: Lease, now: number): L
 /** The figure the holder of a lease raises its cap by: its `allowedBytes` once its booking may have given memory back, as `givesBack` says, else its `memoryBytes`. PURE. */
 export const capFigure = ({ givesBack, memoryBytes, allowedBytes = memoryBytes }: Lease): number => (givesBack === true ? allowedBytes : memoryBytes);
 
-/** What the running rule knows of a lease, its `givesBack`, `peakBytes` and `stepAt`, for the lease that is made again in its place. PURE. */
-export const returnKept = ({ givesBack, peakBytes, stepAt }: Lease): Pick<Lease, "givesBack" | "peakBytes" | "stepAt"> => ({ ...(givesBack !== undefined && { givesBack }), ...(peakBytes !== undefined && { peakBytes }), ...(stepAt !== undefined && { stepAt }) });
+/** What the running rule knows of a lease, its `givesBack`, `peakBytes`, `startBytes` and `stepAt`, for the lease that is made again in its place. PURE. */
+export const returnKept = ({ givesBack, peakBytes, startBytes, stepAt }: Lease): Pick<Lease, "givesBack" | "peakBytes" | "startBytes" | "stepAt"> => ({ ...(givesBack !== undefined && { givesBack }), ...(peakBytes !== undefined && { peakBytes }), ...(startBytes !== undefined && { startBytes }), ...(stepAt !== undefined && { stepAt }) });

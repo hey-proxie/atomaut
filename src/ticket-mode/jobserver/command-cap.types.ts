@@ -1,6 +1,6 @@
 import type { NextAllowed } from "./index.types.ts";
-/** The command `budget run` started: its name, its scope, and what it leased, which is null for an elastic one, whose lease may have changed. `oomRise` is how far the `oom` count of its parent slice rose while it ran, left out when that could not be read. */
-export type Capped = Readonly<{ name: string; scope: string; leasedBytes: number | null; isMemoryNamed?: boolean; oomRise?: number }>;
+/** The command `budget run` started: its name, its scope, and what it leased, which is null for an elastic one, whose lease may have changed. `isLimitBooked` says its cap is that, with no headroom. `oomRise` is how far the `oom` count of its parent slice rose while it ran, left out when that could not be read. */
+export type Capped = Readonly<{ name: string; scope: string; leasedBytes: number | null; isMemoryNamed?: boolean; isLimitBooked?: true; oomRise?: number }>;
 
 /** A scope's peak memory, and the cap it was held to. */
 export type PeakAndCap = Readonly<{ peak: number; cap: number }>;

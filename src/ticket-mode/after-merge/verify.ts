@@ -1,6 +1,7 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
+import { oneLine } from "../wait-on/wait-types.ts";
 import { CAPABILITY_CHARS, capabilityOf } from "./capability.ts";
 import { type CheckRecord, type ChecksFile, closeCheck, evidenceRefusal, isUnmigrated } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
@@ -164,8 +165,10 @@ Then end on one of six outcomes:
 /** What a brief adds for `check` about the work already done for it, and about `openWork`, the titles of the work other checks wait on. */
 function workSection(check: CheckRecord, openWork: readonly string[]): string {
   const done = check.work?.doneBy === undefined ? "" : `\nThe work this check needed (${check.work.title}) was done by ${check.work.doneBy}: read that ticket and the result it records first. A second \`needs-work\` closes the check failed.\n`;
-  if (openWork.length === 0) return done;
-  return `${done}\nWork other checks already wait on. When one of these would also answer your line, give \`needs-work\` exactly that title, so they share its ticket:\n\n${openWork.map((title) => `- ${title}`).join("\n")}\n`;
+  const none = check.work?.nothingToFile === undefined ? "" : `\nA ticket was asked for the work this check needed (${check.work.title}), and there was nothing to file: ${oneLine(check.work.nothingToFile)}\nRead the line again with that in mind. A second \`needs-work\` closes the check failed.\n`;
+  const lacked = check.declinedNeed === undefined ? "" : `\nAn earlier run said this host lacks \`${check.declinedNeed.capability}\`, and there was nothing to file for it: ${oneLine(check.declinedNeed.reason)}\nTry the line with that in mind. A second \`cannot-run-here\` for it closes the check failed.\n`;
+  if (openWork.length === 0) return `${done}${none}${lacked}`;
+  return `${done}${none}${lacked}\nWork other checks already wait on. When one of these would also answer your line, give \`needs-work\` exactly that title, so they share its ticket:\n\n${openWork.map((title) => `- ${title}`).join("\n")}\n`;
 }
 
 function outcomeFileHeadingOf(directory: string): string {

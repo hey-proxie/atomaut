@@ -22,6 +22,9 @@ const OUTCOME_EXAMPLE = `{ "kind": "tickets", "tickets": [
   { "ref": "child", "title": "…", "description": "…", "priority": "medium", "parent": "epic" }
 ] }`;
 
+/** When a run ends `nothing-to-file` (HEY-555), and what its reason says. */
+export const NOTHING_TO_FILE_RULE = "Write `nothing-to-file` when there is no ticket to write: the defect is already fixed on the default branch, or one existing ticket already asks for all of it. The `reason` names the evidence (the commit, the ticket, what you ran), and `tickets` (optional) the existing tickets that fixed it or ask for it. An open ticket that covers only part of the request is not this: write your ticket and name it under \"Possible duplicates\". `needs-human` is only for a run that could not do its work.";
+
 /**
  * The brief.
  * @param brief what it is written from
@@ -121,8 +124,10 @@ Write \`${directory}/${OUTCOME_FILE}\` as the last thing you do, with exactly on
 
 \`\`\`json
 ${OUTCOME_EXAMPLE}
+{ "kind": "nothing-to-file", "reason": "<why there is no ticket to write, with the evidence>", "tickets": ["A11-12"] }
 { "kind": "needs-human", "reason": "<why the run cannot finish, which the board shows as its failure>" }
 \`\`\`
+${NOTHING_TO_FILE_RULE}
 \`ref\` is your own short name for a ticket. \`parent\`, \`blockedBy\` and \`relatedTo\` each take an existing ticket's key or another ticket's \`ref\`. \`project\`, \`labels\`, \`parent\`, \`blockedBy\`, \`relatedTo\` and \`attach\` are optional. Projects and labels are by their exact name: one the tracker does not have files nothing.
 `;
 }

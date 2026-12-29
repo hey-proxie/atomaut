@@ -6,8 +6,8 @@
  * its memory, booked for all the workers from the start, never follows them.
  */
 import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { allowedPerJob, cutTo, isTakingLearntTotal, totalFor } from "./booking.ts";
-import { budgetFor, BYTES_PER_GB, memoryRoom } from "./budget.ts";
+import { allowedPerJob, bytesByWorkers, cutTo, isTakingLearntTotal, totalFor } from "./booking.ts";
+import { budgetFor, memoryRoom } from "./budget.ts";
 import { WIDE_LEAST_WORKERS } from "./budget-arguments.ts";
 import type { Waiter } from "./desk.types.ts";
 import { sizedByAsk } from "./desk-whole.ts";
@@ -16,22 +16,22 @@ import type { ElasticLease } from "./elastic.types.ts";
 import type { Ask, Elastic, Lease, Ledger, Look, ReadLook, Wanted } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
 import type { Cut, InTotal, NextJobs, Sizable, WideWanted } from "./wide.types.ts";
+import { ADDED_WORKER_BYTES } from "./worker-memory.ts";
 
 /** How long the quota a wide run starts with, of a core a worker, is left alone, so that its runner sizes its pool from it. */
 export const WIDE_START_MS = 10_000;
 
-/** What each worker added up to {@link WIDE_LEAST_WORKERS} is booked: of 974 tests of this repository, 1, 4 and 8 workers peaked at 513, 715 and 1032 MiB, under 0.1 GiB for each (HEY-552). */
-const ADDED_WORKER_BYTES = BYTES_PER_GB / 4;
-
 /**
  * What the wide ask of `waiter` is sized at on `look` by the `peaks`: its `workers` and the memory of them all. The workers are its `--jobs`, else the larger of the cores free now and half the host's, both cut to what
  * the free memory holds. Its jobs are its `--jobs` as any ask's are, and without one the cores it would have had were it not wide. A total of memory, named or learnt, is booked whole, as it is for any other ask.
- * It has {@link WIDE_LEAST_WORKERS} workers, or fewer where it would start fewer with all the memory it wants, wherever the free memory holds those added to what one job is booked. PURE.
+ * It has {@link WIDE_LEAST_WORKERS} workers, or fewer where it would start fewer with all the memory it wants, wherever the free memory holds those added to what one job is booked; one sized by its workers (HEY-560) is given those by that rule, and none is added to it. PURE.
  */
 export function wideSized(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
   const room = "unavailable" in look.sample ? Infinity : memoryRoom({ ...look, sample: look.sample });
   const uncut = waiter.ask.jobs ?? Math.ceil(look.sample.cores / 2);
-  return withLeastWorkers(sizedByMemory(waiter, look, peaks), { ask: waiter.ask, room, least: Math.min(uncut, WIDE_LEAST_WORKERS) });
+  const sized = sizedByMemory(waiter, look, peaks);
+  if (bytesByWorkers(peaks, waiter.ask, sized.workers) !== null) return sized;
+  return withLeastWorkers(sized, { ask: waiter.ask, room, least: Math.min(uncut, WIDE_LEAST_WORKERS) });
 }
 
 /** `wanted`, the size of a wide ask, with the `least` workers it is to have where the `room` holds those `added`. An ask that `named` its memory, which is the whole command's, is left as it is. PURE. */
@@ -69,7 +69,7 @@ const withWorkers = (wanted: Wanted): WideWanted => ({ ...wanted, workers: wante
 export function wideElastic(peaks: Peaks, ask: Ask, wanted: WideWanted): Elastic {
   const { jobs, workers, added, memoryBytes, allowedBytes = memoryBytes } = wanted;
   const perJobBytes = memoryBytes / workers;
-  const isWorkedOut = added === undefined && allowedBytes === memoryBytes;
+  const isWorkedOut = added === undefined && allowedBytes === memoryBytes && bytesByWorkers(peaks, ask, workers) === null;
   const allowed = isWorkedOut ? allowedPerJob(peaks, ask, workers) : allowedBytes / workers;
   const least = ask.minJobs === undefined ? {} : { least: ask.minJobs };
   return { startedJobs: jobs, perJobBytes, ...(allowed > perJobBytes && { allowedPerJobBytes: allowed }), most: workers, ...least, workers, ...(added !== undefined && { added }) };

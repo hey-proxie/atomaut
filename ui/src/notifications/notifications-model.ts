@@ -42,8 +42,20 @@ export function writerNotificationOf(run: Run, queue: QueueReading = NO_QUEUE): 
   return {
     id: run.id, kind: "writer", outcome: run.status === "failed" ? "failed" : "succeeded", at: run.finishedAt ?? null, headline: headlineOf(run), text: run.request,
     failure: run.status === "failed" ? (run.failure ?? null) : null, tickets: run.tickets, queuedKeys: new Set(run.tickets.map(({ key }) => key).filter((key) => queue.keys?.has(key) === true)),
-    queueing: queueingOf(run, queue), fresh: false,
+    queueing: queueingOf(run, queue), note: nothingNoteOf(run), fresh: false,
   };
+}
+
+/**
+ * The line under a request that found nothing to file (HEY-555): why, on one line, and the existing tickets by key; null for any other request.
+ * @param run the finished request
+ * @param run.nothingToFile what it found, when there was nothing to file
+ */
+function nothingNoteOf({ nothingToFile }: Run): string | null {
+  if (nothingToFile === undefined) return null;
+  const { reason, tickets } = nothingToFile;
+  const existing = tickets.length === 0 ? "" : ` Existing: ${tickets.join(", ")}`;
+  return `Nothing to file: ${reason.replaceAll(/\s+/g, " ").trim()}${existing}`;
 }
 
 /**

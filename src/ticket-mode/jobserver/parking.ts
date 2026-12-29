@@ -53,6 +53,12 @@ function resumptionOf(lease: ParkedLease): Resumption {
   return least === undefined ? whole : { id, wanted: { jobs, memoryBytes: parked.memoryBytes }, least: Math.min(least, jobs) };
 }
 
+/** `lease` booked at no less than its `startBytes`, so its resume asks the host for all it may grow back to and owes it nothing while parked (HEY-560). PURE. */
+function owingNothing(lease: Lease): Lease {
+  const { startBytes, ...rest } = lease;
+  return startBytes === undefined ? lease : { ...rest, memoryBytes: Math.max(lease.memoryBytes, startBytes) };
+}
+
 /** Who has each lease parked. */
 export class Parking {
   readonly #by = new Map<string, Set<object>>();
@@ -60,7 +66,7 @@ export class Parking {
   /** `lease` as parked, as `by` asks. */
   park(lease: Lease, by: object): Lease {
     this.#by.set(lease.id, (this.#by.get(lease.id) ?? new Set()).add(by));
-    return parkedLease(lease);
+    return parkedLease(owingNothing(lease));
   }
 
   /** `lease` once `by` is gone: booked again when it had it parked and nobody else has. */
