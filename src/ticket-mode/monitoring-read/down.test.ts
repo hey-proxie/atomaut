@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 
 import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
 import { standIn } from "../../monitoring/read-door/door.test.support.ts";
+import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
 import { errorsRoute } from "../board-routes/errors-route.ts";
 import type { Refusal } from "../board-routes/errors-route.types.ts";
 import { errorsText } from "../failure-alerts/errors.ts";
@@ -82,6 +83,16 @@ test("HEY-592: with the store down the errors are this host's journal's, and the
   assert.deepEqual([status, answer.storeDown], [200, DOWN]);
   assert.ok(errorsText(answer).startsWith(`The monitoring store could not be reached (${DOWN}). Since `));
   assert.match(errorsText(answer), /from agents's own journal only/);
+});
+
+test("HEY-592: the journal in the store's place is checked for secrets, and a board with no store gives its journal as it is", async () => {
+  const example = lineWith("github-token", MADE_UP_SECRETS["github-token"] ?? "");
+  const holding: OwnJournal = { host: "agents", read: ({ sinceMs }) => Promise.resolve({ since: sinceMs, failedUnits: [], errors: [{ host: "agents", unit: "a.service", kind: "k", total: 1, example }], ownHost: "agents" }) };
+  const [, standing] = await errors(REFUSING, { own: holding }) ?? [0, {}];
+  assert.deepEqual([(standing as ErrorsRead).errors, (standing as ErrorsRead).hidden], [[], 1]);
+  const query = new URLSearchParams({ since: String(Date.now() - HOUR) });
+  const [, alone] = await errorsRoute({ now: Date.now, journal: holding }, { method: "GET", path: "/api/monitoring/errors", query }) ?? [0, {}];
+  assert.equal((alone as ErrorsRead).errors[0]?.example, example);
 });
 
 test("HEY-592: an ask the journal cannot answer, another host or more than 24 hours back, gets the 502", async () => {

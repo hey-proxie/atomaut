@@ -8,13 +8,14 @@ import type { ErrorsRead } from "../failure-alerts/errors.types.ts";
 import type { ReadBody } from "./scrub.types.ts";
 
 /**
- * An errors answer (`since`, `failedUnits`, `errors`) without the rows that hold a secret, each long field cut. `hidden` and `cut` are there only when there is something to say, and add to what the answer already says.
+ * An errors answer (`since`, `failedUnits`, `errors`) without the rows that hold a secret, each long field cut. `hidden` and `cut` are there only when there is something to say, and add to what the answer already says. A door's
+ * cut field is one character over the limit for its `…`, so it is cut again here to the same text and said in the same words: each cut is said once.
  */
 export function scrubbedErrors({ since, failedUnits, errors, hidden = 0, cut = [] }: ErrorsRead): ErrorsRead {
   const failed = judged(failedUnits);
   const repeated = judged(errors);
   const left = hidden + failed.hidden + repeated.hidden;
-  const cuts = [...cut, ...shortenedCut(failed.shortened + repeated.shortened)];
+  const cuts = [...new Set([...cut, ...shortenedCut(failed.shortened + repeated.shortened)])];
   return { since, failedUnits: failed.rows, errors: repeated.rows, ...(left > 0 && { hidden: left }), ...(cuts.length > 0 && { cut: cuts }) };
 }
 

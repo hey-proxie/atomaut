@@ -40,6 +40,16 @@ after(() => {
   }
 });
 
+/** Asserts that `signal`, sent to the script alone, ends it clean and leaves nothing of the tunnel. */
+async function assertStops(signal: NodeJS.Signals): Promise<void> {
+  const run = tunnel(STAYS);
+  await opened(run.opened);
+  run.child.kill(signal);
+  assert.equal(await run.ended, 0, signal);
+  await sleep(100);
+  assert.throws(() => process.kill(-run.group, 0), "nothing of the tunnel is left");
+}
+
 /** The real script, running in a process group of its own as a unit's processes do, over an ssh that ends as `ending` says. */
 function tunnel(ending: string) {
   const directory = temporaryDirectory("tunnel-stop-");
@@ -69,13 +79,9 @@ test("HEY-592: a stop of every process of the unit ends the script clean, though
   assert.equal(await run.ended, 0);
 });
 
-test("HEY-592: a stop of the script alone ends ssh with it and ends clean", async () => {
-  const run = tunnel(STAYS);
-  await opened(run.opened);
-  run.child.kill("SIGTERM");
-  assert.equal(await run.ended, 0);
-  await sleep(100);
-  assert.throws(() => process.kill(-run.group, 0), "nothing of the tunnel is left");
+test("HEY-592: a stop of the script alone, or a Ctrl-C, ends ssh with it and ends clean", async () => {
+  await assertStops("SIGTERM");
+  await assertStops("SIGINT");
 });
 
 test("HEY-592: a tunnel that ends by itself keeps ssh's status, and the unit takes no status but 0 as success", async () => {

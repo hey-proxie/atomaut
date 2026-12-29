@@ -4,7 +4,7 @@
  *
  * Read only. `atomaut errors` and the MCP's `errors` read here, so that no run is given the store's ports or Grafana's password. A board with `tickets.monitoring.logs` answers from the store, at most 30 days back.
  * A board with `metrics` and no `logs` asks the read door there (HEY-592), and answers from its own journal, saying so first, when the door cannot be read and the journal can answer the ask. A board with
- * neither answers from its own host's journal (HEY-321), at most 24 hours back, and refuses another host's name with a 404. Every answer passes the secret patterns. A `since` too far back and a host or unit
+ * neither answers from its own host's journal (HEY-321), at most 24 hours back, and refuses another host's name with a 404. Every answer of a store, and of the journal in a store's place, passes the secret patterns. A `since` too far back and a host or unit
  * that is not a name are refused with a 400; a read that fails is an error, never an empty list. The ticket hook refuses a run that calls this path itself, as it does every route in `mcp-routes.ts`.
  * @module
  */
@@ -80,7 +80,7 @@ async function insteadOfDoor({ journal, now }: DoorReach, ask: ErrorsAsk, why: s
   const isOtherHost = ask.host !== undefined && ask.host !== journal.host;
   if (isOtherHost || ask.sinceMs < now - JOURNAL_REACH.backMs) return refuse(502, why);
   const [status, body] = await readOfJournal(journal, ask);
-  return status === 200 ? [200, { ...(body as ErrorsRead), storeDown: why }] : refuse(502, `${why}. ${(body as Refusal).error}`);
+  return status === 200 ? [200, { ...scrubbedJournal(body as ErrorsRead), storeDown: why }] : refuse(502, `${why}. ${(body as Refusal).error}`);
 }
 
 /** What this host's `journal` answers `ask`, or why it answers none. Another host is refused: an empty list would read as "nothing failed there". */
@@ -94,7 +94,7 @@ async function journalAnswer(journal: OwnJournal, ask: ErrorsAsk): Promise<Answe
 /** What `journal` holds for `ask`, or why it could not be read. */
 async function readOfJournal(journal: OwnJournal, ask: ErrorsAsk): Promise<Answer> {
   try {
-    return [200, scrubbedJournal(await journal.read(ask))];
+    return [200, await journal.read(ask)];
   } catch (error) {
     if (error instanceof JournalRefusal) return refuse(error.status, error.message);
     return refuse(502, `this host's journal could not be read: ${String((error as Error).message)}`);

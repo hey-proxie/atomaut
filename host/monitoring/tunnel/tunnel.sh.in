@@ -13,7 +13,8 @@ stopped() {
   if [ -n "$tunnel" ]; then kill "$tunnel" 2>/dev/null; wait; fi
   exit 0
 }
-trap stopped TERM
+# INT too: a child in the background ignores it, so a Ctrl-C on a run by hand would leave ssh behind.
+trap stopped INT TERM
 
 tunnel_ssh() {
   host=$1

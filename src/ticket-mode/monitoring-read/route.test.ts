@@ -51,6 +51,14 @@ test("HEY-592: the errors over the door are the errors a board that reads the st
   assert.deepEqual(here.body, { since: NOW - HOUR, failedUnits: [failedUnit], errors: [repeated] });
 });
 
+test("HEY-592: a long example is cut and said once over the door, as on the store's own board", async () => {
+  const long = stored(["x ".repeat(750)]);
+  const boards = await bothBoards(logStore(long));
+  const there = await errors(boards.door);
+  assert.deepEqual(there, await errors(boards.direct));
+  assert.deepEqual(there.body.cut, ["1 line(s) were cut to 1000 characters"]);
+});
+
 /** What each board says of `count` stored lines read with a limit of 500: how many it gives, and what it cut. */
 async function limited(count: number): Promise<unknown[]> {
   const boards = await bothBoards(logStore(numbered(count)));

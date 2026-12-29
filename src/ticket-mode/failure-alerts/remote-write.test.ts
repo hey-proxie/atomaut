@@ -65,6 +65,9 @@ async function sendFiguresTwice(metrics: string): Promise<string[]> {
   return lines.filter((line) => isOfSends(line));
 }
 
+/** Whether `request` is a send, not a read of the read door (HEY-592). */
+const isSend = (request: Buffer): boolean => !request.toString("latin1").includes(" /read/");
+
 /** Whether `line` is one the sends log: the line a board says once of its read of the other host's store (HEY-592) is not. */
 const isOfSends = (line: string): boolean => line.includes("monitoring:") && !line.includes("the other host's store");
 
@@ -85,7 +88,7 @@ test("HEY-507: the figures arrive, and nothing is logged, when the store closes 
 test("HEY-507: the counts arrive, and nothing is logged, when the store closes the idle connection as the next send begins", async () => {
   const store = await closingStore();
   assert.deepEqual(await sendCountsTwice(store.url), []);
-  assert.equal(store.taken.length, 2);
+  assert.equal(store.taken.filter((request) => isSend(request)).length, 2);
 });
 
 test("HEY-507: a store that is down is one error for the figures", async () => {

@@ -16,6 +16,8 @@ import type { Arguments } from "../tool-arguments.types.ts";
 import type { ErrorsQuery } from "./errors-tool.types.ts";
 
 const HOUR_MS = 3_600_000;
+/** Longer than the board takes at its slowest: 2 s for the door's probe, 12 s for its read, then 15 s for the journal in its place. */
+const ERRORS_CALL_MS = 35_000;
 
 /**
  * The errors tool, over `dependencies`.
@@ -42,5 +44,5 @@ async function errors(dependencies: ReadDependencies, toolArguments: Arguments):
 /** The list since `sinceMs`, of `host` and `unit` when given, as `board` answers it. */
 export async function askErrors(board: BoardClient, { sinceMs, host, unit }: ErrorsQuery): Promise<ErrorsRead> {
   const query = new URLSearchParams({ since: String(sinceMs), ...(host !== undefined && { host }), ...(unit !== undefined && { unit }) });
-  return (await board.read(`/api/monitoring/errors?${query}`)) as ErrorsRead;
+  return (await board.read(`/api/monitoring/errors?${query}`, { timeoutMs: ERRORS_CALL_MS })) as ErrorsRead;
 }

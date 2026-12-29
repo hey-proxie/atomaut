@@ -7,7 +7,9 @@ import { MONITORING_LINE } from "../../ticket-mode/brief-text/brief-common.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { briefText, planBriefText, reviewBriefText } from "../../ticket-mode/worker-files/worker-files.ts";
 import { BoardRefusal } from "../board/board-client.ts";
+import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool } from "../protocol.types.ts";
+import { askErrors } from "./errors-tool.ts";
 import type { BoardRig, ToolRig } from "./monitoring.test.types.ts";
 import { monitoringAnswer, monitoringFailure } from "./monitoring-command.ts";
 import { monitoringTools } from "./monitoring-tool.ts";
@@ -82,7 +84,8 @@ test("HEY-592: a concise answer drops the oldest lines first, and the tool refus
   const { text } = await run({ read: "logs" });
   assert.match(text, /line number 99 /);
   assert.doesNotMatch(text, /line number 0 /);
-  await assert.rejects(async () => run({ read: "raw" }), /read must be logs or figures/);
+  const refused = await run({ read: "raw" });
+  assert.deepEqual([refused.isError, refused.text], [true, "read must be logs or figures"]);
 });
 
 test("HEY-592: the hook lets a run use the command and refuses the route and the tool", () => {
@@ -91,6 +94,13 @@ test("HEY-592: the hook lets a run use the command and refuses the route and the
   assert.equal(refused.code, 2);
   assert.match(refused.say[0] ?? "", /atomaut monitoring/);
   assert.equal(toolVerdict("mcp__atomaut__monitoring", {}, { connectors: [/^mcp__.*/] }).code, 2);
+});
+
+test("HEY-592: the errors read is given longer than the board takes with a hung door and a slow journal", async () => {
+  const waits: number[] = [];
+  const client: BoardClient = { read: (_path, options) => (waits.push(options?.timeoutMs ?? 0), Promise.resolve({ since: NOW, failedUnits: [], errors: [] })), send: () => Promise.reject(new Error("never sent")) };
+  await askErrors(client, { sinceMs: NOW });
+  assert.deepEqual(waits, [35_000]);
 });
 
 test("HEY-592: the work, plan and review briefs name the command", () => {
