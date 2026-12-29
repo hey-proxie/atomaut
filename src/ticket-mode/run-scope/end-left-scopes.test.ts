@@ -11,8 +11,9 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { endLeftScopes, leftScopes } from "./end-left-scopes.ts";
+import { endLeftScopes, leftScopes, nameOf } from "./end-left-scopes.ts";
 import type { ScopesBoardSetup, ShellFixture } from "./end-left-scopes.types.ts";
+import { endReviewerScopes } from "./end-reviewer-scopes.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
 import { fakeHost, inHerdr } from "./scope-fixture.ts";
 
@@ -79,10 +80,26 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
     if (pane === closesAfterListing) throw Object.assign(new Error("Command failed: herdr pane process-info"), { stderr: '{"error":{"code":"pane_not_found","message":"pane not found"}}' });
     return JSON.stringify({ result: { process_info: { shell_pid: 4000 + panes.indexOf(pane) } } });
   };
-  const store = { get: () => ({ entries: runs.map((key) => ({ ticket: { key }, phase: "running" })), writers, publish }) };
+  const store = { get: () => ({ entries: entriesOf(runs, setup), writers, publish }) };
   const context = { deps: { runScopes: seams }, settings: { stateDir: stateDirectory, worktreeRoot: join(stateDirectory, "w"), herdrSession: "s" }, herdrCall, store } as unknown as PoolContext;
-  const lines = await logged(async () => { for (passNumber = 0; passNumber < passes; passNumber += 1) await endLeftScopes(context); });
+  const lines = await logged(async () => {
+    for (passNumber = 0; passNumber < passes; passNumber += 1) await endLeftScopes(context);
+    await endOneReview(context, setup);
+  });
   return { stopped, cleared, lines, live };
+}
+
+/** The queue's entries: the `runs` under way, and the `waiting` runs of the setup, whose ended turn says they wait on a background check. */
+function entriesOf(runs: readonly string[], { waiting = [] }: ScopesBoardSetup) {
+  const outcome = { kind: "working", reason: "r", waitingOn: "its background check" };
+  return [...runs.map((key) => ({ ticket: { key }, phase: "running" })), ...waiting.map((key) => ({ ticket: { key }, phase: "running", outcome }))];
+}
+
+/** The end of the reviewer's review on the board of `context`, when the setup's `reviewEnds` says one ends. */
+async function endOneReview(context: PoolContext, { reviewEnds }: ScopesBoardSetup): Promise<void> {
+  if (!reviewEnds) return;
+  const { unit } = present(nameOf(REVIEWER), "the reviewer's scope name");
+  await endReviewerScopes(context, new Set([unit]));
 }
 
 test("a run's scope with no open pane's shell, a command's scope of a run with no pane, and a command's scope older than the run's current scope are stopped", async () => {
@@ -129,7 +146,7 @@ test("a scope made after the listing is not in it, and is not stopped", async ()
   const listed = [HEY_227_OLD_RUN];
   const stopped: string[] = [];
   const host = fakeHost({ 4000: shellIn(HEY_237_RUN) });
-  const seams: ScopeSeams = { ...host.seams, busctl: async (commandArguments) => { stopped.push(commandArguments[commandArguments.indexOf("StopUnit") + 2]); }, scopes: async () => [...listed].map((name) => ({ name, processes: 1 })) };
+  const seams: ScopeSeams = { ...host.seams, isLoaded: async () => false, busctl: async (commandArguments) => { stopped.push(commandArguments[commandArguments.indexOf("StopUnit") + 2]); }, scopes: async () => [...listed].map((name) => ({ name, processes: 1 })) };
   const herdrCall = async (commandArguments: readonly string[]): Promise<string> => {
     listed.push(HEY_227_RUN);
     if (commandArguments.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "p:1" }] } });
@@ -194,6 +211,11 @@ test("HEY-292: a finished reviewer's leftover command is stopped at the second p
   assert.equal(slow.lines.filter((line) => line.includes("ended its left scope")).length, 1, slow.lines.join(""));
 });
 
+test("HEY-559: a left scope that outlives its stop is said to have been sent SIGKILL, once", async () => {
+  const made = await pass({ scopes: [REVIEWER], shells: {}, folders: [], sessions: { [REVIEWER]: ["s"] }, lingers: true }, 4);
+  assert.equal(made.lines.filter((line) => line.includes(`${REVIEWER} had not ended 10 s after SIGTERM, so SIGKILL was sent`)).length, 1, made.lines.join(""));
+});
+
 test("HEY-292: a finished reviewer's command scope, and a finished new-ticket run's and publish run's scopes, are stopped the same way", async () => {
   const scopes = [REVIEWER_CMD, WRITER_RUN, PUBLISH_RUN];
   const sessions = Object.fromEntries(scopes.map((scope) => [scope, ["s"]]));
@@ -235,4 +257,16 @@ test("HEY-467: a command's failed scope is cleared at the second pass and never 
 test("HEY-467: a finished run's command stopped for memory is said in the board's own log", async () => {
   const made = await pass({ scopes: [HEY_226_CMD], failed: [HEY_226_CMD], shells: {}, stoppedAtCap: true }, 2);
   assert.ok(made.lines.some((line) => line.includes("was stopped for memory")), made.lines.join(""));
+});
+
+test("HEY-559: a worker's background check that its wait points to survives the end of its turn, three passes and the end of a review, with its pane listed and with none", async () => {
+  const facts = { scopes: [HEY_227_RUN, HEY_227_CMD], waiting: ["HEY-227"], reviewEnds: true };
+  await assertSpared({ ...facts, shells: { "p:1": shellIn(HEY_227_RUN) } });
+  await assertSpared({ ...facts, shells: {} });
+});
+
+test("HEY-559: a leftover reviewer scope found at start is ended at the minute pass after it, and one with an open pane is not", async () => {
+  const live = "agent-org-run-reviewer_2541-1797856724574.scope";
+  const made = await pass({ scopes: [REVIEWER, live], shells: { "p:1": shellIn(live) }, sessions: { [REVIEWER]: ["s"], [live]: ["s"] } }, 2);
+  assert.deepEqual(made.stopped, [REVIEWER]);
 });

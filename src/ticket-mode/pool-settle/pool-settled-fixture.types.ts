@@ -1,4 +1,5 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 
@@ -26,8 +27,11 @@ export type Gate = Readonly<{
   through: <T>(call: WhileHeld<T>) => Promise<T>;
 }>;
 
+/** The tracker a case reads: it has every operation a case holds. */
+export type SettlingSource = Offering<TicketSource, "complete" | "moveToWorkingState" | "restoreState" | "stateTypes">;
+
 /** The dependencies a case holds, made from the fixture and the tracker it reads. */
-export type Held = (made: ReturnType<typeof poolFixture>, source: TicketSource) => Partial<PoolDependencies>;
+export type Held = (made: ReturnType<typeof poolFixture>, source: SettlingSource) => Partial<PoolDependencies>;
 
 /** What a case leaves behind for the one that follows it. */
 export type Left = Readonly<{ root: string; finished: Promise<void>; names: () => string[] }>;

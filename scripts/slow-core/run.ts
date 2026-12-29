@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../src/lib/present.ts";
 import type { Forget, Prepared, ReportedFile, RunReadings, RunRequest } from "./run.types.ts";
 
 const CONFIG = fileURLToPath(new URL("rstest.config.ts", import.meta.url));
@@ -81,7 +82,7 @@ function endWithThisProcess(runner: ChildProcess): Forget {
 }
 
 function endGroup(runner: ChildProcess): void {
-  if (runner.exitCode === null && runner.signalCode === null) process.kill(-runner.pid!, "SIGKILL");
+  if (runner.exitCode === null && runner.signalCode === null) process.kill(-present(runner.pid, "the process id of the running test runner"), "SIGKILL");
 }
 
 /** The result of each of `files` from `report` and its count from the counts file under `root`, never from the exit code, which the spawn limit also turns red. */

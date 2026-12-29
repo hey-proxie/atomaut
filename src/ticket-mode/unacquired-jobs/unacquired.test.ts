@@ -321,7 +321,7 @@ test("HEY-556: a sentence whose counts by job are older than the run's tries, as
   board.seed(ciRun([chainJob(BUNDLE, end)], { attempt: 3 }));
   board.clock.ms = end;
   await board.look();
-  const kept = board.record()!;
+  const kept = present(board.record(), "the record kept of the run");
   assert.match(waitSentences([{ ...kept, tries: 8, view: { state: "spent", try: 8, at: end } }]) ?? "", /for bundles \/ bundle \(darwin-arm64\) in 8 tries/);
 });
 

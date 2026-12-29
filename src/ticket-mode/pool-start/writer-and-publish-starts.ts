@@ -4,6 +4,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";
@@ -25,7 +26,7 @@ import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, w
 import { TICKET_ENV } from "../worktree-command.ts";
 import { startAgent } from "./agent-pane-start.ts";
 import { settleStart } from "./start-dialogs.ts";
-import type { MarkWriterOpened, PublishLaunch, WriterFilesOptions, WriterLaunch, WriterTexts } from "./writer-and-publish-starts.types.ts";
+import type { MarkWriterOpened, PublishLaunch, WriterAgent, WriterFilesOptions, WriterFiling, WriterLaunch, WriterTexts } from "./writer-and-publish-starts.types.ts";
 
 /**
  * Start the queued new-ticket or check run `queued`: its brief (with its mode), its mark, which lets the run read the tracker and file the one ticket it creates (A11-135), and its settings, then its agent,
@@ -71,13 +72,21 @@ async function markWriterOpened({ ctx: context, queued, place, opened }: MarkWri
  */
 export function writerLaunch(context: PoolContext, run: WriterRun): WriterLaunch {
   const checkRun = isCheckRun(run.mode);
-  const writer = context.settings.writer;
-  if (!checkRun && writer === null) throw new Error("this machine names no tickets.writer");
-  const model = checkRun ? VERIFIER_MODEL : run.model ?? writer!.model;
-  const effort = checkRun ? VERIFIER_EFFORT : run.effort ?? writer!.effort;
+  const { model, effort } = checkRun ? { model: VERIFIER_MODEL, effort: VERIFIER_EFFORT } : writerAgentOf(context, run);
   const place = writerPlace(context, run);
   const flags = (session?: string) => workerFlags({ name: `${checkRun ? run.mode : "writer"}-${run.id}`, model, effort, addDirs: [place.dir], hostFile: context.hostFile, resume: session });
   return { place, model, launch: { env: checkRun ? checkRunEnvironment(context) : {}, what: checkRun ? "the After-merge check run" : "the new-ticket run", flags } };
+}
+
+/**
+ * The model and effort of the new-ticket run `run`: those it was queued with, else the writer's. Throws when this machine names no writer.
+ * @param context the pool
+ * @param run the new-ticket run
+ */
+function writerAgentOf(context: PoolContext, run: WriterRun): WriterAgent {
+  const { writer } = context.settings;
+  if (writer === null) throw new Error("this machine names no tickets.writer");
+  return { model: run.model ?? writer.model, effort: run.effort ?? writer.effort };
 }
 
 /**
@@ -89,20 +98,28 @@ export function writerLaunch(context: PoolContext, run: WriterRun): WriterLaunch
  * @param given.model the model it runs on
  */
 async function writeWriterFiles(context: PoolContext, { queued, place, model }: WriterFilesOptions): Promise<void> {
-  const checkRun = isCheckRun(queued.mode);
-  const writing = checkRun ? null : trackerWritingOf(context.settings.providers);
+  const filing = isCheckRun(queued.mode) ? null : filingOf(context);
   const isBoardFiles = context.source.runFiling !== undefined;
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(context.source, queued.ticket);
-  writeWriterTexts({ ctx: context, queued, writer: context.settings.writer, checkRun, place, writing, boardFiles: isBoardFiles, grilled });
-  writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: writing ?? undefined });
+  writeWriterTexts({ ctx: context, queued, place, filing, boardFiles: isBoardFiles, grilled });
+  writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: filing?.writing });
 }
 
-function writeWriterTexts({ ctx: context, queued, writer, checkRun, place, writing, boardFiles, grilled }: WriterTexts): void {
+/**
+ * What a new-ticket run files its tickets with: the writer's settings, which {@link writerLaunch} has just refused to start without, and the tracker writing it may do.
+ * @param context the pool
+ */
+function filingOf(context: PoolContext): WriterFiling {
+  const { writer, providers } = context.settings;
+  return { writer: present(writer, "the writer settings the run was launched with"), writing: trackerWritingOf(providers) };
+}
+
+function writeWriterTexts({ ctx: context, queued, place, filing, boardFiles, grilled }: WriterTexts): void {
   clearRunDirectory(context, place.folder, place.dir);
-  const brief = checkRun ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
-    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled !== undefined && { ticket: grilled }) });
+  const brief = filing === null ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: filing.writer.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
+    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: filing.writing, boardFiles, ...(grilled !== undefined && { ticket: grilled }) });
   writeFileSync(join(place.dir, BRIEF_FILE), brief);
-  writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && writing !== null ? writerTools(writing) : [] })}\n`);
+  writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && filing !== null ? writerTools(filing.writing) : [] })}\n`);
 }
 
 /** The variables a check run's shell carries: the host file of the board `context` belongs to, so `ticket:card` there reads this board's queue whatever the shell's profile names (HEY-15). PURE. */
@@ -155,8 +172,9 @@ async function startPublishRun(context: PoolContext, queued: PublishRun): Promis
 }
 
 async function openPublishRun(context: PoolContext, queued: PublishRun): Promise<void> {
-  const { place, model, launch } = publishLaunch(context, queued);
-  writePublishRun(context, queued, { place, model });
+  const { launch, ...written } = publishLaunch(context, queued);
+  const { place } = written;
+  writePublishRun(context, queued, written);
   const { workspace, pane } = await startAgent(context, place, { env: launch.env, tail: [firstPrompt(place.dir), ...launch.flags()], what: launch.what });
   update(context, (queue) => markPublishRunning(queue, workspace, pane));
   await settleStart(context, place);
@@ -172,16 +190,15 @@ export function publishLaunch(context: PoolContext, run: PublishRun): PublishLau
   const place = publishPlace(context, run);
   const { model, effort } = publisher.agent();
   const flags = (session?: string) => workerFlags({ name: `publish-${run.id}`, model, effort, addDirs: [place.dir], hostFile: context.hostFile, resume: session });
-  return { place, model, launch: { env: {}, what: "the publish run", flags } };
+  return { place, model, publisher, instruction: settings.publish.run, launch: { env: {}, what: "the publish run", flags } };
 }
 
-function writePublishRun(context: PoolContext, queued: PublishRun, { place, model }: Pick<PublishLaunch, "place" | "model">): void {
-  const { publisher, settings } = context;
+function writePublishRun(context: PoolContext, queued: PublishRun, { place, model, publisher, instruction }: Omit<PublishLaunch, "launch">): void {
   clearRunDirectory(context, place.folder, place.dir);
   rmSync(join(place.dir, PUBLISHED_FILE), { force: true });
-  writeFileSync(join(place.dir, BRIEF_FILE), publisher!.briefText({ dir: place.dir, prs: queued.prs, run: settings.publish!.run }));
-  writeFileSync(join(place.dir, PUBLISH_FILE), `${JSON.stringify({ connectors: publisher!.connectors() })}\n`);
-  writeBoardRunFiles(context, place, { deny: settings.deny, readDirs: [], model });
+  writeFileSync(join(place.dir, BRIEF_FILE), publisher.briefText({ dir: place.dir, prs: queued.prs, run: instruction }));
+  writeFileSync(join(place.dir, PUBLISH_FILE), `${JSON.stringify({ connectors: publisher.connectors() })}\n`);
+  writeBoardRunFiles(context, place, { deny: context.settings.deny, readDirs: [], model });
 }
 
 /**

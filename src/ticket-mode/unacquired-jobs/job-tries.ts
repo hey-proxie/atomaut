@@ -13,7 +13,7 @@ export const jobsWithMachine = (jobList: readonly CiJob[]): string[] => jobList.
 
 /** The reruns made for each job by `record`. One written by the release before has no count by job: each job it names has had the run's. */
 export const triesByJob = (record: UnacquiredRecord | undefined): JobCounts =>
-  record?.jobTries ?? Object.fromEntries((record?.jobs ?? []).map((name) => [name, record!.tries]));
+  record?.jobTries ?? Object.fromEntries(record === undefined ? [] : record.jobs.map((name) => [name, record.tries]));
 
 const highest = (counts: JobCounts, names: readonly string[]): number => Math.max(0, ...names.map((name) => counts[name] ?? 0));
 

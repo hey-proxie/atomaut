@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -48,7 +49,7 @@ describe("the writer over the code host's rows (done-when 2)", () => {
     assert.deepEqual(watched.calls.map(({ op, request }) => [op, request.repo, request.number, request.body ?? request.label]), [
       ["commentOnRowAsync", REPO, 3062, "hello\n> quoted"], ["removeLabelAsync", REPO, 3062, NEEDS_CHAIRMAN], ["addLabelAsync", REPO, 3062, ANSWER_LABEL],
     ]);
-    const row = host.rowsWorld.rows.get(3062)!;
+    const row = present(host.rowsWorld.rows.get(3062), "the row the writer changed");
     assert.deepEqual(row.labels, ["ready", ANSWER_LABEL]);
     assert.deepEqual(row.comments.map(({ body }) => body), ["hello\n> quoted"]);
   });
@@ -120,10 +121,11 @@ const updates: any[] = [
  */
 async function listen(stream: any[], consumer: ListenConsumer = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<ListenRun> {
   const host = world(Object.fromEntries([ASK_A, ASK_B].map(({ row }) => [row, { labels: ["ready", NEEDS_CHAIRMAN], comments: [{ ...manyComments(1)[0], body: brief(`Ask ${row}`) }] }])));
+  const hostRows = present(host.rows, "the rows of the fake host");
   const events: string[] = [];
   for (const [operation, say] of [["commentOnRowAsync", ({ number }: any) => `row ${number} comment`], ["removeLabelAsync", ({ number, label }: any) => `row ${number} remove ${label}`],
     ["addLabelAsync", ({ number, label }: any) => `row ${number} add ${label}`]] as const) {
-    const done = host.rows![operation].bind(host.rows);
+    const done = hostRows[operation].bind(hostRows);
     (host.rows as any)[operation] = (request: any) => { events.push(say(request)); return done(request); };
   }
   substituteCodeHost(host);

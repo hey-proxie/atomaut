@@ -13,7 +13,7 @@ export function startAnywayTools(dependencies: ActionDependencies): Tool[] {
   return [actionTool({ name: "start_anyway", title: "Start anyway", annotations: CHANGES,
     inputSchema: objectSchema({ key: KEY_SCHEMA, reason: { type: "string", description: "why the person starts it now, recorded in the ticket's Decisions" }, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "reason", "confirm"]),
     description: "Start a queued run that waits on files another run holds, as the card's Start anyway does, and record the reason in the ticket's Decisions first. A clash is then settled by the rebase. "
-      + "The board refuses a run that nothing overlaps, or that waits on a ticket or its plan, and records nothing. Needs confirm: true." }, (arguments_) => startAnyway(dependencies.board, arguments_))];
+      + "The board refuses a run that nothing overlaps, or that waits on a ticket or its plan, and records nothing: its answer says what holds the run, and for a ticket the unlink call that ends the wait. Needs confirm: true." }, (arguments_) => startAnyway(dependencies.board, arguments_))];
 }
 
 /** `start_anyway(key, reason, who?, confirm)`: the `board` records the reason and starts the run, and answers which run it was started past; `arguments_` are the call's. */

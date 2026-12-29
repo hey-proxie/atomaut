@@ -3,6 +3,7 @@
  * The chains of parked findings (HEY-324): one for each root ticket with findings waiting in the backlog. A parked ticket leaves its chain once it has been on the board or has ended in the tracker; its parked mark stays, so the
  * board never queues it by itself later.
  */
+import { present } from "../../../lib/present.ts";
 import { loadLedger } from "../ledger.ts";
 import type { Descent, FilingLedger } from "../ledger.types.ts";
 import type { Chain, Queued, RetireReads, Waiting } from "./chains.types.ts";
@@ -30,8 +31,11 @@ const waitingIn = (ledger: FilingLedger, onBoard: ReadonlySet<string>): Waiting 
  */
 export function chainsOf(ledger: FilingLedger, onBoard: ReadonlySet<string>): Chain[] {
   const byRoot = new Map<string, (readonly [string, Descent])[]>();
-  for (const each of waitingIn(ledger, onBoard)) byRoot.set(each[1].line.at(-1)!, [...(byRoot.get(each[1].line.at(-1)!) ?? []), each]);
-  return [...byRoot].map(([root, members]) => ({ root, generations: Math.max(...members.map(([, { line }]) => line.length)), keys: members.map(([key]) => key), newest: members.at(-1)![1].title, since: members[0][1].at }));
+  for (const each of waitingIn(ledger, onBoard)) {
+    const root = present(each[1].line.at(-1), "the root of the parked ticket's line");
+    byRoot.set(root, [...(byRoot.get(root) ?? []), each]);
+  }
+  return [...byRoot].map(([root, members]) => ({ root, generations: Math.max(...members.map(([, { line }]) => line.length)), keys: members.map(([key]) => key), newest: present(members.at(-1), "the newest parked ticket of the chain")[1].title, since: members[0][1].at }));
 }
 
 /**
@@ -40,13 +44,13 @@ export function chainsOf(ledger: FilingLedger, onBoard: ReadonlySet<string>): Ch
  */
 export async function retired(reads: RetireReads): Promise<FilingLedger> {
   const { ledger, onBoard, now } = reads;
-  const gone = Object.keys(ledger.descent ?? {}).filter((key) => onBoard.has(key));
+  let descent: Readonly<Record<string, Descent>> = ledger.descent ?? {};
+  const gone = Object.keys(descent).filter((key) => onBoard.has(key));
   const asked = waitingIn(ledger, onBoard).map(([key]) => key);
   const isDue = asked.length > 0 && now - (ledger.descentCheckedAt ?? 0) >= ENDED_CHECK_MS;
   const types = isDue ? await stateTypesOf(reads, asked) : undefined;
   if (types !== undefined) gone.push(...asked.filter((key) => ENDED.has(types.get(key) ?? "")));
-  const marked = gone.filter((key) => ledger.descent![key].parked && ledger.descent![key].left !== true);
-  let descent: Readonly<Record<string, Descent>> = ledger.descent ?? {};
+  const marked = gone.filter((key) => descent[key].parked && descent[key].left !== true);
   for (const key of marked) descent = { ...descent, [key]: { ...descent[key], left: true as const } };
   return { ...ledger, ...(marked.length > 0 && { descent }), ...(types !== undefined && { descentCheckedAt: now }) };
 }

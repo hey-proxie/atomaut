@@ -2,6 +2,7 @@
  * module: the newest scheduled run of each workflow when it may hold a job no runner took (HEY-394): while it waits it is not a red workflow and no fix ticket is asked for. The waits known already are looked at on every board-signals
  * pass, since the listing comes only every ten minutes. A MISS, a run that used up the tries (HEY-556), is kept until a newer scheduled run of its workflow gets its machine.
  */
+import { present } from "../../lib/present.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -81,7 +82,7 @@ export async function waitingRuns(context: PoolContext, repository: string, runs
 
 /** The run id of the newest miss of each workflow of `repository` on `context`. */
 function newestMissOfEach(context: PoolContext, repository: string): ReadonlyMap<string, number> {
-  return new Map(missesByWorkflow(recordsOfRepository(context, repository)).map((misses) => [misses[0].workflow, misses.at(-1)!.runId]));
+  return new Map(missesByWorkflow(recordsOfRepository(context, repository)).map((misses) => [misses[0].workflow, present(misses.at(-1), "the newest miss of a workflow").runId]));
 }
 
 /**

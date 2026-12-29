@@ -41,11 +41,12 @@ const timeOf = (value: unknown): number => (typeof value === "string" ? Date.par
 
 /** What `run` is at `now`, given the `record` kept of it. A host that does not say the run's commit says none of the facts, and its runs are none of this. */
 export function judge(run: CiRun, now: number, record: UnacquiredRecord | undefined): Judgement {
-  if (run.headSha === undefined || run.jobList === undefined) return NONE;
-  const failed = run.jobList.filter(({ conclusion }) => isFailedConclusion(conclusion));
+  const { headSha: head, jobList } = run;
+  if (head === undefined || jobList === undefined) return NONE;
+  const failed = jobList.filter(({ conclusion }) => isFailedConclusion(conclusion));
   const unacquired = failed.filter(({ notAcquired }) => notAcquired === true);
-  const { tries } = triesAfter(record, run.jobList, namesOf(unacquired));
-  const facts = { run, failed, unacquired, record, tries };
+  const { tries } = triesAfter(record, jobList, namesOf(unacquired));
+  const facts = { run, head, jobList, failed, unacquired, record, tries };
   const unsaid = unsaidOf(facts, now);
   if (unsaid !== null) return unsaid;
   return run.status === "completed" ? judgeEnded(facts, now) : judgeGoing(facts);
@@ -68,12 +69,18 @@ const lastEndOf = (jobs: readonly CiJob[]): number => Math.max(0, ...jobs.map(({
 /** Whether a failed `job` is a failure of its own: neither unacquired nor one created once the last unacquired job had ended at `lastEnd`. */
 const isReal = (job: CiJob, lastEnd: number): boolean => job.notAcquired !== true && !(timeOf(job.createdAt) >= lastEnd);
 
-/** A run that has not completed, with its `failed` and `unacquired` jobs, its `record` and the `tries` made for its most tried job: nothing is asked of it. After a rerun it is that rerun, under way. A real failure in it is told. */
-function judgeGoing({ failed, unacquired, record, tries }: Facts): Judgement {
-  if (record === undefined && unacquired.length === 0) return NONE;
+/** A run that has not completed, by its `facts`: nothing is asked of it. After a rerun it is that rerun, under way. A real failure in it is told. */
+function judgeGoing(facts: Facts): Judgement {
+  const { head, jobList, unacquired } = facts;
+  const hidden = hiddenWhileGoing(facts);
+  return hidden === null ? NONE : { kind: "held", head, jobList, hidden, unacquired, view: goingView(facts), due: false };
+}
+
+/** The jobs of a run under way that no worker is told of: the `failed` ones that are not real beside its `unacquired` ones, else those its `record` hid that have not failed; null when it has neither. PURE. */
+function hiddenWhileGoing({ failed, unacquired, record }: Facts): readonly string[] | null {
+  if (unacquired.length === 0) return record === undefined ? null : record.hidden.filter((name) => failed.every((job) => job.name !== name));
   const lastEnd = lastEndOf(unacquired);
-  const hidden = unacquired.length === 0 ? record!.hidden.filter((name) => failed.every((job) => job.name !== name)) : namesOf(failed.filter((job) => !isReal(job, lastEnd)));
-  return { kind: "held", hidden, unacquired, view: goingView({ unacquired, record, tries }), due: false };
+  return namesOf(failed.filter((job) => !isReal(job, lastEnd)));
 }
 
 function goingView({ unacquired, record, tries }: Pick<Facts, "unacquired" | "record" | "tries">): WaitView | null {
@@ -81,13 +88,13 @@ function goingView({ unacquired, record, tries }: Pick<Facts, "unacquired" | "re
   return unacquired.length === 0 ? null : { state: "waiting", try: 1, at: lastEndOf(unacquired) + waitAfter(0) };
 }
 
-/** What a completed `run` is at `now`, with its `failed` and `unacquired` jobs, its `record` and its `tries`: a real failure among them means the run is not this module's. */
-function judgeEnded({ run, failed, unacquired, record, tries }: Facts, now: number): Judgement {
+/** What a completed `run` of the commit `head` is at `now`, with its `jobList`, its `failed` and `unacquired` jobs, its `record` and its `tries`: a real failure among them means the run is not this module's. */
+function judgeEnded({ run, head, jobList, failed, unacquired, record, tries }: Facts, now: number): Judgement {
   if (unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);
   if (failed.some((job) => isReal(job, lastEnd))) return { kind: "beside-real", hidden: namesOf(unacquired) };
   const view = endedView({ attempt: run.attempt ?? 1, lastEnd, tries }, record);
-  return { kind: "held", hidden: namesOf(failed), unacquired, view, due: view.state === "waiting" && now >= view.at };
+  return { kind: "held", head, jobList, hidden: namesOf(failed), unacquired, view, due: view.state === "waiting" && now >= view.at };
 }
 
 /**

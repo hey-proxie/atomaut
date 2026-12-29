@@ -60,9 +60,10 @@ export function partOfStepOf(body: string): PlanStep | null {
  * Null when it names none or names an impossible one (a step 0, or one past the last). PURE.
  */
 export function stepNamed(partial: string): PlanStep | null {
-  const written = stepWritten(partial);
+  const found = STEP_WORDS.exec(partial);
+  if (found === null) return null;
+  const written = stepIn(found);
   if (written === null || written.step < 2) return written;
-  const found = STEP_WORDS.exec(partial)!;
   const isToCome = STILL_TO_COME.test(partial.slice(found.index + found[0].length));
   return isToCome ? { step: written.step - 1, of: written.of } : written;
 }
@@ -70,7 +71,11 @@ export function stepNamed(partial: string): PlanStep | null {
 /** The first `step <N> of <M>` in `words` as it is numbered, or null when there is none or it is impossible. PURE. */
 function stepWritten(words: string): PlanStep | null {
   const found = STEP_WORDS.exec(words);
-  if (found === null) return null;
+  return found === null ? null : stepIn(found);
+}
+
+/** The step `found`, a match of {@link STEP_WORDS}, numbers, or null when it is impossible. PURE. */
+function stepIn(found: RegExpExecArray): PlanStep | null {
   const [step, of] = [Number(found[1]), Number(found[2])];
   return step >= 1 && step <= of ? { step, of } : null;
 }

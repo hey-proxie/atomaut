@@ -5,11 +5,12 @@
 import { dirname, join } from "node:path";
 
 import { describe, hostSeams, SMOKES, TOOLS } from "../agent-tool-update/host-seams.ts";
-import type { SmokeKind, SmokeRaw, Tool, Versions } from "../agent-tool-update/index.types.ts";
+import type { SmokeEntry, SmokeKind, SmokeRaw, Tool, Versions } from "../agent-tool-update/index.types.ts";
 import { awaitIdleSeats } from "../agent-tool-update/seat-holds.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { present } from "../lib/present.ts";
 import type * as workerProfileModule from "../worker-profile.ts";
 import type { Dependencies, DialogOf, InstalledReading, InstallToolOptions, KeptBound, MoveErrorOptions, MoveOutcome, MovePhaseBound, Options, Outcome, PlainDialog, Plan, ProfileKinds, Result, RevertBound, RevertReadBack, RevertToolOptions, SmokeResult, StillAfterRevertOptions } from "./agent-tool-update.types.ts";
 
@@ -105,7 +106,7 @@ function seamsDependencies(seams: ReturnType<typeof hostSeams>, argv: string[], 
  */
 function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: typeof workerProfileModule): SmokeRaw {
   try {
-    return seams.smoke(kind, launchArgumentsOf(SMOKES.find((s) => s.kind === kind)!.product, worker));
+    return seams.smoke(kind, launchArgumentsOf(smokeEntryOf(kind).product, worker));
   } catch (error) {
     return { opened: false, why: describe(error) };
   }
@@ -439,9 +440,16 @@ function recordIncidents(dependencies: Dependencies, bad: SmokeResult[], plan: P
   const { before, target } = plan;
   const day = new Date(dependencies.now()).toISOString().slice(0, 10);
   const events: FailureEvent[] = bad.map((smoke) => {
-    const entry = SMOKES.find((x) => x.kind === smoke.kind)!;
-    return { classKey: TOOL_DRIFT_KIND, ref: `${day} ${smoke.kind} smoke ${smoke.status}: ${pairs(entry.tools, before, target)} | pane: ${smoke.pane || smoke.detail}`.replaceAll(/[\t\r\n]+/g, " ") };
+    return { classKey: TOOL_DRIFT_KIND, ref: `${day} ${smoke.kind} smoke ${smoke.status}: ${pairs(smokeEntryOf(smoke.kind).tools, before, target)} | pane: ${smoke.pane || smoke.detail}`.replaceAll(/[\t\r\n]+/g, " ") };
   });
   const recorded = events.length === 0 ? null : dependencies.record(events);
   return recorded === null ? "" : (recorded.refused === null ? ` ${events.length} ${TOOL_DRIFT_KIND} incident${events.length === 1 ? "" : "s"} recorded.` : ` INCIDENT NOT RECORDED (${recorded.refused}).`);
+}
+
+/**
+ * The product and the tools a smoke start of `kind` exercises. {@link SMOKES} has one entry for each kind.
+ * @param kind the seat kind that is smoke-started
+ */
+function smokeEntryOf(kind: SmokeKind): SmokeEntry {
+  return present(SMOKES.find((entry) => entry.kind === kind), "the smoke entry of the seat kind");
 }

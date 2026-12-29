@@ -6,27 +6,34 @@ import type { TicketLabel } from "../../src/plugins/contracts/tracker-records.ty
 import type { WorkflowState } from "./index.types.ts";
 import type { StateStatus } from "./mapping.types.ts";
 
+/** The state of an open issue with no state label. */
+const BACKLOG: WorkflowState = Object.freeze({ name: "Backlog", type: "backlog", position: 0 });
+/** The state of a completed issue. */
+export const DONE: WorkflowState = Object.freeze({ name: "Done", type: "completed", position: 5 });
+const CANCELED: WorkflowState = Object.freeze({ name: "Canceled", type: "canceled", position: 6 });
+const DUPLICATE: WorkflowState = Object.freeze({ name: "Duplicate", type: "duplicate", position: 7 });
+
 /** The workflow, in order. Backlog is the open issue with no state label; the last three are the closed ones, told apart by GitHub's `state_reason`. */
 export const WORKFLOW: readonly WorkflowState[] = Object.freeze([
-  { name: "Backlog", type: "backlog", position: 0 },
+  BACKLOG,
   { name: "Todo", type: "unstarted", position: 1 },
   { name: "Planned", type: "unstarted", position: 2 },
   { name: "In Progress", type: "started", position: 3 },
   { name: "In Review", type: "started", position: 4 },
-  { name: "Done", type: "completed", position: 5 },
-  { name: "Canceled", type: "canceled", position: 6 },
-  { name: "Duplicate", type: "duplicate", position: 7 },
+  DONE,
+  CANCELED,
+  DUPLICATE,
 ].map((state) => Object.freeze(state)));
 
 /** The open state an issue with no state label is in. */
-export const UNLABELED_STATE = "Backlog";
+export const UNLABELED_STATE = BACKLOG.name;
 const STATE_LABEL = /^state:\s*(.+)$/i;
 const PRIORITY_LABEL = /^priority:\s*(.+)$/i;
 const GROUPED_LABEL = /^([^:]+):\s+(.+)$/;
 /** The number of each priority a `priority:` label may name, 1 being the most urgent, as Linear numbers them. */
 const PRIORITY_NUMBERS: Readonly<Record<string, number>> = Object.freeze({ urgent: 1, high: 2, medium: 3, low: 4 });
 /** The closed state each of GitHub's `state_reason` values means; any other reason, or none, is Done. */
-const CLOSED_BY_REASON: Readonly<Record<string, string>> = Object.freeze({ not_planned: "Canceled", duplicate: "Duplicate" });
+const CLOSED_BY_REASON: Readonly<Record<string, WorkflowState>> = Object.freeze({ not_planned: CANCELED, duplicate: DUPLICATE });
 
 /** The workflow state named `name`, whatever its case, or undefined for a name the workflow lacks. */
 export const stateNamed = (name: string): WorkflowState | undefined => WORKFLOW.find((state) => state.name.toLowerCase() === name.trim().toLowerCase());
@@ -63,12 +70,12 @@ export const isStateLabel = (label: string): boolean => STATE_LABEL.test(label);
  */
 export function stateOf(status: StateStatus, labels: readonly string[]): WorkflowState {
   const reason = status.state_reason;
-  if (status.state !== "open") return stateNamed(CLOSED_BY_REASON[reason ?? ""] ?? "Done")!;
+  if (status.state !== "open") return CLOSED_BY_REASON[reason ?? ""] ?? DONE;
   const named = labels.flatMap((label) => {
     const state = stateNamed(STATE_LABEL.exec(label)?.[1] ?? "");
     return state !== undefined && isOpenState(state) ? [state] : [];
   });
-  let latest = stateNamed(UNLABELED_STATE)!;
+  let latest = BACKLOG;
   for (const state of named) if (state.position > latest.position) latest = state;
   return latest;
 }

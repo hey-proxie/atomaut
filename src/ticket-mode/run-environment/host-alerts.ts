@@ -8,6 +8,7 @@ import { HANG_CONF_PATH, hangConfigFindings, realHostReads } from "../../host/ha
 import type { HostReads } from "../../host/hang-settings.types.ts";
 import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
 import { countMiss, forgetMisses } from "../../lib/text/misses-in-a-row.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -297,7 +298,7 @@ async function readTemporary(context: PoolContext, reads: HostAlertReads, starte
   state.tmpHistory.keep(context.settings.stateDir, startedAt, "value" in listing ? { count: listing.value } : listing);
   reading.tmpEntries = heldOr(state, listing, reading.tmpEntries);
   const isOver = reading.tmpEntries !== null && reading.tmpEntries > TMP_ENTRY_LIMIT;
-  reading.tmpWriters = isOver && reads.tmpWriters !== undefined ? await attempt({ state, name: "the host's /tmp entries of the last hour", read: () => reads.tmpWriters!(context.now() - TMP_WRITERS_WINDOW_MS), previous: reading.tmpWriters, ms }) : null;
+  reading.tmpWriters = isOver && hasFeatures(reads, "tmpWriters") ? await attempt({ state, name: "the host's /tmp entries of the last hour", read: () => reads.tmpWriters(context.now() - TMP_WRITERS_WINDOW_MS), previous: reading.tmpWriters, ms }) : null;
 }
 /** `read`'s answer within `ms`, or why there is none; `name` is what the read is called. Never rejects. */
 async function ask<T>(read: HostRead<T>, ms: number, name: string): Promise<Answer<T>> {

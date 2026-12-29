@@ -179,9 +179,9 @@ export function sessionFromLabels(labels: string[] = []) {
  * @param timeline the row's timeline events, oldest first
  */
 export function sessionFromTimeline(timeline: TimelineEvent[] = []) {
-  const claims = timeline.filter((timelineEvent) => timelineEvent.event === "labeled" && (timelineEvent.label?.name ?? "").startsWith(SESSION_PREFIX));
-  const last = claims.at(-1);
-  return last === undefined ? null : last.label!.name.slice(SESSION_PREFIX.length);
+  const added = timeline.filter((timelineEvent) => timelineEvent.event === "labeled").flatMap((timelineEvent) => timelineEvent.label?.name ?? []);
+  const last = added.findLast((name) => name.startsWith(SESSION_PREFIX));
+  return last === undefined ? null : last.slice(SESSION_PREFIX.length);
 }
 
 /**

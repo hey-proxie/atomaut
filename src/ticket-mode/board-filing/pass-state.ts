@@ -3,7 +3,6 @@
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
@@ -18,7 +17,7 @@ import type { Marked } from "./held-pass.types.ts";
 import { comparedAt, comparedOnly, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
 import type { MovedPass } from "./moved.types.ts";
-import type { Hold, Holding, LedgerChange, Say } from "./pass-state.types.ts";
+import type { FilingContext, Hold, Holding, LedgerChange, Say } from "./pass-state.types.ts";
 
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */
 export const QUIET_MS = 30 * 60 * 1000;
@@ -29,7 +28,7 @@ const HELD_ACT = "no board action: it is filed on a later day, or once the track
 const RETRY_ACTS = { retry: "no board action: the board tries it again", writer: "no board action: the board hands it to the ticket writer once that has room" } as const;
 
 export class PassState {
-  readonly ctx: PoolContext;
+  readonly ctx: FilingContext;
   readonly say: Say;
   readonly at: number;
   readonly marked: Marked;
@@ -55,7 +54,7 @@ export class PassState {
    * @param say where a line is said
    * @param owning how the board that owns a moved repository is reached
    */
-  constructor(context: PoolContext, say: Say, owning: OwningBoardDependencies) {
+  constructor(context: FilingContext, say: Say, owning: OwningBoardDependencies) {
     this.ctx = context;
     this.say = say;
     this.owning = owning;

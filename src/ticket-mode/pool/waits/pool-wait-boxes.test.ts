@@ -4,9 +4,11 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { testEach } from "../../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
+import { logEvent } from "../../queue/run-log.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
@@ -104,21 +106,53 @@ test("HEY-532: a prompt herdr refuses keeps no box", async () => {
   assert.equal(run.entry("NBF-1").working?.boxesGiven, undefined);
 });
 
+test("HEY-572: with a box free, a filled run's box wait stays pending while a person's run waits on a fleet job, and it is given the box once that wait ends", async () => {
+  let job = "running";
+  const run = await waiting({ "NBF-1": 1, "NBF-2": 1 }, () => ({ held: holding("a11y-worker-7") }), { filled: ["NBF-1"], person: { key: "NBF-2", waitingOn: [{ fleetJob: "fj-1" }] }, jobState: () => job });
+  await run.passes(3);
+  assert.deepEqual(run.prompts("NBF-1"), []);
+  assert.match(run.card("NBF-1"), /^Waiting on 1 free box \(1 free, kept for NBF-2, 10 boxes held by A11-1046\), until /);
+  job = "done";
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length, 1);
+});
+
+testEach("HEY-572: a person's fleet job that ended, well or not, keeps no box, though the run still waits on another item", [
+  { name: "done", state: "done" },
+  { name: "failed", state: "failed" },
+], async ({ state }) => {
+  const waitingOn = [{ fleetJob: "fj-1" }, { pullRequest: "https://github.com/o/r/pull/1", until: "merged" }];
+  const run = await waiting({ "NBF-1": 1, "NBF-2": 1 }, () => ({ held: holding("a11y-worker-7") }), { filled: ["NBF-1"], person: { key: "NBF-2", waitingOn }, jobState: () => state, pullState: () => "OPEN" });
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length, 1);
+});
+
+test("HEY-572: a person's named box keeps only that box from a filled run", async () => {
+  const run = await waiting({ "NBF-1": 1, "NBF-2": 1 }, () => ({ held: holding("a11y-worker-3", "a11y-worker-7") }), { filled: ["NBF-1"], person: { key: "NBF-2", waitingOn: [{ fleetBoxes: ["a11y-worker-3", "a11y-worker-4"] }] } });
+  await run.passes(3);
+  assert.equal(run.prompts("NBF-1").length, 1);
+  assert.match(run.prompts("NBF-1")[0], /use a11y-worker-7/);
+});
+
 /**
  * Each run of `waits` wrote `working` declaring a box wait, and went idle.
  * @param waits how many boxes each run waits for, by key
  * @param fleet the fleet at each read
- * @param more further items, the state of a waited-on pull request, and whether herdr refuses prompts
+ * @param more further items, the state of a waited-on pull request, whether herdr refuses prompts, the keys the idle fill queued, and what a person's run waits on in place of boxes
  * @param more.extra further items of the first run's wait
  * @param more.pullState what the code host says of a pull request
  * @param more.refuse whether herdr refuses every prompt
+ * @param more.filled the keys the idle fill queued
+ * @param more.person a run that waits on these items in place of boxes
+ * @param more.jobState what the fleet says of a waited-on job
  */
-async function waiting(waits: Readonly<Record<string, number>>, fleet: ReadFleet, { extra = [], pullState, refuse = false }: WaitingOptions = {}) {
+async function waiting(waits: Readonly<Record<string, number>>, fleet: ReadFleet, { extra = [], pullState, refuse = false, filled = [], person, jobState = () => "running" }: WaitingOptions = {}) {
   let clock = T0;
   const keys = Object.keys(waits);
   const made = poolFixture({ keys, now: () => clock });
+  for (const key of filled) made.store.set(logEvent(made.store.get(), key, { at: T0, body: { kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" } }));
   const codeHost = { ...createFakeCodeHost(), ...(pullState !== undefined && { readPullState: async () => pullState() }) };
-  const restart = () => made.restart({ codeHost, ...(refuse && { herdr: refusingPrompts }), waitSeams: { fleetLeases: async () => listing(fleet()), fleetJobStatus: async () => JSON.stringify({ state: "running" }) } });
+  const restart = () => made.restart({ codeHost, ...(refuse && { herdr: refusingPrompts }), waitSeams: { fleetLeases: async () => listing(fleet()), fleetJobStatus: async () => JSON.stringify({ state: jobState() }) } });
   const refusingPrompts = (arguments_: string[]) => {
     if (arguments_.includes("prompt")) throw new Error("the pane is busy");
     return made.herdr.run(arguments_);
@@ -135,7 +169,7 @@ async function waiting(waits: Readonly<Record<string, number>>, fleet: ReadFleet
   };
   setAll("working");
   await pool.tick();
-  for (const key of keys) writeOutcome(key, [{ fleetBoxes: waits[key] }, ...extra]);
+  for (const key of keys) writeOutcome(key, key === person?.key ? person.waitingOn : [{ fleetBoxes: waits[key] }, ...extra]);
   setAll("idle");
   await pool.tick();
   await flush();

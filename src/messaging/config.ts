@@ -8,7 +8,8 @@ import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/setting
 
 export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { MessagingOff, MessagingOn, MessagingSite } from "./config.types.ts";
-import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
+import type { CatalogPlugin } from "../plugins/manifest.types.ts";
+import { blockSettings, defaultCatalog, pluginsOfConcern } from "../plugins/registry.ts";
 import type { ConfigReadOptions, HostMessagingOptions, KeyContext, MessagingOff, MessagingOn, MessagingRootOptions, MessagingSite, MessagingSiteOptions, ParseOptions, Place, ReadMessagingOptions, RefusalOptions, SecretAnchor, SummaryConfig, TicketSetsOptions, UnknownKeysCheck } from "./config.types.ts";
 
 /**
@@ -19,7 +20,11 @@ export const PROJECT_FILE = ".agent-org/project.json";
 /** Where a secret reference may point, relative to the home directory. */
 export const SECRET_DIRECTORY = ".config/agent-org";
 /** The providers a configuration may name: the messaging plugins the registry holds that run on a host (a fake runs none), read from the catalog (A11-162). */
-export const knownProviders = (): readonly string[] => pluginsOfConcern(defaultCatalog(), "messaging").filter(({ where }) => where !== "fake").map(({ name }) => name);
+export const knownProviders = (): readonly string[] => hostPlugins().map(({ name }) => name);
+
+/** The messaging plugins that run on a host. */
+const hostPlugins = (): readonly CatalogPlugin[] => pluginsOfConcern(defaultCatalog(), "messaging").filter(({ where }) => where !== "fake");
+
 /** The field defaults of a summary that is DECLARED. It is not what an absent `summary` key means: that is no summary at all. */
 export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/London" });
 
@@ -235,8 +240,9 @@ function fileSettingsOf(holder: Record<string, unknown>, anchor: SecretAnchor, d
  * refuses the name.
  */
 function declaredSettings(provider: unknown): string[] {
-  const named = typeof provider === "string" && knownProviders().includes(provider) ? [provider] : knownProviders();
-  return [...new Set(named.flatMap((name) => blockSettings(pluginNamed(defaultCatalog(), name)!)))];
+  const known = hostPlugins();
+  const named = known.filter(({ name }) => name === provider);
+  return [...new Set((named.length > 0 ? named : known).flatMap((plugin) => blockSettings(plugin)))];
 }
 
 /**

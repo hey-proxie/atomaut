@@ -8,9 +8,9 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 
 /**
- * What {@link updateOnFix} did: the answer for the pull request; or, for the hold made next, the merged fixes it found the pull request already has (`applied`), or why the board cannot update it (`why`), which its card says.
+ * What {@link updateOnFix} did: the answer for the pull request; or, for the hold made next, the record with the merged fixes it found the pull request already has (`held`), or why the board cannot update it (`why`), which its card says.
  */
-export type FixUpdate = Readonly<{ applied?: readonly string[]; why?: string }> | { lines: string[]; answer: CheckHead };
+export type FixUpdate = Readonly<{ held?: CheckHead; why?: string }> | { lines: string[]; answer: CheckHead };
 
 /** A held head that waits on the checks of the main branch. */
 export type WaitingOnMain = { waitingOnMain: readonly string[] };
@@ -37,10 +37,10 @@ export type UpdateHeldInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{
 export type HeldAnswer = { lines: string[]; answer: CheckHead | null };
 
 /** A held pull request whose checks wait on main, with the reds it is read with. */
-export type HeldMainInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; reds: ForeignRedsRead; };
+export type HeldMainInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; head: string; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; reds: ForeignRedsRead; };
 
 /** A pull request whose update comes from main, with the checks it waits on. */
-export type UpdateFromMainInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; };
+export type UpdateFromMainInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; head: string; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; };
 
 /** What an update from main answers: the lines it says, and the answer. */
 export type MainUpdateAnswer = { lines: string[]; answer: CheckHead };

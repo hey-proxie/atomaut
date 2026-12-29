@@ -1,3 +1,4 @@
+import { present } from "../../../src/lib/present.ts";
 import { overflowProblem } from "../screenshots.ts";
 import { launchBrowser, startSite } from "../site.ts";
 import type { SharedSite } from "../site.types.ts";
@@ -124,7 +125,8 @@ describe("Runs and a run's detail at 390px", () => {
       expect(Math.abs(action.middle - (pull.y + pull.height / 2))).toBeLessThanOrEqual(2);
     }
     expect(Math.abs(time.y + time.height / 2 - (pull.y + pull.height / 2))).toBeLessThanOrEqual(2);
-    expect(Math.round(actions.at(-1)!.right)).toBe(rowBox.x + rowBox.width - 12);
+    const last = present(actions.at(-1), "the last action of the row");
+    expect(Math.round(last.right)).toBe(rowBox.x + rowBox.width - 12);
     await context.close();
   });
 

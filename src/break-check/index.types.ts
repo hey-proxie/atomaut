@@ -1,6 +1,7 @@
 import type ts from "typescript";
 
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import type { ReadCopy } from "./copy-use.types.ts";
 import type { RunWait, ScopeWatch } from "./copy-watch.types.ts";
 import type { CopyKind, CopyPart, Held, Shares, TakePart } from "./held-cores.types.ts";
 
@@ -383,7 +384,10 @@ export type Isolated = Readonly<{ directory: string; root: string; job: number; 
 export type CopyOptions = Readonly<{ linked: Linked; leftOut: string | null; folder: string }>;
 
 /** Where the faults are tried, what stops them, and who is told of each as it settles. */
-export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: OnSettled; tree?: string }>;
+export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: OnSettled; looked?: Looked | undefined }>;
+
+/** What the copies of a trial are looked at with: what reads them, and the tree of the first one, which a further copy must have too. */
+export type Looked = Readonly<{ read: ReadCopy; tree: string }>;
 
 /** What a trial in copies printed, and whether its command could not be used without a fault. */
 export type Reported = Readonly<{ report: string; isBroken: boolean }>;

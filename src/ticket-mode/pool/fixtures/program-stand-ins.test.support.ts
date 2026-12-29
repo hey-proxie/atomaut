@@ -8,4 +8,5 @@ export const programStandIns = () => ({
   agentOrgVersion: (): string | null => null,
   originRun: async () => ({ status: 128, stdout: "" }),
   fleetStatus: async (): Promise<string> => { throw new FleetClientAbsent("fleet is not on this host"); },
+  fleetTrial: async (): Promise<string> => { throw new FleetClientAbsent("fleet is not on this host"); },
 });

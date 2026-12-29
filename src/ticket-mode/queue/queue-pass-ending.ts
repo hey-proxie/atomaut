@@ -33,10 +33,12 @@ export function idlePassOf(entry: ViewEntry): RunPass | null {
 }
 
 /**
- * The words of the pass after `entry`'s: its marker with the number raised, then what the pass said remains. After a `checked` pass that is what it left, else the words of the pass before it. PURE, and only for a run that is a pass.
+ * The words of the pass after `entry`'s: its marker with the number raised, then what the pass said remains. After a `checked` pass that is what it left, else the words of the pass before it. PURE.
+ * @param entry the finished run
+ * @param run the pass that run was
  */
-export function nextPassWords(entry: ViewEntry): string {
-  const { pass, step, words } = passOfRun(entry)!;
+export function nextPassWords(entry: ViewEntry, run: RunPass): string {
+  const { pass, step, words } = run;
   const left = entry.outcome?.kind === "checked" ? entry.outcome.left : undefined;
   return `pass ${pass + 1} of step ${step} (repeats)${left === undefined ? wordsAfterPass(words) : `: ${left}`}`;
 }

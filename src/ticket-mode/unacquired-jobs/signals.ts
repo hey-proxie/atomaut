@@ -1,6 +1,7 @@
 /**
  * module: the items of the runs out of tries (HEY-394). A pull request's run holds work up, so it needs a person. A scheduled run waits for its workflow's next one (HEY-556): one miss is watched, and two in a row need a person. PURE.
  */
+import { present } from "../../lib/present.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { MISSES_KEPT, missesByWorkflow } from "./misses.ts";
@@ -36,7 +37,7 @@ const missSignal = (misses: readonly UnacquiredRecord[]): BoardSignal => (misses
 
 /** The fields every item of the misses of a workflow has, by the `repository`, `workflow` and `view` of its newest miss. */
 const itemOf = ({ repository, workflow, view }: UnacquiredRecord): Pick<BoardSignal, "key" | "since" | "target"> =>
-  ({ key: null, since: view!.at, target: `${TARGET}${repository}:${workflow}` });
+  ({ key: null, since: present(view, "the view of a miss").at, target: `${TARGET}${repository}:${workflow}` });
 
 /** The item of one `miss`: nobody has to act. */
 function watchedSignal(miss: UnacquiredRecord): BoardSignal {
@@ -46,7 +47,7 @@ function watchedSignal(miss: UnacquiredRecord): BoardSignal {
 
 /** The item of two misses in a row, `both`, oldest first: it is a person's. */
 function inRowSignal(both: readonly UnacquiredRecord[]): BoardSignal {
-  const newest = both.at(-1)!;
+  const newest = present(both.at(-1), "the newest of the misses");
   const said = both.map((miss) => `${addressOf(miss)}: ${waitSentence(miss)}`).join("; ");
   const reason = `${newest.repository} ${newest.workflow}: two scheduled runs in a row got no machine from GitHub: ${said}`;
   const act = `"Re-run failed jobs" on ${addressOf(newest)}, or give the job another runner; a scheduled run that gets its machine clears this`;

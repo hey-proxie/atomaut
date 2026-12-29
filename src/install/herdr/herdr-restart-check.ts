@@ -25,6 +25,7 @@ import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync
 import { join, resolve } from "node:path";
 
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { present } from "../../lib/present.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
@@ -54,8 +55,6 @@ const USAGE = `usage: atomaut ${COMMAND} <dir>  (a directory that is absent or e
 /** The stand-in runs' ticket keys, which no tracker has. */
 const KEYS = ["HRC-1", "HRC-2"] as const;
 const LOOPBACK_ONLY = "no serve is expected: this host's exposure serves on loopback only";
-/** How the summary says that something held, or did not. */
-const IN_WORDS: ReadonlyMap<boolean, string> = new Map([[true, "yes"], [false, "no"]]);
 /**
  * Runs the check, writing into the directory `argv` names.
  * @param argv the command line after the command's name: one directory
@@ -182,7 +181,7 @@ async function serveReport(scratch: Scratch, expected: Expected): Promise<ServeR
   const { ui, terminal } = expected.ports;
   const answer = await runProgram(scratch, "tailscale", ["serve", "status"]);
   const status = answer.status === 0 ? answer.stdout.trimEnd() : `tailscale could not be run: ${reasonOf(answer)}`;
-  const lists = (port: number): string => IN_WORDS.get(status.includes(`:${port}`))!;
+  const lists = (port: number): string => (status.includes(`:${port}`) ? "yes" : "no");
   return { status, line: `serve status lists :${ui}: ${lists(ui)}; :${terminal}: ${lists(terminal)}` };
 }
 
@@ -226,7 +225,7 @@ function scratchDependencies(scratch: Scratch, settings: PoolDependencies["setti
   const herdr = poolHerdr(scratch);
   return {
     settings, source: unused("the tracker"), codeHost: unused("the code host"), hook: unused("the hook"), herdr: () => { throw new Error(`a synchronous herdr call is not used by ${COMMAND}`); },
-    herdrAsync: herdr, git: defaultGit, originRun: unused("the origin reads"), fleetStatus: unused("the fleet client"), paneEnv: livePaneEnvironment(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
+    herdrAsync: herdr, git: defaultGit, originRun: unused("the origin reads"), fleetStatus: unused("the fleet client"), fleetTrial: unused("the fleet client"), paneEnv: livePaneEnvironment(herdr, scratch.session, scratch.readEnviron), hostFile: join(scratch.tmp, "host.json"),
     restartReads: { bootId: LIVE_RESTART_READS.bootId, herdrStart: () => unitStart(scratch) },
   };
 }
@@ -259,7 +258,7 @@ async function openWorkspace(context: PoolContext, scratch: Scratch, key: string
 }
 
 /** The queue entry of `key` in `context`. */
-const entryOf = (context: PoolContext, key: string): Entry => context.store.get().entries.find((entry) => entry.ticket.key === key)!;
+const entryOf = (context: PoolContext, key: string): Entry => present(context.store.get().entries.find((entry) => entry.ticket.key === key), "the queue entry of the stand-in run");
 
 /** The variables the board of `context` sets for the run of `key`, as `KEY=value`. */
 const variablesOf = (context: PoolContext, key: string): string[] => Object.entries(runEnvironmentOf(context, entryOf(context, key))).map(([name, value]) => `${name}=${value}`);
@@ -298,7 +297,7 @@ async function reportResume(context: PoolContext, scratch: Scratch, key: string)
 /** The herdr call that reports how the stand-in of `scratch` for `key` in `context` is resumed: its launch command and a session id. */
 function resumeReport(context: PoolContext, scratch: Scratch, key: string): string[] {
   const id = randomUUID();
-  return ["pane", "report-agent-session", entryOf(context, key).pane!, "--source", "atomaut:restart-check", "--agent", "claude", "--agent-session-id", id,
+  return ["pane", "report-agent-session", present(entryOf(context, key).pane, "the pane of the stand-in run"), "--source", "atomaut:restart-check", "--agent", "claude", "--agent-session-id", id,
     "--", ...launchOf(context, scratch, key), "--resume", id];
 }
 
@@ -403,7 +402,7 @@ function judgedRun(key: string, after: RunState, log: readonly string[]): Judged
     ["one log line", log.filter((line) => line.includes(`${key} was sent the resume prompt after a restart`)).length === 1],
   ] as const;
   return {
-    line: `${key}: ${found.map(([name, held]) => `${name}: ${IN_WORDS.get(held)}`).join("; ")}`,
+    line: `${key}: ${found.map(([name, held]) => `${name}: ${held ? "yes" : "no"}`).join("; ")}`,
     missing: found.filter(([, held]) => !held).map(([name]) => `${key} lacks ${name}`),
   };
 }

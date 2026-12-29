@@ -14,7 +14,7 @@ import { holdReason, waitsOn } from "./status-and-holds.ts";
 
 /**
  * What the card says about each blocker of a queued run that holds nothing because it will never finish (A11-497): "Not waiting on NBF-1: it was canceled, so it will never finish", or "marked a duplicate"; or because the planner broke a wait
- * cycle at it: "Not waiting on NBF-1: the planner broke a wait cycle here (<reason>)"; or because a person's decision ended the wait the board recorded (HEY-248): "Not waiting on NBF-1: a person's decision ended the wait". Null when
+ * cycle at it: "Not waiting on NBF-1: the planner broke a wait cycle here (<reason>)"; or because a person's decision ended the wait the board recorded (HEY-248): "Not waiting on NBF-1: a person's decision ended the wait"; or because the wait's deadline passed and its relation is still in the tracker (HEY-557). Null when
  * the run has no such blocker, and for a run that is not queued, whose blockers no longer decide anything. It is no wait, so it is never part of {@link waitNote}, whose words say what holds a run. PURE.
  * @param entry the run
  */
@@ -33,6 +33,7 @@ function releasedLine(entry: ViewEntry, blocker: ViewBlocker): string | null {
   const broken = isStoppedFor(entry, blocker) ? undefined : brokenAt(entry, blocker);
   if (broken?.by === "step") return `Not waiting on ${blocker.key}: ${broken.reason}`;
   if (broken?.by === "decision") return `Not waiting on ${blocker.key}: a person's decision ended the wait`;
+  if (broken?.by === "deadline") return `Not waiting on ${blocker.key}: ${broken.reason}`;
   if (broken !== undefined) return `Not waiting on ${blocker.key}: the planner broke a wait cycle here (${broken.reason})`;
   if (!doesNeverFinish(blocker.state)) return null;
   return `Not waiting on ${blocker.key}: it was ${blocker.state === "canceled" ? "canceled" : "marked a duplicate"}, so it will never finish`;
@@ -103,7 +104,7 @@ function overlapReasons(entry: ViewEntry, entries: readonly ViewEntry[]): string
  * @param entries the board's runs
  */
 function blockerWait(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): string {
-  if (isStoppedFor(entry, blocker)) return `Waits for ${blocker.key} to be done: its worker waits on it`;
+  if (isStoppedFor(entry, blocker)) return `Waits for ${blocker.key} to be done${deadlineWords(entry)}: its worker waits on it`;
   if (isCrashedBlocker(entry, blocker, entries)) return crashedWait(blocker.key);
   if (buildableBase(entry, blocker, entries) !== null) return stackDepthWait(blocker, entries) ?? `Waits for ${blocker.key} to merge: a run builds on one unmerged branch at a time`;
   const pushStep = pushStepWait(blocker, entries);
@@ -112,6 +113,14 @@ function blockerWait(entry: ViewEntry, blocker: ViewBlocker, entries: readonly V
   if (held !== null) return `Waits for ${blocker.key} (${held})`;
   if (repositoryOf(entry) === null) return `Waits for ${blocker.key}: no repository is planned for this ticket, so it cannot stack`;
   return `Waits for ${blocker.key} to push its branch`;
+}
+
+/** `, or until 22:05Z` for a stopped run whose worker gave a deadline, with the date when it is another day than the one the wait began on (HEY-557), read from its `stoppedForBlocker`; empty with none. PURE. */
+function deadlineWords({ stoppedForBlocker }: ViewEntry): string {
+  if (stoppedForBlocker?.until === undefined) return "";
+  const [day, time] = new Date(stoppedForBlocker.until).toISOString().split("T", 2);
+  const date = new Date(stoppedForBlocker.at).toISOString().startsWith(day) ? "" : `${day} `;
+  return `, or until ${date}${time.slice(0, 5)}Z`;
 }
 
 /**

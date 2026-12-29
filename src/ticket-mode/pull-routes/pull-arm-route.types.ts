@@ -1,12 +1,19 @@
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { Hold, Holds } from "../merge-holds/decide.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 
 /** What the route reads and writes beside {@link PullRouteDependencies}: the board's state directory and its queue, both absent on a board that serves none, which then ends no hand hold. */
 export type PullArmDependencies = PullRouteDependencies & Readonly<{ stateDir?: string; queue?: () => Queue }>;
+
+/** A code host the arm bot can be asked through: it reads the pull request and whether it is stacked, and dispatches the bot. */
+export type ArmingHost = Offering<CodeHost, "readPullRecord" | "stackMergeFactsOf" | "requestStackMerge">;
+
+/** {@link PullArmDependencies} whose code host the arm bot can be asked through. */
+export type ArmingDependencies = PullArmDependencies & Readonly<{ codeHost: ArmingHost }>;
 
 /** A request as the route reads it: its method, its path, and its JSON body. */
 export type PullArmRequest = Readonly<{ method: string; path: string; body: Body }>;
@@ -26,8 +33,8 @@ export type HandHoldEnded = Readonly<{ url: string; key: string; heading: string
 /** Why a condition is not met. */
 export type Unmet = Readonly<{ reason: string }>;
 
-/** A hand hold on the pull request being armed, on a board that can end it: the record it is in. */
-export type HandHeld = Readonly<{ stateDir: string; queue: () => Queue; held: Holds }>;
+/** A hand hold on the pull request being armed, on a board that can end it: the record it is in, and the code host that lifts its label. */
+export type HandHeld = Readonly<{ stateDir: string; queue: () => Queue; held: Holds; codeHost: Offering<CodeHost, "holdFromQueue"> }>;
 
 /** Everything the arm has read and checked: the ticket, the pull request, its record, its stack facts and how its head is approved. */
 export type Arming = Readonly<{ key: string; pull: PullRef; record: PullRecord; facts: StackMergeFacts; approval: Approval; byHand: HandHeld | null }>;

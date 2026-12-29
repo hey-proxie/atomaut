@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import type { Flake, FlakeRead, FlakesView, FlakyTest } from "./flakes.types.ts";
 
 /** The flake type a held test still imports from here: kept so its import line stands. */
@@ -99,6 +100,6 @@ export function flakesView(flakes: readonly Flake[], now: number): FlakesView {
   const inWindow = flakes.filter(({ at }) => at > since && at <= now);
   for (const flake of inWindow) byTest.set(flake.test, [...(byTest.get(flake.test) ?? []), flake]);
   const tests = [...byTest].filter(([, each]) => each.length >= FLAKE_LIMIT).map(([test, each]): FlakyTest =>
-    ({ test, check: each.at(-1)!.check, count: each.length, last: Math.max(...each.map(({ at }) => at)), runs: [...new Set(each.map(({ run }) => run))] }));
+    ({ test, check: present(each.at(-1), "the newest flake of the test").check, count: each.length, last: Math.max(...each.map(({ at }) => at)), runs: [...new Set(each.map(({ run }) => run))] }));
   return { limit: FLAKE_LIMIT, days: FLAKE_WINDOW_DAYS, tests: tests.toSorted((a, b) => b.count - a.count || b.last - a.last) };
 }

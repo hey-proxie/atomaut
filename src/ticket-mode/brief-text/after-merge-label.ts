@@ -4,6 +4,7 @@
  * A checkbox may stand before it, and it may be bold only when the bold closes right after it, so the board's own Decisions entry `**After merge: x** is an After-merge check` is no line.
  */
 
+import { present } from "../../lib/present.ts";
 import type { Labelled } from "./after-merge-label.types.ts";
 
 const CHECKBOX = /^\[[ x]\]\s+/i;
@@ -26,7 +27,8 @@ export function labelOf(text: string): Labelled | null {
   const after = bare.slice(found[0].length).trim();
   const clause = [found.groups?.boldInside, found.groups?.boldAfter, found.groups?.plain].includes(",") ? CLAUSE.exec(after) : null;
   if (clause === null) return { rest: after, clause: null };
-  return { rest: after.slice(clause[0].length).trim(), clause: { word: clause.groups!.word.toLowerCase() as "by" | "on", who: clause.groups!.who.trim() } };
+  const { word, who } = present(clause.groups, "the words of the clause");
+  return { rest: after.slice(clause[0].length).trim(), clause: { word: word.toLowerCase() as "by" | "on", who: who.trim() } };
 }
 
 /** `text` without the checkbox it may begin with. PURE. */

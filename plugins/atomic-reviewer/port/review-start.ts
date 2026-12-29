@@ -16,7 +16,7 @@ import type { Context, Seat } from "./port-context.types.ts";
 import { claimOf, releaseClaim } from "./review-claims.ts";
 import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
 import { forgetIdle } from "./reviewer-status.ts";
-import { pullOf, reviewerEnvironmentOf, rootOf, seatOf } from "./seats.ts";
+import { reviewerEnvironmentOf, rootOf, seatOf } from "./seats.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";
@@ -181,8 +181,7 @@ async function sendPrompt(plan: PromptPlan): Promise<SentPrompt> {
 
 /** How the reviewer of `seat` posts its verdict for `ref` (HEY-443): the file and the command, filled in for this pull request and this checkout, read through `context`. */
 function postingWords({ context, seat, ref }: Pick<PromptPlan, "context" | "seat" | "ref">): string {
-  const { repository, number } = pullOf(ref.pr)!;
-  return postingOrder({ number, repository, head: ref.head, session: seat.label, door: gateOf(context).doorPath.reviewerDoorPath(), checkout: checkoutPathOf(context, seat.label) });
+  return postingOrder({ number: seat.number, repository: seat.pullRepository, head: ref.head, session: seat.label, door: gateOf(context).doorPath.reviewerDoorPath(), checkout: checkoutPathOf(context, seat.label) });
 }
 
 /** The `standingAt` of a re-review prompt: the `commit` the block it answers is at, when that is known. PURE. */

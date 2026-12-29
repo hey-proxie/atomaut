@@ -13,7 +13,7 @@ import { remember, transcriptOf } from "../claude-account/allowance.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { liveBackgroundWork, liveCount } from "./background-work.ts";
-import type { ProcessStart, Read, TranscriptBackground } from "./transcript-background.types.ts";
+import type { ProcessStart, Read, ShownText, TranscriptBackground } from "./transcript-background.types.ts";
 
 /** What each pool remembers of the transcripts it read, by path, kept with the pool and dropped with it. */
 const memories = new WeakMap<PoolContext, Map<string, Read>>();
@@ -44,13 +44,18 @@ export async function transcriptBackground(context: PoolContext, entry: Entry): 
 async function readBackground(reads: Map<string, Read>, path: string, processStart: ProcessStart): Promise<TranscriptBackground> {
   const { size, mtimeMs } = await stat(path);
   const last = reads.get(path);
-  const isSame = last !== undefined && last.size === size && last.mtimeMs === mtimeMs;
-  const text = isSame ? null : await readFile(path, "utf8");
-  const shown = text === null ? last!.shown : backgroundIn(text);
+  const same = last?.size === size && last.mtimeMs === mtimeMs ? last : null;
+  const { text, shown } = same === null ? await freshlyShown(path) : { text: null, shown: same.shown };
   const startedAt = shown === "over" ? null : await processStart();
-  if (isSame && last.startedAt === startedAt) return last.answer;
+  if (same !== null && same.startedAt === startedAt) return same.answer;
   const answer = startedAt === null ? shown : backgroundIn(text ?? await readFile(path, "utf8"), startedAt);
   return remembered(reads, path, { size, mtimeMs, shown, startedAt, answer });
+}
+
+/** The text of the transcript at `path` as it is now, and what it shows. */
+async function freshlyShown(path: string): Promise<ShownText> {
+  const text = await readFile(path, "utf8");
+  return { text, shown: backgroundIn(text) };
 }
 
 /** Remembers `read` of the transcript at `path` in `reads`, and gives its answer. */

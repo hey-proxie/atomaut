@@ -56,8 +56,9 @@ export function foreignRedsOf(context: PoolContext, pass: readonly PassRead[]): 
   return async (entry, url) => {
     const repository = repositorySlugOf(url);
     if (repository === null) return NOTHING;
-    if (!main.has(repository)) main.set(repository, await readMain(context, repository));
-    const { failing, passing, pending, branch } = main.get(repository)!;
+    const read = main.get(repository) ?? await readMain(context, repository);
+    main.set(repository, read);
+    const { failing, passing, pending, branch } = read;
     const elsewhere = [...failingElsewhere(pass, entry, url)].filter((name) => passing === null || !passing.has(name));
     return { names: new Set([...failing, ...elsewhere]), onMain: failing, mainPassing: passing, mainPending: pending, mainBranch: branch };
   };

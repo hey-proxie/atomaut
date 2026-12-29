@@ -15,7 +15,9 @@
  */
 import { BOARD_HOLDER, HOLD_PREFIX } from "../../holds/hold-label.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
@@ -25,7 +27,7 @@ import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Answer, Body, ErrorBody, HeadingField, PullRef, PullRouteDependencies } from "./index.types.ts";
 import { equalPatchApprovalOf, isApprovedAtHead } from "./pull-arm-route.ts";
-import type { AlreadyDisarmed, Disarmed, Disarming, HeldRead, PullDisarmDependencies, PullDisarmRequest, RecordedWhy, RecordedWhyInput } from "./pull-disarm-route.types.ts";
+import type { AlreadyDisarmed, Disarmed, Disarming, HeldRead, HoldingHost, PullDisarmDependencies, PullDisarmRequest, RecordedWhy, RecordedWhyInput } from "./pull-disarm-route.types.ts";
 import { resolved } from "./pull-route.ts";
 
 
@@ -35,6 +37,8 @@ import { resolved } from "./pull-route.ts";
 
 const BOARD_HOLD_LABEL = `${HOLD_PREFIX}${BOARD_HOLDER}`;
 const NOTHING_DONE = "nothing was done";
+/** What the code host must be able to do for a disarm. */
+const DISARM_FEATURES = ["readPullRecord", "holdFromQueue"] as const;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 const short = (sha: string): string => sha.slice(0, 7);
@@ -46,22 +50,27 @@ const short = (sha: string): string => sha.slice(0, 7);
  */
 export async function pullDisarmRoute(dependencies: PullDisarmDependencies, request: PullDisarmRequest): Promise<Answer | undefined> {
   if (request.method !== "POST" || request.path !== "/api/pulls/disarm") return undefined;
-  const refusal = disarmRequestRefusal(dependencies, request.body);
+  const refusal = disarmRequestRefusal(request.body);
   if (refusal !== null) return refuse(400, refusal);
-  const { stateDir, queue } = dependencies;
+  const { stateDir, queue, codeHost } = dependencies;
+  if (!hasFeatures(codeHost, ...DISARM_FEATURES)) return refuse(400, cannotDisarm(codeHost));
   if (stateDir === undefined || queue === undefined) return refuse(501, `this board keeps no state directory or queue, so it cannot hold a pull request: ${NOTHING_DONE}`);
   const named = await resolved(dependencies, request.body.pull);
   if ("error" in named) return refuse(400, named.error);
-  return readThenDisarm({ ...dependencies, stateDir, queue }, named.pull, request.body);
+  return readThenDisarm({ ...dependencies, stateDir, queue, codeHost }, named.pull, request.body);
 }
 
-/** Why the disarm `body` asks for is refused before anything is read: `confirm`, `who`, `why`, and the operations the `codeHost` must have. Null when none. */
-function disarmRequestRefusal({ codeHost }: PullDisarmDependencies, body: Body): string | null {
+/** Why the disarm `body` asks for is refused before anything is read: `confirm`, `who` and `why`. Null when none. PURE. */
+function disarmRequestRefusal(body: Body): string | null {
   const refusal = commonRefusal(body, "taking a pull request out of the merge queue");
   if (refusal !== null) return refusal;
-  if (isBadReason(body.why)) return "why must be a non-empty string";
-  const missing = (["readPullRecord", "holdFromQueue"] as const).filter((name) => codeHost[name] === undefined);
-  return missing.length === 0 ? null : `this instance's code host cannot ${missing.join(", ")} (code host contracts 4.4 and 1.21): ${NOTHING_DONE}`;
+  return isBadReason(body.why) ? "why must be a non-empty string" : null;
+}
+
+/** The refusal that names the operations of a disarm that `codeHost` lacks. PURE. */
+function cannotDisarm(codeHost: CodeHost): string {
+  const missing = DISARM_FEATURES.filter((name) => codeHost[name] === undefined);
+  return `this instance's code host cannot ${missing.join(", ")} (code host contracts 4.4 and 1.21): ${NOTHING_DONE}`;
 }
 
 /** Whether `why` is given and is no reason: not a text, or an empty one. PURE. */
@@ -92,15 +101,15 @@ function heldRead(stateDirectory: string): HeldRead {
 }
 
 /** The pull request at `url` read fresh through `codeHost`, or null when it cannot be. */
-async function freshRecord({ codeHost }: PullRouteDependencies, url: string): Promise<PullRecord | null> {
+async function freshRecord({ codeHost }: Disarming["dependencies"], url: string): Promise<PullRecord | null> {
   codeHost.refreshPull?.(url);
   return recordOrNull(codeHost, url);
 }
 
 /** The record of the pull request at `url` as `codeHost` reads it, or null when the read throws or cannot answer. */
-async function recordOrNull(codeHost: PullRouteDependencies["codeHost"], url: string): Promise<PullRecord | null> {
+async function recordOrNull(codeHost: HoldingHost, url: string): Promise<PullRecord | null> {
   try {
-    return await codeHost.readPullRecord!(url);
+    return await codeHost.readPullRecord(url);
   } catch {
     return null;
   }
@@ -165,9 +174,9 @@ function recordHandHold({ dependencies, body, pull }: Disarming, key: string): v
 }
 
 /** Why `codeHost` did not hold the pull request at `url` from the queue, or null once it has. */
-async function holdRefusalOf({ codeHost }: PullRouteDependencies, url: string): Promise<string | null> {
+async function holdRefusalOf({ codeHost }: Disarming["dependencies"], url: string): Promise<string | null> {
   try {
-    return (await codeHost.holdFromQueue!(url, true)) ? null : "it is not so on the read back";
+    return (await codeHost.holdFromQueue(url, true)) ? null : "it is not so on the read back";
   } catch (error) {
     return firstLine(error);
   }
@@ -182,9 +191,9 @@ async function mergedFirst(dependencies: Disarming["dependencies"], pull: PullRe
 }
 
 /** Why `codeHost` threw on taking the hold off the pull request at `url`, or null when it did not. */
-async function liftFailureOf({ codeHost }: PullRouteDependencies, url: string): Promise<string | null> {
+async function liftFailureOf({ codeHost }: Disarming["dependencies"], url: string): Promise<string | null> {
   try {
-    await codeHost.holdFromQueue!(url, false);
+    await codeHost.holdFromQueue(url, false);
     return null;
   } catch (error) {
     return firstLine(error);

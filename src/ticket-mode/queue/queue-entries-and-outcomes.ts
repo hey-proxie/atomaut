@@ -70,10 +70,11 @@ function orderFreeFirst(keys: readonly string[], waitsFor: ReadonlyMap<string, R
 }
 
 function moveFreeKey(ordered: string[], left: Set<string>, waitsFor: ReadonlyMap<string, ReadonlySet<string>>): boolean {
-  const free = [...left].find((key) => [...waitsFor.get(key)!].every((blocker) => !left.has(blocker)));
+  const free = waitsFor.entries().find(([key, blockers]) => left.has(key) && [...blockers].every((blocker) => !left.has(blocker)));
   if (free === undefined) return false;
-  ordered.push(free);
-  left.delete(free);
+  const [key] = free;
+  ordered.push(key);
+  left.delete(key);
   return true;
 }
 

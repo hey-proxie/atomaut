@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { attempt, attemptAsync } from "../../../lib/attempt.ts";
+import { hasFeatures } from "../../../plugins/has-features.ts";
 import { cycleSentence, waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle, WaitEdge } from "../../board-view/wait-cycles.types.ts";
 import { waitersOn } from "../../board-view/waits-on.ts";
@@ -231,10 +232,10 @@ function refuseNotice(context: PoolContext, refusal: RefusedNotice): void {
  */
 async function postComment(context: PoolContext, notice: Notice): Promise<string> {
   const { now, source } = context;
-  let unsaid = source.comment === undefined ? " (this tracker cannot post comments, so the board's log is all that says it)" : "";
-  const comment = () => source.comment!(notice.on, notice.body);
-  if (source.comment !== undefined && (await postOnTicket(boardGuard(context.settings.stateDir, now), notice.on, comment)) === GONE) unsaid = " (the tracker has no such ticket, so the board's log is all that says it)";
-  return unsaid;
+  if (!hasFeatures(source, "comment")) return " (this tracker cannot post comments, so the board's log is all that says it)";
+  const comment = () => source.comment(notice.on, notice.body);
+  const posted = await postOnTicket(boardGuard(context.settings.stateDir, now), notice.on, comment);
+  return posted === GONE ? " (the tracker has no such ticket, so the board's log is all that says it)" : "";
 }
 
 /**

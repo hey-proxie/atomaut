@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { OTHER, queueingConfig, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { MY_TICKETS_LABEL } from "../shell/shell-model.ts";
@@ -8,7 +9,7 @@ import type { QueuedKeysBody } from "./tickets-projects.types.ts";
 
 const MINE = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-2", project: "api" })];
 const WEB = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-5", project: "web", assignee: OTHER }), unassignedTicket({ key: "A11-6", project: "web" })];
-const projectsGroup = () => document.querySelector<HTMLElement>(".filter-group-projects")!;
+const projectsGroup = () => present(document.querySelector<HTMLElement>(".filter-group-projects"), "the projects in the sidebar");
 const projectButton = (name: string) => within(projectsGroup()).getByRole("button", { name: new RegExp(`^${name}`) });
 const assignee = () => screen.getByRole("group", { name: "Assignee" });
 

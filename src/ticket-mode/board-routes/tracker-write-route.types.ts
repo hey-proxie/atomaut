@@ -2,6 +2,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records.ts";
 import type { FiledTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import type { Answer, Body } from "./index.types.ts";
@@ -23,6 +24,21 @@ export type TrackerWriteDependencies = Readonly<{
   /** `key` was moved to another state by hand: what the board last read of the ticket is out of date (HEY-206). */
   moved?: (key: string) => void;
 }>;
+
+/** {@link TrackerWriteDependencies} whose tracker can post a comment. */
+export type CommentingDependencies = TrackerWriteDependencies & Readonly<{ source: Offering<TicketSource, "comment"> }>;
+
+/** {@link TrackerWriteDependencies} whose tracker can remove a relation. */
+export type UnlinkingDependencies = TrackerWriteDependencies & Readonly<{ source: Offering<TicketSource, "unlink"> }>;
+
+/** {@link TrackerWriteDependencies} whose tracker can move a ticket to a named state. */
+export type MovingDependencies = TrackerWriteDependencies & Readonly<{ source: Offering<TicketSource, "setState"> }>;
+
+/** {@link TrackerWriteDependencies} whose tracker can file a ticket. */
+export type CreatingDependencies = TrackerWriteDependencies & Readonly<{ source: Offering<TicketSource, "createTicket"> }>;
+
+/** {@link TrackerWriteDependencies} whose tracker can search. */
+export type SearchingDependencies = TrackerWriteDependencies & Readonly<{ source: Offering<TicketSource, "search"> }>;
 
 /** A request to the tracker write routes: its method, its path and its parsed body. */
 export type TrackerWriteRequest = Readonly<{ method: string; path: string; body: Body }>;

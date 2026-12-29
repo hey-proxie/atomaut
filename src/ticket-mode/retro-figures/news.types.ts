@@ -1,4 +1,7 @@
-import type { TallySection } from "./figures.types.ts";
+import type { Tally, TallySection } from "./figures.types.ts";
+
+/** A tally whose period before was read. */
+export type ComparedTally = Tally & Readonly<{ before: number }>;
 
 /** One thing new to the retro or doubled: what identifies it across workings-out, and its words. */
 export type NewsItem = Readonly<{ id: string; section: TallySection; words: string }>;

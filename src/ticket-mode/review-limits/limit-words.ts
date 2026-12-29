@@ -4,7 +4,7 @@
 import { agoWords } from "../../lib/text/ago-words.ts";
 import type { ReadWindows } from "../claude-limits/reading.types.ts";
 import type { LimitReading } from "./codex-limits.types.ts";
-import { isOldReading, spentOf, spentWindows, WINDOW_KEYS, WINDOW_NAMES } from "./limit-rules.ts";
+import { isOldReading, spentOf, spentWindows, WINDOW_KEYS, WINDOW_NAMES, windowsRead } from "./limit-rules.ts";
 import type { SpentWindow } from "./limit-rules.types.ts";
 import type { Following, LimitsSaid, ReviewLimits, SaidAt, Windows } from "./limit-words.types.ts";
 
@@ -53,8 +53,8 @@ function spentWords(spent: readonly SpentWindow[], now: number): string {
  * @param now the time it is said
  */
 export function claudeSaid(windows: ReadWindows, now: number): string {
-  const byTime = Map.groupBy(WINDOW_KEYS.filter((key) => windows[key] !== undefined), (key) => windows[key]!.at);
-  return byTime.entries().map(([at, keys]) => claudeLine(Object.fromEntries(keys.map((key) => [key, windows[key]!])), { at, now })).toArray().join("\n");
+  const byTime = Map.groupBy(windowsRead(windows), ({ window }) => window.at);
+  return byTime.entries().map(([at, read]) => claudeLine(Object.fromEntries(read.map(({ key, window }) => [key, window])), { at, now })).toArray().join("\n");
 }
 
 /** The line of the Claude `windows` read `at`, as said at `now`. */
@@ -81,8 +81,7 @@ const whatFollows = ({ fallback }: Following): string => (fallback ? "reviews go
 
 /** Each window of `windows` as at `now`: how much is used and when it resets. A reset that has passed is said, with no figure for what follows it. */
 function figureWords(windows: Windows, now: number): string {
-  return WINDOW_KEYS.filter((key) => windows[key] !== undefined).map((key) => {
-    const { usedPercent, resetsAt } = windows[key]!;
+  return windowsRead(windows).map(({ key, window: { usedPercent, resetsAt } }) => {
     if (resetsAt <= now) return `the ${WINDOW_NAMES[key]} limit reset at ${timeWords(resetsAt, now)}, with no use read since`;
     return `${Math.round(usedPercent)}% of the ${WINDOW_NAMES[key]} limit used (resets ${timeWords(resetsAt, now)})`;
   }).join(", ");

@@ -9,10 +9,10 @@ import type { OpenFile, VerdictReader } from "./verdict-reader.types.ts";
 export type Clones = Readonly<Record<string, string>>;
 
 /**
- * A reviewer's seat for a pull request: its label, number and repository key. A repository the host clones and the project does not declare also names its `repository` and its `clone`, which the
+ * A reviewer's seat for a pull request: its label, number and repository key, and the pull request's repository (`pullRepository`, `owner/name`). A repository the host clones and the project does not declare also names its `repository` and its `clone`, which the
  * gate's calls would otherwise take from the declaration; a declared or primary seat names neither.
  */
-export type Seat = { label: string; number: number; key: string; repository?: string; clone?: string };
+export type Seat = { label: string; number: number; key: string; pullRepository: string; repository?: string; clone?: string };
 
 /** What the port reads of the board and the gate, as one record: `board` is the board's collaborators, and `gate` the gate's modules, each asked when it is used. `trustAnswers` counts the trust dialogs answered for each seat's head (`unblock`). `holding` is what each seat is busy with, by label, until the call that holds it settles (a start, a close or a retire). `checkouts` is the last git call made against each clone (by its path, "" for the primary's), which the next waits for. `idleSince` is when each seat's reviewer was first read between turns for its head (`label@head`, epoch ms), with no other read since (A11-519). `frozenRows` is the text each seat's pane showed with a working row while herdr read it between turns, by its digest and since when (HEY-550). `verdicts` reads the verdict files and remembers them (HEY-535). */
 export type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; settings: ReviewerSettings; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number>; frozenRows: Map<string, FrozenRow>; verdicts: VerdictReader }>;

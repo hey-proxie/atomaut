@@ -81,7 +81,7 @@ test("A11-125: Start anyway is refused for a run that is not queued, that overla
   const running = markRunning(markStarting(queued, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   assert.throws(() => startAnyway(running, "B", 5), /nothing overlaps B now, so there is no overlap to start past/, "B shares no path with A");
   const blocked = recordBlockers(running, new Map([["C", [{ key: "Z", state: "started", status: "In Progress", pulls: {} }]]]));
-  assert.throws(() => startAnyway(blocked, "C", 5), /C waits on a ticket or its plan/, "C also waits on Z as a ticket, which Start anyway does not pass");
+  assert.throws(() => startAnyway(blocked, "C", 5), /C is not held by an overlap alone: Z blocks it in the tracker\. To end the wait now: unlink\(key: "Z", other: "C"/, "C also waits on Z as a ticket, which Start anyway does not pass");
   const blockedQueueEntry = present(blocked.entries.find((entry) => entry.ticket.key === "C"), "the blocked queue entry of ticket C");
   assert.deepEqual(runActions(blockedQueueEntry, undefined, blocked.entries), ["remove"], "so it is not offered");
 });

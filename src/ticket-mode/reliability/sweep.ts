@@ -8,6 +8,8 @@ import { factOf, isUnreadable } from "../../lib/unreadable.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import { heldBySweep, isInstalled, mergesIn } from "../after-merge/installed.ts";
 import type { Merge } from "../after-merge/installed.types.ts";
 import { boardGuard } from "../missing-tickets/board.ts";
@@ -80,11 +82,12 @@ const stepsOf = (context: PoolContext): readonly Step[] => [
  * @param watch the reopened watch whose readings are posted
  */
 async function postReadings(context: PoolContext, watch: Watch): Promise<boolean> {
-  if (context.source.comment === undefined) {
+  const { source } = context;
+  if (!hasFeatures(source, "comment")) {
     sayOnce(watch.key, `${watch.key}: this tracker cannot post the readings of its reopen as a comment, so the reopen stays owed its readings`);
     return false;
   }
-  const comment = () => within(context, `comment on ${watch.key}`, context.source.comment!(watch.key, reopenComment(watch)));
+  const comment = () => within(context, `comment on ${watch.key}`, source.comment(watch.key, reopenComment(watch)));
   return (await postOnTicket(boardGuard(context.settings.stateDir, context.now), watch.key, comment)) !== GONE || doesGiveUpReadings(context, watch);
 }
 
@@ -259,7 +262,8 @@ function isFixInstalled(context: PoolContext, watch: Watch, held: ReadonlySet<st
  */
 function fixMerges(context: PoolContext, watch: Watch): readonly Merge[] {
   const merges = mergesIn(context.store.get().runLog?.[watch.key]);
-  return watch.reopenedAt === undefined ? merges : merges.filter(({ at }) => at > watch.reopenedAt!);
+  const { reopenedAt } = watch;
+  return reopenedAt === undefined ? merges : merges.filter(({ at }) => at > reopenedAt);
 }
 
 /** The release this host runs, by the tool folder of `context`, as a watch notes it: a read that failed when it cannot be read. */
@@ -314,13 +318,13 @@ function notingFixRelease(context: PoolContext, watch: Watch): Watch {
  */
 async function completedAmong(context: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   if (keys.length === 0) return new Map();
-  if (context.source.stateTypes === undefined) return null;
-  return completedRead(context, context.source, keys);
+  const { source } = context;
+  return hasFeatures(source, "stateTypes") ? completedRead(context, source, keys) : null;
 }
 
-async function completedRead(context: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
+async function completedRead(context: PoolContext, source: Offering<TicketSource, "stateTypes">, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   try {
-    return new Map([...(await within(context, "read of the states of the reliability tickets", source.stateTypes!(keys)))].map(([key, type]) => [key, type === "completed"]));
+    return new Map([...(await within(context, "read of the states of the reliability tickets", source.stateTypes(keys)))].map(([key, type]) => [key, type === "completed"]));
   } catch (error) {
     sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(error)}`);
     return null;

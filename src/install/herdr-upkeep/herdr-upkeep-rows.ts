@@ -18,6 +18,7 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
 import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
@@ -36,7 +37,7 @@ const USAGE = `usage: atomaut ${COMMAND} <dir>`;
 const MAC_COMMIT = "57d1f327".padEnd(40, "0");
 /** The web UI's releases up to the newest one when the Mac was recorded. */
 const RELEASES = Array.from({ length: 10 }, (_, index) => `v0.4.${9 + index}`);
-const NEWEST = RELEASES.at(-1)!;
+const NEWEST = present(RELEASES.at(-1), "the newest release of the list");
 /** When the stand-in's last update ran. No row prints it. */
 const LAST_CHECKED = "2026-10-24T09:50:00.000Z";
 

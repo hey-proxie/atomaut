@@ -8,7 +8,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { withoutRollUp } from "../pull-routes/queue-jobs.ts";
-import type { QueueReturn, UnstartedCause } from "./queue-returns.types.ts";
+import type { QueueReturn, UnstartedCause, UnstartedReturn } from "./queue-returns.types.ts";
 
 /** What is said of a head already put back once, when it is taken out again. */
 const ALREADY = "already put back once at this head";
@@ -25,9 +25,13 @@ export function ownEjection({ removals }: PullQueue): QueueRemoval | null {
 /** The cause of `failure` when every job that failed, the roll-up job aside, is one GitHub could not start, else null: a run that could not be read, one with no failed job, and one where a step of ours failed are not. */
 export function unstartedCauseOf(failure: QueueFailure): UnstartedCause | null {
   const jobs = withoutRollUp(failure.jobs, ({ name }) => name);
-  if (jobs.length === 0 || jobs.some((job) => job.unstarted === undefined)) return null;
-  return { jobs: jobs.map(({ name }) => name), cause: jobs[0].unstarted!.cause, runUrl: failure.runUrl };
+  const unstarted = jobs.flatMap((job) => (job.unstarted === undefined ? [] : [job.unstarted]));
+  if (jobs.length === 0 || unstarted.length < jobs.length) return null;
+  return { jobs: jobs.map(({ name }) => name), cause: unstarted[0].cause, runUrl: failure.runUrl };
 }
+
+/** Whether `entry` is kept of a removal for jobs GitHub could not start. */
+export const isForUnstartedJobs = (entry: QueueReturn | undefined): entry is UnstartedReturn => entry?.unstarted !== undefined;
 
 /** What `check_in` says of a kept entry, or null when it is no removal for `unstarted` jobs: the sentence, and by `returned`, `at` and `why` whether the board put the pull request back. */
 export function toldOfReturn({ unstarted, returned, at, why }: QueueReturn): string | null {

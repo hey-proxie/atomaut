@@ -7,6 +7,9 @@ export type TranscriptBackground = "live" | "over";
 /** What was last read of one transcript: the size and time it had, what it showed (`shown`), the process start it was judged against, and the answer given. */
 export type Read = Readonly<{ size: number; mtimeMs: number; startedAt: number | null; shown: TranscriptBackground; answer: TranscriptBackground }>;
 
+/** The text of a transcript that was just read, and what it shows. */
+export type ShownText = Readonly<{ text: string; shown: TranscriptBackground }>;
+
 /** When the Claude process that holds a session started, in epoch milliseconds, or null when it cannot be read. */
 export type ProcessStart = () => Promise<number | null>;
 
