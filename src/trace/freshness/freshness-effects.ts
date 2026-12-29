@@ -1,5 +1,5 @@
-import type { Effects } from "../freshness.types.ts";
 import type { LogLine } from "../index.types.ts";
+import type { Effects } from "./freshness-effects.types.ts";
 
 /** The standing row the incident is posted on (`fleet-watch`'s record, as `fleet-gated-nightly.ts` posts on its own), and the seat that owns the store. */
 export const INCIDENT_ROW = "928";
