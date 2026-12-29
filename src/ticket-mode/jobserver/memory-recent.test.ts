@@ -10,10 +10,14 @@ import type { RecentLook, Used } from "./desk-memory.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
 
 const SCOPE = `${UNIT_A}-cmd-9.scope`;
+const OTHER = `${UNIT_A}-cmd-8.scope`;
 
-/** `count` looks at the command of `made`, 30 seconds apart, at which it uses `gigabytes` and the host has `availableBytes` free. */
-function looks(made: MadeDesk, count: number, { gigabytes, availableBytes }: Used): void {
-  for (let each = 0; each < count; each++) look(made, { bytes: gigabytes * GB, availableBytes });
+/** What the host has available once both commands of {@link twoRunning} use little. */
+const QUIET = FLOOR + 11.3 * GB;
+
+/** `count` looks at the command of `made`, 30 seconds apart, at which it uses `gigabytes`. */
+function looks(made: MadeDesk, count: number, { gigabytes }: Used): void {
+  for (let each = 0; each < count; each++) look(made, { bytes: gigabytes * GB });
 }
 
 /** A look at the host of `made`, `seconds` later, with `availableBytes` free where the command's scope uses `bytes`. */
@@ -21,6 +25,17 @@ function look(made: MadeDesk, { bytes, seconds = 30, availableBytes = 30 * GB }:
   const scopes = bytes === undefined ? [] : [scopeSample({ unit: UNIT_A, scope: SCOPE, bytes })];
   Object.assign(made.world, { sample: hostSample({ availableBytes, scopes }), now: made.world.now + seconds * 1000 });
   made.desk.sweep();
+}
+
+/** An ask, made by a third process, for `gigabytes`. */
+const reading = (gigabytes: number): Ask => ({ pid: 2, name: "reading", jobs: 1, memoryBytes: gigabytes * GB, wait: true });
+
+/** A desk with two commands of 4 GB booked that are both seen to use 3.3, on a host that has too little left for a third of 4.5. */
+function twoRunning(): MadeDesk {
+  const made = running();
+  present(asked(made.desk, { pid: 3, name: "more", scope: OTHER, capsApart: true, wait: true, jobs: 8 }).answers[0], "the desk's answer");
+  for (let each = 0; each < 3; each++) lookAtBoth(made, 3.3 * GB, FLOOR + 6.5 * GB);
+  return made;
 }
 
 /** A desk with a command of 8 GB allowed, whose scope is in `SCOPE`, with `over` for what else its ask names. */
@@ -31,28 +46,45 @@ function running(over: Partial<Ask> = {}): MadeDesk {
   return made;
 }
 
+/** `count` looks at which both commands of the made desk `made` use little, so the host has {@link QUIET} available. */
+function quiet(made: MadeDesk, count: number): void {
+  for (let each = 0; each < count; each++) lookAtBoth(made, 0.9 * GB, QUIET);
+}
+
+/** A look, 30 seconds later, at the host of `made` with `availableBytes` free where both commands use `bytes`. */
+function lookAtBoth(made: MadeDesk, bytes: number, availableBytes: number): void {
+  const scopes = [SCOPE, OTHER].map((scope) => scopeSample({ unit: UNIT_A, scope, bytes }));
+  Object.assign(made.world, { sample: hostSample({ availableBytes, scopes }), now: made.world.now + 30_000 });
+  made.desk.sweep();
+}
+
 const first = ({ desk }: MadeDesk): Lease => desk.leases()[0];
 const tenths = (bytes: number): number => Math.round((bytes / GB) * 10) / 10;
 
-test("HEY-560: a booking comes down after a quiet time and a waiting run starts on what it gave back, above the floor and the reserve", () => {
-  const made = running();
-  looks(made, 3, { gigabytes: 3.3, availableBytes: FLOOR + 6 * GB });
-  looks(made, 1, { gigabytes: 0.9, availableBytes: FLOOR + 6 * GB });
-  const next = asked(made.desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: 3 * GB, wait: true });
-  looks(made, 4, { gigabytes: 0.9, availableBytes: FLOOR + 6 * GB });
-  assert.equal(next.answers.at(-1)?.ok, false, "within 3 minutes of the peak the booking holds");
-  assert.equal(tenths(first(made).memoryBytes), 4);
-  looks(made, 6, { gigabytes: 0.9, availableBytes: FLOOR + 6 * GB });
+test("HEY-560: a booking comes down after a quiet time and a waiting run starts on what it gave back", () => {
+  const made = twoRunning();
+  const next = asked(made.desk, reading(4.5));
+  assert.equal(next.answers.at(-1)?.ok, false, "within 3 minutes of the peak the bookings hold");
+  quiet(made, 10);
   assert.equal(next.answers.at(-1)?.ok, true, JSON.stringify(made.desk.waiting()));
-  assert.ok(first(made).memoryBytes < 3 * GB, `${tenths(first(made).memoryBytes)}`);
 });
 
-test("HEY-560: what was given back never includes the host's floor or the reserve for short work", () => {
+test("HEY-560: of two lowered runs one grows back to its start booking, and the host keeps its floor and reserve", () => {
+  const made = twoRunning();
+  quiet(made, 14);
+  const answered = [6, 5.5].map((gigabytes) => asked(made.desk, reading(gigabytes)).answers.at(-1)?.ok);
+  assert.deepEqual(answered, [false, true], "what one of them could grow back is not lent");
+  look(made, { bytes: 4 * GB, availableBytes: QUIET - 5.5 * GB - 3.1 * GB, seconds: 5 });
+  assert.equal(tenths(first(made).memoryBytes), 4);
+});
+
+test("HEY-560: a new ask waits while a raised booking is not covered", () => {
   const made = running();
-  looks(made, 1, { gigabytes: 3.3, availableBytes: FLOOR + 4 * GB });
-  const next = asked(made.desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: 3 * GB, wait: true });
-  looks(made, 20, { gigabytes: 0.9, availableBytes: FLOOR + 4 * GB });
-  assert.equal(next.answers.at(-1)?.ok, false, "4 GB above the floor less 2 for short work holds no 3 GB beside the booking");
+  looks(made, 14, { gigabytes: 0.9 });
+  look(made, { bytes: 3.3 * GB, availableBytes: FLOOR + GB, seconds: 5 });
+  assert.equal(tenths(first(made).memoryBytes), 4, "raised at once, with no room for it");
+  const next = asked(made.desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: GB, wait: true });
+  assert.equal(next.answers.at(-1)?.ok, false, JSON.stringify(made.desk.leases()));
 });
 
 test("HEY-560: a run that grows again keeps its limit, and is booked up at the next look while the host has room", () => {

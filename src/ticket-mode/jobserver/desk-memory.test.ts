@@ -105,7 +105,7 @@ test("HEY-525: a command nothing is known of books half a gigabyte a job, is all
   assert.deepEqual([lease.jobs, lease.memoryBytes, lease.allowedBytes], [8, 4 * GB, 8 * GB]);
 });
 
-test("HEY-525: an unknown command that stays small gives memory back, and a waiting one starts", () => {
+test("HEY-560: a lone command that stays small comes down, and what it gave back is held for it, so nothing more fits", () => {
   const made = madeUpDesk();
   const { desk } = made;
   Object.assign(made.world, { sample: hostSample({ availableBytes: FLOOR + 12 * GB }) });
@@ -114,11 +114,9 @@ test("HEY-525: an unknown command that stays small gives memory back, and a wait
   Object.assign(made.world, { sample: hostUsing(0.4 * GB, FLOOR + 6 * GB) });
   const next = asked(desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: 3 * GB, wait: true });
   desk.sweep();
-  assert.equal(present(next.answers.at(-1), "the last answer to the reading ask").ok, false);
   assert.deepEqual(desk.waiting()[0].unused, [{ name: "tests", bookedBytes: 4.5 * GB, peakBytes: 0.4 * GB }]);
   for (let minute = 0; minute < 3; minute++) look(made, { bytes: 0.4 * GB, availableBytes: FLOOR + 6 * GB });
-  assert.equal(granted(next).name, "reading");
-  assert.equal(desk.leases()[0].memoryBytes < 4.5 * GB, true);
+  assert.deepEqual([next.answers.at(-1)?.ok, desk.leases()[0].memoryBytes < 4.5 * GB], [false, true]);
 });
 
 test("HEY-525: a command that grows after giving back is booked up at the next look, and is still allowed what it was", () => {
@@ -363,7 +361,7 @@ test("HEY-525: two commands that grow at the same look share the free memory, no
   asked(made.desk, run({ jobs: 4 }));
   asked(made.desk, run({ pid: 2, scope: OTHER_SCOPE, jobs: 4 }));
   for (const minutes of [1, 1, 1, 1]) lookAtBoth(made, { bytes: 0.1 * GB, minutes });
-  lookAtBoth(made, { bytes: 3 * GB, minutes: 0, availableBytes: FLOOR + 2.4 * GB });
+  for (const minutes of [0, 0]) lookAtBoth(made, { bytes: 3 * GB, minutes, availableBytes: FLOOR + 2.4 * GB });
   const booked = made.desk.leases().map((lease) => lease.memoryBytes);
   assert.deepEqual(booked.map(tenths), [3.4, 3]);
 });

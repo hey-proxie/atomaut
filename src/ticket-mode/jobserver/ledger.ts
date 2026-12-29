@@ -4,6 +4,8 @@
  *
  * A LEASE TAKEN BY A SERVICE (HEY-249) grows into that service's memory, so what the service has grown by is the lease's reservation in use, and the service is not held for a second time as a heavy one.
  *
+ * WHAT A RUNNING BOOKING GAVE BACK IS NOT ALL LENT ON (HEY-560): the largest difference between a start booking and the present one stays free, so that run can grow back while the host keeps its floor.
+ *
  * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
 import { groupBy } from "../../lib/values/group-by.ts";
@@ -24,9 +26,15 @@ import type { LeaseHolder, Lent, WideOf } from "./ledger.types.ts";
 
 
 
-/** The memory of `sample` that no lease of `ledger` and no heavy service has a claim on, over the floor the host keeps. PURE. */
+/** The memory of `sample` that no lease of `ledger` and no heavy service has a claim on, over the floor the host keeps and {@link heldToGrowBack}. PURE. */
 export const freeMemory = (ledger: Ledger, sample: HostSample): number =>
-  Math.max(0, sample.availableBytes - floorOf(sample) - unusedInScopes(ledger, sample) - unusedByHolders(ledger, sample) - serviceMemory(unleasedServices(ledger, sample.services)));
+  Math.max(0, sample.availableBytes - floorOf(sample) - unusedInScopes(ledger, sample) - unusedByHolders(ledger, sample) - serviceMemory(unleasedServices(ledger, sample.services)) - heldToGrowBack(ledger));
+
+/** The most any one running lease of `ledger` could grow back: its `startBytes` less what it books now. A parked one runs nothing. PURE. */
+const heldToGrowBack = (ledger: Ledger): number => Math.max(0, ...ledger.map(({ startBytes, memoryBytes, parked }) => (startBytes === undefined || parked !== undefined ? 0 : startBytes - memoryBytes)));
+
+/** Whether a booking of `ledger` has come down while its run runs, so the host's reserve is not lent (HEY-560). PURE. */
+export const isAnyLowered = (ledger: Ledger): boolean => ledger.some((lease) => lease.startBytes !== undefined);
 
 /** The CPU tokens, of a `host`, that no lease of `ledger`, no live run's use (`runCores`) and no heavy service holds. PURE. */
 export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "services">, runCores: number): number => Math.max(0, tokensLeft(ledger, host, runCores));
