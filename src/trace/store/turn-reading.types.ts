@@ -1,9 +1,10 @@
 import type { Rec } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Previous } from "../ingest/ingest-state.types.ts";
 import type { ToolCall, ToolRead } from "./index.types.ts";
+import type { MessageRecord } from "./transcript-record.types.ts";
 
 /** One API message of a transcript: its id, the positions of its first and last records, and the record that holds it. */
-export type MessageGroup = { id: string; first: number; last: number; record: any };
+export type MessageGroup = { id: string; first: number; last: number; record: MessageRecord };
 
 /** The wake a turn at a given time belongs to, and the subjects its record names. */
 export type Owner = (at: number) => { id: string | null; row: number | null; pr: number | null; repo: string | null; rows?: number[]; prs?: number[]; cause: string | null; causeKey: string | null };

@@ -8,7 +8,7 @@ import type { TraceEvent } from "../store.ts";
 import { appendEvents, eventsForRow, readStore } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
 import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
-import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
+import type { OpenedOptions, RunFields } from "./github-events.types.ts";
 
 /**
  * Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
@@ -69,7 +69,7 @@ const ISSUES = {
  * @param options.draft the pull object's draft flag, absent when not read
  */
 const fakeGh = ({ runs = RUNS, pull = PR_TIMELINE, draft } = {}) => {
-  const seen: any[] = [];
+  const seen: string[] = [];
   const gh = (commandArguments: string[]) => {
     seen.push(commandArguments[0]);
     const path = commandArguments[0].split("?", 1)[0];
@@ -87,8 +87,8 @@ const fakeGh = ({ runs = RUNS, pull = PR_TIMELINE, draft } = {}) => {
 };
 
 const read = (gh = fakeGh()) => readGithubEvents({ rows: [3508], prs: [3406], repo: REPO, gh });
-const pullKinds = (events: any[]) => events.filter((event: PullEvent) => event.pr === 3406).toSorted((a: TimedEvent, b: TimedEvent) => a.at - b.at || a.id.localeCompare(b.id)).map((event: KindedEvent) => event.kind);
-const rowKinds = (events: any[]) => events.filter((event: RowEvent) => event.row === 3508).toSorted((a: TimedEvent, b: TimedEvent) => a.at - b.at).map((event: KindedEvent) => event.kind);
+const pullKinds = (events: TraceEvent[]) => events.filter((event) => event.pr === 3406).toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id)).map((event) => event.kind);
+const rowKinds = (events: TraceEvent[]) => events.filter((event) => event.row === 3508).toSorted((a, b) => a.at - b.at).map((event) => event.kind);
 
 /**
  * What the reader MUST find in the fixture. Every positive control below runs a reader that lacks one source through THIS and expects it to fail.
@@ -195,7 +195,7 @@ test("CALLS: only `gh api` REST paths, counted; the commits asked for are the he
 });
 
 /** A `gh` that fails with HTTP 403 for any path that holds `needle`, and answers the rest as the fixture does. */
-const failing = (needle: string) => (commandArguments: (string|any[])[]) => {
+const failing = (needle: string) => (commandArguments: string[]) => {
   if (commandArguments[0].includes(needle)) throw Object.assign(new Error("HTTP 403 rate limit"), { stderr: "HTTP 403" });
   return fakeGh()(commandArguments);
 };

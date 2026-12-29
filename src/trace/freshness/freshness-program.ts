@@ -32,7 +32,9 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import { rolloutId } from "../../ticket-mode/outcomes/codex-turns.ts";
+import type { TranscriptRecord } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { CheckInput, CheckResult, Chunk, IncidentEffectsInput, IncidentEffectsResult, IngestThenCheckInput, IngestThenCheckResult, OwedTurnsInput, SessionsWorkingInput, SplitLines, StoredTurn, StoreFreshnessInput, TimedRecord, TranscriptRoot, Wanted } from "../freshness.types.ts";
 import type { LogLine } from "../index.types.ts";
 import { leaseTrace } from "../reports/memory-share.ts";
@@ -69,7 +71,7 @@ const TRACE = fileURLToPath(new URL("../../commands/trace/trace-cli.ts", import.
  * A line the ingest turns into a `turn`: a Claude `assistant` line with its `message.usage` (the store builds the turn from it), or a Codex `token_usage_record` with its `response_id`. A user line, a tool's result included, makes no turn.
  * @param record one parsed line of a transcript
  */
-const isTurnProducing = (record: any): boolean => (record?.type === "assistant" && !!record.message?.usage) || (record?.type === "token_usage_record" && !!record.payload?.usage && !!record.payload?.response_id);
+const isTurnProducing = (record: TranscriptRecord): boolean => (record?.type === "assistant" && !!record.message?.usage) || (record?.type === "token_usage_record" && !!record.payload?.usage && !!record.payload?.response_id);
 
 const log: LogLine = (line) => process.stderr.write(`${line}\n`);
 
@@ -370,8 +372,8 @@ function acceptedLine(line: string, accept: Wanted): TimedRecord | null {
   return taken.ok ? taken.value : null;
 }
 
-function acceptedRecord(record: any, { by, wanted }: Wanted): TimedRecord | null {
-  if (!wanted(record) || typeof record.timestamp !== "string") return null;
+function acceptedRecord(record: unknown, { by, wanted }: Wanted): TimedRecord | null {
+  if (!isShaped<TranscriptRecord>(record) || !wanted(record) || typeof record.timestamp !== "string") return null;
   const at = Date.parse(record.timestamp);
   return !Number.isNaN(at) && at <= by ? { at, record } : null;
 }
@@ -469,7 +471,7 @@ function hasMessageSince(path: string, since: number, by: number): boolean {
  * @param by the newest time a message may have, in milliseconds
  */
 export function newestMessageAt(path: string, by: number = Infinity): number | null {
-  return newestLineAt(path, by, (record) => MESSAGE_TYPES.has(record?.type))?.at ?? null;
+  return newestLineAt(path, by, (record) => MESSAGE_TYPES.has(record.type ?? ""))?.at ?? null;
 }
 
 /**

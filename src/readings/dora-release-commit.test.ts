@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { NpmRepository } from "../dora/github-readers.types.ts";
+import type { Release } from "../dora/index.types.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
+import { isNpmPublished } from "./dora-reading.test.support.ts";
 import type { ReleaseCommitFakes } from "./dora-release-commit.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 
 const NOW = Date.parse("2026-10-05T12:00:00Z");
 const SINCE = "2026-09-21T12:00:00.000Z";
@@ -16,36 +18,36 @@ const ATTESTED = "8fa93b1c6ba9d9ccfabe8c39eadc6318c4fd5449";
 const PROVENANCE = "https://slsa.dev/provenance/v1";
 const PUBLISH_ATTESTATION = "https://github.com/npm/attestation/tree/main/specs/publish/v0.1";
 
-function assertKeepsGitHead(repository: UntypedFixture): void {
+function assertKeepsGitHead(repository: NpmRepository): void {
   const { calls, commits } = readers({});
   const releases = npmReleasesFrom({ document: registryDocument({ gitHead: GIT_HEAD }), repository, since: SINCE, commits });
-  assert.deepEqual(releases.map((release: UntypedFixture) => [release.id, release.commit]), [["0.1.0", GIT_HEAD]], repository.repo);
+  assert.deepEqual(releases.map((release: Release) => [release.id, release.commit]), [["0.1.0", GIT_HEAD]], repository.repo);
   assert.deepEqual(calls, { tag: [], attestation: [] }, `${repository.repo}: nothing asked for`);
 }
 
-function assertTakesAttestedCommit(repository: UntypedFixture): void {
+function assertTakesAttestedCommit(repository: NpmRepository): void {
   const { calls, commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-  assert.deepEqual(releases.map((release: UntypedFixture) => [release.id, release.commit]), [["0.1.0", ATTESTED]], repository.repo);
+  assert.deepEqual(releases.map((release: Release) => [release.id, release.commit]), [["0.1.0", ATTESTED]], repository.repo);
   assert.deepEqual(calls.attestation, [`${repository.release.package}@0.1.0`], `${repository.repo}: the cost is ONE attestation request for the one release`);
 }
 
-function assertLeadTimeUnknown(repository: UntypedFixture): void {
+function assertLeadTimeUnknown(repository: NpmRepository): void {
   const { commits } = readers({});
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
   assert.equal(releases[0].commit, null, repository.repo);
-  const reading = measureRepository(repository, world(releases, repository), { now: NOW }) as UntypedFixture;
+  const reading = measureRepository(repository, world(releases, repository), { now: NOW });
   assert.equal(reading.leadTime, null);
   assert.equal(reading.reasons.leadTime, "ancestry of #13 could not be read");
 }
 
-function assertLeadTimeNumber(repository: UntypedFixture): void {
+function assertLeadTimeNumber(repository: NpmRepository): void {
   const { commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-  const reading = measureRepository(repository, world(releases, repository), { now: NOW }) as UntypedFixture;
+  const reading = measureRepository(repository, world(releases, repository), { now: NOW });
   assert.equal(reading.status, "read");
-  assert.equal(reading.leadTime.changes, 1);
-  assert.ok(Math.abs(reading.leadTime.medianMinutes - 97.697) < 0.001, `merge 08:00:00Z to publish 09:37:41.806Z is 97.697 minutes, read ${reading.leadTime.medianMinutes}`);
+  assert.equal(reading.leadTime?.changes, 1);
+  assert.ok(Math.abs(Number(reading.leadTime?.medianMinutes) - 97.697) < 0.001, `merge 08:00:00Z to publish 09:37:41.806Z is 97.697 minutes, read ${reading.leadTime?.medianMinutes}`);
   assert.equal(reading.reasons.leadTime, undefined, "lead time has no reason to give; this world has no promotions reader, so only the channel readings (#3949) are `unknown`");
 }
 
@@ -92,7 +94,7 @@ function readers(options: ReleaseCommitFakes) {
 /**
  * The population is derived from the project's declaration, so a repository declared there is tested with no change here. The acceptance command points `ATOMAUT_HOST` at that declaration.
  */
-const npmEntries = (): UntypedFixture[] => (homeProjectDeclaration().dora as UntypedFixture[]).filter((entry) => entry.release.kind === "npm");
+const npmEntries = () => homeProjectDeclaration().dora.filter(isNpmPublished);
 
 /** These subtests read the npm population from the project's `dora` declaration. The fixture declares `dora: []`, so there is no release to read, and only the a11ign checkout declares the three repositories of the retro. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
@@ -131,10 +133,10 @@ test("(5) a name reservation is not a release for any metric, and is never looke
   const [repository] = npmEntries();
   const { calls, commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-  assert.deepEqual(releases.map((release: UntypedFixture) => release.id), ["0.1.0"], "two reservations and one release read as ONE release");
+  assert.deepEqual(releases.map((release: Release) => release.id), ["0.1.0"], "two reservations and one release read as ONE release");
   assert.deepEqual(calls.tag, ["v0.1.0"]);
-  const reading = measureRepository(repository, world(releases, repository), { now: NOW }) as UntypedFixture;
-  assert.equal(reading.deploymentFrequency.value, 1);
+  const reading = measureRepository(repository, world(releases, repository), { now: NOW });
+  assert.equal(reading.deploymentFrequency?.value, 1);
   assert.deepEqual([isNameReservation("0.0.0-reserved.0"), isNameReservation("0.0.0-stage"), isNameReservation("0.1.0"), isNameReservation("0.0.1"), isNameReservation("1.0.0-rc.1")], [true, true, false, false, false]);
 });
 
@@ -143,7 +145,7 @@ test("(5b) a package that holds only reservations is `no release yet`, not a rel
   const document = { versions: { "0.0.0-reserved.0": {} }, time: { "0.0.0-reserved.0": PUBLISHED } };
   const releases = npmReleasesFrom({ document, repository, since: SINCE, commits: readers({}).commits });
   assert.deepEqual(releases, []);
-  assert.equal((measureRepository(repository, { ...world(releases, repository), mergedPrs: () => [] }, { now: NOW }) as UntypedFixture).status, "no release yet");
+  assert.equal((measureRepository(repository, { ...world(releases, repository), mergedPrs: () => [] }, { now: NOW })).status, "no release yet");
 });
 
 test("(6) a release older than the window is not looked up at all", { skip: SKIP_FIXTURE }, () => {
@@ -174,7 +176,7 @@ test("(7) the attestation reader takes only a provenance statement's 40-hex gitC
  * @param releases the release list the world is built around
  * @param repository the repository whose releasable paths the merged change touches
  */
-function world(releases: UntypedFixture[], repository: UntypedFixture) {
+function world(releases: Release[], repository: NpmRepository) {
   return {
     releases: () => releases,
     mergedPrs: () => [{ number: 13, mergedAt: MERGED, mergeCommit: ATTESTED, paths: [...(repository.releasablePaths as string[]).map((path) => `${path}index.ts`), "docs/notes.md"], body: null }],

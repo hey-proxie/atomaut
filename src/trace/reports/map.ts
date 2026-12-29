@@ -109,7 +109,7 @@ td.loop-row { color: #b3261e; font-weight: 700; }
 .note { color: #444; max-width: 70rem; }
 `;
 
-const options = (entries: Tally<unknown>[], show: ValueLabel) => (entries.length === 0 ? "none held" : entries.map((entry) => `${esc(show(entry.value))} (${entry.rows})`).join(", "));
+const options = <Value>(entries: Tally<Value>[], show: ValueLabel<Value>) => (entries.length === 0 ? "none held" : entries.map((entry) => `${esc(show(entry.value))} (${entry.rows})`).join(", "));
 
 const EDGE_LEGEND = `<p class="note">Edge width and the number on an edge: rows that took the step. Node colour (darker is dearer), and its dollars: the median spent there. Node wait: the median time there. <strong>Red dashed loops are the waste</strong>, with their counts and dollars. Boarding is not held.</p>`;
 

@@ -1,6 +1,6 @@
 import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { TimedRelease } from "./ancestry-history.types.ts";
-import type { PromotionRecords, Repository } from "./index.types.ts";
+import type { PromotionBlock, PromotionRecords, QualifiedBlock, Repository, UndefinedBlock } from "./index.types.ts";
 
 /**
  * How long a version waited between `next` and `latest`: to the promotion when it has one, else to now (`unpromoted`, the one genuinely waiting). A version never
@@ -12,10 +12,10 @@ export type Wait = { id: string, state: "promoted" | "unpromoted", minutes: numb
 export type UnknownWait = Extract<Wait, { state: "unknown"; }>;
 
 /** The two channel readings when neither can be measured, for a reason that is an answer. */
-export type UndefinedChannels = { promotionLeadTime: object; qualified: object; reason: null; };
+export type UndefinedChannels = { promotionLeadTime: UndefinedBlock; qualified: UndefinedBlock; reason: null; };
 
 /** The two channel readings of a repository, and the reason they could not be read when they could not. */
-export type ChannelBlocks = { promotionLeadTime: object | null; qualified: object | null; reason: string | null; };
+export type ChannelBlocks = { promotionLeadTime: PromotionBlock | UndefinedBlock | null; qualified: QualifiedBlock | UndefinedBlock | null; reason: string | null; };
 
 /** The inputs of the two channel readings: the repository, its versions in the window, its dist-tags, its records and the window's end. */
 export type ChannelBlocksOptions = { repository: Repository; versions: TimedRelease[]; tags?: Record<string, string> | Unreadable; records: PromotionRecords | null; now: number; };

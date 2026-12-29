@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import { stateEntryPath } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { EtagBody, GhFixture, GoOptions, HoldsOverrides, IssuesAndServed, ListReply, LogEntry, NextNumber, ReadingCounts, Reducer, SinceCount, TestBody, TestIssue, TestPage } from "./publish.types.ts";
+import type { BodyReducer } from "./github-reads/conditional-github-reads.types.ts";
+import type { EtagBody, GhFixture, GhState, GoOptions, HoldsOverrides, IssuesAndServed, ListReply, LogEntry, NextNumber, Page, ReadingCounts, SinceCount, TestBody, TestIssue } from "./publish.types.ts";
 import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish-program.ts";
 
 const MINUTE = 60 * 1000;
@@ -31,7 +32,7 @@ const unreachable = () => { throw new Error("gh: HTTP 502"); };
  * @param closed_at the time it closed, as an ISO string
  * @param extra the fields it adds
  */
-const item = (number: number, closed_at: string|any[], extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
+const item = (number: number, closed_at: string, extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
 /** A full page of 100 closed issues from `from`. */
 const full = (from: number) => Array.from({ length: 100 }, (_, index) => ({ number: from + index, closed_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" }));
 /**
@@ -50,7 +51,7 @@ const run = (out: string, over = {}) => publish({ out, repos, rows: () => wanted
 /** A renderer that writes a recognisable page and counts its calls, so "does nothing" is a count and not an inference. */
 function renderer() {
   const calls: string[] = [];
-  const render = ({ kind, row, out }) => {
+  const render = ({ kind, row, out }: Page) => {
     calls.push(kind === "map" ? "map" : `row ${row}`);
     writeFileSync(out, `<!doctype html><title>${kind === "map" ? "Across-rows process map" : `Swimlane row #${row}`}</title>`);
   };
@@ -111,7 +112,7 @@ test("a failure to write is an error, not an empty directory (#3515)", async () 
 test("one failed row does not hold back the others, and the run still fails and does not stamp (#3515)", async () => {
   const out = join(scratch(), "pages");
   const { render } = renderer();
-  const flaky = (page: TestPage) => (page.row === 3512 ? (() => { throw new Error("trace exited 1: gh: HTTP 403"); })() : render(page));
+  const flaky = (page: Page) => (page.row === 3512 ? (() => { throw new Error("trace exited 1: gh: HTTP 403"); })() : render(page));
   await assert.rejects(() => run(out, { render: flaky }), /1 of 3 pages were not regenerated[\s\S]*row-3512\.html: trace exited 1: gh: HTTP 403/);
   assert.ok(existsSync(join(out, MAP_PAGE)) && existsSync(join(out, "row-3406.html")), "the pages that rendered are published");
   assert.equal(existsSync(join(out, "row-3512.html")), false);
@@ -159,8 +160,8 @@ async function withoutErrorLog(body: TestBody) {
  * @param reply answers a request path with the items that path holds
  */
 const reading = (reply: ListReply) => {
-  const asked: any[] = [];
-  return { asked, read: (path: any, reduce: Reducer) => (asked.push(path), reduce(reply(path))) };
+  const asked: string[] = [];
+  return { asked, read: <Kept>(path: string, reduce: BodyReducer<Kept>) => (asked.push(path), reduce(reply(path))) };
 };
 
 test("recentClosedRows reads the issues LIST for rows closed in the window, newest closing first, drops pull requests and a row only commented on; --recent 0 asks nothing (#3515, #3695)", async () => {
@@ -246,7 +247,7 @@ const fixture = () => github({ heads: { [repos[0]]: "aaa111111", [repos[1]]: "bb
  * @param state.heads the commit each repository's main is at, by repository name
  * @param state.closed the closed issues of each repository, by repository name
  */
-function github({ heads: held, closed }) {
+function github({ heads: held, closed }: GhState) {
   const log: LogEntry[] = [];
   const bodyOf = (path: string) => {
     const head = /^repos\/(.+)\/branches\/main$/.exec(path);
@@ -255,7 +256,7 @@ function github({ heads: held, closed }) {
     if (list) return (closed[list[1]] ?? []).toSorted((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)).slice((Number(list[2]) - 1) * 100, Number(list[2]) * 100);
     throw new Error(`gh api ${path}: HTTP 404`);
   };
-  const ask = (path: any, sent: string) => {
+  const ask = (path: string, sent: string | null) => {
     const body = bodyOf(path);
     const current = etagOf(body);
     const status = sent === current ? 304 : 200;
@@ -340,7 +341,7 @@ async function assertEveryPageDrawn(name: string, stored: string | null) {
 /** A renderer whose pages carry the number of the render that made them, so "was not rewritten" is a page that still says the OLD number. */
 function numbered() {
   const calls: string[] = [];
-  const render = ({ kind, row, out }) => {
+  const render = ({ kind, row, out }: Page) => {
     calls.push(kind === "map" ? "map" : `row ${row}`);
     writeFileSync(out, `<title>${kind} ${row ?? ""}</title><!-- render ${calls.length} -->`);
   };

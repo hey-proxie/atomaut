@@ -93,20 +93,14 @@ export type WhyRunInput = { heads: Record<string, string>; stamp: Stamp | null; 
 /** The arguments of a publication, parsed from the command line. */
 export type PublishArguments = { out: string; maxAgeMs: number; recent: number; rows: number[]; calls: number };
 
-/** The fixture of a GitHub read in a test: the answers it gives, and the calls it logs. */
-export type GhFixture = { ask: any; log?: any[]; heads?: any; closed?: any };
+/** What a test's fixture GitHub holds, which a test changes between runs: the head of each repository and its closed issues. */
+export type GhState = { heads: Record<string, string>; closed: Record<string, TestIssue[]> };
 
-/** A page of a test's fixture renderer: its row, kind and output file. */
-export type TestPage = { row: any; kind?: any; out?: any };
-
-/** A page as a test's renderer receives it. */
-export type TestRenderPage = { kind: any; row: any; out: any };
-
-/** A test's renderer of one page. */
-export type RenderPageFunction = (page: TestRenderPage) => void;
+/** The fixture of a GitHub read in a test: the answers it gives, the calls it logs, and what it holds. */
+export type GhFixture = GhState & { ask: Ask; log: LogEntry[] };
 
 /** The options of a test's publisher run: the renderer, the clock and the overrides. */
-export type GoOptions = { render: RenderPageFunction | (() => never); calls?: any[]; at?: number; over?: object };
+export type GoOptions = { render: PageRenderer; calls?: string[]; at?: number; over?: Partial<RunInputs> };
 
 /** The overrides of a test's `pageStillHolds`. */
 export type HoldsOverrides = { wanted?: WantedRow; now?: number; stamp?: Stamp; out?: string };
@@ -115,19 +109,19 @@ export type HoldsOverrides = { wanted?: WantedRow; now?: number; stamp?: Stamp; 
 export type TestIssue = { number: number; closed_at: string; updated_at: string; pull_request?: object };
 
 /** The issues a test's fixture holds, and the list they are served in. */
-export type IssuesAndServed = { issues: any[]; served: any[] };
+export type IssuesAndServed = { issues: TestIssue[]; served: TestIssue[] };
 
 /** The window of a test's closed-rows read: the earliest closing time, the count, and the label of the assertion. */
 export type SinceCount = { since: number; count: number; label: string };
 
 /** One request a test logs: its path, what was sent, and the status answered. */
-export type LogEntry = { path: any; sent: any; status: number };
+export type LogEntry = { path: string; sent: string | null; status: number };
 
 /** The commit of a test's branch reply. */
-export type CommitBody = { sha: any; extra: string };
+export type CommitBody = { sha: string; extra: string };
 
 /** The body a test's ETag is made of: a list, or a commit reply. */
-export type EtagBody = any[] | { commit: CommitBody };
+export type EtagBody = TestIssue[] | { commit: CommitBody };
 
 /** How many reads a test's closed-rows read made, and how many of them were the whole list. */
 export type ReadingCounts = { asked: number; wholeListPages: number };
@@ -138,8 +132,5 @@ export type NextNumber = () => number;
 /** A test's body, which may throw. */
 export type TestBody = () => unknown;
 
-/** A test's reducer of a reply body. */
-export type Reducer = (argument0: any) => any;
-
 /** A test's reply to a list request, by path. */
-export type ListReply = (path?: any) => any;
+export type ListReply = (path: string) => unknown;

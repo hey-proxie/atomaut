@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import type { PullRequest, RowReading } from "../../readings/wakes-per-row.ts";
 import { PRICES, type TraceEvent } from "../store.ts";
-import type { PullFields, ReadingFields, ReportForWeek, RepositoryPullFields, TurnFields, WakeFields, WeekStart } from "./aggregate-fixture.types.ts";
+import type { PullFields, ReadingFields, ReportForWeek, RepositoryPullFields, TurnFields, WakeFields } from "./aggregate-fixture.types.ts";
 import { aggregate } from "./report.ts";
 
 /**
@@ -24,7 +24,7 @@ export const present = <T>(value: T): NonNullable<T> => {
   if (!isFound(value)) throw new Error("the lookup found nothing");
   return value;
 };
-export const assertNear = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
+export const assertNear = (actual: number | string | null, expected: number) => assert.ok(typeof actual === "number" && Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
 
 const SONNET = "claude-sonnet-5-5";
 const serial = { count: 0 };
@@ -123,7 +123,7 @@ export const READINGS = new Map<number, RowReading[]>([
 export const report = (overrides: Partial<Parameters<typeof aggregate>[0]> = {}) => aggregate({
   events: EVENTS, pulls: PULLS, rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "test fixture" }, readings: READINGS, unreadable: ["/x/broken.jsonl"], openRows: [301], ...overrides,
 });
-export const weekOf = (result: ReportForWeek, start: number) => result.weeks.find((week: WeekStart) => week.start === start);
+export const weekOf = (result: ReportForWeek, start: number) => present(result.weeks.find((week) => week.start === start));
 
 export const AGENT_ORG = "a11ign/agent-org";
 export const inRepository = ({ repo, number, row, openedIso, mergedIso }: RepositoryPullFields): PullRequest => ({ repo, number, createdAt: openedIso, mergedAt: mergedIso, body: `Closes ${ROW_REPO}#${row}` });

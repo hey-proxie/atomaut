@@ -2,7 +2,8 @@
  * Reads one page of the board's `gh api graphql` answer into its items, the Status option names and the paging state. A response it does not recognise is refused, never read as a short or empty board.
  */
 import { type BoardItem, describeGraphqlErrors, graphqlErrors } from "../board/board-snapshot-scope.ts";
-import type { PageReading } from "./item-page-parsing.types.ts";
+import { isShaped, onlyShapedItems } from "../lib/shaped.ts";
+import type { ItemAnswer, ItemContent, ItemsNode, ItemWithId, NamedValue, PageAnswer, PageReading } from "./item-page-parsing.types.ts";
 
 /**
  * One page of `gh api graphql`'s response, parsed into `BoardItem[]` plus pagination state. It throws on any shape it does not recognise, because a snapshot that silently records fewer items than the board holds looks complete.
@@ -42,36 +43,43 @@ function refuseGraphqlErrors(parsed: unknown): void {
   }
 }
 
-function itemsNodeOf(parsed: unknown) {
-  const itemsNode = (parsed as any)?.data?.organization?.projectV2?.items;
+function itemsNodeOf(parsed: unknown): ItemsNode {
+  const itemsNode = projectOf(parsed)?.items;
   if (!itemsNode || !Array.isArray(itemsNode.nodes) || !itemsNode.pageInfo) {
     throw new Error(`board-snapshot: gh's response did not have the shape data.organization.projectV2.items -- `
       + `refusing to guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
   }
-  return itemsNode;
+  return { nodes: itemsNode.nodes, pageInfo: itemsNode.pageInfo };
+}
+
+function projectOf(parsed: unknown) {
+  return isShaped<PageAnswer>(parsed) ? parsed.data?.organization?.projectV2 : undefined;
 }
 
 function boardItemOf(node: unknown, index: number): BoardItem {
-  refuseItemWithoutId(node, index);
-  const item = (node as any);
+  const item = itemWithId(node, index);
+  const content = isShaped<ItemContent>(item.content) ? item.content : {};
   return {
     itemId: item.id,
-    number: typeof item.content?.number === "number" ? item.content.number : null,
-    title: typeof item.content?.title === "string" ? item.content.title : null,
+    number: typeof content.number === "number" ? content.number : null,
+    title: typeof content.title === "string" ? content.title : null,
     status: statusNameOf(item.fieldValues?.nodes),
-    state: typeof item.content?.state === "string" ? item.content.state : null,
+    state: typeof content.state === "string" ? content.state : null,
   };
 }
 
-function refuseItemWithoutId(node: unknown, index: number): void {
-  if (typeof (node as any)?.id !== "string") {
+function itemWithId(node: unknown, index: number): ItemWithId {
+  if (!isItemWithId(node)) {
     throw new TypeError(`board-snapshot: item ${index} has no id -- refusing to guess. `
       + `Got: ${JSON.stringify(node).slice(0, 300)}`);
   }
+  return node;
 }
 
+const isItemWithId = (node: unknown): node is ItemWithId => isShaped<ItemAnswer>(node) && typeof node.id === "string";
+
 function statusNameOf(fieldNodes: unknown): string | null {
-  const statusValue = Array.isArray(fieldNodes) ? fieldNodes.find((v: any) => v?.field?.name === "Status") : undefined;
+  const statusValue = Array.isArray(fieldNodes) ? onlyShapedItems<NamedValue>(fieldNodes).find((v) => v.field?.name === "Status") : undefined;
   return typeof statusValue?.name === "string" ? statusValue.name : null;
 }
 
@@ -83,7 +91,7 @@ function statusNameOf(fieldNodes: unknown): string | null {
  * @returns the option names, or null when the response has no options list
  */
 function statusOptionNames(parsed: unknown): string[] | null {
-  const options = (parsed as any)?.data?.organization?.projectV2?.field?.options;
+  const options = projectOf(parsed)?.field?.options;
   if (!Array.isArray(options)) return null;
-  return options.map((o: any) => o?.name).filter((n: unknown) => typeof n === "string");
+  return onlyShapedItems<NamedValue>(options).map((o) => o.name).filter((n) => typeof n === "string");
 }

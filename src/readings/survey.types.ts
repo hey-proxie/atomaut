@@ -25,3 +25,6 @@ export type RunGhOptions = { cwd: string; };
 export type ExitStatusCause = { status?: number };
 /** A caught failure that may carry a message. */
 export type MessageCause = { message?: unknown };
+
+/** A task whose kind none of the above takes, as far as it can be named. */
+export type UnknownTask = { kind?: unknown };

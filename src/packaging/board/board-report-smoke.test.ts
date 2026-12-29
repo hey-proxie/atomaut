@@ -22,7 +22,7 @@ const MINIMAL_FACTS = {
   strays: [],
   latestGate: null,
   gateIsFresh: true,
-  fleetHours: null,
+
   closed: [],
   open: [],
   blockers: [],
@@ -62,7 +62,7 @@ test("#1442 POSITIVE CONTROL: at 07:13Z both zones agree, and in GMT 23:30Z is s
 
 const NOW = Date.parse("2026-09-24T12:00:00Z");
 const row = (number: number, createdAt: string, { state, labels = [], closedAt }: FixtureRow) =>
-  ({ number, createdAt, state, closedAt: closedAt ?? null, labels: labels.map((name) => ({ name })) });
+  ({ number, createdAt, state, ...(closedAt !== undefined && { closedAt }), labels: labels.map((name) => ({ name })) });
 const event = (number: number, event: "labeled" | "unlabeled", { label, at }: LabelEventAt) => ({ number, event, label, at });
 
 const ROWS = [

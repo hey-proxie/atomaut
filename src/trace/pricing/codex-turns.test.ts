@@ -56,7 +56,7 @@ const REVIEWER = [
   running("2026-10-04T20:09:17.473Z", 31_221, 398),
 ];
 
-const read = (lines: any[], { file = "rollout-a.jsonl" } = {}) => eventsOfCodexSession({ text: `${lines.join("\n")}\n`, file, rowRepo: ROW_REPO });
+const read = (lines: string[], { file = "rollout-a.jsonl" } = {}) => eventsOfCodexSession({ text: `${lines.join("\n")}\n`, file, rowRepo: ROW_REPO });
 
 test("TRANSCRIPT ID (#3589): a turn carries the uuid ending its rollout's file name, which `CODEX_THREAD_ID` holds in the shell that session started; a file with no uuid carries none", () => {
   const id = "01a109e5-898a-7183-9545-94bb9ea0c2b3";

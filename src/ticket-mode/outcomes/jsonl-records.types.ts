@@ -10,16 +10,19 @@ export type TranscriptUsage = {
 /** The usage of one model request as a Codex usage record counts it. */
 export type CodexUsage = { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number };
 
+/** One block of a Claude message's content: a tool it called has a name and an input. */
+export type ContentBlock = { type?: string; name?: string; input?: { command?: unknown; file_path?: unknown; notebook_path?: unknown } };
+
 /** The message of a Claude record. `content` is its text or its blocks. */
-export type TranscriptMessage = { id?: string; model?: string; role?: string; content?: unknown; usage?: TranscriptUsage };
+export type TranscriptMessage = { id?: string; model?: string; role?: string; content?: string | ContentBlock[]; usage?: TranscriptUsage };
 
 /** What a Codex record carries: its session's directory, a turn's model, a request's usage or what was sent to the model. */
 export type CodexPayload = { cwd?: string; model?: unknown; type?: string; role?: string; response_id?: string; usage?: CodexUsage };
 
 /** One line of a Claude or Codex session file, as far as its readers name it. Nothing is checked, so every field may be left out. */
 export type TranscriptRecord = {
-  type?: string; timestamp?: string; payload?: CodexPayload; message?: TranscriptMessage;
-  isSidechain?: boolean; isCompactSummary?: boolean; isMeta?: boolean;
+  type?: string; subtype?: string; timestamp?: string; payload?: CodexPayload; message?: TranscriptMessage;
+  isSidechain?: boolean; isCompactSummary?: boolean; isMeta?: boolean; perTurnEffort?: unknown; effort?: unknown;
 };
 
 /** The records and the unreadable lines of a transcript, with where the readable text ends and any unfinished last line begins. */

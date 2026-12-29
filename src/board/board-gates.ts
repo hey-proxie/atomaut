@@ -1,5 +1,6 @@
 // @ts-check
-import type { GateVerdict } from "./board-gates.types.ts";
+import { isShaped } from "../lib/shaped.ts";
+import type { GateVerdict, RecordedGate } from "./board-gates.types.ts";
 /**
  * This file reads no file and starts no process, so CI can test the selection: an import of `board-data.ts`, which spawns `gh` and `git`, would be classed as needing a token. `board-data.ts` re-exports every name, so none of its importers changes.
  */
@@ -21,10 +22,10 @@ const SCRIPT_BANNER = /^> [^\s@]+@\S+ (\S+)(?: \S.*)?$/gm;
  *
  * @param gates the recorded gate runs, of any kind
  */
-export function latestVerdictGate(gates: any[]): any | null {
+export function latestVerdictGate<Gate extends RecordedGate>(gates: Gate[]): Gate | null {
   const candidates = gates.filter(
-    (g: any) => isConformanceGate(g) && worstVerdict(g.output) !== null);
-  return candidates.toSorted((a: any, b: any) => Date.parse(b.at) - Date.parse(a.at))[0]
+    (g) => isConformanceGate(g) && worstVerdict(g.output) !== null);
+  return candidates.toSorted((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""))[0]
     ?? null;
 }
 
@@ -54,12 +55,13 @@ export function latestVerdictGate(gates: any[]): any | null {
  *
  * The name must end at whitespace or the end of the command, not at a word boundary: `rules-real-pages-update` rewrites the baseline and must not count as the conformance job. A quoted job name is the same job.
  *
- * @param gate the recorded gate entry
+ * @param entry the recorded gate entry
  */
-export function isConformanceGate(gate: any): boolean {
-  return /(?:^|\s)-e\s+job=(["']?)rules-real-pages\1(?=\s|$)/.test(String(gate?.command ?? ""))
-    || (/(?:^|\s)-e\s+job=(["']?)release-gate\1(?=\s|$)/.test(String(gate?.command ?? ""))
-      && isRulesRealPagesStage(gate?.output));
+export function isConformanceGate(entry: unknown): boolean {
+  const gate: RecordedGate = isShaped<RecordedGate>(entry) ? entry : {};
+  return /(?:^|\s)-e\s+job=(["']?)rules-real-pages\1(?=\s|$)/.test(String(gate.command ?? ""))
+    || (/(?:^|\s)-e\s+job=(["']?)release-gate\1(?=\s|$)/.test(String(gate.command ?? ""))
+      && isRulesRealPagesStage(gate.output));
 }
 
 /**

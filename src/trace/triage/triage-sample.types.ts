@@ -1,4 +1,5 @@
 import type { TraceEvent } from "../store.ts";
+import type { scoreTriage } from "./triage-sample-program.ts";
 
 /** One row of the labelled sheet: its position, its session and cause, its ledger key, its cost, and the label a person gave it. */
 export type LabelRow = { position: number; session: string; cause: string; causeKey: string; cost: string; label: string; excluded: boolean };
@@ -61,10 +62,13 @@ export type KeyOf<T> = (item: T) => string;
 export type RandomStep = () => number;
 
 /** A drawn sample, as the tests read it: its rows, its strata and its population. */
-export type SampleLike = { rows: any; strata?: SampleStratum[]; population?: number; };
+export type SampleLike = { rows: SampleRow[]; strata?: SampleStratum[]; population?: number; };
 
 /** A scored sample, as the tests read it: the figures with and without the unreadable rows, the excluded rows, and the classes. */
-export type ScoreLike = { withExcluded?: Figures; withoutExcluded?: Figures; excluded?: { positions: number[]; predicted: { position: number; label: string; predicted: string | undefined; }[]; }; classes: any; bar?: Readonly<{ minRows: 5; }>; };
+export type ScoreLike = { withExcluded?: Figures; withoutExcluded?: Figures; excluded?: { positions: number[]; predicted: { position: number; label: string; predicted: string | undefined; }[]; }; classes: ReturnType<typeof scoreTriage>["classes"]; bar?: Readonly<{ minRows: 5; }>; };
 
 /** The cost of one wake, as its sheet line prints it. */
 export type CostText = { usd: number | null; state: string; };
+
+/** One entry of a predictions file: the sheet row it is about, and the label predicted. */
+export type Prediction = { position: number; label: string };

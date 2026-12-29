@@ -1,3 +1,4 @@
+import type { TranscriptRecord } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Episode } from "./freshness/episode-record.types.ts";
 import type { Freshness } from "./freshness/freshness-reading.types.ts";
 import type { Deferral } from "./freshness/freshness-run.types.ts";
@@ -43,10 +44,10 @@ export type Chunk = { end: number; carry: Buffer; lines: string[] };
 export type SplitLines = { carry: Buffer; lines: string[] };
 
 /** A parsed record of a transcript, with the time it was written. */
-export type TimedRecord = { at: number; record: any };
+export type TimedRecord = { at: number; record: TranscriptRecord };
 
 /** What a tail read takes: the time a record may be at most, and which records it wants. */
-export type Wanted = { by: number; wanted: (record: any) => boolean };
+export type Wanted = { by: number; wanted: (record: TranscriptRecord) => boolean };
 
 /** A turn of the store: its time, and the transcript it was built from (absent for a turn that has none). */
 export type StoredTurn = { at: number; transcript?: string };

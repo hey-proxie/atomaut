@@ -1,11 +1,12 @@
 /**
  * Reads the items one mutation touches, one request each, and refuses any answer it cannot read as a whole, so a partial list is never taken for "not on the board".
  */
+import { isShaped, onlyShapedItems } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "./graphql-error-reading.ts";
-import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
+import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, StatusValue, TouchedAnswer, TouchedIssue, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
 
 /**
  * The board is the organization's Project, not a user's: a user-level Project stays behind when a repository moves.
@@ -54,15 +55,20 @@ function readTouchedItemText(issue: number, request: GhRequest): string {
  */
 function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
   const issue = touchedIssue(raw, issueNumber);
-  const node = issue.projectItems.nodes.find((n: any) => n?.project?.number === PROJECT_NUMBER);
+  const node = onlyShapedItems<ProjectItemNode>(issue.projectItems.nodes).find((n) => n.project?.number === PROJECT_NUMBER);
   if (node === undefined) return null;
   return {
     itemId: itemIdOf(node, issueNumber),
     number: issue.number,
     title: typeof issue.title === "string" ? issue.title : null,
-    status: typeof node.fieldValueByName?.name === "string" ? node.fieldValueByName.name : null,
+    status: statusOf(node),
     state: typeof issue.state === "string" ? issue.state : null,
   };
+}
+
+function statusOf(node: ProjectItemNode): string | null {
+  const value = isShaped<StatusValue>(node.fieldValueByName) ? node.fieldValueByName : {};
+  return typeof value.name === "string" ? value.name : null;
 }
 
 function itemIdOf(node: ProjectItemNode, issueNumber: number): string {
@@ -81,25 +87,28 @@ function itemIdOf(node: ProjectItemNode, issueNumber: number): string {
  * @param raw the touched issue's raw response text
  * @param issueNumber the issue the response must be about
  */
-function touchedIssue(raw: string, issueNumber: number): any {
+function touchedIssue(raw: string, issueNumber: number): TouchedIssue {
   const parsed = parseTouchedResponse(raw, issueNumber);
-  refuseUnexpectedShape(parsed, issueNumber);
-  const issue = (parsed as any)?.data?.repository?.issue;
+  const issue = issueOfExpectedShape(parsed, issueNumber);
   refusePartialItemList(issue.projectItems, issueNumber);
   return issue;
 }
 
-function refuseUnexpectedShape(parsed: unknown, issueNumber: number) {
-  const data = (parsed as any)?.data;
+function issueOfExpectedShape(parsed: unknown, issueNumber: number): TouchedIssue {
+  const data = isShaped<TouchedAnswer>(parsed) ? parsed.data : undefined;
   const issue = data?.repository?.issue;
-  const itemsNode = issue?.projectItems;
-  const isUnexpectedShape = typeof data?.organization?.projectV2?.id !== "string" || issue?.number !== issueNumber
-    || !Array.isArray(itemsNode?.nodes) || typeof itemsNode.totalCount !== "number";
-  if (isUnexpectedShape) {
+  if (typeof data?.organization?.projectV2?.id !== "string" || !isTouchedIssue(issue, issueNumber)) {
     throw new Error(`board-snapshot: gh's response for #${issueNumber} did not have the shape `
       + "data.organization.projectV2 + data.repository.issue.projectItems for that issue -- refusing to guess. "
       + `Got: ${JSON.stringify(parsed).slice(0, 300)}`);
   }
+  return issue;
+}
+
+function isTouchedIssue(issue: unknown, issueNumber: number): issue is TouchedIssue {
+  if (!isShaped<TouchedIssue>(issue) || issue.number !== issueNumber) return false;
+  const items: Partial<ProjectItemsPage> | undefined = issue.projectItems;
+  return Array.isArray(items?.nodes) && typeof items.totalCount === "number";
 }
 
 function refusePartialItemList(itemsNode: ProjectItemsPage, issueNumber: number) {

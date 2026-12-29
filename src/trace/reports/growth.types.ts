@@ -6,9 +6,6 @@ export type Message = { id: string; first: number; last: number; thread: "main" 
 /** One request of a transcript, with its growth in tokens, the reason it has none, and the tool that wrote the tokens. */
 export type Request = { session: string; thread: "main" | "side"; id: string; at: number; cacheRead: number; growth: number | null; reason: string | null; tool: string | null; calls: string[]; commands: string[]; };
 
-/** The content block of a transcript record, as far as the growth reading looks at it. */
-export type ContentBlock = { type?: string; name?: string; input?: { command?: unknown; }; };
-
 /** What the reading keeps of a thread between two of its requests: the request before, and what wrote its tokens. */
 export type ThreadState = { prior: Message; writer: string; writerCalls: string[]; writerCommands: string[]; priorShrank: boolean; };
 
@@ -61,7 +58,7 @@ export type ResultSpec = { sidechain?: boolean };
 export type MessageSpec = { id: string; read: number; tools: string[]; blocks?: number; };
 
 /** The fields a fixture step is built from, each optional. */
-export type StepSpec = { id?: any; read?: any; tools?: any; sidechain?: any; commands?: any; output?: any; blocks?: any; };
+export type StepSpec = { id?: string; read?: number; tools?: string[]; sidechain?: boolean; commands?: string[]; output?: number; blocks?: number; };
 
 /** A fixture record that marks a window: a compaction, a boundary or a clear, or a plain text line. */
 export type Marker = string | { type: string; timestamp: string; isCompactSummary: boolean; message: { role: string; content: string; }; } | { type: string; timestamp: string; isMeta: boolean; message: { role: string; content: string; }; } | { type: string; subtype: string; timestamp: string; };

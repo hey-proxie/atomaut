@@ -14,7 +14,7 @@ export type Named = { number: number; isPull: boolean; repo: string | null; };
 export type NamedPath = { subject: Named; rowRepo: string; };
 
 /** The answer already in hand for one read, and the reader that makes every other read. */
-export type ReplayOptions = { path: string; reply: any; gh: Gh; };
+export type ReplayOptions = { path: string; reply: unknown; gh: Gh; };
 
 /** The inputs of reading when the packages' moves closed: the rows' repository, the code the packages are declared in, and the reader. */
 export type MovesInput = { rowRepo: string; code: readonly { repo: string }[]; gh: Gh; };
@@ -28,11 +28,17 @@ export type MergeWindow = { from: number; to: number; };
 /** The inputs of listing one repository's merged pull requests in a window. */
 export type MergedPullsInput = { repo: string; window: MergeWindow; gh: Gh; };
 
+/** One pull request of the pull requests list, as far as it is read. */
+export type ListedPull = { number: number; created_at: string; updated_at?: string; merged_at: string | null; body: string | null; };
+
+/** One entry of the issues list, as far as the open rows read it. */
+export type OpenIssue = { number: number; pull_request?: unknown; };
+
 /** The inputs of the two counted lists a run needs before it places a week: the repositories, the rows' repository, the window, and the budgeted reader. */
 export type ListingsInput = { repos: string[]; rowRepo: string; window: MergeWindow; gh: ReturnType<typeof budgetedGh>; budget: number; };
 
 /** The inputs of reading a REST list, one page at a time. */
-export type PagedListInput = { gh: Gh; path: string; parameters?: string[]; done?: (page: any[]) => boolean; };
+export type PagedListInput = { gh: Gh; path: string; parameters?: string[]; done?: (page: unknown[]) => boolean; };
 
 /** The inputs of the error a stopped listing throws: the budgeted reader that stopped, the budget, and the cause. */
 export type ListingStop = { gh: ReturnType<typeof budgetedGh>; budget: number; cause: unknown; };
@@ -83,4 +89,4 @@ export type NamedOutcome = { rowRepo: string; gh: ReturnType<typeof budgetedGh>;
 export type NamedFailureInput = { rowRepo: string; validators: KeptValidators; unread: string[]; failed: NamedFailure[]; };
 
 /** The items of one REST list, read page by page, and whether the reading reached what was wanted. */
-export type PagedList = { items: any[]; reached: boolean; };
+export type PagedList = { items: unknown[]; reached: boolean; };

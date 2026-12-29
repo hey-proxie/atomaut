@@ -3,7 +3,7 @@
  */
 import { firstContaining } from "./ancestry-history.ts";
 import type { FixRow, TimedRelease } from "./ancestry-history.types.ts";
-import type { Regression } from "./index.types.ts";
+import type { LeadTimeBlock, Regression } from "./index.types.ts";
 import { median } from "./median-of.ts";
 import type { AddLeadTimeOptions, ChangeFailureOptions, DeploymentOptions, LeadTimeOptions, LeadTimeResult, LeadTimes, OldestCommitOptions, RestoreOptions, RestoreTally, TimedCommit } from "./metric-measures.types.ts";
 import { FAILURE_FOLLOW_HOURS, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
@@ -119,7 +119,7 @@ function addLeadTime(times: LeadTimes, { pr, context, now }: AddLeadTimeOptions)
   return true;
 }
 
-function leadTimeBlock({ minutes, unreleased }: LeadTimes): object {
+function leadTimeBlock({ minutes, unreleased }: LeadTimes): LeadTimeBlock {
   const all = [...minutes, ...unreleased.map((u) => u.minutes)];
   const oldest = unreleased.length === 0 ? null : Math.max(...unreleased.map((u) => u.minutes));
   return { medianMinutes: median(all), maxMinutes: all.length === 0 ? null : Math.max(...all), changes: all.length, unreleased: unreleased.length, oldestUnreleasedMinutes: oldest,

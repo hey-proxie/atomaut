@@ -4,8 +4,9 @@
 import { execFileSync } from "node:child_process";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
-import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, TimedStart } from "./read-budget.types.ts";
+import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, Thrown, TimedStart } from "./read-budget.types.ts";
 
 /** An npm registry document for a long-lived package is large. */
 export const MAX_BUFFER = 256 * 1024 * 1024;
@@ -68,13 +69,13 @@ function bounded(command: string, arguments_: string[], start: TimedStart): stri
   const timeout = Math.min(readLimits.timeoutMs, startable(call));
   try {
     return start(timeout);
-  } catch (error: any) {
-    if (error?.code !== "ETIMEDOUT") throw error;
+  } catch (error) {
+    if (!isShaped<Thrown>(error) || error.code !== "ETIMEDOUT") throw error;
     throw timedOutRead(call, timeout, error);
   }
 }
 
-function timedOutRead(call: string, timeout: number, error: any): Error {
+function timedOutRead(call: string, timeout: number, error: unknown): Error {
   const timedOut = `${call} timed out after ${durationOf(timeout)}${timeout < readLimits.timeoutMs ? `, all that was left of this repository's read budget (a call's own limit is ${durationOf(readLimits.timeoutMs)})` : ""}`;
   readLimits.timedOut.push(timedOut);
   return new Error(timedOut, { cause: error });

@@ -1,5 +1,5 @@
 import type { Context, FixRow, TimedRelease } from "./ancestry-history.types.ts";
-import type { MergedPr, Regression } from "./index.types.ts";
+import type { LeadTimeBlock, MergedPr, Regression } from "./index.types.ts";
 
 /** A commit with the time it was merged or fixed, in ms. */
 export type TimedCommit = { commit: string; at: number; };
@@ -20,7 +20,7 @@ export type ChangeFailureOptions = { inWindow: TimedRelease[]; fixes: TimedRelea
 export type LeadTimeOptions = { releasable: MergedPr[]; context: Context; now: number; };
 
 /** The lead time block of a reading, and the reason it could not be read when it could not. */
-export type LeadTimeResult = { block: object | null; reason: string | null; };
+export type LeadTimeResult = { block: LeadTimeBlock | null; reason: string | null; };
 
 /** The minutes each released merge waited, and each unreleased merge at its current age. */
 export type LeadTimes = { minutes: number[]; unreleased: { number: number; minutes: number; }[]; };

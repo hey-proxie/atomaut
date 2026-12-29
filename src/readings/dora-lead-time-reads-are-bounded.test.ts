@@ -20,9 +20,10 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import type { Readers } from "../dora/index.types.ts";
 import { readRepository } from "./dora.ts";
 import type { LimitsFake } from "./dora-lead-time-reads-are-bounded.types.ts";
-import type { RangeArguments, UntypedFixture } from "./index.types.ts";
+import type { RangeArguments } from "./index.types.ts";
 const MIN_RELEASES = 150;
 const RELEASES = 160;
 const COMPARE_MS = 1000;
@@ -40,7 +41,7 @@ const minute = (index: number) => FIRST_RELEASE_AT + index * MS_PER_MINUTE;
 
 /** Release `i` is published at minute `i` and built from chain commit `i`; the change merged as commit `k` ships in release `k`, `SHIPS_AFTER_MS` after it merged. */
 const releases = chain.map((commit, index) => ({ id: `v${index}`, publishedAt: new Date(minute(index)).toISOString(), commit, deprecated: false }));
-const change = (index: number) => ({ number: index, mergedAt: new Date(minute(index) - SHIPS_AFTER_MS).toISOString(), mergeCommit: chain[index], paths: [`src/${index}.mjs`] });
+const change = (index: number) => ({ number: index, mergedAt: new Date(minute(index) - SHIPS_AFTER_MS).toISOString(), mergeCommit: chain[index], paths: [`src/${index}.mjs`], body: null });
 const everyChange = chain.slice(1).map((_, offset) => change(offset + 1));
 /**
  * A side release's commit: not in any range of the chain, cut from `chain[index]` as `Release x.y.z`.
@@ -56,10 +57,10 @@ const realNow = Date.now;
 afterEach(() => { Date.now = realNow; fake.ms = 0; });
 
 function assertUnreleasedAtItsAge(refused: Set<string>): void {
-  const { readers, heads } = fixtureReaders({ refused, merged: [change(10), change(140), { number: 900, mergedAt: new Date(NOW - 60 * MS_PER_MINUTE).toISOString(), mergeCommit: sha(RELEASES + 5), paths: ["src/c.mjs"] }] });
+  const { readers, heads } = fixtureReaders({ refused, merged: [change(10), change(140), { number: 900, mergedAt: new Date(NOW - 60 * MS_PER_MINUTE).toISOString(), mergeCommit: sha(RELEASES + 5), paths: ["src/c.mjs"], body: null }] });
   const reading = read(readers);
-  assert.equal(reading.leadTime.unreleased, 1);
-  assert.equal(reading.leadTime.oldestUnreleasedMinutes, 60);
+  assert.equal(reading.leadTime?.unreleased, 1);
+  assert.equal(reading.leadTime?.oldestUnreleasedMinutes, 60);
   assert.ok(heads.length <= bound(3) + 1);
 }
 
@@ -90,11 +91,11 @@ function fixtureReaders({ refused = new Set<string>(), shipped = releases, merge
         const status = isAhead ? "ahead" : (to === from ? "identical" : "behind");
         return { status, commits: status === "ahead" ? [...chain.slice(from + 1, to + 1), ...(cutFrom === undefined ? [] : [head])] : [] };
       },
-    } as UntypedFixture,
+    },
   };
 }
 
-const read = (readers: UntypedFixture, limits?: LimitsFake) => readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, limits: limits ?? { repositoryMs: BUDGET_MS } }) as UntypedFixture;
+const read = (readers: Readers, limits?: LimitsFake) => readRepository({ repository: REPOSITORY, readers, now: NOW, limits: limits ?? { repositoryMs: BUDGET_MS } });
 
 test("the fixture is a repository that releases on every merge: at least 150 releases, a change in each, more of them than the budget buys reads of", () => {
   assert.ok(releases.length >= MIN_RELEASES, `${releases.length} releases`);
@@ -107,10 +108,10 @@ test("a repository releasing on every merge reads its lead time inside the budge
   const reading = read(readers);
   assert.equal(reading.status, "read");
   assert.equal(reading.reasons.leadTime, undefined);
-  assert.equal(reading.leadTime.changes, everyChange.length);
-  assert.equal(reading.leadTime.unreleased, 0);
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
-  assert.equal(reading.leadTime.maxMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.changes, everyChange.length);
+  assert.equal(reading.leadTime?.unreleased, 0);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.maxMinutes, SHIPS_AFTER_MINUTES);
   assert.deepEqual(heads, [NEWEST]);
 });
 
@@ -119,7 +120,7 @@ test("with the newest release's range REFUSED the search bisects the releases: t
   const { readers, heads } = fixtureReaders({ refused: new Set([NEWEST]), merged });
   const reading = read(readers);
   assert.equal(reading.reasons.leadTime, undefined);
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
   assert.ok(heads.length > 1, "the control: the fallback really did ask releases of their own ranges");
   assert.ok(heads.length <= bound(merged.length) + 1, `${heads.length} compares, bound ${bound(merged.length) + 1} (the refused newest one included)`);
   assert.equal(new Set(heads).size, heads.length, "a release answered once is remembered for every later change");
@@ -149,7 +150,7 @@ test("a compare REFUSED in the middle of the bisection ends unknown, never the n
 test("a release the ordered history places is not asked of its own range, so refusing it changes nothing", () => {
   const { readers, heads } = fixtureReaders({ refused: new Set([chain[80]]) });
   const reading = read(readers);
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
   assert.ok(!heads.includes(chain[80]));
 });
 
@@ -159,9 +160,9 @@ test("tags that are one-commit side releases, in no range, are placed by their o
   const parentsAsked: string[] = [];
   const parents = new Map(tagged.map((release, index) => [release.commit, chain[index]]));
   const reading = read({ ...readers, parentOf: (_repository: unknown, commit: string) => { parentsAsked.push(commit); return parents.get(commit) ?? null; } });
-  assert.equal(reading.leadTime.changes, everyChange.length);
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
-  assert.equal(reading.leadTime.maxMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.changes, everyChange.length);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.maxMinutes, SHIPS_AFTER_MINUTES);
   assert.equal(heads.length, 1, "the newest release's own range, and nothing per release");
   assert.ok(parentsAsked.length >= MIN_RELEASES, "the control: the releases really were placed through their parents");
   assert.equal(new Set(parentsAsked).size, parentsAsked.length, "a parent is looked up once per release, not once per change");
@@ -172,7 +173,7 @@ test("side-commit releases whose parents cannot be read are asked of their own r
   const merged = [change(10), change(140)];
   const { readers, heads } = fixtureReaders({ shipped: tagged, merged });
   const reading = read({ ...readers, parentOf: () => null });
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
   assert.ok(heads.length > 1, "the control: every answer but the newest release's was a read of that release's own range");
   assert.ok(heads.length <= bound(merged.length) + 1, `${heads.length} compares, bound ${bound(merged.length) + 1}`);
 });
@@ -184,7 +185,7 @@ test("a backport published after a newer release, cut from older history, does n
   const { readers, heads } = fixtureReaders({ shipped, merged: [change(10), change(BACKPORTED)] });
   const reading = read(readers);
   assert.deepEqual(heads, [NEWEST]);
-  assert.equal(reading.leadTime.maxMinutes, SHIPS_AFTER_MINUTES, "a bisection over [v158, backport, v159] would answer v159, a minute and a half late");
+  assert.equal(reading.leadTime?.maxMinutes, SHIPS_AFTER_MINUTES, "a bisection over [v158, backport, v159] would answer v159, a minute and a half late");
 });
 
 test("a change no release contains is unreleased at its age, whichever mechanism answers", () => {

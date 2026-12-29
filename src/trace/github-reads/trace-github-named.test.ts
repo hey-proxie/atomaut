@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { present } from "../../lib/present.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { aggregate } from "../aggregate/report.ts";
 import { readValidators, saveValidators } from "../publish-program.ts";
@@ -11,6 +13,7 @@ import { type TraceEvent } from "../store.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";
 import { at, linesPrintedBy } from "../trace-fixture.ts";
 import type { Validators } from "./conditional-github-reads.types.ts";
+import type { IssueReply } from "./github-events.types.ts";
 import type { FakePages, NamedGhOptions, NamedReadOptions } from "./trace-github-named.types.ts";
 
 /**
@@ -140,11 +143,12 @@ test("NAMED (#3688): a subject GitHub refuses is named with the reason and the n
  * Only a row's own record and a head's check-runs hold their ETag: the timeline and a list were measured not to, so only those are sent one.
  */
 function fakeGithub(pages: FakePages) {
-  const asked: any[] = [];
-  const run = (arguments_: any[]) => {
+  const asked: string[][] = [];
+  const run = (arguments_: string[]) => {
     asked.push(arguments_);
     const sent = arguments_[0] === "-H" ? arguments_[1].replace("If-None-Match: ", "") : null;
-    const page = pages[arguments_.find((argument: string) => argument.startsWith("repos/")).split("?", 1)[0]];
+    const path = present(arguments_.find((argument) => argument.startsWith("repos/")), "the path asked");
+    const page = pages[path.split("?", 1)[0]];
     if (!page) throw Object.assign(new Error("Command failed: gh api\ngh: Not Found (HTTP 404)"), { status: 1, stdout: "HTTP/2.0 404 Not Found\n\n", stderr: "gh: Not Found (HTTP 404)\n" });
     const rate = "X-Ratelimit-Remaining: 4000\nX-Ratelimit-Resource: core";
     return sent === page.etag ? `HTTP/2.0 304 Not Modified\n${rate}\n\n` : `HTTP/2.0 200 OK\nEtag: ${page.etag}\n${rate}\n\n${JSON.stringify(page.body)}`;
@@ -154,21 +158,24 @@ function fakeGithub(pages: FakePages) {
 
 const ROW_12 = "repos/a11ign/a11ign/issues/12";
 
+/** The login `reply` names as its user's. */
+const loginOf = (reply: unknown) => present(isShaped<IssueReply>(reply) ? reply.user : null, "the reply's user").login;
+
 const rowPages = (etag = 'W/"a"', timeline: unknown[] = []) => ({ [ROW_12]: { etag, body: { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } } }, [`${ROW_12}/timeline`]: { etag: 'W/"t"', body: timeline } });
 
 test("VALIDATED (#4097): a row's own record is asked with the ETag it was given, a 304 reads nothing again, and a changed reply replaces what was kept", () => {
   const github = fakeGithub(rowPages());
   const held: Validators = new Map();
   const first = meteredGhApi({ held, now: 1, run: github.run });
-  assert.equal(first([ROW_12]).user.login, "someone");
+  assert.equal(loginOf(first([ROW_12])), "someone");
   assert.deepEqual(github.asked[0], ["-i", ROW_12], "NEGATIVE CONTROL: with nothing held the request carries no validator");
   const second = meteredGhApi({ held, now: 2, run: github.run });
-  assert.equal(second([ROW_12]).user.login, "someone", "the 304 is answered from the body kept with the ETag");
+  assert.equal(loginOf(second([ROW_12])), "someone", "the 304 is answered from the body kept with the ETag");
   assert.deepEqual(github.asked[1], ["-H", 'If-None-Match: W/"a"', "-i", ROW_12], "the validator is sent, and `-H` comes first so the gh ledger's first two words (`api -H`) count it apart");
   assert.equal(second.validators.unchanged(ROW_12), true);
   assert.deepEqual(second.rate, { remaining: 4000, resource: "core" }, "a 304 still reports the pool, which the floor and the pool check read");
   const third = meteredGhApi({ held, now: 3, run: fakeGithub(rowPages('W/"b"')).run });
-  assert.equal(third([ROW_12]).user.login, "someone");
+  assert.equal(loginOf(third([ROW_12])), "someone");
   assert.equal(third.validators.unchanged(ROW_12), false, "POSITIVE CONTROL: a changed record is a 200, read whole");
   assert.equal(held.get(ROW_12)?.etag, 'W/"b"', "and the new ETag replaces the old");
 });
@@ -180,7 +187,7 @@ test("VALIDATED (#4097): a timeline and a list are never sent a validator, even 
   const reader = meteredGhApi({ held, now: 2, run: github.run });
   assert.deepEqual(reader([timeline]), [], "the timeline came whole, not the stale copy");
   assert.deepEqual(reader(["-X", "GET", "repos/a11ign/a11ign/pulls", "-f", "state=closed"]), [], "so did the list");
-  assert.equal(reader([ROW_12, "-f", "per_page=1"]).user.login, "someone", "a record's path WITH parameters came whole too");
+  assert.equal(loginOf(reader([ROW_12, "-f", "per_page=1"])), "someone", "a record's path WITH parameters came whole too");
   assert.equal(github.asked.every((arguments_) => arguments_[0] === "-i"), true, "none of the three carried If-None-Match, though a validator was held for each path: a validator is keyed by path alone, so a request with parameters is not the one it was kept for");
   assert.equal(reader.validators.unchanged(timeline), false);
 });

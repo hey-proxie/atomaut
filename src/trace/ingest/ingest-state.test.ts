@@ -11,7 +11,7 @@ import type { TraceEvent } from "../store.ts";
 import { QUIET_MS, readStore } from "../store.ts";
 import { ingestTranscripts, render } from "../trace.ts";
 import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, STATE_VERSION, stateFileFor } from "./ingest-state.ts";
-import type { IdentifiedEvent, StatOf } from "./ingest-state.types.ts";
+import type { StatOf } from "./ingest-state.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const at = (iso: string) => Date.parse(iso);
@@ -45,7 +45,7 @@ const WORKER = [wake("2026-10-04T10:00:00.000Z", "worker-9001", "row 9001 has be
  * A world whose transcripts are written, in the order given, before the first run.
  * @param files the lines of each transcript, keyed by its name
  */
-function worldWith(files: Record<string, any[]>) {
+function worldWith(files: Record<string, string[]>) {
   const transcripts = world();
   for (const [name, lines] of Object.entries(files)) transcripts.write(name, lines);
   return transcripts;
@@ -56,14 +56,14 @@ function world() {
   const root = join(directory, "projects");
   mkdirSync(join(root, "-proj"), { recursive: true });
   const storePath = join(directory, "events.ndjson");
-  const file = (name: any) => join(root, "-proj", `${name}.jsonl`);
-  const write = (name: any, lines: any[]) => writeFileSync(file(name), `${lines.join("\n")}\n`);
-  const append = (name: any, lines: any[]) => appendFileSync(file(name), `${lines.join("\n")}\n`);
+  const file = (name: string) => join(root, "-proj", `${name}.jsonl`);
+  const write = (name: string, lines: string[]) => writeFileSync(file(name), `${lines.join("\n")}\n`);
+  const append = (name: string, lines: string[]) => appendFileSync(file(name), `${lines.join("\n")}\n`);
   const run = (now = NOW, ledger = LEDGER) => ingestTranscripts({ codexRoot: null, root, since: 0, ledger, rowRepo: ROW_REPO, storePath, now }).report;
   return { dir: directory, root, storePath, file, write, append, run, statePath: stateFileFor(storePath), stored: () => readStore(storePath) };
 }
 const byId = (events: TraceEvent[]) => events.toSorted((a, b) => a.id.localeCompare(b.id));
-const size = (lines: any[]) => Buffer.byteLength(`${lines.join("\n")}\n`);
+const size = (lines: string[]) => Buffer.byteLength(`${lines.join("\n")}\n`);
 
 test("(1) a second run over unchanged files reads ZERO bytes of them and adds zero events", () => {
   const transcripts = world();
@@ -253,7 +253,7 @@ const TOOL_USE = JSON.stringify({
   type: "assistant", timestamp: "2026-10-04T10:00:05.000Z", requestId: "req_tu", message: { id: "msg_tu", model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: "pnpm test" } }], usage: usage(30) },
 });
 const AFTER_TOOL = [WORKER[0], TOOL_USE, toolResult("2026-10-04T10:06:05.000Z"), block("2026-10-04T10:06:12.000Z", "msg_after", 40)];
-const afterTool = (events: any[]) => events.find((event: IdentifiedEvent) => event.id === "turn:msg_after");
+const afterTool = (events: TraceEvent[]) => events.find((event) => event.id === "turn:msg_after");
 
 test("(6b) a state written at the PREVIOUS version is a cold start naming the version, and the turn stored without `toolMs` is superseded by the re-read copy that has it (#3680)", () => {
   const PREVIOUS = 2;
@@ -264,7 +264,8 @@ test("(6b) a state written at the PREVIOUS version is a cold start naming the ve
   assert.equal(afterTool(transcripts.stored())?.toolMs, 6 * 60 * 1000, "POSITIVE CONTROL: a read by this build measures the tool, so the stripped copy below is the only reason it is absent");
   writeFileSync(transcripts.storePath, readFileSync(transcripts.storePath, "utf8").split("\n").filter(Boolean).map((line) => JSON.stringify(withoutKeys(JSON.parse(line), "toolMs"))).join("\n") + "\n");
   writeFileSync(transcripts.statePath, JSON.stringify({ ...state, version: PREVIOUS, storeBytes: statSync(transcripts.storePath).size }));
-  assert.equal("toolMs" in afterTool(transcripts.stored()), false, "POSITIVE CONTROL: the store now holds the turn as it was stored before the field existed");
+  const before = present(afterTool(transcripts.stored()), "the turn after the tool");
+  assert.equal("toolMs" in before, false, "POSITIVE CONTROL: the store now holds the turn as it was stored before the field existed");
   const rerun = transcripts.run();
   assert.match(rerun.coldStart ?? "", new RegExp(`not version ${STATE_VERSION}`), "the old state is distrusted, and says which version it is not");
   assert.equal(rerun.read, 1, "the transcript is read again from byte 0 although its size and mtime are unchanged");

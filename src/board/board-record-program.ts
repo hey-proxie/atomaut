@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { everyItemShaped, isShaped } from "../lib/shaped.ts";
 import { collect, reported } from "./board-data.ts";
 import { bodyCapRefusal, document } from "./board-document.ts";
-import type { BoardSources, BoardWithRender, DraftFailure, ExistingRecord, LoadedDraft, OrderedRecord, ParsedDraft, RecordFileRef, RefusalInput, WrittenRecord } from "./board-record.types.ts";
+import type { BoardSources, BoardWithRender, Draft,DraftFailure, ExistingRecord, LoadedDraft, OrderedRecord, ParsedDraft, RecordFileRef, RefusalInput, WrittenRecord } from "./board-record.types.ts";
 
 const HERE = path.dirname(realpathSync(new URL(import.meta.url).pathname));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -14,7 +16,7 @@ const ACHIEVEMENTS_DIR = "docs/board/reported/achievements";
 
 /** The fields a record cannot be written without. `order` and `boardClaim` are optional by design:
  * `board-data.ts` already defaults an absent `order` to the end and falls back to `claim`. */
-const REQUIRED_FIELDS = ["claim", "evidence", "issue", "reportedBy", "at"];
+const REQUIRED_FIELDS: readonly (keyof Draft)[] = ["claim", "evidence", "issue", "reportedBy", "at"];
 
 /** How far apart assigned `order` values sit. `board-data.ts`'s own comment: spacing by tens means
  * inserting between two entries picks a value between them and re-labels nothing. */
@@ -49,7 +51,7 @@ function recordDraft(argv: string[]): WrittenRecord | DraftFailure {
   return writeRecord(loaded.draft, directory, records);
 }
 
-function boardOf(draft: unknown): BoardWithRender {
+function boardOf(draft: Draft): BoardWithRender {
   return { data: boardWithDraft(draft), render: (d) => document(d, { text: "placeholder for measurement" }) };
 }
 
@@ -69,12 +71,12 @@ function readDraft(from: string): LoadedDraft | DraftFailure {
   if ("error" in parsed) {
     return { failure: `board:record: ${from} is not JSON -- ${parsed.error}\n`, exitCode: 2 };
   }
-  return { draft: parsed.draft };
+  return { draft: isShaped<Draft>(parsed.parsed) ? parsed.parsed : {} };
 }
 
 function parseDraft(from: string): ParsedDraft {
   try {
-    return { draft: JSON.parse(readFileSync(from, "utf8")) };
+    return { parsed: JSON.parse(readFileSync(from, "utf8")) };
   } catch (error) {
     return { error: (error as Error).message };
   }
@@ -96,7 +98,7 @@ function usage() {
  * @param [records] the records already on disk, for assigning a free `order`
  * @returns the path written and the order it landed on
  */
-export function writeRecord(draft: any, directory: string, records: OrderedRecord[] = []): WrittenRecord {
+export function writeRecord(draft: Draft, directory: string, records: OrderedRecord[] = []): WrittenRecord {
   const body = draft.order === undefined ? { ...draft, order: nextFreeOrder(records) } : draft;
   const file = path.join(directory, recordFilename(body));
   writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
@@ -109,7 +111,7 @@ export function writeRecord(draft: any, directory: string, records: OrderedRecor
  * duplicate-record shape `board-summary-check.ts` keys `achievements` on `issue` to detect.
  * @param draft the record being written
  */
-export function recordFilename(draft: any): string {
+export function recordFilename(draft: Draft): string {
   const digest = createHash("sha256").update(String(draft.claim)).digest("hex").slice(0, 8);
   return `issue-${draft.issue}-${digest}.json`;
 }
@@ -133,11 +135,11 @@ export function nextFreeOrder(records: OrderedRecord[]) {
  * @param deps.collectData the function that collects the board data since a time, collect by default
  * @param deps.reportedData the function that reads the reported records, reported by default
  */
-export function boardWithDraft(draft: any, { collectData = collect, reportedData = reported }: BoardSources = {}) {
+export function boardWithDraft(draft: Draft, { collectData = collect, reportedData = reported }: BoardSources = {}) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const data = collectData(since);
   const existing = reportedData().achievements ?? [];
-  return { ...data, ...reportedData(), achievements: [...existing, draft] };
+  return { ...data, ...reportedData(), achievements: [...existing, ...everyItemShaped<RecordedAchievement>([draft], "the board draft")] };
 }
 
 /**
@@ -179,9 +181,9 @@ function retireDecisionRefusal(cap: string): string {
  * Pure: which required fields is this draft missing? Named, never counted: a count sends the reader back to the template to work out which fields are missing.
  * @param draft the record the writer intends to add
  */
-export function missingFields(draft: any): string[] {
+export function missingFields(draft: Draft): string[] {
   return REQUIRED_FIELDS.filter((field) => {
-    const supplied = draft?.[field];
+    const supplied = draft[field];
     return supplied === undefined || supplied === null || (typeof supplied === "string" && supplied.trim() === "");
   });
 }
@@ -196,7 +198,7 @@ export function missingFields(draft: any): string[] {
  * @param draft the record the writer intends to add
  * @param records the records already on disk
  */
-export function collisionRefusal(draft: any, records: ExistingRecord[]): string | null {
+export function collisionRefusal(draft: Draft, records: ExistingRecord[]): string | null {
   const sameIssue = records.find((r) => r.issue === draft.issue);
   if (sameIssue) return duplicateIssueRefusal(draft, sameIssue);
   if (draft.order === undefined) return null;
@@ -205,14 +207,14 @@ export function collisionRefusal(draft: any, records: ExistingRecord[]): string 
   return takenOrderRefusal(draft, sameOrder, records);
 }
 
-function duplicateIssueRefusal(draft: any, sameIssue: RecordFileRef): string {
+function duplicateIssueRefusal(draft: Draft, sameIssue: RecordFileRef): string {
   return `board:record REFUSES — issue ${draft.issue} already has a record (${sameIssue.file}).\n`
     + "Nothing was written. `board-summary-check.ts` keys achievements on `issue`, so a second record "
     + "for one issue is two claims wearing one identity. Edit the existing file, or record this under "
     + "the issue it is actually about.";
 }
 
-function takenOrderRefusal(draft: any, sameOrder: RecordFileRef, records: OrderedRecord[]): string {
+function takenOrderRefusal(draft: Draft, sameOrder: RecordFileRef, records: OrderedRecord[]): string {
   return `board:record REFUSES — order ${draft.order} is already held by ${sameOrder.file}.\n`
     + `Nothing was written. The next free order is ${nextFreeOrder(records)}; omit \`order\` entirely and `
     + "this tool assigns it. `order` decides the document's reading sequence, and two records sharing one "

@@ -3,17 +3,19 @@
  * NOTHING RUNS ON IMPORT: loading this file must run nothing, since `node -e "import(...)"` is the only real check that it still loads, and without the guard at the bottom that check would post a board edition as a side effect.
  * The guard at the bottom uses realpathSync because npm's `.bin` symlink makes a non-realpath'd comparison never match.
  */
+import type { IssueRow } from "../board-data/issue-listing.types.ts";
 import { readFlow } from "../board-report/queue-flow-readings.ts";
 import { flow } from "../board-report/queue-flow-section.ts";
 import { conflictMetricsSection, fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { conflictMetrics, countable, daysUntil, gh, git, HOURS_MS, issues, mergeState, MILESTONE, milestone, misAuthored, READ_SET_PATHS, readSetIsNotMain, readyRows, REPO, reported } from "./board-data.ts";
 import type { GhRun } from "./board-data.types.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import type { EditionPostedOptions, OtherTrackersOptions, ToolVersionReader, TrackerReading, TrackerReadRequest } from "./board-report.types.ts";
+import type { EditionPostedOptions, OtherTrackersOptions, QueueFacts, ReportFacts, Thrown, ToolVersionReader, TrackerReading, TrackerReadRequest } from "./board-report.types.ts";
 export { filedAndClosedPerDay, FLOW_DAYS, FLOW_LIST_LIMIT, flowReadings, mergeFlowRows, openRowAges, readyToClaimWaits } from "../board-report/queue-flow-readings.ts";
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
 export { conflictMetricsSection, fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
@@ -24,7 +26,7 @@ const flag = (argv: string[], name: string): string | undefined => argv.find((a)
  * @param all the issues to filter
  * @param since the ISO time a close must be at or after
  */
-const closedSince = (all: any[], since: string) => all.filter((i) => i.state === "CLOSED" && i.closedAt && Date.parse(i.closedAt) >= Date.parse(since));
+const closedSince = (all: IssueRow[], since: string) => all.filter((i) => i.state === "CLOSED" && i.closedAt && Date.parse(i.closedAt) >= Date.parse(since));
 
 /**
  * A row's name where two trackers' rows share one table: `agent-org#7` beside `#7`, because both trackers have a row 7.
@@ -120,7 +122,7 @@ export function editionPosted({ day, issue, now = new Date(), run = gh }: Editio
  * @param now the instant the edition is titled for; its day is London's, from `editionDay`
  * @param readVersion answers the tool version line; injected so a test reads no git
  */
-export function render(editionFacts: any, now: Date = new Date(), readVersion: ToolVersionReader = () => readToolVersionLine()) {
+export function render(editionFacts: ReportFacts, now: Date = new Date(), readVersion: ToolVersionReader = () => readToolVersionLine()) {
   const lines = introduction(editionFacts.sinceLabel, now, readVersion);
   earlierSections(editionFacts, lines);
   laterSections(editionFacts, lines);
@@ -138,7 +140,7 @@ function generatedLine(sinceLabel: string): string {
     + `named — or declared unreported. Window: ${sinceLabel}.`;
 }
 
-function earlierSections(editionFacts: Facts, lines: string[]): void {
+function earlierSections(editionFacts: ReportFacts, lines: string[]): void {
   release(editionFacts, lines);
   blockerTable(editionFacts, lines);
   issuesClosed(editionFacts, lines);
@@ -146,7 +148,7 @@ function earlierSections(editionFacts: Facts, lines: string[]): void {
   authorship(editionFacts, lines);
 }
 
-function laterSections(editionFacts: Facts, lines: string[]): void {
+function laterSections(editionFacts: ReportFacts, lines: string[]): void {
   lastGate(editionFacts, lines);
   fleetHoursSection(editionFacts, lines);
   conflictMetricsSection(editionFacts, lines);
@@ -159,7 +161,7 @@ function laterSections(editionFacts: Facts, lines: string[]): void {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function release(editionFacts: any, lines: string[]) {
+export function release(editionFacts: Pick<ReportFacts, "ms">, lines: string[]) {
   const { ms } = editionFacts;
   lines.push("## Release");
   if (ms) {
@@ -183,7 +185,7 @@ function milestoneLines(ms: NonNullable<ReturnType<typeof milestone>>, lines: st
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function blockerTable(editionFacts: any, lines: string[]) {
+export function blockerTable(editionFacts: Pick<ReportFacts, "blockers">, lines: string[]) {
   const { blockers } = editionFacts;
   lines.push("## Blockers");
   if (blockers.length === 0) {
@@ -194,7 +196,7 @@ export function blockerTable(editionFacts: any, lines: string[]) {
   lines.push("");
 }
 
-function blockerTableLines(blockers: Facts["blockers"]): string[] {
+function blockerTableLines(blockers: ReportFacts["blockers"]): string[] {
   const lines = ["| # | blocker | found by |", "|---|---|---|"];
   for (const blocker of blockers) {
     const by = blocker.labelNames.includes("gate-found") ? "a gate" : "inspection";
@@ -207,7 +209,7 @@ function blockerTableLines(blockers: Facts["blockers"]): string[] {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function issuesClosed(editionFacts: any, lines: string[]) {
+export function issuesClosed(editionFacts: Pick<ReportFacts, "merges" | "closed">, lines: string[]) {
   const { merges, closed } = editionFacts;
   lines.push("## Issues closed");
   if (closed.length === 0) {
@@ -225,7 +227,7 @@ export function issuesClosed(editionFacts: any, lines: string[]) {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function whatMerged(editionFacts: any, lines: string[]) {
+export function whatMerged(editionFacts: Pick<ReportFacts, "merges" | "unpushed" | "since">, lines: string[]) {
   const { merges, unpushed, since } = editionFacts;
   lines.push("## What merged", `**${merges.length}** merge${merges.length === 1 ? "" : "s"} to \`main\` since \`${since}\`, read `
     + "from `git log main --merges`, not from GitHub. **The window is stated because two correct counts "
@@ -257,16 +259,16 @@ function levelStatement(): string {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function authorship(editionFacts: any, lines: string[]) {
+export function authorship(editionFacts: Pick<ReportFacts, "strays">, lines: string[]) {
   const { strays } = editionFacts;
   if (strays.length > 0) lines.push(...authorshipLines(strays));
 }
 
-function authorshipLines(strays: Facts["strays"]): string[] {
+function authorshipLines(strays: ReportFacts["strays"]): string[] {
   return [
     "## Commit authorship — a known defect, not a discovery",
     `${strays.length} commit${strays.length === 1 ? "" : "s"} in this window are authored by an `
-      + `address that is not the repository owner's: ${[...new Set(strays.map((s: any) => s.email))].join(", ")}.`,
+      + `address that is not the repository owner's: ${[...new Set(strays.map((s) => s.email))].join(", ")}.`,
     "",
     AUTHORSHIP_CAUSE,
     "",
@@ -283,7 +285,7 @@ const AUTHORSHIP_CAUSE = "Cause, measured: a test spawned git with `cwd: tmpdir`
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function queue(editionFacts: any, lines: string[]) {
+export function queue(editionFacts: QueueFacts, lines: string[]) {
   const { open, ready, awaiting } = editionFacts;
   lines.push("## Queue", `**Ready ${ready.length}** · **Awaiting merge ${awaiting.length}** · **Open ${open.length}**`);
   if (ready.length > 0) {
@@ -299,7 +301,7 @@ export function queue(editionFacts: any, lines: string[]) {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function otherTrackerSections(editionFacts: any, lines: string[]) {
+export function otherTrackerSections(editionFacts: Partial<Pick<ReportFacts, "otherTrackers">>, lines: string[]) {
   const trackers = editionFacts.otherTrackers ?? [];
   for (const tracker of trackers) trackerSection(tracker, lines);
 }
@@ -316,7 +318,7 @@ function trackerSection(tracker: ReturnType<typeof readOtherTrackers>[number], l
 function trackerRows(tracker: ReturnType<typeof readOtherTrackers>[number], lines: string[]): void {
   const { open = [], ready = [], closed = [] } = tracker;
   lines.push(`**Ready ${ready.length}** · **Open ${open.length}** · **Closed in this window ${closed.length}**`);
-  const link = (r: any) => `- [${trackerRowName(tracker.key, r.number)}](${r.url}) ${r.title}`;
+  const link = (r: IssueRow) => `- [${trackerRowName(tracker.key, r.number)}](${r.url}) ${r.title}`;
   if (ready.length > 0) lines.push("", "Ready:", ...ready.map(link));
   if (closed.length > 0) lines.push("", "Closed:", ...closed.map(link));
 }
@@ -341,8 +343,12 @@ function toolVersionParagraph(readVersion: ToolVersionReader): string {
   try {
     return versionLineOf(readVersion);
   } catch (error) {
-    return `atomaut version not read: ${String((error as any)?.message ?? error).split("\n", 1)[0]}`;
+    return `atomaut version not read: ${String(messageOf(error)).split("\n", 1)[0]}`;
   }
+}
+
+function messageOf(error: unknown): unknown {
+  return (isShaped<Thrown>(error) ? error.message : undefined) ?? error;
 }
 
 function versionLineOf(readVersion: ToolVersionReader): string {
@@ -357,7 +363,7 @@ function versionLineOf(readVersion: ToolVersionReader): string {
  * @param since the ISO time the window starts at
  * @param sinceLabel the window's start, as the report words it
  */
-function facts(since: string, sinceLabel: string) {
+export function facts(since: string, sinceLabel: string) {
   const all = issues();
   const ms = milestone();
   const { merges, unpushed } = mergeState(since);
@@ -368,17 +374,15 @@ function facts(since: string, sinceLabel: string) {
   const { open, blockers, ready, awaiting } = openRowSets(all);
 
   return { since, sinceLabel, all, ms, merges, unpushed, strays, latestGate, gateIsFresh,
-    fleetHours, closed: closedSince(all, since), open, blockers, ready, awaiting, conflict, flow: readFlow(Date.now()),
+    ...(fleetHours !== undefined && { fleetHours }), closed: closedSince(all, since), open, blockers, ready, awaiting, conflict, flow: readFlow(Date.now()),
     otherTrackers: readOtherTrackers({ trackers: homeProjectDeclaration().tracker, since }) };
 }
 
-type Facts = ReturnType<typeof facts>;
-
 function openRowSets(all: ReturnType<typeof issues>) {
-  const open = countable(all.filter((i: any) => i.state === "OPEN"));
-  const blockers = open.filter((i: any) => i.milestone?.title === MILESTONE);
+  const open = countable(all.filter((i) => i.state === "OPEN"));
+  const blockers = open.filter((i) => i.milestone?.title === MILESTONE);
   const ready = readyRows(open);
-  const awaiting = open.filter((i: any) => i.labelNames.includes("awaiting-merge"));
+  const awaiting = open.filter((i) => i.labelNames.includes("awaiting-merge"));
   return { open, blockers, ready, awaiting };
 }
 
@@ -402,6 +406,6 @@ export function readOtherTrackers({ trackers, since, run = gh }: OtherTrackersOp
 
 function readTracker({ key, repo, since, run }: TrackerReadRequest) {
   const all = issues({ run, repo });
-  const open = countable(all.filter((i: any) => i.state === "OPEN"));
+  const open = countable(all.filter((i) => i.state === "OPEN"));
   return { key, repo, open, ready: readyRows(open), closed: closedSince(all, since) };
 }

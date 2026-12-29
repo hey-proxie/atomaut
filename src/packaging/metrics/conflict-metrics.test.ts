@@ -24,8 +24,8 @@ test("mergeLifetimeMinutes: THE MEASUREMENT -- minutes from createdAt to mergedA
 
 test("mergeLifetimeMinutes: a PR missing either timestamp is excluded, not read as zero", () => {
   const prs = [
-    { createdAt: "2026-09-08T00:00:00Z", mergedAt: null },
-    { createdAt: null, mergedAt: "2026-09-08T00:00:00Z" },
+    { createdAt: "2026-09-08T00:00:00Z" },
+    { mergedAt: "2026-09-08T00:00:00Z" },
     { createdAt: "2026-09-08T00:00:00Z", mergedAt: "2026-09-08T00:05:00Z" },
   ];
   assert.deepEqual(mergeLifetimeMinutes(prs), [5]);

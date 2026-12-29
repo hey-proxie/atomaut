@@ -3,6 +3,7 @@
  */
 
 import type { CloneGit } from "./clone-git.types.ts";
+import type { changeFailure, deploymentFrequency, timeToRestore } from "./metric-measures.ts";
 
 /** A repository the DORA reading covers: its GitHub name, how it is released, and the paths whose changes are releasable. */
 export type Repository = { repo: string, release: { kind: "npm", package: string } | { kind: "tag" }, releasablePaths: string[] };
@@ -34,3 +35,20 @@ export type Range = { status: string, commits: string[] };
 
 /** `host.json`'s `clones`, by repository NAME (`agent-org`, not `a11ign/agent-org`). `unreadable` is why the declaration could not be read, so a missing clone is told from a missing declaration. `open` reads a declared clone, through git by default; a test stands one in. */
 export type DeclaredClones = { clones: Readonly<Record<string, string>>; unreadable?: string; open?: (path: string) => CloneGit };
+
+/** The deployment frequency block of a reading. */
+export type FrequencyBlock = ReturnType<typeof deploymentFrequency>;
+/** The lead time block: its median and maximum over the merges, and how long the oldest unreleased one has waited. */
+export type LeadTimeBlock = { medianMinutes: number | null; maxMinutes: number | null; changes: number; unreleased: number; oldestUnreleasedMinutes: number | null; undefinedBecause: string | null };
+/** The `next` to `latest` block of a reading. */
+export type PromotionBlock = { medianMinutes: number | null; maxMinutes: number | null; versions: number; unpromoted: number; superseded: number; oldestUnpromotedMinutes: number | null; undefinedBecause: string | null };
+/** The share of the window's versions that `latest` has pointed at. */
+export type QualifiedBlock = { value: number; qualified: number; published: number; fewVersions: boolean; undefinedBecause: null };
+/** A channel block with nothing to measure, and why. */
+export type UndefinedBlock = { undefinedBecause: string };
+/** The change failure block of a reading. */
+export type FailureBlock = ReturnType<typeof changeFailure>;
+/** The time to restore block of a reading. */
+export type RestoreBlock = ReturnType<typeof timeToRestore>;
+/** Any block a metric is read from. */
+export type MetricBlock = FrequencyBlock | LeadTimeBlock | PromotionBlock | QualifiedBlock | UndefinedBlock | FailureBlock | RestoreBlock;

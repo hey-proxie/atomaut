@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
-import type { ExitStatusCause, GhTask, GrepTask, MessageCause, ReadTask, Result, RunCommand, RunGhOptions, RunGrepOptions, RunReadOptions, SurveyOptions, Task } from "./survey.types.ts";
+import type { ExitStatusCause, GhTask, GrepTask, MessageCause, ReadTask, Result, RunCommand, RunGhOptions, RunGrepOptions, RunReadOptions, SurveyOptions, Task, UnknownTask } from "./survey.types.ts";
 
 /** `Read`'s own default in engineer.md: a whole read only under about 200 lines. */
 export const DEFAULT_READ_LIMIT = 200;
@@ -75,7 +75,8 @@ export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFi
     if (task.kind === "grep") return runGrep(task, { cwd, run });
     if (task.kind === "read") return runRead(task, { cwd, readFile });
     if (task.kind === "gh") return runGh(task, { cwd });
-    return { task, ok: false, error: `unknown task kind ${JSON.stringify((task as any).kind)}` };
+    const unknown: UnknownTask = task;
+    return { task, ok: false, error: `unknown task kind ${JSON.stringify(unknown.kind)}` };
   });
 }
 
