@@ -52,8 +52,8 @@ export const doesNeverFinish = (state: string): boolean => state === "canceled" 
 export const isStoppedFor = (entry: ViewEntry, blocker: ViewBlocker): boolean => (entry.stoppedForBlocker?.keys ?? []).includes(blocker.key);
 
 /**
- * Whether the wait a run was stopped for has ended for a blocker in the tracker's `state`: completed, canceled or a duplicate ({@link doesWaitEndIn}), as the wait's own reading judges it. Merged pull requests do not end it, as they let an ordinary
- * blocker go, since the worker asked for the ticket to be done: a run let go on a merge that leaves its ticket open would declare the same wait again, and be stopped again. PURE.
+ * Whether the wait a run was stopped for has ended for a blocker in the tracker's `state`: completed, canceled or a duplicate ({@link doesWaitEndIn}), as the wait's own reading judges it. Merged pull requests do not end it here, as they let an ordinary
+ * blocker go: a run let go on a merge that leaves its ticket open would declare a wait for the whole ticket again, and be stopped again. A wait its worker declared on a pull request is released by the board instead (`ended-pull-waits.ts`, HEY-557). PURE.
  *
  * @param state the ticket's state in the tracker
  */

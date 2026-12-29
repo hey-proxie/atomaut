@@ -20,7 +20,7 @@ export type BlockedTicket = Readonly<{ key: string; keys: readonly string[]; lis
 /** One "`blocker` blocks `waiter`" relation. */
 export type WaitRelation = Readonly<{ blocker: string; waiter: string }>;
 
-/** What one pass of the ticket waits settles: the waits their deadline ends, the runs to let go of, the wait cycles found and the unlisted reads due. */
+/** What one pass of the ticket waits settles: the waits their deadline ends, the waits on pull requests to read, the runs to let go of, the wait cycles found and the unlisted reads due. */
 export type WaitSettlePlan = Readonly<{ expired: readonly ExpiredWait[]; releases: readonly BlockerRelease[]; pulls: readonly DuePullWaits[]; cycles: readonly WaitCycle[]; reads: readonly UnlistedRead[] }>;
 
 /** A stopped run to queue behind the tickets it waits on: its key, the entry it is, and the wait. */

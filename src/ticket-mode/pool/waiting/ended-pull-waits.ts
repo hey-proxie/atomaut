@@ -25,7 +25,7 @@ export function duePullWaits(entries: readonly Entry[], now: number): DuePullWai
 }
 
 /**
- * Read the pull requests of the tickets the queued runs of `due` wait on, and let go of each wait one has ended. A tracker that cannot be asked changes nothing, and the next pass asks again: the deadline still ends the wait.
+ * Read the pull requests of the tickets the queued runs of `due` wait on, and let go of each wait one has ended. A tracker that cannot be asked ends no wait, and is asked again a minute later: the deadline still ends the wait.
  * @param context the pool's context: its clock, queue store and tracker source
  * @param due the queued stopped runs with waits to read
  */
@@ -35,8 +35,8 @@ export async function releasePullWaits(context: PoolContext, due: readonly DuePu
 
 async function releaseRun(context: PoolContext, { key, waits }: DuePullWaits): Promise<void> {
   const stop = stopOf(context.store.get(), key);
-  const pulled = stop === undefined ? [] : await readPulled(context, key, waits);
   if (stop === undefined) return;
+  const pulled = await readPulled(context, key, waits);
   const mergedBefore = Object.fromEntries(pulled.map(({ waited, wait, pulls }) => [waited, wait.mergedBefore ?? mergedPullsOf(pulls)]));
   update(context, (queue) => recordPullReads(queue, key, { at: stop.at, mergedBefore, now: context.now() }));
   for (const { waited, wait, pulls } of pulled) {

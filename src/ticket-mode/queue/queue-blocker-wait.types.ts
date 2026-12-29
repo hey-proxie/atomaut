@@ -49,6 +49,5 @@ export type FreedKeys = Readonly<{ freed: readonly string[]; release: Release }>
 /** A change to a stopped run's entry, undefined when there is nothing to change. */
 export type StoppedRunChange = (target: Omit<Entry, "cycleRound">) => Omit<Entry, "cycleRound"> | undefined;
 
-
 /** What a read of a stopped run's waits on pull requests found: what had merged at the first read of each key, for the stop recorded at `at`, and when it was read (`now`). */
 export type PullBaselines = Readonly<{ at: number; mergedBefore: Readonly<Record<string, readonly string[]>>; now: number }>;
