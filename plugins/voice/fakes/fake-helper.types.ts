@@ -13,5 +13,8 @@ export type FakeHelperOptions = Readonly<{
 /** One request line the fake helper received: its operation, and what it carries. */
 export type Request = Readonly<Record<string, unknown>>;
 
+/** What removes one test directory. */
+export type DirectoryRemover = (directory: string) => void;
+
 /** What a test made and what must be removed after it: its directories, and the helper it started. */
 export type MadeFakes = { directories: string[]; helper: FakeHelper | null };
