@@ -1,5 +1,7 @@
 # A run gives its cores back while it waits for a suite slot
 
+[ADR 0043](0043-a-suite-starts-when-the-jobserver-leases-it-its-least-cores.md) replaces the wait for a slot: a suite now waits on its lease, and a slot only records a suite that runs. That a run which waits holds no cores still stands.
+
 [ADR 0042](0042-cores-first-then-the-suite-slot.md) replaces the order below, and the 5 minute limit: a run now books its cores before it takes the slot. The parking of a lease stands.
 
 A check is started inside `atomaut budget run`, so it had its cores booked before it asked for one of the two suite slots, and on 2026-12-27 checks that only waited kept the host's cores from everybody else. A run that waits for a slot now has its lease parked: the board books nothing for it until it has the slot, and then books exactly what it had. The order is slot first, cores second, everywhere, so no run holds cores while it waits for a slot.

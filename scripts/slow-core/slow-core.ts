@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { sandboxGitEnvironment } from "../../src/lib/git-environment.ts";
+import { startLeased } from "../../src/suite-slots/leased-start.ts";
 import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold-program.ts";
 import { loadSources } from "../rstest/import-graph.ts";
 import { checkFiles } from "./check.ts";
@@ -65,6 +66,11 @@ async function check(files: readonly string[]): Promise<number> {
     console.log("slow-core: the change affects no end-to-end test file");
     return 0;
   }
+  return (await startLeased({ name: "slow-core" })) ?? await checkInSlot(files);
+}
+
+/** {@link check} of `files` in a suite slot of this process. */
+async function checkInSlot(files: readonly string[]): Promise<number> {
   const onTime = new Set(files.filter((file) => Object.hasOwn(ENDS_ON_TIME, file)));
   await holdSuiteSlot({ label: `slow-core (${root})` });
   const core = values.core === undefined ? firstAllowedCore() : Number(values.core);

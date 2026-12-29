@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { present } from "../../lib/present.ts";
 import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { NICE_LEVEL, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { noBoard } from "./suite-board.test.support.ts";
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -39,9 +40,9 @@ const REFUSE = `${ONLY_THREADS}\n${REFUSE_ALL}`;
 
 /** The environment of a run on this host, outside any slot, that shares the slot directory `directory` and finds `bin` first. */
 const environment = (directory: string, bin: string): NodeJS.ProcessEnv =>
-  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, [SLOT_DIR_ENV]: directory, PATH: `${bin}${delimiter}${process.env.PATH}` });
+  ({ ...process.env, ...noBoard(), CI: undefined, [SLOT_ENV]: undefined, [SLOT_DIR_ENV]: directory, PATH: `${bin}${delimiter}${process.env.PATH}` });
 
-const lockFiles = (directory: string): string[] => Array.from({ length: SLOT_COUNT }, (_, index) => lockFileOf(directory, index));
+const lockFiles = (directory: string): string[] => [0, 1].map((index) => lockFileOf(directory, index));
 /** Whether another process has `file` locked. It tries the lock, because a sandbox with its own pid namespace is shown none of them in `/proc/locks`. */
 const isLocked = (file: string): boolean => spawnSync("flock", ["--nonblock", file, "true"]).status !== 0;
 const runsLogged = (directory: string): number => (existsSync(join(directory, RUNS_LOG)) ? readFileSync(join(directory, RUNS_LOG), "utf8").split("\n").filter(Boolean).length : 0);
@@ -123,7 +124,7 @@ describe("a suite slot refused because ionice failed", () => {
     assert.equal(status, 1, output);
   });
 
-  test("does not queue for a slot when ionice fails outright and every slot is held", async () => {
+  test("does not queue when ionice fails outright, however many suites run", async () => {
     const directory = fresh("slots");
     await holdSlotOf(directory, 0);
     await holdSlotOf(directory, 1);

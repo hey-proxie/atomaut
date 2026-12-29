@@ -9,7 +9,7 @@ import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./des
 import type { World } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
 import type { Lease, ShareAsk } from "./index.types.ts";
-import { capacityOf, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
+import { capacityOf, leastOf, PASSED_OVER_MS,SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 import type { Asked, LeastOption, Small, WaitedAndJobs } from "./reservation.types.ts";
 import { serveJobserver } from "./socket.ts";
 
@@ -157,26 +157,19 @@ test("HEY-306: an ask its own run's lease blocks gets no reservation, and others
   assert.equal(leaseIn(blocked), undefined);
 });
 
-test("HEY-306: an ask short of memory gives the cores up after 10 minutes, and has them again 3 minutes later", () => {
+test("HEY-552: no cores are kept for an ask that is short of memory", () => {
   const { desk, world } = madeUpDesk();
   world.sample = hostSample({ availableBytes: 14 * GB + FLOOR });
   granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 8 * GB }));
   asked(desk, { pid: 1, name: "replay", jobs: 8, minJobs: 8, wait: true });
   after(desk, world, PASSED_OVER_MS);
-  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
-  after(desk, world, MEMORY_KEPT_MS - 1);
-  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
-  after(desk, world, 1);
-  const freed = granted(asked(desk, { pid: 3, jobs: 2 }));
-  desk.release(freed.id);
-  after(desk, world, PASSED_OVER_MS);
-  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
+  assert.ok(granted(asked(desk, { pid: 3, jobs: 2 })));
 });
 
 test("HEY-306: an ask short of cores keeps them for longer than 10 minutes", () => {
   const { desk, world } = kept(8);
-  after(desk, world, MEMORY_KEPT_MS);
-  after(desk, world, MEMORY_KEPT_MS);
+  after(desk, world, SHORT_OF_MEMORY_LIMIT_MS);
+  after(desk, world, SHORT_OF_MEMORY_LIMIT_MS);
   assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
 });
 
@@ -217,7 +210,7 @@ test("HEY-306: brief shortages of memory far apart do not add up to the 10 minut
   const enough = world.sample;
   for (const sample of [short, enough, short]) {
     Object.assign(world, { sample });
-    after(desk, world, sample === enough ? MEMORY_KEPT_MS : 5000);
+    after(desk, world, sample === enough ? SHORT_OF_MEMORY_LIMIT_MS : 5000);
   }
   Object.assign(world, { sample: enough });
   assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
@@ -269,7 +262,7 @@ test("HEY-306: the list names each ask that waits: its run, what it asked, how l
   assert.deepEqual(madeUpDesk().desk.waiting(), []);
   asked(desk, { pid: 1, name: "replay", jobs: 6, wait: true });
   world.now += 60_000;
-  assert.deepEqual(desk.waiting(), [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 60_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+  assert.deepEqual(desk.waiting(), [{ name: "replay", pid: 1, unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 60_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
 });
 
 test("HEY-306: the list marks the ask cores are kept for, with the fewer jobs that would do", () => {

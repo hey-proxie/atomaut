@@ -18,15 +18,16 @@ import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
 import { runUnderSlot, SLOT_DIR_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { environment, freshIn, killAll, pause, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
+import { heldHost, servedBoard } from "./suite-board.test.support.ts";
 import type { FullHost } from "./suite-slot-looks.test.types.ts";
 
 /** How many times a waiting run looks before a slot is freed for it. */
 const LOOKS = 5;
 /** A command that fails while a `flock` still waits on a slot of the folder `$0`. The brackets keep its own command line from matching. */
 const NONE_WAITS = '! grep -qsa -- "no-for[k].$0/slot-" /proc/[0-9]*/cmdline';
-/** The programs a whole wait starts with both slots held, then one freed: the take, and where no lock is shown, a try and a waiting `flock` for each slot before it. */
+/** The programs a whole wait to start ends with, both slots held: the take, and where no lock is shown, a try of each held slot before it. */
 const SHOWN_CALLS = 1;
-const UNSHOWN_CALLS = 5;
+const UNSHOWN_CALLS = 3;
 
 const scratch = temporaryDirectoryForFile("suite-looks-");
 const fresh = freshIn(scratch);
@@ -57,25 +58,36 @@ async function holding(file: string): Promise<ChildProcess> {
 
 const wholeWait = (directory: string): number => (locksAreListed(directory) ? SHOWN_CALLS : UNSHOWN_CALLS);
 
-test("a command that waits for a slot starts no program at each look, and leaves no `flock` waiting once it has one", async () => {
+test("a command that waits to start starts no program at each look, and leaves no `flock` waiting once it has a slot", async () => {
   const host = await fullHost();
+  const held = heldHost();
   let looks = 0;
   const sleep = async (): Promise<void> => {
     looks += 1;
-    if (looks === LOOKS) host.free();
+    assert.equal(host.calls(), 0, "nothing is started while it waits");
+    if (looks === LOOKS) held.open();
     await pause(20);
   };
-  assert.equal(await runUnderSlot({ command: "sh", args: ["-c", NONE_WAITS, host.directory], env: host.env, dir: host.directory, sleep, write: () => {}, output: "ignore" }), 0);
+  assert.equal(await runUnderSlot({ command: "sh", args: ["-c", NONE_WAITS, host.directory], env: { ...host.env, ...held.env }, look: held.look, dir: host.directory, sleep, write: () => {}, output: "ignore" }), 0);
   assert.ok(looks >= LOOKS);
   assert.equal(host.calls(), wholeWait(host.directory));
 });
 
-test("a suite that waits for a slot starts no program at each look", async () => {
+test("a suite that waits to start starts no program at each look", async () => {
   const host = await fullHost();
-  const environment_: Record<string, string | undefined> = { ...host.env, [SLOT_DIR_ENV]: host.directory };
-  const waiting = (): void => void setTimeout(host.free, 200);
-  await holdSuiteSlot({ label: "waits", env: environment_, dir: host.directory, pollMs: 20, write: (text) => { if (text.includes("waiting for one")) waiting(); } });
+  const board = await servedBoard();
+  board.block();
+  const environment_: Record<string, string | undefined> = { ...host.env, ...board.env, [SLOT_DIR_ENV]: host.directory };
+  const said: string[] = [];
+  const holding_ = holdSuiteSlot({ label: "waits", env: environment_, dir: host.directory, pollMs: 20, write: (text) => { said.push(text); } });
+  await until("the wait to be said", () => said.length > 0);
+  await pause(100);
+  assert.equal(host.calls(), 0, "nothing is started while it waits");
+  board.open();
+  const release = await holding_;
   assert.equal(host.calls(), wholeWait(host.directory));
+  await release();
+  await board.close();
 });
 
 test("where no lock is shown, a slot found held is tried again only once it is free, and a wait that ends leaves no `flock` waiting", async () => {

@@ -1,3 +1,4 @@
+import type { ReasonNow } from "../../suite-slots/suite-slot-wait-report.types.ts";
 import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
@@ -27,6 +28,10 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   cgroup: () => string | null;
   /** Name a wait for a lease to the suite slot this process may run in; the answer says it is over. */
   leaseWait?: () => Promise<LeaseAnswered>;
+  /**
+   * Record that a suite waits to start, and say why: `reason` at once, then what `reasonNow` reads, each minute. The answer, called once it no longer waits, ends the record and notes how long it was.
+   */
+  suiteWait?: (reason: string, reasonNow: ReasonNow) => EndWait;
   /** The holders of the host's suite slots that have no lease (HEY-546); left out, none is named. */
   unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
@@ -75,15 +80,15 @@ export type JobserverClient = Readonly<{
   release: (lease: string) => Promise<Released>;
   hold: (ask: HoldAsk) => Promise<Released>;
   stopped: (ask: StoppedAsk) => Promise<StoppedAnswer>;
-  /** Give back what the lease of the process `pid` has booked, until `resume` or until this connection closes (HEY-506). */
+  /** Give back what the lease of the process `pid` has booked, until this connection closes (HEY-506). This release's runs ask with `suite`; the board still serves `park` and `resume` for those of an earlier one. */
   park: (pid: number) => Promise<Released>;
-  /** Book again what the parked lease of the process `pid` had; answers once it is booked. */
-  resume: (pid: number, onWaiting: (reason: string) => void) => Promise<Answer>;
   /** Answer once a suite may start under the lease of the process `pid`, first asked at `askedAt`; this connection is held open while the suite runs (HEY-552). */
   suite: (pid: number, onWaiting: (reason: string) => void, askedAt?: number) => Promise<Answer>;
   /** Resolves when the connection has closed, from either end. */
   closed: Promise<void>;
   close: () => void;
+  /** Lets this process end while the connection is open. */
+  unref: () => void;
   /** Closes the connection as the block that took it with `using` ends. */
   [Symbol.dispose]: () => void;
 }>;
@@ -134,7 +139,7 @@ export type Ledger = readonly Lease[];
 /** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
 export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
-export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
+export type WaitingAsk = Readonly<{ name: string; pid?: number; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; shortOfMemory?: true; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
 
 
 /** Says that a named wait for a lease is over. */
@@ -142,3 +147,6 @@ export type LeaseAnswered = () => Promise<void>;
 
 /** An ask for a lease, which answers when the board or this machine has decided. */
 export type LeaseAsk<T> = () => Promise<T>;
+
+/** Says that a recorded wait is over. */
+export type EndWait = () => void;
