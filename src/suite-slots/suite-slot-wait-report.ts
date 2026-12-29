@@ -60,11 +60,18 @@ function sayWait(options: WaitReportOptions, state: ReportState, reason: string)
 export function sayingAgain(report: WaitReport, reasonNow: ReasonNow, pollMs: number): SayingWhy {
   const said: Said = { reason: null, isLooking: false };
   const tick = setInterval(() => void sayWhenDue(report, reasonNow, said), pollMs);
-  const told = (reason: string): void => {
-    Object.assign(said, { reason });
-    report.say(reason);
+  const told = (reason: string): void => sayTold(report, said, reason);
+  const stop = (): void => {
+    Object.assign(said, { isStopped: true });
+    clearInterval(tick);
   };
-  return { told, stop: () => clearInterval(tick) };
+  return { told, stop };
+}
+
+/** Say on `report` the `reason` the board has told, and keep it in `said`. */
+function sayTold(report: WaitReport, said: Said, reason: string): void {
+  Object.assign(said, { reason });
+  report.say(reason);
 }
 
 /** When a report of `report` is due, say what `reasonNow` reads, else what was `said` last; nothing before anything was said, or while another read runs. */
@@ -72,6 +79,7 @@ async function sayWhenDue(report: WaitReport, reasonNow: ReasonNow, said: Said):
   if (said.reason === null || said.isLooking || !report.isDue()) return;
   Object.assign(said, { isLooking: true });
   const reason = (await reasonNow()) ?? said.reason;
+  if (said.isStopped === true) return;
   report.say(reason);
   Object.assign(said, { reason, isLooking: false });
 }

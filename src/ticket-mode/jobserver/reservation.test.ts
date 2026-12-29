@@ -9,7 +9,7 @@ import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./des
 import type { World } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
 import type { Lease, ShareAsk } from "./index.types.ts";
-import { capacityOf, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
+import { capacityOf, leastOf, PASSED_OVER_MS,SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 import type { Asked, LeastOption, Small, WaitedAndJobs } from "./reservation.types.ts";
 import { serveJobserver } from "./socket.ts";
 
@@ -168,8 +168,8 @@ test("HEY-552: no cores are kept for an ask that is short of memory", () => {
 
 test("HEY-306: an ask short of cores keeps them for longer than 10 minutes", () => {
   const { desk, world } = kept(8);
-  after(desk, world, MEMORY_KEPT_MS);
-  after(desk, world, MEMORY_KEPT_MS);
+  after(desk, world, SHORT_OF_MEMORY_LIMIT_MS);
+  after(desk, world, SHORT_OF_MEMORY_LIMIT_MS);
   assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
 });
 
@@ -210,7 +210,7 @@ test("HEY-306: brief shortages of memory far apart do not add up to the 10 minut
   const enough = world.sample;
   for (const sample of [short, enough, short]) {
     Object.assign(world, { sample });
-    after(desk, world, sample === enough ? MEMORY_KEPT_MS : 5000);
+    after(desk, world, sample === enough ? SHORT_OF_MEMORY_LIMIT_MS : 5000);
   }
   Object.assign(world, { sample: enough });
   assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);

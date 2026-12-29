@@ -155,7 +155,7 @@ async function freeWhenEnded(signal: AbortSignal | undefined, holder: ChildProce
   signal.throwIfAborted();
 }
 
-/** Refused before queueing when `ionice` cannot set the class at all: the second load would otherwise wait for a slot again, only to be refused again. */
+/** Refused before queueing when `ionice` cannot set the class at all: the second load would otherwise wait to start its suite again, only to be refused again. */
 function requireIdleClass(ionice: string): void {
   setIdleClass(ionice, ["/bin/sh", "-c", ":"]);
 }

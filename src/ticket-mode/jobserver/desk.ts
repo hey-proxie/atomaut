@@ -4,9 +4,9 @@
  *
  * A LEASE TAKEN FROM A SERVICE OUTSIDE THE RUNS (HEY-249) records it, so what the service grows by is not counted beside what the lease still reserves.
  *
- * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever. None are kept for one short of memory that no lease's end would free (HEY-552).
+ * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever. None are kept for one short of memory (HEY-552).
  *
- * A LEASE WHOSE RUN WAITS FOR A SUITE SLOT IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had: a wide one that named a least takes the cores that are free (HEY-546).
+ * A LEASE WHOSE RUN WAITS TO START ITS SUITE IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had: a wide one that named a least takes the cores that are free (HEY-546).
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *

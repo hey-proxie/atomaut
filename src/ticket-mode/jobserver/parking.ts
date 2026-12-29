@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A lease whose run waits for a suite slot (HEY-506, `docs/adr/0038-a-run-gives-its-cores-back-while-it-waits-for-a-suite-slot.md`).
+ * A lease whose run waits to start its suite (HEY-506, `docs/adr/0038-a-run-gives-its-cores-back-while-it-waits-for-a-suite-slot.md`, `docs/adr/0043-a-suite-starts-when-the-jobserver-leases-it-its-least-cores.md`).
  *
  * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again: all of it, but for a wide one that named a least number of jobs, which comes back with the cores that are free (HEY-546). Only {@link Parking} keeps anything: who has each lease parked.
  */

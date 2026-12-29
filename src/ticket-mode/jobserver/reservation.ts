@@ -15,8 +15,8 @@ import type { LeastOf } from "./reservation.types.ts";
 /** How long an ask waits before it may start on fewer jobs, and before cores are kept for it. */
 export const PASSED_OVER_MS = 180_000;
 
-/** How long cores are kept for an ask that is short of memory: no lease's end promises memory, so it must not hold the host. */
-export const MEMORY_KEPT_MS = 600_000;
+/** How long an ask may be short of memory and still be one that could start, and so hold its turn: no lease's end promises memory, so it must not hold the host. */
+export const SHORT_OF_MEMORY_LIMIT_MS = 600_000;
 
 /** The most leases of one job that pass a reservation at a time. */
 const MOST_PASSING = 2;

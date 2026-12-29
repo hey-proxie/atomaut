@@ -62,6 +62,16 @@ test("no core is kept for a run that is short of memory, though memory would com
   assert.equal(asked(made.desk, { pid: 5, jobs: 10, memoryBytes: GB, wait: true }).answers[0]?.ok, true);
 });
 
+test("the desk says a run is short of memory when its wait names something else first", () => {
+  const made = madeUpDesk();
+  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + 6 * GB } as typeof made.world.sample;
+  Object.assign(made.world, { state: { state: "pressure", why: "made up", quiet: 0 } });
+  asked(made.desk, { pid: 3, jobs: 3, minJobs: 3, memoryBytes: 6.9 * GB, wait: true });
+  const waiting = present(made.desk.waiting()[0], "the ask that waits");
+  assert.match(waiting.reason, /under pressure/);
+  assert.equal(waiting.shortOfMemory, true);
+});
+
 test("a run short of memory whose words name the cores is still not one that cores would help", () => {
   assert.equal(isHelpedByCores({ reason: "waits for CPU: asks for 3 jobs, 0 free", shortOfMemory: true }), false);
   assert.equal(isHelpedByCores({ reason: "waits for CPU: asks for 3 jobs, 0 free" }), true);

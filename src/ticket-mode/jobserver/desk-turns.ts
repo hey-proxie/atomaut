@@ -9,7 +9,7 @@ import type { Bounds, InTurn, Judging, Reservation, Waiter } from "./desk.types.
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { behindWords, heldBehind, inServingOrder } from "./gives-way.ts";
 import { holderOf, scopeBytes } from "./ledger.ts";
-import { capacityOf, isOneJob, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
+import { capacityOf, isOneJob, PASSED_OVER_MS, roomPast,SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 import { isPassedEnough, isWaitingSuite, suiteAhead, turnWords } from "./suite-asks.ts";
 import { keptWords, namedAsk } from "./waiting.ts";
 
@@ -57,10 +57,10 @@ export function isShortOfMemoryFor(judging: Judging, waiter: Waiter): boolean {
   return shortOfMemory(wantedNow(judging, waiter), { ...look, sample }) !== null || underLeastOn(judging, waiter, look) !== null;
 }
 
-/** Whether leases that end can give `waiter` its cores by `judging`, and it has not been short of memory, which no lease's end promises, for {@link MEMORY_KEPT_MS}. */
+/** Whether leases that end can give `waiter` its cores by `judging`, and it has not been short of memory, which no lease's end promises, for {@link SHORT_OF_MEMORY_LIMIT_MS}. */
 export function canStart(judging: Judging, waiter: Waiter): boolean {
   const { least, capacity } = boundsOf(judging, waiter);
-  return least <= capacity && (judging.now() - waiter.since < MEMORY_KEPT_MS || !isShortOfMemoryFor(judging, waiter));
+  return least <= capacity && (judging.now() - waiter.since < SHORT_OF_MEMORY_LIMIT_MS || !isShortOfMemoryFor(judging, waiter));
 }
 
 /** The fewest jobs `waiter` needs, and the cores it could take once leases end, by `judging`. */

@@ -26,3 +26,15 @@ test("what the board said is said at once, then what it says now, and the last w
   await sleep(20);
   assert.deepEqual([said.slice(0, 3), said.length], [["first", "second", "second"], count]);
 });
+
+test("a reason that is still being read when the wait ends is not said", async () => {
+  const { said, report } = alwaysDue();
+  const reading = Promise.withResolvers<string>();
+  const saying = sayingAgain(report, async () => await reading.promise, 5);
+  saying.told("first");
+  await sleep(20);
+  saying.stop();
+  reading.resolve("late");
+  await sleep(10);
+  assert.deepEqual(said, ["first"]);
+});

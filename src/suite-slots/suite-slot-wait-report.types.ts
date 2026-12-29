@@ -18,7 +18,7 @@ export type BoardConnect = () => Promise<JobserverClient>;
 export type ReasonNow = () => Promise<string | null>;
 
 /** What was last said of a wait, and whether the board is being asked again now. */
-export type Said = { reason: string | null; isLooking: boolean };
+export type Said = { reason: string | null; isLooking: boolean; isStopped?: boolean };
 
 /** Says why a suite waits: `told` what the board said, and `stop` when the wait is over. */
 export type SayingWhy = Readonly<{ told: ToldWhy; stop: () => void }>;
