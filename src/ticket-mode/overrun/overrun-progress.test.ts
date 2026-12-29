@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { World } from "./overrun-pool.types.ts";
 import { AT, jobAt, MINUTE, NOTHING_ON_HEAD, PAST, REPOSITORY, runningUi, START, world } from "./overrun-pool-fixture.ts";
 
@@ -27,7 +28,7 @@ test("HEY-548: a check whose newest step is old, or that has finished none, is s
   const old = world();
   old.checks.checkProgress.set(jobAt(1), { finishedAt: START + MINUTE, step: null });
   assert.equal(await stoppedCard(old), `ui has run 14 min on ${AT}, with no step finished for 13 min, and its longest healthy run took 4: stopped, and it will be run again once`);
-  assert.equal("step" in old.record()!.rerun!.overrun!.checks[0], false, "no step in progress leaves none on the record");
+  assert.equal("step" in present(old.record()?.rerun?.overrun, "the overrun on the record").checks[0], false, "no step in progress leaves none on the record");
   const none = world();
   none.checks.checkProgress.set(jobAt(1), { finishedAt: null, step: "Set up job" });
   assert.match(await stoppedCard(none) ?? "", /with no step finished for 14 min \(in "Set up job"\)/);
