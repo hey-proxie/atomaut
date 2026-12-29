@@ -6,7 +6,7 @@ import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { GITHUB_ROLES } from "../app-token/roles.ts";
 
 /** The wrapper's template, shipped beside this file. */
-export const WRAPPER_TEMPLATE = fileURLToPath(new URL("./gh", import.meta.url));
+export const WRAPPER_TEMPLATE = fileURLToPath(new URL("../wrapper/gh", import.meta.url));
 
 /** Where the minter and the authoring switch are, inside the tool's checkout: this folder, relative to its root. */
 const PLUGIN_FOLDER = "plugins/github";
