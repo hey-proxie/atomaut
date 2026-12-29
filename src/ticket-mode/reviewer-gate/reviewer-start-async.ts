@@ -2,7 +2,7 @@
 
 /**
  * Only the sequencing of awaited calls is written twice: every pure piece the two forms share is exported from the file it lives in and called by both, and `reviewer-start-async.test.ts` holds each pair to the same program calls, in the same order, and the same answer for a success and for each refusal.
- * The synchronous forms are in `reviewer-gate-sync.ts`.
+ * The synchronous forms are in `reviewer-gate-sync.ts` and `reviewer-gate-sync/reviewer-start.ts`.
  */
 
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
@@ -326,7 +326,7 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
   return uncommittedPathsIn(await git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
 }
 
-/** {@link import("../../reviewer/reviewer-gate-sync.ts").spawnReviewer} over an async `herdr` and an async token mint: the same pane opened, the same agent started, the same refusals.
+/** {@link import("../../reviewer/reviewer-gate-sync/reviewer-start.ts").spawnReviewer} over an async `herdr` and an async token mint: the same pane opened, the same agent started, the same refusals.
  * The token is in the tree before the pane opens, so the reviewer reads it and never the key. An outside reviewer has no app.
  *
  * @param order the run order

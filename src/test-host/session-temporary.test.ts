@@ -17,7 +17,7 @@ import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { REPO } from "../project/project-identity.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
-import { spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
+import { spawnReviewer } from "../reviewer/reviewer-gate-sync/reviewer-start.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { queueWriter } from "../ticket-mode/queue-store/queue.ts";

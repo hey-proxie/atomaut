@@ -84,7 +84,8 @@ export function primaryHost(root: string): Record<string, unknown> {
 }
 
 /** The gate's modules, by their place under `src/`: the ones `reviewer-port.ts` loads. */
-export const GATE_FILES = ["reviewer/reviewer-gate-sync.ts", "ticket-mode/reviewer-gate/reviewer-start-async.ts", "ticket-mode/reviewer-gate/reviewer-environment.ts", "ticket-mode/reviewer-gate/reviewer-workspaces.ts",
+export const GATE_FILES = ["reviewer/reviewer-gate-sync.ts", "reviewer/reviewer-gate-sync/reviewer-start.ts", "reviewer/reviewer-gate-sync/checkout-steps.ts", "reviewer/reviewer-gate-sync/removal-steps.ts",
+  "reviewer/reviewer-gate-sync/tree-install.ts", "ticket-mode/reviewer-gate/reviewer-start-async.ts", "ticket-mode/reviewer-gate/reviewer-environment.ts", "ticket-mode/reviewer-gate/reviewer-workspaces.ts",
   "ticket-mode/reviewer-gate/verdict-orders.ts", "ticket-mode/reviewer-gate/gate-declarations.ts", "review/review-trust.ts", "project/project-config.ts", "project/project-identity.ts"];
 
 /**
