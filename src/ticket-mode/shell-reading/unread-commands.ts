@@ -6,7 +6,7 @@
  */
 import { followCommands } from "./git-commands.ts";
 import type { Follower } from "./git-commands.types.ts";
-import { baseName, doesTakeValue, GIT, handedScripts, OPENERS, programAt, runPositions, SHELL } from "./shell-handoffs.ts";
+import { baseName, doesHandOn, doesTakeValue, GIT, OPENERS, programAt, runPositions, SHELL } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-script.types.ts";
 import type { Held, Judged, Reading, Recorded, Seen } from "./unread-commands.types.ts";
 
@@ -107,7 +107,7 @@ function doesRunWrittenFile(command: ShellCommand, { written }: Judged): boolean
 function doesShellReadUnread({ words, heredocs, hereStrings }: ShellCommand): boolean {
   const run = runPositions(words).find((at) => SHELL.test(words[at]) || SOURCES.test(words[at]));
   const shell = run ?? (isKnown(words) ? -1 : words.findIndex((word) => SHELL.test(word)));
-  if (shell < 0 || handedScripts(words).length > 0) return false;
+  if (shell < 0 || doesHandOn(words)) return false;
   const namesFile = words.slice(shell + 1).some((word) => !word.startsWith("-"));
   return namesFile || heredocs.length + hereStrings.length === 0;
 }
