@@ -2,35 +2,19 @@
  * The chairman's ids are written only by this pairing: they are personal data and this repository is public, so nobody types them anywhere.
  */
 
-import { randomInt, timingSafeEqual } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { LinePrinter } from "./index.types.ts";
-import type { Attempting, AttemptRun, ChairmanIds, ClockSource, GetUpdatesInput, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TemporaryFile, UnpairedResult, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
+import type { Attempting, ChairmanIds, ClockSource, PairedResult, PairingOptions, PairingResult, Polled, TemporaryFile, UnpairedResult } from "./pair.types.ts";
+import { createPairingSession, generateCode, judgeBatch, PAIRING_TTL_MS, REFUSAL } from "./pair/pairing-session.ts";
+import { nextOffset, updatesFrom } from "./pair/updates.ts";
 import { TELEGRAM_API } from "./send/bot-api.ts";
-import type { RawUpdate, TelegramBody } from "./wire.types.ts";
 
-
-export const PAIRING_TTL_MS = 10 * 60 * 1000;
-const CODE_LENGTH = 10;
-/** No `0 O 1 I L`: a code is read off a terminal and typed on a phone. 31 symbols over 10 places is about 49 bits. */
-const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const LONG_POLL_SECONDS = 25;
 const EMPTY_BATCH_PAUSE_MS = 1000;
 const MS_PER_SECOND = 1000;
 const CHAIRMAN_FILE_MODE = 0o600;
 const CHAIRMAN_DIRECTORY_MODE = 0o700;
-const PAIR_COMMAND = /^\/pair(?:@\w+)?[ \t]+(\S+)[ \t]*$/;
-
-export const REFUSAL = Object.freeze({
-  expired: "the code has expired",
-  used: "the code was already used",
-  wrong: "the code is wrong",
-  notPrivate: "the message was not sent in a private chat with the bot",
-  malformed: "the update names no sender or chat",
-});
 
 /**
  * Whole seconds to long-poll for: the pairing window may end sooner than a full poll.
@@ -100,169 +84,6 @@ async function recordPairing({ getUpdates, chairmanFile, now, print }: Attemptin
 }
 
 /**
- * ONE pairing attempt's state: the code, when it dies, and whether it has been spent. PURE but for the injected clock.
- * An expired or used-up session refuses before the code is compared, so a late guess learns that the code expired, never that it is close.
- * Anything that is not somebody sending the bot `/pair <code>` is none of pairing's business, and is not worth a line of output.
- * @param options the code, the clock and the lifetime of this attempt
- * @param options.code the code the chairman was shown
- * @param options.now returns the current time, in epoch milliseconds
- * @param options.ttlMs how long the code lives, in milliseconds
- */
-export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: SessionOptions): PairingSession {
-  if (typeof code !== "string" || code === "") throw new TypeError("a pairing code is a non-empty string");
-  const expiresAt = now() + ttlMs;
-  let isSpent = false;
-  return {
-    code,
-    expiresAt,
-    expired: () => now() >= expiresAt,
-    attempt: (update) => judgeAttempt({ update, code, expiresAt, now, isSpent: () => isSpent, markSpent: () => { isSpent = true; } }),
-  };
-}
-
-function judgeAttempt({ update, code, expiresAt, now, isSpent, markSpent }: AttemptRun): SessionVerdict {
-  const parts = messageParts(update);
-  const guess = parts?.text.match(PAIR_COMMAND)?.[1];
-  if (parts === null || guess === undefined) return { outcome: "ignored" };
-  if (parts.chatType !== "private") return { outcome: "refused", reason: REFUSAL.notPrivate };
-  if (now() >= expiresAt) return { outcome: "refused", reason: REFUSAL.expired };
-  if (isSpent()) return { outcome: "refused", reason: REFUSAL.used };
-  if (!isSameCode(guess, code)) return { outcome: "refused", reason: REFUSAL.wrong };
-  markSpent();
-  return { outcome: "paired", userId: parts.userId, chatId: parts.chatId };
-}
-
-/**
- * The parts pairing reads, or null when it is not a message.
- * @param update one update from Telegram, as `getUpdates` returns it
- */
-function messageParts(update: unknown): MessageParts | null {
-  const message = isRawUpdate(update) ? update.message : undefined;
-  const userId = message?.from?.id;
-  const chatId = message?.chat?.id;
-  if (!Number.isSafeInteger(userId) || !Number.isSafeInteger(chatId)) return null;
-  return { userId: Number(userId), chatId: Number(chatId), chatType: String(message?.chat?.type), text: typeof message?.text === "string" ? message.text : "" };
-}
-
-/**
- * Equal, without the time telling how many leading characters matched.
- * @param left the code the person sent
- * @param right the code the session holds
- */
-function isSameCode(left: string, right: string): boolean {
-  const leftBytes = Buffer.from(left);
-  const rightBytes = Buffer.from(right);
-  return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes);
-}
-
-/**
- * Hands each update of a batch to the session, in order, so two correct codes in one batch pair the first and refuse the second.
- * Returns who proved the code, if anyone did.
- * @param batch the updates to judge, in order
- * @param session the pairing's session, which judges each update
- * @param print writes a line for the chairman
- */
-function judgeBatch(batch: unknown[], session: PairingSession, print: LinePrinter): ChairmanIds | null {
-  let paired: ChairmanIds | null = null;
-  for (const update of batch) paired = judgeUpdate(update, session, print) ?? paired;
-  return paired;
-}
-
-/**
- * Hands one `update` to the `session`, says a refusal with `print`, and returns who it paired, if it did.
- * A refusal goes to the chairman's shell only and the bot never answers a stranger, so it is no oracle for a guess.
- * @param update one update from Telegram
- * @param session the pairing's session, which judges the update
- * @param print writes a line for the chairman
- */
-function judgeUpdate(update: unknown, session: PairingSession, print: LinePrinter): ChairmanIds | null {
-  const verdict = session.attempt(update);
-  if (verdict.outcome === "refused") print(`pairing refused: ${verdict.reason}; nothing was written`);
-  return verdict.outcome === "paired" ? { userId: verdict.userId, chatId: verdict.chatId } : null;
-}
-
-/**
- * There is an update to read: every entry but `null` and `undefined`, whose fields could not be asked for.
- * @param update one entry of what Telegram answered
- */
-const isRawUpdate = (update: unknown): update is RawUpdate => update !== null && update !== undefined;
-
-/**
- * The offset that confirms everything seen so far.
- * @param batch the updates polled so far
- * @param offset the offset the poll started from
- */
-function nextOffset(batch: unknown[], offset: number | undefined): number | undefined {
-  let next = offset;
-  for (const update of batch) next = Math.max(next ?? 0, updateIdOf(update) + 1);
-  return next;
-}
-
-/**
- * The id of an update, `NaN` when it names none.
- * @param update one update from Telegram
- * @throws {TypeError} when the entry is no update at all
- */
-function updateIdOf(update: unknown): number {
-  if (!isRawUpdate(update)) throw new TypeError(`telegram getUpdates answered ${String(update)} as an update`);
-  return Number(update.update_id);
-}
-
-/**
- * One `getUpdates` call.
- * @param given the Telegram access the polls use
- * @param given.token the bot's token, kept secret
- * @param given.fetch the fetch the polls use
- * @param given.apiBase the address of the Telegram API
- * @param given.signal the signal that cancels a poll, if any
- * @param given.redactingFetch wraps fetch so the token is redacted from what it reports
- */
-function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch }: UpdatesFromOptions): UpdatesPoll {
-  const guarded = redactingFetch(fetchImpl, token);
-  return (offset, timeoutSeconds) => fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds });
-}
-
-/**
- * One `getUpdates` call through `guarded`: the updates Telegram answered with, or a failure that names no token.
- * @param given the call's fetch, token, API address, cancelling signal, offset and time limit
- * @param given.guarded the guarded fetch the call goes through
- * @param given.token the bot's token
- * @param given.apiBase the Bot API's base address
- * @param given.signal the signal that cancels the call
- * @param given.offset the update offset to ask from
- * @param given.timeoutSeconds how long Telegram holds the poll open
- */
-async function fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds }: GetUpdatesInput): Promise<unknown[]> {
-  const body = { timeout: timeoutSeconds, allowed_updates: ["message"], ...(offset !== undefined && { offset }) };
-  const response = await guarded(`${apiBase}/bot${token.reveal()}/getUpdates`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
-  });
-  const parsed = await jsonOrEmpty(response);
-  if (response.ok && parsed.ok === true && Array.isArray(parsed.result)) return parsed.result;
-  throw getUpdatesError(token, response.status, parsed);
-}
-
-const isBody = (body: unknown): body is TelegramBody => body !== null && typeof body === "object";
-
-/**
- * The JSON body of an answer, or `{}` when there is none to read.
- * @param response the answer to read
- */
-async function jsonOrEmpty(response: Response): Promise<TelegramBody> {
-  try {
-    const body: unknown = await response.json();
-    return isBody(body) ? body : {};
-  } catch {
-    return {};
-  }
-}
-
-function getUpdatesError(token: Secret, status: number, parsed: TelegramBody): Error {
-  const hint = status === 409 ? " (another process is polling this bot: stop the listener first)" : "";
-  return new Error(token.scrub(`telegram getUpdates failed: ${parsed.error_code ?? status} ${parsed.description ?? "no description"}${hint}`));
-}
-
-/**
  * Writes the chairman file at mode 0600 from its first byte.
  * It is written to a temporary name at mode 0600 and renamed into place, so no other user can read the ids and a crash leaves the old file or the whole new one.
  * @param path where the chairman file is written
@@ -305,11 +126,6 @@ function writeOrDiscard(file: TemporaryFile, content: string): void {
 function discard({ descriptor, temporary }: TemporaryFile): void {
   closeSync(descriptor);
   unlinkSync(temporary);
-}
-
-/** A fresh code from the system's randomness. */
-export function generateCode(): string {
-  return Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
 }
 
 function defaultSleep(ms: number): Promise<void> {
