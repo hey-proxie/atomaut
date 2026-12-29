@@ -11,7 +11,8 @@ import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, Job
 import { GhFailure } from "./gh.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";
-import { isPullRequestHeld, isPullRequestHeldAsync, isPullRequestReleased, isPullRequestReleasedAsync, readQueueFailure, readQueueFailureAsync } from "./merge-flow/merge-queue.ts";
+import { isPullRequestHeld, isPullRequestHeldAsync, isPullRequestReleased, isPullRequestReleasedAsync } from "./merge-flow/merge-queue.ts";
+import { readQueueFailure, readQueueFailureAsync } from "./merge-flow/merge-queue/queue-failure.ts";
 import { updateBranch, updateBranchAsync } from "./merge-flow/update-branch.ts";
 import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./pulls/close-pull.ts";
 import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";
