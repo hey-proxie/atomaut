@@ -77,5 +77,6 @@ test("HEY-575: a slot held below the budget run by another process counts, and t
   const release = await holdSuiteSlot({ label: "below" });
   assert.equal(hasSlotHolderBelow(folder, process.ppid), false, "the check's own");
   assert.equal(hasSlotHolderBelow(folder, process.ppid, 0), true, "another's");
+  assert.equal(hasSlotHolderBelow(folder, process.pid, 0), false, "one that is not below");
   await release();
 });

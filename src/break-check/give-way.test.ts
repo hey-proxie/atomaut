@@ -7,7 +7,7 @@ import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { recordWaiting, startTimeOf, WAITING_PREFIX } from "../suite-slots/suite-slot-record.ts";
 import type { JobserverClient, WaitingAsk } from "../ticket-mode/jobserver/index.types.ts";
 import type { HandoverPart, MadeUpCheck, MadeUpCores } from "./give-way.test.types.ts";
-import { gateOf, gaveWayNotes } from "./give-way.ts";
+import { gateOf, gaveWayNotes, tallyOf } from "./give-way.ts";
 import type { RunsEnded, Waits } from "./give-way.types.ts";
 import { leaseOf, slotOf, whoWaits } from "./give-way-board.ts";
 import { heldBy } from "./held-cores.ts";
@@ -356,4 +356,11 @@ const refusingBoard = async () => ({ park: async () => ({ ok: false }), close: (
 
 test("HEY-575: a park that the board refuses is said to be none", async () => {
   assert.equal(await leaseOf(7, refusingBoard, isNotShared).park(), false);
+});
+
+test("HEY-575: the count goes on from the faults settled before, and passes on how many are under way", () => {
+  const told: unknown[] = [];
+  const { counted, done } = tallyOf(2, 5, (_, underWay) => void told.push(underWay));
+  counted({ fault: { file: "a.ts", line: 1, words: "one", start: 1, end: 2, text: "x" }, outcome: { kind: "not-caught" } }, 3);
+  assert.deepEqual({ done: done(), told }, { done: "3 of 5", told: [3] });
 });
