@@ -7,7 +7,7 @@ export type Attempt = { answer: string; refusal?: undefined } | { refusal: strin
 export type ClassicProtection = { protected: unknown; contexts: unknown };
 
 /** A place the required checks may be listed: the REST path to read, how to take the names out, and how to show the answer when it has no names. */
-export type RequiredSource = { path: string; names: (parsed: any) => unknown; shown?: (parsed: any) => unknown };
+export type RequiredSource = { path: string; names: (parsed: unknown) => unknown; shown?: (parsed: unknown) => unknown };
 
 /** The request that reads the required checks of `main`: the executor, and the repository as `owner/name` or the `{owner}/{repo}` placeholder. */
 export type RequiredContextsRequest = { run: RowsRun; repo?: string };
@@ -65,3 +65,9 @@ export type RecordedCall<T> = (run: RecordedRun) => T;
 
 /** What a recorded call returned, and the argument lists the runner was asked with. */
 export type RecordedAnswer<T> = { value: T; asked: string[][] };
+
+/** One rule of a `rules/branches/main` answer, as far as the required checks are read from it. */
+export type BranchRuleAnswer = { type?: unknown; parameters?: { required_status_checks?: ({ context?: unknown } | null)[] } };
+
+/** A `branches/main` answer, as far as the classic protection is read from it. */
+export type BranchAnswer = { protected?: unknown; protection?: { required_status_checks?: { contexts?: unknown } } };

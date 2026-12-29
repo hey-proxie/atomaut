@@ -1,7 +1,8 @@
+import type { RowCommentRead } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The title and the comments of a row, as `titleAndCommentsOf` reads them. */
-export type TitleAndComments = { title: string; comments: any[] };
+export type TitleAndComments = { title: string; comments: RowCommentRead[] };
 
 /** The arguments of a read of a row's state, in the repository the call is aimed at when none is named. */
 export type RowStateArguments = { number: number; repo?: string; run: RowsRun };

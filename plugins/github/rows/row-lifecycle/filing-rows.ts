@@ -2,7 +2,7 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "../index.types.ts";
-import type { AddLabelsToRowInArguments, BlockerRowOfArguments, BlockerRowOfResult, CollectRoadmapPageArguments, FileRowFromArgumentsArguments, RoadmapFieldOfArguments, RoadmapItemsOfArguments, SetBoardItemOptionArguments } from "./filing-rows.types.ts";
+import type { AddLabelsToRowInArguments, BlockerRowOfArguments, BlockerRowOfResult, CollectRoadmapPageArguments, FileRowFromArgumentsArguments, RoadmapFieldAnswer, RoadmapFieldOfArguments, RoadmapItemsAnswer, RoadmapItemsOfArguments, RoadmapNodeRead, SetBoardItemOptionArguments } from "./filing-rows.types.ts";
 import { PROJECT_ITEMS_PAGE } from "./project-membership.ts";
 
 /**
@@ -153,14 +153,14 @@ function collectRoadmapPage(items: RoadmapItemRead[], { repo, number, field, aft
     + `{ projectItems(first: ${PROJECT_ITEMS_PAGE}${afterClause}) { pageInfo { hasNextPage endCursor } `
     + `nodes { id project { number owner { ... on Organization { login } ... on User { login } } } fieldValueByName(name: "${field}") `
     + `{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } }`;
-  const page: any = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repository?.issue?.projectItems;
+  const page = (JSON.parse(run(["api", "graphql", "-f", `query=${query}`])) as RoadmapItemsAnswer | null)?.data?.repository?.issue?.projectItems;
   if (!Array.isArray(page?.nodes)) throw new TypeError(`gh's Project-membership response for ${repo}#${number} did not have the expected shape (is the issue there?)`);
   items.push(...page.nodes.map(roadmapItemOf));
   return page.pageInfo?.hasNextPage === true ? (page.pageInfo.endCursor ?? null) : null;
 }
 
 /** One project item `node` as the roadmap reads it. */
-function roadmapItemOf(node: any): RoadmapItemRead {
+function roadmapItemOf(node: RoadmapNodeRead | null): RoadmapItemRead {
   return { id: String(node?.id ?? ""), number: Number(node?.project?.number), owner: String(node?.project?.owner?.login ?? ""),
     value: typeof node?.fieldValueByName?.name === "string" ? node.fieldValueByName.name : null };
 }
@@ -177,11 +177,12 @@ function roadmapItemOf(node: any): RoadmapItemRead {
 export function roadmapFieldOf({ owner, boardNumber, field, run }: RoadmapFieldOfArguments): RoadmapFieldRead | null {
   const project = `projectV2(number: ${boardNumber}) { id field(name: "${field}") { ... on ProjectV2SingleSelectField { id options { id name } } } }`;
   const query = `query { repositoryOwner(login: "${owner}") { ... on Organization { ${project} } ... on User { ${project} } } }`;
-  const board: any = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repositoryOwner?.projectV2;
+  const answer: RoadmapFieldAnswer | null = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]));
+  const board = answer?.data?.repositoryOwner?.projectV2;
   if (typeof board?.id !== "string") throw new TypeError(`could not read ${owner}/projects/${boardNumber}`);
   const { id, options } = board.field ?? {};
   if (typeof id !== "string" || !Array.isArray(options)) return null;
-  return { projectId: board.id, fieldId: id, options: options.map((option: any) => ({ id: String(option.id), name: String(option.name) })) };
+  return { projectId: board.id, fieldId: id, options: options.map((option) => ({ id: String(option.id), name: String(option.name) })) };
 }
 
 /** The operations of this file, as the plugin's rows carry them. */

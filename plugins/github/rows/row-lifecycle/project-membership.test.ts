@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { BoardMembershipItem } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import { boardItemOf } from "./project-membership.ts";
 import type { ProjectItemsPageInfo } from "./project-membership.types.ts";
 
@@ -18,7 +19,7 @@ const page = (nodes: unknown[], pageInfo: ProjectItemsPageInfo) => JSON.stringif
 const pageWithMore = () => page(tenElsewhere, { hasNextPage: true, endCursor: "c1" });
 const lastPage = (nodes: unknown[]) => page(nodes, { hasNextPage: false, endCursor: "last" });
 const tenElsewhere = Array.from({ length: 10 }, (_, i) => node(100 + i, "Done"));
-const statusOf = (item: any): string | null => item?.fieldValueByName?.name ?? null;
+const statusOf = (item: BoardMembershipItem | undefined): string | null => item?.fieldValueByName?.name ?? null;
 
 test("#3330 BLOCKER: the board AFTER ten other project items is found on the next page, not read as off-board", () => {
   const afters: string[] = [];

@@ -1,7 +1,8 @@
+import type { SelectedRow } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { ClaimedRow, LabelledRead as Ask, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { LabelName, RefusedRunOutput } from "../index.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
-import type { CollectedRows, RowNumberRead } from "./index.types.ts";
+import type { ByLabelAnswer, CollectedRows, RowNumberRead } from "./index.types.ts";
 import type { ClaimPoolArguments, CollectPageArguments, NextPageCursor, NoteRefusalArguments, Pool, ReadClaimedRowsArguments, RefusableRead, RefusalMemory, RunFailureDetails } from "./rows-by-label.types.ts";
 
 /** A GraphQL connection page is 100 at most; this many pages is the most one read walks before it says it is cut short. */
@@ -69,9 +70,9 @@ export function readClaimedRows({ run, repo, log }: ReadClaimedRowsArguments, { 
  * @param ask `select` is the node selection; `newest` bounds the read to the newest rows instead of refusing a long population
  * @param pool what core knows of GitHub's rate-limit answers
  */
-export function readRowsByLabel(ask: Ask, pool: Pool): any[] {
+export function readRowsByLabel<Row = SelectedRow>(ask: Ask, pool: Pool): Row[] {
   const { run, log } = ask;
-  return readUnlessRefused({ what: `${ask.state} rows labelled ${ask.label}`, run, pool, ...(log !== undefined && { log }), read: () => readPages(ask, run) });
+  return readUnlessRefused({ what: `${ask.state} rows labelled ${ask.label}`, run, pool, ...(log !== undefined && { log }), read: () => readPages<Row>(ask, run) });
 }
 
 /**
@@ -79,11 +80,11 @@ export function readRowsByLabel(ask: Ask, pool: Pool): any[] {
  * @param ask the read's label, state and selection
  * @param run the runner that makes each page's read
  */
-function readPages(ask: Ask, run: Run): any[] {
-  const rows: any[] = [];
+function readPages<Row>(ask: Ask, run: Run): Row[] {
+  const rows: Row[] = [];
   let after: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const step = collectPage(rows, { ask, run, after });
+    const step: CollectedRows<Row> | NextPageCursor = collectPage(rows, { ask, run, after });
     if ("after" in step) after = step.after;
     else return step.rows;
   }
@@ -91,8 +92,8 @@ function readPages(ask: Ask, run: Run): any[] {
 }
 
 /** Adds the rows of the page of `ask` that starts `after` the cursor, read by `run`, to `rows`, and answers the `rows` the read is done with (the newest asked for, or all of them at the last page), or the `after` cursor of the next page. THROWS when the page is not a connection. */
-function collectPage(rows: any[], { ask, run, after }: CollectPageArguments): CollectedRows | NextPageCursor {
-  const parsed = JSON.parse(run(pageArguments(ask, after)));
+function collectPage<Row>(rows: Row[], { ask, run, after }: CollectPageArguments): CollectedRows<Row> | NextPageCursor {
+  const parsed: ByLabelAnswer<Row> | null = JSON.parse(run(pageArguments(ask, after)));
   const issues = parsed?.data?.repository?.issues;
   if (!Array.isArray(issues?.nodes)) throw new TypeError(`the rows labelled ${ask.label} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
   rows.push(...issues.nodes);

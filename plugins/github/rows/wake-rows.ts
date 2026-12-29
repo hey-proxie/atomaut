@@ -1,6 +1,6 @@
 /** Each operation THROWS when `gh` refuses, unless its name says `null`: a read that could not be made is never an empty answer. */
 import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
-import type { LabelName, RepositoryRowArguments, RowsRunners } from "./index.types.ts";
+import type { LabelName, RefusedRunFailure, RepositoryRowArguments, RowsRunners } from "./index.types.ts";
 import type { FirstCommentArguments, HomeRowCloseArguments, IssueStateAndLabels, RestArgumentsRead, RowFilingArguments, RowLabelEventArguments, RowMarkerArguments, RowStateArguments, TitleAndComments, WakeRunners } from "./wake-rows.types.ts";
 
 /**
@@ -24,7 +24,7 @@ export function titleAndCommentsOf({ repo, number, run }: RepositoryRowArguments
  */
 export function labelNamesOfRow({ repo, number, run }: RepositoryRowArguments): string[] | null {
   const labels = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels"]))?.labels;
-  return Array.isArray(labels) ? labels.map((label: any) => label?.name) : null;
+  return Array.isArray(labels) ? labels.map((label: LabelName) => label?.name) : null;
 }
 
 /**
@@ -143,7 +143,7 @@ export function issueStateAndLabelsOf({ repo, number, run }: RepositoryRowArgume
     const read = JSON.parse(run(["api", `repos/${repo}/issues/${number}`, "--jq", "{state, labels: [.labels[].name]}"]));
     return { open: read.state === "open", labels: read.labels as string[] };
   } catch (error) {
-    if (/HTTP 404|Not Found/.test(String((error as any)?.stderr ?? (error as any)?.message))) return null;
+    if (/HTTP 404|Not Found/.test(String((error as RefusedRunFailure | undefined)?.stderr ?? (error as RefusedRunFailure | undefined)?.message))) return null;
     throw error;
   }
 }
@@ -168,7 +168,7 @@ export function firstCommentTimeStartingWith({ repo, number, prefix, pageSize, r
  * @param request.args the arguments after `gh api`
  * @param request.run runs `gh` with the arguments and answers what it printed
  */
-export function readRestJson({ args, run }: RestArgumentsRead): any {
+export function readRestJson({ args, run }: RestArgumentsRead): unknown {
   return JSON.parse(run(["api", ...args]));
 }
 
