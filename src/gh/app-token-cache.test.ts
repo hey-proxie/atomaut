@@ -10,7 +10,7 @@ import * as jwt from "../../plugins/github/app-token/jwt.ts";
 import * as roles from "../../plugins/github/app-token/roles.ts";
 import * as cache from "../../plugins/github/app-token/token-cache.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG as flagOfTheScript } from "../../plugins/github/author-flag-program.ts";
-import { CANARY_STATE_NAME as canaryOfTheWrapper } from "../../plugins/github/wrapper.ts";
+import { CANARY_STATE_NAME as canaryOfTheWrapper } from "../../plugins/github/wrapper/render.ts";
 import { appJwt as signedByTheFeed } from "../event-tunnel-program.ts";
 import { CANARY_STATE_NAME, GITHUB_ROLES } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

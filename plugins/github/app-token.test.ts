@@ -18,7 +18,7 @@ import type { AnswerRun } from "./app-token/query-commands.types.ts";
 import { rateLimitedUntilIn } from "./app-token/rate-limit.ts";
 import { formatTokenFile, parseTokenFile, REFRESH_MARGIN_SECONDS, tokenPath } from "./app-token/token-cache.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
-import { wrapperRoles } from "./wrapper.ts";
+import { wrapperRoles } from "./wrapper/rendered-text.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" },

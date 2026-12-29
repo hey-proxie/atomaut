@@ -28,7 +28,8 @@ import type { OwnerInstallation, RepositoryInstallations } from "../app-token/in
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
-import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
+import { appsOfSettings, identityOfRole } from "../wrapper/identity-settings.ts";
+import { MINTER } from "../wrapper/minter-answer.ts";
 import { NOT_SIGNED_IN } from "./doctor-gh.ts";
 import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardListAnswer, BoardNodeAnswer, BoardRepairContext, MadeBoardAnswer, MinterQuestion, Numbered, OwnedRepos, Owner, OwnerAnswer, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
 

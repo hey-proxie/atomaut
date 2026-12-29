@@ -12,7 +12,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createWrapper, wrapperIdentity } from "../../plugins/github/wrapper.ts";
+import { createWrapper } from "../../plugins/github/wrapper.ts";
+import { wrapperIdentity } from "../../plugins/github/wrapper/rendered-text.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import * as core from "../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
