@@ -1,6 +1,6 @@
 import type { ClosedLabelledRow, RowsReadHelpers } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
-import type { ClosedClaimedRead, ClosedClaimedRowsArguments, ClosedLabelledRowsArguments, CrossReferencingPull, FailedCallDetail, IssueLabel, RestPageReader, RestReader } from "./gate-closed-reads.types.ts";
+import type { AnswerLabelledAnswer, ClosedClaimedRead, ClosedClaimedRowsArguments, ClosedLabelledRowsArguments, CrossReferenceEvent, CrossReferencingPull, FailedCallDetail, RestComment, RestIssue, RestPageReader, RestPullHead, RestReader } from "./gate-closed-reads.types.ts";
 import type { ReadAttempt } from "./gate-row-reads.types.ts";
 
 /**
@@ -14,7 +14,7 @@ import type { ReadAttempt } from "./gate-row-reads.types.ts";
  * @param query.run the runner the reads are made through
  */
 export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: ClosedClaimedRowsArguments): ClosedClaimedRead[] {
-  const api = (path: string, flags: string[] = []) => json(run(["api", ...flags, `repos/${repo}/${path}`], aim));
+  const api = <Answer>(path: string, flags: string[] = []): Answer => json<Answer>(run(["api", ...flags, `repos/${repo}/${path}`], aim));
   const rows: ClosedClaimedRead[] = [];
   for (const number of numbers) {
     const row = closedClaimedRowOf(number, claimLabel, api);
@@ -25,8 +25,8 @@ export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: Clo
 
 /** Row `number` as a closed row that still carries `claimLabel`, or `null` for one `api` answers 404 for, that is not closed, or that does not carry the label. */
 function closedClaimedRowOf(number: number, claimLabel: string, api: RestReader): ClosedClaimedRead | null {
-  const issue = absentIsNull(() => api(`issues/${number}`));
-  if (issue === null || issue.state !== "closed" || issue.labels.every((label: IssueLabel) => label.name !== claimLabel)) return null;
+  const issue = absentIsNull(() => api<RestIssue>(`issues/${number}`));
+  if (issue === null || issue.state !== "closed" || issue.labels.every((label) => label.name !== claimLabel)) return null;
   return { number, labels: issue.labels, comments: commentsOf(api, number, issue.comments), closedByPullRequestsReferences: closingPullRequestsOf(api, number) };
 }
 
@@ -38,12 +38,12 @@ function closedClaimedRowOf(number: number, claimLabel: string, api: RestReader)
  * @param number the row's number
  */
 function closingPullRequestsOf(api: RestReader, number: number) {
-  const events: any[] = (api(`issues/${number}/timeline`, ["--paginate", "--slurp"]) as any[][]).flat();
+  const events = api<CrossReferenceEvent[][]>(`issues/${number}/timeline`, ["--paginate", "--slurp"]).flat();
   const pulls = new Map<number, CrossReferencingPull>();
   for (const event of events) {
     if (event.event === "cross-referenced" && event.source?.issue?.pull_request) pulls.set(event.source.issue.number, { number: event.source.issue.number, title: event.source.issue.title });
   }
-  return pulls.values().take(5).map((pr) => ({ number: pr.number, headRefName: api(`pulls/${pr.number}`).head.ref, title: pr.title })).toArray();
+  return pulls.values().take(5).map((pr) => ({ number: pr.number, headRefName: api<RestPullHead>(`pulls/${pr.number}`).head.ref, title: pr.title })).toArray();
 }
 
 /**
@@ -54,8 +54,8 @@ function closingPullRequestsOf(api: RestReader, number: number) {
  */
 function commentsOf(api: RestPageReader, number: number, count: number) {
   const last = Math.max(1, Math.ceil(count / 100));
-  const comments: any[] = [];
-  for (let page = Math.max(1, last - 1); page <= last; page++) comments.push(...api(`issues/${number}/comments?per_page=100&page=${page}`));
+  const comments: RestComment[] = [];
+  for (let page = Math.max(1, last - 1); page <= last; page++) comments.push(...api<RestComment[]>(`issues/${number}/comments?per_page=100&page=${page}`));
   return comments.slice(-100).map((c) => ({ body: c.body, createdAt: c.created_at, author: { login: c.user?.login } }));
 }
 
@@ -76,7 +76,7 @@ function absentIsNull<T>(get: ReadAttempt<T>): T | null {
  * A REST answer as JSON. An answer that is not JSON is a refusal, named as one (#948).
  * @param text the answer as `gh` printed it
  */
-function json(text: string): any {
+function json<Answer>(text: string): Answer {
   try {
     return JSON.parse(text);
   } catch (error) {
@@ -104,14 +104,14 @@ const ANSWER_ROW_LABELS = "labels(first:30){nodes{name}}";
  */
 export function closedRowsCarryingLabels({ names, kind, run }: ClosedLabelledRowsArguments, pool: RowsReadHelpers["pool"]): ClosedLabelledRow[] | null {
   const commandArguments = labelledRowsQueryArguments(names, kind);
-  const parsed = JSON.parse(readUnlessRefused({ what: `CLOSED ${kind} labelled ${names.length} answer label(s)`, run, pool, read: () => run(commandArguments) }));
+  const parsed: AnswerLabelledAnswer | null = JSON.parse(readUnlessRefused({ what: `CLOSED ${kind} labelled ${names.length} answer label(s)`, run, pool, read: () => run(commandArguments) }));
   const repository = parsed?.errors ? null : parsed?.data?.repository;
   if (repository === null || typeof repository !== "object") return null;
-  const connections: any[] = Object.values(repository);
+  const connections = Object.values(repository);
   if (connections.some((connection) => !Array.isArray(connection?.nodes))) return null;
   const seen = new Set<number>();
-  return connections.flatMap((connection) => connection.nodes).filter((row: any) => !seen.has(row.number) && seen.add(row.number))
-    .map((row: any) => ({ ...row, labels: row.labels.nodes }));
+  return connections.flatMap((connection) => connection.nodes ?? []).filter((row) => !seen.has(row.number) && seen.add(row.number))
+    .map((row) => ({ ...row, labels: row.labels.nodes }));
 }
 
 function labelledRowsQueryArguments(names: string[], kind: "issues" | "pullRequests"): string[] {

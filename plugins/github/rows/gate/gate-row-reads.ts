@@ -1,6 +1,8 @@
+import type { RowCommentRead } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { LabelName } from "../index.types.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
-import type { CommentsQuery, IncidentItem, IncidentItemArguments, LabeledEventTimesArguments, NewestCommentsArguments, ReadAttempt, RecentlyClosedArguments, RecentlyClosedNode, RepositoryPageArguments, RowArguments, RowCommentActivity, RowForPromotion, RowLabelArguments, RowNumberArguments, RowStateAndNewestComment, RowTimelineEvent, TagExistsArguments, UnlabeledEvent, WaitRefRead } from "./gate-row-reads.types.ts";
+import type { CommentedRowNode, CommentedRowsAnswer, CommentsQuery, IncidentItem, IncidentItemArguments, LabeledEventTimesArguments, NewestCommentsArguments, ReadAttempt, RecentlyClosedArguments, RecentlyClosedNode, RepositoryPageArguments, RowArguments, RowCommentActivity, RowForPromotion, RowLabelArguments, RowNumberArguments, RowStateAndNewestComment, RowTimelineEvent, TagExistsArguments, UnlabeledEvent, WaitRefRead } from "./gate-row-reads.types.ts";
 
 /**
  * The repository a literal path names, or `gh`'s placeholder when the caller names none. `{owner}/{repo}` is `gh`'s own placeholder, which it resolves from the repository the call is aimed at.
@@ -12,7 +14,7 @@ const placeholderOr = (repository: string | undefined): string => (repository ==
  * The lines `gh api --jq` printed, one JSON object per line.
  * @param out what `gh api --jq` printed
  */
-const jsonLines = (out: string): any[] => out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
+const jsonLines = <Line>(out: string): Line[] => out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
 
 /**
  * The `unlabeled` events of a row, each with the label named and when: `issues/{n}/events`, the cheaper subset of the timeline. A refused read throws, never an empty list.
@@ -149,7 +151,7 @@ function stateAndNewestCommentOf({ repo, number, run }: RowArguments): RowStateA
  */
 export function rowForPromotion({ repo, number, run }: RowArguments): RowForPromotion {
   const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels,state,body,blockedBy"]));
-  return { labels: (read.labels ?? []).map((label: any) => String(label.name)), state: String(read.state), body: String(read.body ?? ""), blockedBy: read.blockedBy ?? {} };
+  return { labels: (read.labels ?? []).map((label: LabelName) => String(label.name)), state: String(read.state), body: String(read.body ?? ""), blockedBy: read.blockedBy ?? {} };
 }
 
 /**
@@ -202,7 +204,7 @@ export function tagExistsOn({ repo, tag, run }: TagExistsArguments): boolean | n
  * @param args.last how many of each row's newest comments to read
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function newestCommentsOf({ repo, numbers, last, run }: NewestCommentsArguments): Map<number, any[]> | null {
+export function newestCommentsOf({ repo, numbers, last, run }: NewestCommentsArguments): Map<number, RowCommentRead[]> | null {
   const [owner, name] = repo.split("/", 2);
   const fields = numbers.map((n) => `r${n}: issue(number: ${Number(n)}) { number comments(last: ${last}) { nodes { id body createdAt author { login } } } }`);
   return orNull(() => commentsOfRepository(run, { owner, name, fields }));
@@ -216,13 +218,13 @@ export function newestCommentsOf({ repo, numbers, last, run }: NewestCommentsArg
  * @param query.name the repository's name
  * @param query.fields the GraphQL field that asks for each row's comments
  */
-function commentsOfRepository(run: RowsRun, { owner, name, fields }: CommentsQuery): Map<number, any[]> | null {
-  const parsed = JSON.parse(run(["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(" ")} } }`,
+function commentsOfRepository(run: RowsRun, { owner, name, fields }: CommentsQuery): Map<number, RowCommentRead[]> | null {
+  const parsed: CommentedRowsAnswer | null = JSON.parse(run(["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(" ")} } }`,
     "-F", `owner=${owner}`, "-F", `name=${name}`]));
   const repository = parsed?.errors ? null : parsed?.data?.repository;
   if (repository === null || typeof repository !== "object") return null;
-  const read = Object.values(repository).filter((issue) => Array.isArray((issue as any)?.comments?.nodes));
-  return new Map(read.map((issue: any) => [Number(issue.number), issue.comments.nodes]));
+  const read = Object.values(repository).filter((issue): issue is CommentedRowNode => Array.isArray(issue?.comments?.nodes));
+  return new Map(read.map((issue) => [Number(issue.number), issue.comments?.nodes ?? []]));
 }
 
 /**
