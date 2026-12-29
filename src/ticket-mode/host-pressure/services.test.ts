@@ -17,7 +17,7 @@ import { admit } from "./admission.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
-import { serviceMemory, serviceTokens, serviceWatch, SPIKE_END_MS, SPIKE_MEMORY_MS, SPIKE_SETTLED_MS } from "./services.ts";
+import { heldByService, serviceMemory, serviceTokens, serviceWatch, SPIKE_END_MS, SPIKE_MEMORY_MS, SPIKE_SETTLED_MS } from "./services.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
 const PSI = "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
@@ -109,6 +109,8 @@ test("HEY-553: a spike that settles over its midpoint ends 10 minutes after its 
   at(5000, 8 * GB);
   assert.deepEqual(hold(10_000, SPIKE_SETTLED_MS, 4.6 * GB), [8 * GB - 4.6 * GB, 1]);
   assert.deepEqual(at(5000 + SPIKE_SETTLED_MS, 4.6 * GB), [0, 1]);
+  at(5000 + SPIKE_SETTLED_MS + LOOK, 5 * GB);
+  assert.deepEqual(at(5000 + SPIKE_SETTLED_MS + 2 * LOOK, GB), [0, 1], "the base is what it held when the spike ended");
 });
 
 test("HEY-553: a lease of a service this look could not read has still grown into what it last used", () => {
@@ -118,6 +120,19 @@ test("HEY-553: a lease of a service this look could not read has still grown int
   const missed = watch(unread(LOOK));
   assert.equal(freeMemory(held, missed), free);
   assert.equal(serviceBytes(missed, "bookctx-mcp.service"), 3 * GB);
+});
+
+test("HEY-553: the peak of a spike under way is the most it holds during it", () => {
+  const { at } = watched();
+  at(0, 0.5 * GB);
+  at(5000, 3 * GB);
+  at(10_000, 8 * GB);
+  assert.deepEqual(at(15_000, 0.5 * GB), [7.5 * GB, 1]);
+});
+
+test("HEY-553: what is held by service is listed the most held first, whatever each uses", () => {
+  const services = [{ service: "big.service", bytes: 9 * GB, recentBytes: 10 * GB }, { service: "spiky.service", bytes: GB, recentBytes: 5 * GB }];
+  assert.deepEqual(heldByService(services), [{ name: "spiky", bytes: 4 * GB }, { name: "big", bytes: GB }]);
 });
 
 /** A look at `at` at the service `bookctx-mcp.service` that could not read it. */
@@ -176,6 +191,9 @@ test("HEY-553: the wait of a start and of a command name the services and what i
   const waiter = { ask: { pid: 1, name: "replay", at: 0, jobs: 8, minJobs: 8, memoryBytes: 16 * GB }, asker: { unit: null, pid: 1 } } as unknown as Waiter;
   assert.match(underLeast(waiter, look, {}) ?? "", /^waits for memory: needs about 16\.0 GB, 2\.0 GB free \(10\.0 GB kept for services outside runs: atomaut-herdr 8\.0 GB,/);
   const leased = { ...look, ledger: [lease({ service: "atomaut-herdr.service", memoryBytes: 0 })] };
+  const short = { ...host, sample: { ...sample, availableBytes: 5 * GB + FLOOR }, ledger: leased.ledger };
+  const startLeased = admit({ role: "worker", keys: [] }, short, { runs: 1, claims: [] });
+  assert.ok("wait" in startLeased && !startLeased.wait.includes("herdr"), JSON.stringify(startLeased));
   const commandWait = underLeast(waiter, leased, {}) ?? "";
   assert.doesNotMatch(commandWait, /herdr/);
   const startWait = waitReason({ unit: null, pid: 1 }, { jobs: 1, memoryBytes: 30 * GB }, leased) ?? "";
