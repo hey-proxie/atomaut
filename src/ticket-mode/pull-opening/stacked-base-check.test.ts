@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -8,11 +8,12 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { PullState } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { defaultBranchPulls } from "../../pr-open/git-and-row-reads.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import { clearedRunFolder } from "../pool-prepare/pool-prepare.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
+import { readStackBase, stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
 import type { GitSync } from "./index.types.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
 import { BODY, BRANCH, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
@@ -165,6 +166,8 @@ async function assertRecordCarried(directory: string): Promise<void> {
   const path = stackBaseFile(settings(), KEY);
   writeStackBase(path, { repo: "agent-org", branch: BASE_BRANCH, sha: BASE_SHA });
   assert.deepEqual(await carried(), { branch: BASE_BRANCH, sha: BASE_SHA, pulls: unused });
+  const byDefault = await readTicketContext({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH }, { settings, git: gitFor(), exists: () => false, source: () => createFakeTracker([fakeTicket(KEY)]) });
+  assert.equal(byDefault.stackBase?.pulls, defaultBranchPulls, "the code host reads it unless told otherwise");
   writeStackBase(path, { repo: "another", branch: BASE_BRANCH, sha: BASE_SHA });
   assert.equal(await carried(), undefined, "another repository's record");
 }
@@ -186,14 +189,16 @@ async function assertRoundKeepsRecord(directory: string): Promise<void> {
   const settings = parseTicketSettings({ clones: { "agent-org": TREE }, stateDir: join(directory, "state"), tickets: { worktreeRoot: join(directory, "tickets"), linearKey: { path: "/keys/linear" } } });
   const context = { settings, deps: { pluginRecord: join(directory, "none.json") } } as Parameters<typeof clearedRunFolder>[0];
   const record = stackBaseFile(settings, KEY);
-  const isKeptByARound = async () => {
-    writeStackBase(record, { repo: "agent-org", branch: BASE_BRANCH, sha: BASE_SHA });
+  const written = { repo: "agent-org", branch: BASE_BRANCH, sha: BASE_SHA };
+  const keptByARound = async () => {
+    writeStackBase(record, written);
     await clearedRunFolder(context, fakeTicket(KEY));
-    return existsSync(record);
+    return readStackBase(record);
   };
-  assert.equal(await isKeptByARound(), false, "no worktree of the record's repository");
+  mkdirSync(join(directory, "tickets", KEY, "another"), { recursive: true });
+  assert.equal(await keptByARound(), null, "no worktree of the record's repository");
   mkdirSync(join(directory, "tickets", KEY, "agent-org"), { recursive: true });
-  assert.equal(await isKeptByARound(), true);
+  assert.deepEqual(await keptByARound(), written);
 }
 
 test("HEY-567: reading a ticket does not load the project's identity, which a host with a broken declaration cannot, until a stacked base needs it", () => {
