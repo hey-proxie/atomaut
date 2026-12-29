@@ -1,4 +1,4 @@
-/** HEY-552: a suite books its command's learnt total, never that total times its cores, and no core is kept for a run that is short of memory. */
+/** HEY-552: a suite is booked and limited by its workers, as any test run (HEY-560), never its command's learnt total times its cores, and no core is kept for a run that is short of memory. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -8,6 +8,7 @@ import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
 import type { Lease } from "./index.types.ts";
 import { isHelpedByCores } from "./waiting.ts";
+import { ADDED_WORKER_BYTES } from "./worker-memory.ts";
 
 /** What the desk keeps back of the memory available, past its floor. */
 const RESERVE_GB = 2 * GB;
@@ -32,19 +33,22 @@ function check(made: MadeDesk, pid: number, jobs: number): AskedDesk {
 const leaseOf = (made: MadeDesk, pid: number): Lease => present(made.desk.leases().find((lease) => lease.pid === pid), `the lease of ${pid}`);
 
 for (const jobs of [3, 5, 8]) {
-  test(`a suite of ${jobs} cores whose 1-job runs peaked at 4.4 GB books under 5.5 GB, and may still use what it could before`, () => {
+  test(`a suite of ${jobs} cores whose 1-job runs peaked at 4.4 GB is booked that peak with its margin and 256 MB for each added worker, and limited to it`, () => {
     const made = learnt(40 * GB);
     check(made, 1, jobs);
-    const { memoryBytes, allowedBytes = memoryBytes } = leaseOf(made, 1);
-    assert.ok(memoryBytes >= 4.4 * GB && memoryBytes < 5.5 * GB, `${memoryBytes / GB}`);
-    assert.ok(allowedBytes >= jobs * 4.4 * GB, `${allowedBytes / GB}`);
+    const { memoryBytes, allowedBytes = memoryBytes, isLimitBooked } = leaseOf(made, 1);
+    const booked = Math.ceil(4.4 * GB * 1.2 + (jobs - 1) * ADDED_WORKER_BYTES);
+    assert.deepEqual([memoryBytes, allowedBytes, isLimitBooked], [booked, booked, true]);
   });
 }
 
-test("with 11 GB on offer two such suites start", () => {
+test("with 11 GB on offer the second of two such suites starts only when more memory is free", () => {
   const made = learnt(RESERVE_GB + 11 * GB);
   check(made, 1, 6);
   check(made, 2, 6);
+  made.desk.sweep();
+  assert.deepEqual(made.desk.leases().map(({ pid }) => pid), [1]);
+  made.world.sample = { ...made.world.sample, availableBytes: FLOOR + RESERVE_GB + 14 * GB } as typeof made.world.sample;
   made.desk.sweep();
   assert.deepEqual(made.desk.leases().map(({ pid }) => pid), [1, 2]);
 });

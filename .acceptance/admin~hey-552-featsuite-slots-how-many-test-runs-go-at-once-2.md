@@ -1,6 +1,6 @@
 # A suite starts on its lease, and the count of two goes (HEY-552, step 2 of 2)
 
-A test suite starts when the job server leases it its least cores and memory on a host under no pressure, first asked first served. There is no fixed count of suites. A run of 1 to 4 named test files takes no slot and waits for no suite. With no answer from the job server the host's own figures decide. A suite books what its command's runs have peaked at plus 100 MB for each added worker, and no core is kept for a run short of memory.
+A test suite starts when the job server leases it its least cores and memory on a host under no pressure, first asked first served. There is no fixed count of suites. A run of 1 to 4 named test files takes no slot and waits for no suite. With no answer from the job server the host's own figures decide. A suite is booked and limited by its workers, as any test run, and no core is kept for a run short of memory.
 
 Acceptance:
 
