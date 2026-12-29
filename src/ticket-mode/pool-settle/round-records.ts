@@ -4,14 +4,14 @@
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { roundEndsOf } from "../outcomes/round-end.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import { readTurns } from "../outcomes/round-tokens.ts";
+import { readTurns, skippedWarning } from "../outcomes/round-tokens.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
-import type { RecordedRound, RoundEndsOptions, UnreadReport } from "./round-records.types.ts";
+import type { RecordedEnd, RecordedRound, RoundEndsOptions, UnreadReport } from "./round-records.types.ts";
 
 /**
  * Record the round of the running `entry`, whose agent the board is replacing with a fresh one (A11-490), as any round's end is recorded: its turns go in the outcome log, and the run carries the round, so the fresh
@@ -78,6 +78,13 @@ export function reportedUnread(queue: Queue, options: UnreadReport): Queue {
 export function appendOutcomes(context: PoolContext, ends: ReadonlyMap<string, RoundEnd>): void {
   for (const [key, roundEnd] of ends) {
     if ("unread" in roundEnd) log(`${key}: no outcome record was written for this round, because its tokens could not be read: ${roundEnd.unread}`);
-    else appendOutcomeSaying(context.settings.stateDir, roundEnd.record);
+    else appendRound(context, key, roundEnd);
   }
+}
+
+/** Appends the `record` of `key`'s round to the log of `context`, warning first of the lines in `cut`, those its transcript had to be read without. */
+function appendRound(context: PoolContext, key: string, { record, cut }: RecordedEnd): void {
+  const warning = skippedWarning(key, cut);
+  if (warning !== null) log(warning);
+  appendOutcomeSaying(context.settings.stateDir, record);
 }

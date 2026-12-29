@@ -1,9 +1,9 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ModelTokens, OutcomeRecord, OutcomeRound, OutcomeRun, TranscriptRead } from "./index.types.ts";
+import type { CutLine, ModelTokens, OutcomeRecord, OutcomeRound, OutcomeRun, TranscriptRead } from "./index.types.ts";
 import type { InputOutput } from "./round-tokens.types.ts";
 
 /** What the end of a round records for one ticket of the run: its run with the round added, the tokens its Properties show, and its outcome record, or why there is none. */
-export type RoundEnd = Readonly<{ outcomeRun: OutcomeRun; tokens?: InputOutput } & ({ record: OutcomeRecord } | { unread: string })>;
+export type RoundEnd = Readonly<{ outcomeRun: OutcomeRun; tokens?: InputOutput } & ({ record: OutcomeRecord; cut: readonly CutLine[] } | { unread: string })>;
 
 /** What a round's end is given: the tickets of the run, the watched one, the transcript, the outcomes and the clock. */
 export type RoundEndInput = Readonly<{
@@ -29,6 +29,7 @@ export type RoundEndOf = Readonly<Omit<RoundEndInput, "members" | "watched" | "r
   spent: ModelTokens | null;
   batch: string | undefined;
   unread: string | null;
+  cut: readonly CutLine[];
 }>;
 
 /** A member of the run, the round it ended with and where it sits in its batch. */

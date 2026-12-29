@@ -19,12 +19,12 @@ const sumOf = (parts: readonly Dollars[]): Dollars => {
 };
 
 /**
- * `dollars`, made a floor when one of the rounds or reviews behind them could not be read. PURE.
+ * `dollars`, made a floor when one of the rounds or reviews behind them could not be read, or is a lower bound for a line it skipped. PURE.
  * @param dollars the dollars priced so far
  * @param spends the rounds or reviews behind them
  */
-const flooredByUnread = (dollars: Dollars, spends: readonly UnreadMark[]): Dollars =>
-  ({ ...dollars, floor: dollars.floor || spends.some(({ unread }) => unread !== undefined) });
+const flooredByMarks = (dollars: Dollars, spends: readonly UnreadMark[]): Dollars =>
+  ({ ...dollars, floor: dollars.floor || spends.some(({ unread, lowerBound }) => unread !== undefined || lowerBound === true) });
 
 const ids = (runs: readonly OutcomeRunView[]): string[] => runs.map(({ run }) => run);
 
@@ -106,8 +106,8 @@ function rateOf(of: readonly OutcomeRunView[], isMade: RunTest): Rate {
  * @param prices the configured prices
  */
 export function runViewOf(record: OutcomeRecord, prices: readonly PriceRow[]): OutcomeRunView {
-  const reviewerCost = flooredByUnread(priced(prices, record.reviewerTokens ?? {}), record.reviews ?? []);
-  const cost = plus(flooredByUnread(priced(prices, record.tokens), record.rounds), reviewerCost);
+  const reviewerCost = flooredByMarks(priced(prices, record.reviewerTokens ?? {}), record.reviews ?? []);
+  const cost = plus(flooredByMarks(priced(prices, record.tokens), record.rounds), reviewerCost);
   const { run, ticket, at, model, effort, repos, labels, needsYou, final } = record;
   return { run, ticket, at, model, effort, repos, labels, prs: record.prs ?? [], rounds: record.rounds.length, needsYou, final, cost, reviewerCost, firstPass: firstPassOf(record) };
 }

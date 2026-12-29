@@ -6,7 +6,7 @@ import type { OutcomeReview, OutcomeRun } from "./index.types.ts";
 import { outcomeRecordOf } from "./outcome-record.ts";
 import type { ReviewEnd, ReviewRecording, SeenReview } from "./review-end.types.ts";
 import { outcomeSubjectOf } from "./round-end.ts";
-import { roundTokens } from "./round-tokens.ts";
+import { cutSince, roundTokens, skippedMark } from "./round-tokens.ts";
 
 /**
  * Whether `run` already holds the review `seen` names: the same pull request and posting time. The head is not compared: GitHub can move a posted review's commit (HEY-407). PURE.
@@ -41,10 +41,12 @@ export function reviewEndOf(entry: Entry, seen: SeenReview, recording: ReviewRec
   const { read, now } = recording;
   const run = entry.outcomeRun;
   if (run === undefined || hasReview(run, seen)) return null;
-  const spent = "turns" in read ? { tokens: roundTokens(read.turns, reviewTurnsAfter(run, seen.pr)) } : { unread: read.unreadable };
+  const after = reviewTurnsAfter(run, seen.pr);
+  const cut = "turns" in read ? cutSince(read.skipped, after) : [];
+  const spent = "turns" in read ? { tokens: roundTokens(read.turns, after), ...skippedMark(cut) } : { unread: read.unreadable };
   const review: OutcomeReview = { ...seen, at: now, ...spent };
   const outcomeRun: OutcomeRun = { ...run, reviews: [...(run.reviews ?? []), review] };
-  return { outcomeRun, record: outcomeRecordOf(outcomeSubjectOf(entry), outcomeRun) };
+  return { outcomeRun, record: outcomeRecordOf(outcomeSubjectOf(entry), outcomeRun), cut };
 }
 
 /**
