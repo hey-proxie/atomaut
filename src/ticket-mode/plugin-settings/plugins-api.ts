@@ -40,7 +40,7 @@ import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems } from "./plugins.ts";
 import type { PluginProblems } from "./plugins.types.ts";
-import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretDone } from "./plugins-api.types.ts";
+import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretChecked } from "./plugins-api.types.ts";
 export type { PluginsAnswer } from "./plugins-api.types.ts";
 
 
@@ -97,7 +97,9 @@ const messageOf = (error: unknown): string => (Error.isError(error) ? error.mess
  * The answer is `pluginHealth`'s, the account doctor prints, so a failed plugin's reason and fix are doctor's word for word. The Claude Code plugins are read from the host file as it is now, so a save that changed the list is seen at once.
  * Each plugin's checks run in a child process of their own, all at once, since they run programs synchronously, which in this process would hold every other request still.
  * Checks that did not finish once are not read yet, and run again by themselves; the second time in a row they are a failure (`late-checks.ts`).
- * A change takes effect when the board restarts, since activation runs once per process. Checks that started before a secret was stored ran on its old value, so `secret` runs them again after it.
+ * A change takes effect when the board restarts, since activation runs once per process.
+ * One thread runs the checks, the request thread, so a late one is counted once. `act` and `secret` only write, and start none: the board thread carries them out, and the request thread then asks for fresh checks after an action and
+ * `secretChecks` after a stored secret (checks that started before the store ran on its old value).
  * @param options the host file's path, the ticket settings, the seam a test replaces, and `warm`, whether the checks start when this is made
  */
 export function pluginsApi(options: PluginsOptions) {
@@ -106,8 +108,9 @@ export function pluginsApi(options: PluginsOptions) {
   return {
     read: (readOptions?: ReadOptions) => readPage(page, readOptions),
     act: (body: Json) => actOn(page, body),
-    check: (scrub?: ScrubText) => startChecks(page, scrub),
+    check: () => startChecks(page),
     secret: (body: Json) => saveSecret(page, body),
+    secretChecks: (body: Json) => checkSecret(page, body),
   };
 }
 
@@ -120,20 +123,22 @@ function setupOf(options: PluginsOptions) {
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
   const state = checkStateOf();
-  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), reads: new RepeatedReads({ now: seam.now ?? Date.now, calls: callOutcomes, log: seam.log ?? boardLog }), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
+  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), reads: new RepeatedReads({ now: seam.now ?? Date.now, calls: callOutcomes, log: seam.log ?? boardLog }), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state, withheld: new Set<ScrubText>() };
 }
 
 /**
- * What one page's checks hold, read and changed through the functions it returns: the last checks held, the run in progress, and how many fresh checks were asked for.
+ * What one page's checks hold, read and changed through the functions it returns: the last checks held, the run in progress, how many fresh checks were asked for, and how many secrets wait to start their run.
  */
 function checkStateOf() {
   let held: Held | null = null;
   let running: Promise<void> | null = null;
   let asks = 0;
+  let waitingSecrets = 0;
   return {
     held: () => held, hold: (next: Held) => { held = next; },
     running: () => running, setRunning: (next: Promise<void> | null) => { running = next; },
     asks: () => asks, ask: () => { asks += 1; },
+    isSecretWaiting: () => waitingSecrets > 0, startWaiting: () => { waitingSecrets += 1; }, stopWaiting: () => { waitingSecrets -= 1; },
   };
 }
 
@@ -188,31 +193,44 @@ function isStale(page: Page, text: string | null): boolean {
   return held === null || held.text !== text || held.asks !== page.state.asks() || page.now() - held.at >= FRESH_MS;
 }
 
-function startChecks(page: Page, scrub?: ScrubText): Promise<void> {
+function startChecks(page: Page): Promise<void> {
   const current = page.state.running();
   if (current !== null) return current;
-  const started = runAndClear(page, scrub);
+  const started = runAndClear(page);
   page.state.setRunning(started);
   return started;
 }
 
-async function runAndClear(page: Page, scrub?: ScrubText): Promise<void> {
+async function runAndClear(page: Page): Promise<void> {
   try {
-    await runChecks(page, scrub);
+    await runChecks(page);
   } finally {
     page.state.setRunning(null);
   }
 }
 
-async function runChecks(page: Page, scrub: ScrubText = (text) => text): Promise<void> {
+async function runChecks(page: Page): Promise<void> {
   const text = readText(page.hostPath);
   const started = page.state.asks();
   try {
-    const checked = scrubbedChecked(await checksOn(page, text), scrub);
+    const checked = scrubbedChecked(await checksOn(page, text), withheldFrom(page));
     holdChecks(page, { checked, at: page.now(), text, asks: started });
   } catch {
     // Loading failed: every read fails on it too, with its reason.
   }
+}
+
+/**
+ * Takes out of a sentence every secret whose check is pending. It is asked when a run has finished, not when it started: a run started for another reason after the store reads the new value too.
+ * @param page the plugins page
+ * @param page.withheld what takes each pending secret's value out of a sentence
+ */
+function withheldFrom({ withheld }: Page): ScrubText {
+  return (text) => {
+    let said = text;
+    for (const scrub of withheld) said = scrub(said);
+    return said;
+  };
 }
 
 function scrubbedChecked(found: Checked, scrub: ScrubText): Checked {
@@ -232,38 +250,79 @@ async function checksOn(page: Page, text: string | null): Promise<Checked> {
   return page.outOfProcess === null ? checkPlugins(sources, await loadPlugins(sources)) : checkEnabled(sources, page.outOfProcess);
 }
 
+/**
+ * Asks for fresh checks, started once the run under way has ended. A secret waiting for that run starts one next, which answers this ask too: a run of the ask's own would make the save wait for one more.
+ * @param page the plugins page that runs the checks
+ */
 function askAgain(page: Page): void {
   page.state.ask();
-  void Promise.resolve(page.state.running()).then(() => (isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
+  void Promise.resolve(page.state.running()).then(() => (!page.state.isSecretWaiting() && isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
 }
 
 /** The listener switch a test names in `seam`, or this machine's. */
 const switchListenerOf = (seam: PluginsSeam): PluginCliDependencies["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
 
 /**
- * Runs the action asked for. The checks run again after a refusal too: a listener that did not start is refused after the save, so the checks held are of the old file.
+ * Runs the action asked for.
  * @param page the plugins page the action is taken on
  * @param body the request's body, which names the action
  */
 async function actOn(page: Page, body: Json): Promise<ActionDone> {
   const cliDependencies: PluginCliDependencies = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
+  return runAction(actionRequestOf(body), cliDependencies);
+}
+
+async function saveSecret(page: Page, body: Json): Promise<Stored> {
+  return storeScrubbed(secretRequestOf(body), secretDependenciesOf(page.hostPath, page.catalog, page.seam));
+}
+
+/**
+ * The plugin's check of a secret `saveSecret` stored, scrubbed of the value.
+ * @param page the plugins page that runs the checks
+ * @param body the request's body, which names the plugin and holds the value
+ */
+async function checkSecret(page: Page, body: Json): Promise<SecretChecked> {
+  const { name, value } = secretRequestOf(body);
+  return checkWithheld(page, name, withoutValue(value));
+}
+
+/**
+ * The check of `plugin`, with every run that finishes meanwhile scrubbed by `scrub`.
+ * @param page the plugins page that runs the checks
+ * @param plugin the plugin whose secret was stored
+ * @param scrub takes the secret's value out of a sentence
+ */
+async function checkWithheld(page: Page, plugin: string, scrub: ScrubText): Promise<SecretChecked> {
   try {
-    return await runAction(actionRequestOf(body), cliDependencies);
+    page.withheld.add(scrub);
+    return await checkedSecretOf(page, plugin);
   } finally {
-    askAgain(page);
+    page.withheld.delete(scrub);
   }
 }
 
-async function saveSecret(page: Page, body: Json): Promise<SecretDone> {
-  const request = secretRequestOf(body);
-  const stored = await storeScrubbed(request, secretDependenciesOf(page.hostPath, page.catalog, page.seam));
-  await page.state.running();
-  await startChecks(page, withoutValue(request.value));
-  const held = page.state.held();
-  const rows = held?.checked.checks[request.name];
+async function checkedSecretOf(page: Page, plugin: string): Promise<SecretChecked> {
+  const held = await heldOfOwnRun(page);
+  if (held === null) return { checks: null, checkedAt: null, unread: `${plugin}'s check could not run on the stored secret: read the plugins again to see why.` };
+  const rows = held.checked.checks[plugin];
   const messaging = await page.messaging.state();
-  const unread = unreadSecretWords(held, { plugin: request.name, messaging, limitMs: page.limitMs });
-  return { ...stored, checks: rows === undefined ? null : [...rows], checkedAt: held === null ? null : new Date(held.at).toISOString(), unread };
+  return { checks: rows === undefined ? null : [...rows], checkedAt: new Date(held.at).toISOString(), unread: unreadSecretWords(held, { plugin, messaging, limitMs: page.limitMs }) };
+}
+
+/**
+ * Runs the checks once no run is under way, and answers what that run held, or null when it could not run: the checks then held are of before the store.
+ * No `await` is between the last look and the start, since a page read or the timer starts runs too, and `startChecks` answers one already going. An ask made before meanwhile starts none (`askAgain`),
+ * so the save waits for two runs at most.
+ * @param page the plugins page that runs the checks
+ */
+async function heldOfOwnRun(page: Page): Promise<Held | null> {
+  page.state.startWaiting();
+  while (page.state.running() !== null) await page.state.running();
+  page.state.stopWaiting();
+  const before = page.state.held();
+  await startChecks(page);
+  const after = page.state.held();
+  return after === before ? null : after;
 }
 
 /**

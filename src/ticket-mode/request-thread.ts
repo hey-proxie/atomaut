@@ -27,10 +27,11 @@ import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { answerKeyed, doesPlan, readinessAnswer, readRoute, terminalRunFor, trackerReads } from "./read-routes.ts";
 import type { Api, ReadBoard } from "./read-routes.types.ts";
 import { instanceReadiness } from "./readiness/readiness.ts";
-import type { AnswerHandler, AnswerTimedOptions, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, RequestListener, Routes, Sender, ServeSeams, SnapshotHandler, TerminalAddressParts, TerminalAddressRead } from "./request-thread.types.ts";
+import type { AnswerHandler, AnswerTimedOptions, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, RequestListener, RouteParts, Routes, Sender, ServedPlugins, ServeSeams, SnapshotHandler, TerminalAddressParts, TerminalAddressRead } from "./request-thread.types.ts";
 import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { onListenFailure } from "./server/start-exit.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import type { Stored } from "./settings-view/secrets.types.ts";
 import type { RequestThreadData } from "./thread-messages.ts";
 import { applyCopies, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD } from "./thread-messages.ts";
 
@@ -61,7 +62,7 @@ function isExecutableFile(file: string): boolean {
 /**
  * Answers the instance's requests on `data.settings.port` until the thread ends, telling the board thread over `port`, and keeps each minute of this thread's loop and page reads for the doctor: this loop's
  * delay is how long a page read waits. Returns its server. `every` drives the minutes, a real interval unless a test drives them itself.
- * The Plugins section's checks run here, in child processes, as they ran on the instance's one thread: the board thread starts none.
+ * The Plugins section's checks run here, in child processes, and in this thread alone: the board thread starts none, so a late check is counted once.
  * A port another process holds ends the instance, since two instances must never both run a pool.
  *
  * @param data the thread's start data: the settings, the paths and the snapshot to answer from
@@ -76,14 +77,14 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
   const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
   const board = readBoardOf(data, { source: tracker ?? await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
-  const routes = routesOf(board, port, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
+  const routes = routesOf({ board, plugins, port }, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
   const server = serverOf(data, routes, recorder);
   listenAndAnnounce({ server, boardPort: port, portNumber: data.settings.port, listening: health.listening });
   return server;
 }
 
 /** The Plugins section over the plugins `data`'s host file names, its first checks started now. */
-function checkedPlugins(data: RequestThreadData): ReadBoard["plugins"] {
+function checkedPlugins(data: RequestThreadData): ServedPlugins {
   return pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
 }
 
@@ -163,15 +164,15 @@ function notingPageRead(routes: Routes, noted: PageReadNoter): Api {
 }
 
 /**
- * The routes of this thread over `board`, the forwarded ones sent over `port`. `onSnapshot` is told each snapshot the board thread posts, which has no queue when that did not change.
+ * The routes of this thread over the `board` of `parts`, the forwarded ones sent over its `port`. `onSnapshot` is told each snapshot the board thread posts, which has no queue when that did not change.
  * Ending this thread runs its exit handler, which kills the checks it started (`check-child.ts`); the main thread ending the process would not.
- * A plugin action the board thread took changes what the checks find, and the Plugins section is read here: its checks are asked for again, as the action asked on one thread.
+ * The board thread writes the plugins' changes and runs no check of them: this thread's `plugins` do (`forwardedCall`).
  */
-function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: SnapshotHandler): Routes {
+function routesOf({ board, plugins, port }: RouteParts, onSnapshot: SnapshotHandler): Routes {
   const send = sendOver(board, port, onSnapshot);
   return {
     local: (...call) => localRoute(board, ...call),
-    forward: (...call) => forwardedCall(board, send, call),
+    forward: (...call) => forwardedCall(plugins, send, call),
   };
 }
 
@@ -197,11 +198,21 @@ function answersWaitingOn(board: ReadBoard, port: BoardPort, onSnapshot: Snapsho
   return waiting;
 }
 
-async function forwardedCall(board: ReadBoard, send: Sender, call: Parameters<Api>): Promise<[number, unknown]> {
-  const [method, path] = call;
+/**
+ * The board thread's answer to `call`, completed by the plugins' checks. An action, refused or not, changes what they find (a listener that did not start is refused after the save), so fresh ones are asked for.
+ * A stored secret's answer waits for its check, and carries it.
+ *
+ * @param plugins this thread's Plugins section
+ * @param send sends the request to the board thread
+ * @param call the request: its method, its path, and its body and query string
+ */
+async function forwardedCall(plugins: ServedPlugins, send: Sender, call: Parameters<Api>): Promise<[number, unknown]> {
+  const [method, path, { body }] = call;
   const answer = await send(...call);
-  if (method === "POST" && path === "/api/plugins/action" && answer[0] === 200) void board.plugins.read({ check: true }).catch(() => undefined);
-  return answer;
+  if (method !== "POST") return answer;
+  if (path === "/api/plugins/action") void plugins.read({ check: true }).catch(() => undefined);
+  if (path !== "/api/plugins/secret" || answer[0] !== 200) return answer;
+  return [200, { ...(answer[1] as Stored), ...(await plugins.secretChecks(body)) }];
 }
 
 /**

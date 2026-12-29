@@ -200,7 +200,7 @@ test("A11-270: a change to the host file runs the checks again, and the plugins 
   await finish(gate);
 });
 
-test("A11-270: an action runs the checks again once it is done, and its answer is unchanged", async () => {
+test("A11-270, HEY-570: an action starts no checks, its answer is unchanged, and the next read finds the file it wrote", async () => {
   const { seam, gate } = gatedSeam({ at: 0 });
   const { api, hostPath, released } = apiOver({}, {}, { seam });
   const before = await api.read();
@@ -209,7 +209,7 @@ test("A11-270: an action runs the checks again once it is done, and its answer i
   assert.match(done.said, /^disabled tailscale/);
   assert.deepEqual(released, ["tailscale"], "the stand-in, not the machine, was asked to release the serve");
   await settle();
-  assert.equal(gate.runs, 2, "the action started the checks");
+  assert.equal(gate.runs, 1, "the action started no checks");
   const after = await api.read();
   assert.equal(after.checking, true);
   assert.equal(after.concerns.find(({ concern }) => concern === "exposure")?.plugins.find(({ name }) => name === "tailscale")?.state, "disabled", "the plugins are loaded from the file the action wrote");
@@ -304,7 +304,10 @@ function apiOver(host: Record<string, unknown>, claude: ClaudeFacts, parts: ApiP
 
 test("A11-445: a saved secret is stored where the plugin reads it, its check runs at once, and neither the answer nor a later read nor the log carries it", async () => {
   const { api, keyFile, logged } = secretApi();
-  const done = await api.secret({ name: "linear", setting: "key.path", value: SECRET_TOKEN, base: "" });
+  const body = { name: "linear", setting: "key.path", value: SECRET_TOKEN, base: "" };
+  const stored = await api.secret(body);
+  assert.equal(logged.length, 0, "HEY-570: storing starts no checks");
+  const done = { ...stored, ...(await api.secretChecks(body)) };
   assert.equal(readFileSync(keyFile, "utf8"), `${SECRET_TOKEN}\n`);
   assert.equal(done.said, `stored key.path of linear in the file ${keyFile}`);
   assert.deepEqual(done.checks, [{ name: "tracker key", ok: false, detail: "Linear refused <redacted>", fix: "make a new key" }], "the plugin's own check ran on the stored key, and what it quoted is scrubbed");
@@ -336,7 +339,7 @@ test("HEY-8: the board's plugin checks are handed the dependency epic it started
   assert.equal(handed[0], "ENG-7");
 });
 
-test("HEY-374: a listener that does not start is refused after the save, and the checks run again on the saved file", async () => {
+test("HEY-374: a listener that does not start is refused after the save", async () => {
   const { seam, gate } = gatedSeam({ at: 0 });
   const asked: string[] = [];
   const { api, hostPath } = apiOver({}, {}, { seam: { ...seam, switchListener: async (want) => { asked.push(want); return { ok: false, said: "no microphone" }; } } });
@@ -346,8 +349,7 @@ test("HEY-374: a listener that does not start is refused after the save, and the
   assert.deepEqual(asked, ["start"]);
   assert.match(readFileSync(hostPath, "utf8"), /"voice"/);
   await settle();
-  assert.equal(gate.runs, 2, "the refusal started the checks");
-  await finish(gate);
+  assert.equal(gate.runs, 1, "HEY-570: the refusal started no checks");
 });
 
 test("HEY-399: a host file with a setting this version does not know is read as the board runs on it, with no refusal note", async () => {
@@ -473,6 +475,19 @@ test("HEY-442: a saved secret whose check is late for the first time answers tha
     load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), log: () => undefined, limitMs: 50,
     secrets: { home, agentOrgHome: home, platform: "linux", security: async () => ({ status: 0, stdout: "", stderr: "" }) },
   } });
-  const done = await api.secret({ name: "linear", setting: "key.path", value: SECRET_TOKEN, base: "" });
+  const done = await api.secretChecks({ name: "linear", setting: "key.path", value: SECRET_TOKEN, base: "" });
   assert.deepEqual([done.checks, done.unread], [null, "linear's check is not read yet: it did not finish within 0.05 seconds, and runs again within a minute."]);
+});
+
+test("HEY-570: a secret whose checks could not run says so, and answers no rows of a run before it", async () => {
+  let isBroken = false;
+  const module = { doctorChecks: () => [{ name: "token", ok: true, detail: "the old key works", fix: null }] } as unknown as PluginModule;
+  const { api } = apiOver({}, {}, { seam: { load: async () => {
+    if (isBroken) throw new Error("a module did not load");
+    return { loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] };
+  } } });
+  await api.check();
+  isBroken = true;
+  const done = await api.secretChecks({ name: "linear", setting: "key.path", value: SECRET_TOKEN, base: "" });
+  assert.deepEqual(done, { checks: null, checkedAt: null, unread: "linear's check could not run on the stored secret: read the plugins again to see why." });
 });

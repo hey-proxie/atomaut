@@ -92,7 +92,7 @@ test("HEY-402: a line written before the split still reads, and one whose own ti
 });
 
 test("HEY-402: the request thread records a read's wait on Linear apart from the board's own time", async () => {
-  const slowLinear = { read: async () => outsideClient.call("linear", () => sleep(300)) as never };
+  const slowLinear = { ...QUIET_PLUGINS, read: async () => outsideClient.call("linear", () => sleep(300)) as never };
   const thread = await startedThread(null, slowLinear);
   try {
     await assertRecordsTheWaitApart(thread);
@@ -249,7 +249,7 @@ async function written(path: string): Promise<void> {
  * A started request thread on a free port whose board thread sent `figures`, whose Plugins section is `plugins`, its minutes ended by hand. Its Plugins section is a stand-in's: the plugins'
  * own checks run programs, and more of them the longer the server lives.
  */
-const QUIET_PLUGINS = { read: async () => ({}) as never };
+const QUIET_PLUGINS = { read: async () => ({}) as never, secretChecks: async () => ({}) as never };
 
 /** A tracker that asks no service: the plugin's own would call api.linear.app, and one read of `/api/config` then waits on its answer and its retries (HEY-539). */
 const QUIET_TRACKER = { assigned: async () => { throw new Error("the stand-in tracker lists nothing"); } } as unknown as NonNullable<Parameters<typeof serveRequests>[2]>["tracker"];
