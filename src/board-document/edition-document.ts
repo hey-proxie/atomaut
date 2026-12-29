@@ -2,7 +2,7 @@
  * The edition's Markdown: the sections in the order the board reads them, assembled from the facts and the summary.
  */
 import type { BoardData } from "../board/board-data.types.ts";
-import { isShaped } from "../trace/shaped.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { appendix } from "./appendix-sections.ts";
 import { decisionsSection, demonstrableSection, longDate, outsideUserSection, releaseDateSection } from "./edition-body-sections.ts";
 import type { EditionOptions } from "./edition-document.types.ts";

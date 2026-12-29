@@ -2,6 +2,7 @@
  * What a run reads of GitHub for the merged rows and pull requests, the open rows, the moves and the subjects the wakes name, within the call budget.
  */
 import { presentFields } from "../../lib/received.ts";
+import { everyItemShaped, requireShaped } from "../../lib/shaped.ts";
 import { toolRepositoryIn } from "../../project/project-config.ts";
 import type { ProjectDeclaration } from "../../project/project-config.types.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
@@ -10,7 +11,6 @@ import { rowTracker } from "../../row-tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Move, TrackerClass } from "../aggregate/index.types.ts";
 import { MOVES } from "../aggregate/moves.ts";
-import { everyItemShaped, requireShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import { subjectOf, subjectsOf as subjectsOfKey } from "../store.ts";
 import { BUDGET_SPENT, isSpent } from "./github-budget.ts";

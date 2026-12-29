@@ -4,8 +4,8 @@
 import { execFileSync } from "node:child_process";
 
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
-import { isShaped } from "../trace/shaped.ts";
 import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, Thrown, TimedStart } from "./read-budget.types.ts";
 
 /** An npm registry document for a long-lived package is large. */

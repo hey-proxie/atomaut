@@ -2,7 +2,7 @@
  * Rules on each wake's outcome (wrote, no-op, escalated, or not told) from its turns, the ledger's gh calls and the sends in its window, and splits the wakes by cause.
  */
 import { attempt } from "../../lib/attempt.ts";
-import { isShaped } from "../shaped.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { WakeOutcome } from "./index.types.ts";
 import { GH_WRITE_VERBS } from "./turn-reading.ts";

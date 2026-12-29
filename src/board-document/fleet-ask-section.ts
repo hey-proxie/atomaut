@@ -4,8 +4,8 @@
 import { PRODUCT_HOME_SOURCE, productHome } from "@hey-proxie/toolchain/lib/product-home";
 
 import type { BoardData } from "../board/board-data.types.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { isShaped } from "../trace/shaped.ts";
 import { numberWord, STAGES } from "./edition-body-sections.ts";
 import type { ArmReading } from "./index.types.ts";
 

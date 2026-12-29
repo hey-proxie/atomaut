@@ -8,8 +8,8 @@ import path from "node:path";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { isShaped } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
-import { isShaped } from "../trace/shaped.ts";
 import { gh, REPO, REPORTED_KINDS, ROOT } from "./board-data.ts";
 import { editionDay } from "./board-discussion.ts";
 import { directoryOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";

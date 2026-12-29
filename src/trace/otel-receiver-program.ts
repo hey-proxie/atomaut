@@ -6,8 +6,8 @@ import { createInterface } from "node:readline";
 
 import { stateEntryPath } from "../host/host-config.ts";
 import { messageOf } from "../lib/attempt.ts";
+import { isShaped } from "../lib/shaped.ts";
 import type { AnyValue, ExportContext, FailureContext, KeyValue, LogRecord, LogsExport, MadeEvent, OtelEvent, OtelExport, ReceiverArguments, ReceiverOptions, RejectedRecord, ResourceLog } from "./otel-receiver.types.ts";
-import { isShaped } from "./shaped.ts";
 
 /**
  * A transcript turn is attributed by the wake that opened it, so spend no wake explains belongs to no task; the exporter says per request which process spent it.

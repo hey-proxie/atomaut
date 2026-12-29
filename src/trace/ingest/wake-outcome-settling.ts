@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseRollup, rollupPathOf } from "../../gh-ledger/hourly-callers.ts";
 import { parseLedger as parseGhLedger } from "../../gh-ledger/parse-ledger.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { isShaped } from "../shaped.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import { hourOf, hoursNotShort, OUTCOME_QUIET_MS, sendsOfLogs, subjectOf, subjectsOf as subjectsOfKey, type TraceEvent, wakeOutcomes } from "../store.ts";
 import { askedEvidence, callEntries, keepAsked, storedCallsPerHour, waitingWakeIds, wakeEntries } from "../store/index-queries.ts";
 import type { IndexView, TraceIndex } from "../store/trace-index.types.ts";

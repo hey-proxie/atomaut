@@ -5,7 +5,7 @@ import path from "node:path";
 
 import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { everyItemShaped, isShaped } from "../trace/shaped.ts";
+import { everyItemShaped, isShaped } from "../lib/shaped.ts";
 import { collect, reported } from "./board-data.ts";
 import { bodyCapRefusal, document } from "./board-document.ts";
 import type { BoardSources, BoardWithRender, Draft,DraftFailure, ExistingRecord, LoadedDraft, OrderedRecord, ParsedDraft, RecordFileRef, RefusalInput, WrittenRecord } from "./board-record.types.ts";

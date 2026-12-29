@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { isShaped } from "../../lib/shaped.ts";
 import { defaultStore } from "../otel-receiver-program.ts";
-import { isShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import { readStore } from "../store.ts";
 import { allocate } from "./triage-allocation.ts";

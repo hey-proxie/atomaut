@@ -29,6 +29,7 @@ import { storedFormOf } from "./store/stored-form.ts";
 export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
 export { parseMergePaths, readMergePaths } from "./ingest/trace-merged-paths.ts";
 import { stateEntryPath } from "../host/host-config.ts";
+import { everyItemShaped, isShaped } from "../lib/shaped.ts";
 import { budgetLine, ghApi, githubSummary, isSpent } from "./github-reads/github-budget.ts";
 import type { IssueReply } from "./github-reads/github-events.types.ts";
 import { LIST_MAX_PAGES, pagedList } from "./github-reads/github-merged-reads.ts";
@@ -38,7 +39,6 @@ import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settl
 import { swimlane } from "./reports/swimlane.ts";
 import { ingestLines, NOT_HELD, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
 import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
-import { everyItemShaped, isShaped } from "./shaped.ts";
 import type { CrossReference, GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowIngestRead, RowSubjects, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
 import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";

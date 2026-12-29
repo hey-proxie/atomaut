@@ -1,5 +1,5 @@
 /** The one check a parsed JSON value gets: it is an object, so its fields are read as the shape asked for, and a field that is not there reads as absent. */
-import { isRecord } from "../lib/values/is-record.ts";
+import { isRecord } from "./values/is-record.ts";
 
 /** A value that had to be an object was not: GitHub's GraphQL answers `null` for a node it cannot show, and a figure read past one would be too low. */
 export class NotAnObjectError extends TypeError {

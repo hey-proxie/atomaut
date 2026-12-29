@@ -2,7 +2,7 @@
  * Reads one page of the board's `gh api graphql` answer into its items, the Status option names and the paging state. A response it does not recognise is refused, never read as a short or empty board.
  */
 import { type BoardItem, describeGraphqlErrors, graphqlErrors } from "../board/board-snapshot-scope.ts";
-import { isShaped, onlyShapedItems } from "../trace/shaped.ts";
+import { isShaped, onlyShapedItems } from "../lib/shaped.ts";
 import type { ItemAnswer, ItemContent, ItemsNode, ItemWithId, NamedValue, PageAnswer, PageReading } from "./item-page-parsing.types.ts";
 
 /**

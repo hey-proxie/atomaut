@@ -1,10 +1,10 @@
 /**
  * Reads the items one mutation touches, one request each, and refuses any answer it cannot read as a whole, so a partial list is never taken for "not on the board".
  */
+import { isShaped, onlyShapedItems } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { isShaped, onlyShapedItems } from "../trace/shaped.ts";
 import { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "./graphql-error-reading.ts";
 import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, StatusValue, TouchedAnswer, TouchedIssue, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
 
