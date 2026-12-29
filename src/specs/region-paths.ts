@@ -2,6 +2,8 @@
 /**
  * A leaf on purpose: importing it from `row-reachability.ts` would pull that file's package specifier (`@a11ign/screenreader-fleet/cli-flags`) into `row-claim.ts`'s pre-install import graph, which `pre-install-import-graph.test.ts` checks.
  * `row-claim/file-overlap-rule.ts` and `row-reachability.ts` both read Regions through this module, so a row's Region means the same files to both tools.
+ * Here: which files a Region declares, what in it was not declared, and the tree's folders that a path in prose starts with. The section, the labelled fields and
+ * what one entry covers are read in `../region-paths/` (`region-section.ts`, `labeled-section.ts`, `region-entries.ts`).
  * Every git call here runs with `sandboxGitEnvironment`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
  */
 import { execFileSync } from "node:child_process";
@@ -11,13 +13,12 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { quotedSection } from "../region-paths/quoted-paths.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
+import { isTreePath, splitRegionEntry } from "../region-paths/region-entries.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
+import { extractRegionSection } from "../region-paths/region-section.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import type { TreeRoot } from "../region-paths/tree-root.types.ts";
-import type {
-  CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry, TopLevelWhere,
-  TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
-} from "./region-paths.types.ts";
+import type { CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, TopLevelWhere, TrackedListingReader, TrackedListingSeam, UnreadRegionItem } from "./region-paths.types.ts";
 
 export { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 
@@ -139,157 +140,6 @@ function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
 }
 
 export type { RootFileReading } from "../region-paths/root-file-reading.types.ts";
-
-const REGION_HEADING = /^\s*#{1,6}\s*Region\s*:?\s*(.*)$/i;
-const REGION_INLINE = /^\s*(?:\*\*|__)?Region:(?:\*\*|__)?\s*(.*)$/i;
-const MARKDOWN_HEADING = /^\s*#{1,6}\s+\S/;
-
-/**
- * A bold paragraph that says a path is NOT this row's must not declare it: the Region runs to the next heading, so the paragraph sits inside it, and its path would reach the lane label and the file-overlap rule.
- * The labels are a list somebody chose, never inferred, so trimming on them is safe; the unused spellings stay because the next author will not have read this list.
- */
-const EXCLUSION_LABEL = /^\s*(?:\*\*|__)[^\n]*?(?<![A-Za-z0-9])(?:deliberately (?:not|out)\b|not in the region\b|not in scope\b|out of the region\b)/i;
-
-/**
- * The raw text of a row's own declared `## Region` (or inline `Region:`) section, or `null` when
- * the body has no Region section at all. Deliberately returns text, not paths -- `declaredRegionFiles`
- * (below) runs `regionPathsFromBody` over exactly this substring, so a Region section and a whole body
- * are read by the identical path grammar and can never disagree about what counts as a path.
- * @param body the row's body
- */
-export function extractRegionSection(body: string): string | null {
-  const lines = body.split(/\r\n|\r|\n/);
-  for (const [index, line] of lines.entries()) {
-    const section = regionSectionOnLine({ lines, index, line });
-    if (section !== null) return section;
-  }
-  return null;
-}
-
-function regionSectionOnLine({ lines, index, line }: LineAt): string | null {
-  const heading = REGION_HEADING.exec(line);
-  if (heading) {
-    const inline = heading[1].trim();
-    return inline.length > 0 ? inline : withoutExclusionParagraphs(linesUntilNextHeading(lines, index + 1)).join("\n");
-  }
-  const plain = REGION_INLINE.exec(line);
-  return plain ? plain[1].trim() : null;
-}
-
-/**
- * `lines` minus every exclusion paragraph -- label line and continuations, up to the first blank line or
- * fence -- outside a code fence. A blank line ends it: a Region's paragraphs are blank-line separated, and
- * a path on the far side of one is the row's own. Lines inside a fence are never trimmed, so a fenced path
- * beneath an exclusion label still declares.
- * @param lines @returns {string[]}
- */
-function withoutExclusionParagraphs(lines: string[]): string[] {
-  let state: ExclusionState = { inFence: false, inExclusion: false };
-  return lines.filter((line) => {
-    const step = nextExclusionState(state, line);
-    state = step.state;
-    return step.keep;
-  });
-}
-
-function nextExclusionState(previous: ExclusionState, line: string): ExclusionStep {
-  if (FENCE_LINE.test(line)) return { state: { inFence: !previous.inFence, inExclusion: false }, keep: true };
-  if (previous.inFence) return { state: previous, keep: true };
-  if (line.trim() === "") return { state: { inFence: false, inExclusion: false }, keep: true };
-  const inExclusion = previous.inExclusion || EXCLUSION_LABEL.test(line);
-  return { state: { inFence: false, inExclusion }, keep: !inExclusion };
-}
-
-/**
- * Every line after `startIndex`, up to (not including) the next markdown heading or the end.
- * @param lines the row's body, split into lines
- * @param startIndex the first line to keep
- */
-function linesUntilNextHeading(lines: string[], startIndex: number): string[] {
-  const rest = [];
-  for (const later of lines.slice(startIndex)) {
-    if (MARKDOWN_HEADING.test(later)) break;
-    rest.push(later);
-  }
-  return rest;
-}
-
-/**
- * #2177: THE ONE SPELLING OF "THIS ROW HAS NO FILES, ON PURPOSE", read by the filer AND the claimer.
- *
- * #989's own words, so the clock, the filer and `row-reachability` name one category rather than three
- * spellings. It lived as a private `const` in `row-file.ts`, so the filer demanded the sentence and the
- * claimer never heard of it and told a correctly declared row to add paths it does not have. It sits
- * beside `extractRegionSection` because that is what scopes it: a regex of its own over the whole body
- * disagreed with the shared extractor both ways (the inline `Region:` form, and a `###` sub-heading that
- * ends the section everywhere else).
- */
-export const NOT_A_COMMIT = /its deliverable is not a commit/i;
-
-/**
- * Did this row's `## Region` section say its deliverable is not a commit? Scoped to the section, never
- * the body: the phrase appears in prose on rows that DO change files, and a declaration that can be made
- * by accident elsewhere is the easy path past the check that demands it.
- * @param body the row's body
- */
-export function declaresNoCommit(body: string): boolean {
-  const section = extractRegionSection(body);
-  return section !== null && NOT_A_COMMIT.test(section);
-}
-
-/**
- * `.` and `..` name no directory in the tree: `../x/` is outside it and `../` is all of it.
- * @param entry a declared Region entry
- */
-const isTreePath = (entry: string) => splitRegionEntry(entry).path.split("/").every((segment) => !(segment === "." || segment === ".."));
-const REGION_KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
-
-/** A Region path token, keyed or bare: the shape `unrecognisedRegionPaths` reads, plus the `key:` prefix it cannot see (#855). */
-const REGION_PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g;
-
-/**
- * Every path token of the body's `## Region` section as written, with its `key:` prefix kept: `unrecognisedRegionPaths` and `declaredRegionFiles` cannot see a keyed token, since a whitespace, backtick, quote or paren must precede the path.
- * @param body the row's body
- * @returns `[]` when the body has no Region section; split each with {@link splitRegionEntry}
- */
-export function regionPathTokens(body: string): string[] {
-  const { entries, rest } = quotedSection(extractRegionSection(body) ?? "");
-  return [...rest.matchAll(REGION_PATH_TOKEN).map((match) => match[1]), ...entries];
-}
-
-/**
- * A Region entry as `{ key, path }`: `key` is the declared repository key the entry is prefixed with, and `""` for a bare path, which belongs to the project's first repository. PURE, and the one place the prefix is read.
- * @param entry a Region entry as written
- * @returns the entry split into its key and its path
- */
-export function splitRegionEntry(entry: string): RegionEntry {
-  const key = REGION_KEY_PREFIX.exec(entry)?.[1];
-  return key === undefined ? { key: "", path: entry } : { key, path: entry.slice(key.length + 1) };
-}
-
-/**
- * #2617: does this Region entry cover `file` of the repository whose key is `repoKey`? The entry's own key must be that repository's
- * -- `nvda-worker:src/x.ts` covers nothing in the first repository even when a file there has the same path -- and then it is
- * {@link regionCovers}, so the directory rule is not stated twice.
- * @param entry the Region entry
- * @param repositoryKey the key of the repository the file is in
- * @param file a repo-relative file of that repository
- */
-export function regionCoversIn(entry: string, repositoryKey: string, file: string) {
-  const { key, path } = splitRegionEntry(entry);
-  return key === repositoryKey && regionCovers(path, file);
-}
-
-/**
- * #941: does a declared Region entry cover this repo-relative file? A directory entry (`docs/`) covers
- * everything under it and nothing that merely shares its spelling (`docsite/`); a file entry covers itself.
- * The ONE answer, so the overlap rule and the lane derivation cannot read a prefix two ways.
- * @param entry a declared Region entry
- * @param file a repo-relative file
- */
-export function regionCovers(entry: string, file: string) {
-  return entry.endsWith("/") ? file.startsWith(entry) : entry === file;
-}
 
 /**
  * #710: the paths a row's OWN `## Region` section declares it will touch -- NOT every path its prose
@@ -447,54 +297,4 @@ function topLevelDirectoriesOf(listing: string): string[] {
     if (slash > 0) directories.add(line.slice(0, slash));
   }
   return [...directories].toSorted(compareCodeUnits);
-}
-
-/**
- * #707: does `body` state a non-empty value for `fieldName` -- naming the field itself is not enough, the
- * "I checked" shape #603's owned-path sign-off already refuses by name. `null`/empty-after-trim text (a
- * heading with nothing under it before the next one) reads as absent, not present-but-blank.
- * @param body @param {string} fieldName
- * @returns
- */
-export function hasTemplateField(body: string, fieldName: string): boolean {
-  const section = extractLabeledSection(body, fieldName);
-  return section !== null && section.trim().length > 0;
-}
-
-/**
- * The raw text of a row's own section for ANY of the three required template fields -- Region,
- * Acceptance, or Open-check -- or `null` when the body has none. The same heading/inline shape as
- * `extractRegionSection` above (`## <Field>`, any heading level, optional trailing colon and inline text,
- * OR a bare `Field:` / `**Field:**` line), generalised to a field name so a third and fourth copy of the
- * identical regex pair do not drift from each other or from Region's. `extractRegionSection` itself is
- * left untouched rather than rewritten to call this: its tests pin its exact behaviour, and the risk of a regression there outweighs the small duplication.
- * The value is taken only after a colon, so a heading's descriptive suffix is not mistaken for its value.
- * @param body the row's body
- * @param fieldName the exact label as it appears in a heading or an inline colon line, e.g. "Acceptance" or "Open-check"; matched case-insensitively, word-bounded
- */
-export function extractLabeledSection(body: string, fieldName: string): string | null {
-  const { heading, inline } = labelPatterns(fieldName);
-  const lines = body.split(/\r\n|\r|\n/);
-  for (const [index, line] of lines.entries()) {
-    const section = labeledSectionOnLine({ lines, index, line, heading, inline });
-    if (section !== null) return section;
-  }
-  return null;
-}
-
-function labelPatterns(fieldName: string): LabelPatterns {
-  const escaped = RegExp.escape(fieldName);
-  const heading = new RegExp(String.raw`^\s*#{1,6}\s*${escaped}\b(?::\s*(.*))?.*$`, "i");
-  const inline = new RegExp(String.raw`^\s*(?:\*\*|__)?${escaped}:(?:\*\*|__)?\s*(.*)$`, "i");
-  return { heading, inline };
-}
-
-function labeledSectionOnLine({ lines, index, line, heading, inline }: LabeledLineAt): string | null {
-  const headingMatch = heading.exec(line);
-  if (headingMatch) {
-    const trailingInline = (headingMatch[1] ?? "").trim();
-    return trailingInline.length > 0 ? trailingInline : linesUntilNextHeading(lines, index + 1).join("\n").trim();
-  }
-  const inlineMatch = inline.exec(line);
-  return inlineMatch ? inlineMatch[1].trim() : null;
 }

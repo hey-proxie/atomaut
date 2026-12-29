@@ -23,8 +23,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
+import { declaresNoCommit } from "../../region-paths/region-section.ts";
 import { heldRefsSummary, startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
-import { declaresNoCommit } from "../../specs/region-paths.ts";
 import type { UnaskedLookup } from "./row-reachability.types.ts";
 export { defaultRemoteBranchListing, refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
 

@@ -5,8 +5,9 @@
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
+import { regionCovers, regionCoversIn, splitRegionEntry } from "../region-paths/region-entries.ts";
 import { claimedRegionsOf, lookupOpenPrFiles, NO_CODE_LEFT_LABEL } from "../row-claim/file-overlap-rule.ts";
-import { declaredRegionFiles, regionCovers, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import type { AppendOpenRowsInput, BlastRadius, BlastReads, BlastVerdict, ExpandedFiles, GhDeclaration, GhRun, OpenPr, OpenRow, OpenRowsAcrossInput, RunCommand, TreeFilesForKeyInput, TreeFilesOfRepositoryInput } from "./blast-radius.types.ts";
 
 /** The most files a Region may expand to before the row must be split or declared a sweep. */
