@@ -5,7 +5,7 @@
 
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { isPlanning, update } from "../../pool/pool-state.ts";
-import { current } from "../../pool-prepare/pool-prepare.ts";
+import { current } from "../../pool-prepare/pool-prepare/ticket-now.ts";
 import { replanStale } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../../queue/queue-transitions.ts";
