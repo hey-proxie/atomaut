@@ -1,3 +1,4 @@
+import type { LedgerHandle } from "../ledger/ledger.types.ts";
 import type { parsePlaceholders } from "../placeholders.ts";
 import type { Readers } from "../placeholders.types.ts";
 
@@ -53,7 +54,7 @@ export type FreeTextChecks = { rows: Map<string, RowReading>; rules: FreeTextRul
 /** What a reply is sent with: the provider's way out, the ledger, the readers, and the options. */
 export type ReplyInput = {
   send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; interrupted?: boolean; }>;
-  ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
+  ledger: Pick<LedgerHandle, "append">;
   readers: Readers; now?: () => number; maxText?: number; spoken?: boolean;
 };
 

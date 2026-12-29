@@ -9,7 +9,7 @@ import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { main } from "../watch-program.ts";
-import { goodReads, readOnlyFixture, REPO } from "./requests-fixture.ts";
+import { goodReads, readOnlyFixture, REPO, unreadGithub } from "./requests-fixture.ts";
 import type { Checkout, Sink } from "./watch-main.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-main-"));
@@ -41,7 +41,7 @@ describe("main", () => {
 
   test("no `messaging` key is SILENT and constructs nothing: no reader, no provider, no ledger directory", async () => {
     const { root, home } = checkout({ tracker: [{ key: "", repo: REPO }] });
-    const trap = new Proxy({}, { get() { throw new Error("a reader was touched"); } });
+    const trap = new Proxy(unreadGithub(), { get() { throw new Error("a reader was touched"); } });
     const sink = quiet();
     const code = await main({ root, home, env: {}, github: trap, providers: { telegram: () => { throw new Error("a provider was built"); } }, out: (line) => { sink.out.push(line); }, err: (line) => { sink.err.push(line); } });
     assert.equal(code, 0);

@@ -8,8 +8,9 @@ import { dirname } from "node:path";
 
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { LinePrinter } from "./index.types.ts";
-import type { Attempting, AttemptRun, ChairmanIds, ClockSource, GetUpdatesInput, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TelegramErrorBody, TemporaryFile, UnpairedResult, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
+import type { Attempting, AttemptRun, ChairmanIds, ClockSource, GetUpdatesInput, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TemporaryFile, UnpairedResult, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
 import { TELEGRAM_API } from "./send.ts";
+import type { RawUpdate, TelegramBody } from "./wire.types.ts";
 
 
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
@@ -135,12 +136,12 @@ function judgeAttempt({ update, code, expiresAt, now, isSpent, markSpent }: Atte
  * The parts pairing reads, or null when it is not a message.
  * @param update one update from Telegram, as `getUpdates` returns it
  */
-function messageParts(update: any): MessageParts | null {
-  const message = update?.message;
+function messageParts(update: unknown): MessageParts | null {
+  const message = isRawUpdate(update) ? update.message : undefined;
   const userId = message?.from?.id;
   const chatId = message?.chat?.id;
   if (!Number.isSafeInteger(userId) || !Number.isSafeInteger(chatId)) return null;
-  return { userId, chatId, chatType: String(message.chat.type), text: typeof message.text === "string" ? message.text : "" };
+  return { userId: Number(userId), chatId: Number(chatId), chatType: String(message?.chat?.type), text: typeof message?.text === "string" ? message.text : "" };
 }
 
 /**
@@ -161,7 +162,7 @@ function isSameCode(left: string, right: string): boolean {
  * @param session the pairing's session, which judges each update
  * @param print writes a line for the chairman
  */
-function judgeBatch(batch: any[], session: PairingSession, print: LinePrinter): ChairmanIds | null {
+function judgeBatch(batch: unknown[], session: PairingSession, print: LinePrinter): ChairmanIds | null {
   let paired: ChairmanIds | null = null;
   for (const update of batch) paired = judgeUpdate(update, session, print) ?? paired;
   return paired;
@@ -181,14 +182,30 @@ function judgeUpdate(update: unknown, session: PairingSession, print: LinePrinte
 }
 
 /**
+ * There is an update to read: every entry but `null` and `undefined`, whose fields could not be asked for.
+ * @param update one entry of what Telegram answered
+ */
+const isRawUpdate = (update: unknown): update is RawUpdate => update !== null && update !== undefined;
+
+/**
  * The offset that confirms everything seen so far.
  * @param batch the updates polled so far
  * @param offset the offset the poll started from
  */
-function nextOffset(batch: any[], offset: number | undefined): number | undefined {
+function nextOffset(batch: unknown[], offset: number | undefined): number | undefined {
   let next = offset;
-  for (const update of batch) next = Math.max(next ?? 0, Number(update.update_id) + 1);
+  for (const update of batch) next = Math.max(next ?? 0, updateIdOf(update) + 1);
   return next;
+}
+
+/**
+ * The id of an update, `NaN` when it names none.
+ * @param update one update from Telegram
+ * @throws {TypeError} when the entry is no update at all
+ */
+function updateIdOf(update: unknown): number {
+  if (!isRawUpdate(update)) throw new TypeError(`telegram getUpdates answered ${String(update)} as an update`);
+  return Number(update.update_id);
 }
 
 /**
@@ -215,7 +232,7 @@ function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch 
  * @param given.offset the update offset to ask from
  * @param given.timeoutSeconds how long Telegram holds the poll open
  */
-async function fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds }: GetUpdatesInput): Promise<any[]> {
+async function fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds }: GetUpdatesInput): Promise<unknown[]> {
   const body = { timeout: timeoutSeconds, allowed_updates: ["message"], ...(offset !== undefined && { offset }) };
   const response = await guarded(`${apiBase}/bot${token.reveal()}/getUpdates`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
@@ -225,19 +242,22 @@ async function fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSe
   throw getUpdatesError(token, response.status, parsed);
 }
 
+const isBody = (body: unknown): body is TelegramBody => body !== null && typeof body === "object";
+
 /**
  * The JSON body of an answer, or `{}` when there is none to read.
  * @param response the answer to read
  */
-async function jsonOrEmpty(response: Response): Promise<any> {
+async function jsonOrEmpty(response: Response): Promise<TelegramBody> {
   try {
-    return await response.json();
+    const body: unknown = await response.json();
+    return isBody(body) ? body : {};
   } catch {
     return {};
   }
 }
 
-function getUpdatesError(token: Secret, status: number, parsed: TelegramErrorBody): Error {
+function getUpdatesError(token: Secret, status: number, parsed: TelegramBody): Error {
   const hint = status === 409 ? " (another process is polling this bot: stop the listener first)" : "";
   return new Error(token.scrub(`telegram getUpdates failed: ${parsed.error_code ?? status} ${parsed.description ?? "no description"}${hint}`));
 }

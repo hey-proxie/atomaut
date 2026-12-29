@@ -133,7 +133,7 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
     const [refused] = await run.tickEvents([rowless]);
     assert.equal(refused.action, "invalid");
     assert.deepEqual(run.provider.sent, [], "nothing reached the chat, and no list for an ask that does not exist");
-    assert.match(run.lines()[0].error, /^ask not sent: key "request:no-row-here" names no row/);
+    assert.match(String(run.lines()[0].error), /^ask not sent: key "request:no-row-here" names no row/);
 
     const incident = { key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "main is red", links: [] };
     const [passed] = await run.tickEvents([incident]);
@@ -364,7 +364,7 @@ describe("an edit that fails does not leave a resolved ask unticked AND unannoun
     const [decision] = await run.tick([]);
     assert.equal(decision.action, "cleared");
     const key = requestKey(REPO, 2);
-    assert.ok(run.lines().some((line) => line.key === key && line.status === "failed" && /can't be edited/.test(line.error)));
+    assert.ok(run.lines().some((line) => line.key === key && line.status === "failed" && /can't be edited/.test(String(line.error))));
     const cleared = run.provider.sent.filter((message) => message.text.startsWith("Cleared: "));
     assert.equal(cleared.length, 1);
     await run.tick([]);

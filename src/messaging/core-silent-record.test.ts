@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createMessenger } from "./core.ts";
+import type { OutgoingSend } from "./core.types.ts";
 import type { ProviderOverride } from "./core-silent-record.types.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import { asWritten, createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 
 const START = Date.parse("2026-10-04T09:00:00Z");
@@ -20,7 +21,7 @@ const ledgerCounter = { next: 0 };
  * @param [override] replaces the fake provider's `send`, to model a provider that misreports
  * @param override.send replaces the fake provider's `send`, to model a provider that misreports
  */
-async function sendThrough(events: Record<string, any>[], override: ProviderOverride = {}) {
+async function sendThrough(events: Parameters<ReturnType<typeof createMessenger>["tick"]>[0], override: ProviderOverride = {}) {
   ledgerCounter.next += 1;
   const path = join(scratch, `ledger-${ledgerCounter.next}.jsonl`);
   const provider = { ...createFakeProvider(), ...override };
@@ -43,14 +44,14 @@ describe("a sent ledger line records the silent flag the provider applied (#3385
   });
 
   test("a provider that returns no silent is recorded null, never false", async () => {
-    const [line] = await sendThrough([summary], { send: async () => ({ messageRef: "bare-1" }) });
+    const [line] = await sendThrough([summary], { send: async () => ({ messageRef: "bare-1", silent: undefined }) });
     assert.equal(line.status, "sent");
-    assert.ok(Object.hasOwn(line, "silent"), "the key is present so a reader never has to tell absent from unrecorded");
-    assert.equal(line.silent, null);
+    assert.ok(Object.hasOwn(asWritten(line), "silent"), "the key is present so a reader never has to tell absent from unrecorded");
+    assert.equal(asWritten(line).silent, null);
   });
 
   test("a provider that DROPS the flag is recorded as what it applied, not what was asked", async () => {
-    const asked: any[] = [];
+    const asked: OutgoingSend[] = [];
     const [line] = await sendThrough([summary], { send: async (message) => { asked.push(message); return { messageRef: "loud-1", silent: false }; } });
     assert.equal(asked[0].silent, true, "the core DID ask for silent: the control that the record differs from the request");
     assert.equal(line.silent, false);
@@ -59,6 +60,6 @@ describe("a sent ledger line records the silent flag the provider applied (#3385
   test("a failed send carries no silent: nothing was applied", async () => {
     const [line] = await sendThrough([summary], { send: async () => { throw new Error("network down"); } });
     assert.equal(line.status, "failed");
-    assert.equal(Object.hasOwn(line, "silent"), false);
+    assert.equal(Object.hasOwn(asWritten(line), "silent"), false);
   });
 });

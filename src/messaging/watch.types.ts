@@ -1,6 +1,15 @@
 import type { MessagingOn } from "./config.ts";
 import type { createLedger } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import type { Readers } from "./placeholders.types.ts";
+import type { ProviderFactory } from "./providers/plugin.types.ts";
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
+import type { IncidentReaders } from "./sources/incidents.types.ts";
+import type { Github } from "./sources/readers.types.ts";
+import type { SummaryReader } from "./sources/summary.types.ts";
+
+/** The reads the watch asks GitHub through: a GET of a REST path, and the reads the summary counts. */
+export type WatchReader = Github & SummaryReader;
 
 /** A line writer: says one line on an output. */
 export type LineWriter = (line: string) => void;
@@ -13,8 +22,8 @@ export type SummaryDeclaration = { at: string; timezone: string; };
 
 /** What a source is asked with on one pass: the reader, the repository, the clock, the summary, the readers and the ledger's history. */
 export type SourceContext = {
-  github: any; repo: string; now: number; summary: SummaryDeclaration | null; readers: Record<string, any>;
-  history: Record<string, any>[]; releaseRepos: readonly string[]; milestonesPath: string | null;
+  github: WatchReader; repo: string; now: number; summary: SummaryDeclaration | null; readers: IncidentReaders;
+  history: LedgerLine[]; releaseRepos: readonly string[]; milestonesPath: string | null;
   watchReaders: Readers | undefined;
 };
 
@@ -35,7 +44,7 @@ export type RepositoryRef = { repo: string };
 
 /** The injected dependencies of `main`, each optional. */
 export type MainDependencies = {
-    root?: string; env?: Record<string, string | undefined>; home?: string; now?: () => number; github?: any; readers?: Record<string, any>; watchReaders?: Readers;
+    root?: string; env?: Record<string, string | undefined>; home?: string; now?: () => number; github?: WatchReader; readers?: IncidentReaders; watchReaders?: Readers;
     providers?: ProviderTable; fetch?: typeof fetch;
     out?: LineWriter; err?: LineWriter; refusesAskingAnnouncements?: boolean;
 };
@@ -44,10 +53,10 @@ export type MainDependencies = {
 export type WatchSite = { root: string; home: string; env: Record<string, string | undefined>; out: LineWriter; err: LineWriter; };
 
 /** The providers by name: each makes a provider from its configuration and the context it is given. */
-export type ProviderTable = Record<string, (config: any, context: any) => any>;
+export type ProviderTable = Record<string, (config: MessagingOn, context: Parameters<ProviderFactory>[1]) => MessagingProvider | Promise<MessagingProvider>>;
 
 /** A class of refusal a watch recognises, by its constructor. */
-export type ErrorClass = new (...constructorArguments: any[]) => Error;
+export type ErrorClass = new (...constructorArguments: never[]) => Error;
 
 /** The exit a watch ends with, when it does not go on. */
 export type ExitSignal = { exit: number; };
@@ -56,19 +65,19 @@ export type ExitSignal = { exit: number; };
 export type ConfiguredWatch = { config: MessagingOn; };
 
 /** A provider a watch was started with. */
-export type StartedProvider = { provider: unknown; };
+export type StartedProvider = { provider: MessagingProvider; };
 
 /** What a watch needs to start a provider: its configuration, environment, reader, providers, fetch and error writer. */
 export type ProviderToStartInput = { config: MessagingOn; env: Record<string, string | undefined>; github: unknown; providers: ProviderTable; fetch: typeof fetch; err: LineWriter; };
 
 /** What the reader and the refusal flag are built from. */
-export type ReaderAndRefusesInput = { github: any; refusesAskingAnnouncements: boolean | undefined; err: LineWriter; };
+export type ReaderAndRefusesInput = { github: WatchReader | undefined; refusesAskingAnnouncements: boolean | undefined; err: LineWriter; };
 
 /** The reader a watch reads through, and whether it refuses announcements that ask. */
-export type ReaderAndRefuses = { reader: any; refuses: boolean; };
+export type ReaderAndRefuses = { reader: WatchReader; refuses: boolean; };
 
 /** What one pass of the watch is asked with. */
-export type WatchArgumentsInput = { refuses: boolean; reader: any; provider: any; root: string; config: MessagingOn; github: any; readers: any; watchReaders: Readers | undefined; now: () => number; home: string; err: LineWriter; };
+export type WatchArgumentsInput = { refuses: boolean; reader: WatchReader; provider: MessagingProvider; root: string; config: MessagingOn; github: WatchReader | undefined; readers: IncidentReaders | undefined; watchReaders: Readers | undefined; now: () => number; home: string; err: LineWriter; };
 
 /** What a provider is built from: its configuration, the providers, the fetch and the error writer. */
 export type BuildProviderInput = { config: MessagingOn; providers: ProviderTable; fetch: typeof fetch; err: LineWriter; };
@@ -87,7 +96,7 @@ export type Decision = { key: string; action: string; };
 
 /** What one pass of the watch is run with. */
 export type WatchNeeds = {
-        github: any; provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; repo: string; readers?: Record<string, any>;
+        github: WatchReader; provider: MessagingProvider; ledger: ReturnType<typeof createLedger>; now: () => number; repo: string; readers?: IncidentReaders;
         summary: SummaryDeclaration | null; releaseRepos?: readonly string[]; milestonesPath: string | null;
         watchReaders?: Readers; log?: LineWriter; sources?: readonly Source[];
         coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath: string | null;
@@ -98,18 +107,18 @@ export type WatchResult = { decisions: Decision[]; failures: string[]; unanswere
 
 /** What the messenger's tick is run with. */
 export type TickNeeds = {
-  provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; coreConfig?: object; refusesAskingAnnouncements: boolean;
+  provider: MessagingProvider; ledger: ReturnType<typeof createLedger>; now: () => number; coreConfig?: object; refusesAskingAnnouncements: boolean;
   failureLogPath: string | null; log: LineWriter; events: Record<string, unknown>[];
 };
 
 /** What the sources are chosen from: the summary, the readers, the release repositories, the milestones file and the watch readers. */
 export type SourcesInput = {
-        summary: SummaryDeclaration | null; readers: Record<string, any> | undefined; releaseRepos: readonly string[]; milestonesPath: string | null;
+        summary: SummaryDeclaration | null; readers: IncidentReaders | undefined; releaseRepos: readonly string[]; milestonesPath: string | null;
         watchReaders: Readers | undefined;
 };
 
 /** What the notes of a pass are recorded with. */
-export type RecordNotesInput = { notes: Note[]; ledger: ReturnType<typeof createLedger>; history: Record<string, any>[]; log: LineWriter; };
+export type RecordNotesInput = { notes: Note[]; ledger: ReturnType<typeof createLedger>; history: LedgerLine[]; log: LineWriter; };
 
 /** What the sources of a pass gathered: their events, notes, failures and unanswered reads. */
 export type Gathered = { events: Record<string, unknown>[]; notes: Note[]; failures: string[]; unanswered: string[]; };

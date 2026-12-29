@@ -79,7 +79,7 @@ test("listen records, hears and forwards through the provider's own microphone a
   const controller = new AbortController();
   const forwarded: unknown[] = [];
   const listening = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: (event) => ({ action: "forward", accepted: event as never }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal,
     onForward: (accepted) => { forwarded.push((accepted as MessageText).text); controller.abort(); },
   });
@@ -102,7 +102,7 @@ function listening({ settings = {}, over = {} }: ListeningOptions = {}) {
   });
   const controller = new AbortController();
   const done = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: () => ({ action: "drop", reason: "" }) },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: (ms) => realSleep(Math.min(ms, 5)), signal: controller.signal, onForward: () => {},
   });
   const earcons = () => processes.started.filter(({ program }) => program === "afplay").map(({ args }) => args.at(-1));
@@ -187,7 +187,7 @@ test("HEY-296: a listener still waiting for its servers ends when its release is
   });
   let isReplaced = false;
   const done = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: () => ({ action: "drop", reason: "" }) },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: async () => { await realSleep(1); isReplaced = true; }, signal: new AbortController().signal,
     onForward: () => {}, endWhenQuiet: () => isReplaced,
   });
@@ -204,7 +204,7 @@ test("HEY-296: a listener waiting for its servers drops what an earlier one reco
   });
   const controller = new AbortController();
   const done = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: () => ({ action: "drop", reason: "" }) },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: async () => { controller.abort(); }, signal: controller.signal, onForward: () => {},
   });
   await done;
@@ -275,7 +275,7 @@ test("ack front, through the provider: the front starts when listening starts, a
   const controller = new AbortController();
   const forwarded: unknown[] = [];
   const done = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: (event) => ({ action: "forward", accepted: event as never }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push(accepted); },
   });
   while (processes.started.every(({ program }) => program !== "ffmpeg")) await realSleep(1);
@@ -307,7 +307,7 @@ test("ack front: the message the front passes on reaches the liaison as the very
   const forwarded: unknown[] = [];
   const minted: unknown[] = [];
   const done = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => { const accepted = Object.freeze({ ...(event as object) }); minted.push(accepted); return { action: "forward", accepted: accepted as never }; } },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: (event) => { const accepted = Object.freeze({ ...(event as object) }); minted.push(accepted); return { action: "forward", accepted: accepted as never }; } },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push(accepted); },
   });
   while (processes.started.every(({ program }) => program !== "ffmpeg")) await realSleep(1);

@@ -1,3 +1,4 @@
+import type { RunAnswer } from "./answers.types.ts";
 import type {
   CrashReason, FleetDownReading, FleetDriftDifference, FleetDriftReading, GateUnitReading, IncidentReaders, RunPredicate, SilentTicksQuery, UncheckedFleetState,
 } from "./incidents.types.ts";
@@ -30,7 +31,7 @@ const MANIFEST_UNREADABLE = "the pins manifest could not be read, so no box was 
 const lostSentence = (boxes: string[]): string =>
   `the previous drift record could not be read, so what ${boxes.join(", ")} last read as is lost and ${boxes.length === 1 ? "it is" : "they are"} not known to be on the manifest`;
 
-const hasPermissionAnnotation = (run: Record<string, any>): boolean =>
+const hasPermissionAnnotation = (run: RunAnswer): boolean =>
   Array.isArray(run.annotations) && run.annotations.some((note) => PERMISSION_ANNOTATION.test(String(note?.message ?? "")));
 
 type IncidentOptions = {
@@ -96,7 +97,7 @@ function observeFleetDrift({ readers, now, log, config }: IncidentContext): Prom
  * @param runs the completed runs of any workflow, in any order, each with its `annotations`
  * @param now the current time in ms
  */
-export function ciPermissionEvents(runs: Record<string, any>[], now: number): Record<string, unknown>[] {
+export function ciPermissionEvents(runs: RunAnswer[], now: number): Record<string, unknown>[] {
   const completed = newestFirst(runs).filter((run) => run.status === "completed");
   const broken = brokenWorkflowsOf(completed);
   const base = { key: "incident:ci-permission", kind: "incident", severity: "warning" };
@@ -108,8 +109,8 @@ export function ciPermissionEvents(runs: Record<string, any>[], now: number): Re
     text: `CI is refused a permission (\`Resource not accessible\`) in ${broken.map(({ name }) => name).join(", ")}, since ${span(now - since)} ago.` }];
 }
 
-function brokenWorkflowsOf(completed: Record<string, any>[]) {
-  const byWorkflow: Map<string, Record<string, any>[]> = new Map();
+function brokenWorkflowsOf(completed: RunAnswer[]) {
+  const byWorkflow: Map<string, RunAnswer[]> = new Map();
   for (const run of completed) byWorkflow.set(String(run.name), [...(byWorkflow.get(String(run.name)) ?? []), run]);
   return [...byWorkflow]
     .map(([name, workflowRuns]) => ({ name, streak: currentStreak(workflowRuns, hasPermissionAnnotation) }))
@@ -121,7 +122,7 @@ function brokenWorkflowsOf(completed: Record<string, any>[]) {
  * @param runs the runs, newest first
  * @param isBad says whether a run is bad
  */
-function currentStreak(runs: Record<string, any>[], isBad: RunPredicate) {
+function currentStreak(runs: RunAnswer[], isBad: RunPredicate) {
   const streak = [];
   for (const run of runs) {
     if (!isBad(run)) break;
@@ -134,7 +135,7 @@ function currentStreak(runs: Record<string, any>[], isBad: RunPredicate) {
  * The oldest run of a streak, which is the last one in it. A streak is only made where a run is bad, so it is never empty.
  * @param streak the runs, newest first
  */
-function lastRun(streak: Record<string, any>[]): Record<string, any> {
+function lastRun(streak: RunAnswer[]): RunAnswer {
   const last = streak.at(-1);
   if (last === undefined) throw new RangeError("a streak with no run has no last one");
   return last;
@@ -145,7 +146,7 @@ function lastRun(streak: Record<string, any>[]): Record<string, any> {
  * moment the push started it).
  * @param run a run as GitHub returns it
  */
-function concludedAt(run: Record<string, any>): number {
+function concludedAt(run: RunAnswer): number {
   return instant(run.updated_at ?? run.created_at, "run.updated_at");
 }
 
@@ -153,7 +154,7 @@ function concludedAt(run: Record<string, any>): number {
  * Newest first, whatever order the reader returned.
  * @param runs the runs in any order
  */
-function newestFirst(runs: Record<string, any>[]): Record<string, any>[] {
+function newestFirst(runs: RunAnswer[]): RunAnswer[] {
   if (!Array.isArray(runs)) throw new TypeError("runs: an array is required");
   return [...runs].toSorted((a, b) => concludedAt(b) - concludedAt(a));
 }
@@ -296,8 +297,8 @@ function silentTicksReason({ lastRecordAt, lastRunAt, now, staleAfter }: SilentT
  * @param runs the runs of `trunk.yml` on `main`, in any order
  * @param now the current time in ms
  */
-export function trunkRedEvents(runs: Record<string, any>[], now: number): Record<string, unknown>[] {
-  const verdicts = newestFirst(runs).filter((run) => run.status === "completed" && ["success", "failure"].includes(run.conclusion));
+export function trunkRedEvents(runs: RunAnswer[], now: number): Record<string, unknown>[] {
+  const verdicts = newestFirst(runs).filter((run) => run.status === "completed" && ["success", "failure"].includes(String(run.conclusion)));
   if (verdicts.length === 0) return [];
   const base = { key: "incident:trunk-red", kind: "incident", severity: "critical" };
   if (verdicts[0].conclusion === "success") {

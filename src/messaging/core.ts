@@ -1,13 +1,13 @@
 import { composeAnnouncementDigest, composeDigest, fit } from "./answers/digest-text.ts";
 import { inFormFor, spokenForm } from "./answers/spoken.ts";
 import { askFields, createAsks, firstLineOf, refusalFor } from "./asks/asks.ts";
-import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, DigestSend, Effects, EventRead, HeldEntry, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, Observation, ObservationTest, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
+import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, DigestSend, Effects, EventRead, HeldEntry, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, Observation, ObservationTest, OpenState, OutgoingSend, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
 import type { GiveUp } from "./give-up.ts";
 import { giveUp, planAbandonment, RELEASE_GIVE_UP } from "./give-up.ts";
 import { excerptOf, HALF, isAnnouncementAsking, refusalEventOf } from "./ledger/audit.ts";
 import type { createLedger } from "./ledger/ledger.ts";
 import { applyLine, deliveredTimestamps, deliveryLine, describeError, foldLedger, STATUS } from "./ledger/ledger.ts";
-import type { KeyRecord } from "./ledger/ledger.types.ts";
+import type { KeyRecord, LedgerLine } from "./ledger/ledger.types.ts";
 import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
@@ -84,7 +84,7 @@ function limiterFor({ provider, config, now, history }: LimiterSite) {
 }
 
 function ledgerWriter({ ledger, provider, state, asks }: LedgerWriterSite) {
-  return (fields: Record<string, unknown>): Record<string, any> => {
+  return (fields: Record<string, unknown>): LedgerLine => {
     const line = ledger.append(deliveryLine({ provider: provider.id, ...fields } as Parameters<typeof deliveryLine>[0]));
     applyLine(state, line);
     asks.apply(line);
@@ -204,7 +204,7 @@ async function sendDigest(context: Effects, { key, audience, text, covered, part
  * @param message the message to send
  * @param attempt the ledger key the attempt is for, and the fields the ledger line carries besides the outcome
  */
-async function attemptSend(context: Effects, message: Record<string, any>, attempt: Attempted): Promise<SendResult> {
+async function attemptSend(context: Effects, message: OutgoingSend, attempt: Attempted): Promise<SendResult> {
   const gate = context.limiter.tryAcquire();
   if (!gate.ok) return recordHeldBack(context, gate.reason, attempt);
   return sendOrRecordFailure(context, message, attempt);
@@ -215,7 +215,7 @@ function recordHeldBack({ record }: Effects, reason: "rate" | "hourly-cap", { ke
   return { status, line: record({ key, status, reason, ...extra }) };
 }
 
-async function sendOrRecordFailure(context: Effects, message: Record<string, any>, { key, extra }: Attempted): Promise<SendResult> {
+async function sendOrRecordFailure(context: Effects, message: OutgoingSend, { key, extra }: Attempted): Promise<SendResult> {
   try {
     return await sendAndRecord(context, message, { key, extra });
   } catch (error) {
@@ -228,7 +228,7 @@ async function sendOrRecordFailure(context: Effects, message: Record<string, any
  * cannot read `disable_notification` back, so this line is the only evidence "was it silent" will ever have. A provider that returns none
  * is `null` (unknown), never `false` (loud).
  */
-async function sendAndRecord({ provider, limiter, record }: Effects, message: Record<string, any>, { key, extra }: Attempted): Promise<SendResult> {
+async function sendAndRecord({ provider, limiter, record }: Effects, message: OutgoingSend, { key, extra }: Attempted): Promise<SendResult> {
   const result = await provider.send(message);
   if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
   limiter.noteDelivered();
@@ -362,7 +362,7 @@ async function sendMessage({ context, event, plan, told, audience }: SendBound):
   const text = composeText(told, plan, { maxText, reminderMax: config.reminders.max });
   const isToChannel = audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= AUDIENCES.length;
   const repliesUnderOriginal = !isToChannel && plan.kind === "cleared" && provider.capabilities.replies && known?.messageRef;
-  const message = { text, silent: policy.silent, audience, replyTo: repliesUnderOriginal ? known.messageRef : undefined, ...buttonsFor(event, plan, provider.capabilities) };
+  const message = { text, silent: policy.silent, audience, replyTo: repliesUnderOriginal ? known?.messageRef ?? undefined : undefined, ...buttonsFor(event, plan, provider.capabilities) };
   const extra = ledgerExtra({ context, event, plan, told, text, asked: audience === AUDIENCE.ask });
   const { status } = await attemptSend(context, message, { key: event.key, extra });
   return { key: event.key, action: status === STATUS.sent ? { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind] : status };

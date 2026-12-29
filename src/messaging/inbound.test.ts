@@ -8,8 +8,10 @@ import { after, describe, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
+import type { Accepted } from "./inbound.types.ts";
 import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, press, PRIVATE_KEY_HEADER, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
-import { createLedger } from "./ledger/ledger.ts";
+import { asWritten, createLedger } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { parseChairmanOptions } from "./sources/requests.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
@@ -36,7 +38,7 @@ function assertIgnored(handled: ReturnType<ReturnType<typeof harness>["handle"]>
   assert.equal(handled.action === "ignore" && handled.reason, reason, why);
 }
 
-function assertDroppedWithHash(line: Record<string, any>) {
+function assertDroppedWithHash(line: LedgerLine) {
   assert.equal(line.verdict, "drop");
   assert.equal(line.reason, "unknown-callback-data");
   assert.match(line.sha256, /^[0-9a-f]{64}$/, "logged with a hash");
@@ -155,7 +157,7 @@ describe("identity (done-when 1)", () => {
  * The value an update is minted into when it is forwarded; a refusal fails the test.
  * @param payload the update as the provider sends it
  */
-const minted = (payload: unknown): Record<string, any> => {
+const minted = (payload: unknown): Accepted => {
   const handled = harness().handle(payload);
   assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
   return handled.action === "forward" ? handled.accepted : {};
@@ -205,7 +207,7 @@ describe("secrets and refusals (done-whens 2 and 3), through `handle`", () => {
     assert.equal(line.verdict, "drop");
     assert.equal(line.reason, "secret");
     assert.equal(line.length, SECRET_TEXT.length);
-    assert.equal(line.sha256, null, "no hash of a secret: a bare password would be a dictionary away");
+    assert.equal(asWritten(line).sha256, null, "no hash of a secret: a bare password would be a dictionary away");
   });
 
 });
@@ -224,7 +226,7 @@ describe("secrets and refusals (done-whens 2 and 3), through `handle`", () => {
       assert.ok(!run.raw().includes(fragment), `the ledger holds ${fragment}`);
       assert.ok(!JSON.stringify([missed, withheld]).includes(fragment), `a result holds ${fragment}`);
     }
-    assert.deepEqual(run.lines().map((line) => [line.verdict, line.reason, line.sha256]), [["drop", "secret", null], ["withhold", "unsure", null]]);
+    assert.deepEqual(run.lines().map((line) => [line.verdict, line.reason, asWritten(line).sha256]), [["drop", "secret", null], ["withhold", "unsure", null]]);
   });
 
   test("#3442: the withheld message resent with 'not a secret' is forwarded and recorded like any clean one: the positive control", () => {
@@ -252,7 +254,7 @@ describe("secrets and refusals (done-whens 2 and 3), through `handle`", () => {
     assert.equal(line.length, text.length);
     assert.equal(line.sha256, createHash("sha256").update(text).digest("hex"));
     assert.ok(!run.raw().includes("merge queue"), "no part of the text");
-    assert.deepEqual(Object.keys(line).toSorted(compareCodeUnits), ["chatId", "chatType", "direction", "kind", "length", "reason", "sha256", "ts", "updateId", "userId", "verdict"]);
+    assert.deepEqual(Object.keys(asWritten(line)).toSorted(compareCodeUnits), ["chatId", "chatType", "direction", "kind", "length", "reason", "sha256", "ts", "updateId", "userId", "verdict"]);
   });
 
   test("a stranger's text is recorded as length and hash only", () => {
@@ -267,7 +269,7 @@ describe("secrets and refusals (done-whens 2 and 3), through `handle`", () => {
     const run = harness();
     run.handle(update(82, { from: { id: "<script>" }, chat: { id: "x".repeat(50), type: "private" } }));
     assert.ok(!run.raw().includes("script") && !run.raw().includes("xxxx"));
-    assert.equal(run.lines()[0].userId, null);
+    assert.equal(asWritten(run.lines()[0]).userId, null);
   });
 });
 

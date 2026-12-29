@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
+import { asWritten } from "../ledger/ledger.ts";
 import { CEO_FREE, chairmanUpdate, converseLineOf, DEEP, delivered, fakeQueue, fillQueue, harness, IDLE_ROSTER, kitFor, NOT_QUEUED_PREFIX, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { CaseKit, PromptOrder } from "./converse-fixture.test.support.types.ts";
 
@@ -27,8 +29,8 @@ function promptingEdgeCases({ test, queue }: CaseKit): void {
     assert.equal(result.outcome, "refused");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, notReached()]);
     const line = converseLineOf(run.ledgerLines());
-    assert.deepEqual([line.verdict, line.delivery, line.refusals.length], ["refused", null, 2]);
-    assert.match(line.refusals[0], /spawn herdr ENOENT/);
+    assert.deepEqual([line.verdict, asWritten(line).delivery, present(line.refusals, "the refusals of the line").length], ["refused", null, 2]);
+    assert.match(present(line.refusals, "the refusals of the line")[0], /spawn herdr ENOENT/);
   });
 
   test("done-when 7: a button's order to an idle liaison is delivered at once (`say` says so, `queued` means somebody took it), and to a busy one is queued", async () => {
@@ -73,7 +75,7 @@ function promptingSeats({ test, ready }: CaseKit): void {
     assert.deepEqual(run.events.filter((event) => !event.startsWith("send")), ["dispatch"]);
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT], "the chairman is told nothing more: the liaison took it");
     const line = converseLineOf(run.ledgerLines());
-    assert.deepEqual([line.verdict, line.delivery, line.taker, line.handoff, line.refusals], ["delivered", "delivered", RECIPIENT, null, []]);
+    assert.deepEqual([line.verdict, line.delivery, line.taker, asWritten(line).handoff, line.refusals], ["delivered", "delivered", RECIPIENT, null, []]);
     assert.ok(!JSON.stringify(line).includes("merge queue stall"), "the ledger holds refs and a verdict, never the words");
   });
 
@@ -86,7 +88,7 @@ function promptingSeats({ test, ready }: CaseKit): void {
     assert.equal(sent.label, FALLBACK_RECIPIENT);
     assert.ok(sent.text.includes(`It came to you, ${FALLBACK_RECIPIENT}, and not to the ${RECIPIENT}, because the ${RECIPIENT}'s queue refused it: ${NOT_QUEUED_PREFIX}`));
     const line = converseLineOf(run.ledgerLines());
-    assert.deepEqual([line.verdict, line.delivery, line.taker, line.handoff], ["rerouted-to-ceo", "delivered", FALLBACK_RECIPIENT, null]);
+    assert.deepEqual([line.verdict, line.delivery, line.taker, asWritten(line).handoff], ["rerouted-to-ceo", "delivered", FALLBACK_RECIPIENT, null]);
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, PASSED_SEAT_ABSENT]);
   });
 
@@ -150,7 +152,8 @@ function buttonOrders({ test, ready, queue }: CaseKit): void {
     const result = await run.converse.forward(run.accept(chairmanUpdate(7)));
     assert.equal(result.outcome, "unverified");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, notReached()]);
-    assert.equal(converseLineOf(run.ledgerLines())?.handoff, null);
+    const line = present(converseLineOf(run.ledgerLines()), "the converse line");
+    assert.equal(asWritten(line).handoff, null);
   });
 }
 

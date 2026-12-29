@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import type { AudiencePolicy, OutgoingText, PlanOptions } from "./audience.types.ts";
 import { MessagingConfigRefusal, parseMessagingConfig } from "./config.ts";
 import { createMessenger, DEFAULT_CONFIG, planNotification, resolveConfig } from "./core.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
+import type { OutgoingMessage, SentRecord } from "./providers/fake-provider.types.ts";
 import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import { EVENT_KINDS } from "./watch/event.ts";
 import { HOST_SOURCES } from "./watch-program.ts";
 
@@ -33,7 +36,7 @@ async function assertAnnouncementActionsRefused(destinations: 1 | 2) {
   assert.equal(provider.sent.length, 0, "nothing was sent");
   await provider.send({ text: "asked", audience: AUDIENCE.ask, actions: [{ label: "Yes", data: "yes" }] });
   assert.equal(provider.sent.length, 1, "the positive control: the same buttons on an ask are drawn");
-  assert.equal(provider.sent[0].actions.length, 1);
+  assert.equal(present(provider.sent[0].actions, "the buttons of the ask").length, 1);
 }
 
 async function assertClearFollowsItsDestination(destinations: 1 | 2) {
@@ -42,7 +45,7 @@ async function assertClearFollowsItsDestination(destinations: 1 | 2) {
   await run.tick([event("incident")]);
   const [cleared] = await run.tick([event("incident", { resolved: true, firstSeenAt: START + 1 })]);
   assert.equal(cleared.action, "cleared", "the positive control: the clear was delivered, not failed");
-  const [original, clear] = provider.sent as [Record<string, any>, Record<string, any>];
+  const [original, clear] = provider.sent;
   const expected = destinations === 2 ? "announcement" : "ask";
   assert.deepEqual([original.destination, clear.destination], [expected, expected]);
   assert.equal(clear.replyTo !== undefined, destinations === 1);
@@ -53,7 +56,7 @@ async function assertClearFollowsItsDestination(destinations: 1 | 2) {
  * @param provider the provider the messenger sends through
  * @param config the configuration, if one differs from the default
  */
-function messengerOver(provider: any, config?: Parameters<typeof resolveConfig>[0]) {
+function messengerOver(provider: MessagingProvider, config?: Parameters<typeof resolveConfig>[0]) {
   const path = join(scratch, `ledger-${(ledgerCounter.next += 1)}.jsonl`);
   const messenger = createMessenger({ provider, ledger: createLedger({ path, now: () => START }), now: () => START, config });
   return { tick: (events: unknown[]) => messenger.tick(events), lines: () => readLedgerLines(path) };
@@ -69,7 +72,7 @@ function event(kind: string, more: Record<string, unknown> = {}) {
   return { key: `${kind}:audience-test${row}`, kind, severity: "info", firstSeenAt: START, text: `a ${kind} the chairman is told`, links: [], ...more };
 }
 
-async function routedTo(provider: any, sent: Record<string, any>[]) {
+async function routedTo(provider: MessagingProvider, sent: SentRecord[]) {
   const run = messengerOver(provider);
   const decisions = await run.tick([event("request"), event("release")]);
   assert.deepEqual(decisions.map((decision) => decision.action), ["sent", "sent"], "the positive control: both were sent");
@@ -110,7 +113,7 @@ describe("A11-503: a stall is not a message kind, and the watch has no stall sou
     const decisions = await run.tick([event("stall", { key: "stall:no-merge" }), event("release")]);
     assert.deepEqual(decisions.map((decision) => decision.action), ["invalid", "sent"]);
     assert.deepEqual(provider.sent.map((message) => message.audience), ["announcement"], "only the release reached the chairman");
-    assert.match(run.lines()[0].error, /event\.kind: "stall" is not one of/);
+    assert.match(String(run.lines()[0].error), /event\.kind: "stall" is not one of/);
   });
 });
 
@@ -123,7 +126,7 @@ describe("a kind with no audience is refused at send, never defaulted", () => {
     assert.equal(provider.sent.length, 1, "only the declared kind was sent");
     assert.equal(provider.sent[0].audience, "announcement");
     const refusal = run.lines().find((line) => line.status === "invalid");
-    assert.match(refusal?.error, /^alert not sent: kind "request" declares no audience/, "the line names the kind and begins as every refusal of an ask does");
+    assert.match(String(refusal?.error), /^alert not sent: kind "request" declares no audience/, "the line names the kind and begins as every refusal of an ask does");
     assert.equal(refusal?.key, "request:audience-test#1");
   });
 
@@ -133,7 +136,7 @@ describe("a kind with no audience is refused at send, never defaulted", () => {
     const [decision] = await run.tick([event("release")]);
     assert.equal(decision.action, "invalid");
     assert.deepEqual(provider.sent, []);
-    assert.match(run.lines()[0].error, /kind "release" declares no audience/);
+    assert.match(String(run.lines()[0].error), /kind "release" declares no audience/);
   });
 });
 
@@ -172,7 +175,7 @@ describe("an announcement is one-way", () => {
     const decisions = await run.tick([event("release", { actions }), event("request", { actions })]);
     assert.deepEqual(decisions.map((decision) => decision.action), ["failed", "sent"]);
     assert.deepEqual(provider.sent.map((message) => message.destination), ["ask"], "the announcement never reached the channel");
-    assert.match(run.lines().find((line) => line.status === "failed")?.error, /one-way and carries no actions/);
+    assert.match(String(run.lines().find((line) => line.status === "failed")?.error), /one-way and carries no actions/);
   });
 
   test("a reply into the channel is refused; the same reply with no channel threads, as an incident's cleared always did", async () => {
@@ -207,7 +210,7 @@ describe("the contract holds a provider to the audience", () => {
   });
 
   test("FAILS a provider that ignores the audience, and one that lets a channel announcement carry actions or a reply", async () => {
-    const failedChecks = async (provider: any) => {
+    const failedChecks = async (provider: unknown) => {
       try {
         await runProviderConformance(provider);
         return assert.fail("expected a ConformanceError and there was none");
@@ -217,12 +220,12 @@ describe("the contract holds a provider to the audience", () => {
       }
     };
     const real = createFakeProvider({ capabilities: { destinations: 2, edit: false, pin: false } });
-    const ignores = { ...real, send: async (message: any) => ({ ...(await real.send({ ...message, audience: undefined })) }) };
+    const ignores = { ...real, send: async (message: OutgoingMessage) => ({ ...(await real.send({ ...message, audience: undefined })) }) };
     assert.deepEqual(await failedChecks(ignores), ["announcement-refuses-actions", "announcement-reply-to-follows-its-destination", "audience-is-honoured", "unknown-audience-is-refused"]);
     const permissive = createFakeProvider({ capabilities: { destinations: 2, edit: false, pin: false } });
-    const noOneWay = { ...permissive, send: async (message: any) => permissive.send({ text: message.text, silent: message.silent, audience: message.audience }) };
+    const noOneWay = { ...permissive, send: async (message: OutgoingMessage) => permissive.send({ text: message.text, silent: message.silent, audience: message.audience }) };
     assert.deepEqual(await failedChecks(noOneWay), ["announcement-refuses-actions", "announcement-reply-to-follows-its-destination"]);
-    const unknownOk = { ...real, send: async (message: any) => real.send({ ...message, audience: message.audience === "everyone" ? "ask" : message.audience }) };
+    const unknownOk = { ...real, send: async (message: OutgoingMessage) => real.send({ ...message, audience: message.audience === "everyone" ? "ask" : message.audience }) };
     assert.deepEqual(await failedChecks(unknownOk), ["unknown-audience-is-refused"]);
   });
 
@@ -236,7 +239,11 @@ describe("the contract holds a provider to the audience", () => {
 describe("messaging.announcementsFile is the second destination, optional, and a secret reference like chairmanFile", () => {
   const HOME = join(scratch, "home");
   const base = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman.json" };
-  const parse = (messaging: Record<string, unknown>) => parseMessagingConfig({ messaging: { ...base, ...messaging } }, { home: HOME, root: scratch }) as any;
+  const parse = (messaging: Record<string, unknown>) => {
+    const config = parseMessagingConfig({ messaging: { ...base, ...messaging } }, { home: HOME, root: scratch });
+    assert.ok(config.enabled, "a declared messaging key is on");
+    return config;
+  };
 
   test("absent is null (one destination); present resolves under ~/.config/agent-org like chairmanFile", () => {
     assert.equal(parse({}).announcementsFile, null);

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { completionPath, writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { type FakeRowsWorld, forgetActivation } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
-import { readLedgerLines } from "../ledger/ledger.ts";
+import { asWritten, readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { CliRun, HostFileOptions } from "./reply-cli.types.ts";
 import { closedRowWorld, NOW, project, REPO, run, scratch, seedWorld, STAMP } from "./reply-cli-fixture.ts";
@@ -174,7 +174,7 @@ describe("#3411 `--to` records the inbound message a reply answers, and refuses 
   test("omitting `--to` still sends and writes `replyTo: null`", async () => {
     const { code, ledger } = await run(["Row {{issue:3071.state}}"], { inbound: ["45"] });
     assert.equal(code, EXIT.ok);
-    assert.deepEqual(ledger.map(({ replyTo }) => replyTo), [null]);
+    assert.deepEqual(ledger.map((line) => asWritten(line).replyTo), [null]);
   });
 });
 

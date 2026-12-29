@@ -16,7 +16,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { Source } from "../watch.types.ts";
 import { assertReadOnlyGh, createGhReader, READ_METHODS, runWatch } from "../watch-program.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
-import type { ArgvBuilders, NextNumber, NumberedRow, ObservedRow, PullSpec, SentMessage, WatchRigOptions } from "./requests.types.ts";
+import type { ArgvBuilders, NextNumber, NumberedRow, ObservedInput, ObservedRow, PullSpec, ReadAsk, SentMessage, WatchRigOptions } from "./requests.types.ts";
 import { ACT, brief, CHECKED, goodReads, LINES, ONLY_YOU, OPTION_LINES, readOnlyFixture, RECOMMEND, REPO, row, TRADE_OFF, WHAT } from "./requests-fixture.ts";
 
 const START = Date.parse("2026-10-02T09:00:00Z");
@@ -66,7 +66,7 @@ const WHAT_REVERSED = `What is happening: bell${BELL} and${RLO} reversed`;
  */
 function hostThatRuns(build: ArgvBuilders) {
   const host = createFakeCodeHost();
-  const operations = Object.fromEntries(Object.entries(build).map(([name, argv]) => [name, async (request: any) => JSON.parse(await request.run(argv(request)))]));
+  const operations = Object.fromEntries(Object.entries(build).map(([name, argv]) => [name, async (request: ReadAsk) => JSON.parse(await request.run(argv(request)))]));
   return { ...host, rows: { ...present(host.rows, "the rows of the fake host"), ...operations } as NonNullable<typeof host.rows> };
 }
 
@@ -158,7 +158,7 @@ function assertAlertNotSent(comment: ReturnType<typeof brief>) {
  * @param options.comments the row's comments, when they are given
  * @param options.more the row's other fields, spread over the defaults
  */
-function observeOne({ number = 7, comments, ...more }: any): ObservedRow {
+function observeOne({ number = 7, comments, ...more }: ObservedInput): ObservedRow {
   const { event, options, problem } = requestEvent({ repo: REPO, row: row(number, comments === undefined ? more : { comments, ...more }), now: START });
   return { events: event === null ? [] : [event], options, problems: problem === null ? [] : [problem] };
 }

@@ -4,6 +4,6 @@ import type { MessagingCapabilities } from "./providers/provider-contract.types.
 /** The settings one messenger harness is built with; every field is optional. */
 export type HarnessOptions = {
   config?: Parameters<typeof resolveConfig>[0];
-  capabilities?: MessagingCapabilities;
+  capabilities?: Partial<MessagingCapabilities>;
   refuses?: boolean;
 };

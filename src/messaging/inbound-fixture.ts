@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createInbound } from "./inbound.ts";
-import type { Handled } from "./inbound.types.ts";
+import type { Accepted, Handled } from "./inbound.types.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 
 /**
@@ -30,12 +30,12 @@ const ledgerCounter = { next: 0 };
  * @param id the update's id
  * @param more fields that replace the message's own
  */
-export function update(id: number, more: Record<string, any> = {}) {
+export function update(id: number, more: Record<string, unknown> = {}) {
   return { update_id: id, message: message(more) };
 }
 
 /** @param [more] a message from the chairman in their own private chat; `more` overrides fields */
-export function message(more: Record<string, any> = {}) {
+export function message(more: Record<string, unknown> = {}) {
   return { message_id: 7, from: { id: CHAIRMAN.userId, is_bot: false }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more };
 }
 
@@ -44,7 +44,7 @@ export function message(more: Record<string, any> = {}) {
  * @param id the update's id
  * @param more fields that replace the press's own
  */
-export function press(id: number, more: Record<string, any> = {}) {
+export function press(id: number, more: Record<string, unknown> = {}) {
   return { update_id: id, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: "ans:A", message: message({ text: "row 2885 needs you" }), ...more } };
 }
 
@@ -53,7 +53,7 @@ export function press(id: number, more: Record<string, any> = {}) {
  * @param handled what `handle` returned
  * @returns the minted value
  */
-export function mintedOf(handled: Handled): Record<string, any> {
+export function mintedOf(handled: Handled): Accepted {
   if (handled.action !== "forward") throw new Error(`the update was not forwarded: its action was ${handled.action}`);
   return handled.accepted;
 }

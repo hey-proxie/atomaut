@@ -3,10 +3,11 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
 import { ciPermissionEvents, observeIncidents } from "../incidents.ts";
 import { readCiRuns, readGateUnit, readLastTick, SYSTEMD_PROPERTIES } from "../readers.ts";
-import type { AskOptions, CiNote } from "./gate-and-ci.types.ts";
+import type { AskOptions } from "./gate-and-ci.types.ts";
 import { annotationsPath, CI_RUNS, DOWN, failingGithub, fakeGithub, freshDirectory, healthy, iso, jobsPath, MINUTE, NOW, observeHost, readersFor, REPO, seconds, systemdShow, trunkRun } from "./readers-fixture.test.support.ts";
 
 /** A failed `deploy` run, numbered `id`, last updated the given number of minutes before now. */
@@ -38,7 +39,7 @@ describe("readCiRuns", () => {
   test("gives every completed run its annotations, read only for a FAILED run and only from its FAILED jobs", async () => {
     const github = fakeGithub(routes([failedRun(3), trunkRun({ id: 2, name: "auto-arm" })]));
     const runs = await readCiRuns({ github, repo: REPO, stateDir: freshDirectory() });
-    assert.deepEqual(runs.map((run) => run.annotations.map((note: CiNote) => note.message)), [["Error: Resource not accessible by integration"], []]);
+    assert.deepEqual(runs.map((run) => present(run.annotations, "the annotations of a run").map((note) => note.message)), [["Error: Resource not accessible by integration"], []]);
     assert.deepEqual(github.calls.map((path) => path.replace(/^repos\/example\/project\//, "")), [
       "actions/runs?status=completed&per_page=20", "actions/runs/3/jobs?per_page=100", "check-runs/5002/annotations?per_page=100",
     ]);
@@ -56,7 +57,7 @@ describe("readCiRuns", () => {
     const second = fakeGithub(routes([failedRun(3)]));
     const runs = await readCiRuns({ github: second, repo: REPO, stateDir: stateDirectory });
     assert.equal(second.calls.length, 1);
-    assert.equal(runs[0].annotations.length, 1, "the kept annotations are still handed to the source");
+    assert.equal(present(runs[0].annotations, "the annotations of the run").length, 1, "the kept annotations are still handed to the source");
   });
 
   test("a backlog of failed runs is read six at a time, and a run not yet read THROWS rather than reading as clean", async () => {

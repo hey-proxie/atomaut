@@ -11,7 +11,7 @@ export type SecretReaderOptions = { uid?: number; };
 export type ErrorWithCode = { code?: string; };
 
 /** Any function that returns a promise, whatever it takes. */
-export type AnyAsyncFunction = (...arguments_: any[]) => Promise<any>;
+export type AnyAsyncFunction = (...arguments_: never[]) => Promise<unknown>;
 
 /** A call a test makes that may throw, whose outcome the test reads. */
 export type ActionUnderTest = () => unknown;

@@ -13,8 +13,8 @@ import { EXIT, main, USAGE } from "../../src/messaging/providers/pair-program.ts
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import type { FakeFetchInit } from "./index.types.ts";
 import { createPairingSession, generateCode, PAIRING_TTL_MS, REFUSAL, runPairing as run, writeChairmanFile } from "./pair.ts";
-import type { ChairmanFile, HarnessOptions, MainRunner, MessageOptions } from "./pair.types.ts";
-import type { AsyncAction, ThrownBy } from "./send.types.ts";
+import type { ChairmanFile, HarnessOptions, MainRunner, MessageOptions, RecordedPoll } from "./pair.types.ts";
+import type { AsyncAction, ThrownBy, ThrownError } from "./send.types.ts";
 
 /**
  * The pairing run, given the core's `redactingFetch` that a plugin receives in `deps.messaging`.
@@ -29,9 +29,11 @@ const conflictFetch = ((async () => ({ ok: false, status: 409, json: async () =>
  * The error a promise rejected with, failing the test if it did not reject.
  * @param action the action expected to reject
  */
-async function rejectionOf(action: AsyncAction): Promise<any> {
+async function rejectionOf(action: AsyncAction): Promise<ThrownError> {
   const thrown = await thrownBy(action);
-  return thrown === null ? assert.fail("expected a rejection") : thrown.error;
+  if (thrown === null) return assert.fail("expected a rejection");
+  assert.ok(Error.isError(thrown.error), "what was thrown is an Error");
+  return thrown.error;
 }
 
 /**
@@ -78,7 +80,7 @@ function harness({ batches = [], ttlMs, onCall }: HarnessOptions = {}) {
   const clock = { now: () => at, advance: (ms: number) => { at += ms; } };
   const directory = join(scratch, freshRunName());
   const chairmanFile = join(directory, "telegram-chairman");
-  const requests: Record<string, any>[] = [];
+  const requests: RecordedPoll[] = [];
   const printed: string[] = [];
   const script = [...batches];
   const fetchImpl = ((async (url: string, init: FakeFetchInit) => {

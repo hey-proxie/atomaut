@@ -11,7 +11,7 @@ export type Outcome = { outcome: "done" | "already" | "refused" | "failed"; say:
 export type Job = { direction: string; request: string; ref: string; extra?: Record<string, unknown> };
 
 /** The job a command performs: its parsed flags, its row, message ref and words, with the ledger and GitHub writer. */
-export type PerformJob = { values: Record<string, any>; row: RowRef; ref: string; text: string; ledger: Ledger; github: GithubWriter; };
+export type PerformJob = { values: FlagValues; row: RowRef; ref: string; text: string; ledger: Ledger; github: GithubWriter; };
 
 /** One message of the chairman's that a record is for: its row, its ref and its words. */
 export type ChairmanMessage = { row: RowRef; ref: string; text: string; };
@@ -63,3 +63,6 @@ export type FakeGithubOptions = { failOnce?: string[]; readFails?: boolean; };
 
 /** A run that was refused: its exit code, and the GitHub calls it made (none). */
 export type RefusedRun = { code: number; github: { calls: unknown[] }; };
+
+/** The option values `parseArgs` answers with, by the option's name. */
+export type FlagValues = Record<string, string | boolean | (string | boolean)[] | undefined>;

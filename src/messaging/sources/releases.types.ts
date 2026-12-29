@@ -1,3 +1,4 @@
+import type { ReleaseAnswer } from "./answers.types.ts";
 import type { CannotAsk, LineLogger } from "./stall.types.ts";
 
 /** A ledger line the releases source writes, so a release is not told twice. */
@@ -10,7 +11,7 @@ export type ReleasesOptions = { repos: readonly string[]; listReleases: (reposit
 export type ReleasesObservation = { events: Record<string, unknown>[]; notes: ReleaseNote[]; cannotAsk: CannotAsk[]; };
 
 /** One repository's releases, with what the ledger already holds of them. */
-export type RepositoryReadingQuery = { repo: string; releases: Record<string, any>[]; seen: Set<string>; };
+export type RepositoryReadingQuery = { repo: string; releases: ReleaseAnswer[]; seen: Set<string>; };
 
 /** What one repository's reading gives: its events and the ledger lines to write. */
 export type ReleaseReading = { events: Record<string, unknown>[]; notes: ReleaseNote[]; };

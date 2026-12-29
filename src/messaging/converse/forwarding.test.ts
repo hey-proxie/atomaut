@@ -139,8 +139,8 @@ function forwardedOnce({ test, ready }: CaseKit): void {
     assert.ok(line, "a conversation line was written");
     assert.deepEqual([line.updateId, line.messageRef, line.verdict, line.ackRef], [2, "102", "queued", "fake-1"]);
     assert.equal(line.handoff, run.queued()[0].id);
-    assert.match(line.ackAt, /^2026-10-02T10:00:\d\d\.\d{3}Z$/);
-    assert.ok(Date.parse(line.ackAt) >= START, "ackAt is a time one can subtract the inbound line's from");
+    assert.match(String(line.ackAt), /^2026-10-02T10:00:\d\d\.\d{3}Z$/);
+    assert.ok(Date.parse(String(line.ackAt)) >= START, "ackAt is a time one can subtract the inbound line's from");
     assert.ok(!JSON.stringify(run.ledgerLines()).includes("merge queue stall"), "the ledger does not hold the chairman's text");
     for (const message of run.provider.sent) assert.ok(!message.text.includes(line.handoff) && !/handoff/.test(message.text), "no handoff id reaches the chat");
   });
