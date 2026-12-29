@@ -51,11 +51,11 @@ export async function filedUnqueued(reads: FiledReads): Promise<Filed> {
  */
 async function unblockedOf(reads: FiledReads, found: readonly FiledItem[]): Promise<Filed> {
   const isAsked = found.length > 0 && reads.tracker.blockers !== undefined;
-  return isAsked ? askedOf(reads, found) : { items: [...found], failures: [] };
+  return isAsked ? checkBlockers(reads, found) : { items: [...found], failures: [] };
 }
 
 /** What `unblockedOf` answers once there is something to ask the tracker of `reads` about the `found` items, or the failure that says why it could not be asked. */
-async function askedOf(reads: FiledReads, found: readonly FiledItem[]): Promise<Filed> {
+async function checkBlockers(reads: FiledReads, found: readonly FiledItem[]): Promise<Filed> {
   try {
     return { items: await withoutBlocked(reads, found), failures: [] };
   } catch (error) {

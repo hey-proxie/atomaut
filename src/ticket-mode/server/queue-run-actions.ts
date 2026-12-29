@@ -48,7 +48,7 @@ export async function queueActionOf({ board, verb, key, body }: QueueActionGiven
  */
 async function removeRun({ board, key, body }: RemoveGiven): Promise<[number, unknown] | undefined> {
   const { store, pool, now } = board;
-  const who = whoOf(body)?.trim() || UNNAMED_REMOVER;
+  const who = whoOf(body, "removal")?.trim() || UNNAMED_REMOVER;
   const isOnBoard = () => store.get().entries.some(({ ticket }) => ticket.key === key);
   const wasOnBoard = isOnBoard();
   const refused = await refusalOf(() => pool.remove(key));
@@ -56,9 +56,9 @@ async function removeRun({ board, key, body }: RemoveGiven): Promise<[number, un
   return refused;
 }
 
-/** The `who` of a request's body, when it names one. THROWS for one that is not text. PURE. */
-function whoOf({ who }: Json): string | undefined {
-  if (who !== undefined && typeof who !== "string") throw new Error("who must be the name the request is recorded under");
+/** The `who` of a request's body, when it names one. THROWS for one that is not text, naming what would be `recorded` under it. PURE. */
+function whoOf({ who }: Json, recorded: "answer" | "removal"): string | undefined {
+  if (who !== undefined && typeof who !== "string") throw new Error(`who must be the name the ${recorded} is recorded under`);
   return who;
 }
 
@@ -131,7 +131,7 @@ async function answerRoute(board: Board, key: string, body: Json): Promise<[numb
 
 function replyOf(body: Json): Reply {
   if (typeof body.answer !== "string") throw new TypeError("answer must be the text of the person's answer");
-  const who = whoOf(body);
+  const who = whoOf(body, "answer");
   return { answer: body.answer, ...(who !== undefined && { who }) };
 }
 
