@@ -66,7 +66,7 @@ function runPool({ ticks, held, made }: PoolState) {
   };
 }
 
-async function retryRun({ ticks, made }: PoolState, key: string) {
+async function retryRun({ ticks, made }: PoolState, key: string): Promise<undefined> {
   ticks.push(`retry ${key}`);
   const run = made().store.get().entries.find((entry) => entry.ticket.key === key);
   const refusal = run === undefined ? `${key} is not on the board` : retryRefusal(run);

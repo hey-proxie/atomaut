@@ -6,10 +6,12 @@ import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes/statu
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.types.ts";
+import { QUESTION_TRIES } from "../ticket-mode/held-plans/held-plan-question.ts";
+import { JUDGE_BOUNDS } from "../ticket-mode/narrowed-lines/narrowing-judge.ts";
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
 import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
-import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, TakeOff, ToolRun } from "./action-tools.types.ts";
+import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RetryRead, RunActionSpec, TakeOff, ToolRun } from "./action-tools.types.ts";
 import type { BoardClient } from "./board/board-client.types.ts";
 import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board/board-reads.ts";
 import type { QueueRead } from "./board/board-reads.types.ts";
@@ -56,9 +58,12 @@ const DISMISS_INPUT = objectSchema({ key: { type: "string", description: "a tick
 /** A new-ticket request's id: `w`, a time in base 36, and what tells a retry or a second one apart. A tracker's key can read so too, so the queue is asked. */
 const REQUEST_ID = /^w[a-z0-9]{3,}(?:-[a-z0-9]+)*$/;
 
+/** How long a Retry may take: the model's tries at a held plan (HEY-589), and a minute for the tracker. */
+const RETRY_MS = QUESTION_TRIES * JUDGE_BOUNDS.timeoutMs + 60_000;
+
 /** The plain run actions: the page's Retry, Respond and Approve. */
 const RUN_ACTIONS = [
-  { name: "retry", title: "Retry", done: "retried", description: "Start a run again from its ticket, as the card's Retry does: for a crashed, failed or handed-back run. A planning run that stopped at its plan has its workspace closed first, unless one of its worktrees holds a commit or a changed file. The board refuses a run it cannot retry, and says why." },
+  { name: "retry", title: "Retry", done: "retried", description: "Start a run again from its ticket, as the card's Retry does: for a crashed, failed or handed-back run. A planning run that stopped at its plan has its workspace closed first, unless one of its worktrees holds a commit or a changed file. A plan the board held is checked again against the ticket's new Decisions: it is attached with no planner run, or a planner amends it, and the answer says which. The board refuses a run it cannot retry, and says why." },
   { name: "respond", title: "Respond", done: "started a round for", description: "Start a round on a finished run's pull requests now, as the card's Respond does: it answers their reviews, comments, conflicts and failing checks." },
   { name: "approve", title: "Approve", done: "approved", description: "Approve a run's draft pull requests, as the card's Approve does: the board marks them ready and sees them through their checks and review." },
 ] as const;
@@ -76,7 +81,7 @@ function runTools(dependencies: ActionDependencies): Tool[] {
   return [
     answerSessionAskTool(dependencies),
     queueTool(dependencies),
-    ...RUN_ACTIONS.map(({ name, title, done, description }) => actionTool({ name, title, description, annotations: CHANGES, inputSchema: KEY_ONLY }, (toolArguments) => runAction(dependencies, { key: keyArgument(toolArguments), verb: name, done }))),
+    ...RUN_ACTIONS.map(({ name, title, done, description }) => actionTool({ name, title, description, annotations: CHANGES, inputSchema: KEY_ONLY }, (toolArguments) => runAction(dependencies, { key: keyArgument(toolArguments), verb: name, done, ...(name === "retry" && { timeoutMs: RETRY_MS }) }))),
     stopTool(dependencies),
   ];
 }
@@ -182,9 +187,16 @@ async function addDecision(dependencies: ActionDependencies, toolArguments: Argu
  * @param spec.done the words the answer starts with
  */
 async function runAction(dependencies: ActionDependencies, spec: RunActionSpec): Promise<ToolAnswer> {
-  const { key, verb, done } = spec;
-  const queue = await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {});
-  return { text: `${done} ${key}${phaseAfter(queue, key)}` };
+  const { key, verb, done, timeoutMs } = spec;
+  const queue = await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {}, ...(timeoutMs === undefined ? [] : [{ timeoutMs }]));
+  return { text: `${done} ${key}${heldPlanWords(queue)}${phaseAfter(queue, key)}` };
+}
+
+/** What a retry did with a held plan, as the board's answer `queue` says it (HEY-589), or nothing for an answer with none. PURE. */
+function heldPlanWords(queue: unknown): string {
+  const retried = (queue as RetryRead | null)?.retried;
+  if (retried === undefined) return "";
+  return retried.path === "attached" ? ": its held plan was accepted and is attached, with no planner run" : `: a planner amends its held plan, because ${retried.why}`;
 }
 
 /**
