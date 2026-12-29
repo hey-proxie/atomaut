@@ -7,6 +7,14 @@ dir=$(cd "$(dirname "$0")" && pwd)
 
 say() { echo "monitoring tunnel: $*" >&2; }
 
+# A stop on purpose (SIGTERM, which systemd sends) ends this script clean, or each update would leave a failed unit: ssh itself ends with 255 on SIGTERM. A tunnel that ends by itself keeps ssh's status.
+tunnel=
+stopped() {
+  if [ -n "$tunnel" ]; then kill "$tunnel" 2>/dev/null; wait; fi
+  exit 0
+}
+trap stopped TERM
+
 tunnel_ssh() {
   host=$1
   shift
@@ -66,5 +74,7 @@ metrics_end=127.0.0.1:@RECEIVE_METRICS_PORT@
 if [ -S "$door" ]; then metrics_end=$door; fi
 
 say "opening the tunnel to $address"
-exec ssh -F "$dir/tunnel.ssh_config" -o "HostName=$address" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" -o ExitOnForwardFailure=yes $session \
-  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R "127.0.0.1:@METRICS_PORT@:$metrics_end" tunnel $remote
+# ssh is a child and not this process, so that the trap above decides the status of a stop. The shell reads the last line whole before it waits, so an update may replace this file under it.
+ssh -F "$dir/tunnel.ssh_config" -o "HostName=$address" -o "UserKnownHostsFile=\"$dir/tunnel.known_hosts\"" -o ExitOnForwardFailure=yes $session \
+  -R 127.0.0.1:@LOGS_PORT@:127.0.0.1:@RECEIVE_LOGS_PORT@ -R "127.0.0.1:@METRICS_PORT@:$metrics_end" tunnel $remote &
+tunnel=$!; wait "$tunnel"; exit $?

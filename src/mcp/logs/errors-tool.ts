@@ -26,7 +26,7 @@ export function errorTools(dependencies: ReadDependencies): Tool[] {
     readTool(dependencies, { name: "errors", title: "Failures", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, at most 30 days back, or 24 hours on a board with no monitoring store"),
       host: { type: "string", description: "only this host" }, unit: { type: "string", description: "only this unit, such as atomaut-instance.service" }, detail: DETAIL_SCHEMA }),
     description: "The units that failed or restarted and the errors that repeat, with counts. On the store host's board: on every host that ships its journal to the monitoring store, what its dashboard shows "
-      + "(docs/guide/monitoring.md). On a board with no store: on its own host only, from its journal, and the first line says so. detail: true answers JSON." }, errors),
+      + "(docs/guide/monitoring.md). On the board of a host that ships to the store: every host too, through the store host's read door; when that cannot be read, its own journal, and the first line says why. On a board with no store: on its own host only, from its journal, and the first line says so. detail: true answers JSON." }, errors),
   ];
 }
 

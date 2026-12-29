@@ -28,6 +28,8 @@ export type McpRouteDependencies = Readonly<{
   settings?: Omit<SettingsKeyDependencies, "decision">; doctor?: () => Promise<DoctorRead>;
   /** VictoriaLogs' address (`tickets.monitoring.logs`, HEY-289), which the errors route reads; absent on a board told of none. */
   monitoringLogs?: string;
+  /** The metrics store's address (`tickets.monitoring.metrics`, HEY-592): the figure store's beside `monitoringLogs`, and without it the other host's read door. */
+  monitoringMetrics?: string;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
   stateDir?: string;
 } & Pick<TrackerWriteDependencies, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "linkWritten" | "commented" | "moved" | "recentlyArchived"> & Pick<PullRouteDependencies, "review" | "recorded"> & Pick<RunChangesDependencies, "queue"> & Pick<FollowRouteDependencies, "following"> & Pick<PullHoldDependencies, "personHold">>;

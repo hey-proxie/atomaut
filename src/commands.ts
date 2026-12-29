@@ -37,6 +37,7 @@ export const COMMAND_TABLE = {
   "doctor": { program: "install/doctor.ts", description: "Check this install, and give the fix for each thing that fails" },
   "dora": { program: "commands/readings/dora-cli.ts", description: "Show the four DORA metrics for each repository" },
   "errors": { program: "commands/mcp/errors-cli.ts", description: "List the units that failed or restarted, and the errors that repeat" },
+  "monitoring": { program: "commands/mcp/monitoring-cli.ts", description: "Read the monitoring store's log lines and figures" },
   "retro": { program: "commands/mcp/retro-cli.ts", description: "Show the board's retrospective for a period" },
   "fleet:batch-now": { program: "commands/readings/fleet-gated-nightly-cli.ts", description: "Gather the open fleet-gated rows and wake the orchestrator to run them" },
   "herdr-move:transcript": { program: "commands/install/herdr/herdr-move-transcript-cli.ts", description: "Write what `start herdr --move` prints on macOS, from a stand-in Mac" },

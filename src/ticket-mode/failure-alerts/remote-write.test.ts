@@ -62,15 +62,18 @@ async function downStore(): Promise<string> {
 async function sendFiguresTwice(metrics: string): Promise<string[]> {
   const pool = poolFixture({ tickets: { monitoring: { metrics } } }).restart({});
   const lines = await logged(async () => { await pool.keepRunsCapped(); await idle(); await pool.keepRunsCapped(); });
-  return lines.filter((line) => line.includes("monitoring:"));
+  return lines.filter((line) => isOfSends(line));
 }
+
+/** Whether `line` is one the sends log: the line a board says once of its read of the other host's store (HEY-592) is not. */
+const isOfSends = (line: string): boolean => line.includes("monitoring:") && !line.includes("the other host's store");
 
 /** The lines two sends of the counts to `metrics` log about monitoring. */
 async function sendCountsTwice(metrics: string): Promise<string[]> {
   const monitoring = { grafana: null, tokenFile: null, logs: null, metrics };
   const context = { settings: { stateDir: temporaryDirectory("remote-write-"), monitoring }, now: Date.now, calls: createCallLedger(Date.now), deps: {} } as never;
   const lines = await logged(async () => { await syncFailureAlerts(context); await idle(); await syncFailureAlerts(context); });
-  return lines.filter((line) => line.includes("monitoring:"));
+  return lines.filter((line) => isOfSends(line));
 }
 
 test("HEY-507: the figures arrive, and nothing is logged, when the store closes the idle connection as the next send begins", async () => {

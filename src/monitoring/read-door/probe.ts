@@ -2,7 +2,7 @@
 import { get } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { PROBE_PATH } from "./door.ts";
+import { PROBE_PATH } from "./limits.ts";
 
 const ATTEMPT_MS = 1000;
 const BETWEEN_MS = 200;

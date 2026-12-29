@@ -10,13 +10,12 @@ import { iso } from "./asked.ts";
 import type { AskedPath, Door, DoorOptions, ReadAnswer, ReadInput, ReadLog, ReadRequest } from "./door.types.ts";
 import { errorsRead } from "./errors-read.ts";
 import { figuresRead } from "./figures.ts";
-import { DOOR_LIMITS, READS_AT_ONCE } from "./limits.ts";
+import { DOOR_LIMITS, PROBE_PATH, READS_AT_ONCE } from "./limits.ts";
 import { linesRead } from "./lines-read.ts";
 import { passOn } from "./pass-on.ts";
 import { slotsOf } from "./slots.ts";
 import type { Release } from "./slots.types.ts";
 
-export const PROBE_PATH = "/read/v1";
 const WRITE_PATH = "/api/v1/write";
 /** The three reads, matched exactly on the path as received. */
 const READS = new Map([[`${PROBE_PATH}/errors`, errorsRead], [`${PROBE_PATH}/lines`, linesRead], [`${PROBE_PATH}/figures`, figuresRead]]);
