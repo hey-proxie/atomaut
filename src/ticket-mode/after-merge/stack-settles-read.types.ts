@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 /** What was last read of a repository: when, from what time on, and what it answered (null: it could not be asked). */
 export type KeptSettles = Readonly<{ at: number; since: number; settles: readonly StackSettle[] | null }>;

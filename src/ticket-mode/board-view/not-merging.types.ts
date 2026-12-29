@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { PullHead } from "./view-types-and-filters.ts";
 
 /** What the watch can ask of the code host about a repository's merge flow: the answer, or null when it could not say. Asked only for a pull request that needs it. */

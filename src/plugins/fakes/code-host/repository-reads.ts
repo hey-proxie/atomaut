@@ -3,7 +3,8 @@
  * The fake's reads of a repository itself: whether it has a merge flow, and what it is called now.
  */
 
-import type { CodeHost, MergeFlow } from "../../contracts/code-host.types.ts";
+import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
 
 /**
  * The read of whether a repository has a merge flow (contract 1.25) over what a test seeded: null for a repository it was never given, as a host answers one it cannot read.

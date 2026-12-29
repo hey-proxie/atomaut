@@ -1,4 +1,4 @@
-import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";

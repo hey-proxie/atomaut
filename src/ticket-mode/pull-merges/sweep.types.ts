@@ -1,4 +1,4 @@
-import type { PullMerge } from "../../plugins/contracts/code-host.types.ts";
+import type { PullMerge } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { SettledPulls } from "./outcome-file.types.ts";

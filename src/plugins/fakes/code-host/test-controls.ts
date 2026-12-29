@@ -4,7 +4,9 @@
  */
 
 import type { CodeHostEvent } from "../../contracts/code-host.ts";
-import type { DefaultBranchRed, HostRepository, MergeFlow, RepositoryOwner } from "../../contracts/code-host.types.ts";
+import type { DefaultBranchRed } from "../../contracts/code-host/ci.types.ts";
+import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
+import type { HostRepository, RepositoryOwner } from "../../contracts/code-host/repository-picking.types.ts";
 import { HOST } from "../repository/code-host-fake-state.ts";
 import type { FakePull, Subscriber } from "../repository/code-host-fake-state.types.ts";
 import type { PushAccessSeat } from "./test-controls.types.ts";

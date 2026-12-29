@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { paperworkAnswerOf, unreadOf } from "./command-read.ts";
 import { readPaperwork } from "./read.ts";
 import type { ReadSeams } from "./read.types.ts";

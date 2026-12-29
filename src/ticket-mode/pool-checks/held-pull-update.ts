@@ -5,7 +5,8 @@
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { CodeHost, UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";

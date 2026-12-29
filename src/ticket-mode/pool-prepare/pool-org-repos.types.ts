@@ -1,5 +1,5 @@
 // @ts-check
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import type { logOf } from "../queue/run-log.ts";
 
 /** The organisation's repositories as the clone sweep last read them, and when it read them. */

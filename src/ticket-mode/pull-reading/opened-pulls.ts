@@ -1,5 +1,5 @@
 // @ts-check
-import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
 import { earlierPullsOf } from "../board-view/plan-steps.ts";

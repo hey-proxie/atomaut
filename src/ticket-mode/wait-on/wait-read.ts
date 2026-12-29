@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { boxReading } from "./box-wait.ts";
 import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
 import type { CiJudged } from "./ci-run-judge.types.ts";

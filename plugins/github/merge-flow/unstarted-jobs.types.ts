@@ -1,4 +1,4 @@
-import type { QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { QueueFailureJob } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { JobStep } from "./merge-queue.types.ts";
 

@@ -7,7 +7,7 @@
  * on: a real conflict is said in the board's log, once for each head, and a person decides what becomes of it.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
 import { baseMergeWords, unheldConflictWords } from "../board-view/base-merge-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
