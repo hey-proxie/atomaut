@@ -1,4 +1,4 @@
-# Acceptance: free cores go to running commands while an ask waits for memory
+# Free cores go to running commands while an ask waits for memory
 
 Acceptance:
 
