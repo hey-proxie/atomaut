@@ -10,7 +10,6 @@ import { errorsRoute } from "../board-routes/errors-route.ts";
 import type { Refusal } from "../board-routes/errors-route.types.ts";
 import { errorsText } from "../failure-alerts/errors.ts";
 import type { ErrorsRead } from "../failure-alerts/errors.types.ts";
-import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import type { ErrorsAsked } from "./route.test.types.ts";
 import { monitoringReadRoute } from "./route.ts";
 
@@ -158,16 +157,4 @@ function answerProbeOnly(socket: Socket, request: string): void {
 
 test("HEY-592: a read that does not come through after the probe answered says so", async () => {
   assert.deepEqual(await read(await dropping()), [502, { error: "the monitoring store on the other host did not finish the read in 12 s" }]);
-});
-
-test("HEY-592: the errors text says what was hidden and what was cut", () => {
-  const text = errorsText({ since: 0, failedUnits: [], errors: [], hidden: 2, cut: ["1 line(s) were cut to 1000 characters"] });
-  assert.deepEqual(text.split("\n").slice(1), ["Hidden: 2 row(s) that look like they hold a secret.", "Cut: 1 line(s) were cut to 1000 characters."]);
-});
-
-test("HEY-592: a board's metrics address reaches its routes, so that a shipper's board asks the door", () => {
-  const settings = { monitoring: { logs: null, metrics: REFUSING }, clones: {}, uiPort: 1, providers: { blocks: { reviewer: { enabled: false } } } };
-  const board = { deps: { settings }, pool: {}, settings: { stateDir: "/nowhere" }, paths: {}, store: { get: () => ({}) }, now: Date.now };
-  const dependencies = mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
-  assert.deepEqual([dependencies.monitoringMetrics, dependencies.monitoringLogs], [REFUSING, undefined]);
 });

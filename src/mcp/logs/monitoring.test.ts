@@ -66,7 +66,6 @@ function board(answer: unknown): BoardRig {
   return { asked, client: { read: (path) => (asked.push(path), Promise.resolve(answer)), send: () => Promise.reject(new Error("never sent")) } };
 }
 
-
 test("HEY-592: the tool counts both ends of a window back from its own clock", async () => {
   const { run, asked } = tool(logs);
   await run({ read: "logs", since: "30m", until: "10m" });

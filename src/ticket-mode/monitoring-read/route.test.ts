@@ -7,6 +7,8 @@ import type { Asked, Reply, StoredLine, StoredMetric } from "../../monitoring/re
 import { lineWith, MADE_UP_SECRETS, ORDINARY_LINES } from "../../monitoring/secrets.test.support.ts";
 import { errorsRoute } from "../board-routes/errors-route.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
+import { errorsText } from "../failure-alerts/errors.ts";
+import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import type { Answered, Board, Boards } from "./route.test.types.ts";
 
 const HOUR = 3_600_000;
@@ -188,4 +190,16 @@ test("HEY-592: only GET on its own path is the read's, and only the errors path 
   const query = new URLSearchParams({ kind: "lines" });
   assert.equal(await mcpRoutes(dependencies, { method: "POST", path: "/api/monitoring/read", body: {}, query }), undefined);
   assert.equal(await errorsRoute({ now: () => NOW }, { method: "GET", path: "/api/monitoring/read", query }), undefined);
+});
+
+test("HEY-592: the errors text says what was hidden and what was cut", () => {
+  const text = errorsText({ since: 0, failedUnits: [], errors: [], hidden: 2, cut: ["1 line(s) were cut to 1000 characters"] });
+  assert.deepEqual(text.split("\n").slice(1), ["Hidden: 2 row(s) that look like they hold a secret.", "Cut: 1 line(s) were cut to 1000 characters."]);
+});
+
+test("HEY-592: a board's metrics address reaches its routes, so that a shipper's board asks the door", () => {
+  const settings = { monitoring: { logs: null, metrics: "http://127.0.0.1:1" }, clones: {}, uiPort: 1, providers: { blocks: { reviewer: { enabled: false } } } };
+  const board = { deps: { settings }, pool: {}, settings: { stateDir: "/nowhere" }, paths: {}, store: { get: () => ({}) }, now: Date.now };
+  const dependencies = mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
+  assert.deepEqual([dependencies.monitoringMetrics, dependencies.monitoringLogs], ["http://127.0.0.1:1", undefined]);
 });
