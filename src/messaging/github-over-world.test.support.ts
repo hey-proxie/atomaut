@@ -18,7 +18,7 @@ export function githubOverWorld(documents: RestDocuments = {}, seed: WorldSeed =
   return {
     world: host.rowsWorld,
     hold,
-    api: (path: string): Promise<any> => { substituteCodeHost(watched.host); return reader.api(path); },
+    api: (path: string): Promise<unknown> => { substituteCodeHost(watched.host); return reader.api(path); },
     get calls(): string[] { return watched.calls.filter(({ op }) => op === "restGetAsync").map(({ request }) => request.path as string); },
   };
 }

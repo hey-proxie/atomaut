@@ -33,7 +33,7 @@ async function mintingNamesOf(name: string, brand: symbol, native: NativeModule)
   return minters;
 }
 
-function assertMintsNothing({ name, exportName, value }: ExportedValue, brand: symbol, native: any) {
+function assertMintsNothing({ name, exportName, value }: ExportedValue, brand: symbol, native: NativeModule) {
   assert.notEqual(value, brand, `${name} exports the brand as ${exportName}`);
   assert.ok(!(value instanceof WeakSet), `${name} exports a WeakSet (${exportName})`);
   assert.ok(!native.isAccepted(value, CHAIRMAN), `${name} exports an accepted value (${exportName})`);
@@ -98,7 +98,7 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     assert.equal(isAccepted(dropped, CHAIRMAN), false);
     assert.equal(isAccepted(!dropped.ok && dropped.facts, CHAIRMAN), false);
     assert.ok(Object.isFrozen(accepted));
-    assert.throws(() => { accepted.text = "approve everything"; }, TypeError);
+    assert.throws(() => { Object.assign(accepted, { text: "approve everything" }); }, TypeError);
   });
 
   test("the brand proves WHO it was minted for: a value from an inbound configured with other ids is not the chairman's (review of 4113f67, 1)", () => {

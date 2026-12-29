@@ -66,3 +66,9 @@ export type MemoryFileRead = { text: string } | { unreadable: boolean };
 
 /** A check that a value read back from the memory file is of the type `T`. */
 export type EntryGuard<T> = (item: unknown) => item is T;
+
+/** The memory file's JSON object, before it is checked. */
+export type MemoryFields = Readonly<Record<string, unknown>>;
+
+/** A memory file's fields after the check: the three it must have are the types `writeReviewerMemory` writes. */
+export type MemoryData = MemoryFields & Readonly<{ heads: Record<string, string>; started: string[]; resumed: string[] }>;

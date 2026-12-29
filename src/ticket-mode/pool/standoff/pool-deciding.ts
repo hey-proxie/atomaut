@@ -17,7 +17,7 @@ import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { dateOf } from "../pool-answer.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, update } from "../pool-state.ts";
-import type { RefusedBody, WrittenDecision } from "./pool-deciding.types.ts";
+import type { GivenReview, RefusedBody, WrittenDecision } from "./pool-deciding.types.ts";
 
 /** The most of the worker's replies a stand-off keeps, in characters. */
 export const REPLIES_KEPT = 6000;
@@ -149,7 +149,7 @@ async function repliesSince(context: PoolContext, url: string, since: number): P
 export function blockTextOf(state: ReviewState): string | null {
   const reviews: unknown = state.view.reviews;
   if (!Array.isArray(reviews)) return null;
-  const mine = reviews.filter((review: any) => review?.state === "CHANGES_REQUESTED" && isReviewerAuthor(String(review?.author?.login ?? review?.author ?? "")));
+  const mine = reviews.filter((review: GivenReview) => review?.state === "CHANGES_REQUESTED" && isReviewerAuthor(String(review?.author?.login ?? review?.author ?? "")));
   const body: unknown = mine.at(-1)?.body;
   return typeof body === "string" && body.trim() !== "" ? body.trim() : null;
 }

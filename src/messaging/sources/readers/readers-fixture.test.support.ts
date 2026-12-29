@@ -12,6 +12,7 @@ import { createFakeProvider } from "../../providers/fake-provider.ts";
 import { HOST_SOURCES, runWatch } from "../../watch-program.ts";
 import { observeIncidents } from "../incidents.ts";
 import { createReaders } from "../readers.ts";
+import { unreadGithub } from "../requests-fixture.ts";
 import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
 
 /**
@@ -94,7 +95,7 @@ export async function linesLoggedByWatch(fleetStatePath: string): Promise<string
   const { readers } = readersFor({ github: healthy(), fleetStatePath });
   const logged: string[] = [];
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-  await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES, log: (line) => { logged.push(line); } });
+  await runWatch({ milestonesPath: null, failureLogPath: null, github: unreadGithub(), provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES, log: (line) => { logged.push(line); } });
   return logged;
 }
 

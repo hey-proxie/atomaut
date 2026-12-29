@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 
 import { classifyText, VERDICT } from "./classify.ts";
-import type { Acceptance, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChairmanSite, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import type { Acceptance, Accepted, AcceptedEventSite, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChairmanSite, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, UpdatePart, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import { asWritten } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import type { InboundEvent } from "./providers/provider-contract.types.ts";
 
 const BRAND = Symbol("chairman-accepted-update");
@@ -48,16 +50,16 @@ export function actionData(action: string): string {
   return `${ACTION_PREFIX}${action}`;
 }
 
-const KNOWN_CHAT_TYPES = new Set(["private", "group", "supergroup", "channel"]);
+const KNOWN_CHAT_TYPES = new Set<unknown>(["private", "group", "supergroup", "channel"]);
 const FORWARD_FIELDS = ["forward_origin", "forward_date", "forward_from", "forward_from_chat", "forward_sender_name", "forward_from_message_id"];
 const EDIT_TYPES = new Set(["edited_message"]);
 const CHANNEL_TYPES = new Set(["channel_post", "edited_channel_post"]);
 /** The updates that say a CHAT exists and carry nothing anybody said in it for this module to act on. */
-const CHAT_NOTICE_TYPES = new Set(["my_chat_member", "channel_post"]);
+const CHAT_NOTICE_TYPES = new Set<unknown>(["my_chat_member", "channel_post"]);
 /** A private chat is the chairman's or a stranger's, and `acceptUpdate` judges it; only a place the bot was put is worth remembering. */
-const NOTICED_CHAT_TYPES = new Set(["group", "supergroup", "channel"]);
+const NOTICED_CHAT_TYPES = new Set<unknown>(["group", "supergroup", "channel"]);
 /** What `my_chat_member.new_chat_member.status` says when the bot is no longer in the chat: a chat it left is not one to post to. */
-const GONE_STATUSES = new Set(["left", "kicked"]);
+const GONE_STATUSES = new Set<unknown>(["left", "kicked"]);
 /** Telegram's own limit on a chat title; a longer one did not come from Telegram. */
 const TITLE_LIMIT = 128;
 /** The ledger line's `direction`. Not `in`: it is no message, so nothing that counts or dedupes inbound messages sees it. */
@@ -74,14 +76,14 @@ const CHAT_SEEN = "chat-seen";
   * @param chairman.userId the chairman's user id
   * @param chairman.chatId the chairman's chat id
  */
-export function isAccepted(value: unknown, chairman: ChairmanIds): boolean {
+export function isAccepted(value: unknown, chairman: ChairmanIds): value is Accepted {
   const { userId, chatId } = checkedChairman({ chairman });
   if (!isObject(value)) return false;
   const minted = MINTED.get(value);
   return minted !== undefined && minted.userId === userId && minted.chatId === chatId && (value as Record<symbol, unknown>)[BRAND] === true;
 }
 
-function isObject(value: unknown): value is Record<string, any> {
+function isObject(value: unknown): value is UpdatePart {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -133,11 +135,17 @@ function inboundBook({ ledger, chairman, identity, lines }: InboundBookSite): In
   return {
     ledger, chairman,
     declared: typeof identity?.from === "string" && identity.from !== "" ? identity.from : null,
-    seen: new Set(taken.filter((line) => line.from === undefined).map((line) => line.updateId)),
-    heard: new Set(taken.filter((line) => line.from !== undefined).map((line) => line.updateId)),
+    seen: new Set(taken.filter((line) => !isEventLine(line)).map((line) => line.updateId)),
+    heard: new Set(taken.filter(isEventLine).map((line) => line.updateId)),
     knownChats: new Set(chatsSeen(lines).map((chat) => chat.chatId)),
   };
 }
+
+/**
+ * Whether `line` is an event's, whose ids are not Telegram's: it has a `from`, which is written as `null` when no identity was declared.
+ * @param line an inbound ledger line
+ */
+const isEventLine = (line: LedgerLine): boolean => asWritten(line).from !== undefined;
 
 function acceptInbound(book: InboundBook, event: InboundEvent | unknown): Handled {
   const updateId = isObject(event) ? safeId(event.id) : null;
@@ -157,7 +165,7 @@ function handleInbound(book: InboundBook, update: unknown): Handled {
   return dropped(book, acceptance.facts, acceptance.reason);
 }
 
-function classified(book: InboundBook, accepted: Readonly<Record<string, any>>, facts: Facts): Handled {
+function classified(book: InboundBook, accepted: Accepted, facts: Facts): Handled {
   if (accepted.kind === "button" && parseButtonData(accepted.data) === null) return dropped(book, facts, DROP_REASON.unknownCallbackData);
   const result = accepted.kind === "button" ? { verdict: VERDICT.forward } : classifyText(accepted.text);
   if (result.verdict === VERDICT.forward) {
@@ -222,9 +230,23 @@ function acceptEvent(event: unknown, { declared, chairman }: EventCheck): Accept
   if (updateId === null || content === null) return { ok: false, reason: DROP_REASON.malformed, facts };
   if (declared === null) return { ok: false, reason: DROP_REASON.noIdentity, facts };
   if ((event as Record<string, unknown>).from !== declared) return { ok: false, reason: DROP_REASON.wrongIdentity, facts };
-  const { kind, words } = content;
-  const said = kind === "button" ? { messageId: null, data: words, callbackQueryId: null } : { messageId: updateId, text: words };
-  return { ok: true, facts, accepted: Object.freeze({ kind, updateId, userId: chairman.userId, chatId: chairman.chatId, replyToMessageId: null, from: declared, ...said }) };
+  return { ok: true, facts, accepted: acceptedEventOf(content, { updateId, chairman, declared }) };
+}
+
+/**
+ * What an event says, as the chairman's own words.
+ * @param content the event's kind and words
+ * @param content.kind whether a message or a button press
+ * @param content.words a message's text, or a button's data
+ * @param site what the event was checked against
+ * @param site.updateId the event's id
+ * @param site.chairman the ids the chairman is configured with
+ * @param site.declared the identity the provider declares, which the event's sender is
+ */
+function acceptedEventOf({ kind, words }: EventContent, { updateId, chairman, declared }: AcceptedEventSite): Accepted {
+  const base = { updateId, userId: chairman.userId, chatId: chairman.chatId, replyToMessageId: null, from: declared };
+  if (kind === "button") return Object.freeze({ ...base, kind, messageId: null, data: words, callbackQueryId: null });
+  return Object.freeze({ ...base, kind, messageId: updateId, text: words });
 }
 
 /** The kind of `event` and its words (a message's text, a button's data), or null when it is not a well-formed event. */
@@ -263,7 +285,7 @@ function identifiedUpdate({ updateId, chairman, facts, kind, payload }: Identifi
   const chat = isObject(message) ? message.chat : undefined;
   Object.assign(facts, locatedFacts({ kind, payload, sender: payload.from, chat }));
   const reason = identityDrop({ sender: payload.from, chat, message, payload, kind, chairman });
-  if (reason !== null) return { ok: false, reason, facts };
+  if (reason !== null || !isObject(message)) return { ok: false, reason: reason ?? DROP_REASON.malformed, facts };
   return { ok: true, accepted: acceptedUpdateOf({ kind, updateId, chairman, message, payload }), facts };
 }
 
@@ -271,16 +293,15 @@ function locatedFacts({ kind, payload, sender, chat }: LocatedFactsSite) {
   return {
     userId: isObject(sender) ? safeId(sender.id) : null,
     chatId: isObject(chat) ? safeId(chat.id) : null,
-    chatType: isObject(chat) && KNOWN_CHAT_TYPES.has(chat.type) ? chat.type : null,
+    chatType: isObject(chat) && KNOWN_CHAT_TYPES.has(chat.type) ? String(chat.type) : null,
     ...describeContent(kind === "button" ? payload.data : payload.text),
   };
 }
 
-function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: AcceptedUpdateSite) {
-  const content = kind === "button" ? { data: payload.data, callbackQueryId: payload.id } : { text: payload.text };
-  return Object.freeze({
-    kind, updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message), ...content,
-  });
+function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: AcceptedUpdateSite): Accepted {
+  const base = { updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message) };
+  if (kind === "button") return Object.freeze({ ...base, kind, data: String(payload.data), callbackQueryId: String(payload.id) });
+  return Object.freeze({ ...base, kind, text: String(payload.text) });
 }
 
 /**
@@ -319,7 +340,7 @@ function contentDrop({ kind, message, payload }: ContentDropSite): string | null
   * @param chairman.userId the chairman's user id
   * @param chairman.chatId the chairman's chat id
  */
-function chatDrop(chat: Record<string, any>, chairman: ChairmanIds): string | null {
+function chatDrop(chat: UpdatePart, chairman: ChairmanIds): string | null {
   if (chat.type !== "private") return DROP_REASON.notPrivateChat;
   return chat.id === chairman.chatId ? null : DROP_REASON.wrongChat;
 }
@@ -330,7 +351,7 @@ function chatDrop(chat: Record<string, any>, chairman: ChairmanIds): string | nu
   * @param kind whether a message or a button press
   * @param message the message the update carries
  */
-function replyTarget(kind: string, message: Record<string, any>): number | null {
+function replyTarget(kind: string, message: UpdatePart): number | null {
   return kind === "message" && isObject(message.reply_to_message) ? safeId(message.reply_to_message.message_id) : null;
 }
 
@@ -368,7 +389,7 @@ function locatePayload(update: unknown): LocatedPayload {
   * @param target.userId the chairman's user id
   * @param target.chatId the chairman's chat id
  */
-function mint(fields: Record<string, unknown>, { userId, chatId }: ChairmanIds): Readonly<Record<string, any>> {
+function mint(fields: Accepted, { userId, chatId }: ChairmanIds): Accepted {
   const value = { ...fields };
   Object.defineProperty(value, BRAND, { value: true, enumerable: false });
   MINTED.set(value, { userId, chatId });
@@ -380,13 +401,23 @@ function mint(fields: Record<string, unknown>, { userId, chatId }: ChairmanIds):
  * (`createInbound`), so `messaging:chats` and the dedupe below cannot disagree about what a line is.
   * @param lines the ledger lines, in the order they were written
  */
-export function chatsSeen(lines: Record<string, any>[]): ChatSeen[] {
+export function chatsSeen(lines: LedgerLine[]): ChatSeen[] {
   const found = new Map<number, ChatSeen>();
   for (const line of lines) {
-    if (line.direction !== CHAT_SEEN || safeId(line.chatId) === null || typeof line.type !== "string") continue;
-    if (!found.has(line.chatId)) found.set(line.chatId, { chatId: line.chatId, type: line.type, title: typeof line.title === "string" ? line.title : null });
+    const seen = chatSeenBy(line);
+    if (seen !== null && !found.has(seen.chatId)) found.set(seen.chatId, seen);
   }
   return found.values().toArray();
+}
+
+/**
+ * The chat one ledger line records, or null when it is no `chat-seen` line.
+ * @param line one line of the ledger
+ */
+function chatSeenBy(line: LedgerLine): ChatSeen | null {
+  const chatId = safeId(line.chatId);
+  if (chatId === null || line.direction !== CHAT_SEEN || typeof line.type !== "string") return null;
+  return { chatId, type: line.type, title: typeof line.title === "string" ? line.title : null };
 }
 
 /**
@@ -407,7 +438,7 @@ function chatNotice(update: unknown, { chatId: chairmanChatId }: ChairmanChat): 
   if (isObject(notice.new_chat_member) && GONE_STATUSES.has(notice.new_chat_member.status)) return null;
   const chatId = safeId(notice.chat.id);
   if (chatId === null || chatId === chairmanChatId) return null;
-  return { chatId, type: notice.chat.type, title: safeTitle(notice.chat.title) };
+  return { chatId, type: String(notice.chat.type), title: safeTitle(notice.chat.title) };
 }
 
 /**

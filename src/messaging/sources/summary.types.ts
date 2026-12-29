@@ -57,7 +57,10 @@ export type LocalClock = { date: string; minutes: number; };
 export type NextNumber = () => number;
 
 /** One read the fixture answered: which read it was and the query it was asked. */
-export type CallRecord = { name: string; query: any; };
+export type CallRecord = { name: string; query: AnyReadQuery; };
+
+/** What any read of the summary is asked. */
+export type AnyReadQuery = IssuesLabelledQuery | MergedPullsQuery | RedPullsQuery;
 
 /** The reads a test replaces, by name; the rest keep their healthy answers. */
-export type ReadOverrides = Partial<Record<"issuesLabelled" | "mergedPullsSince" | "redPulls", (query: any) => Promise<any>>>;
+export type ReadOverrides = Partial<Record<"issuesLabelled" | "mergedPullsSince" | "redPulls", (query: IssuesLabelledQuery) => Promise<{ updatedAt?: string }[]>>>;

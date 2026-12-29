@@ -5,6 +5,8 @@ import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.
 import { rows } from "../../plugins/rows.ts";
 import { isBrokenRed } from "../../pulls/red-pr.ts";
 import { sincePageSize, type SinceRead } from "../../ticket-port/rows-since.ts";
+import type { ListedRow } from "../sources/answers.types.ts";
+import { answerOf, isListedRow } from "../sources/stall.ts";
 import { assertReadOnlyGh } from "./gh-read-only-guard.ts";
 import type { IssueCommentsQuery, LabelledIssuesQuery, MergedPullsQuery, RedPullsQuery } from "./gh-reader.types.ts";
 import type { GhRunOptions } from "./index.types.ts";
@@ -55,7 +57,7 @@ async function issueCommentsOf(readOnly: AsyncRowsRun, { repo, number }: IssueCo
 async function mergedPullsSinceOf(readOnly: AsyncRowsRun, { repo, sinceMs, limit = 100 }: MergedPullsQuery) {
   const maxPages = Math.ceil(limit / sincePageSize()) + 1;
   const pulls = await connection(readOnly, { kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", repo, select: "number mergedAt", since: new Date(sinceMs).toISOString(), maxPages });
-  return pulls.filter((pull) => Date.parse(pull.mergedAt) >= sinceMs);
+  return pulls.filter((pull) => Date.parse(String(pull.mergedAt)) >= sinceMs);
 }
 
 async function redPullsOf(readOnly: AsyncRowsRun, { repo, limit = 100 }: RedPullsQuery) {
@@ -63,10 +65,11 @@ async function redPullsOf(readOnly: AsyncRowsRun, { repo, limit = 100 }: RedPull
   return checks.filter(isBrokenRed);
 }
 
-async function restReadOf(readOnly: AsyncRowsRun, path: string) {
+async function restReadOf(readOnly: AsyncRowsRun, path: string): Promise<unknown> {
   return rows().restGetAsync({ path, run: readOnly });
 }
 
-function connection(readOnly: AsyncRowsRun, ask: SinceRead): Promise<any[]> {
-  return rows().readRowsSinceAsync({ ask, run: readOnly });
+async function connection(readOnly: AsyncRowsRun, ask: SinceRead): Promise<ListedRow[]> {
+  const listed: unknown[] = await rows().readRowsSinceAsync({ ask, run: readOnly });
+  return listed.map((row) => answerOf(row, isListedRow));
 }

@@ -4,9 +4,9 @@
 import { basename } from "node:path";
 
 import type { TraceEvent } from "../../trace/store.ts";
-import type { CodexCarry, CodexRecordAt, CodexRequest, CodexRequests, CodexSessionInput, CodexSessionRead, CodexSource, TurnEventsInput } from "./codex-turns.types.ts";
+import type { CodexCarry, CodexRecordAt, CodexRequest, CodexRequests, CodexSessionInput, CodexSessionRead, CodexSource, TurnEventsInput, UsageRecord } from "./codex-turns.types.ts";
 import { scanRecords } from "./jsonl-records.ts";
-import type { Rec } from "./jsonl-records.types.ts";
+import type { Rec, TranscriptRecord } from "./jsonl-records.types.ts";
 import { costOf } from "./prices.ts";
 import { subjectOfSession } from "./session-subject.ts";
 
@@ -72,8 +72,8 @@ function carriedPast({ session, model, inputAt }: CodexCarry, { record, at }: Co
  * @param record a record of the session file
  * @param at the record's time
  */
-function isTokenUsage(record: any, at: number) {
-  return record.type === "token_usage_record" && record.payload?.usage && record.payload.response_id && !Number.isNaN(at);
+function isTokenUsage(record: TranscriptRecord, at: number): record is UsageRecord {
+  return record.type === "token_usage_record" && Boolean(record.payload?.usage) && Boolean(record.payload?.response_id) && !Number.isNaN(at);
 }
 
 /**
@@ -92,7 +92,7 @@ function sessionNamed(cwd: string | undefined, file: string, rowRepository: stri
  * `response_item` payloads that are sent TO the model as input: an order or developer message, or the output of a tool the model called. A turn's wall clock is inferred from the last of these to its usage record, so it includes the harness's time on the tool call before it.
  * @param record a record of the session file
  */
-function isModelInput(record: any) {
+function isModelInput(record: TranscriptRecord) {
   const payload = record?.payload;
   if (record?.type === "event_msg") return payload?.type === "task_started";
   if (record?.type !== "response_item") return false;

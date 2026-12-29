@@ -220,15 +220,15 @@ export function messagesOf(records: Rec[]): Message[] {
   const byId: Map<string, Message> = new Map();
   for (const [position, { record, at }] of records.entries()) {
     const id = record?.type === "assistant" ? record.message?.id : null;
-    if (id && record.message.usage) byId.set(id, messageWithRecord(byId.get(id), { record, at, position }));
+    if (id && record.message?.usage) byId.set(id, messageWithRecord(byId.get(id), { record, at, position }));
   }
   return byId.values().toArray();
 }
 
 function messageWithRecord(seen: Message | undefined, { record, at, position }: PositionedRecord): Message {
   return {
-    id: record.message.id, first: seen?.first ?? position, last: position, thread: record.isSidechain === true ? "side" : "main",
-    tools: [...(seen?.tools ?? []), ...toolNamesOf(record)], commands: [...(seen?.commands ?? []), ...bashCommandsOf(record)], cacheRead: tokensOf(record.message.usage).cacheRead, at,
+    id: String(record.message?.id), first: seen?.first ?? position, last: position, thread: record.isSidechain === true ? "side" : "main",
+    tools: [...(seen?.tools ?? []), ...toolNamesOf(record)], commands: [...(seen?.commands ?? []), ...bashCommandsOf(record)], cacheRead: tokensOf(record.message?.usage).cacheRead, at,
   };
 }
 
@@ -238,8 +238,8 @@ function messageWithRecord(seen: Message | undefined, { record, at, position }: 
  */
 export function sessionOfTranscript(text: string): string | null {
   const { records } = readRecords(text);
-  const order = records.find(({ record }) => isWake(record) && sessionOf(record.message.content) !== null);
-  return order ? sessionOf(order.record.message.content) : null;
+  const order = records.find(({ record }) => isWake(record) && sessionOf(String(record.message?.content)) !== null);
+  return order ? sessionOf(String(order.record.message?.content)) : null;
 }
 
 export function parseArguments(argv: string[]): Query {

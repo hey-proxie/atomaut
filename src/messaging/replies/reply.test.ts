@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { asWritten, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { describeAge, MASK, parsePlaceholders, QUOTE_LIMIT } from "../placeholders.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply, prepareReply } from "./reply.ts";
@@ -92,7 +92,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   test("EVERY failed placeholder is named, in one refusal, and the ones that read fine are not", async () => {
     const { reply } = harness({ overrides: { pr: async () => { throw new Error("no"); }, ready: async () => { throw new Error("no"); } } });
     const refusal = (await reply.send("{{pr:1.state}} {{issue:2.state}} {{ready.count}}"));
-    assert.deepEqual(refusal.problems.map((problem: any) => problem.placeholder), ["{{pr:1.state}}", "{{ready.count}}"]);
+    assert.deepEqual(refusal.problems.map((problem) => problem.placeholder), ["{{pr:1.state}}", "{{ready.count}}"]);
     assert.equal(refusal.sendable, "Could not check, so not stated: {{unchecked:pr:1.state}}, {{unchecked:ready.count}}.");
   });
 
@@ -212,7 +212,7 @@ describe("done-when 5: the ledger line carries the values it was rendered with",
     assert.equal(line.text, `#2881 is merged, 7 ready\n\n${STAMP}`);
     assert.equal(line.providerMessageId, "fake-1");
     assert.equal(line.replyTo, "77");
-    assert.equal(line.error, null);
+    assert.equal(asWritten(line).error, null);
   });
 
   test("a refused reply writes no line (nothing went out), and the provider is not asked", async () => {

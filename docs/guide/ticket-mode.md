@@ -100,7 +100,15 @@ Ticket mode is two services, both on `127.0.0.1`:
   answer) judges whether the ticket still delivers what it is for. One that does not parks the ticket in Needs you under `contradicts`, and a check
   that cannot run parks it off the escalation list, with nothing written. Otherwise the board writes each into the ticket's Decisions, under
   `## Decisions (the planner, <date>)`, and only then attaches the plan. A tracker that refuses that write leaves the ticket as it is, and the plan is attached all the same: the reviewer then refuses the gap. The reviewer accepts a gap such a Decision states in the same words. A
-  plan amended after the building started may add none.
+  plan amended after the building started may add none. Once a Decision accepts a held line, `retry` attaches that plan (see the next point).
+- **A retry does not throw a held plan away (HEY-589).** A held plan is the plan of a finished planning run, not a talk session, whose planner wrote
+  `planned`, which the board then ended Needs you, and whose files are still in `plan/`. `retry` on it reads the ticket fresh and checks it. It is
+  attached, with no planner run, when the ticket has a new Decision, only its Decisions changed, none of the new ones starts with `Re-plan`, the
+  board's own plan checks pass (a stated conflict aside) and a model (`sonnet`, asked twice if it gives no answer) says the plan stands. In every
+  other case it is copied to `previous-plan/` and a planner is queued to amend it, told why it did not go through; an answer the model cannot give
+  is one of those cases. The check is made before anything is closed or queued, a second `retry` meanwhile is refused, and a tracker that fails the
+  attach refuses the retry, leaving the plan on disk. The answer of `retry` says which path was taken. The held plan is kept until the ticket is
+  planned: a planner lost or retried is still given it.
 - **A plan follows the ticket's text, and a worker is told when it changes.** Every brief says when the board read the ticket and when the tracker
   last changed it, above the text, and a worker's pull request body says which version it worked against (`Worked against the ticket as updated
   <time>`). When the board attaches a plan it writes a `## Planned against` section into it, before `## Paths`: the ticket's `updatedAt`, the
@@ -267,7 +275,8 @@ Ticket mode is two services, both on `127.0.0.1`:
   A batch member that wrote nothing, left a folder or file that is not plain, or whose plan was refused, gets its own fresh planning run the same way,
   and so does each member left when a batch's attach runs out of tries (a member attached in that pass, or one whose folder holds a question or a stated conflict, waits for you as before, since the batch's order was never recorded). Once per ticket, shared by these
   sites; the second time, the run is Needs you as before. A plan that states a conflict with a person's decision is never re-planned: it ends naming
-  `contradicts`. A tracker that takes no plans, a talk session and a run you answered park as before.
+  `contradicts`. A tracker that takes no plans, a talk session and a run you answered park as before. A `retry` of a run parked this way whose plan is
+  on disk takes the path of a held plan (HEY-589).
 - **Parked, not closed, when a run needs you.** A run that ends `needs-human`, `wrong-repo` or with no outcome keeps its herdr workspace
   and holds no slot, so you can answer the agent in its terminal. Once the agent works again the run is In progress again, its old outcome
   is marked stale (`outcome-stale-before`, the time the run parked) and not moved, so the worker must write a new one before it stops: the stop hook
@@ -577,7 +586,9 @@ the ticket spans repositories; a path with a space, an accent or any character b
 line beside a `Closes` (the words are the tracker's, `Closes` and `Refs` for Linear); the owner, which is the run and must sit in its own worktree on its
 own branch; the draft policy, from `tickets.drafts` (`--draft` is required when it is true, and refused when it is false, so the pull request
 opens ready); and a changeset in the diff, or a `no-release:` line, in a repository that has `.changeset/config.json`. The acceptance file, the
-body reports and the leak check are the same as for a row. Nothing is armed or labelled, because a ticket worker never merges. A ticket that
+body reports and the leak check are the same as for a row. Nothing is armed or labelled, because a ticket worker never merges. An `edit` without `--repo` (or `-R`) is of the repository
+the checkout's `origin` names, and is refused in a directory whose `origin` names no GitHub repository; a number that is another branch's pull
+request is refused, naming this branch's own open one (HEY-593). A ticket that
 cannot be read refuses the create, and so does a path outside the Region that no `Outside-Region: <path> — <reason>` line clears; a path with a space goes in backticks there, `` Outside-Region: `docs/My File.md` — <reason> ``, and needs no repository key.
 A plan step's pull request is checked against less, as its reviewer judges it: when its `Partial:` line names a step (or its `Part-of:` line beside
 that one does) and the plan's section for that step lists paths, those paths alone are the Region. The board's paperwork check reads it the same way.

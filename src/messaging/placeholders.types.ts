@@ -1,4 +1,5 @@
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.types.ts";
+import type { FakeRowsWorld } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 
 /** The reads a placeholder's kind needs; each method rejects when it cannot answer. */
 export type Readers = {
@@ -27,13 +28,19 @@ export type QuoteSource = { body: string; url: string };
 /** The time a fleet-watch poll was taken, in milliseconds. */
 export type PollStamp = { polledAt: number };
 
-/** One kind of fact in the vocabulary: the shape of its id, what the id is called, how it is read and how each field renders. */
-export type VocabularyEntry = {
+/** Renders one field of a thing that was read, given the time of the read. */
+export type ThingRender = (field: string, at: number) => string;
+
+/** One kind of fact as it is written down: the shape of its id, what the id is called, how it is read and how each field of what was read renders. */
+export type TypedEntry<Value> = {
   id: RegExp | null;
   idName?: string;
-  read: (readers: Readers, id: string | null) => Promise<any>;
-  fields: Record<string, (value: any, at: number) => string>;
+  read: (readers: Readers, id: string | null) => Promise<Value>;
+  fields: Record<string, (value: Value, at: number) => string>;
 };
+
+/** One kind of fact in the vocabulary: its id, its field names, and a read that answers with the renderer of those fields. */
+export type VocabularyEntry = { id: RegExp | null; idName?: string; fields: string[]; read: (readers: Readers, id: string | null) => Promise<ThingRender> };
 
 /** A placeholder's parse: its segments in order, the masked text and the placeholders and problems found. */
 export type Parsed = {
@@ -47,7 +54,7 @@ export type Parsed = {
 export type PlaceholderFailure = { placeholder: string; reason: string };
 
 /** What a read of one thing gave: its value, or the error it failed with. */
-export type ThingOutcome = { value: any } | { error: unknown };
+export type ThingOutcome = { render: ThingRender } | { error: unknown };
 
 /** The rendered values by raw placeholder text, every failure, and the time the reads finished. */
 export type PlaceholderReads = { values: Map<string, string>; failures: PlaceholderFailure[]; at: number };
@@ -59,10 +66,10 @@ export type ReadSite = { readers: Readers; now: () => number };
 export type ReadTally = { values: Map<string, string>; failures: PlaceholderFailure[]; at: number };
 
 /** One placeholder being rendered, with its read outcome and the tally it is written into. */
-export type NoteSite = { placeholder: Placeholder; outcome: any } & ReadTally;
+export type NoteSite = { placeholder: Placeholder; outcome: ThingOutcome } & ReadTally;
 
 /** The GitHub API calls the readers make: a path in, the answer out. */
-export type GithubApi = { api: (path: string) => Promise<any> };
+export type GithubApi = { api: (path: string) => Promise<unknown> };
 
 /** The two fleet-watch files a host names. */
 export type FleetFiles = { statePath: string; capturesPath: string };
@@ -78,4 +85,4 @@ export type GhReadersOptions = {
 };
 
 /** A test's refusal of a fake code host's world: it breaks one read of that world. */
-export type WorldRefusal = (world: any) => unknown;
+export type WorldRefusal = (world: FakeRowsWorld) => unknown;

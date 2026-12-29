@@ -45,6 +45,7 @@ import { doesTicketHostSetMessaging, hostMessagingConfig, MessagingConfigRefusal
 import type { MessagingOn } from "./config.types.ts";
 import { converseFor, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
 import { createInbound } from "./inbound.ts";
+import type { Accepted } from "./inbound.types.ts";
 import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
 import { defaultLedgerPath, isAccountDeclared, readChairman, trackerRepository } from "./ledger/state.ts";
@@ -299,7 +300,7 @@ export function createForwarder(ports: ForwarderPorts): AcceptedConsumer {
   return (accepted) => forwardAccepted(accepted, ports);
 }
 
-async function forwardAccepted(accepted: Readonly<Record<string, any>>, ports: ForwarderPorts): Promise<void> {
+async function forwardAccepted(accepted: Accepted, ports: ForwarderPorts): Promise<void> {
   const answered = await attemptAsync(() => ports.answers.answer(accepted));
   if (!answered.ok) return tellNotWritten({ updateId: accepted.updateId, error: answered.error }, { send: ports.send, log: ports.log });
   const result = answered.value;
@@ -344,7 +345,7 @@ export function tellingWhenUndelivered(ports: TellPorts): AcceptedConsumer {
   return (accepted) => deliverOrRefuse(accepted, ports);
 }
 
-async function deliverOrRefuse(accepted: Readonly<Record<string, any>>, ports: TellPorts): Promise<void> {
+async function deliverOrRefuse(accepted: Accepted, ports: TellPorts): Promise<void> {
   try {
     await ports.converse(accepted);
   } catch (error) {
@@ -353,7 +354,7 @@ async function deliverOrRefuse(accepted: Readonly<Record<string, any>>, ports: T
   }
 }
 
-async function refuse(accepted: Readonly<Record<string, any>>, cause: unknown, ports: TellPorts): Promise<never> {
+async function refuse(accepted: Accepted, cause: unknown, ports: TellPorts): Promise<never> {
   const ack = await sendNotice(ports.send, inboundRef(accepted));
   ports.ledger.append({
     direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: inboundRef(accepted), ...heardFrom(accepted), verdict: "refused", handoff: null,

@@ -281,8 +281,8 @@ export function stateFileVerdict(label: string, clock: OrderClock): StateFileVer
 export function regularFileSize(file: string): FileSizeReading {
   try {
     return openableFileSize(file);
-  } catch (error: any) {
-    return { refusal: error?.code === "ENOENT" ? null : `state file ${file} could not be read (${String(error?.code ?? error).slice(0, 60)}), so the window is compacted` };
+  } catch (error) {
+    return { refusal: (error as NodeJS.ErrnoException | null)?.code === "ENOENT" ? null : `state file ${file} could not be read (${String((error as NodeJS.ErrnoException | null)?.code ?? error).slice(0, 60)}), so the window is compacted` };
   }
 }
 

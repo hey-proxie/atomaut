@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { refusal } from "../board-routes/local-http.ts";
+import type { ConfigView } from "../read-routes.ts";
 import { board, sayingOnStderr } from "./board-fixture.ts";
 import type { BoardFixtureOptions } from "./board-fixture.types.ts";
 import type { ExposurePorts, TerminalConfig } from "./page-addresses.types.ts";
@@ -16,9 +17,9 @@ test("the page is given the machine's terminal address, or null when it serves n
 });
 
 test("the page is given the pattern a ticket's plan is named by, or null when the machine names none", async () => {
-  const [, none] = await board().api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, none] = await board().api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(none.plan, null);
-  const [, named] = await board({ port: 4747, ticketSettings: { plan: String.raw`-plan-[^/]*\.md$` } }).api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, named] = await board({ port: 4747, ticketSettings: { plan: String.raw`-plan-[^/]*\.md$` } }).api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(named.plan, String.raw`-plan-[^/]*\.md$`);
 });
 

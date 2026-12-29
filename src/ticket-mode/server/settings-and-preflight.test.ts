@@ -8,29 +8,31 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { QueueView } from "../queue-view/queue-view.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
 import { board, epicBoard } from "./board-fixture.ts";
+import type { QueueChildrenView } from "./queue-requests.types.ts";
 import type { SettingsPreview } from "./settings-and-preflight.types.ts";
 
 test("preflight: the queue the page reads says why runs are held, in every answer that carries the queue, and null while none is", async () => {
   const served = board();
-  const [, calm] = await served.api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, calm] = await served.api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.equal(calm.held, null);
   served.hold({ name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 5 });
-  const [, held] = await served.api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, held] = await served.api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.deepEqual(held.held, { name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 5 });
   assert.ok(Array.isArray(held.entries), "the queue itself is still there");
-  const [, queued] = await served.api("POST", "/api/queue", { body: { keys: ["VE-9"], model: "opus", effort: "high" } }) as [number, any];
+  const [, queued] = await served.api("POST", "/api/queue", { body: { keys: ["VE-9"], model: "opus", effort: "high" } }) as [number, QueueView];
   assert.equal(queued.held?.name, "fontawesome login", "an answer to a queue change carries it too, so the banner does not flicker");
 });
 
 test("preflight: the answer to Queue its children carries why runs are held, as every other answer with the queue does", async () => {
   const served = epicBoard(async () => new Map());
   await served.api("GET", "/api/tickets", { body: {} });
-  const [, calm] = await served.api("POST", "/api/queue-children", { body: { key: "A11-24", model: "opus", effort: "high" } }) as [number, any];
+  const [, calm] = await served.api("POST", "/api/queue-children", { body: { key: "A11-24", model: "opus", effort: "high" } }) as [number, QueueChildrenView];
   assert.equal(calm.queue.held, null);
   served.hold({ name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 5 });
-  const [, held] = await served.api("POST", "/api/queue-children", { body: { key: "A11-24", model: "opus", effort: "high" } }) as [number, any];
+  const [, held] = await served.api("POST", "/api/queue-children", { body: { key: "A11-24", model: "opus", effort: "high" } }) as [number, QueueChildrenView];
   assert.deepEqual(held.queue.held, { name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 5 });
   assert.ok(Array.isArray(held.queue.entries), "the queue itself is still there");
 });
@@ -46,7 +48,7 @@ test("preflight: every answer that carries the queue carries the held state, so 
     ["POST", "/api/queue", { keys: ["A11-25"], model: "opus", effort: "high" }],
   ];
   for (const [method, path, body] of answers) {
-    const [, answer] = await served.api(method, path, { body }) as [number, any];
+    const [, answer] = await served.api(method, path, { body }) as [number, QueueView];
     assert.equal(answer.held?.name, "disk", `${method} ${path}`);
   }
 });

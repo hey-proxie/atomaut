@@ -40,7 +40,7 @@ function voice({ settings = {}, transcript = "", ...options }: VoiceSetup = {}) 
   const controller = new AbortController();
   const heard: Heard = { intents: [], forwarded: [] };
   const listening = () => provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
+    inbound: { handle: () => ({ action: "ignore", reason: "", chatId: null, chatType: null }), accept: (event) => ({ action: "forward", accepted: event as never }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: (ms) => realSleep(Math.min(ms, 5)), signal: controller.signal,
     onForward: (accepted) => { heard.forwarded.push((accepted as TextCarrier).text ?? ""); },
     onIntent: ({ kind }) => { heard.intents.push(kind); },

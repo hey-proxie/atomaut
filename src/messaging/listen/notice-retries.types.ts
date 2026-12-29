@@ -1,7 +1,8 @@
+import type { LedgerHandle } from "../ledger/ledger.types.ts";
 import type { NoticeMessage } from "./index.types.ts";
 
 /** The ledger the notices are read from and written to. */
-export type NoticeLedger = { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown; };
+export type NoticeLedger = { read: LedgerHandle["read"]; append: (entry: Record<string, unknown>) => unknown; };
 
 /** A refused message the chairman was not told about, and the tries made since: what `retryUndeliveredNotices` sends again. */
 export type Unsent = { updateId: unknown; messageRef: string; tries: number; };

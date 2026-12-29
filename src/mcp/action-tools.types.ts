@@ -1,3 +1,4 @@
+import type { Retried } from "../ticket-mode/held-plans/held-plans.types.ts";
 import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
 import type { BoardClient } from "./board/board-client.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
@@ -16,7 +17,7 @@ export type PauseWording = (queued: number) => string;
 export type ToolRun = (toolArguments: Arguments) => Promise<ToolAnswer>;
 
 /** One run action: the ticket's key, the route's verb, and the words its answer starts with. */
-export type RunActionSpec = Readonly<{ key: string; verb: string; done: string }>;
+export type RunActionSpec = Readonly<{ key: string; verb: string; done: string; timeoutMs?: number }>;
 
 /** A verb that takes a run off the board, and the body it is posted with. */
 export type TakeOff = Readonly<{ verb: "remove" | "dismiss"; body?: Readonly<{ who?: string }> }>;
@@ -32,3 +33,6 @@ export type ModelAndEffort = Readonly<{ model: string; effort: string }>;
 
 /** The one session ask the board lists for a run, which the answer is posted to. */
 export type ListedAsk = Readonly<{ ask: string; run?: RunAtAnswer }>;
+
+/** A Retry's answer, which says what it did with a held plan when the run had one. */
+export type RetryRead = Readonly<{ retried?: Retried }>;

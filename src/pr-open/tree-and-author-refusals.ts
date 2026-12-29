@@ -9,12 +9,13 @@ import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { isLiveSession } from "../pulls/arm-pr-program.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
+import type { BranchPullsReader } from "../ticket-mode/pull-opening/stacked-base-check.types.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
 import { defaultGit, defaultLogin, defaultPrHead, localDiffReading } from "./git-and-row-reads.ts";
 import type { CommandRead } from "./index.types.ts";
 import { flagAfter, messageOf } from "./invocation-arguments.ts";
 import { remoteSlugOf, repositoryOfEntry, rowBodyOrWhy } from "./region-and-claim-checks.ts";
-import type { AuthorshipDependencies, BranchHeadReader, CommitOrWhy, DeclaredRepositoryReads, EditTreeDependencies, EntryRepositoryReads, HeadTreeDependencies, LoginOrWhy, LoginReader, NullableCommandRead, OtherRepositoryDependencies, OtherRepositoryHead, PrHead, PrHeadReader, RegionRepositoryReads, RowRepositoryReads } from "./tree-and-author-refusals.types.ts";
+import type { AuthorshipDependencies, BranchHeadReader, CommitOrWhy, DeclaredRepositoryReads, EditTreeDependencies, EntryRepositoryReads, HeadTreeDependencies, LoginOrWhy, LoginReader, NamedPull, NullableCommandRead, OtherRepositoryDependencies, OtherRepositoryHead, OwnPullAsked, PrHead, PrHeadReader, RegionRepositoryReads, RowRepositoryReads, TreeReaders } from "./tree-and-author-refusals.types.ts";
 
 /**
  * How a refusal names the tree's position: an unreadable checkout, a detached HEAD, or the branch.
@@ -64,9 +65,10 @@ export function draftRefusal(mode: string, rest: string[], body: string): string
  * @param [dependencies]
  * @param dependencies.git the function
  * @param dependencies.prHead `edit` names only a PR, so its head is READ, from GitHub, through the injected `prHead`.
+ * @param dependencies.branchPulls reads this tree's branch's pull requests, asked only when the head is another branch's (HEY-593).
  * @returns the refusal, or null when the tree under test is PR N's head
  */
-export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit, prHead = defaultPrHead }: EditTreeDependencies = {}): string | null {
+export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit, prHead = defaultPrHead, branchPulls }: EditTreeDependencies = {}): string | null {
   if (mode !== "edit") return null;
   const selector = rest[0] ?? "";
   if (!/^\d+$/.test(selector)) return `pr-open: REFUSED -- \`edit\` takes the PR NUMBER first (got \`${selector}\`), so it can read that PR's `
@@ -75,16 +77,38 @@ export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit
   const head = readPrHead(prHead, repository, selector);
   if (head === null) return `pr-open: REFUSED -- could not read PR #${selector}'s head from ${repository}, so this tree cannot be checked `
     + `against the head its Acceptance would test. ${EDIT_NOTHING_RAN}`;
-  return treeMatchesEditHead(head, selector, git);
+  return treeMatchesEditHead({ head, repository, selector }, { git, branchPulls });
 }
 
-function treeMatchesEditHead(head: PrHead, selector: string, git: CommandRead): string | null {
+function treeMatchesEditHead({ head, repository, selector }: NamedPull, { git, branchPulls }: TreeReaders): string | null {
   const branch = readOrNull(git, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const local = readOrNull(git, ["rev-parse", "HEAD"]);
   if (branch === head.ref && local === head.oid) return null;
   return `pr-open: REFUSED -- PR #${selector}'s head is \`${head.ref}\` at \`${head.oid}\`, but this working tree is on `
     + `${treeWhere(branch)} at \`${local ?? "(unreadable)"}\`. The Acceptance runs in this tree, so it would report a pass for a `
-    + `head it never tested. Run pr-open from a worktree on \`${head.ref}\` at that commit. ${EDIT_NOTHING_RAN}`;
+    + `head it never tested. Run pr-open from a worktree on \`${head.ref}\` at that commit. `
+    + `${ownPullSentence({ branch, head, repository }, branchPulls)}${EDIT_NOTHING_RAN}`;
+}
+
+/**
+ * The sentence that names this branch's own pull request, when the number is another branch's (HEY-593). `branch` is the tree's, `head` the named
+ * pull request's, `repository` the one both are asked in, and `branchPulls` reads a branch's pull requests. Empty for the right branch at another
+ * commit, and for a tree on no branch. A read that fails is said, and the edit is refused all the same.
+ */
+function ownPullSentence({ branch, head, repository }: OwnPullAsked, branchPulls?: BranchPullsReader): string {
+  const isOwnUnasked = branch === null || ["HEAD", head.ref].includes(branch);
+  return !branchPulls || isOwnUnasked ? "" : readOwnPullSentence(branchPulls, repository, branch);
+}
+
+/** What `branchPulls` says of the open pull request of `branch` in `repository`. */
+function readOwnPullSentence(branchPulls: BranchPullsReader, repository: string, branch: string): string {
+  try {
+    const own = branchPulls(repository, branch).find((pull) => pull.state === "OPEN");
+    return own === undefined ? `\`${branch}\` has no open pull request in ${repository}. `
+      : `\`${branch}\`'s own pull request in ${repository} is #${own.number}: run \`pr:open edit ${own.number}\`. `;
+  } catch (error) {
+    return `\`${branch}\`'s own pull request in ${repository} could not be read (${messageOf(error).split("\n", 1)[0]}). `;
+  }
 }
 
 function readOrNull(git: CommandRead, arguments_: string[]): string | null {

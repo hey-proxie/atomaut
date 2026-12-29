@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 
-import { STATUS } from "../ledger/ledger.ts";
+import { isKeyed, STATUS } from "../ledger/ledger.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
+import type { IssueAnswer, PullAnswer } from "./answers.types.ts";
 import type {
   BaselineOptions, Condition, KeyedMoment, MetCondition, Milestone, MilestoneNote, MilestoneObservation, MilestoneOptions, MilestoneReaders, MilestoneReading, NumberedCondition,
   ReadMilestonesOptions, RefusalDetails, When,
 } from "./milestones.types.ts";
-import { instant, observe } from "./stall.ts";
+import { answerOf, instant, isIssueAnswer, isPullAnswer, isReleaseAnswer, observe } from "./stall.ts";
 
 export const MILESTONE_KIND = "milestone";
 const KEY_PREFIX = "milestone:";
@@ -182,15 +184,17 @@ function readRelease(when: Record<string, unknown>, entry: string, source: strin
   return { subject: "release", repo: readRepository(when, entry, source), tag: when.release };
 }
 
+const isTold = (line: LedgerLine) => line.status === STATUS.sent || line.status === STATUS.digested;
+
 /**
  * What the ledger holds from earlier runs: every `milestone:` key a `source-note` recorded or the core TOLD (sent, or held for the one digest), and the
  * baseline marker. A moment whose send FAILED or was deferred is not here, so the next tick offers it again.
  * @param history the ledger's lines from earlier runs
  */
-export function seenMilestoneKeys(history: Record<string, any>[]): Set<string> {
-  const isTold = (line: Record<string, any>) => line.status === STATUS.sent || line.status === STATUS.digested;
+export function seenMilestoneKeys(history: LedgerLine[]): Set<string> {
   return new Set(history
-    .filter((line) => typeof line.key === "string" && line.direction !== "in"
+    .filter(isKeyed)
+    .filter((line) => line.direction !== "in"
       && (line.key === BASELINE_KEY || (line.key.startsWith(KEY_PREFIX) && (line.kind === "source-note" || isTold(line)))))
     .map((line) => line.key));
 }
@@ -244,11 +248,11 @@ function eventOf(milestone: Milestone, condition: MetCondition): Record<string, 
 async function readCondition(when: When, defaultRepository: string, readers: MilestoneReaders): Promise<Condition> {
   const repository = when.repo ?? defaultRepository;
   if (when.subject === "release") return releaseCondition(await readers.readReleases({ repo: repository }), when.tag);
-  if (when.subject === "pull") return pullCondition(await readers.readPull({ repo: repository, number: when.number }));
-  return rowCondition(await readers.readIssue({ repo: repository, number: when.number }));
+  if (when.subject === "pull") return pullCondition(answerOf(await readers.readPull({ repo: repository, number: when.number }), isPullAnswer));
+  return rowCondition(answerOf(await readers.readIssue({ repo: repository, number: when.number }), isIssueAnswer));
 }
 
-function rowCondition(issue: Record<string, any>): Condition {
+function rowCondition(issue: IssueAnswer): Condition {
   if (issue.state === "open") return { met: false };
   if (issue.state !== "closed") throw new TypeError(`the row's state is ${JSON.stringify(issue.state)}, not open or closed`);
   return { met: true, at: instant(issue.closed_at, "closed_at"), link: typeof issue.html_url === "string" ? issue.html_url : null };
@@ -258,7 +262,7 @@ function rowCondition(issue: Record<string, any>): Condition {
  * An open PR and one closed unmerged are both "not yet": neither is a milestone moving.
  * @param pull the pull request as GitHub returns it
  */
-function pullCondition(pull: Record<string, any>): Condition {
+function pullCondition(pull: PullAnswer): Condition {
   if (pull.merged_at === null || pull.merged_at === undefined) return { met: false };
   return { met: true, at: instant(pull.merged_at, "merged_at"), link: typeof pull.html_url === "string" ? pull.html_url : null };
 }
@@ -270,7 +274,7 @@ function pullCondition(pull: Record<string, any>): Condition {
  */
 function releaseCondition(releases: unknown, tag: string): Condition {
   if (!Array.isArray(releases)) throw new TypeError("releases: an array was expected");
-  const found = releases.find((release) => release.tag_name === tag && release.draft !== true && release.prerelease !== true);
+  const found = releases.map((release) => answerOf(release, isReleaseAnswer)).find((release) => release.tag_name === tag && release.draft !== true && release.prerelease !== true);
   if (found === undefined) return { met: false };
   return { met: true, at: instant(found.published_at ?? found.created_at, `${tag}.published_at`), link: typeof found.html_url === "string" ? found.html_url : null };
 }

@@ -53,7 +53,9 @@ import { answerComment, askOf, FORME_ALREADY, FORME_QUEUED, ORDER_LOST, quoted }
 import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
-import { describeError, STATUS } from "./ledger/ledger.ts";
+import type { Accepted } from "./inbound.types.ts";
+import { describeError, isKeyed, STATUS } from "./ledger/ledger.ts";
+import type { KeyedLine, LedgerLine } from "./ledger/ledger.types.ts";
 import { FORME_STEP } from "./session-queue-program.ts";
 import { latestBrief, NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, readWalk } from "./sources/requests.ts";
 import { createWalk, stepMessageOf, stepOf, walkProgress } from "./watch/walk.ts";
@@ -100,18 +102,17 @@ function queuedAnswer(dependencies: PressDependencies, chairman: Chairman): Answ
   let queue = Promise.resolve();
   return (accepted: unknown) => {
     refuseUnlessAccepted(accepted, chairman);
-    const value = accepted as Readonly<Record<string, any>>;
-    const run = (async () => { await queue; return resolve(dependencies, value); })();
+    const run = (async () => { await queue; return resolve(dependencies, accepted); })();
     queue = (async () => { try { await run; } catch (error) { void error; } })();
     return run;
   };
 }
 
-function refuseUnlessAccepted(accepted: unknown, chairman: Chairman): void {
+function refuseUnlessAccepted(accepted: unknown, chairman: Chairman): asserts accepted is Accepted {
   if (!isAccepted(accepted, chairman)) throw new TypeError("only a value minted by createInbound for this chairman may write to a row");
 }
 
-async function resolve(dependencies: PressDependencies, accepted: Readonly<Record<string, any>>): Promise<Answered> {
+async function resolve(dependencies: PressDependencies, accepted: Accepted): Promise<Answered> {
   const isButton = accepted.kind === "button";
   const lines = dependencies.ledger.read();
   const target = targetOf(lines, accepted);
@@ -125,7 +126,7 @@ async function resolve(dependencies: PressDependencies, accepted: Readonly<Recor
  * @param lines the ledger's lines
  * @param accepted the value `createInbound` minted
  */
-function targetOf(lines: Record<string, any>[], accepted: Readonly<Record<string, any>>) {
+function targetOf(lines: LedgerLine[], accepted: Accepted) {
   const ref = refOf(accepted.kind === "button" ? accepted.messageId : accepted.replyToMessageId);
   const sent = ref === null ? null : sentRequest(lines, ref) ?? stepMessageOf(lines, ref);
   return sent === null || ref === null ? null : { ref, sent };
@@ -158,11 +159,11 @@ async function gatedRead(dependencies: PressDependencies, press: GatedPress): Pr
 }
 
 async function pressAndCarry(dependencies: PressDependencies, { accepted, isButton, started, progress, current, request, ref, name, parsed, lines, sent }: CarryPress): Promise<Answered> {
-  const press = isButton ? parseButtonData(accepted.data) : null;
+  const press = accepted.kind === "button" ? parseButtonData(accepted.data) : null;
   if (!started && press?.kind === "action" && SIDE_ACTIONS.has(press.name)) return sideAction(dependencies, { accepted, request, ref, name, lines, sent }, press.name);
   const option = started ? recordedOption(progress.option) : (isButton ? optionFor(press, current.comments) : null);
   if (!started && isButton && option === null) return reply({ accepted, reason: "option-not-offered", request, text: `${name} does not offer that option any more. Nothing was written.` });
-  const failed = await carryOut(dependencies, { row: parsed, request, ref, done: progress.done, option, text: isButton ? "" : accepted.text });
+  const failed = await carryOut(dependencies, { row: parsed, request, ref, done: progress.done, option, text: accepted.kind === "button" ? "" : accepted.text });
   return reply(failed === null ? { accepted, reason: "answered", request, text: `Recorded on ${name}: ceo has it.`, clearKeyboard: ref } : { accepted, reason: "write-failed", request, text: `Could not finish writing to ${name} (at ${failed}). Do it again to retry; nothing is written twice.` });
 }
 
@@ -171,14 +172,16 @@ async function pressAndCarry(dependencies: PressDependencies, { accepted, isButt
  * @param lines the ledger's lines
  * @param ref the message's id
  */
-function sentRequest(lines: Record<string, any>[], ref: string): Record<string, any> | null {
-  return lines.find((line) => line.direction !== "in" && line.direction !== ANSWER_DIRECTION && line.status === STATUS.sent
-    && line.providerMessageId === ref && typeof line.key === "string" && parseRequestKey(line.key) !== null) ?? null;
+function sentRequest(lines: LedgerLine[], ref: string): KeyedLine | null {
+  return lines.find((line): line is KeyedLine => isSentUnder(line, ref) && isKeyed(line) && parseRequestKey(line.key) !== null) ?? null;
 }
 
-function progressOn(lines: Record<string, any>[], request: string, ref: string): RequestProgress {
-  const mine = lines.filter((line) => line.direction === ANSWER_DIRECTION && line.request === request && line.messageRef === ref && STEPS.includes(line.step));
-  return { done: new Set(mine.map((line) => line.step)), option: mine.find((line) => line.step === STEPS[0])?.option ?? null };
+const isSentUnder = (line: LedgerLine, ref: string): boolean =>
+  line.direction !== "in" && line.direction !== ANSWER_DIRECTION && line.status === STATUS.sent && line.providerMessageId === ref;
+
+function progressOn(lines: LedgerLine[], request: string, ref: string): RequestProgress {
+  const mine = lines.filter((line) => line.direction === ANSWER_DIRECTION && line.request === request && line.messageRef === ref && STEPS.includes(String(line.step)));
+  return { done: new Set(mine.map((line) => String(line.step))), option: mine.find((line) => line.step === STEPS[0])?.option ?? null };
 }
 
 /**
@@ -288,7 +291,7 @@ function snooze(dependencies: PressDependencies, press: Press): Answered {
  * @param request the request whose reminders are asked about
  * @param nowMs the time now, in epoch milliseconds
  */
-export function snoozedUntil(lines: Record<string, any>[], request: string, nowMs: number): number | null {
+export function snoozedUntil(lines: LedgerLine[], request: string, nowMs: number): number | null {
   let until: number | null = null;
   for (const line of lines) {
     if (line.direction === ANSWER_DIRECTION && line.request === request) until = answerUntil(line, until);
@@ -297,8 +300,8 @@ export function snoozedUntil(lines: Record<string, any>[], request: string, nowM
   return until !== null && until > nowMs ? until : null;
 }
 
-function answerUntil(line: Record<string, any>, until: number | null): number | null {
-  if (line.step === "snooze") return Date.parse(line.until);
+function answerUntil(line: LedgerLine, until: number | null): number | null {
+  if (line.step === "snooze") return Date.parse(String(line.until));
   if (line.step === STEPS.at(-1)) return null;
   return until;
 }
@@ -327,7 +330,7 @@ async function orderLiaison(dependencies: PressDependencies, press: OrderPress):
  * @param lines the ledger's lines
  * @param press the press, its request, the step and where it is
  */
-function wasAskedBefore(lines: Record<string, any>[], press: OrderPress): boolean {
+function wasAskedBefore(lines: LedgerLine[], press: OrderPress): boolean {
   const { request, step, ref, walkStep } = press;
   return lines.some((line) => line.direction === ANSWER_DIRECTION && line.request === request && line.step === step
     && (walkStep === undefined ? line.messageRef === ref : line.walkStep === walkStep));
@@ -381,7 +384,7 @@ async function walkPress(dependencies: PressDependencies, press: WalkPress): Pro
  * @param request the request the walk belongs to
  * @param ref the message the press sat under
  */
-function stepAt(lines: Record<string, any>[], request: string, ref: string): number {
+function stepAt(lines: LedgerLine[], request: string, ref: string): number {
   const progress = walkProgress(lines, request);
   return stepOf(lines, request, ref) ?? progress.position;
 }
@@ -404,7 +407,7 @@ async function walkDone(dependencies: PressDependencies, walks: Walks, press: Wa
  * @param request the request the walk belongs to
  * @param walked what the walk said
  */
-function walkReply(accepted: Readonly<Record<string, any>>, request: string, walked: WalkReply): Answered {
+function walkReply(accepted: Accepted, request: string, walked: WalkReply): Answered {
   const { reason, text, buttons, recordSent, clearKeyboard } = walked;
   return { ...reply({ accepted, reason, request, text, clearKeyboard }), ...(buttons !== undefined && { actions: buttonsOf(buttons) }), ...(recordSent !== undefined && { recordSent }) };
 }

@@ -1,2 +1,4 @@
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
+
 /** Replaces some of the fake provider's methods, to model a provider that misreports. */
-export type ProviderOverride = { send?: (message: any) => Promise<any> };
+export type ProviderOverride = Partial<Pick<MessagingProvider, "send">>;

@@ -8,6 +8,9 @@ import { createLedger } from "../ledger/ledger.ts";
 import { acceptedIfAny, CHAIRMAN, chairmanUpdate, converseLineOf, fakeQueue, harness, kitFor, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
 import type { CaseKit } from "./converse-fixture.test.support.types.ts";
 
+/** A message the chairman wrote. */
+const SAID = { kind: "message", messageId: 7, updateId: 3, userId: 1, chatId: 1, replyToMessageId: null, text: "the words" } as const;
+
 /**
  * The provenance line the chairman's message is queued with.
  * @param kit the case group's kit
@@ -16,11 +19,11 @@ import type { CaseKit } from "./converse-fixture.test.support.types.ts";
  */
 function provenanceCases({ test, label }: CaseKit): void {
   test(`${label}: provenanceText no longer tells the reader to avoid prompt:session (that is the liaison's brief, B3, and ceo is reached through it)`, () => {
-    assert.ok(!/prompt:session/.test(provenanceText({ messageId: 7, updateId: 3, text: "the words" }, START)));
+    assert.ok(!/prompt:session/.test(provenanceText(SAID, START)));
   });
 
   test(`${label}: provenanceText names the source, the message, the time, and puts the chairman's words last`, () => {
-    const text = provenanceText({ messageId: 7, updateId: 3, text: "the words" }, START);
+    const text = provenanceText(SAID, START);
     assert.deepEqual(text.split("\n").slice(1, 4), [SOURCE_LINE, "Telegram message: 7 (update 3)", "Received: 2026-10-02T10:00:00.000Z"]);
     assert.ok(text.endsWith("\nthe words"));
   });
@@ -136,8 +139,8 @@ function forwardedOnce({ test, ready }: CaseKit): void {
     assert.ok(line, "a conversation line was written");
     assert.deepEqual([line.updateId, line.messageRef, line.verdict, line.ackRef], [2, "102", "queued", "fake-1"]);
     assert.equal(line.handoff, run.queued()[0].id);
-    assert.match(line.ackAt, /^2026-10-02T10:00:\d\d\.\d{3}Z$/);
-    assert.ok(Date.parse(line.ackAt) >= START, "ackAt is a time one can subtract the inbound line's from");
+    assert.match(String(line.ackAt), /^2026-10-02T10:00:\d\d\.\d{3}Z$/);
+    assert.ok(Date.parse(String(line.ackAt)) >= START, "ackAt is a time one can subtract the inbound line's from");
     assert.ok(!JSON.stringify(run.ledgerLines()).includes("merge queue stall"), "the ledger does not hold the chairman's text");
     for (const message of run.provider.sent) assert.ok(!message.text.includes(line.handoff) && !/handoff/.test(message.text), "no handoff id reaches the chat");
   });

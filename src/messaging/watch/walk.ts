@@ -1,3 +1,4 @@
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { prepareReply } from "../replies/reply.ts";
 import type { Prepared } from "../replies/reply.types.ts";
 import { stepLine } from "../sources/requests.ts";
@@ -25,7 +26,7 @@ export const RETRY_BUTTONS = Object.freeze(["done", "stuck", "later"]);
  * @param lines the ledger's lines
  * @param request the request key the walk belongs to
  */
-export function walkPosition(lines: Record<string, any>[], request: string): number {
+export function walkPosition(lines: LedgerLine[], request: string): number {
   return walkProgress(lines, request).position;
 }
 
@@ -34,7 +35,7 @@ export function walkPosition(lines: Record<string, any>[], request: string): num
  * @param lines the ledger's lines
  * @param request the request key the walk belongs to
  */
-export function walkProgress(lines: Record<string, any>[], request: string): Progress {
+export function walkProgress(lines: LedgerLine[], request: string): Progress {
   const mine = lines.filter((line) => line.direction === WALK_DIRECTION && line.walk === walkKey(request));
   const confirmed = mine.filter((line) => line.event === "confirmed").map((line) => Number(line.step));
   const shownLines = mine.filter((line) => line.event === "shown");
@@ -59,7 +60,7 @@ export function walkKey(request: string): string {
  * @param lines the ledger's lines
  * @param ref the message reference of the step message
  */
-export function stepMessageOf(lines: Record<string, any>[], ref: string): StepMessage | null {
+export function stepMessageOf(lines: LedgerLine[], ref: string): StepMessage | null {
   const shown = lines.find((line) => line.direction === WALK_DIRECTION && line.event === "shown" && String(line.messageRef) === ref);
   return shown === undefined ? null : { key: String(shown.request), text: String(shown.text ?? "") };
 }
@@ -167,7 +168,7 @@ async function unreadable(prepared: Prepared, dependencies: ReadDependencies): P
  * @param request the request key the walk belongs to
  * @param ref the message reference of the message pressed
  */
-export function stepOf(lines: Record<string, any>[], request: string, ref: string): number | null {
+export function stepOf(lines: LedgerLine[], request: string, ref: string): number | null {
   const shown = lines.find((line) => line.direction === WALK_DIRECTION && line.event === "shown" && String(line.messageRef) === ref);
   if (shown !== undefined) return Number(shown.step);
   const at = lines.findIndex((line) => line.key === request && line.status === "sent" && String(line.providerMessageId) === ref);

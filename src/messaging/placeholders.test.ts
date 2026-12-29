@@ -8,6 +8,7 @@ import { after, afterEach, describe, test } from "node:test";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { COMPLETION_FILE, writeCompletion } from "../lib/state-files/tick-completion.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { FakeRowsWorld } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messages/messaging-world.test.support.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { createGhReaders, parsePlaceholders, PLACEHOLDER_NAMES } from "./placeholders.ts";
@@ -133,8 +134,8 @@ describe("(2) a reader that fails REFUSES the send and names which", () => {
       const { reply, provider } = replyOver(fixtureReaders({ [reader]: () => unreadable(reader) }));
       const result = (await reply.send(NAMED_FACTS));
       assert.equal(result.outcome, "refused");
-      assert.ok(result.problems.some((problem: any) => problem.placeholder === placeholder && new RegExp(`${reader} could not be read`).test(problem.reason)));
-      assert.ok(result.problems.every((problem: any) => NAMED_FACTS.includes(problem.placeholder)));
+      assert.ok(result.problems.some((problem) => problem.placeholder === placeholder && new RegExp(`${reader} could not be read`).test(problem.reason)));
+      assert.ok(result.problems.every((problem) => NAMED_FACTS.includes(problem.placeholder)));
       assert.deepEqual(provider.sent, []);
     });
   }
@@ -152,7 +153,7 @@ describe("(2) a reader that fails REFUSES the send and names which", () => {
     const { reply, provider } = replyOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW }));
     const result = (await reply.send("{{fleet.workers-up}} {{gate.last-tick.age}}"));
     assert.equal(result.outcome, "refused");
-    assert.deepEqual(result.problems.map((problem: any) => problem.placeholder), ["{{fleet.workers-up}}", "{{gate.last-tick.age}}"]);
+    assert.deepEqual(result.problems.map((problem) => problem.placeholder), ["{{fleet.workers-up}}", "{{gate.last-tick.age}}"]);
     assert.match(result.problems[0].reason, /named no fleet-watch state files/);
     assert.match(result.problems[1].reason, /named no work-tick completion record/);
     assert.deepEqual(provider.sent, []);
@@ -351,8 +352,8 @@ describe("(7) how many rows are open is a placeholder, so the figure is read and
   });
 
   test("a page that is not a list refuses with that, and a failed read refuses and sends nothing", async () => {
-    for (const refuse of [(world: any) => world.reports.messaging.rest.set("repos/a11ign/a11ign/issues?state=open&per_page=100&page=1", { message: "Bad credentials" }),
-      (world: any) => world.failures.set("restGetAsync", new Error("HTTP 502"))]) {
+    for (const refuse of [(world: FakeRowsWorld) => world.reports.messaging.rest.set("repos/a11ign/a11ign/issues?state=open&per_page=100&page=1", { message: "Bad credentials" }),
+      (world: FakeRowsWorld) => world.failures.set("restGetAsync", new Error("HTTP 502"))]) {
       installBrokenCodeHost(refuse);
       assertOpenCountRefused(await sendOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW }), "{{open.count}} rows are open"));
     }

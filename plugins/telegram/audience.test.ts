@@ -10,6 +10,7 @@ import { after, describe, test } from "node:test";
 import { createMessenger } from "../../src/messaging/core.ts";
 import { createLedger } from "../../src/messaging/ledger/ledger.ts";
 import { AUDIENCE, runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
+import type { MessagingProvider } from "../../src/messaging/providers/provider-contract.types.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import type { RecordedRequest, TelegramWireOptions, TextMessage } from "./audience.types.ts";
 import type { FakeFetchInit } from "./index.types.ts";
@@ -45,7 +46,7 @@ const chatsOf = (requests: RecordedRequest[]) => requests.map((request) => reque
  * @param provider the provider both are sent through
  * @param requests the requests the fake Telegram received
  */
-async function routedTo(provider: any, requests: RecordedRequest[]) {
+async function routedTo(provider: MessagingProvider, requests: RecordedRequest[]) {
   const decisions = await messengerOver(provider).tick([event("request"), event("release")]);
   assert.deepEqual(decisions.map((decision) => decision.action), ["sent", "sent"], "the positive control: both were sent");
   return chatsOf(requests);
@@ -84,7 +85,7 @@ describe("an announcement is one-way on the wire", () => {
     assert.deepEqual(withChannel.requests, []);
     const single = telegram();
     await single.provider.send({ text: "cleared", audience: AUDIENCE.announcement, replyTo: "101" });
-    assert.equal(single.requests[0].body.reply_parameters.message_id, 101);
+    assert.equal(single.requests[0].body.reply_parameters?.message_id, 101);
   });
 
   test("an incident's 'cleared' in the channel stands alone (no reply_parameters) and goes there; in one chat it threads as before", async () => {
@@ -118,7 +119,7 @@ async function assertActionsRefused(announcementsChatId: number | undefined): Pr
   assert.equal(requests.length, 0, "nothing was put on the wire");
   await provider.send({ text: "asked", audience: AUDIENCE.ask, actions: [{ label: "Yes", data: "yes" }] });
   assert.equal(requests.length, 1, "the positive control: the same buttons on an ask are drawn");
-  assert.equal(requests[0].body.reply_markup.inline_keyboard.length, 1);
+  assert.equal(requests[0].body.reply_markup?.inline_keyboard.length, 1);
 }
 
 describe("the contract holds the Telegram provider to the audience", () => {
@@ -149,7 +150,7 @@ function telegram({ announcementsChatId }: TelegramWireOptions = {}) {
  * @param provider the provider the messenger sends through
  * @param config the messenger's kinds and settings, or the defaults when omitted
  */
-function messengerOver(provider: any, config?: Parameters<typeof createMessenger>[0]["config"]) {
+function messengerOver(provider: MessagingProvider, config?: Parameters<typeof createMessenger>[0]["config"]) {
   const ledger = createLedger({ path: join(scratch, freshLedgerName()), now: () => START });
   return createMessenger({ provider, ledger, now: () => START, config });
 }

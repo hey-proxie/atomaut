@@ -2,7 +2,7 @@
  * A transcript's lines, read as records: each line's JSON, where it starts, when it was stamped. A LEAF: it imports only `node:` modules, so the Codex reader of ticket mode (`codex-turns.ts`)
  * reads a session file without the trace store's row-mode imports (ADR 0019 step 3). `src/trace/store.ts` re-exports all three names for its own readers.
  */
-import type { ParsedLine, PlacedLine, Rec, RecordsRead, RecordTaker, ScannedLines, SkippedLine } from "./jsonl-records.types.ts";
+import type { ParsedLine, PlacedLine, Rec, RecordsRead, RecordTaker, ScannedLines, SkippedLine, TranscriptRecord } from "./jsonl-records.types.ts";
 
 /** A line's own `type`, read from the start of its cut text: only top-level keys with plain values are passed over, so the `type` of a nested object is never taken for it. */
 const OWN_TYPE = /^\s*\{\s*(?:"[^"\\]*(?:\\.[^"\\]*)*"\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*"|-?[\d.eE+-]+|true|false|null)\s*,\s*)*"type"\s*:\s*"([^"\\]*)"/;
@@ -72,8 +72,8 @@ class LineScan {
     this.skipped.push({ line: index + 1, at: this.#lastAt, type: ownTypeOf(line), why });
   }
 
-  #hand({ start, index }: PlacedLine, record: any): void {
-    const at = Date.parse(record?.timestamp);
+  #hand({ start, index }: PlacedLine, record: TranscriptRecord): void {
+    const at = Date.parse(record?.timestamp ?? "");
     if (!Number.isNaN(at)) this.#lastAt = at;
     this.#onRecord({ start, index, at, record });
   }

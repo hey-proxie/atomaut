@@ -4,6 +4,8 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { LedgerLine } from "../ledger/ledger.types.ts";
+
 
 export const START = Date.parse("2026-10-05T10:00:00Z");
 export const DEEP = 10;
@@ -19,7 +21,7 @@ export const directoryNumbers = (function* countFrom() {
 })();
 
 /** @param path @returns {Record<string, any>[]} */
-export const entries = (path: string): Record<string, any>[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
+export const entries = (path: string): LedgerLine[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
 export const handoffId = (session: string, prompt: string) =>`handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
 export const attributed = (text: string, sender: string | null) =>`Sent to you by \`${sender}\`:\n\n${text}`;
 

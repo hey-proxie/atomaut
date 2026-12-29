@@ -9,8 +9,9 @@ import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch
 import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";
 import { checkBody, runForReal, verifyStampStep } from "../pr-open/body-check-and-verify-stamp.ts";
 import { sendToGitHub, writeError } from "../pr-open/create-send-and-labels.ts";
+import { editRepository } from "../pr-open/edit-repository.ts";
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
-import { defaultBranchHead, defaultGit, defaultLabelExists, defaultPullState, defaultRowBody, defaultRowLabels, defaultVerifyStamp, diffBaseOf, localDiffReading } from "../pr-open/git-and-row-reads.ts";
+import { defaultBranchHead, defaultBranchPulls, defaultGit, defaultLabelExists, defaultPullState, defaultRowBody, defaultRowLabels, defaultVerifyStamp, diffBaseOf, localDiffReading } from "../pr-open/git-and-row-reads.ts";
 import { bodyFromArguments, flagAfter, messageOf, usage, withBody } from "../pr-open/invocation-arguments.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
 import { ownerOfPr, ownerOfTree } from "../pr-open/pr-owner.ts";
@@ -69,7 +70,7 @@ export async function runFromCli(environment: NodeJS.ProcessEnv, { run = main, r
   const ticket = await readTicket(environment);
   if (typeof ticket === "number") return ticket;
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
-  return run({ argv: process.argv.slice(2), dependencies: { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, pullState: defaultPullState, write } });
+  return run({ argv: process.argv.slice(2), dependencies: { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, branchPulls: defaultBranchPulls, pullState: defaultPullState, write } });
 }
 
 /**
@@ -84,7 +85,7 @@ function runRowFromCli(run: NonNullable<CliSeams["run"]>): number {
   }
   return run({ argv: process.argv.slice(2), dependencies: { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
     claimedRows: (prRepository) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepository)), branchHead: defaultBranchHead,
-    pullState: defaultPullState, rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile } });
+    branchPulls: defaultBranchPulls, pullState: defaultPullState, rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile } });
 }
 
 /**
@@ -124,7 +125,7 @@ function sendAsGiven(argv: string[], dependencies: MainSeams, seams: Seams): num
   const invocation = invocationOf(argv, dependencies);
   if ("refusal" in invocation) {
     seams.err(invocation.refusal);
-    return EXIT_USAGE;
+    return invocation.exitCode ?? EXIT_USAGE;
   }
   const run = seams.ticket === undefined ? undefined : holdRunOf(seams, seams.ticket);
   return sendNamed(invocation, seams, (named) => keepingHeldLine(named, run));
@@ -146,7 +147,7 @@ function sendNamedHeld(call: HoldCall, dependencies: MainSeams, held: Seams): nu
   const invocation = invocationOf(call.argv, dependencies);
   if ("refusal" in invocation) {
     held.err(invocation.refusal);
-    return EXIT_USAGE;
+    return invocation.exitCode ?? EXIT_USAGE;
   }
   return sendHeld(holdRunOf(held, held.ticket as TicketContext), invocation, { reason: call.reason, send: (adding) => sendNamed(invocation, held, adding) });
 }
@@ -284,7 +285,7 @@ function checksBeforeSend({ named, given }: InvocationPair, seams: Seams, settle
  */
 function headStep(invocation: Invocation, seams: Seams): number | null {
   const { mode, body, rest, crossRepo } = invocation;
-  const headRefused = headRefusals({ mode, rest, body, git: seams.git, crossRepo, branchHead: seams.branchHead, prHead: seams.prHead,
+  const headRefused = headRefusals({ mode, rest, body, git: seams.git, crossRepo, branchHead: seams.branchHead, prHead: seams.prHead, branchPulls: seams.branchPulls,
     login: seams.login, lanes: seams.lanes, ticket: seams.ticket, owner: seams.owner });
   if (headRefused) {
     seams.err(`${headRefused}\n`);
@@ -313,7 +314,7 @@ function checksBeforeBody(invocation: Invocation, seams: Seams, { isSettled }: S
  * Region opens the pull request in (agent-org#753: a row whose Region names another repository opens its pull request
  * THERE, so the branch is asked of that repository), or the refusal to send it with: `create`/`edit` is the only mode,
  * and --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it
- * was never given.
+ * was never given. An `edit` also has its repository settled here (HEY-593).
  * @param argv the CLI's arguments
  * @param dependencies the readers the invocation is asked of
  */
@@ -322,8 +323,10 @@ function invocationOf(argv: string[], dependencies: InvocationDependencies): Inv
   if (mode !== "create" && mode !== "edit") return { refusal: usage() };
   const body = bodyFromArguments(given);
   if (body === null) return { refusal: `pr-open ${mode}: --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it was never given. Use \`gh pr ${mode}\` directly, unguarded, for an interactive editor session.\n` };
+  const placed = mode === "edit" ? editRepository(given, dependencies.git ?? defaultGit) : { rest: given };
+  if ("refusal" in placed) return { refusal: `${placed.refusal}\n`, exitCode: EXIT_NOTHING_SENT };
   const crossRepository = otherRepositoryOf({ mode, rest: given, body, ...dependencies });
-  return { mode, body, crossRepo: crossRepository, rest: crossRepository !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepository] : given };
+  return { mode, body, crossRepo: crossRepository, rest: crossRepository !== null && flagAfter(given, "--repo") === null ? [...placed.rest, "--repo", crossRepository] : placed.rest };
 }
 
 /**
@@ -336,7 +339,7 @@ function invocationOf(argv: string[], dependencies: InvocationDependencies): Inv
  */
 function headRefusals(dependencies: HeadRefusalDependencies): string | null {
   const isInteractive = dependencies.ticket === undefined && (dependencies.owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
-  return headTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, crossRepo: dependencies.crossRepo ?? undefined, branchHead: dependencies.branchHead }) ?? editTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, prHead: dependencies.prHead })
+  return headTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, crossRepo: dependencies.crossRepo ?? undefined, branchHead: dependencies.branchHead }) ?? editTreeRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, prHead: dependencies.prHead, branchPulls: dependencies.branchPulls })
     ?? (!isInteractive && dependencies.ticket === undefined ? draftRefusal(dependencies.mode, dependencies.rest, dependencies.body) : null) ?? authorshipRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, login: dependencies.login, lanes: dependencies.lanes })
     ?? machineryRefusal(localDiffReading(dependencies.rest, dependencies.git), dependencies.body);
 }

@@ -1,5 +1,6 @@
+import type { TranscriptUsage } from "./jsonl-records.types.ts";
 /** A transcript line's usage record, as the reader reads it: its type, its time and the API message it carries. */
-export type UsageRecord = { type?: string; timestamp?: string; message?: { id?: string; model?: string; usage?: unknown } };
+export type UsageRecord = { type?: string; timestamp?: string; message?: { id?: string; model?: string; usage?: TranscriptUsage } };
 
 /** A transcript's text, or why it could not be read. */
 export type TranscriptText = Readonly<{ text: string }> | Readonly<{ unreadable: string }>;

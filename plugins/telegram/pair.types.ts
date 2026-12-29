@@ -1,6 +1,7 @@
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 import type { LinePrinter } from "./index.types.ts";
+import type { PostedBody } from "./wire.types.ts";
 
 /** The Telegram user and private chat that proved a pairing code. */
 export type ChairmanIds = { userId: number; chatId: number; };
@@ -51,9 +52,6 @@ export interface AttemptRun {
 /** The parts of a Telegram message pairing reads: the sender, the chat and its type, and the text. */
 export type MessageParts = { userId: number; chatId: number; chatType: string; text: string; };
 
-/** The error fields of a Telegram answer that failed. */
-export type TelegramErrorBody = { error_code?: number; description?: string; };
-
 /** The input of one `getUpdates` call: the guarded fetch, the token, the API address, the cancelling signal, the offset and the time limit. */
 export type GetUpdatesInput = { guarded: ReturnType<RedactingFetch>; token: Secret; apiBase: string; signal?: AbortSignal; offset: number | undefined; timeoutSeconds: number; };
 
@@ -61,7 +59,7 @@ export type GetUpdatesInput = { guarded: ReturnType<RedactingFetch>; token: Secr
 export type UpdatesFromOptions = { token: Secret; fetch: typeof fetch; apiBase: string; signal?: AbortSignal; redactingFetch: RedactingFetch; };
 
 /** One `getUpdates` call: from an offset, for up to a number of seconds, giving the updates it got. */
-export type UpdatesPoll = (offset: number | undefined, timeoutSeconds: number) => Promise<any[]>;
+export type UpdatesPoll = (offset: number | undefined, timeoutSeconds: number) => Promise<unknown[]>;
 
 /** An open temporary file and the name it has until it is renamed into place. */
 export type TemporaryFile = Readonly<{ descriptor: number; temporary: string }>;
@@ -79,7 +77,7 @@ export type OnCallHook = (call: number, clock: TestClock) => void;
 export type TestClock = { advance(ms: number): void; };
 
 /** The options of a pairing test harness: the answers to successive `getUpdates` calls, the time limit, and a hook per call. */
-export type HarnessOptions = { batches?: (any[] | Error)[]; ttlMs?: number; onCall?: OnCallHook; };
+export type HarnessOptions = { batches?: (unknown[] | Error)[]; ttlMs?: number; onCall?: OnCallHook; };
 
 /** The chairman file as pairing writes it: the ids, and when they were paired. */
 export type ChairmanFile = { userId: number; chatId: number; pairedAt: string; };
@@ -89,3 +87,6 @@ export type MainRun = { code: number; requested: string[]; out: string[]; err: s
 
 /** Runs the pairing command with the given arguments and says what it did. */
 export type MainRunner = (argv: string[]) => Promise<MainRun>;
+
+/** One `getUpdates` request a test's fake was sent: its URL and what was posted. */
+export type RecordedPoll = PostedBody & { url: string };

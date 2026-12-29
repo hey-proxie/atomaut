@@ -6,6 +6,8 @@ import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { heldPlanOf, retryHeldPlan } from "../held-plans/held-plans.ts";
+import type { Retried } from "../held-plans/held-plans.types.ts";
 import { heldWorkIn } from "../plan-stops/held-work.ts";
 import { isStoppedAtPlan } from "../plan-stops/stopped-at-plan.ts";
 import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
@@ -59,20 +61,28 @@ export async function respond(context: PoolContext, key: string): Promise<void> 
  * Retry does what the board does by itself (`settleWrongRepo`); one naming anything else is queued as it was. A `wrong-repo` run holds its workspace (it is parked), which is closed first, because a second workspace would take the same
  * herdr name. So is a planning run that stopped at its plan (HEY-499), when none of its worktrees holds a commit or a changed file: its planner has finished. With work there it is refused, naming what each holds. Any other
  * parked run still has an agent a person may answer, so it is not retried until Close has ended it. A second press of Retry while the clone runs finds the run queued, which is what was asked.
+ * A run whose plan is held is not planned from nothing (HEY-589): {@link retryHeldPlan} attaches the plan or queues a planner that amends it, and the answer says which.
  * THROWS, naming why, when the run cannot be retried or its repository cannot be cloned, and nothing is closed then. A workspace herdr will not close leaves the run parked.
  * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
  */
-export async function retryRun(context: PoolContext, key: string): Promise<void> {
-  const { now, store } = context;
-  const entry = store.get().entries.find((item) => item.ticket.key === key);
+export async function retryRun(context: PoolContext, key: string): Promise<Retried | undefined> {
+  const entry = context.store.get().entries.find((item) => item.ticket.key === key);
   if (entry === undefined) throw new Error(`${key} is not on the board`);
-  const parked = isParked(entry);
   refuseUnretryable(entry);
   if (isStoppedAtPlan(entry)) await refuseHeldWork(context, entry);
+  const held = await heldPlanOf(context, entry);
+  if (held !== null) return retryHeldPlan({ context, entry, held, isStillFinished: () => isStillFinishedAsBefore(context, key, entry) });
+  await queueAgain(context, entry);
+}
+
+/** Queue the run `entry` of the pool `context` again with a fresh worker, closing the workspace it still holds: see {@link retryRun}. */
+async function queueAgain(context: PoolContext, entry: Entry): Promise<void> {
+  const { now } = context;
+  const { key } = entry.ticket;
   const repository = await repositoryToRetryIn(context, entry, key);
   if (!isStillFinishedAsBefore(context, key, entry)) return;
-  if (parked) await close(context, key);
+  if (isParked(entry)) await close(context, key);
   update(context, (queue) => (repository === null ? retryQueued(queue, key, { now: now() }) : placedIn(retryQueued(queue, key, { now: now() }), key, repository)));
 }
 

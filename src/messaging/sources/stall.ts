@@ -1,10 +1,51 @@
 import { describeError } from "../ledger/ledger.ts";
+import type { AnnotationAnswer, AnswerCheck, CommentAnswer, IssueAnswer, JobsAnswer, LabelAnswer, ListedRow, PullAnswer, ReleaseAnswer, RunAnswer, RunsAnswer } from "./answers.types.ts";
 import type { EventsReader, FixReading, LineLogger, MaybeProgressing, MeaningOptions, Observation, ProgressMark } from "./stall.types.ts";
 
 const MINUTE_MS = 60_000;
 /** The measured work-tick period (2.1 minutes), the unit "a tick is old" is counted in. */
 export const TICK_INTERVAL_MS = 126_000;
 const MINUTES_PER_HOUR = 60;
+
+/**
+ * There is something to read: every answer but `null` and `undefined`, whose fields could not be asked for.
+ * @param value what was answered
+ */
+const isAnswered = (value: unknown): boolean => value !== null && value !== undefined;
+
+export const isIssueAnswer = (value: unknown): value is IssueAnswer => isAnswered(value);
+export const isPullAnswer = (value: unknown): value is PullAnswer => isAnswered(value);
+export const isRunAnswer = (value: unknown): value is RunAnswer => isAnswered(value);
+export const isRunsAnswer = (value: unknown): value is RunsAnswer => isAnswered(value);
+export const isJobsAnswer = (value: unknown): value is JobsAnswer => isAnswered(value);
+export const isCommentAnswer = (value: unknown): value is CommentAnswer => isAnswered(value);
+export const isAnnotationAnswer = (value: unknown): value is AnnotationAnswer => isAnswered(value);
+export const isLabel = (value: unknown): value is LabelAnswer => typeof value === "object" && value !== null;
+export const isReleaseAnswer = (value: unknown): value is ReleaseAnswer => isAnswered(value);
+export const isListedRow = (value: unknown): value is ListedRow => isAnswered(value);
+
+/**
+ * A label's name, whether the listing gives a label or its name.
+ * @param label the label as listed
+ */
+export const labelName = (label: unknown): string => String((isLabel(label) ? label.name : null) ?? label);
+
+/**
+ * The message of one annotation, empty when it has none.
+ * @param note the annotation as listed
+ */
+export const annotationMessage = (note: unknown): string => String((isAnnotationAnswer(note) ? note.message : null) ?? "");
+
+/**
+ * An answer of GitHub's, by the shape `isShape` names.
+ * @param value what was answered
+ * @param isShape the check of its shape
+ * @throws {TypeError} when nothing was answered
+ */
+export function answerOf<Shape>(value: unknown, isShape: AnswerCheck<Shape>): Shape {
+  if (!isShape(value)) throw new TypeError(`GitHub answered ${String(value)} where an object was expected`);
+  return value;
+}
 
 /** A reader throws this to say the project HAS NO SUCH SOURCE (no workflow, no fleet file): nothing to ask, so nothing failed. */
 export class NotApplicable extends Error {

@@ -1,13 +1,13 @@
 import { attempt } from "../lib/attempt.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { describeError } from "./ledger/ledger.ts";
-import type {
-  FleetFiles, GhReadersOptions, GithubApi, NoteSite, Parsed, Placeholder, PlaceholderFailure, PlaceholderReads, PollStamp, QuoteSource, Readers, ReadSite, ReadTally, RunStatus,
-  ThingOutcome, VocabularyEntry,
-} from "./placeholders.types.ts";
+import type { FleetFiles, GhReadersOptions, GithubApi, NoteSite, Parsed, Placeholder, PlaceholderFailure, PlaceholderReads, PollStamp, QuoteSource, Readers, ReadSite, ReadTally, RunStatus, ThingOutcome, TypedEntry, VocabularyEntry } from "./placeholders.types.ts";
+import type { IssueAnswer } from "./sources/answers.types.ts";
 import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";
+import { answerOf, isCommentAnswer, isIssueAnswer, isPullAnswer, isReleaseAnswer, isRunAnswer, labelName } from "./sources/stall.ts";
 
 /** Stands in for a placeholder while the free text around it is judged. NUL cannot be typed into a chat message and never matches a word or a digit. */
 export const MASK = "\0";
@@ -95,44 +95,62 @@ export function describeAge(elapsedMs: number): string {
 }
 
 /**
+ * An entry of the vocabulary, whose read hands on what it read only as something that renders its fields.
+ * @param entry the entry as it is written down
+ * @param entry.fields how each field of what was read renders
+ * @param entry.read what is fetched
+ * @param entry.id the shape its id must have
+ * @param entry.idName what the id is called
+ */
+function entryOf<Value>({ fields, read, ...shape }: TypedEntry<Value>): VocabularyEntry {
+  return {
+    ...shape, fields: Object.keys(fields),
+    read: async (readers, id) => {
+      const value = await read(readers, id);
+      return (field, at) => fields[field](value, at);
+    },
+  };
+}
+
+/**
  * kind -> `id` (the shape its id must have, null when it takes none), `idName` (what the id is called in `PLACEHOLDER_NAMES`), `read` (what is fetched,
  * once per thing), `fields` (how each field renders).
  * An unknown kind, an unknown field, an id of the wrong shape and a stray `{{` are PROBLEMS, found before any read is made: a reply cannot ask for a fact this file does not know how to check.
  */
 const VOCABULARY: Readonly<Record<string, VocabularyEntry>> = Object.freeze({
-  issue: {
+  issue: entryOf({
     id: NUMBER, idName: "number", read: (readers, id) => readers.issue(Number(id)),
     fields: {
       number: (value) => String(value.number),
       state: (value) => fieldValue(value.state, "the state"),
       labels: (value) => (value.labels.length === 0 ? "no labels" : [...value.labels].toSorted(compareCodeUnits).join(", ")),
     },
-  },
-  pr: {
+  }),
+  pr: entryOf({
     id: NUMBER, idName: "number", read: (readers, id) => readers.pr(Number(id)),
     fields: {
       number: (value) => String(value.number),
       state: (value) => fieldValue(value.state, "the state"),
       review: (value) => fieldValue(value.review, "the review decision"),
     },
-  },
-  run: { id: NUMBER, idName: "id", read: (readers, id) => readers.run(Number(id)), fields: { status: runStatus, conclusion: runConclusion } },
-  ready: { id: null, read: (readers) => readers.ready(), fields: { count: (value) => String(value.count) } },
-  open: { id: null, read: (readers) => readers.open(), fields: { count: (value) => String(value.count) } },
-  "last-merge": { id: null, read: (readers) => readers.lastMerge(), fields: { age: (value, at) => describeAge(at - value.at) } },
-  unit: { id: UNIT_NAME, idName: "unit", read: (readers, id) => readers.unit(String(id)), fields: { state: (value) => fieldValue(value.state, "the state") } },
-  comment: { id: NUMBER, idName: "id", read: (readers, id) => readers.comment(Number(id)), fields: { quote: (value) => quoteOf(value) } },
-  fleet: {
+  }),
+  run: entryOf({ id: NUMBER, idName: "id", read: (readers, id) => readers.run(Number(id)), fields: { status: runStatus, conclusion: runConclusion } }),
+  ready: entryOf({ id: null, read: (readers) => readers.ready(), fields: { count: (value) => String(value.count) } }),
+  open: entryOf({ id: null, read: (readers) => readers.open(), fields: { count: (value) => String(value.count) } }),
+  "last-merge": entryOf({ id: null, read: (readers) => readers.lastMerge(), fields: { age: (value, at) => describeAge(at - value.at) } }),
+  unit: entryOf({ id: UNIT_NAME, idName: "unit", read: (readers, id) => readers.unit(String(id)), fields: { state: (value) => fieldValue(value.state, "the state") } }),
+  comment: entryOf({ id: NUMBER, idName: "id", read: (readers, id) => readers.comment(Number(id)), fields: { quote: (value) => quoteOf(value) } }),
+  fleet: entryOf({
     id: null, read: (readers) => readers.fleet(),
     fields: { "workers-up": (value, at) => namesOf(value.up, value, at), "workers-down": (value, at) => namesOf(value.down, value, at) },
-  },
-  gate: { id: null, read: (readers) => readers.gate(), fields: { "last-tick.age": (value, at) => describeAge(at - value.at) } },
-  release: { id: REPOSITORY, idName: "repo", read: (readers, id) => readers.release(String(id)), fields: { latest: (value) => fieldValue(value.tag, "the release's tag") } },
+  }),
+  gate: entryOf({ id: null, read: (readers) => readers.gate(), fields: { "last-tick.age": (value, at) => describeAge(at - value.at) } }),
+  release: entryOf({ id: REPOSITORY, idName: "repo", read: (readers, id) => readers.release(String(id)), fields: { latest: (value) => fieldValue(value.tag, "the release's tag") } }),
 });
 
 /** Every placeholder the vocabulary parses, as `kind[:<id>].field`: the list a brief may name, pinned by a test because the brief restates it. `unchecked:` wraps any of them. */
 export const PLACEHOLDER_NAMES = Object.freeze(
-  Object.entries(VOCABULARY).flatMap(([kind, entry]) => Object.keys(entry.fields).map((field) => `${kind}${entry.id === null ? "" : `:<${entry.idName}>`}.${field}`)),
+  Object.entries(VOCABULARY).flatMap(([kind, entry]) => entry.fields.map((field) => `${kind}${entry.id === null ? "" : `:<${entry.idName}>`}.${field}`)),
 );
 
 /**
@@ -194,7 +212,7 @@ function parseSpec(raw: string, spec: string): Placeholder {
   if (entry === undefined) throw new TypeError(`${raw}: "${kind}" is not a kind of fact (the kinds: ${Object.keys(VOCABULARY).join(", ")}, unchecked)`);
   const isIdRefused = (entry.id === null) !== (id === null) || (entry.id !== null && !entry.id.test(String(id)));
   if (isIdRefused) throw new TypeError(`${raw}: "${kind}" ${entry.id === null ? "takes no id" : "needs an id of the right shape"}`);
-  if (!Object.hasOwn(entry.fields, field)) throw new TypeError(`${raw}: "${kind}" has no field "${field}" (its fields: ${Object.keys(entry.fields).join(", ")})`);
+  if (!entry.fields.includes(field)) throw new TypeError(`${raw}: "${kind}" has no field "${field}" (its fields: ${entry.fields.join(", ")})`);
   return { raw, kind, id, field };
 }
 
@@ -228,7 +246,7 @@ export async function readPlaceholders(placeholders: Placeholder[], { readers, n
 
 function noteReads(reads: Placeholder[], settled: Map<string, Awaited<ReturnType<typeof readThing>>>, tally: ReadTally): void {
   for (const placeholder of reads) {
-    const outcome = settled.get(`${placeholder.kind}:${placeholder.id ?? ""}`) as any;
+    const outcome = present(settled.get(`${placeholder.kind}:${placeholder.id ?? ""}`), "what was read for a placeholder");
     notePlaceholderValue({ placeholder, outcome, ...tally });
   }
 }
@@ -236,7 +254,7 @@ function noteReads(reads: Placeholder[], settled: Map<string, Awaited<ReturnType
 function notePlaceholderValue({ placeholder, outcome, values, failures, at }: NoteSite): void {
   try {
     if ("error" in outcome) throw outcome.error;
-    values.set(placeholder.raw, VOCABULARY[placeholder.kind].fields[placeholder.field](outcome.value, at));
+    values.set(placeholder.raw, outcome.render(placeholder.field, at));
   } catch (error) {
     if (failures.every((failure) => failure.placeholder !== placeholder.raw)) failures.push({ placeholder: placeholder.raw, reason: describeError(error) });
   }
@@ -251,7 +269,7 @@ async function readThing(thing: string, readers: Readers): Promise<ThingOutcome>
   const [kind, ...rest] = thing.split(":");
   const id = rest.join(":");
   try {
-    return { value: await VOCABULARY[kind].read(readers, id === "" ? null : id) };
+    return { render: await VOCABULARY[kind].read(readers, id === "" ? null : id) };
   } catch (error) {
     return { error };
   }
@@ -312,13 +330,14 @@ function githubApiOf(gh: AsyncRowsRun) {
 }
 
 async function readIssue(context: GhContext, number: number) {
-  const issue = await context.github.api(`repos/${trackerOf(context.repo)}/issues/${number}`);
+  const issue = answerOf(await context.github.api(`repos/${trackerOf(context.repo)}/issues/${number}`), isIssueAnswer);
   if (issue.pull_request !== undefined) throw new TypeError(`${number} is a pull request: ask for {{pr:${number}.state}}`);
-  return { number: issue.number, state: issue.state, labels: issue.labels.map((label: any) => String(label?.name ?? label)) };
+  return { number: issue.number, state: issue.state, labels: present(issue.labels, "the labels of an issue").map(labelName) };
 }
 
 async function readPr(context: GhContext, number: number) {
-  const [pull, decision] = await Promise.all([context.github.api(`repos/${trackerOf(context.repo)}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: trackerOf(context.repo), number, run: context.gh })]);
+  const [answer, decision] = await Promise.all([context.github.api(`repos/${trackerOf(context.repo)}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: trackerOf(context.repo), number, run: context.gh })]);
+  const pull = answerOf(answer, isPullAnswer);
   return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: reviewWord(decision) };
 }
 
@@ -332,8 +351,8 @@ function reviewWord(decision: string | null): string {
 }
 
 async function readRun(context: GhContext, id: number) {
-  const run = await context.github.api(`repos/${trackerOf(context.repo)}/actions/runs/${id}`);
-  return { status: run.status, conclusion: run.conclusion ?? null };
+  const run = answerOf(await context.github.api(`repos/${trackerOf(context.repo)}/actions/runs/${id}`), isRunAnswer);
+  return { status: String(run.status), conclusion: run.conclusion ?? null };
 }
 
 async function readReady(context: GhContext) {
@@ -350,12 +369,12 @@ async function lastMergeOf(context: GhContext) {
 }
 
 async function readComment(context: GhContext, id: number) {
-  const comment = await context.github.api(`repos/${trackerOf(context.repo)}/issues/comments/${id}`);
+  const comment = answerOf(await context.github.api(`repos/${trackerOf(context.repo)}/issues/comments/${id}`), isCommentAnswer);
   return { body: comment.body, url: comment.html_url };
 }
 
 async function readRelease(context: GhContext, name: string) {
-  const release = await context.github.api(`repos/${name}/releases/latest`);
+  const release = answerOf(await context.github.api(`repos/${name}/releases/latest`), isReleaseAnswer);
   return { tag: release.tag_name };
 }
 
@@ -394,7 +413,7 @@ function parseProperties(text: string): Record<string, string> {
 async function countOpenRows(github: GithubApi, repository: string): Promise<number> {
   let count = 0;
   let page = 1;
-  let listed: any[];
+  let listed: IssueAnswer[];
   do {
     listed = await openIssuesPage(github, `repos/${repository}/issues?state=open&per_page=${ROWS_PER_PAGE}&page=${page++}`);
     count += listed.filter((issue) => issue.pull_request === undefined).length;
@@ -403,8 +422,8 @@ async function countOpenRows(github: GithubApi, repository: string): Promise<num
 }
 
 /** One page of the issues endpoint at `path`, as `github` answers it. @throws {TypeError} when that is not a list */
-async function openIssuesPage(github: GithubApi, path: string): Promise<any[]> {
+async function openIssuesPage(github: GithubApi, path: string): Promise<IssueAnswer[]> {
   const listed = await github.api(path);
   if (!Array.isArray(listed)) throw new TypeError("GitHub's list of open issues was not a list");
-  return listed;
+  return listed.map((issue) => answerOf(issue, isIssueAnswer));
 }

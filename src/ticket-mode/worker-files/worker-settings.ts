@@ -11,7 +11,7 @@ import { trackerRenamedTools } from "../../plugins/registry.ts";
 import { newNamesOf } from "../../plugins/renamed-tools.ts";
 import { statusLineSetting } from "../claude-limits/status-line.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
-import type { HookSettingsInput, ModelChoice, WorkerSettingsInput } from "./worker-settings.types.ts";
+import type { HookSettingsInput, ModelChoice, WorkerHooks, WorkerSettingsFile,WorkerSettingsInput } from "./worker-settings.types.ts";
 
 /** The script that closes a command's standard input (HEY-430). */
 const CLOSED_INPUT_SCRIPT = fileURLToPath(new URL("closed-input.sh", import.meta.url));
@@ -50,7 +50,7 @@ export const protectedPaths = (binDirectory: string): string[] => PROTECTED_PROG
  * @param given.writer the tracker's create tool, for a new-ticket run, or none for any other run
  * @param given.renamed the tracker's tool names, under their old and new names
  */
-export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer, renamed = trackerRenamedTools() }: WorkerSettingsInput): Record<string, unknown> {
+export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer, renamed = trackerRenamedTools() }: WorkerSettingsInput): WorkerSettingsFile {
   return {
     autoMemoryEnabled: false,
     model,
@@ -61,7 +61,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
   };
 }
 
-function workerHooks({ hook, ticketDir, writer, renamed }: HookSettingsInput): Record<string, unknown> {
+function workerHooks({ hook, ticketDir, writer, renamed }: HookSettingsInput): WorkerHooks {
   const command = (event: string) => ({ type: "command", command: hook.node, args: [hook.bin, "ticket:hook", event, ticketDir], timeout: 30 });
   return {
     SessionStart: [{ hooks: [CLOSE_INPUT_HOOK] }],

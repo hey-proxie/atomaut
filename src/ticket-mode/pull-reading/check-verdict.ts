@@ -7,6 +7,7 @@
  * @module
  */
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
+import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
 import type { CheckVerdict, NamedCheck, Unsettled } from "./check-verdict.types.ts";
@@ -46,7 +47,7 @@ function waitedOn(state: ReviewState, required: readonly string[]): NamedCheck[]
 }
 
 /** `check` of the rollup, a check run or a commit status, as one shape. */
-function namedCheck(check: Record<string, any>): NamedCheck & Record<string, unknown> {
+function namedCheck(check: RollupEntry): NamedCheck & Record<string, unknown> {
   return { ...check, name: String(check.name ?? check.context ?? ""), conclusion: String(check.conclusion || check.state || "").toUpperCase(), status: String(check.status ?? "").toUpperCase() };
 }
 

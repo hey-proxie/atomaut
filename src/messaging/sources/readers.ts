@@ -4,10 +4,12 @@ import { dirname, join } from "node:path";
 
 import { readCompletion } from "../../lib/state-files/tick-completion.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { ifTheProjectHasIt, ifTheRepositoryHasIt } from "./absent.ts";
+import type { JobAnswer, RunAnswer } from "./answers.types.ts";
 import type { FleetDriftDifference, FleetDriftReading, GateUnitReading } from "./incidents.types.ts";
-import type { CapturedWorker, CiRunsQuery, CompletionOption, EpisodeQuery, FixRowQuery, FixRowReading, FleetCaptures, FleetRoster, FleetRosterOptions, FleetStateReading, GateUnitOptions, LabelledItem, OrgComment, PathOption, ReadersOptions, Repository, RosterEntry, RosterSource, RowCommentsQuery, RowRef, RunAnnotations, RunAnnotationsQuery, RunRef, TickReading, TrunkRunsQuery, WaitingRow } from "./readers.types.ts";
-import { stillReading } from "./stall.ts";
+import type { AnnotationCache, CapturedWorker, CiRunsQuery, CompletionOption, DriftRecord, EpisodeQuery, FixRowQuery, FixRowReading, FleetCaptures, FleetRoster, FleetRosterOptions, FleetStateReading, GateUnitOptions, LabelledItem, OrgComment, PathOption, ReadersOptions, Repository, RosterEntry, RosterSource, RowCommentsQuery, RowRef, RunAnnotations, RunAnnotationsQuery, RunRef, TickReading, TrunkRunsQuery, UncheckedDrift, WaitingRow } from "./readers.types.ts";
+import { annotationMessage, answerOf, isCommentAnswer, isIssueAnswer, isJobsAnswer, isLabel, isPullAnswer, isRunAnswer, isRunsAnswer, labelName, stillReading } from "./stall.ts";
 
 const MERGED_PULLS_WINDOW = 30;
 const TRUNK_RUNS_WINDOW = 20;
@@ -39,19 +41,21 @@ const isStringList = (value: unknown): boolean => Array.isArray(value) && value.
  * never ran) is not one, and neither is a record with a field missing or mistyped: a default there (a count of 0, a list of none) would read as a clean fleet.
  * @param record the mirrored record, as read from the file
  */
-const isDriftRecord = (record: any): boolean => hasDriftStructure(record) && hasDriftFacts(record);
+const isDriftRecord = (record: unknown): record is DriftRecord => isDriftObject(record) && hasDriftStructure(record) && hasDriftFacts(record);
+
+const isDriftObject = (value: unknown): value is UncheckedDrift => typeof value === "object" && value !== null;
 
 /**
  * The record's time and the lists it carries.
  * @param record the mirrored record, as read from the file
  */
-const hasDriftStructure = (record: any): boolean => typeof record?.checkedAt === "string" && Array.isArray(record.differences) && isStringList(record.carryLost);
+const hasDriftStructure = (record: UncheckedDrift): boolean => typeof record.checkedAt === "string" && Array.isArray(record.differences) && isStringList(record.carryLost);
 
 /**
  * The record's run start, why the manifest could not be read, and how many boxes answered of how many.
  * @param record the mirrored record, as read from the file
  */
-const hasDriftFacts = (record: any): boolean => isStringOrNull(record.firstSeenAt) && isStringOrNull(record.unreadable) && isCount(record.reachable) && isCount(record.total);
+const hasDriftFacts = (record: UncheckedDrift): boolean => isStringOrNull(record.firstSeenAt) && isStringOrNull(record.unreadable) && isCount(record.reachable) && isCount(record.total);
 
 /**
  * What a difference says besides its box: the field, what it has (or null) and what the manifest wants, and whether the box did not answer this hour.
@@ -159,12 +163,12 @@ export function readLastTick({ recordPath }: CompletionOption): TickReading {
  * @param options.repo the repository the rows are in
  */
 export async function readWaitingRows({ github, repo }: Repository): Promise<WaitingRow[]> {
-  const issues = asArray(await github.api(`repos/${repo}/issues?labels=ready&state=open&per_page=100`), "issues");
-  const isHeld = (issue: LabelledItem) => asArray(issue.labels, "labels").some((label) => NOT_WAITING.test(String(label?.name ?? label)));
+  const issues = asArray(await github.api(`repos/${repo}/issues?labels=ready&state=open&per_page=100`), "issues").map((issue) => answerOf(issue, isIssueAnswer));
+  const isHeld = (issue: LabelledItem) => asArray(issue.labels, "labels").some((label) => NOT_WAITING.test(labelName(label)));
   return issues.filter((issue) => issue.pull_request === undefined && !isHeld(issue)).map((issue) => ({ number: issue.number }));
 }
 
-function asArray(value: unknown, field: string): any[] {
+function asArray(value: unknown, field: string): unknown[] {
   if (!Array.isArray(value)) throw new TypeError(`${field}: an array was expected, got ${JSON.stringify(value)?.slice(0, 80)}`);
   return value;
 }
@@ -216,7 +220,7 @@ export function createReaders({ github, repo, stateDir, fleetStatePath, unit, sy
  * Whether a ledger line closes an episode: a withdrawn line, or a sent "cleared" one.
  * @param line the ledger line
  */
-const isClearingLine = (line: Record<string, any>): boolean => line.status === "withdrawn" || (line.status === "sent" && line.kind === "cleared");
+const isClearingLine = (line: LedgerLine): boolean => line.status === "withdrawn" || (line.status === "sent" && line.kind === "cleared");
 
 /**
  * When the chairman was TOLD of the episode of `key` that is open now: the ledger's first delivered line since the last clear. The ledger is the only memory
@@ -231,7 +235,7 @@ export function readEpisodeStart({ ledgerPath, key }: EpisodeQuery): number | nu
   for (const line of readLedgerLines(ledgerPath)) {
     if (line.direction === "in" || line.key !== key) continue;
     if (isClearingLine(line)) told = null;
-    else if (["sent", "digested"].includes(line.status) && ["first", "update", "reminder"].includes(line.kind)) told ??= Date.parse(line.ts);
+    else if (["sent", "digested"].includes(String(line.status)) && ["first", "update", "reminder"].includes(String(line.kind))) told ??= Date.parse(line.ts);
   }
   return told;
 }
@@ -255,12 +259,12 @@ export function readEpisodeStart({ ledgerPath, key }: EpisodeQuery): number | nu
  */
 export async function readFixRow({ github, repo, key }: FixRowQuery): Promise<FixRowReading> {
   if (!FIX_ROW_KEY.test(key)) throw new TypeError(`readFixRow: ${JSON.stringify(key)} is not an incident key`);
-  const issues = asArray(await github.api(`repos/${repo}/issues?labels=${INCIDENT_LABEL}&state=open&per_page=100`), "issues");
+  const issues = asArray(await github.api(`repos/${repo}/issues?labels=${INCIDENT_LABEL}&state=open&per_page=100`), "issues").filter(isIssueAnswer);
   const named = incidentLine(key);
-  const rows = issues.filter((issue) => Number.isSafeInteger(issue?.number) && named.test(String(issue.body ?? "")));
+  const rows = issues.filter((issue) => Number.isSafeInteger(issue.number) && named.test(String(issue.body ?? "")));
   if (rows.length === 0) return null;
   const oldest = rows.toSorted((a, b) => a.number - b.number)[0];
-  const count = Number.isSafeInteger(oldest.comments) ? oldest.comments : 0;
+  const count = Number.isSafeInteger(oldest.comments) ? Number(oldest.comments) : 0;
   const comment = count === 0 ? null : await newestOrgComment({ github, repo, number: oldest.number, count });
   const holder = await holderOf(oldest);
   return { number: oldest.number, ...(holder !== undefined && { holder }), ...(comment !== null && { comment }) };
@@ -275,7 +279,7 @@ export async function readFixRow({ github, repo, key }: FixRowQuery): Promise<Fi
 async function holderOf(issue: LabelledItem): Promise<string | undefined> {
   const { SESSION_PREFIX } = await import("../../project/project-vocabulary.ts");
   const labels = Array.isArray(issue.labels) ? issue.labels : [];
-  const names = labels.map((label) => String(label?.name ?? "")).filter((name) => name.startsWith(SESSION_PREFIX) && name.length > SESSION_PREFIX.length);
+  const names = labels.map((label) => String((isLabel(label) ? label.name : null) ?? "")).filter((name) => name.startsWith(SESSION_PREFIX) && name.length > SESSION_PREFIX.length);
   return names.length === 0 ? undefined : names[0].slice(SESSION_PREFIX.length);
 }
 
@@ -297,12 +301,12 @@ async function newestOrgComment({ github, repo, number, count }: RowCommentsQuer
 }
 
 async function newestOrgCommentOnPage({ github, repo, number }: RowRef, page: number): Promise<OrgComment | null> {
-  const comments = asArray(await github.api(`repos/${repo}/issues/${number}/comments?per_page=${COMMENTS_PER_PAGE}&page=${page}`), "comments");
-  const ours = comments.filter((comment) => ORG_LOGINS.includes(String(comment?.user?.login)) && typeof comment?.body === "string");
+  const comments = asArray(await github.api(`repos/${repo}/issues/${number}/comments?per_page=${COMMENTS_PER_PAGE}&page=${page}`), "comments").filter(isCommentAnswer);
+  const ours = comments.filter((comment) => ORG_LOGINS.includes(String(comment.user?.login)) && typeof comment.body === "string");
   if (ours.length === 0) return null;
   let newest = ours[0];
   for (const comment of ours) if (Date.parse(comment.created_at) > Date.parse(newest.created_at)) newest = comment;
-  return { author: newest.user.login, at: Date.parse(newest.created_at), text: newest.body };
+  return { author: String(newest.user?.login), at: Date.parse(newest.created_at), text: String(newest.body) };
 }
 
 /**
@@ -320,10 +324,12 @@ export function readFleetDrift({ path }: PathOption): FleetDriftReading {
     throw new TypeError(`${path}: a mirrored drift record was expected (the hourly check has not written one, or the file is not one)`);
   }
   const differences = record.differences.map(driftDifference);
-  if (differences.includes(null)) throw new TypeError(`${path}: a difference in the record is not a box, a field and what the manifest wants`);
+  if (!isAllRead(differences)) throw new TypeError(`${path}: a difference in the record is not a box, a field and what the manifest wants`);
   return { readAt: stored.readAt, checkedAt: record.checkedAt, firstSeenAt: record.firstSeenAt, unreadable: record.unreadable !== null,
     reachable: record.reachable, total: record.total, differences, carryLost: record.carryLost.map(workerName) };
 }
+
+const isAllRead = (differences: (FleetDriftDifference | null)[]): differences is FleetDriftDifference[] => !differences.includes(null);
 
 /**
  * One difference cut to names, or `null`: an entry that is not a box, a field and what the manifest wants is a record this reader does not understand.
@@ -385,25 +391,25 @@ function unixMilliseconds(text: string | undefined, field: string): number {
  * @param options.repo the repository the runs are in
  * @param options.stateDir the directory the annotations cache is kept in
  */
-export async function readCiRuns({ github, repo, stateDir }: CiRunsQuery): Promise<Record<string, any>[]> {
+export async function readCiRuns({ github, repo, stateDir }: CiRunsQuery): Promise<RunAnswer[]> {
   const body = await github.api(`repos/${repo}/actions/runs?status=completed&per_page=${CI_RUNS_WINDOW}`);
-  const runs = asArray(body?.workflow_runs, "workflow_runs");
+  const runs = runsOf(body);
   const { known, unreadCount } = await readRunAnnotations({ github, repo, runs, stateDir });
   if (unreadCount > ANNOTATION_READS_PER_RUN) {
     throw stillReading(`${unreadCount - ANNOTATION_READS_PER_RUN} failed run(s) have no annotations read yet (${ANNOTATION_READS_PER_RUN} are read per run)`);
   }
-  return runs.map((run) => ({ ...run, annotations: (known[run.id] ?? []).map((message: string) => ({ message })) }));
+  return runs.map((run) => ({ ...run, annotations: (known[String(run.id)] ?? []).map((message) => ({ message })) }));
 }
 
 async function readRunAnnotations({ github, repo, runs, stateDir }: RunAnnotationsQuery): Promise<RunAnnotations> {
   const store = jsonStore(join(stateDir, ANNOTATIONS_FILE));
   const known = store.read();
-  const unread = runs.filter((run) => run.conclusion === "failure" && known[run.id] === undefined);
+  const unread = runs.filter((run) => run.conclusion === "failure" && known[String(run.id)] === undefined);
   try {
-    for (const run of unread.slice(0, ANNOTATION_READS_PER_RUN)) known[run.id] = await annotationsOf({ github, repo, run });
+    for (const run of unread.slice(0, ANNOTATION_READS_PER_RUN)) known[String(run.id)] = await annotationsOf({ github, repo, run });
     return { known, unreadCount: unread.length };
   } finally {
-    store.write(Object.fromEntries(runs.filter((run) => known[run.id] !== undefined).map((run) => [run.id, known[run.id]])));
+    store.write(Object.fromEntries(runs.filter((run) => known[String(run.id)] !== undefined).map((run) => [String(run.id), known[String(run.id)]])));
   }
 }
 
@@ -416,11 +422,11 @@ async function readRunAnnotations({ github, repo, runs, stateDir }: RunAnnotatio
  */
 async function annotationsOf({ github, repo, run }: RunRef): Promise<string[]> {
   const body = await github.api(`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
-  const messages = [];
-  const failedJobs = asArray(body?.jobs, "jobs").filter((candidate) => candidate.conclusion === "failure");
+  const messages: string[] = [];
+  const failedJobs = jobsOf(body).filter((candidate) => candidate.conclusion === "failure");
   for (const job of failedJobs) {
-    const notes = asArray(await github.api(`repos/${repo}/check-runs/${job.id}/annotations?per_page=100`), "annotations");
-    messages.push(...notes.map((note) => String(note?.message ?? "")));
+    const notes = asArray(await github.api(`repos/${repo}/check-runs/${job.id}/annotations?per_page=100`), "annotations").map(annotationMessage);
+    messages.push(...notes);
   }
   return messages;
 }
@@ -431,15 +437,17 @@ async function annotationsOf({ github, repo, run }: RunRef): Promise<string[]> {
  */
 function jsonStore(path: string) {
   return {
-    read(): Record<string, any> {
+    read(): AnnotationCache {
       const text = textIfPresent(path);
       if (text === undefined) return {};
       const parsed = JSON.parse(text);
-      return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      return isAnnotationCache(parsed) ? parsed : {};
     },
-    write(value: Record<string, any>) { replaceFile(path, `${JSON.stringify(value)}\n`); },
+    write(value: AnnotationCache) { replaceFile(path, `${JSON.stringify(value)}\n`); },
   };
 }
+
+const isAnnotationCache = (value: unknown): value is AnnotationCache => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function textIfPresent(path: string): string | undefined {
   try {
@@ -460,9 +468,20 @@ function replaceFile(path: string, text: string) {
   writeFileSync(temporary, text);
   renameSync(temporary, path);
 }
-export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: TrunkRunsQuery): Promise<Record<string, any>[]> {
+function runsOf(body: unknown): RunAnswer[] {
+  return asArray(answerOf(body, isRunsAnswer).workflow_runs, "workflow_runs").map((run) => answerOf(run, isRunAnswer));
+}
+
+function jobsOf(body: unknown): JobAnswer[] {
+  const jobs: unknown = answerOf(body, isJobsAnswer).jobs;
+  return asArray(jobs, "jobs").map((job) => answerOf(job, isJobAnswer));
+}
+
+const isJobAnswer = (value: unknown): value is JobAnswer => value !== null && value !== undefined;
+
+export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: TrunkRunsQuery): Promise<RunAnswer[]> {
   const body = await ifTheRepositoryHasIt({ github, repo, workflow }, () => github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`));
-  return asArray(body?.workflow_runs, "workflow_runs");
+  return runsOf(body);
 }
 /**
  * The newest merge into `main`, by the pull request's own `merged_at`. NOT the newest commit: `main` carries "Merge origin/main into <branch>"
@@ -474,7 +493,7 @@ export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: Tr
  */
 export async function readLastMerge({ github, repo }: Repository): Promise<number> {
   const pulls = asArray(await github.api(`repos/${repo}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=${MERGED_PULLS_WINDOW}`), "pulls");
-  const merged = pulls.map((pull) => Date.parse(pull?.merged_at)).filter(Number.isFinite);
+  const merged = pulls.map((pull) => Date.parse(String(answerOf(pull, isPullAnswer).merged_at))).filter(Number.isFinite);
   if (merged.length === 0) throw new RangeError(`none of the ${MERGED_PULLS_WINDOW} most recently updated closed pull requests was merged, so no merge time is known`);
   return Math.max(...merged);
 }

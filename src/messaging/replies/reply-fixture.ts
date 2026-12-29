@@ -9,7 +9,7 @@ import type { Readers } from "../placeholders.types.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply } from "./reply.ts";
 import type { SendOutcome } from "./reply.types.ts";
-import type { CountedRead, CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
+import type { CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
 
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
@@ -84,10 +84,12 @@ export function refusalOf(outcome: SendOutcome) {
  */
 export function fixtureReaders(overrides: Partial<Readers> = {}) {
   const calls: Record<string, number> = {};
-  const counted = (name: string, read: CountedRead) => async (...arguments_: any[]) => {
-    calls[name] = (calls[name] ?? 0) + 1;
-    return Reflect.apply(read, undefined, arguments_);
-  };
+  const counted: CountedReader = (name, read) => new Proxy(read, {
+    apply: async (target, _self, given) => {
+      calls[name] = (calls[name] ?? 0) + 1;
+      return Reflect.apply(target, undefined, given);
+    },
+  });
   const readers = fixtureReaderTable(counted, overrides);
   return { readers, calls };
 }
@@ -117,7 +119,7 @@ function suppliedReaders(counted: CountedReader) {
   return ({
     issue: counted("issue", async (number: number) => ({ number, state: "open", labels: ["ready", "lane:any", "in-progress"] })),
     pr: counted("pr", async (number: number) => ({ number, state: "merged", review: "APPROVED" })),
-    run: counted("run", async () => ({ conclusion: "failure" })),
+    run: counted("run", async () => ({ status: "completed", conclusion: "failure" })),
     ready: counted("ready", async () => ({ count: 7 })),
     lastMerge: counted("lastMerge", async () => ({ at: NOW - (3 * HOUR + 12 * MINUTE) })),
     unit: counted("unit", async () => ({ state: "active" })),

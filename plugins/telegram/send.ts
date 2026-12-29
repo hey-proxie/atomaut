@@ -3,6 +3,7 @@
  */
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { Attempted, ChannelFlag, ChatFor, ChatIds, ChatSettingsWithToken, Destinations, EditOutcome, EditRequest, FailedAttempt, FetchResponse, KeyboardButton, MessageRouting, PartProgress, PartsSend, PayloadParts, PinOutcome, PinRequest, PostInput, ProviderParts, Responded, RetryFlag, SendInput, SendOutcome, SendRequest, Taken, TelegramProviderOptions, TelegramSendErrorOptions, Wire } from "./send.types.ts";
+import type { SentResult, TelegramBody } from "./wire.types.ts";
 
 /**
  * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract.ts`). They are written out here because
@@ -193,7 +194,7 @@ function isNotModified(error: unknown): boolean {
  * @param method the Bot API method
  * @param payload what is posted
  */
-async function callOnce(wire: Wire, method: string, payload: Record<string, unknown>): Promise<Record<string, any>> {
+async function callOnce(wire: Wire, method: string, payload: Record<string, unknown>): Promise<unknown> {
   const first = await attempt(wire, method, payload);
   if (first.ok) return first.result;
   if (isNotModified(first.error)) throw first.error;
@@ -273,20 +274,24 @@ async function answerOf(response: FetchResponse, token: Secret, method: string):
   return { ok: false, error };
 }
 
+const isBody = (body: unknown): body is TelegramBody => body !== null && typeof body === "object";
+
+const isSentResult = (result: unknown): result is SentResult => result !== null && typeof result === "object";
+
 /**
  * Returns the JSON body, or `{}` when there is none to read. Telegram's own failures are JSON; a proxy's error page is not, and the status alone then says what happened.
  * @param response the answer to read
  */
-async function readBody(response: Response | Record<string, any>): Promise<Record<string, any>> {
+async function readBody(response: Response): Promise<TelegramBody> {
   try {
-    const body = await response.json();
-    return body !== null && typeof body === "object" ? body : {};
+    const body: unknown = await response.json();
+    return isBody(body) ? body : {};
   } catch {
     return {};
   }
 }
 
-function retryAfterOf(body: Record<string, any>, response: Response | Record<string, any>): number | undefined {
+function retryAfterOf(body: TelegramBody, response: Response): number | undefined {
   const fromBody = Number(body.parameters?.retry_after);
   if (Number.isFinite(fromBody) && fromBody >= 0) return fromBody;
   const fromHeader = Number(response.headers?.get?.("retry-after"));
@@ -301,8 +306,9 @@ function retryAfterOf(body: Record<string, any>, response: Response | Record<str
  */
 async function sendPart(wire: Wire, payload: Record<string, unknown>): Promise<string> {
   const result = await callOnce(wire, "sendMessage", payload);
-  if (!Number.isSafeInteger(result.message_id)) throw refused(wire, new TelegramSendError("telegram sendMessage failed: no message_id in the reply"), { retried: false });
-  return String(result.message_id);
+  const messageId = isSentResult(result) ? result.message_id : undefined;
+  if (!Number.isSafeInteger(messageId)) throw refused(wire, new TelegramSendError("telegram sendMessage failed: no message_id in the reply"), { retried: false });
+  return String(messageId);
 }
 
 /**

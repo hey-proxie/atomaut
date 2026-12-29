@@ -220,13 +220,13 @@ describe("a message that can no longer be answered has its keyboard taken off (a
     const order: unknown[] = [];
     const forward = createForwarder({
       answers: replying(String(REQUEST_MESSAGE)), converse: async () => {}, log: () => {},
-      send: async ({ text }) => { order.push(`send ${text}`); }, clearKeyboard: async (ref) => { order.push(`clear ${ref}`); },
+      send: async ({ text }) => { order.push(`send ${text}`); return {}; }, clearKeyboard: async (ref) => { order.push(`clear ${ref}`); },
     });
     await forward(mint(inbound, pressUpdate(60)));
     assert.deepEqual(order, [`clear ${REQUEST_MESSAGE}`, "send That was already answered."]);
 
     const quiet: unknown[] = [];
-    const none = createForwarder({ answers: replying(null), converse: async () => {}, log: () => {}, send: async () => {}, clearKeyboard: async (ref) => { quiet.push(ref); } });
+    const none = createForwarder({ answers: replying(null), converse: async () => {}, log: () => {}, send: async () => ({}), clearKeyboard: async (ref) => { quiet.push(ref); } });
     await none(mint(inbound, pressUpdate(61)));
     assert.deepEqual(quiet, []);
   });
@@ -237,7 +237,7 @@ describe("a message that can no longer be answered has its keyboard taken off (a
     const sent: unknown[] = [];
     const forward = createForwarder({
       answers: replying("501"), converse: async () => {}, log: (line) => { logged.push(line); },
-      send: async ({ text }) => { sent.push(text); }, clearKeyboard: async () => { throw new Error("message to edit not found"); },
+      send: async ({ text }) => { sent.push(text); return {}; }, clearKeyboard: async () => { throw new Error("message to edit not found"); },
     });
     await forward(mint(inbound, pressUpdate(62)));
     assert.deepEqual(sent, ["That was already answered."]);

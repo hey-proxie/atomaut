@@ -1,8 +1,8 @@
 // @ts-check
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { composeAnnouncementDigest } from "./answers/digest-text.ts";
 import { composeDigest, composeText, planNotification, resolveConfig } from "./core.ts";
 import { DAY, harness, HOUR, incident, request, START } from "./core-fixture.ts";
@@ -42,7 +42,7 @@ describe("the planner and the composers", () => {
     const run = harness();
     await run.tick([request(801)]);
     assert.equal(run.lines()[0].text, run.provider.sent[0].text);
-    assert.ok(run.lines()[0].text.endsWith("\nhttps://example.test/801"));
+    assert.ok(present(run.lines()[0].text, "the text of the line").endsWith("\nhttps://example.test/801"));
   });
 
   test("the digest says how many it could not fit, and never exceeds maxText", () => {

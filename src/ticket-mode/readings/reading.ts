@@ -12,7 +12,7 @@
  * starts, and `cadenceDays` how many days one period lasts. `text` is plain text of at most {@link MAX_TEXT} characters, with no markdown table (Telegram shows the pipes as pipes). `misses` lists only the targets MISSED in this
  * period, never one that could not be read or was not read here: a target that was not measured is not a miss, and must not start or continue a run.
  */
-import type { Fields, Miss, ReadingParse } from "./reading.types.ts";
+import type { CheckedFields, Fields, Miss, ReadingParse } from "./reading.types.ts";
 
 /** The only `schema` this reads: a reading of another is refused, and a project's newer reading is then not announced until the board is updated. */
 export const READING_SCHEMA = 1;
@@ -123,8 +123,8 @@ const isMiss = (value: unknown): value is Miss => isObject(value) && MISS_FIELDS
 
 /** The reading of `fields`, which {@link problemWith} found nothing wrong with: the contract's own fields and no others. PURE. */
 function readingOf(fields: Fields): Reading {
-  const { name, title, period, cadenceDays, text, misses } = fields as Record<string, any>;
-  return { schema: READING_SCHEMA, name, ...(title !== undefined && { title }), period, cadenceDays, text, misses: misses.map(({ id, label, value, target }: Miss) => ({ id, label, value, target })) };
+  const { name, title, period, cadenceDays, text, misses } = fields as CheckedFields;
+  return { schema: READING_SCHEMA, name, ...(title !== undefined && { title }), period, cadenceDays, text, misses: misses.map(({ id, label, value, target }) => ({ id, label, value, target })) };
 }
 
 /** How many whole days `later` comes after `earlier` (two periods), or null when either is not a date. PURE. */

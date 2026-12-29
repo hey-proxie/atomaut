@@ -9,6 +9,7 @@ import { hostFilePath } from "../install/paths.ts";
 import { classifyText, VERDICT } from "./classify.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { checkMessage } from "./ledger/record-program.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 import type { ApprovalCheck, ApprovalResult, Ask, AskState, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, RefusalInput, Reply, SessionQueueDependencies, StatusInput } from "./session-queue.types.ts";
@@ -149,7 +150,7 @@ function closeAsk(desk: Desk, { id, result, handFix }: Closing): Reply {
  * What has happened to each ask, folded from the ledger. Take and done are ledger lines with no key, so the notification fold never reads them, and the queue file is never rewritten while the chairman's session reads it.
  * @param lines the ledger lines, queue lines among them
  */
-function outcomes(lines: Record<string, any>[]): Map<string, AskState> {
+function outcomes(lines: LedgerLine[]): Map<string, AskState> {
   const folded = new Map<string, AskState>();
   for (const line of lines) {
     if (line.direction === QUEUE_DIRECTION && typeof line.id === "string") folded.set(line.id, stateAfter(folded.get(line.id) ?? { taken: false, done: null }, line));
@@ -157,7 +158,7 @@ function outcomes(lines: Record<string, any>[]): Map<string, AskState> {
   return folded;
 }
 
-function stateAfter(state: AskState, line: Record<string, any>): AskState {
+function stateAfter(state: AskState, line: LedgerLine): AskState {
   return { taken: state.taken || line.op === "take", done: line.op === "done" ? line : state.done };
 }
 
@@ -180,9 +181,9 @@ export function statusLine({ asks, lines }: StatusInput): string {
  * When the chairman's session last ran `list` or `take`, or null if it never has.
  * @param lines the delivery ledger lines
  */
-export function lastRead(lines: Record<string, any>[]): string | null {
+export function lastRead(lines: LedgerLine[]): string | null {
   const reads = lines.filter((line) => line.direction === QUEUE_DIRECTION && line.op === "read");
-  return reads.length === 0 ? null : reads.at(-1)?.ts;
+  return reads.length === 0 ? null : reads.at(-1)?.ts ?? null;
 }
 
 /**
@@ -227,7 +228,7 @@ function fieldProblem(name: string, value: string): string | null {
  * @param check.ref the message ref the OK names
  * @param check.words the chairman's own words from stdin
  */
-export function verifyApproval(lines: Record<string, any>[], { ref, words }: ApprovalCheck): ApprovalResult {
+export function verifyApproval(lines: LedgerLine[], { ref, words }: ApprovalCheck): ApprovalResult {
   const hasButtonAnswer = lines.some((line) => line.direction === "answer" && line.step === FORME_STEP && line.via === "button" && line.messageRef === ref);
   if (hasButtonAnswer) return { ok: true };
   return checkMessage(lines, { ref, text: words });
@@ -285,11 +286,11 @@ async function perform(queue: ReturnType<typeof createSessionQueue>, { verb, pos
   if (verb === "status") return { lines: [queue.status()], code: EXIT.ok };
   const one = (outcome: Reply) => ({ lines: [outcome.say], code: outcome.outcome === "refused" ? EXIT.refused : EXIT.ok });
   if (verb === "take") return one(queue.take(expectArguments(positionals, 1)[0]));
-  if (verb === "done") return one(queue.done({ id: expectArguments(positionals, 1)[0], result: values.result ?? "", handFix: values["hand-fix"] === true }));
+  if (verb === "done") return one(queue.done({ id: expectArguments(positionals, 1)[0], result: String(values.result ?? ""), handFix: values["hand-fix"] === true }));
   if (verb !== "add") throw new Refusal(USAGE);
   expectArguments(positionals, 0);
   if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's OK: a message ref> is required");
-  return one(queue.add({ ref: values.message, words: await stdin(), what: values.what ?? "", why: values.why ?? "", resultWanted: values["result-wanted"] ?? "" }));
+  return one(queue.add({ ref: values.message, words: await stdin(), what: String(values.what ?? ""), why: String(values.why ?? ""), resultWanted: String(values["result-wanted"] ?? "") }));
 }
 
 function expectArguments(positionals: string[], count: number): string[] {
@@ -298,7 +299,7 @@ function expectArguments(positionals: string[], count: number): string[] {
 }
 
 function exitCodeFor(error: Error): number {
-  const isUsage = (error as any).code?.startsWith?.("ERR_PARSE_ARGS") === true;
+  const isUsage = (error as NodeJS.ErrnoException).code?.startsWith?.("ERR_PARSE_ARGS") === true;
   return isUsage || error instanceof Refusal || error instanceof MessagingConfigRefusal ? EXIT.refused : EXIT.failed;
 }
 

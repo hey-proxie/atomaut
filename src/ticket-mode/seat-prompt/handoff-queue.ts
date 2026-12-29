@@ -15,7 +15,7 @@ import { stateEntryPath } from "../../host/host-config.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";
-import type { BacklogHandoff, BacklogRow, DropHandoffOptions, FileReader, HandoffEntry, QueuedFields, QueuedLine, QueueHandoffOptions, RosterFile } from "./handoff-queue.types.ts";
+import type { BacklogHandoff, BacklogRow, DropHandoffOptions, FileReader, HandoffEntry, QueuedFields, QueuedLine, QueueHandoffOptions, QueueLineRead, RosterFile } from "./handoff-queue.types.ts";
 
 /**
  * HOW LONG AN FYI WAITS FOR A REAL ORDER BEFORE IT IS DROPPED (chairman, 2026-10-04, #3562): an order that asks nothing of a lead seat never wakes
@@ -80,7 +80,7 @@ function queueText(path: string, read: FileReader): string {
   try {
     return String(read(path, "utf8"));
   } catch (error) {
-    if ((error as any)?.code === "ENOENT") return "";
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return "";
     throw error;
   }
 }
@@ -161,7 +161,7 @@ function addToBacklog(bySession: Map<string, BacklogRow>, handoff: BacklogHandof
  * @param order the queued order as read, or any value
  */
 export function declaresDecision(order: unknown): boolean {
-  return (order as any)?.decision === true;
+  return (order as QueueLineRead)?.decision === true;
 }
 
 /**
@@ -170,7 +170,7 @@ export function declaresDecision(order: unknown): boolean {
  *  @returns the id this line retires, or `null` if it queues one
  */
 export function deliveredId(entry: unknown): string | null {
-  const id = (entry as any)?.delivered;
+  const id = (entry as QueueLineRead)?.delivered;
   return typeof id === "string" ? id : null;
 }
 
@@ -180,7 +180,7 @@ export function deliveredId(entry: unknown): string | null {
  *  @returns the id this line retires as DROPPED, or `null`
  */
 export function droppedId(entry: unknown): string | null {
-  const id = (entry as any)?.dropped;
+  const id = (entry as QueueLineRead)?.dropped;
   return typeof id === "string" ? id : null;
 }
 

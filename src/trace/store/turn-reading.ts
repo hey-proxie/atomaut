@@ -221,7 +221,7 @@ function blocksOf(records: Rec[], { id, first, last }: MessagePosition): Rec[] {
  */
 function callsMade(records: Rec[], group: MessageGroup): ToolCall {
   const calls = blocksOf(records, group)
-    .flatMap(({ record }) => (Array.isArray(record.message.content) ? record.message.content : []))
+    .flatMap(({ record }) => (Array.isArray(record.message?.content) ? record.message.content : []))
     .filter((block: TypedBlock) => block?.type === "tool_use");
   return {
     tools: calls.map((call: NamedCall) => String(call.name)),

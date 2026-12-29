@@ -32,8 +32,11 @@ export type OrderTextFields = { ref: string; row: RowRef; text: string; from?: s
 /** What loading the gate gave: its parser, or the reason it could not be loaded. */
 export type GateLoad = { parseWaits: ParseWaits; } | { reason: string; };
 
+/** What a runner that ran to an end gave back, as far as a test says it. */
+export type AnsweredRan = Partial<{ status: number; stdout: string; stderr: string }>;
+
 /** The options of a test run of the command: the project's messaging, the caller's environment and stdin, the ledger's lines and what the runner returns. */
-export type CommandRunOptions = { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; ran?: Partial<Ran>; };
+export type CommandRunOptions = { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; ran?: AnsweredRan; crash?: Error; };
 
 /** The body of a test: a function that runs its checks, and may wait for them. */
 export type TestBody = () => void | Promise<void>;

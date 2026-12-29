@@ -12,6 +12,7 @@ import { runCiBodyReports } from "../acceptance-commands/acceptance-report-and-c
 import { isOwned } from "../ownership/owned-path-signoff.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { REPO } from "../project/project-identity.ts";
 import { checkBody, EXIT_NOTHING_SENT, main, standingAgainstRegion } from "../pulls/pr-open.ts";
 import { fileOverlapReason } from "../row-claim/file-overlap-rule.ts";
 import { acceptanceFileForBranch, BODY_EXEMPT_AUTHORS, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
@@ -234,6 +235,9 @@ test("the reader is importable through the declared public interface, and not on
 
 const verdictLines = (lines: string[]) => lines.filter((line) => line.startsWith("ACCEPTANCE:"));
 
+/** What the `git` stand-ins answer `commandArguments` for the origin, and for every other read: the commit. */
+const originOrCommit = (commandArguments: string[]) => (commandArguments[0] === "remote" ? `https://github.com/${REPO}.git` : "deadbeef");
+
 const mainWith = (body: string, { added, written, mode = "create", onBase = [], baseUnreadable = false }: MainWithOptions) => {
   const error: string[] = [];
   const sent: string[][] = [];
@@ -244,7 +248,7 @@ const mainWith = (body: string, { added, written, mode = "create", onBase = [], 
       if (baseUnreadable) throw new Error("fatal: not a tree object");
       return onBase.join("\0");
     }
-    return "deadbeef";
+    return originOrCommit(commandArguments);
   };
   const code = main({ argv: [mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/example-1"]), "--body", body], dependencies: {
     run: (commandArguments) => { sent.push(commandArguments); }, git, prHead: () => ({ ref: "agent/example-1", oid: "deadbeef" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => null,
@@ -337,7 +341,7 @@ const runWithoutWriter = (git: GitSeam) => {
   return { code, err: printed.join("") };
 };
 
-const namingGit = (...files: string[]) => (commandArguments: string[]) => (commandArguments.includes("--abbrev-ref") ? "agent/example-1" : (commandArguments[0] === "diff" ? ["src/x.ts", ...files].join("\0") : "deadbeef"));
+const namingGit = (...files: string[]) => (commandArguments: string[]) => (commandArguments.includes("--abbrev-ref") ? "agent/example-1" : (commandArguments[0] === "diff" ? ["src/x.ts", ...files].join("\0") : originOrCommit(commandArguments)));
 
 test("pr-open: with no writer wired the FILE STEP is off, so a direct caller whose git seam names no file is not refused by it (the body check still is)", () => {
   const none = runWithoutWriter(namingGit());

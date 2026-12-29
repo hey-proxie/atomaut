@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
+import { asWritten } from "../ledger/ledger.ts";
 import { CEO_FREE, chairmanUpdate, converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { CaseKit, PromptOrder } from "./converse-fixture.test.support.types.ts";
 
@@ -55,7 +57,7 @@ async function assertMessageLost(run: ReturnType<typeof harness>) {
   assert.match(run.provider.sent[1].text, /nothing was delivered\. Please send it again\.$/);
   const line = converseLineOf(run.ledgerLines());
   assert.ok(line, "the ledger holds the converse line");
-  assert.deepEqual([line.verdict, line.taker, line.handoff, line.refusals.length], ["refused", null, null, 2], "both refusals are kept in the ledger");
+  assert.deepEqual([line.verdict, asWritten(line).taker, asWritten(line).handoff, present(line.refusals, "the refusals of the line").length], ["refused", null, null, 2], "both refusals are kept in the ledger");
 }
 
 /**
@@ -79,9 +81,9 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
     }
     assert.ok(sent.text.includes("\n\nwhy did the merge queue stall?"), "the chairman's words come after what is said about them");
     const line = converseLineOf(run.ledgerLines());
-    assert.deepEqual([line.verdict, line.delivery, line.taker, line.handoff], ["rerouted-to-ceo", "delivered", FALLBACK_RECIPIENT, null]);
+    assert.deepEqual([line.verdict, line.delivery, line.taker, asWritten(line).handoff], ["rerouted-to-ceo", "delivered", FALLBACK_RECIPIENT, null]);
     assert.equal(run.ledgerLines().filter((candidate) => candidate.origin === "converse").length, 1, "one line per message");
-    assert.match(line.refusals[0], /^NOT PROMPTED, AND NOT QUEUED: /, "the queue's refusal is kept in the ledger, first line");
+    assert.match(present(line.refusals, "the refusals of the line")[0], /^NOT PROMPTED, AND NOT QUEUED: /, "the queue's refusal is kept in the ledger, first line");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, PASSED_SEAT_ABSENT]);
   });
 
@@ -97,7 +99,7 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
     assert.ok(sent.text.includes(`because the ${RECIPIENT}'s queue refused it: NOT PROMPTED, AND NOT QUEUED: "liaison" already has ${DEEP} order(s) waiting`), "the line names the reason");
     assert.ok(sent.text.split("why did the merge queue stall?").length === 2, "the refusal text, which repeats the message, is cut to its first line: the words appear once");
     const line = converseLineOf(run.ledgerLines());
-    assert.deepEqual([line.verdict, line.taker, line.handoff], ["rerouted-to-ceo", FALLBACK_RECIPIENT, null]);
+    assert.deepEqual([line.verdict, line.taker, asWritten(line).handoff], ["rerouted-to-ceo", FALLBACK_RECIPIENT, null]);
     assert.ok(!JSON.stringify(line).includes("why did the merge queue stall?"), "the ledger holds refs and a verdict, never the chairman's words");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, PASSED_REFUSED]);
   });
@@ -108,7 +110,8 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
     const result = await run.converse.forward(run.accept(chairmanUpdate(7)));
     assert.equal(result.outcome, "rerouted-to-ceo");
     assert.deepEqual(run.delivered().map((sent) => sent.label), [FALLBACK_RECIPIENT]);
-    assert.match(converseLineOf(run.ledgerLines()).refusals[0], /not in the queue file/);
+    const { refusals } = converseLineOf(run.ledgerLines());
+    assert.match(present(refusals, "the refusals of the line")[0], /not in the queue file/);
   });
 
   test("a BUSY ceo cannot take what the liaison's queue refused: nothing is queued for it, and the chairman is asked to send the message again", async () => {

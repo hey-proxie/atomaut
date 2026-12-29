@@ -11,6 +11,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { memoryDrain } from "../pool/pool-fixture.ts";
+import type { QueueView } from "../queue-view/queue-view.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { nextVersion, toolFolderReads } from "./update-next.ts";
@@ -104,16 +105,16 @@ function boardWith(next: NextVersionRead | undefined) {
 test("A11-217: /api/queue tells the page the version an update is moving to, beside the version the instance runs, and null when none is", async () => {
   let moving: string | null = null;
   const { api } = boardWith(() => moving);
-  const [, calm] = await api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, calm] = await api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.deepEqual(calm.update, { version: "v0.273.0", note: null, next: null });
   moving = "v0.280.0";
-  const [, building] = await api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, building] = await api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.deepEqual(building.update, { version: "v0.273.0", note: null, next: "v0.280.0" }, "a normal update leaves no drain note, and the page learns its target from next");
 });
 
 test("A11-217: a tool folder that cannot be read leaves /api/queue answering, with no target", async () => {
   const { api } = boardWith(() => { throw new Error("EACCES: versions/ cannot be read"); });
-  const [status, queue] = await api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [status, queue] = await api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.equal(status, 200);
   assert.equal(queue.update.next, null);
 });
@@ -122,7 +123,7 @@ test("A11-217: with no seam, the board reads the tool folder of its own home, an
   const kept = useHome(temporaryDirectory("ticket-next-home-"));
   const { api } = boardWith(undefined);
   try {
-    const [, queue] = await api("GET", "/api/queue", { body: {} }) as [number, any];
+    const [, queue] = await api("GET", "/api/queue", { body: {} }) as [number, QueueView];
     assert.equal(queue.update.next, null);
   } finally {
     restoreHome(kept);

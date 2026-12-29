@@ -8,6 +8,7 @@ import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../
 import type { QueueHead } from "../../board-view/queue-head.types.ts";
 import type { AfterMergeLine, CheckHead, PullHead, StackBaseRecord, WaitOn } from "../../board-view/view-types-and-filters.ts";
 import type { CiHold } from "../../ci-spend/store.types.ts";
+import type { PlanHeld } from "../../held-plans/held-plans.types.ts";
 import type { OutcomeRun } from "../../outcomes/index.types.ts";
 import type { CrashRetry } from "../../outside-calls/crash-retry.types.ts";
 import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.types.ts";
@@ -82,6 +83,8 @@ export type Entry = Readonly<{
   previousPlan?: readonly string[];
   /** Set on a planning run queued again because the board refused the plan its last run wrote, which that run was parked on (A11-487): the board's words, which its brief carries. Dropped once a plan is attached. */
   planRefused?: string;
+  /** Set on a planning run queued to amend a held plan (HEY-589): what it was held on, why it did not go through and the new Decision lines, which its brief carries. Kept until the ticket is planned. */
+  planHeld?: PlanHeld;
   /** The board release that last checked again the refused plan this planning run was parked on (A11-487), kept on the fresh planning run that check queues, so a card is checked once per release. */
   resettledOn?: string;
   /** The addresses of the merged pull requests whose findings the last planning brief of this run gave its planner, so its plan can be held to naming each (A11-167). */

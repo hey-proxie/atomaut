@@ -1,5 +1,5 @@
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { SavedChoice } from "../read-routes.ts";
+import type { SavedChoice, WritersView } from "../read-routes.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Board } from "./board-types.types.ts";
@@ -12,3 +12,6 @@ export type WriterChoiceGiven = Readonly<{ settings: TicketSettings; saved: Save
 
 /** The model and effort a new-ticket request is stamped with. */
 export type WriterChoice = Readonly<{ model: string; effort: string }>;
+
+/** What an agent's new-ticket request answers: the new-ticket runs, and the id of the run it made. */
+export type AgentWriterAnswer = WritersView & Readonly<{ id: string }>;

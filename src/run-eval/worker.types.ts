@@ -1,4 +1,5 @@
 import type { Keywords, Ticket } from "../plugins/contracts/tracker-records.types.ts";
+import type { TranscriptUsage } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
 import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 
@@ -27,4 +28,4 @@ export type EvalSettingsOptions = { model: string; place: Place; host: HostBrief
 export type WorkerArgumentsOptions = { name: string; model: string; effort: string; ticketDir: string };
 
 /** The usage a worker's result reports: its per-model usage, and its usage as a whole. */
-export type ResultUsage = { modelUsage?: Record<string, Record<string, number>>; usage?: unknown };
+export type ResultUsage = { modelUsage?: Record<string, Record<string, number>>; usage?: TranscriptUsage };

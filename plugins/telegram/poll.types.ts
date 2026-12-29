@@ -1,4 +1,4 @@
-import type { Handled } from "../../src/messaging/inbound.types.ts";
+import type { Accepted, Handled } from "../../src/messaging/inbound.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
@@ -6,7 +6,7 @@ import type { LinePrinter } from "./index.types.ts";
 import type { ChairmanIds } from "./pair.types.ts";
 import type { PollingProvider } from "./poll.ts";
 import type { fakeTelegram } from "./poll-fixture.ts";
-import type { Reply } from "./poll-fixture.types.ts";
+import type { FixtureUpdate,Reply } from "./poll-fixture.types.ts";
 
 /** The options of a Telegram polling provider: the bot's token, the chats, and the seams a test replaces. */
 export type PollingProviderOptions = {
@@ -18,7 +18,7 @@ export type PollingProviderOptions = {
 export type DeleteTarget = { chatId: number; messageId: number | null; };
 
 /** What one poll answers: the updates it got and the offset that confirms them. */
-export type Batch = { updates: any[]; cursor: number | undefined; };
+export type Batch = { updates: unknown[]; cursor: number | undefined; };
 
 /** What a long poll is asked from: the offset, and the signal that ends it. */
 export type PollRequest = { cursor: number | undefined; signal?: AbortSignal };
@@ -27,7 +27,7 @@ export type PollRequest = { cursor: number | undefined; signal?: AbortSignal };
 export type CallOptions = { signal?: AbortSignal; timeoutMs?: number; };
 
 /** One Telegram Bot API method, as a function: the method's name, its payload and its call options. */
-export type Caller = (method: string, payload: Record<string, unknown>, options?: CallOptions) => Promise<any>;
+export type Caller = (method: string, payload: Record<string, unknown>, options?: CallOptions) => Promise<unknown>;
 
 /** The Telegram access a caller is built with: the token, the fetch, the API address and the redacting fetch. */
 export type CallerOptions = { token: Secret; fetch: typeof fetch; apiBase: string; redactingFetch: RedactingFetch; };
@@ -49,12 +49,12 @@ export type Clock = () => number;
 
 /** The handlers each update of a batch goes through: the core's inbound handler, the button answerer and the performer. */
 export type HandlerParts = {
-  inbound: { handle: (update: unknown) => Handled; }; answer: (update: any) => Promise<void>;
+  inbound: { handle: (update: unknown) => Handled; }; answer: (update: unknown) => Promise<void>;
   perform: (action: Handled) => Promise<void>;
 };
 
 /** A forwarding hook: called with each message the core accepted for the chairman. */
-export type ForwardHook = (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
+export type ForwardHook = (accepted: Accepted) => Promise<void> | void;
 
 /** The options of the parts a listener's loop works with: the provider, the inbound handler, the chairman, the hook and the log. */
 export type PartsOptions = {
@@ -103,11 +103,11 @@ export type ReplyOptions = { provider: PollingProvider; log: LinePrinter; action
 export type AnswererOptions = { provider: PollingProvider; chairman: Chairman; log: LinePrinter; };
 
 /** Answers the button press of one update, if it carries one. */
-export type Answerer = (update: any) => Promise<void>;
+export type Answerer = (update: unknown) => Promise<void>;
 
 
 /** The options of a test's main run: the answers to the first polls, the stop call, the updates held, and whether the chairman is paired and the key declared. */
-export type MainHarnessOptions = { script?: Reply[]; stopAfter?: number; updates?: any[]; paired?: boolean; withKey?: boolean; };
+export type MainHarnessOptions = { script?: Reply[]; stopAfter?: number; updates?: FixtureUpdate[]; paired?: boolean; withKey?: boolean; };
 
 /** The fake Telegram a test's listener polls: what `fakeTelegram` returns. */
 export type FakeTelegramHandle = ReturnType<typeof fakeTelegram>;

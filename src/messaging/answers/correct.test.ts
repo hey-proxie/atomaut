@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { PROVENANCE } from "../answers.ts";
+import type { RowRef } from "../answers.types.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import type { Ledger } from "../ledger/record.types.ts";
 import { latestBrief, requestEvent } from "../sources/requests.ts";
@@ -101,15 +102,15 @@ export function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: FakeG
   return {
     row, calls,
     async readRow() { return { state: "OPEN", labels: [...row.labels], comments: row.comments }; },
-    async comment(_row: any, body: string) {
+    async comment(_row: RowRef, body: string) {
       attempt("comment");
       row.comments.push({ body, createdAt: new Date(NOW + row.comments.length).toISOString(), authorAssociation: "MEMBER" });
     },
-    async removeLabel(_row: any, label: string) {
+    async removeLabel(_row: RowRef, label: string) {
       attempt("remove-label");
       row.labels = row.labels.filter((name) => name !== label);
     },
-    async addLabel(_row: any, label: string) {
+    async addLabel(_row: RowRef, label: string) {
       attempt("set-answer");
       row.labels.push(label);
     },

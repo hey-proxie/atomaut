@@ -1,5 +1,4 @@
 // @ts-check
-
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,6 +12,7 @@ import { assertReadOnlyGh, createGhReader, HOST_SOURCES, main, runWatch } from "
 import { ORG_ACCOUNT_LOGINS, ORG_APP_SLUGS, ORG_LOGINS, readLastMerge, readTrunkRuns, readWaitingRows } from "./readers.ts";
 import type { RedMainCase } from "./readers.types.ts";
 import { closedPulls, failingGithub, fakeGithub, freshDirectory, healthy, iso, linesLoggedByWatch, MINUTE, NOW, PULLS, readersFor, REPO, stateFileAged, TRUNK_RUNS, trunkRun, WAITING, waitingRow } from "./readers/readers-fixture.test.support.ts";
+import { unreadGithub } from "./requests-fixture.ts";
 
 describe("readLastMerge", () => {
   test("is the newest merged_at, ignoring a closed-unmerged pull request that was updated more recently", async () => {
@@ -71,7 +71,7 @@ async function assertRedMainMessages({ redSince, minutes, trunk, expected }: Red
   const { readers } = readersFor({ github: healthy({ trunk }) });
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => now });
-  const base = { github: {}, provider, ledger, now: () => now, repo: REPO, milestonesPath: null, failureLogPath: null, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES };
+  const base = { github: unreadGithub(), provider, ledger, now: () => now, repo: REPO, milestonesPath: null, failureLogPath: null, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES };
   await runWatch(base);
   const trunkMessages = provider.sent.filter((message) => /main is red/.test(message.text));
   assert.equal(trunkMessages.length, expected, `${minutes} minutes, ${trunk.length} run(s)`);
@@ -132,7 +132,7 @@ describe("the read-only gh allowlist covers `gh api`", () => {
 
 const ask = async (readers: Parameters<typeof runWatch>[0]["readers"]) => {
   const logged: string[] = ([]);
-  const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
+  const reads = { ...unreadGithub(), issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
   const result = await runWatch({ milestonesPath: null, failureLogPath: null, github: reads, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "23:59", timezone: "UTC" }, log: (line) => { logged.push(line); } });
   return { logged, result };
@@ -144,7 +144,7 @@ describe("what one run costs and what `main` does with the readers", () => {
     const { readers } = readersFor({ github });
     const provider = createFakeProvider();
     const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-    await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES });
+    await runWatch({ milestonesPath: null, failureLogPath: null, github: unreadGithub(), provider, ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES });
     assert.deepEqual(github.calls.map((path) => path.replace(/\?.*$/, "").replace(/^repos\/example\/project\//, "")), [
       "actions/workflows/trunk.yml/runs", "actions/runs",
     ]);
@@ -173,7 +173,7 @@ describe("what one run costs and what `main` does with the readers", () => {
       tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/t", chairmanFile: "~/.config/agent-org/c" },
     }));
     const error: string[] = ([]);
-    const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
+    const reads = { ...unreadGithub(), issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
     const code = await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => { error.push(line); } });
     assert.equal(code, 0);
     assert.deepEqual(error.filter((line) => /cannot-ask|work-tick unit/.test(line)), []);

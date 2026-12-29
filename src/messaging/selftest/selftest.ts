@@ -4,14 +4,17 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { present } from "../../lib/present.ts";
 import { gitIn, liveToolVersion } from "../../lib/versions/tool-version.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { ACKNOWLEDGEMENT, createConverse, FALLBACK_RECIPIENT, realQueue, RECIPIENT } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
-import { createLedger, describeError } from "../ledger/ledger.ts";
+import { asWritten, createLedger, describeError } from "../ledger/ledger.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { ReplyMessage } from "../replies/reply.types.ts";
-import type { AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, Judgement, JudgeWaitingOptions, QueueLocation, RecordedMessage, SelftestOptions, SelftestReading, SettlePendingInput, SettleSentInput, SkipRunInput, Stage, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary, WaitedJudgement } from "./selftest.types.ts";
+import type { AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, Judgement, JudgeWaitingOptions, QueueLocation, RecordedMessage, SeatLine, SelftestOptions, SelftestReading, SettlePendingInput, SettleSentInput, SkipRunInput, Stage, SyntheticUpdate, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary, WaitedJudgement } from "./selftest.types.ts";
 import { readState, RETRY_AFTER_MS, selftestPaths, TAKEN_WITHIN_MS } from "./selftest-state.ts";
+import type { SelftestState } from "./selftest-state.types.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
 const POLL_MS = 5000;
@@ -89,7 +92,7 @@ async function tickAnswer(ports: Omit<Parameters<typeof tickSelftest>[0], "curre
  */
 export async function sendSelftest({ home = homedir(), now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
   const ledger = createLedger({ path: selftestPaths(home).ledger, now });
-  const updateId = 1 + Math.max(0, ...ledger.read().map((line) => (Number.isSafeInteger(line.updateId) ? line.updateId : 0)));
+  const updateId = 1 + Math.max(0, ...ledger.read().map((line) => (Number.isSafeInteger(line.updateId) ? Number(line.updateId) : 0)));
   const port = queue ?? (await realQueue());
   const where = queuePath ?? port.defaultQueuePath?.();
   const handled = createInbound({ ledger, chairman: SYNTHETIC_CHAIRMAN }).handle(syntheticUpdate({ updateId, text: selftestText(updateId), at: now() }));
@@ -117,7 +120,7 @@ async function forwardKeepingThrow(wiring: Parameters<typeof createConverse>[0],
  * @param options.text the words of the message
  * @param options.at when the message was sent, in ms
  */
-export function syntheticUpdate({ updateId, text, at }: SyntheticUpdateParts): Record<string, any> {
+export function syntheticUpdate({ updateId, text, at }: SyntheticUpdateParts): SyntheticUpdate {
   const { userId, chatId } = SYNTHETIC_CHAIRMAN;
   return { update_id: updateId, message: { message_id: updateId, from: { id: userId, is_bot: false, first_name: "selftest" }, chat: { id: chatId, type: "private" }, date: Math.floor(at / 1000), text } };
 }
@@ -154,7 +157,7 @@ export function createRecorder() {
  * @param options.boundMs how long to wait for the entry to be taken
  */
 export async function judgeWaiting(reading: SelftestReading, { now = Date.now, sleep = (ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }), boundMs = TAKEN_WITHIN_MS }: JudgeWaitingOptions = {}) {
-  const handoff = reading.line?.delivery === "queued" ? reading.line.handoff : null;
+  const handoff = reading.line?.delivery === "queued" ? reading.line.handoff ?? null : null;
   const started = now();
   let taken = handoff === null ? null : isEntryLeft(reading, handoff);
   while (handoff !== null && !taken && now() - started < boundMs) {
@@ -183,15 +186,15 @@ export function judge(reading: SelftestReading, taken: boolean | null): Judgemen
 
 function backStage({ line, recorded }: SelftestReading): Stage {
   const heard = recorded.some((message) => message.text === ACKNOWLEDGEMENT);
-  const isAcknowledged = line !== null && line.ackRef !== null && line.ackRef !== undefined && heard;
+  const isAcknowledged = line !== null && line.ackRef !== undefined && heard;
   if (isAcknowledged) return { name: "back", ok: true, note: `the acknowledgement came back through the recorder (${line.ackRef})` };
   return { name: "back", ok: false, note: `the acknowledgement did not come back${line?.error ? `: ${line.error}` : ""}` };
 }
 
 function queueStage({ line, thrown }: SelftestReading): Stage {
   if (line === null) return { name: "queue", ok: false, note: `converse wrote no ledger line${thrown === null ? "" : `: ${thrown}`}` };
-  if (line.verdict === "refused") return { name: "queue", ok: false, note: `neither ${RECIPIENT}'s queue nor ${FALLBACK_RECIPIENT}'s took it: ${line.refusals.join(" | ")}` };
-  if (line.verdict === "unverified") return { name: "queue", ok: false, note: `a queue said it held the message and its entry is not in the queue file: ${line.refusals.join(" | ")}` };
+  if (line.verdict === "refused") return { name: "queue", ok: false, note: `neither ${RECIPIENT}'s queue nor ${FALLBACK_RECIPIENT}'s took it: ${present(line.refusals, "the refusals of a message no queue took").join(" | ")}` };
+  if (line.verdict === "unverified") return { name: "queue", ok: false, note: `a queue said it held the message and its entry is not in the queue file: ${present(line.refusals, "the refusals of a message no queue took").join(" | ")}` };
   const how = line.delivery === "delivered" ? "typed into an idle seat" : `queued, handoff ${line.handoff}`;
   return { name: "queue", ok: true, note: `${line.taker} took it (${how})` };
 }
@@ -208,7 +211,7 @@ function listenStage({ handled }: SelftestReading): Stage {
  * @param taken whether the queued entry has left the queue; null when that is not known yet
  * @param boundMs how long the entry had to leave the queue
  */
-export function seatStage(line: Record<string, any> | null, taken: boolean | null, boundMs: number = TAKEN_WITHIN_MS): Stage {
+export function seatStage(line: SeatLine | null, taken: boolean | null, boundMs: number = TAKEN_WITHIN_MS): Stage {
   if (line?.delivery === "delivered") return { name: "seat", ok: true, note: `${line.taker} was between tasks and was typed into at once` };
   if (line?.delivery !== "queued") return { name: "seat", ok: null, note: "no queue took the order, so no seat could" };
   if (taken === true) return { name: "seat", ok: true, note: `the entry left ${line.taker}'s queue` };
@@ -223,7 +226,7 @@ export function seatStage(line: Record<string, any> | null, taken: boolean | nul
  * @param options.queuePath the queue file, the port's own default when left out
  * @param handoff the id of the queued entry
  */
-export function isEntryLeft({ queue, queuePath }: QueueLocation, handoff: string): boolean {
+export function isEntryLeft({ queue, queuePath }: QueueLocation, handoff: LedgerLine["handoff"]): boolean {
   const path = queuePath ?? queue.defaultQueuePath?.();
   if (path === undefined) throw new Error("selftest: the queue port names no queue file to read back");
   return queue.readHandoffs(path).every((entry) => entry.id !== handoff);
@@ -235,7 +238,7 @@ export function formatReading(verdict: WaitedJudgement, reading: SelftestReading
     ...verdict.stages.map((stage) => `  ${stage.name.padEnd(6)} ${markOf(stage.ok).padEnd(11)} ${stage.note}`),
     `  waited ${Math.round(verdict.waitedMs / 1000)} s for the seat; recorded ${reading.recorded.length} message(s) that were NOT sent to any chat`,
     `ledger: ${reading.ledgerPath}`,
-    `line: ${JSON.stringify(reading.line)}`,
+    `line: ${JSON.stringify(reading.line && asWritten(reading.line))}`,
   ];
 }
 
@@ -310,7 +313,7 @@ function repositoryFilesChanged(lastPassed: string, current: string): string[] |
  * @param path the state file
  * @param state the state to write
  */
-function writeState(path: string, state: Record<string, unknown>) {
+function writeState(path: string, state: SelftestState) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(state)}\n`);
   renameSync(`${path}.tmp`, path);
@@ -331,7 +334,7 @@ function finish({ paths, state, current, verdict, at, updateId, lead }: FinishIn
  * @param options.verdict the judged result of the run
  * @param options.at when the run finished, in ms
  */
-function afterRun(state: Record<string, any>, { version, verdict, at }: AfterRunInput): AfterRunOutcome {
+function afterRun(state: SelftestState, { version, verdict, at }: AfterRunInput): AfterRunOutcome {
   const isPassed = verdict.result === "pass" || verdict.result === "degraded";
   const key = `${version}:${verdict.result}:${verdict.stage}`;
   const isOwed = verdict.result !== "pass" && state.lastReported !== key;
@@ -360,7 +363,7 @@ export function reportText(verdict: VerdictSummary, version: string): string {
 }
 
 async function settlePending({ paths, state, at, queue, queuePath }: SettlePendingInput): Promise<TickOutcome> {
-  const { pending } = state;
+  const pending = present(state.pending, "the run waiting for the seat");
   const port = queue ?? (await realQueue());
   const isTaken = isEntryLeft({ queue: port, queuePath }, pending.handoff);
   if (!isTaken && at - pending.queuedAt < TAKEN_WITHIN_MS) return { lines: [`messaging selftest: still waiting for ${pending.taker} to take ${pending.handoff}`], report: null };
