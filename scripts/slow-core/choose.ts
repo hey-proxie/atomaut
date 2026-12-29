@@ -60,11 +60,11 @@ function isFirstVisit(seen: Set<string>, path: string): boolean {
 function productModules({ root, sources, startedBy }: ChooseInput): Set<string> {
   const byPath = new Map(sources.filter((source) => !TEST_FILE.test(source.path)).map((source) => [source.path, source]));
   const commands = new Set(commandModules(sources).values());
-  const entries = byPath.values().filter((source) => isStarted(source, startedBy) || commands.has(source.path)).map((source) => source.path).toArray();
-  const product = new Set(entries);
-  let level: readonly string[] = entries;
+  const entries = byPath.values().filter((source) => isStarted(source, startedBy) || commands.has(source.path)).toArray();
+  const product = new Set(entries.map((source) => source.path));
+  let level: readonly SourceText[] = entries;
   while (level.length > 0) {
-    level = level.flatMap((path) => readImportsOf(root, byPath.get(path)!)).filter((path) => byPath.has(path) && isFirstVisit(product, path));
+    level = level.flatMap((source) => readImportsOf(root, source)).flatMap((path) => byPath.get(path) ?? []).filter(({ path }) => isFirstVisit(product, path));
   }
   return product;
 }

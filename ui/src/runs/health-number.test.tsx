@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import type { Fetch } from "../api/request.types.ts";
@@ -32,7 +33,7 @@ function pageAnswering(route: string, answer: object | number | "held") {
 
 const poolBar = async (): Promise<HTMLElement> => {
   await waitFor(() => expect(document.querySelector(".pool-bar")).not.toBeNull());
-  return document.querySelector<HTMLElement>(".pool-bar")!;
+  return present(document.querySelector<HTMLElement>(".pool-bar"), "the bar over the runs");
 };
 
 describe("the health number", () => {
@@ -42,7 +43,7 @@ describe("the health number", () => {
     const number = await waitFor(() => {
       const found = [...bar.querySelectorAll<HTMLElement>(".pool-note")].find((note) => /Person interventions/.test(note.textContent ?? ""));
       expect(found).toBeDefined();
-      return found!;
+      return present(found, "the person interventions note");
     });
     expect(number.textContent).toBe("Person interventions today: 4");
     expect(number.getAttribute("title")).toBe(WEEK.map((date, index) => `${date}: ${[2, 0, 0, 1, 0, 3, 4][index]}`).join("\n"));
@@ -107,7 +108,7 @@ async function flakesNoteWhen(answer: Parameters<typeof pageWithFlakes>[0]): Pro
   return waitFor(() => {
     const found = bar.querySelector<HTMLElement>(".pool-flakes");
     expect(found).not.toBeNull();
-    return found!;
+    return present(found, "the flakes in the bar");
   });
 }
 

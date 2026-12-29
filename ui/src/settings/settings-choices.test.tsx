@@ -1,3 +1,4 @@
+import { present } from "../../../src/lib/present.ts";
 import { standOf as settingsOf } from "../../test/settings/settings-stand.ts";
 import { fireEvent, instanceOf, pageOn, PERSONAL, posts, reads, screen, section, standOf, waitFor, within } from "./settings-harness.tsx";
 
@@ -48,7 +49,7 @@ describe("model and effort choices save as soon as they change", () => {
   });
 
   it("shows only the groups the instance has: no Planning without a planner, no Ticket writer without a writer", async () => {
-    const planless = instanceOf({ config: { ...instanceOf().config!, planner: false, writer: false } });
+    const planless = instanceOf({ config: { ...present(instanceOf().config, "the config of the instance"), planner: false, writer: false } });
     await pageOn("models", { stand: standOf(planless) });
     expect(screen.getByRole("heading", { name: "New runs" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Planning" })).toBeNull();

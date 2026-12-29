@@ -132,8 +132,8 @@ export function table(readings: readonly Reading[], { everyS }: Settings): strin
 
 /** How often something waited, what was busy and what was held, over `readings`. PURE. */
 function useRows(readings: readonly Reading[]): Row[] {
-  const answered = readings.filter((each) => each.waiting !== undefined);
-  const waited = answered.length === 0 ? "unknown" : `${answered.filter((each) => each.waiting! > 0).length} of ${answered.length} samples`;
+  const counts = readings.flatMap((each) => each.waiting ?? []);
+  const waited = counts.length === 0 ? "unknown" : `${counts.filter((waiting) => waiting > 0).length} of ${counts.length} samples`;
   return [
     ["something waited in", waited],
     ["busy cores", meanOf(readings, (each) => each.busyCores)],
