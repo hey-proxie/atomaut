@@ -28,9 +28,14 @@ const RULES: readonly StepRule[] = [
 /** What the section says has become of the pull request of `base`, which has not merged. */
 const reviewState = (base: StepBase): string => (base.ended === "closed" ? "was in review (it has since been closed without merging)" : "is still in review");
 
-/** The steps `steps` of a plan, one line each: the pull requests that finished it, and whether it is still in review. */
-const doneLines = (steps: readonly MergedStep[]): string => steps.map(({ step, of, prs, open, counted }) =>
-  `- step ${step} of ${of}${open ? ", open, in review" : ", merged"}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`).join("\n");
+/** The steps `steps` of a plan stacked on `base`, one line each: the pull requests that finished it, and where they stand. */
+const doneLines = (steps: readonly MergedStep[], base: StepBase): string => steps.map((done) => { const { step, of, prs, counted } = done; return `- step ${step} of ${of}${stepState(done, base)}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`; }).join("\n");
+
+/** Where the pull requests `prs` of a step stand, seen from the stacked `base`: closed without merging, still `open`, or merged. */
+function stepState({ prs, open }: MergedStep, base: StepBase): string {
+  if (base.ended === "closed" && prs.includes(base.url)) return ", closed without merging";
+  return open ? ", open, in review" : ", merged";
+}
 
 /**
  * The section for a step the board queued while the pull request of the step before it is still in review (A11-557), which replaces the one for steps already merged: the step before is open, not merged, and this step, the one after the last of `brief`'s steps, is built
@@ -41,5 +46,5 @@ export function stackedStepText(brief: StackedStepBrief): string {
   const last = steps.at(-1);
   const step = (last?.step ?? base.step) + 1;
   const rules = RULES.map((rule, at) => `${at + 1}. ${rule(brief, step)}`).join("\n");
-  return `\n## Steps in review: you are stacked on step ${base.step}\n\nThis ticket's plan has numbered steps, one pull request each. The board queued you while the pull request of step ${base.step} ${reviewState(base)}, and built you on its branch \`${base.branch}\` (the pull request is ${base.url}). These steps are done:\n\n${doneLines(steps)}\n\nThis run does step ${step} of ${last?.of ?? step}, and only that step.\n\n${rules}\n`;
+  return `\n## Steps in review: you are stacked on step ${base.step}\n\nThis ticket's plan has numbered steps, one pull request each. The board queued you while the pull request of step ${base.step} ${reviewState(base)}, and built you on its branch \`${base.branch}\` (the pull request is ${base.url}). These steps are done:\n\n${doneLines(steps, base)}\n\nThis run does step ${step} of ${last?.of ?? step}, and only that step.\n\n${rules}\n`;
 }

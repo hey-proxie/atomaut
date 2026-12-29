@@ -251,6 +251,7 @@ test("HEY-567: a stacked step whose base was closed unmerged is not told the ste
   const closed = retriedStepBrief({ ended: "closed" });
   assert.equal(closed.includes("These steps are merged already"), false, "step 1 did not merge");
   assert.ok(closed.includes("while the pull request of step 1 was in review (it has since been closed without merging), and built you"));
+  assert.ok(closed.includes(`- step 1 of 3, closed without merging: ${STEP_ONE}`));
   assert.ok(closed.includes("If it was closed without merging, look for the replacement pull request of step 1"));
   assert.ok(stackedStepBrief({ drafts: true }).includes("while the pull request of step 1 is still in review, and built you"));
 });

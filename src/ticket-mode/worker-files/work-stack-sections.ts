@@ -80,10 +80,10 @@ ${countingText(last)}`;
 }
 
 /**
- * What a new worker of a step that started stacked is told once the step below has merged: an earlier worker may have left unpublished work on the step's own branch, which lacks the final head of `base`. Nothing for any other run, `last` being the last step done.
+ * What a new worker of a step that started stacked is told once the step below has merged, which is the only way its `base` reaches here: an earlier worker may have left unpublished work on the step's own branch, which lacks the final head of `base`. Nothing for any other run, `last` being the last step done.
  */
 function builtBeforeMergeText(base: StackStepInput["base"], last: MergedStep): string {
-  if (base?.started !== true || base.ended !== "merged" || base.step !== last.step) return "";
+  if (base?.started !== true || base.step !== last.step) return "";
   return `\nAn earlier worker of this run may have built step ${last.step + 1} on step ${base.step}'s branch before its pull request ${base.url} merged. If your worktree is on \`<the ticket's branch>-step-${last.step + 1}\`, keep that work: before you go on, ${BRING_IN_MERGED_WORK} Open a pull request from that branch if it has none.\n`;
 }
 
