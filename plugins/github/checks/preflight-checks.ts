@@ -8,13 +8,14 @@
  *
  * WHO ASKS ABOUT A BOARD. An organisation's board is read and created as the scheduler App, where the host declares one, and so is who the owner is (HEY-75): the App is asked first, so the workers' account need
  * not be signed in. A person's board never is asked as the App: GitHub gives an App no access to a user's projects. That board, and every board on a host with no App, is asked as the workers' `gh` account.
- * THE APP'S KEY IS READ BY THE MINTER ALONE (`app-token.ts`, run as a program), never in this process.
  *
  * THE HOST'S `gh` MAY BE THE ROUTING WRAPPER. It hands a call that names no token to a role's App, so the account's calls turn that off (`A11Y_APP_ROLES` empty), and it refuses a call that names no config
  * folder, token or not, so the App's calls name the workers' folder too.
  *
  * A READ GITHUB REFUSES IS NOT "NO BOARD": a board is created only where GitHub answered that there is none, so no second board is made over a missing permission. GitHub may give that same answer for a private
  * board the asking account was not given, which nothing here could tell apart; an App with the organisation's Projects permission sees every one.
+ *
+ * `preflight-checks/` holds the minter's questions, the queries, the repair of an absent board and the installation rows. Who asks about a board stays here: a token is minted into a folder of its own.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,37 +23,18 @@ import { join } from "node:path";
 
 import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
-import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.types.ts";
-import type { OwnerInstallation, RepositoryInstallations } from "../app-token/installation-reads.types.ts";
-import { asyncGhRunner, GhFailure } from "../gh.ts";
-import type { AsyncGh } from "../index.types.ts";
+import type { PluginCheck, PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import { asyncGhRunner } from "../gh.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
-import { appsOfSettings, identityOfRole } from "../wrapper/identity-settings.ts";
-import { MINTER } from "../wrapper/minter-answer.ts";
+import { identityOfRole } from "../wrapper/identity-settings.ts";
 import { NOT_SIGNED_IN } from "./doctor-gh.ts";
-import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardListAnswer, BoardNodeAnswer, BoardRepairContext, MadeBoardAnswer, MinterQuestion, Numbered, OwnedRepos, Owner, OwnerAnswer, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
-
-/** Something only a person can do on GitHub, so the row names it and no repair runs it. Its message, which a repair that met it prints, is why and what they do. */
-class NeedsPerson extends Error {
-  readonly why: string;
-  readonly says: string;
-  constructor(why: string, says: string) {
-    super(`${why}: ${says}`);
-    this.why = why;
-    this.says = says;
-  }
-}
-
-const SCHEDULER = "scheduler";
-/** How long one run of the minter may take. */
-const MINTER_MS = 30_000;
-/** The `gh` refusals that are a missing permission or scope, which a person grants. A rate limit is none of them. */
-const REFUSED_PERMISSION = /resource not accessible|not been granted the required scopes|does not have (?:the correct )?permissions?|insufficient[_ ]scopes|must have admin rights/i;
-const NO_SUCH_BOARD = /could not resolve to a projectv2 with the number/i;
-
-const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
-const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
+import type { App, AppInstallation, Asking, Board, Reach, Refusal, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
+import { absentRow } from "./preflight-checks/absent-board.ts";
+import { accountGrant, accountRunnerOf } from "./preflight-checks/account-access.ts";
+import { hasBoard, ownerNamed } from "./preflight-checks/board-queries.ts";
+import { installationChecks } from "./preflight-checks/installation-rows.ts";
+import { askMinter, installationOn, SCHEDULER } from "./preflight-checks/minter.ts";
+import { failed, installWords, leftForPerson, NeedsPerson, ok, reasonOf, refusalIsAPersons } from "./preflight-checks/rows.ts";
 
 /** The rows about the project's boards and the Apps' installations, read with the code host's `settings` through `dependencies`; none on a host whose declaration names no project. */
 export async function preflightChecks(settings: PluginSettings, dependencies: PluginDependencies): Promise<PluginCheck[]> {
@@ -87,62 +69,11 @@ function unansweredRow(name: string, board: Board, error: unknown): PluginCheck 
   return failed(name, `whether ${board.owner} has it is unknown: ${reasonOf(error)}`, "fix what it names, then run `atomaut doctor` again");
 }
 
-/** A failing row `name` of `detail` whose fix is a person's, as `says` it. */
-const leftForPerson = (name: string, detail: string, says: string): PluginCheck => ({ ...failed(name, detail, says), repair: { item: "access", says } });
-
-/** The first line that says why `error` happened: what `gh` printed, or the error's own message. */
-function reasonOf(error: unknown): string {
-  const text = error instanceof GhFailure ? error.stderr : (Error.isError(error) ? error.message : String(error));
-  return text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "no reason given";
-}
-
 /** The row `name` of `board` as GitHub answers it, with the repair that creates one where there is none. THROWS when it cannot be asked through `asking`. */
 async function readBoard(name: string, board: Board, asking: Asking): Promise<PluginCheck> {
   const { owner, access } = await reachOf(board.owner, asking);
   const held = await refusalIsAPersons(access, () => hasBoard({ owner, access }, board));
   return held ? ok(name, `${board.owner} has it`) : absentRow(name, board, { reach: { owner, access }, deps: asking.deps });
-}
-
-/** The failing row `name` of a `board` GitHub does not hold, with its repair where `deps` give repairs. THROWS a {@link NeedsPerson} when the `reach` may only read there. */
-function absentRow(name: string, board: Board, { reach, deps }: AbsentRowContext): PluginCheck {
-  const missing = `${board.owner} has no project board #${board.number}, which project.json declares for ${board.title}`;
-  if (!reach.access.mayCreate) throw new NeedsPerson(`${missing}, and it may only be read there`, reach.access.grant);
-  const row = failed(name, missing, `run \`atomaut doctor --fix\`, which creates a board and writes its number into project.json, or set that board.number to a board ${board.owner} has`);
-  const { repairs } = deps;
-  return repairs === undefined ? row : { ...row, repair: boardRepair(board, reach, { repairs, deps }) };
-}
-
-/** What `work` answers, with a permission GitHub refuses it thrown as the person's to grant, in the words of `access`. */
-async function refusalIsAPersons<T>(access: Access, work: Attempt<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (REFUSED_PERMISSION.test(reasonOf(error))) throw new NeedsPerson(`GitHub refused (${reasonOf(error)})`, access.grant);
-    throw error;
-  }
-}
-
-/** The `gh` of the workers' account that `settings` name, run through `deps` and kept from a routing wrapper's App. */
-const accountRunnerOf = ({ settings, deps }: Asking): AsyncGh => asyncGhRunner(deps, { environment: { ...workerAccount(settings.gh, deps.env), A11Y_APP_ROLES: "" } });
-
-/** The field a query reaches an owner of this `kind` by. */
-const rootOf = ({ kind }: Owner): "organization" | "user" => (kind === "User" ? "user" : "organization");
-
-/** Whether the `owner` reached through `access` holds the board of `number` that the declaration gives `login`. THROWS when GitHub answers neither way. */
-async function hasBoard({ owner, access }: Reach, { owner: login, number }: Board): Promise<boolean> {
-  try {
-    const data = await graphql<BoardNodeAnswer>(access.gh, `query($login:String!,$number:Int!){ ${rootOf(owner)}(login:$login){ projectV2(number:$number){ id } } }`, { login, number });
-    return data[rootOf(owner)].projectV2 !== null;
-  } catch (error) {
-    if (NO_SUCH_BOARD.test(reasonOf(error))) return false;
-    throw error;
-  }
-}
-
-/** The `data` of one GraphQL document `query` with its `variables` (a number is sent typed), asked through `gh`. */
-async function graphql<Data>(gh: AsyncGh, query: string, variables: Readonly<Record<string, string | number>>): Promise<Data> {
-  const fields = Object.entries(variables).flatMap(([name, value]) => [typeof value === "number" ? "-F" : "-f", `${name}=${value}`]);
-  return JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, ...fields])).data;
 }
 
 /**
@@ -164,14 +95,6 @@ async function accountReach(login: string, { settings, deps }: Asking): Promise<
   const account = accountRunnerOf({ settings, deps });
   const owner = await ownerNamed(account, login);
   return { owner, access: { gh: account, mayCreate: true, grant: accountGrant(login, settings, deps) } };
-}
-
-/** The owner `login` names, asked through `gh`. THROWS when GitHub has none. */
-async function ownerNamed(gh: AsyncGh, login: string): Promise<Owner> {
-  const response = await graphql<OwnerAnswer>(gh, "query($login:String!){ repositoryOwner(login:$login){ __typename id } }", { login });
-  const found = response.repositoryOwner;
-  if (found === null) throw new Error(`GitHub has no organisation or user named ${login}`);
-  return { id: found.id, kind: found.__typename };
 }
 
 /**
@@ -204,18 +127,6 @@ function notInstalled({ login, slug }: UninstalledApp, accountError: unknown, { 
   return new NeedsPerson(`${missing}, and ${reasonOf(accountError)}`, `${installWords(slug, login)}, or, if ${login} is your own account, sign it in (\`${signIn}\`)`);
 }
 
-/** What a person grants the workers' account of `settings` (in the environment of `dependencies`) to reach the projects of `login`. */
-function accountGrant(login: string, settings: PluginSettings, dependencies: PluginDependencies): string {
-  const { GH_CONFIG_DIR: directory } = workerAccount(settings.gh, dependencies.env);
-  const command = `${directory === undefined ? "" : `GH_CONFIG_DIR=${directory} `}gh auth refresh -s project`;
-  return `give the gh account access to the projects of ${login} (\`${command}\`), then run \`atomaut doctor --fix\``;
-}
-
-/** Where the scheduler App `app` is installed on the organisation `login`, asked of the minter run through `dependencies`. */
-async function installationOn(login: string, app: App, dependencies: PluginDependencies): Promise<OwnerInstallation> {
-  return JSON.parse(await askMinter(dependencies, { app, args: ["installation", SCHEDULER, login] })) as OwnerInstallation;
-}
-
 /** {@link reachOf} as the scheduler App `app`, with a token of its `installation` on `login`, minted through `deps` and sent from the folder `settings` name for the workers. */
 async function appReach(login: string, { app, installation }: AppInstallation, { settings, deps }: Asking): Promise<Reach> {
   const grant = `grant the scheduler App Projects: read and write on ${login}, then run \`atomaut doctor --fix\``;
@@ -224,17 +135,6 @@ async function appReach(login: string, { app, installation }: AppInstallation, {
   const token = await installationToken(deps, app, installation.id);
   const gh = asyncGhRunner(deps, { environment: { ...workerAccount(settings.gh, deps.env), GH_TOKEN: token } });
   return { owner: await ownerNamed(gh, login), access: { gh, mayCreate: level !== "read", grant } };
-}
-
-/** Where a person installs the App `slug` on `owner`. */
-const installWords = (slug: string, owner: string): string => `install ${slug} on ${owner}: https://github.com/apps/${slug}/installations/new`;
-
-/** What the minter, run through `dependencies`, prints when asked a question: its `args` about its `app`, with its `environment` laid over the App's own. THROWS with the first line it printed when it fails. */
-async function askMinter(dependencies: PluginDependencies, { app, args, env: environment = {} }: MinterQuestion): Promise<string> {
-  const result = await dependencies.execAsync(dependencies.env.A11Y_APP_NODE ?? "node", [MINTER, ...args], { timeoutMs: MINTER_MS,
-    env: { A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_INSTALLATION_ID: "", ...environment } });
-  if (result.status === 0) return result.stdout;
-  throw new Error(result.stderr.split("\n").find((line) => line.trim() !== "") ?? `the minter exited ${result.status}`);
 }
 
 /** A token of the scheduler App `app`'s installation `id`, minted through `dependencies` into a folder of its own that is removed, so no cached token of another installation answers. */
@@ -246,109 +146,4 @@ async function installationToken(dependencies: PluginDependencies, app: App, id:
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-}
-
-/** The repair that creates a board for `board`, or takes the one its owner has of that title, through the `reach` given, and writes its number into the declaration `deps` read, with `repairs`. */
-function boardRepair(board: Board, reach: Reach, { repairs, deps }: BoardRepairContext): Repair {
-  const creates = `a project board "${board.title}" for ${board.owner}`;
-  const says = `create ${creates} in place of #${board.number}, unless it has one, and write its number to project.json`;
-  return { ...repairs.guarded(says, () => makeBoard(board, reach, { repairs, deps })), creates };
-}
-
-/**
- * The work of {@link boardRepair}: the board through `reach`, and its number written with `repairs`. Answers what it did. The number is read again from the declaration `deps` read, since the repair
- * of another board may have moved it; nothing is done where `board`'s entries no longer name its owner, or name a board the owner has by now.
- */
-async function makeBoard(board: Board, reach: Reach, { repairs, deps }: BoardRepairContext): Promise<string> {
-  const readDeclaration = await deps.declaredProject?.();
-  const declared = readDeclaration?.tracker ?? [];
-  const entry = declared.find((one) => board.keys.includes(one.key) && one.board.owner === board.owner);
-  if (entry === undefined) return "project.json changed since the row was read, so nothing was created";
-  const current = { ...board, number: entry.board.number };
-  if (current.number !== board.number && (await refusalIsAPersons(reach.access, () => hasBoard(reach, current)))) return `${board.owner} has #${current.number}, which project.json declares by now`;
-  const taken = declared.filter((other) => other.board.owner === board.owner && !doesDeclare(other, current)).map((other) => other.board.number);
-  const { number, did } = await refusalIsAPersons(reach.access, () => boardOf(reach, current, taken));
-  return `${did}; ${await writeBoardNumber(repairs, current, { number, taken })}`;
-}
-
-/** Whether a tracker `entry`, as the declaration holds it, still declares `board`. PURE. */
-const doesDeclare = (entry: TrackerEntry, board: Board): boolean => board.keys.includes(entry.key) && entry.board.owner === board.owner && entry.board.number === board.number;
-
-/**
- * The board of `board`'s title, reached through `access`: the open one the `owner` has whose number no other entry declares (`taken`), as a repair that could not write its number leaves it, else a new one.
- */
-async function boardOf({ owner, access }: Reach, board: Board, taken: readonly number[]): Promise<BoardAnswer> {
-  const { title, owner: login } = board;
-  const listed = await graphql<BoardListAnswer>(access.gh, `query($login:String!,$title:String!){ ${rootOf(owner)}(login:$login){ projectsV2(first:100,query:$title){ nodes{ number title closed } } } }`, { login, title });
-  const projects = listed[rootOf(owner)].projectsV2.nodes;
-  const found = projects.find((project) => project.title === title && !project.closed && !taken.includes(project.number));
-  if (found !== undefined) return { number: found.number, did: `${login} has the project board "${title}" already, #${found.number}` };
-  const made = await graphql<MadeBoardAnswer>(access.gh, "mutation($ownerId:ID!,$title:String!){ createProjectV2(input:{ownerId:$ownerId,title:$title}){ projectV2{ number } } }", { ownerId: owner.id, title });
-  const { number } = made.createProjectV2.projectV2;
-  return { number, did: `created the project board ${login}#${number} "${title}"` };
-}
-
-/** Writes the `made` number with `repairs` into each entry that declares `board`, and says what is left to do. THROWS naming the number when it cannot, since the board is there by then. */
-async function writeBoardNumber(repairs: PluginRepairs, board: Board, made: Numbered): Promise<string> {
-  try {
-    const backup = await repairs.editProjectFile((project) => numberEdits(project, board, made.number));
-    return writtenWords(board, made, backup);
-  } catch (error) {
-    throw new Error(`the board is ${board.owner}#${made.number}, but project.json could not be written (${reasonOf(error)}): set its tracker board.number to ${made.number}`, { cause: error });
-  }
-}
-
-/** What is said after the `number` was written for `board` (`taken` as {@link Numbered}), with the old file kept at `backup`; null is a write that changed nothing, the number declared before or the entries changed meanwhile. */
-function writtenWords(board: Board, { number, taken }: Numbered, backup: string | null): string {
-  if (backup === null) return number === board.number ? "project.json declares that number already" : `project.json changed meanwhile, so it was not written: set its tracker board.number to ${number}`;
-  const written = `wrote board.number ${number} in project.json (the old file is kept at ${backup}): commit it, and restart a running board to read it`;
-  return taken.includes(number) ? `${written}; an entry that declared ${board.owner}#${number} now declares #${board.number}, since GitHub gave #${number} to this board` : written;
-}
-
-/**
- * The edits that set `number` on each tracker entry of `project` that declares `board`, and none where no entry does. An entry of the same owner that declared `number` takes `board`'s old one: GitHub held no board
- * of its number, so the board just made must not read as that entry's. PURE.
- */
-function numberEdits(project: Readonly<Record<string, unknown>>, board: Board, number: number): Edit[] {
-  const tracker = project.tracker as TrackerEntry[];
-  if (number === board.number || tracker.every((entry) => !doesDeclare(entry, board))) return [];
-  const nextOf = (entry: TrackerEntry): number | null => {
-    if (doesDeclare(entry, board)) return number;
-    return entry.board.owner === board.owner && entry.board.number === number ? board.number : null;
-  };
-  return tracker.flatMap((entry, at) => {
-    const next = nextOf(entry);
-    return next === null ? [] : { path: ["tracker", String(at), "board", "number"], value: next };
-  });
-}
-
-/** One row for each App that `settings` declare on each owner of the `repos`, asked through `deps`. */
-function installationChecks({ settings, deps }: Asking, repos: readonly string[]): Promise<PluginCheck>[] {
-  const declared = [...new Set(repos.filter((repository) => repository !== ""))];
-  const owners = [...new Set(declared.map((repository) => repository.split("/", 1)[0]))];
-  const owned = owners.map((owner): OwnedRepos => ({ owner, repos: declared.filter((repository) => repository.startsWith(`${owner}/`)) }));
-  return appsOfSettings(settings).flatMap((roleApp) => owned.map((repositories) => installationCheck(deps, roleApp, repositories)));
-}
-
-/** Whether the `role`'s `app` is installed on each of the `owner`'s `repos`, asked as the App through `dependencies`. */
-async function installationCheck(dependencies: PluginDependencies, { role, app }: RoleApp, { owner, repos }: OwnedRepos): Promise<PluginCheck> {
-  const name = `app ${role} on ${owner}`;
-  try {
-    const answer = await askInstalled(dependencies, { role, app }, repos);
-    return installationRow(name, { role, app }, { owner, repos, ...answer });
-  } catch (error) {
-    return failed(name, `whether the ${role} App is installed on ${repos.join(", ")} is unknown: ${reasonOf(error)}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`atomaut doctor\``);
-  }
-}
-
-/** Which of `repos` the `role`'s `app` is missing from, asked through `dependencies`. THROWS as {@link askMinter} does. */
-async function askInstalled(dependencies: PluginDependencies, { role, app }: RoleApp, repos: readonly string[]): Promise<RepositoryInstallations> {
-  return JSON.parse(await askMinter(dependencies, { app, args: ["installed", role, ...repos] }));
-}
-
-/** The row `name` for what GitHub answered of the `role`'s `app`: the `owner`'s `repos`, those `missing` it, and the App's slug `appSlug`, which the host's declared one wins over. */
-function installationRow(name: string, { role, app }: RoleApp, { owner, repos, appSlug, missing }: OwnedRepos & RepositoryInstallations): PluginCheck {
-  const slug = app.slug ?? appSlug;
-  if (missing.length === 0) return ok(name, `${slug} is installed on ${repos.join(", ")}`);
-  return leftForPerson(name, `the ${role} App ${slug} is not installed, or is suspended, on ${missing.join(", ")}`, installWords(slug, owner));
 }
