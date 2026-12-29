@@ -1,8 +1,6 @@
 /** The limits of the read door (HEY-592). Each cut they cause is said in the answer. */
 import type { DoorLimits } from "./door.types.ts";
 
-/** Where the door answers its probe, and where its reads are. */
-export const PROBE_PATH = "/read/v1";
 const DAY_MS = 86_400_000;
 /** The stores keep 30 days. */
 export const MAX_BACK_MS = 30 * DAY_MS;

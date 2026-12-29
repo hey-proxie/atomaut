@@ -2,6 +2,7 @@
  * A monitoring read as text, for the command and the tool. PURE.
  * @module
  */
+import { leftOut } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { MonitoringRead, MonitoringText, StoredFigures } from "./monitoring.types.ts";
 
 const iso = (at: number): string => `${new Date(at).toISOString().slice(0, 19)}Z`;
@@ -14,8 +15,7 @@ export function monitoringText({ since, until, lines, series = [], step, hidden,
     : series.map((each) => seriesLine(each));
   const what = isLogs ? `${rows.length} line(s)` : `${rows.length} series`;
   const stepWords = step === undefined ? "" : `, a point every ${step} s`;
-  const secret = hidden === undefined || hidden === 0 ? [] : [`Hidden: ${hidden} row(s) that look like they hold a secret.`];
-  const head = [`${what} from ${iso(since)} to ${iso(until)}${stepWords}.`, ...secret, ...cut.map((each) => `Cut: ${each}.`)].join("\n");
+  const head = [`${what} from ${iso(since)} to ${iso(until)}${stepWords}.`, ...leftOut(hidden === 0 ? undefined : hidden, cut)].join("\n");
   return { head, lines: rows };
 }
 

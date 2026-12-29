@@ -10,9 +10,10 @@ import { iso } from "./asked.ts";
 import type { AskedPath, Door, DoorOptions, ReadAnswer, ReadInput, ReadLog, ReadRequest } from "./door.types.ts";
 import { errorsRead } from "./errors-read.ts";
 import { figuresRead } from "./figures.ts";
-import { DOOR_LIMITS, PROBE_PATH, READS_AT_ONCE } from "./limits.ts";
+import { DOOR_LIMITS, READS_AT_ONCE } from "./limits.ts";
 import { linesRead } from "./lines-read.ts";
 import { passOn } from "./pass-on.ts";
+import { PROBE_PATH } from "./probe-path.ts";
 import { slotsOf } from "./slots.ts";
 import type { Release } from "./slots.types.ts";
 

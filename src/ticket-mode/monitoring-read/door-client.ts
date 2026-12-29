@@ -4,7 +4,7 @@
  * @module
  */
 import type { ReadText } from "../../monitoring/read-door/door.types.ts";
-import { PROBE_PATH } from "../../monitoring/read-door/limits.ts";
+import { PROBE_PATH } from "../../monitoring/read-door/probe-path.ts";
 import { readUpTo } from "../../monitoring/read-door/store.ts";
 import type { DoorAnswer, DoorKind } from "./door-client.types.ts";
 

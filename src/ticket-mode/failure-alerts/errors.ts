@@ -111,7 +111,7 @@ export function errorsText({ since, failedUnits, errors, ownHost, partial, hidde
 }
 
 /** What a read left out, one line each: the rows `hidden` for a secret, and each of the `cuts` made for a limit. PURE. */
-function leftOut(hidden: number | undefined, cuts: readonly string[] = []): string[] {
+export function leftOut(hidden: number | undefined, cuts: readonly string[] = []): string[] {
   const secret = hidden === undefined ? [] : [`Hidden: ${hidden} row(s) that look like they hold a secret.`];
   return [...secret, ...cuts.map((each) => `Cut: ${each}.`)];
 }
