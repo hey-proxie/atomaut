@@ -444,7 +444,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   pull requests' files once its worker has ended, and the whole plan's paths while it is running or has no pull request open. A queued later step
   contests only its own step's paths.
   **A run that only waits for a proof gives its files up (HEY-595).** While a run is idle in a declared wait whose every item is a `fleetJob`, `fleetLease`, `fleet`, `fleetBoxes`, `ciRun` or `session`, and a pull request of its
-  current step has merged, it holds only the files it still has unmerged: uncommitted and untracked ones, those `HEAD` or a branch named after the ticket's branches changes beyond the default branch (unless the default branch has held
+  current step has merged, it holds only the files it still has unmerged: uncommitted, untracked and stashed ones, those `HEAD` or a branch named after the ticket's branches changes beyond the default branch (unless the default branch has held
   that exact version since they parted, so a squash merge counts as merged), and those of its open pull requests. A wait on a pull request, a ticket, a file or the worker's own shell gives up nothing, and any doubt (a git error, a late read, a
   repository with no worktree, an open pull request whose files are unread and nothing else unmerged) keeps the hold. The board reads the worktrees beside the pass: once when the run first blocks a queued one, again when a pull request's state
   changes, and otherwise at most every 5 minutes while it still blocks one. It marks the paths in the run's ticket folder (`released-files.json`) before it reads, and frees them only after.
