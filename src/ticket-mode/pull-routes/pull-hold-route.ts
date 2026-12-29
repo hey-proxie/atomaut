@@ -25,7 +25,8 @@ import { readOpenedRecord } from "../pull-reading/opened-record.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Answer, Body, HeadingField, PullRef } from "./index.types.ts";
-import { approvalOf, otherHolderOf } from "./pull-arm-route.ts";
+import { approvalOf } from "./pull-arm-route/approval.ts";
+import { otherHolderOf } from "./pull-arm-route/hand-hold.ts";
 import type { DraftChange, Ended, EndedHold, HeldOnPurpose, HoldingDependencies, HoldRoute, HoldTarget, ListedPull, PullHoldDependencies, PullHoldRequest, Recorded, Released, StatusRefusal } from "./pull-hold-route.types.ts";
 import { descriptionOf, resolved } from "./pull-route.ts";
 
