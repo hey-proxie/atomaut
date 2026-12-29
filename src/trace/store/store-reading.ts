@@ -49,13 +49,7 @@ function ghCallIdOf(line: Buffer): string | null {
   return line.subarray(close + 1, close + 1 + GH_CALL_AFTER_ID.length).equals(GH_CALL_AFTER_ID) ? line.toString("utf8", ID_PREFIX.length, close) : null;
 }
 
-/**
- * Every line of the store at `path`, with where it starts.
- * @param path the store's file
- * @param take called for each line
- * @param chunkBytes how many bytes are read at a time
- */
-export function eachLineOfFile(path: string, take: PlacedLineTaker, chunkBytes: number = STORE_READ_CHUNK): void {
+function eachLineOfFile(path: string, take: PlacedLineTaker, chunkBytes: number): void {
   const fd = openSync(path, "r");
   try {
     eachPlacedLine(fd, take, chunkBytes);
@@ -64,7 +58,13 @@ export function eachLineOfFile(path: string, take: PlacedLineTaker, chunkBytes: 
   }
 }
 
-function eachPlacedLine(fd: number, take: PlacedLineTaker, chunkBytes: number): void {
+/**
+ * Every line of the file open at `fd`, with where it starts.
+ * @param fd the store's descriptor, at its start
+ * @param take called for each line
+ * @param chunkBytes how many bytes are read at a time
+ */
+export function eachPlacedLine(fd: number, take: PlacedLineTaker, chunkBytes: number = STORE_READ_CHUNK): void {
   let offset = 0;
   eachLine(fd, (line, terminated) => {
     take(line, terminated, { fd, offset });

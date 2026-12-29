@@ -1,6 +1,6 @@
 /** HEY-565: every report says the same from the lines the index selects as from the whole store that `readStore` reads */
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -86,26 +86,6 @@ const PULLS = [
 ] as unknown as PullRequest[];
 
 const lineOf = (event: TraceEvent) => `${JSON.stringify(event)}\n`;
-
-/** The store, read both ways: `whole` is what `readStore` gives, after the index has caught up with the file. */
-function bothWays() {
-  const store = fixtureStore();
-  openTraceIndex(store).close();
-  return { store, whole: readStore(store) };
-}
-
-/** A store written the ways one is written: through the index, with a correction that moves an event off its row, then appended without it, as the receiver does, a duplicate included. */
-function fixtureStore(): string {
-  const store = join(temporaryDirectory("report-queries-"), "events.ndjson");
-  writeFileSync(store, "");
-  {
-    using index = openTraceIndex(store);
-    index.upsert(EVENTS);
-    index.upsert([turn("turn:other-row", 21, { row: 8001, session: "worker-8000", transcript: "t-8000" }), turn("turn:row", 11, { row: 9001, wakeId: "wake:asked", cause: "ready-row-unclaimed", tokens: tokens(70) })]);
-  }
-  appendFileSync(store, [EVENTS[0], EVENTS[2], base("api:1", "api_request", { at: at(16), source: "otel", querySource: "compact" }), turn("turn:received", 33, { rows: [9001] }), ghCall("gh-call:received", 34)].map(lineOf).join(""));
-  return store;
-}
 
 const priced = (events: TraceEvent[]) => repriceEvents(events);
 const aggregated = (events: TraceEvent[]) => aggregate({ events, pulls: PULLS, rowRepo: ROW_REPO, now: NOW, since: T0, held: { from: T0, basis: "fixture" } });
@@ -215,4 +195,69 @@ test("a store with no index gives `cost` and `manager-spend` what one with an in
   const missing = join(temporaryDirectory("report-queries-none-"), "events.ndjson");
   assert.deepEqual(reportedEvents(missing, {}), { events: [], count: 0 });
   assert.equal(existsSync(missing), false, "a missing store is not created");
+});
+
+/** A store with an index, and one event appended after it was built, which only a use of the index or a read of the file finds. */
+function indexedStore(): string {
+  const { store } = bothWays();
+  appendFileSync(store, lineOf(turn("turn:since", 50, { row: 9001 })));
+  return store;
+}
+
+/** The store, read both ways: `whole` is what `readStore` gives, after the index has caught up with the file. */
+function bothWays() {
+  const store = fixtureStore();
+  openTraceIndex(store).close();
+  return { store, whole: readStore(store) };
+}
+
+/** A store written the ways one is written: through the index, with a correction that moves an event off its row, then appended without it, as the receiver does, a duplicate included. */
+function fixtureStore(): string {
+  const store = join(temporaryDirectory("report-queries-"), "events.ndjson");
+  writeFileSync(store, "");
+  {
+    using index = openTraceIndex(store);
+    index.upsert(EVENTS);
+    index.upsert([turn("turn:other-row", 21, { row: 8001, session: "worker-8000", transcript: "t-8000" }), turn("turn:row", 11, { row: 9001, wakeId: "wake:asked", cause: "ready-row-unclaimed", tokens: tokens(70) })]);
+  }
+  appendFileSync(store, [EVENTS[0], EVENTS[2], base("api:1", "api_request", { at: at(16), source: "otel", querySource: "compact" }), turn("turn:received", 33, { rows: [9001] }), ghCall("gh-call:received", 34)].map(lineOf).join(""));
+  return store;
+}
+
+const versionAt = (store: string) => {
+  const database = openIndexDatabase(store);
+  const version = database.db.prepare("PRAGMA user_version").get();
+  database.db.close();
+  return Number(version?.user_version);
+};
+
+const skipAsRoot = process.getuid?.() === 0 ? "root writes a read-only file" : false;
+
+test("`cost` reads a store it cannot write, though it has an index", { skip: skipAsRoot }, () => {
+  const store = indexedStore();
+  chmodSync(store, 0o444);
+  assert.equal(reportedEvents(store, { kinds: ["turn"] }).count, readStore(store).length);
+});
+
+test("`cost` does not build an index again: one of an older version, or one copied beside a copy of its store, is left as it was", () => {
+  const old = indexedStore();
+  const database = openIndexDatabase(old);
+  database.db.exec("PRAGMA user_version = 1");
+  database.db.close();
+  assert.equal(reportedEvents(old, {}).count, readStore(old).length);
+  assert.equal(versionAt(old), 1);
+  const store = indexedStore();
+  const copy = join(temporaryDirectory("report-queries-moved-"), "events.ndjson");
+  copyFileSync(store, copy);
+  copyFileSync(indexPathOf(store), indexPathOf(copy));
+  const before = readFileSync(indexPathOf(copy));
+  assert.equal(reportedEvents(copy, {}).count, readStore(copy).length);
+  assert.ok(readFileSync(indexPathOf(copy)).equals(before), "the copied index is not of this file, and is not written");
+});
+
+test("an event with no time is counted when no span is asked for, as `readStore` gives it", () => {
+  const { store } = bothWays();
+  appendFileSync(store, lineOf({ ...turn("turn:no-time", 1), at: null } as unknown as TraceEvent));
+  const has = (from?: number) => reportedEvents(store, { kinds: ["turn"], from }).events.some((event) => event.id === "turn:no-time");
+  assert.deepEqual([has(), has(T0)], [true, false]);
 });

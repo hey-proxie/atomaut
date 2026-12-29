@@ -2,20 +2,20 @@
  * What a report asks of the store through its index, so that it reads the lines it prints and not the whole file. Each query may select more than the report wants, never less: the report's own filter decides.
  * The lines are read inside the `locked` call that found them, because an ingest can blank a line between the two.
  */
-import { existsSync } from "node:fs";
+import { closeSync, openSync } from "node:fs";
 
 import type { TraceEvent } from "./event-types.ts";
 import type { Location } from "./index.types.ts";
-import { indexPathOf, REPORTED_KINDS } from "./index-database.ts";
+import { REPORTED_KINDS } from "./index-database.ts";
 import type { CountRow, EventTaker, KindSelection, ReportedEvents, Subjects, TurnEntry } from "./report-queries.types.ts";
-import { eachLineOfFile, eventOfLine, readStore } from "./store-reading.ts";
-import { openTraceIndex } from "./trace-index.ts";
+import { eachPlacedLine, eventOfLine, readStore } from "./store-reading.ts";
+import { hasUsableIndex, openTraceIndex } from "./trace-index.ts";
 import type { IndexView, TraceIndex } from "./trace-index.types.ts";
 
 const ofSubject = (subject: "row" | "pr") => `SELECT event FROM about WHERE subject = '${subject}' AND number IN (SELECT value FROM json_each(?))`;
-const ofKinds = (which: string) => `SELECT offset, length FROM events INDEXED BY events_kind WHERE ${REPORTED_KINDS} ${which} AND at BETWEEN ? AND ? ORDER BY offset`;
+const ofKinds = (which: string) => `SELECT offset, length FROM events INDEXED BY events_kind WHERE ${REPORTED_KINDS} ${which} AND IFNULL(at, 0) BETWEEN ? AND ? ORDER BY offset`;
 
-/** Every query a report runs. Events come back in file order, which is the order `readStore` gives them. */
+/** Every query a report runs. Events come back in file order, which is the order `readStore` gives them; one with no time counts as of time 0, as a report compares a `null`. */
 export const REPORT_QUERIES = {
   about: `SELECT offset, length FROM events WHERE rowid IN (${ofSubject("row")} UNION ${ofSubject("pr")}) ORDER BY offset`,
   ofKinds: ofKinds("AND kind IN (SELECT value FROM json_each(?))"),
@@ -72,23 +72,33 @@ const rereading = (turn: TraceEvent): TraceEvent[] => (turn.sidechain || !turn.t
  * @param take called with each event, in file order
  */
 export function eachStoredEvent(index: TraceIndex, take: EventTaker): void {
-  const superseded = index.locked((view) => new Set((view.statement("SELECT offset FROM duplicates").all() as Pick<Location, "offset">[]).map(({ offset }) => offset)));
-  eachLineOfFile(index.path, (line, terminated, at) => {
-    if (!terminated || line.length === 0 || superseded.has(at.offset)) return;
-    const event = eventOfLine(line, at);
-    if (event !== null) take(event);
-  });
+  const { fd, superseded } = index.locked((view) => openedWithSuperseded(view, index.path));
+  try {
+    eachPlacedLine(fd, (line, terminated, at) => {
+      if (!terminated || line.length === 0 || superseded.has(at.offset)) return;
+      const event = eventOfLine(line, at);
+      if (event !== null) take(event);
+    });
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The file at `path` opened while `view` holds the lock, so that a rewrite cannot put another file under the offsets of the superseded lines. */
+function openedWithSuperseded(view: IndexView, path: string) {
+  const superseded = new Set((view.statement("SELECT offset FROM duplicates").all() as Pick<Location, "offset">[]).map(({ offset }) => offset));
+  return { fd: openSync(path, "r"), superseded };
 }
 
 /**
- * The events of a command that does not ingest, which may be pointed at a backup or a copy: through the index when the store has one, else by reading the whole file, so nothing is left beside it.
+ * The events of a command that does not ingest, which may be pointed at a backup or a copy: through the index when the store has a usable one, else by reading the whole file, so no index is built or built again.
  * A missing store reads as empty and is not created.
  * @param store the store's path
  * @param selection the kinds and span the command counts; a read of the whole file gives every event
  * @returns the events, and how many the store holds
  */
 export function reportedEvents(store: string, selection: KindSelection): ReportedEvents {
-  if (!existsSync(store) || !existsSync(indexPathOf(store))) {
+  if (!hasUsableIndex(store)) {
     const events = readStore(store);
     return { events, count: events.length };
   }
