@@ -3,7 +3,7 @@
  */
 import { MILESTONE, outOfRelease, realPageCaptureAge, unclassified, worstVerdict } from "../board/board-data.ts";
 import type { BoardData } from "../board/board-data.types.ts";
-import type { GateVerdict, RecordedGate } from "../board/board-gates.types.ts";
+import type { GateVerdict, RecordedGate } from "../board-data/board-gates.types.ts";
 import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 import { foundByChairmanLine } from "../decisions/found-by-chairman.ts";
 import { present } from "../lib/present.ts";

@@ -18,7 +18,8 @@ import { blankComments } from "../../lib/blank-comments.ts";
 import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
 import { byText } from "../../lib/text/by-text.ts";
 import type { CauseLookup, ExtraSpawnerTrees, Inventory, ListedTestFiles, OverlayTrees, SourceDirectoryTrees, TemporaryTree } from "./gh-call-inventory.types.ts";
-import { buildInventory, judgedRoot, render, REPO_ROOT, shellFiles, sourceFiles } from "./gh-call-inventory-program.ts";
+import { buildInventory, judgedRoot, render, REPO_ROOT } from "./gh-call-inventory-program.ts";
+import { shellFiles, sourceFiles } from "./scanned-files.ts";
 
 const COMMAND = "gh";
 

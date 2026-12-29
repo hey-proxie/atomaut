@@ -12,8 +12,9 @@ import { standInForFile } from "../stand-ins/stand-in-programs.test.support.ts";
 import type { Asked } from "../stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import type { RunnerFact } from "../test-runs/runner-comparison.types.ts";
+import { readInstalledTool, readToolCheckout } from "./tool-version-agreement/tool-reading.ts";
 import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";
-import { agreement, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
+import { agreement, readFacts, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement-program.ts";
 
 after(standInForFile(gitWithNoTags));
 

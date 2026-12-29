@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
+import { primaryLaunchRefusal } from "../../board-snapshot/on-disk/launch-check.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 
