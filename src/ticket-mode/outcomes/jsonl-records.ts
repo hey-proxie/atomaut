@@ -7,6 +7,9 @@ import type { ParsedLine, PlacedLine, Rec, RecordsRead, RecordTaker, ScannedLine
 /** A line's own `type`, read from the start of its cut text: only top-level keys with plain values are passed over, so the `type` of a nested object is never taken for it. */
 const OWN_TYPE = /^\s*\{\s*(?:"[^"\\]*(?:\\.[^"\\]*)*"\s*:\s*(?:"[^"\\]*(?:\\.[^"\\]*)*"|-?[\d.eE+-]+|true|false|null)\s*,\s*)*"type"\s*:\s*"([^"\\]*)"/;
 
+/** The start of a Claude or Codex record past the start of a line: the next record was written onto a cut one, so what the line lost is not known. */
+const GLUED_RECORD = /.\{"(?:parentUuid|timestamp)":/;
+
 /** The share of a transcript's lines above which the cut ones are a fault of the file, not the odd line the agent program leaves cut (1 in over 700, on 2026-12-28). */
 const MOST_CUT_LINES = 0.1;
 
@@ -66,7 +69,7 @@ class LineScan {
 
   #skip({ line, start, index }: PlacedLine, why: string): void {
     this.unreadable.push(start);
-    this.skipped.push({ line: index + 1, at: this.#lastAt, type: OWN_TYPE.exec(line)?.[1] ?? null, why });
+    this.skipped.push({ line: index + 1, at: this.#lastAt, type: ownTypeOf(line), why });
   }
 
   #hand({ start, index }: PlacedLine, record: any): void {
@@ -90,6 +93,11 @@ export function isMostlyUnreadable({ lines, skipped }: Pick<ScannedLines, "lines
 function unfinishedTail(lines: string[], text: string, unreadable: number[]): number | null {
   const lastLineStart = Buffer.byteLength(text) - Buffer.byteLength(lines.at(-1) ?? "");
   return unreadable.at(-1) === lastLineStart ? lastLineStart : null;
+}
+
+/** The `type` of the cut `line`, or null when it cannot be read or another record is glued onto it. */
+function ownTypeOf(line: string): string | null {
+  return GLUED_RECORD.test(line) ? null : (OWN_TYPE.exec(line)?.[1] ?? null);
 }
 
 function parseLine(line: string): ParsedLine {

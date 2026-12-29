@@ -9,6 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forgetPull, recordReview } from "../pool-reviewers/pool-reviewers.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
+import { reviewEndOf } from "./review-end.ts";
 import type { AsyncWork, HeldAt, ModelSpend, Restore, RolloutSession } from "./review-end.types.ts";
 import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";
 
@@ -153,6 +154,18 @@ test("HEY-562: a review whose only usage lines are cut is unread, on a line that
   const read = await reviewerTurns({ dir: run.codexSessions, label: LABEL, after: T0, now: T0 + 2 * MIN });
   assert.match("unreadable" in read ? read.unreadable : "", /no Codex turn of .*, and 1 line\(s\) that are not JSON were skipped$/);
   assert.equal("noTurns" in read, false);
+});
+
+const oneTokenTurn = (id: string, at: number) => ({ id, at, model: "m", tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });
+const cutAt = (at: number) => ({ file: "r.jsonl", line: 1, at, canHoldUsage: true });
+
+test("HEY-562: a review takes no turn or cut line from before the pull request's review recorded before it", () => {
+  const [entry] = heldRun(new Map(), { at: T0 }).queue().entries;
+  const earlier = { pr: PR, head: "h0", verdict: "not-convinced", posted: T0 + 10 * MIN, at: T0 + 10 * MIN };
+  const reviewed = { ...entry, outcomeRun: { ...entry.outcomeRun, reviews: [earlier] } } as unknown as Entry;
+  const read = { turns: [oneTokenTurn("a", T0 + 5 * MIN), oneTokenTurn("b", T0 + 15 * MIN)], skipped: [cutAt(T0 + 5 * MIN), cutAt(T0 + 15 * MIN)] };
+  const review = reviewEndOf(reviewed, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 20 * MIN }, { read, now: T0 + 21 * MIN })?.outcomeRun.reviews?.[1];
+  assert.deepEqual([review?.skippedLines, review?.tokens?.m?.input], [1, 1]);
 });
 
 test("A11-430: a review appended to a batch-planned run's record keeps the batch the round's record named", async () => {

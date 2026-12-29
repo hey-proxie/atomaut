@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Turn } from "./index.types.ts";
+import { roundEndsOf } from "./round-end.ts";
 import { batchShare, cutSince, inputOutputOf, readTurns, roundTokens, skippedMark, skippedWarning } from "./round-tokens.ts";
 import type { RecordedUsage } from "./round-tokens.types.ts";
 
@@ -100,6 +102,8 @@ test("the total is a lower bound only when a cut line could have held usage", ()
   assert.deepEqual(boundOf(String.raw`{"a \"b":1.5e+3,"ok":true,"none":null,"type":"user","body":"cut`), { skippedLines: 1 }, "plain values before the type are passed over");
   assert.deepEqual(boundOf("{\"message\":{\"type\":\"assistant\"},\"type\":\"user\",\"body\":\"cut"), { skippedLines: 1, lowerBound: true }, "behind a nested object the type is unknown");
   assert.deepEqual(boundOf("{\"type\":\"user\",\"message\":{\"type\":\"assistant\",\"x\":\"cut"), { skippedLines: 1 }, "a nested type is never the line's own");
+  assert.deepEqual(boundOf(`{"type":"user","message":"cut{"parentUuid":"p","type":"assistant"}`), { skippedLines: 1, lowerBound: true }, "a record glued onto the cut line may hold usage");
+  assert.deepEqual(boundOf(`{"type":"event_msg","x":"cut{"timestamp":"2026-11-10T10:00:00Z"}`), { skippedLines: 1, lowerBound: true }, "a Codex record glued onto it too");
   assert.deepEqual(skippedMark([]), {});
 });
 
@@ -135,4 +139,13 @@ test("a batch's shares are whole tokens, the remainder one each to the first tic
   const shares = [0, 1, 2].map((index) => batchShare(run, index, 3).a);
   assert.deepEqual(shares.map((share) => [share?.input, share?.output, share?.cacheRead]), [[4, 3, 34], [3, 2, 34], [3, 2, 33]]);
   assert.deepEqual(inputOutputOf({ a: tokens(10, 7, 101) }), { input: 111, output: 7 });
+});
+
+const cutLineAt = (at: number) => ({ file: "s.jsonl", line: 1, at, canHoldUsage: true });
+
+test("HEY-562: a later round records none of the cut lines written before the previous round ended", () => {
+  const watched = { ticket: { key: "A-1" }, model: "opus", effort: "high", repos: [], outcomeRun: { since: 1, rounds: [{ startedAt: 1, endedAt: 20, outcome: "ready-pr", tokens: {} }] } } as unknown as Entry;
+  const read = { turns: [], skipped: [cutLineAt(10), cutLineAt(30)] };
+  const end = roundEndsOf({ members: [watched], watched, read, outcomeOf: () => "reviewed", now: 40 }).get("A-1");
+  assert.equal(end?.outcomeRun.rounds[1]?.skippedLines, 1);
 });

@@ -12,12 +12,12 @@ const sumTokens = (byModel: Readonly<Record<string, Readonly<Record<string, numb
   Object.values(byModel).reduce((total, tokens) => total + Object.values(tokens).reduce((a, b) => a + b, 0), 0);
 
 /**
- * The median tokens of every run's rounds after its first, among those whose tokens were read (`latestOutcomes`' records). THROWS when the log holds no such round. PURE.
+ * The median tokens of every run's rounds after its first, among those whose tokens were read whole, not as a lower bound (`latestOutcomes`' records). THROWS when the log holds no such round. PURE.
  * Only the worker's tokens are counted, and the review of the new head that a round also costs is left out, so the rounds saved are, if anything, costed low.
  * @param records the outcome log's records, one per run
  */
 export function feedbackRoundTokens(records: readonly OutcomeRecord[]): RoundCost {
-  const later = records.flatMap(({ rounds }) => rounds.slice(1)).filter(({ tokens }) => tokens !== undefined).map(({ tokens = {} }) => sumTokens(tokens)).toSorted((a, b) => a - b);
+  const later = records.flatMap(({ rounds }) => rounds.slice(1)).filter(({ tokens, lowerBound }) => tokens !== undefined && lowerBound !== true).map(({ tokens = {} }) => sumTokens(tokens)).toSorted((a, b) => a - b);
   if (later.length === 0) throw new Error("the outcome log holds no round after a run's first with its tokens read, so a feedback round has no cost to set the reviewer's against");
   const middle = Math.floor(later.length / 2);
   return { tokens: later.length % 2 === 1 ? later[middle] : Math.round((later[middle - 1] + later[middle]) / 2), rounds: later.length };
