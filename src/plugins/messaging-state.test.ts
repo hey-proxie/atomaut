@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
@@ -50,4 +50,10 @@ test("HEY-591: a host file that names a primary has its messaging key read from 
   const inCheckout = await messagingStateOf({ primary: "app", projects: [{ id: "app", checkout }] });
   assert.equal(settingsApart.provider, "kept-apart");
   assert.equal(inCheckout.provider, "in-the-checkout");
+});
+
+test("HEY-591: a primary's folder that is not an absolute path is never read from the working directory", async () => {
+  const checkout = relative(process.cwd(), folderWith("read-from-the-cwd"));
+  const state = await messagingStateOf({ primary: "app", projects: [{ id: "app", checkout }] });
+  assert.notEqual(state.provider, "read-from-the-cwd");
 });
