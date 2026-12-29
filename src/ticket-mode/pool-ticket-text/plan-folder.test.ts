@@ -89,3 +89,9 @@ test("HEY-587: when the files given are not all the tracker holds, only supersed
   assert.deepEqual(listed(join(directory, "paths")), ["attachment-2-adr.md", "plan.md"]);
   assert.deepEqual(listed(join(directory, "previous-plan")), ["plan.md"]);
 });
+
+test("HEY-587: a later stamp in a file that is no plan makes it neither the current plan nor the returned plan superseded", () => {
+  const { directory, at } = ticketFolder({ "old-plan.md": stamped(EARLY), "notes.md": stamped(LATE) });
+  const settled = settlePlanFolder({ directory, returned: at("old-plan.md"), plan: "plan" });
+  assert.deepEqual(settled.kept, at("old-plan.md"));
+});
