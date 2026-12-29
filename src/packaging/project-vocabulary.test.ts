@@ -163,7 +163,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/ticket-picking/pick-taken.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
   ...nonVocabulary("ticket-mode/idle-fill/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (A11-559), not the backlog label"),
   ...nonVocabulary("ticket-mode/unblocked/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (HEY-171), not the backlog label"),
-  ...nonVocabulary("plugins/conformance/tracker.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, which the contract suite expects of labelled() (A11-559), not the backlog label"),
+  ...nonVocabulary("plugins/conformance/tracker/ticket-shape.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, which the contract suite expects of labelled() (A11-559), not the backlog label"),
   ...nonVocabulary("ticket-mode/queue/queue-round-pulls.ts", ['"started"'], "the kind of a run's `started` event in its log, read to find the round that never started (HEY-196), not a board label"),
   ...nonVocabulary("ticket-mode/start-order/kept-slot.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see that it has not started since it was planned (HEY-276), not a board label"),
   ...nonVocabulary("ticket-mode/board-routes/run-changes-route.ts", ['"started"'], "the same run event, one of the kinds the route answers as news, not a board label"),
