@@ -36,6 +36,7 @@ jobs:
       && startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.actor.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -222,6 +223,7 @@ jobs:
       && startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.actor.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       pull-requests: read
       id-token: write
@@ -291,11 +293,13 @@ jobs:
 
   red:
     if: >-
-      github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'failure'
+      github.event_name == 'workflow_run' && github.event.action == 'completed'
+      && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
       && github.event.workflow_run.head_repository.full_name == github.repository
       && ((github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'dependabot/'))
       || github.event.workflow_run.event == 'merge_group')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
       pull-requests: read
@@ -309,6 +313,7 @@ jobs:
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           GH_TOKEN: ${{ github.token }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -340,10 +345,15 @@ jobs:
           fi
           dir=$(mktemp -d "$RUNNER_TEMP/dependabot-auto-red.XXXXXX")
           gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
-            | jq -c '.jobs[] | select(.conclusion == "failure") | {id, name, url: .html_url}' \
-            | jq -s -c 'if length > 1 then map(select(.name != "gate")) else . end | .[]' > "$dir/failed.jsonl"
+            | jq -s -c --arg run "$RUN_CONCLUSION" '
+              map(.jobs[])
+              | if $run != "cancelled" then map(select(.conclusion == "failure"))
+                elif any(.[]; .name == "gate" and .conclusion == "failure") then map(select(.conclusion == "failure" or .conclusion == "cancelled"))
+                else [] end
+              | if length > 1 then map(select(.name != "gate")) else . end
+              | .[] | {id, name, url: .html_url}' > "$dir/failed.jsonl"
           failed=$(wc -l < "$dir/failed.jsonl")
-          [ "$failed" -gt 0 ] || none "run $RUN_ID failed with no failed job to read"
+          [ "$failed" -gt 0 ] || none "run $RUN_ID ended $RUN_CONCLUSION with no failed job to read"
           ansi='\x1b\[[0-?]*[ -/]*[@-~]'
           stamp='^\d{4}-\d\d-\d\dT[\d:.]+Z\s*'
           clean='split("\n") | map(gsub($ansi; "") | sub($stamp; "") | gsub("^\\s+|\\s+$"; ""))'
@@ -369,7 +379,9 @@ jobs:
             echo "action=rerun" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$all_infra" = yes ]; then cause="The failure reads as infrastructure, but this was attempt $ATTEMPT of a $RUN_EVENT run, so it is not rerun again."; else cause="This is a real failure, not a lost runner or a rate limit. It stays open and unmerged until gate is green."; fi
+          if [ "$all_infra" = yes ]; then cause="The failure reads as infrastructure, but this was attempt $ATTEMPT of a $RUN_EVENT run, so it is not rerun again."
+          elif [ "$RUN_CONCLUSION" = cancelled ]; then cause="A job was cancelled before it ended, as one that reaches its time limit is. It stays open and unmerged until gate is green."
+          else cause="This is a real failure, not a lost runner or a rate limit. It stays open and unmerged until gate is green."; fi
           {
             printf '%s\n' "$marker"
             printf '**gate is red on this Dependabot pull request** ([run %s, attempt %s](%s)). %s\n' "$RUN_ID" "$ATTEMPT" "$RUN_URL" "$cause"

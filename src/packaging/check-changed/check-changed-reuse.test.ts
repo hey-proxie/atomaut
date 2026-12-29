@@ -96,16 +96,16 @@ function planAt(repository_: Repository, over: PlanSwitches = {}): CheckPlan {
 function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): ExecuteResult {
   const calls: string[][] = [];
   const failing = new Set(outcome.failing);
-  const run = (files: readonly string[], summaryPath: string | null): number | null => {
+  const run = (files: readonly string[], summaryPath: string): number | null => {
     calls.push([...files]);
     if (outcome.editsWhileRunning !== undefined) writeFileSync(join(root, outcome.editsWhileRunning.path), outcome.editsWhileRunning.text);
-    if (summaryPath !== null && outcome.refusedIn !== undefined) markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, outcome.refusedIn);
+    if (outcome.refusedIn !== undefined) markRunRefused({ [SUMMARY_REPORT_ENV]: summaryPath }, outcome.refusedIn);
     if (outcome.killed === true) return null;
     const ran = files.length === 0 ? SUITE : files;
-    if (summaryPath !== null && outcome.noReport !== true) writeFileSync(summaryPath, JSON.stringify({ files: ran.map((testPath) => ({ testPath, status: failing.has(testPath) ? "fail" : "pass" })) }));
+    if (outcome.noReport !== true) writeFileSync(summaryPath, JSON.stringify({ files: ran.map((testPath) => ({ testPath, status: failing.has(testPath) ? "fail" : "pass" })) }));
     return failing.size > 0 ? 1 : (outcome.exit ?? 0);
   };
-  return { calls, status: runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run }) };
+  return { calls, status: runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run, say: () => undefined }) };
 }
 
 const FIRST_SELECTION = ["src/deep.test.ts", "src/direct.test.ts", "src/guard.test.ts", "src/names.test.ts"];
@@ -393,8 +393,8 @@ const readdirNames = (root: string): string[] => readdirSync(dirname(recordPathO
  * @param files the files the run is given
  * @param summaryPath where the summary report goes, or null when none is asked for
  */
-const passingRun = (files: readonly string[], summaryPath: string | null): null => {
-  writeFileSync(present(summaryPath, "the summary file path of the passing run"), JSON.stringify({ files: files.map((testPath) => ({ testPath, status: "pass" })) }));
+const passingRun = (files: readonly string[], summaryPath: string): null => {
+  writeFileSync(summaryPath, JSON.stringify({ files: files.map((testPath) => ({ testPath, status: "pass" })) }));
   return null;
 };
 
@@ -403,12 +403,12 @@ test("rstest is asked for its report at the path the run reserved, and the repor
   assert.equal(Object.hasOwn(suiteEnvironment({ PATH: "/bin" }), SUMMARY_REPORT_ENV), false);
   const repository_ = repository();
   repository_.edit("src/leaf.ts", "export const leaf = 2;\n");
-  const asked: Array<string | null> = [];
+  const asked: string[] = [];
   const plan = planAt(repository_);
   runWithReuse({ root: repository_.root, selection: plan.tests, reuse: plan.reuse, run: (_files, summaryPath) => {
     asked.push(summaryPath);
     return null;
-  } });
+  }, say: () => undefined });
   assert.match(asked[0] ?? "", /node_modules\/\.cache\/check-changed\/summary-\d+\.json$/);
 });
 
@@ -419,7 +419,7 @@ testEach("a file counts as passed when its report says it passed, or that every 
   { name: "fail", status: "fail", counts: false },
   { name: "something else", status: "running", counts: false },
 ], ({ status, counts }) => {
-  assert.deepEqual(readReport(JSON.stringify({ files: [{ testPath: "src/a.test.ts", status }] })), { passed: counts ? ["src/a.test.ts"] : [], failed: counts ? 0 : 1 });
+  assert.deepEqual(readReport(JSON.stringify({ files: [{ testPath: "src/a.test.ts", status }] })), { passed: counts ? ["src/a.test.ts"] : [], failed: counts ? 0 : 1, reported: ["src/a.test.ts"] });
 });
 
 test("a report that cannot be read has no passes", () => {
@@ -465,7 +465,7 @@ test("a run killed after it wrote its report records no pass, because it did not
   const before = readFileSync(recordPathOf(repository_.root), "utf8");
   repository_.edit("src/leaf.ts", "export const leaf = 3;\n");
   const plan = planAt(repository_);
-  runWithReuse({ root: repository_.root, selection: plan.tests, reuse: plan.reuse, run: passingRun });
+  runWithReuse({ root: repository_.root, selection: plan.tests, reuse: plan.reuse, run: passingRun, say: () => undefined });
   assert.equal(readFileSync(recordPathOf(repository_.root), "utf8"), before);
 });
 

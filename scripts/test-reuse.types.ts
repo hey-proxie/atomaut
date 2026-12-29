@@ -25,20 +25,23 @@ export interface ReusePlan {
   writes: boolean;
 }
 
-/** Runs rstest on `files` (every test of the suite when there are none), asking it for its report at `summaryPath` when there is one. Answers its exit status, or null when it was killed. */
-export type RstestRunner = (files: readonly string[], summaryPath: string | null) => number | null;
+/** Runs rstest on `files` (every test of the suite when there are none), asking it for its report at `summaryPath`. Answers its exit status, or null when it was killed. */
+export type RstestRunner = (files: readonly string[], summaryPath: string) => number | null;
 
 /** What is left to run once reuse has skipped what it may: nothing, the whole suite, or the named files. */
 export type RunWork = { kind: "nothing" } | { kind: "suite" } | { kind: "files"; files: string[] };
 
-/** What a run of the tests is given: the checkout, the selection, the reuse plan made for it, and the runner that runs the files. */
-export type ReuseRunInput = { root: string; selection: TestSelection; reuse: ReusePlan | undefined; run: RstestRunner };
+/** What a run of the tests is given: the checkout, the selection, the reuse plan made for it, the runner that runs the files, and where a line about the run goes. */
+export type ReuseRunInput = { root: string; selection: TestSelection; reuse: ReusePlan | undefined; run: RstestRunner; say: (line: string) => void };
+
+/** A run that ended with `status`, the `files` it was asked for (none for the whole suite), and the report it was to write. */
+export type HeldRun = { status: number | null; files: readonly string[]; summaryPath: string; say: (line: string) => void };
 
 /** What a saved run is given: the checkout, the reuse plan it ran under, its exit status (null when it was killed) and the report's path. */
 export type SaveRunInput = { root: string; reuse: ReusePlan; exitStatus: number | null; summaryPath: string };
 
-/** What a run's report says: the test files that passed or had nothing to run, and how many had any other status. */
-export type ReportSummary = { passed: string[]; failed: number };
+/** What a run's report says: the test files that passed or had nothing to run, how many had any other status, and every file that has a result. */
+export type ReportSummary = { passed: string[]; failed: number; reported: string[] };
 
 /** The `files` of a run's JSON report, as it is read before it is checked. */
 export type ReportFile = { files?: unknown };

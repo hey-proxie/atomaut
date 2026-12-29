@@ -69,7 +69,7 @@ stands_idle() {
 
 /** What a run is told when it is ended idle: its `slot`, the `idleMs` it did nothing for, and its `label`. */
 export const idleMessage = ({ slot, idleMs, label }: IdleArgumentsInput): string =>
-  `suite-slots: this run ${slot === NAMED_RUN ? "of named test files" : `held slot ${slot} and`} used next to no CPU for ${span(idleMs)}, so it is being ended to let others run (HEY-506): ${label}`;
+  `suite-slots: this run ${slot === NAMED_RUN ? "of named test files" : `held slot ${slot} and`} used next to no CPU for ${span(idleMs)}, so it is being ended to let others run (HEY-506): ${label}; the test files that had not finished are named in the run's VERDICT line below; no such line means the run is red`;
 
 /** The positional arguments the idle rule reads of `run`: the idle seconds, the seconds between looks, the ticks allowed in the idle time, and the message. */
 export function idleArguments(run: IdleArgumentsInput): string[] {
