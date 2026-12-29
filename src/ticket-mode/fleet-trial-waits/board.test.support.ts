@@ -89,8 +89,8 @@ function boardOver(rig: Rig): Board {
     for (let index = 0; index < count; index += 1) await pass();
   };
   const told = (key: string) => prompts(key).filter((text) => text.includes("on your trial"));
-  const takePrompts = () => { herdr.refusing = false; };
-  return { stub, takePrompts, calls: stub.calls, prompts, told, pass, passes, advance, tick: pool.tick, waitFor: (key, boxes) => declare(rig, key, boxes) };
+  const acceptPrompts = () => { herdr.refusing = false; };
+  return { stub, acceptPrompts, calls: stub.calls, prompts, told, pass, passes, advance, tick: pool.tick, waitFor: (key, boxes) => declare(rig, key, boxes) };
 }
 
 function declare(rig: Rig, key: string, boxes: number | readonly string[]): void {

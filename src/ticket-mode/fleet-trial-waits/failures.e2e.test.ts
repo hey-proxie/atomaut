@@ -12,7 +12,7 @@ test("HEY-558: a failing stop is tried until 5 minutes after the last refresh th
   const board = await boardOf({ waits: { "NBF-1": 1 } });
   await board.passes(14);
   board.stub.set("break-stop");
-  board.stub.free();
+  board.stub.freeBoxes();
   await board.passes(4);
   assert.ok(stopsOf(board.calls()) >= 2, `still tried after 7 minutes of refreshes: ${JSON.stringify(board.calls())}`);
   await board.passes(10);

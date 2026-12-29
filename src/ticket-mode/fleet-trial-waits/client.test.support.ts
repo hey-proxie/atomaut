@@ -45,7 +45,7 @@ function steeringOf(at: FileAt): Omit<Stub, "script"> {
     unread: (why) => writeFileSync(at("answer.json"), answerWith([], why)),
     set: (name) => writeFileSync(at(name), ""),
     clear: (name) => rmSync(at(name), { force: true }),
-    free: () => { fleet.isFree = true; },
+    freeBoxes: () => { fleet.isFree = true; },
     leases: () => leasesWhen(fleet),
   };
 }

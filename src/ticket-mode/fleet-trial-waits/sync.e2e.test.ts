@@ -35,7 +35,7 @@ test("HEY-558: two waiters both register, and the question both answers list is 
 test("HEY-558: a wait that ends is stopped once, after a stop that failed is tried again", async () => {
   const board = await boardOf({ waits: { "NBF-1": 1 } });
   board.stub.set("break-stop");
-  board.stub.free();
+  board.stub.freeBoxes();
   await board.passes(4);
   const stops = () => board.calls().filter((call) => call.includes("--stop"));
   assert.ok(stops().length >= 2, `a failed stop is repeated: ${JSON.stringify(board.calls())}`);
@@ -59,7 +59,7 @@ test("HEY-558: a holder with no run on the board, or a parked one, is neither ty
 test("HEY-558: a delivery herdr refuses is not reported as told, and the next minute delivers it", async () => {
   const board = await boardOf({ waits: { "NBF-1": 1 }, asks: [ASK], refused: true });
   assert.deepEqual(board.calls(), ["trial wait --label NBF-1 --boxes 1 --json"]);
-  board.takePrompts();
+  board.acceptPrompts();
   await board.passes(2);
   assert.deepEqual(board.told(HOLDER).slice(-1), [TEXT]);
   assert.deepEqual(board.calls().slice(2), ["trial told ta-1a2b3c4d --json"]);
@@ -77,7 +77,7 @@ test("HEY-558: a client that does not know trial is not called again for 10 minu
   const board = await boardOf({ waits: { "NBF-1": 1 }, broken: "older" });
   await board.passes(18);
   assert.equal(board.calls().length, 1);
-  board.stub.free();
+  board.stub.freeBoxes();
   await board.passes(1);
   assert.equal(board.calls().length, 1);
   await board.passes(3);

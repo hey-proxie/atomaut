@@ -9,7 +9,7 @@ export type Stub = {
   unread: (why: string) => void;
   set: (name: Broken) => void;
   clear: (name: Broken) => void;
-  free: () => void;
+  freeBoxes: () => void;
   leases: () => string;
 };
 
@@ -30,7 +30,7 @@ export type BoardOptions = {
 /** A board with its stand-in client, and the clock a test moves by half a minute a pass. */
 export type Board = {
   stub: Stub;
-  takePrompts: () => void;
+  acceptPrompts: () => void;
   calls: () => string[];
   prompts: (key: string) => string[];
   told: (key: string) => string[];
