@@ -1,4 +1,4 @@
-import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker.types.ts";
+import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker/setup.types.ts";
 import type { PluginRepairs } from "../../src/plugins/manifest.types.ts";
 
 /**

@@ -3,7 +3,7 @@
  * The fake's setup (contract 1.14): the states, labels and epics of a team, read and created.
  */
 
-import type { TrackerSetup } from "../../contracts/tracker.types.ts";
+import type { TrackerSetup } from "../../contracts/tracker/setup.types.ts";
 import { fakeTicket, freeKey } from "./tracker-fake-ticket.ts";
 import type { Tickets } from "./tracker-held.types.ts";
 import type { EpicToHold, FakeSetup, KnownTeam, OpenTicketKey, StateToAdd } from "./tracker-setup.types.ts";

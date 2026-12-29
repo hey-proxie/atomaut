@@ -1,4 +1,4 @@
-import type { NewStateType } from "../../contracts/tracker.types.ts";
+import type { NewStateType } from "../../contracts/tracker/setup.types.ts";
 import type { FakeFiling } from "./tracker-filing.types.ts";
 import type { Tickets } from "./tracker-held.types.ts";
 import type { HoldTicket } from "./tracker-stores.types.ts";
