@@ -84,7 +84,7 @@ describe("an announcement is one-way on the wire", () => {
     assert.deepEqual(withChannel.requests, []);
     const single = telegram();
     await single.provider.send({ text: "cleared", audience: AUDIENCE.announcement, replyTo: "101" });
-    assert.equal(single.requests[0].body.reply_parameters.message_id, 101);
+    assert.equal(single.requests[0].body.reply_parameters?.message_id, 101);
   });
 
   test("an incident's 'cleared' in the channel stands alone (no reply_parameters) and goes there; in one chat it threads as before", async () => {
@@ -118,7 +118,7 @@ async function assertActionsRefused(announcementsChatId: number | undefined): Pr
   assert.equal(requests.length, 0, "nothing was put on the wire");
   await provider.send({ text: "asked", audience: AUDIENCE.ask, actions: [{ label: "Yes", data: "yes" }] });
   assert.equal(requests.length, 1, "the positive control: the same buttons on an ask are drawn");
-  assert.equal(requests[0].body.reply_markup.inline_keyboard.length, 1);
+  assert.equal(requests[0].body.reply_markup?.inline_keyboard.length, 1);
 }
 
 describe("the contract holds the Telegram provider to the audience", () => {

@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { after } from "node:test";
 
 import type { FakeFetchInit } from "./index.types.ts";
-import type { FakeTelegramOptions, Reply, Request } from "./poll-fixture.types.ts";
+import type { FakeTelegramOptions, FixtureUpdate,Reply, Request } from "./poll-fixture.types.ts";
+import type { PostedBody, TelegramBody } from "./wire.types.ts";
 
 export const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
@@ -37,7 +38,7 @@ export function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: FakeT
 
 class FakeTelegram {
   readonly requests: Request[] = [];
-  private pending: any[];
+  private pending: FixtureUpdate[];
   private polls = 0;
   private nextMessageId = 700;
   private stop = new AbortController();
@@ -51,7 +52,7 @@ class FakeTelegram {
     return this.answerGetUpdates(body);
   };
 
-  constructor(updates: any[], script: Reply[], stopAfter: number) {
+  constructor(updates: FixtureUpdate[], script: Reply[], stopAfter: number) {
     this.pending = [...updates];
     this.script = script;
     this.stopAt = stopAfter;
@@ -63,17 +64,16 @@ class FakeTelegram {
 
   calls(method: string): Request[] { return this.requests.filter((request) => request.method === method); }
 
-  deliver(...more: any[]) { this.pending.push(...more); }
+  deliver(...more: FixtureUpdate[]) { this.pending.push(...more); }
 
-  private answerGetUpdates(body: Record<string, any>) {
+  private answerGetUpdates({ offset, allowed_updates: asked }: PostedBody) {
     this.polls += 1;
     if (this.polls >= this.stopAt) this.stop.abort();
     const scripted = this.script.shift();
     if (Error.isError(scripted)) throw scripted;
     if (scripted !== undefined && scripted !== "ok") return reply(scripted.status, scripted.body);
-    if (body.offset !== undefined) this.pending = this.pending.filter((each) => each.update_id >= body.offset);
-    const asked: string[] | undefined = body.allowed_updates;
-    const isWanted = (each: Record<string, any>) => asked === undefined || Object.keys(each).some((key) => key !== "update_id" && asked.includes(key));
+    if (offset !== undefined) this.pending = this.pending.filter((each) => each.update_id >= offset);
+    const isWanted = (each: FixtureUpdate) => asked === undefined || Object.keys(each).some((key) => key !== "update_id" && asked.includes(key));
     return reply(200, { ok: true, result: this.pending.filter(isWanted) });
   }
 }
@@ -82,13 +82,13 @@ class FakeTelegram {
  * @param status the HTTP status of the reply
  * @param body the JSON the reply carries
  */
-export const reply = (status: number, body: Record<string, any>) => ({ ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: () => null } });
+export const reply = (status: number, body: TelegramBody) => ({ ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: () => null } });
 
 /**
  * A message from the chairman in their own private chat.
  * @param id the update id, also used as the message id
  * @param more the fields added to the message, overriding its defaults
  */
-export function update(id: number, more: Record<string, any> = {}) {
+export function update(id: number, more: Record<string, unknown> = {}) {
   return { update_id: id, message: { message_id: id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: `hello ${id}`, ...more } };
 }
