@@ -80,6 +80,12 @@ test("HEY-593: a body that starts like a repository flag stays the body", () => 
   assert.deepEqual(result.sent, [["fake-pull-write", "edit", "7", "--body", body, "--repo", SECOND]]);
 });
 
+test("HEY-593: a trailing `-R` with no value does not unname the repository named before it", () => {
+  const result = edit({ flags: ["-R", "example/named", "-R"] });
+  assert.deepEqual(result.reads, ["head example/named", "state example/named"]);
+  assert.deepEqual(result.sent, sentArguments(["-R", "--repo", "example/named"]), result.refused);
+});
+
 test("HEY-593: a trailing `-R` with no value is left for `gh` to answer", () => {
   const result = edit({ flags: ["-R"] });
   assert.deepEqual(result.sent, sentArguments(["-R", "--repo", SECOND]), result.refused);
@@ -176,6 +182,12 @@ test("HEY-593: a failed read of this branch's pull request is said with its firs
   assert.ok(result.refused.includes(`\`${BRANCH}\`'s own pull request in ${SECOND} could not be read (HTTP 502). `), result.refused);
   assert.doesNotMatch(result.refused, /more/);
   assert.deepEqual(result.sent, []);
+});
+
+test("HEY-593: with no reader of the branch's pull requests, the refusal says nothing of them", () => {
+  const result = edit({ ref: OTHER_BRANCH });
+  assert.equal(result.code, EXIT_NOTHING_SENT);
+  assert.doesNotMatch(result.refused, /own pull request|no open pull request/);
 });
 
 const NO_READ: [string, EditOverrides][] = [
