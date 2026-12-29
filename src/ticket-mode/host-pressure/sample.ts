@@ -39,7 +39,7 @@ const readPressure = (resource: Resource): Promise<string> => readFile(`/proc/pr
 
 /** This machine's reads, with the files `environment` names in their place. Its cores are counted by `cpus()`, since `availableParallelism()` gives a limited caller its quota (HEY-477). */
 export function liveSampleSeams(environment: NodeJS.ProcessEnv = process.env): SampleSeams {
-  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0], cores: () => cpus().length, freeBytes: freemem, now: Date.now, processorStat: () => readFile("/proc/stat", "utf8"), children: liveProcSeams().children };
+  return { ...liveMemorySeams(environment), pressure: readPressure, load: () => loadavg()[0], cores: () => cpus().length, freeBytes: freemem, now: Date.now, processorStat: () => readFile("/proc/stat", "utf8"), children: liveProcSeams().children, procs: liveProcSeams() };
 }
 
 /** The host as `seams` read it now. Never rejects. */

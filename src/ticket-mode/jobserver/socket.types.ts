@@ -2,14 +2,17 @@ import type { Server, Socket } from "node:net";
 
 import type { Desk } from "./desk.ts";
 import type { Pending } from "./desk.types.ts";
-import type { Message } from "./index.types.ts";
+import type { Ask, Message } from "./index.types.ts";
 import type { Gate } from "./socket.ts";
 
 /** A jobserver's listening socket, and how to close it: its listener, and the close that ends its connections. */
 export type JobserverSocket = Readonly<{ listener: Server; close: () => Promise<void> }>;
 
 /** Where errors of the listening socket go, and how long after it starts to listen no `acquire` is answered. */
-export type Serving = Readonly<{ onError?: (error: Error) => void; settleMs?: number }>;
+export type Serving = Readonly<{ onError?: (error: Error) => void; settleMs?: number; onAsk?: AskSeen }>;
+
+/** Told of each `acquire` just before the desk sizes it. */
+export type AskSeen = (ask: Ask) => void;
 
 /** A request kept until the jobserver has settled, which answers it. */
 export type KeptAnswer = () => void;
@@ -18,7 +21,7 @@ export type KeptAnswer = () => void;
 export type Held = Readonly<{ leases: Set<string>; pending: Pending[]; parked: Set<number> }>;
 
 /** One request being answered: the desk, the gate, the socket, what its connection holds, and the message. */
-export type Call = Readonly<{ desk: Desk; gate: Gate; socket: Socket; held: Held; message: Message }>;
+export type Call = Readonly<{ desk: Desk; gate: Gate; socket: Socket; held: Held; message: Message; onAsk?: AskSeen }>;
 
 /** A function that answers one request. */
 export type CallHandler = (call: Call) => void;

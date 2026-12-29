@@ -1,8 +1,8 @@
 import type { JobserverClient } from "./index.types.ts";
 import type { Jobserver } from "./service.ts";
 
-/** The jobserver of a host test, its client, and the slice its scopes are in. */
-export type Rig = Readonly<{ jobserver: Jobserver; client: JobserverClient; slice: string }>;
+/** The jobserver of a host test, its client, the slice its scopes are in, and where it keeps its state. */
+export type Rig = Readonly<{ jobserver: Jobserver; client: JobserverClient; slice: string; stateDirectory: string }>;
 
 /** What the slice of a host test is named after, and the run its scopes are of. */
 export type RigNames = Readonly<{ slice: string; unit: string }>;
@@ -15,3 +15,6 @@ export type IsMet = () => boolean;
 
 /** The cgroup directory of a scope of a host test, and the run it is of. */
 export type ScopeOfRun = Readonly<{ directory: string; unit: string }>;
+
+/** The names of the scopes of a made reading: its `slice`, the scope it makes itself (`pass`), and its lease's (`lease`) when it has one. */
+export type ReadingScopes = Readonly<{ slice: string; pass: string; lease: string | undefined }>;

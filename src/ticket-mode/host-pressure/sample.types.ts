@@ -1,4 +1,5 @@
 import type { HostMemory, MemorySeams } from "../host-memory/reading.types.ts";
+import type { LeaseUses } from "./lease-trees.types.ts";
 import type { ProcessorTicks } from "./processor-use.types.ts";
 import type { Psi } from "./psi.types.ts";
 import type { ProcSeams } from "./run-processes.types.ts";
@@ -11,8 +12,8 @@ export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number;
 /** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and `recentBytes`, the level it is held to have on its way back to: what it uses now until a watch over the looks raises it for a spike that is under way or repeated (`services.ts`, HEY-553). The field keeps its name because boards of other versions read it in `/api/host`. */
 export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number; cpuSome?: number; isHeld?: boolean }>;
 
-/** The host at `at`, when it can be read. `processors` is the time of `/proc/stat`, `runnable` its runnable tasks, and `inUse` the share of the processors in use over the last looks (`processor-use.ts`, HEY-451). `unreadServices` are the services left out of `services` because their `memory.stat` could not be read (HEY-553), and `unreadBytes` what each of those last used, once a watch over the looks has seen it: a lease it holds has still grown into that. */
-export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[]; unreadServices?: readonly string[]; unreadBytes?: Readonly<Record<string, number>>; processors?: ProcessorTicks; runnable?: number; inUse?: number }>;
+/** The host at `at`, when it can be read. `processors` is the time of `/proc/stat`, `runnable` its runnable tasks, and `inUse` the share of the processors in use over the last looks (`processor-use.ts`, HEY-451). `unreadServices` are the services left out of `services` because their `memory.stat` could not be read (HEY-553), and `unreadBytes` what each of those last used, once a watch over the looks has seen it: a lease it holds has still grown into that. `leaseUses` is what each lease's process tree holds beyond its own scope (`lease-trees.ts`, HEY-584), which the jobserver adds. */
+export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[]; unreadServices?: readonly string[]; unreadBytes?: Readonly<Record<string, number>>; processors?: ProcessorTicks; runnable?: number; inUse?: number; leaseUses?: LeaseUses }>;
 
 /** A service as one look found it: its figures, or only its name when its `memory.stat` could not be read. */
 export type ServiceRead = ServiceSample | Readonly<{ service: string; unread: true }>;
@@ -33,6 +34,8 @@ export type SampleSeams = MemorySeams & Readonly<{
   processorStat?: () => Promise<string>;
   /** The directories below a cgroup, without which no runnable process is read. */
   children?: ProcSeams["children"];
+  /** How `/proc` is read for the process tree of each lease, without which a lease is read by its own scope alone (HEY-584). */
+  procs?: ProcSeams;
 }>;
 
 /** Where the services under a directory are walked from: the seams to read with, the runs' slice, and what a service's processes are judged by. */

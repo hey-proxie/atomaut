@@ -47,3 +47,28 @@ test("HEY-143: what a holder uses leaves out the scopes that leases name", () =>
 test("HEY-143: free memory is never below none", () => {
   assert.equal(freeMemory([lease({ scope: "c.scope", memoryBytes: 100 * GB })], hostSample()), 0);
 });
+
+test("HEY-584: a person's shell lease holds back only what its tree does not use, and the whole when that is not seen", () => {
+  const shell = lease({ unit: null, memoryBytes: 10 * GB });
+  const free = (leaseUses?: Parameters<typeof hostSample>[0]) => freeMemory([shell], hostSample(leaseUses));
+  const unheld = freeMemory([], hostSample());
+  assert.equal(unheld - free({ leaseUses: { a: { holder: { bytes: 3 * GB, swapBytes: 0 }, outside: { bytes: 5 * GB, swapBytes: 0 }, cpu: [], isElsewhere: true } } }), 2 * GB);
+  assert.equal(unheld - free({ leaseUses: { a: { unread: true } } }), 10 * GB);
+  assert.equal(unheld - free(), 10 * GB);
+});
+
+test("HEY-584: a scoped lease counts its tree beside its scope, and holds back the whole when the tree is unread", () => {
+  const scoped = lease({ scope: `${UNIT}-cmd-1.scope`, memoryBytes: 10 * GB });
+  const scopes = [scopeSample({ unit: UNIT, scope: `${UNIT}-cmd-1.scope`, bytes: GB })];
+  const unheld = freeMemory([], hostSample());
+  assert.equal(unheld - freeMemory([scoped], hostSample({ scopes, leaseUses: { a: { holder: { bytes: 0, swapBytes: 0 }, outside: { bytes: 7 * GB, swapBytes: 0 }, cpu: [], isElsewhere: true } } })), 2 * GB);
+  assert.equal(unheld - freeMemory([scoped], hostSample({ scopes, leaseUses: { a: { unread: true } } })), 10 * GB);
+});
+
+test("HEY-584: what a run's or a service's tree holds outside its holder's cgroup counts as used of what it booked", () => {
+  const use = { a: { holder: { bytes: 3 * GB, swapBytes: 0 }, outside: { bytes: 3 * GB, swapBytes: 0 }, cpu: [], isElsewhere: true } };
+  const unheld = freeMemory([], hostSample());
+  assert.equal(unheld - freeMemory([lease({})], hostSample({ leaseUses: use })), GB);
+  const served = lease({ unit: null, service: "x.service" });
+  assert.equal(unheld - freeMemory([served], hostSample({ leaseUses: use })), GB);
+});

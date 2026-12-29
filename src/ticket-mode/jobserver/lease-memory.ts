@@ -2,7 +2,7 @@
 /**
  * What each lease has booked beside what it uses, as `atomaut budget`, `GET /api/budget` and the board's figures say it (HEY-560). PURE.
  *
- * A USE THAT CANNOT BE SEEN IS LEFT OUT, never 0: a lease with no scope of its own, a scope this look did not see and a host that cannot be read have none.
+ * A USE THAT CANNOT BE SEEN IS LEFT OUT, never 0: a lease whose scope and process tree this look did not see or could not read, and a host that cannot be read, have none (HEY-584).
  */
 import type { Sample } from "../host-pressure/sample.types.ts";
 import { gigabytes } from "./budget.ts";
@@ -10,7 +10,7 @@ import { holderWords } from "./elastic.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import type { LeaseCores, LeaseMemory } from "./lease-memory.types.ts";
 import { isOfLease } from "./lease-parts.ts";
-import { scopeBytes } from "./ledger.ts";
+import { leaseBytes } from "./ledger.ts";
 import { isParked } from "./parking.ts";
 
 /** The booked and used memory of each lease of `ledger` that is not parked, by `sample`. PURE. */
@@ -21,9 +21,9 @@ export function leaseMemory(ledger: Ledger, sample: Sample): LeaseMemory[] {
   });
 }
 
-/** What the `scope` of a lease and its parts hold by `sample`, as `usedBytes`, or nothing when that cannot be seen. PURE. */
-export function usedOf({ scope }: Pick<Lease, "scope">, sample: Sample): Pick<LeaseMemory, "usedBytes"> {
-  const used = scope === undefined || "unavailable" in sample ? null : scopeBytes(scope, sample);
+/** What `lease` uses by `sample` ({@link leaseBytes}), as `usedBytes`, or nothing when that cannot be seen. PURE. */
+export function usedOf(lease: Pick<Lease, "id" | "scope">, sample: Sample): Pick<LeaseMemory, "usedBytes"> {
+  const used = "unavailable" in sample ? null : leaseBytes(lease, sample);
   return used === null ? {} : { usedBytes: used };
 }
 

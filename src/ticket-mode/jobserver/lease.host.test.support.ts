@@ -29,8 +29,13 @@ Object.assign(process.env, withSessionBus(process.env));
 
 /** Why a test on a real host cannot run here, or false. */
 export function whyNotOnHost(): string | false {
-  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and busy processes: set ATOMAUT_HOST_TESTS=1 to run it";
   if (cpus().length < MIN_CPUS) return `it needs at least ${MIN_CPUS} CPUs, and this machine has ${cpus().length}`;
+  return whyNoScopes();
+}
+
+/** Why a test that makes real scopes, however few CPUs it has, cannot run here, or false. */
+export function whyNoScopes(): string | false {
+  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and busy processes: set ATOMAUT_HOST_TESTS=1 to run it";
   return hasUserBus() ? false : "this machine has no user bus that busctl reaches";
 }
 
@@ -51,7 +56,7 @@ export async function rigOf(context: TestContext, { slice: named, unit }: RigNam
   const directory = await directoryOf(first, slice);
   const stateDirectory = socketStateDirectory();
   const jobserver = await startedJobserver(stateDirectory, { directory, unit });
-  return { jobserver, client: await clientOf(context, jobserver, stateDirectory), slice };
+  return { jobserver, client: await clientOf(context, jobserver, stateDirectory), slice, stateDirectory };
 }
 
 /** A client of the socket of `jobserver` in `stateDirectory`; both close with the test of `context`. */

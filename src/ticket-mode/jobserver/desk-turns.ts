@@ -9,7 +9,7 @@ import type { Bounds, InTurn, Judging, Reservation, Waiter } from "./desk.types.
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { behindWords, heldBehind, inServingOrder } from "./gives-way.ts";
 import type { Lease } from "./index.types.ts";
-import { holderOf, owingNoneTo, scopeBytes } from "./ledger.ts";
+import { holderOf, leaseBytes, owingNoneTo } from "./ledger.ts";
 import { capacityOf, isOneJob, PASSED_OVER_MS, roomPast, SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 import { isPassedEnough, isWaitingSuite, suiteAhead, turnWords } from "./suite-asks.ts";
 import { keptWords, namedAsk } from "./waiting.ts";
@@ -51,7 +51,7 @@ function endingFor(judging: Judging, waiter: Waiter): Lease[] {
 }
 
 /** The memory that the `leases` booked, or use by `sample` when that is more. PURE. */
-const heldBy = (leases: readonly Lease[], sample: HostSample): number => leases.reduce((sum, { memoryBytes, scope }) => sum + Math.max(memoryBytes, scope === undefined ? 0 : (scopeBytes(scope, sample) ?? 0)), 0);
+const heldBy = (leases: readonly Lease[], sample: HostSample): number => leases.reduce((sum, lease) => sum + Math.max(lease.memoryBytes, leaseBytes(lease, sample) ?? 0), 0);
 
 /** Whether `waiter` is short of memory for what it would be given now, by `judging`. */
 export function isShortOfMemoryFor(judging: Judging, waiter: Waiter): boolean {

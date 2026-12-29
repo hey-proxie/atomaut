@@ -12,7 +12,7 @@ import { MARGIN } from "./booking.ts";
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
 import { IDLE_WINDOW_MS } from "./idle-cores.ts";
 import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk } from "./index.types.ts";
-import { isWide, scopeBytes } from "./ledger.ts";
+import { isWide, leaseBytes } from "./ledger.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen, UseSeen } from "./memory-return.types.ts";
 
 /** What marks the lease of an ask that named no `memoryBytes`, so what its command does not use goes back: none for a `detached` one, whose process is gone. PURE. */
@@ -48,7 +48,7 @@ const unwatched = ({ recent: _ended, ...lease }: Lease): Lease => lease;
 /** `lease` with what its scopes hold together by `sample`, taken at `now`: the most they ever held, and each look of the last {@link IDLE_WINDOW_MS}. A scope that is not seen ends the watch. PURE. */
 function withUseSeen(lease: Lease, { sample, now }: UseSeen): Lease {
   const { recent } = lease;
-  const used = lease.scope === undefined ? null : scopeBytes(lease.scope, sample);
+  const used = lease.scope === undefined ? null : leaseBytes(lease, sample);
   if (used === null) return unwatched(lease);
   const looks = [...(recent?.looks ?? []).filter((each) => now - each.at <= IDLE_WINDOW_MS), { at: now, bytes: used }];
   return { ...lease, peakBytes: Math.max(used, lease.peakBytes ?? 0), recent: { since: recent?.since ?? now, looks } };
@@ -81,7 +81,7 @@ const startKept = (lease: Lease): Pick<Lease, "startBytes"> => (lease.elastic ==
 
 /** The bytes `lease` is booked at on the way up to `wanted`: what it uses on `look` above its booking is booked with room or without, up to its start booking, and the rest as {@link raisedTo}. PURE. */
 function grownTo(lease: Returning, wanted: number, look: ReadSeen["look"]): number {
-  const used = scopeBytes(lease.scope, look.sample) ?? 0;
+  const used = leaseBytes(lease, look.sample) ?? 0;
   const owed = used > lease.memoryBytes ? Math.min(wanted, lease.startBytes ?? 0, keptOver(used)) : 0;
   return Math.max(owed, raisedTo(lease, wanted, look));
 }
@@ -107,7 +107,7 @@ function bookingOf(lease: Lease): Booking {
 
 /** The bytes `lease` may be booked at on the way up to `wanted`: what it already uses is out of the free memory, and past that only what is free on `look`. PURE. */
 function raisedTo(lease: Returning, wanted: number, look: ReadSeen["look"]): number {
-  const used = scopeBytes(lease.scope, look.sample) ?? 0;
+  const used = leaseBytes(lease, look.sample) ?? 0;
   return Math.min(wanted, Math.max(lease.memoryBytes, used) + memoryRoom(look));
 }
 
