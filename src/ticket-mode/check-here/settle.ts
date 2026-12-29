@@ -14,7 +14,7 @@ import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { writerEnded, writerOf } from "../queue-store/queue.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { writerDirectory, writerFolder } from "../ticket-source/ticket-paths.ts";
-import type { BashCall, Ending, HereCall, HereOutcome, HereResult } from "./check-here.types.ts";
+import type { BashCall, Ending, HereCall, HereFile, HereOutcome, HereResult } from "./check-here.types.ts";
 import { changeHereCalls, checksHerePath, loadHereCalls } from "./store.ts";
 import { resultText } from "./text.ts";
 import { bashCallsOf, keptOutputsOf } from "./transcript.ts";
@@ -123,7 +123,12 @@ async function settleOne(context: PoolContext, call: HereCall): Promise<void> {
 async function keepResult(context: PoolContext, call: HereCall, ending: Ending): Promise<void> {
   const result = await resultOf(context, call, ending);
   const isStoppedSince = (): boolean => ending.outcome !== null && !isWriterAgentRunning(context, call.id);
-  await changeHereCalls(checksHerePath(context.settings.stateDir), (file) => (isStoppedSince() ? file : { calls: file.calls.map((each) => (each.id === call.id && each.result === undefined ? { ...each, result } : each)) }));
+  await changeHereCalls(checksHerePath(context.settings.stateDir), (file) => (isStoppedSince() ? file : withResult(file, call.id, result)));
+}
+
+/** The `file` with `result` on the call `id`, unless it has one: the first result of a call stands. PURE. */
+function withResult(file: HereFile, id: string, result: HereResult): HereFile {
+  return { calls: file.calls.map((each) => (each.id === id && each.result === undefined ? { ...each, result } : each)) };
 }
 
 /** The result of `call` on the pool `context`, whose run ended as `ending` says. */

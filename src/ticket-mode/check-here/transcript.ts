@@ -11,6 +11,7 @@ const CWD_RESET = /^Shell cwd was reset to .*$/;
 
 /** The first line of the text of a command that ended with another code than 0. */
 const EXIT_LINE = /^(?:Error: )?Exit code (\d+)\n?/;
+/** The text of a command that Claude Code ended for running over its time: its exit code is not the command's own. */
 const TIMED_OUT = /^Error: Exit code \d+\nCommand timed out after /;
 
 /**
@@ -104,8 +105,8 @@ function unfinishedOf(result: TranscriptEntry): string | null {
 /** What a result given as text says (`result`): a command with an exit code ran, and another error is a refusal. */
 function textAnswerOf(result: TextResult): Pick<BashCall, "output" | "exit" | "refused"> {
   const { text } = result;
-  const exit = EXIT_LINE.exec(text);
   if (TIMED_OUT.test(text)) return { output: "", refused: "ran out of its time before it ended" };
+  const exit = EXIT_LINE.exec(text);
   if (exit !== null) return { output: printedOf(text.slice(exit[0].length)), exit: Number(exit[1]) };
   return result.isError === true ? { output: "", refused: `was refused: ${text.replace(/^Error: /, "").split("\n", 1)[0]}` } : { output: printedOf(text) };
 }

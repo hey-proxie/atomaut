@@ -14,6 +14,7 @@ import { changeHereCalls, checksHerePath, loadHereCalls, withCall } from "./stor
 /** The most runs of `check_here` unfinished at once. They do not count toward the board's own check runs, nor those toward these. */
 export const MAX_HERE_RUNS = 2;
 
+/** The longest a run may be given, as a verifier's limit is. */
 const MAX_MINUTES = 60;
 /** The longest a check's text may be. */
 export const MAX_CHECK_CHARS = 4000;
@@ -73,7 +74,7 @@ function isMinutes(minutes: unknown): minutes is number {
   return typeof minutes === "number" && Number.isSafeInteger(minutes) && minutes >= 1 && minutes <= MAX_MINUTES;
 }
 
-/** Queue on `board` the run of one call, as `asked`, and keep its record, asked for with no wait after the run is queued, so every later read of the file waits for it. */
+/** Queue on `board` the run of one call, as `asked`, and keep its record. The record is asked for before anything else can run, so a later read of the calls waits for it. */
 async function start(board: HereBoard, asked: Asked): Promise<[number, unknown]> {
   const path = checksHerePath(board.settings.stateDir);
   const { calls } = await loadHereCalls(path);

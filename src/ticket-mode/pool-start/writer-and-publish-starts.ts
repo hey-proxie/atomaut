@@ -78,8 +78,19 @@ export function writerLaunch(context: PoolContext, run: WriterRun): WriterLaunch
   const { model, effort } = checkRun ? { model: VERIFIER_MODEL, effort: VERIFIER_EFFORT } : writerAgentOf(context, run);
   const place = writerPlace(context, run);
   const flags = (session?: string) => workerFlags({ name: `${checkRun ? run.mode : "writer"}-${run.id}`, model, effort, addDirs: [place.dir], hostFile: context.hostFile, resume: session });
-  const environment = run.mode === "here" ? hereRunEnvironment(context, place.name) : (checkRun && checkRunEnvironment(context)) || {};
-  return { place, model, launch: { env: environment, what: checkRun ? "the After-merge check run" : "the new-ticket run", flags } };
+  return { place, model, launch: { ...kindOf(context, run.mode, place.name), flags } };
+}
+
+/**
+ * What a run of `mode` is called in a failure, and the environment it starts with.
+ * @param context the pool
+ * @param mode the run's mode
+ * @param name the run's name, which its private temporary directory takes
+ */
+function kindOf(context: PoolContext, mode: WriterRun["mode"], name: string): Pick<WriterLaunch["launch"], "env" | "what"> {
+  if (mode === "here") return { env: hereRunEnvironment(context, name), what: "the check run for another ticket" };
+  if (isCheckRun(mode)) return { env: checkRunEnvironment(context), what: "the After-merge check run" };
+  return { env: {}, what: "the new-ticket run" };
 }
 
 /**

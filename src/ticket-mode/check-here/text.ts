@@ -4,6 +4,7 @@ import { secretPatterns } from "../../monitoring/journal.ts";
 import { compiledPatterns } from "../../monitoring/scan-program.ts";
 import { MAX_RESULT_CHARS } from "../session-asks/session-answers.ts";
 import type { BashCall, Block, Redacted, ResultFacts, Trim } from "./check-here.types.ts";
+import { HERE_REASON_CHARS } from "./outcome.ts";
 
 /** The most characters the text may be. */
 export const RESULT_CHARS = MAX_RESULT_CHARS;
@@ -18,7 +19,6 @@ const NAMED_VALUES = [/(?:PASS|PASSWD|PWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY)[A-Z0
 const BLOCK_CHARS = 120;
 /** The room kept for the two lines that say what was left out. */
 const NOTE_CHARS = 140;
-const REASON_CHARS = 300;
 
 /**
  * The result text. The head, the verdict and the reason are whole; the rest is shared between the commands, and those that do not fit are counted in one last line.
@@ -60,7 +60,7 @@ function isSecret(line: string): boolean {
 /** The first lines of the text, which are always whole, from the `facts` of the run and `why`. */
 function headOf(facts: ResultFacts, why: string): string {
   const started = facts.startedAt === undefined ? "did not start" : `started ${iso(facts.startedAt)}`;
-  const reason = why.replaceAll("\n", " ").slice(0, REASON_CHARS) || "(left out)";
+  const reason = why.replaceAll("\n", " ").slice(0, HERE_REASON_CHARS) || "(left out)";
   const title = `${facts.verdict.toUpperCase()}: check for ${facts.from}, run on ${facts.host} by its own board`;
   return `${title}\nRelease ${facts.release} · run ${facts.runKey} · ${started} · ended ${clock(facts.endedAt)}\nReason: ${reason}`;
 }
@@ -96,7 +96,10 @@ function shared(blocks: readonly Block[], room: number): string[] {
   const smallestFirst = blocks.map((block, index) => ({ block, index })).toSorted((a, b) => sizeOf(a.block) - sizeOf(b.block));
   const texts: string[] = [];
   let rest = room;
-  for (const [done, { block, index }] of smallestFirst.entries()) rest -= (texts[index] = fitted(block, Math.floor(rest / (blocks.length - done)) - 1)).length + 1;
+  for (const [done, { block, index }] of smallestFirst.entries()) {
+    texts[index] = fitted(block, Math.floor(rest / (blocks.length - done)) - 1);
+    rest -= texts[index].length + 1;
+  }
   return texts;
 }
 

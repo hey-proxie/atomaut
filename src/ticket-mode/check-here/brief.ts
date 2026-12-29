@@ -35,6 +35,7 @@ ${check.split("\n").map((line) => `> ${line}`).join("\n")}
 `;
 }
 
+/** How the commands are run, so that the transcript holds what each printed. */
 function howToRunSection(): string {
   return `
 ## How to run it
@@ -54,6 +55,7 @@ Write \`${directory}/outcome.json\` as the last thing you do, with exactly one o
 `;
 }
 
+/** The three shapes the outcome may take, and what its fields hold. */
 function outcomeExampleSection(): string {
   return `
 \`\`\`json
