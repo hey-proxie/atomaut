@@ -36,7 +36,7 @@ export type PluginsSeam = Readonly<{
   rerunMs?: number;
   /** Where the board says a plugin row's change (A11-274): the board's log. A test's. */
   log?: (line: string) => void;
-  /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. */
+  /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. The home folder and platform are also what the stored secrets are read for. */
   secrets?: Partial<Pick<SecretDependencies, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
 }>;
 
@@ -60,9 +60,6 @@ export type LateState = Readonly<{ misses: Misses; replaceRerun: (next: ReturnTy
 
 /** The last checks: what they found, the names (a plugin's, or `messaging`) not read yet, when they finished, the host file's text they were run on, and how many times fresh checks had been asked for before they started. */
 export type Held = Readonly<{ checked: Checked; unread: readonly string[]; at: number; text: string | null; asks: number }>;
-
-/** Rewrites a sentence, such as to take a secret's value out of it. */
-export type ScrubText = (text: string) => string;
 
 /** The options the plugins page is made with: the host file's path, the ticket settings, the seam, and whether the checks start when it is made. */
 export type PluginsOptions = Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>;
@@ -96,3 +93,6 @@ export type Script = { next: "pass" | "miss" | "fault" | "throw"; runs: number; 
 
 /** A test clock: the time the seam reports, in milliseconds, which the test moves. */
 export type Clock = { at: number };
+
+/** A stand-in plugin whose check quotes the key file: what its next run does, how many ran, and the release of a held one. */
+export type Quoting = { next: "answer" | "late" | "held" | "throw"; runs: number; release: () => void; reads: string; quotes: string | null };

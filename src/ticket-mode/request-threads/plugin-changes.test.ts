@@ -103,6 +103,29 @@ test("HEY-570: a run started after the store, before the request thread is told 
   assert.equal(logged.join("\n").includes(TOKEN), false);
 }));
 
+test("HEY-591: a run that ends before the request thread hears the secret was stored is said without it", async () => withInstance(async ({ plugin, setNext, logged, board, ask, read, linear, save }) => {
+  setNext("held");
+  const deliver = board.holdAnswers();
+  const saved = save(TOKEN);
+  await until(() => board.answered() === 1, "the secret is stored");
+  await ask("/api/plugins?check");
+  await until(() => plugin.releases.length === 1, "a run that reads the stored value is under way");
+  plugin.releases[0]();
+  await until(async () => {
+    const card = await linear();
+    return card.checks.length > 0;
+  }, "the run has ended and is read");
+  const card = await linear();
+  assert.deepEqual(card.checks.map(({ detail }) => detail), ["run 1: Linear refused <redacted>"]);
+  const answer = await read();
+  assert.equal(JSON.stringify(answer).includes(TOKEN), false, "the read does not carry it");
+  assert.ok(logged.some((line) => line.includes("run 1: Linear refused <redacted>")));
+  assert.equal(logged.join("\n").includes(TOKEN), false, "nor does the log");
+  setNext("pass");
+  deliver();
+  await saved;
+}));
+
 test("HEY-570: a refused secret is a 400 with its sentence, and starts no checks", async () => withInstance(async ({ plugin, ask, save }) => {
   const { status, body } = await save("has space");
   assert.equal(status, 400);

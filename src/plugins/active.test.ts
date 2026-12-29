@@ -56,6 +56,15 @@ test("a plugin the loader refuses refuses the start, naming the concern, the plu
     /the tracker plugin my-tracker was refused: plugin my-tracker: index\.ts must export create, doctorChecks and onboardSteps/);
 });
 
+test("HEY-591: the refusal of a plugin whose create threw its stored secret says it without it, since it reaches the log", async () => {
+  const built = catalogOf({ "my-tracker": "tracker" });
+  const catalog = { ...built, plugins: built.plugins.map((plugin) => ({ ...plugin, settings: { token: { key: "tickets.providers.tracker.token", secret: "path", setCommand: "store {value|/keys/my.token}" } } })) } as unknown as typeof built;
+  const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), catalog);
+  const throwing = moduleOf(() => { throw new Error("the tracker refused stored-token"); });
+  await assert.rejects(loadActive(providers, catalog, { deps: fakePluginDependencies({ readFile: () => "stored-token\n" }), importModule: importing({ [MY_TRACKER_URL]: throwing }) }),
+    (error: unknown) => error instanceof PluginActivationRefusal && error.message === "the tracker plugin my-tracker was refused: the tracker refused <redacted>");
+});
+
 test("a block that names a plugin with no code to run on a host (a fake) is refused when its implementation is asked for, naming the block's concern and the plugin", async () => {
   const catalog = buildCatalog({ root: "/none", files: { directories: () => [], text: () => null, isFile: () => false } });
   const refusals = { tracker: ["tracker", "fake-tracker", "tracker"], codeHost: ["code host", "fake-codeHost", "codeHost"] } as const;

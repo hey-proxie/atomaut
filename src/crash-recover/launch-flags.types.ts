@@ -1,14 +1,13 @@
-import type * as hostConfig from "../host/host-config.ts";
-import type * as seatLaunch from "../ticket-mode/liaison/seat-launch.ts";
-import type * as workerProfile from "../worker-profile.ts";
+import type * as HostConfig from "../host/host-config.ts";
+import type * as SeatLaunch from "../ticket-mode/liaison/seat-launch.ts";
+import type * as WorkerProfile from "../worker-profile.ts";
 
 /**
- * What the launch flags read of the tool's `worker-profile.ts`. `agentArgs` is the name the code calls: the module exports that function as `agentArguments`, so a one-shot agent's flags
- * cannot be read from a checkout that has only the new name.
+ * The modules the launch flags are read from, each kept once it is imported. They are imported by path, which nothing checks,
+ * so their types are the modules' own: a member that is renamed there no longer compiles here.
  */
-export type LaunchProfileModule = Pick<typeof workerProfile, "AUTOCOMPACT_WINDOW_TOKENS" | "HAIKU_AUTOCOMPACT_WINDOW_TOKENS"> & {
-  agentArgs: typeof workerProfile.agentArguments;
+export type LaunchModules = {
+  seatLaunch?: Pick<typeof SeatLaunch, "seatStartFlags">;
+  profile?: Pick<typeof WorkerProfile, "agentArguments" | "AUTOCOMPACT_WINDOW_TOKENS" | "HAIKU_AUTOCOMPACT_WINDOW_TOKENS">;
+  hostConfig?: Pick<typeof HostConfig, "hostConfigPath">;
 };
-
-/** The modules the launch flags are read from, each kept once it is imported. */
-export type LaunchModules = { seatLaunch?: typeof seatLaunch; profile?: LaunchProfileModule; hostConfig?: typeof hostConfig };

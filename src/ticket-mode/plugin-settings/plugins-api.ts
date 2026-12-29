@@ -1,7 +1,8 @@
 // @ts-check
 
 /**
- * A secret is taken, never given: the answer holds no secret, a secret being a command that sets it or a write-only field with the place it is stored. Every refusal and check row is scrubbed of the value before it leaves.
+ * A secret is taken, never given: the answer holds no secret, a secret being a command that sets it or a write-only field with the place it is stored. A refusal from storing is scrubbed of the value before it leaves, and the checks
+ * come back from `plugins/health-read.ts` already scrubbed of every stored secret.
  */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -9,6 +10,7 @@ import { homedir } from "node:os";
 
 import { liveSwitchListener } from "../../install/listener-switch.ts";
 import { agentOrgHome } from "../../install/paths.ts";
+import type { Secret } from "../../messaging/providers/secret.types.ts";
 import { attentionOf } from "../../plugins/attention.ts";
 import type { ClaudePlugins } from "../../plugins/attention.types.ts";
 import type { CheckScope } from "../../plugins/check-child.types.ts";
@@ -17,7 +19,7 @@ import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import { CHECK_MS, checkEnabled, checkPlugins, healthOf, loadPlugins, toolVersionOf } from "../../plugins/health-read.ts";
 import type { Checked, HealthSources, OutOfProcess } from "../../plugins/health-read.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
-import type { Catalog, PluginCheck } from "../../plugins/manifest.types.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { actionRequestOf, runAction } from "../../plugins/page-actions.ts";
 import type { ActionDone } from "../../plugins/page-actions.types.ts";
@@ -40,7 +42,7 @@ import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems } from "./plugins.ts";
 import type { PluginProblems } from "./plugins.types.ts";
-import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretChecked } from "./plugins-api.types.ts";
+import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, SecretChecked } from "./plugins-api.types.ts";
 export type { PluginsAnswer } from "./plugins-api.types.ts";
 
 
@@ -61,15 +63,6 @@ const runSecurity: SecretDependencies["security"] = (input) => new Promise((done
   child.on("close", (status, signal) => done({ status, stdout, stderr: signal === null ? stderr : `it did not answer within ${SECURITY_MS / 1000} s (is the Keychain locked?)` }));
   child.stdin.end(input);
 });
-
-/**
- * A check row with the value scrubbed out of what it says, since a plugin's check may quote what it read. Its repair is dropped: it is something to run in the process that diagnosed, never a field
- * the page is sent.
- * @param given the check row, as the plugin wrote it
- * @param given.repair the repair the row names, which is dropped
- * @param scrub takes the value out of a sentence
- */
-const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText): PluginCheck => ({ ...row, detail: scrub(row.detail), ...(typeof row.fix === "string" && { fix: scrub(row.fix) }) });
 
 /** How long the last checks are answered before a read starts them again. A page left open does not run them more than once a minute. */
 export const FRESH_MS = 60_000;
@@ -123,7 +116,7 @@ function setupOf(options: PluginsOptions) {
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
   const state = checkStateOf();
-  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), reads: new RepeatedReads({ now: seam.now ?? Date.now, calls: callOutcomes, log: seam.log ?? boardLog }), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state, withheld: new Set<ScrubText>() };
+  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), reads: new RepeatedReads({ now: seam.now ?? Date.now, calls: callOutcomes, log: seam.log ?? boardLog }), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state, withheld: new Set<Secret>() };
 }
 
 /**
@@ -185,7 +178,8 @@ function claudeOf(page: Page, text: string | null): ClaudePlugins {
 
 function sourcesOf(page: Page, text: string | null): HealthSources {
   return { catalog: page.catalog, providers: providersOfText(text, page.catalog), blocks: PROVIDER_BLOCKS, deps: page.deps, load: (providers, cat, { deps }) => page.load(providers, cat, deps),
-    messaging: page.messaging, version: page.seam.version ?? toolVersionOf(), limitMs: page.limitMs };
+    messaging: page.messaging, version: page.seam.version ?? toolVersionOf(), limitMs: page.limitMs, providersNow: () => providersOfText(readText(page.hostPath), page.catalog),
+    alsoWithheld: () => [...page.withheld].map((secret) => secret.reveal()), platform: page.seam.secrets?.platform, home: page.seam.secrets?.home };
 }
 
 function isStale(page: Page, text: string | null): boolean {
@@ -213,28 +207,16 @@ async function runChecks(page: Page): Promise<void> {
   const text = readText(page.hostPath);
   const started = page.state.asks();
   try {
-    const checked = scrubbedChecked(await checksOn(page, text), withheldFrom(page));
+    const checked = withoutRepairs(await checksOn(page, text));
     holdChecks(page, { checked, at: page.now(), text, asks: started });
   } catch {
     // Loading failed: every read fails on it too, with its reason.
   }
 }
 
-/**
- * Takes out of a sentence every secret whose check is pending. It is asked when a run has finished, not when it started: a run started for another reason after the store reads the new value too.
- * @param page the plugins page
- * @param page.withheld what takes each pending secret's value out of a sentence
- */
-function withheldFrom({ withheld }: Page): ScrubText {
-  return (text) => {
-    let said = text;
-    for (const scrub of withheld) said = scrub(said);
-    return said;
-  };
-}
-
-function scrubbedChecked(found: Checked, scrub: ScrubText): Checked {
-  return { ...found, checks: Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map((row) => scrubbedRow(row, scrub))])) };
+/** The checks `found` without the repairs their rows name: each is something to run in the process that diagnosed, never a field the page is sent. */
+function withoutRepairs(found: Checked): Checked {
+  return { ...found, checks: Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map(({ repair: _repair, ...row }) => row)])) };
 }
 
 function holdChecks(page: Page, held: Omit<Held, "unread">): void {
@@ -283,21 +265,21 @@ async function saveSecret(page: Page, body: Json): Promise<Stored> {
  */
 async function checkSecret(page: Page, body: Json): Promise<SecretChecked> {
   const { name, value } = secretRequestOf(body);
-  return checkWithheld(page, name, withoutValue(value));
+  return checkWithheld(page, name, value);
 }
 
 /**
- * The check of `plugin`, with every run that finishes meanwhile scrubbed by `scrub`.
+ * The check of `plugin`, with `value` taken out of every run meanwhile, beside what is stored: it may be replaced again before a run ends.
  * @param page the plugins page that runs the checks
  * @param plugin the plugin whose secret was stored
- * @param scrub takes the secret's value out of a sentence
+ * @param value the secret that was stored
  */
-async function checkWithheld(page: Page, plugin: string, scrub: ScrubText): Promise<SecretChecked> {
+async function checkWithheld(page: Page, plugin: string, value: Secret): Promise<SecretChecked> {
   try {
-    page.withheld.add(scrub);
+    page.withheld.add(value);
     return await checkedSecretOf(page, plugin);
   } finally {
-    page.withheld.delete(scrub);
+    page.withheld.delete(value);
   }
 }
 
