@@ -139,13 +139,13 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
   const LONDON_DAY = /timeZone:\s*"Europe\/London",\s*year:/;
   const UTC_DAY = /toISOString\(\)\.slice\(0,\s*10\)/;
   const MISSED_DAYS = /^export function missedDays\(.*\n(?:.*\n)*?\}\n/m;
-  const liveness = code("board/board-schedule-liveness.ts");
+  const liveness = code("board/board-schedule-liveness/edition-gap.ts");
   assert.match(liveness, MISSED_DAYS, "missedDays is where #1355 examined it -- if it moved, re-examine the exemption");
   const withoutMissedDays = liveness.replace(MISSED_DAYS, "");
   assert.doesNotMatch(withoutMissedDays, /\bfunction missedDays\(/, "the exemption removed missedDays and only it");
-  const edition = (file: string) => file === "board/board-schedule-liveness.ts" ? withoutMissedDays : code(file);
+  const edition = (file: string) => file === "board/board-schedule-liveness/edition-gap.ts" ? withoutMissedDays : code(file);
   const editionScripts = [
-    "board/board-document.ts", "board/board-summary-check.ts", "board/board-schedule-liveness.ts", "board/board-report.ts",
+    "board/board-document.ts", "board/board-summary-check.ts", "board/board-schedule-liveness/missed-morning-run.ts", "board/board-report.ts",
   ];
   const assertTakesDayFromEditionDay = (file: string) => {
     assert.doesNotMatch(edition(file), LONDON_DAY, `${file} computes a London day of its own instead of importing editionDay`);

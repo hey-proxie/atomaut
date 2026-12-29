@@ -1,6 +1,5 @@
 /**
- * `board-schedule-liveness.ts`'s comment/summary inference (`livenessVerdict`, tested in
- * `board-liveness.test.ts`) is BLIND to a workflow that has never fired and is still young -- #272,
+ * The comment/summary inference (`livenessVerdict` in `edition-gap.ts`, tested in `board-liveness.test.ts`) is BLIND to a workflow that has never fired and is still young -- #272,
  * measured live: `board-report.yml` had zero scheduled runs the day after it was added, and the
  * inference's trailing `STALE_AFTER_DAYS` window had nothing to read yet, so it reported ALIVE.
  *
@@ -16,7 +15,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { scheduleNeverFired } from "../../board/board-schedule-liveness.ts";
+import { scheduleNeverFired } from "./never-fired.ts";
 
 const NOW = new Date("2026-09-08T08:00:00Z");
 const CREATED_YESTERDAY = "2026-09-06T16:23:01.000+01:00";
