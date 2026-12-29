@@ -19,9 +19,13 @@ export function madeHost(): MadeHost {
     cgroup: (path, made) => void cgroups.set(path, made),
     end: (pid) => void processes.delete(pid),
     remove: (path) => void cgroups.delete(path),
-    fail: (path, code) => void failures.set(path, code),
-    mend: (path) => void failures.delete(path),
+    ...failing(failures),
   };
+}
+
+/** Makes a path of the `failures` fail, and mends it. */
+function failing(failures: Map<string, string>): Pick<MadeHost, "fail" | "mend"> {
+  return { fail: (path, code) => void failures.set(path, code), mend: (path) => void failures.delete(path) };
 }
 
 /** Put the process `pid`, as `made`, among the `processes`, with its cgroup among the `cgroups` when that is not there yet. */
