@@ -255,3 +255,11 @@ test("HEY-567: a stacked step whose base was closed unmerged is not told the ste
   assert.ok(closed.includes("If it was closed without merging, look for the replacement pull request of step 1"));
   assert.ok(stackedStepBrief({ drafts: true }).includes("while the pull request of step 1 is still in review, and built you"));
 });
+
+test("HEY-567: only the step whose own pull request was closed reads as closed in the stacked step's list", () => {
+  const merged = "https://github.com/o/nbl-ui-netbox/pull/10";
+  const listOf = (ended: "closed" | undefined): string => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p",
+    steps: [{ step: 1, of: 3, prs: [merged] }, { step: 2, of: 3, prs: [STEP_ONE], open: true }], stepBase: { step: 2, repo: "nbl-ui-netbox", url: STEP_ONE, branch: "nbf-1270-step-2", head: null, ended } });
+  assert.ok(listOf("closed").includes(`- step 1 of 3, merged: ${merged}\n- step 2 of 3, closed without merging: ${STEP_ONE}`));
+  assert.ok(listOf(undefined).includes(`- step 1 of 3, merged: ${merged}\n- step 2 of 3, open, in review: ${STEP_ONE}`));
+});
