@@ -42,8 +42,8 @@ substituteCodeHost(createFakeCodeHost());
 const { createWrapper } = await import("../../../plugins/github/wrapper.ts");
 /** The GitHub plugin's wrapper, reading its template from disk (A11-160: the renderer is the plugin's). */
 const githubWrapper = () => createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
-const { HostConfigRefusal, hostConfigPath, leadsWorkspacesText, parseHostConfig, parseUnitsDeclaration, readUnitsDeclaration, renderTemplate, renderedName, templateValues } =
-  await import("../../host/host-config.ts");
+const { HostConfigRefusal, hostConfigPath, parseHostConfig, parseUnitsDeclaration, readUnitsDeclaration, templateValues } = await import("../../host/host-config.ts");
+const { leadsWorkspacesText, renderTemplate, renderedName } = await import("../../host-config/unit-templates.ts");
 
 /** a11ign's host values, RECORDED: what the templates are rendered from, with no `tool` (the cut, #2974): the tool form is asserted in `host-tool-install.test.ts`. */
 const A11IGN_TEXT = readFileSync(join(FIXTURES, "a11ign-host.json"), "utf8");
