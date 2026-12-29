@@ -28,5 +28,8 @@ export type Late = { made?: HeldBoard; landed?: Promise<unknown> };
 /** A case of a held plan that is amended without asking the model. */
 export type AmendedCase = Readonly<{ name: string; change: (made: HeldBoard) => Promise<unknown>; words: RegExp }>;
 
+/** A case of a run that holds no plan. */
+export type UnheldCase = Readonly<{ name: string; change: (made: HeldBoard) => void }>;
+
 /** An outcome, as far as a test reads its reason. */
 export type Reasoned = Readonly<{ kind: string; reason?: string }>;

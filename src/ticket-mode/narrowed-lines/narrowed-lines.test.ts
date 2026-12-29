@@ -124,18 +124,19 @@ test("HEY-452: the judge is asked twice before the check counts as not run, and 
   assert.match(judgePrompt(request), /a person's Decision in the ticket already accepts is `keeps`/);
 });
 
-/** A pool whose ticket is {@link TICKET}, whose judge says every narrowing gives it up, and whose one run is `run`. */
-const judgingPool = (run: object): PoolContext => {
+/** A pool whose ticket is {@link TICKET}, whose judge says every narrowing gives it up, and whose runs are `others` and then `run` of that ticket. */
+const judgingPool = (run: object, others: readonly object[] = []): PoolContext => {
   const answer = JSON.stringify({ narrowings: [{ n: 1, verdict: "gives-up", why: "it is the point" }] });
   const narrowingJudge = async () => ({ status: 0, stderr: "", stdout: JSON.stringify({ type: "result", result: answer }) });
   const source = { updateTicketText: true, read: async () => ({ title: "Log", description: TICKET }) };
-  return { source, deps: { narrowingJudge }, store: { get: () => ({ entries: [{ ticket: { key: "NBF-1" }, ...run }] }) } } as unknown as PoolContext;
+  return { source, deps: { narrowingJudge }, store: { get: () => ({ entries: [...others, { ticket: { key: "NBF-1" }, ...run }] }) } } as unknown as PoolContext;
 };
 
 testEach("HEY-589: a held narrowed line says what a Decision that accepts it leads to", [
   { name: "a planning run", run: {}, words: /Once a Decision on the ticket accepts it, `retry` attaches this plan$/ },
+  { name: "a planning run beside another ticket's talk session", run: {}, others: [{ ticket: { key: "NBF-2" }, talk: true }], words: /Once a Decision on the ticket accepts it, `retry` attaches this plan$/ },
   { name: "a talk session", run: { talk: true }, words: /A Decision on the ticket that accepts it lets the plan through$/ },
-], async ({ run, words }) => {
-  const stop = await narrowingStop(judgingPool(run), "NBF-1", [NARROWING]);
+], async ({ run, others, words }) => {
+  const stop = await narrowingStop(judgingPool(run, others), "NBF-1", [NARROWING]);
   assert.match(stop?.reason ?? "", words);
 });

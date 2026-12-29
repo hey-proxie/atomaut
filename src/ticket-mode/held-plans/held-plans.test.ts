@@ -1,6 +1,6 @@
 /** HEY-589: a retry of a run whose plan the board held attaches that plan when a new Decision accepts it, and else has a planner amend it. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
@@ -8,7 +8,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { parseStamp } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { ACCEPTS, CONFLICT, conflictingPlan, heldBoard, KEY, LINE, MEASURED, OTHER } from "./held-plans.test.support.ts";
-import type { AmendedCase, Late, Reasoned } from "./held-plans.test.support.types.ts";
+import type { AmendedCase, Late, Reasoned, UnheldCase } from "./held-plans.test.support.types.ts";
 
 const reasonOf = (outcome: Reasoned | undefined) => outcome?.reason ?? "";
 
@@ -117,6 +117,9 @@ test("HEY-589: an amending planner that writes nothing hands the held plan on to
   const entry = made.entry();
   assert.deepEqual([entry.planHeld, entry.planRefused?.startsWith("the planning run wrote no plan")], [undefined, true]);
   assert.deepEqual(entry.previousPlan?.map((path) => readFileSync(path, "utf8").includes(MEASURED)), [true]);
+  made.change({ phase: "finished", workspace: undefined, outcome: { kind: "no-outcome" }, finishedAt: 5 });
+  assert.equal(await made.retry(), undefined);
+  assert.equal(made.entry().planRefused, entry.planRefused);
 });
 
 test("HEY-589: a tracker that refuses the attach refuses the retry, starts no planner and leaves the plan on disk", async () => {
@@ -207,6 +210,38 @@ test("HEY-589: an attach that failed after moving a line to After merge does not
   assert.ok(made.describe().includes("### After merge"), "the failed attach left the move on the ticket");
   const retried = await made.retry();
   assert.equal(retried?.path, "attached");
+});
+
+test("HEY-589: a plan amended for a description changed outside its Decisions is told the new Decision lines", async () => {
+  const made = await heldBoard();
+  await made.decide();
+  await made.edit((text) => text.replace("Fix the queue.", "Fix the whole queue."));
+  await made.retry();
+  assert.deepEqual(made.entry().planHeld?.added, [ACCEPTS]);
+});
+
+testEach("HEY-589: a run that holds no plan is retried as before, though plan files are on disk", [
+  { name: "it ended some other way than needs-human", change: (made) => made.change({ outcome: { kind: "no-outcome" }, workspace: undefined }) },
+  { name: "it is no planning run", change: (made) => made.change({ plan: undefined, workspace: undefined }) },
+  { name: "its plan folder is a link", change: (made) => {
+    const folder = made.planFolder(KEY);
+    renameSync(folder, `${folder}-kept`);
+    symlinkSync(`${folder}-kept`, folder);
+    made.change({ workspace: undefined });
+  } },
+] as readonly UnheldCase[], async ({ change }) => {
+  const made = await heldBoard();
+  change(made);
+  assert.equal(await made.retry(), undefined);
+  assert.deepEqual(made.prompts, []);
+});
+
+test("HEY-589: a run that ended anew while its plan was being attached is not reported as retried", async () => {
+  const late: Late = {};
+  const made = await heldBoard({ attach: () => late.made?.change({ finishedAt: 999 }) });
+  late.made = made;
+  await made.decide();
+  await assert.rejects(made.retry(), { message: `${KEY} changed while its held plan was being attached, so it was not retried` });
 });
 
 test("HEY-589: a talk session and a planner's own question hold no plan", async () => {
