@@ -492,3 +492,32 @@ test("HEY-569: an update that moves nothing still finishes an entry's move that 
   assert.equal(readlinkSync(old), next);
   assert.equal(existsSync(`${old}.moved-link`), false);
 });
+
+test("HEY-569: an entry whose new path leads to the old file by another spelling is left as it is, never set aside into a loop", () => {
+  const host = cacheState();
+  const alias = join(host.home, "alias");
+  symlinkSync(host.cache, alias, "dir");
+  mkdirSync(host.state, { recursive: true });
+  symlinkSync(join(alias, "wake-ledger"), join(host.state, "wake-ledger"), "dir");
+  assert.deepEqual(migrateStateDirectories(host.seams), [host.movedEntry("trace")]);
+  assert.equal(readFileSync(join(host.state, "wake-ledger"), "utf8"), "old ledger");
+  assert.equal(lstatSync(join(host.cache, "wake-ledger")).isFile(), true);
+});
+
+test("HEY-569: a cache directory that is a file has no entry to move, and nothing is said of it", () => {
+  const host = machine({});
+  const cache = host.cacheDir("atomaut");
+  mkdirSync(dirname(cache), { recursive: true });
+  writeFileSync(cache, "not a folder");
+  assert.deepEqual(migrateStateDirectories(host.seams), []);
+  assert.deepEqual(host.warned, []);
+});
+
+test("HEY-569: a refused host file says nothing once every entry has moved", () => {
+  const host = cacheState();
+  update(host);
+  host.warned.length = 0;
+  chmodSync(host.hostPath, 0o400);
+  update(host);
+  assert.deepEqual(host.warned, []);
+});

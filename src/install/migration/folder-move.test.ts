@@ -132,3 +132,12 @@ test("HEY-569: a file a live run writes at the old path before the link is there
   assert.equal(readlinkSync(old), next);
   assert.equal(existsSync(`${old}.moved-link`), false);
 });
+
+test("HEY-569: a prepared link beside a folder that stands at both paths is dropped, and no link is tried over the old one", () => {
+  const folder = oldFolder();
+  mkdirSync(folder.next);
+  symlinkSync(folder.next, `${folder.old}.moved-link`, "dir");
+  folder.move();
+  assert.equal(existsSync(`${folder.old}.moved-link`), false);
+  assert.doesNotMatch(folder.warned.join("\n"), /was not made/);
+});
