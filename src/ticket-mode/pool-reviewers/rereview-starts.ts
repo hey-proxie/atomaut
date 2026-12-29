@@ -7,6 +7,7 @@ import type { Reply, Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import { automaticAnswerSince } from "../auto-answers/person-decision.ts";
 import { SESSION_AUTHOR } from "../decisions/answered-question.ts";
+import { isReviewHeld } from "../merge-holds/on-purpose.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
@@ -55,6 +56,7 @@ const LOOKING = new WeakMap<PoolContext, Map<string, Promise<unknown>>>();
 export async function startedOf(on: ReviewedHead, first: StartAnswer | null): Promise<StartAnswer | null> {
   const { ctx: context, reviewer, url, state } = on;
   if (first !== null) return first;
+  if (isReviewHeld(context, url)) return null;
   return await owedRereview(on) ?? await rereviewFor({ ctx: context, reviewer, url, state });
 }
 

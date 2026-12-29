@@ -170,7 +170,7 @@ function labelLinear({ labels = ["Ticket mode", "Bug"] as string[], teams = [{ i
     const { query, variables } = JSON.parse(String(init?.body)) as SentOperation;
     asked.push({ query, variables, key: new Headers(init?.headers).get("authorization") });
     const data = query.includes("issueLabels")
-      ? { issueLabels: { nodes: [...labels.map((name) => ({ name, isGroup: false })), ...groups.map((name) => ({ name, isGroup: true })), ...workspace.map((name) => ({ name, isGroup: false }))] } }
+      ? { issueLabels: { nodes: [...labels.map((name) => ({ name, isGroup: false })), ...groups.map((name) => ({ name, isGroup: true })), ...workspace.map((name) => ({ name, isGroup: false }))], pageInfo: { hasNextPage: false, endCursor: null } } }
       : { teams: { nodes: teams } };
     return Response.json({ data }, { status: 200 });
   };
@@ -203,7 +203,7 @@ test("A11-500: the ticket label row fails when ticketLabel is unset or names a l
   const picked = labelLinear({ teams: [{ id: "t9", key: "OPS" }] });
   const pickedRow = await labelRow({ ticketLabel: "Ticket mode" }, { fetch: picked.fetch, pick: { team: "OPS" } });
   assert.equal(pickedRow.detail, "Ticket mode, which team OPS has");
-  assert.deepEqual(picked.asked.map(({ variables }) => variables), [{ key: "OPS" }, { id: "t9" }], "the team tickets.pick names, and that team's labels");
+  assert.deepEqual(picked.asked.map(({ variables }) => variables), [{ key: "OPS" }, { id: "t9", after: null }], "the team tickets.pick names, and that team's labels");
 });
 
 test("A11-500: an unset ticket label is repaired as Ticket mode only when the team has a label of that name, through the host-file writer", async () => {

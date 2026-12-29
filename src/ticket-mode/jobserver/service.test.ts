@@ -472,3 +472,16 @@ test("HEY-528: a host that cannot be read says nothing of what its leases could 
   await jobserver.tick();
   assert.equal(jobserver.hostView().couldHold, undefined);
 });
+
+test("HEY-560: the view says what the scope of a lease holds", async () => {
+  const scope = `${UNIT_A}-cmd-3.scope`;
+  const { jobserver, stateDirectory } = made({ some: 0, scopes: { [scope]: 1000 }, clock: 5 });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  const answer = await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 2000, scope }, () => {});
+  assert.ok(answer.ok);
+  const { leases } = jobserver.view();
+  assert.deepEqual(leases.map(({ memoryBytes, usedBytes }) => [memoryBytes, usedBytes]), [[2000, 1000]]);
+});

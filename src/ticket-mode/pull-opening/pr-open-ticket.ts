@@ -112,7 +112,7 @@ function ticketPlaceOf({ key, branch, host, tree, region }: TicketPlaceInputs) {
   return {
     key,
     branch,
-    folder: ticketFolder(host, key),
+    folder: ticketFolder(host, key), runDirectory: ticketDirectory(host, key),
     treeKey: tree === null ? null : treeKeyUnder(ticketFolder(host, key), tree),
     regionText: region.regionText,
     regionFrom: region.regionFrom,
@@ -271,13 +271,13 @@ function localReviewStep({ mode, body, ticket, git, base }: LocalReviewStepInput
 /**
  * THE DRAFT POLICY, from the machine's `tickets.drafts`, which the pool marks beside the run's outcome file: `ready-run` is present when the machine
  * opens pull requests ready, and then `--draft` is refused; otherwise `--draft` is required, as the worker's hook requires it of `gh pr create`.
- * Neither adds the flag. `null` is "go on". Only `create` is asked: `edit` has no draft.
+ * Neither adds the flag, and a create that holds (`--hold`, HEY-561) is a draft on either. `null` is "go on". Only `create` is asked: `edit` has no draft.
  * @param mode the `gh pr` subcommand the create runs
  * @param rest the args handed to `gh pr <mode>`
  * @param ticket the ticket run's context
  */
 export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketContext): string | null {
-  if (mode !== "create") return null;
+  if (mode !== "create" || ticket.isHolding === true) return null;
   const isDraft = rest.includes("--draft");
   if (ticket.readyRun) {
     return isDraft ? "pr-open: REFUSED -- `--draft` on a run whose machine opens pull requests ready (`tickets.drafts: false`). Drop `--draft`; the "

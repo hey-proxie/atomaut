@@ -18,8 +18,8 @@ export type BudgetReads = Pick<FigureReads, "host" | "waits" | "earlier"> & Read
 /** One lease's or ask's share of a figure that has a `name`. */
 export type Named = Readonly<{ name: string; value: number }>;
 
-/** A figure with a `name`: what it is put together from, and how two of one name are put together. */
-export type NamedFigure = Readonly<{ name: string; values: readonly Named[]; add: (one: number, other: number) => number }>;
+/** A figure with a `name`: what it is put together from, and how two of one name are put together. A name still `held` is owed no 0 when it has no value. */
+export type NamedFigure = Readonly<{ name: string; values: readonly Named[]; add: (one: number, other: number) => number; held?: ReadonlySet<string> }>;
 
 /** How many tickets wait on another ticket, and how many on something outside the board. */
 export type TicketWaitCounts = Readonly<{ onTickets: number; outside: number }>;

@@ -6,6 +6,7 @@ import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flo
 import { updateBranchAsync } from "../merge-flow/update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "../pulls/close-pull.ts";
 import { pullOf as pullAt } from "../pulls/pull-feedback.ts";
+import { isNowDraftAsync, isNowUndraftedAsync } from "../pulls/set-draft.ts";
 import { readReviewClaims, writeReviewClaim } from "../reviews/review-claims.ts";
 import { requestStackMergeAsync } from "../stack/stack-merge.ts";
 import { sweepRetargetsAsync } from "../stack/stack-retarget.ts";
@@ -29,6 +30,7 @@ export function pullWritesOf({ ghAsync, writing, writingAsync, snapshots }: Host
     updateBranch: (url, expectedHead) => writingAsync(repositoriesOf(url), () => updateBranchAsync(url, expectedHead, ghAsync)),
     closePull: (url, comment) => writingAsync(repositoriesOf(url), () => closePullAsync(url, comment, ghAsync)),
     commentOnPull: (url, comment) => writingAsync(repositoriesOf(url), () => commentOnPullAsync(url, comment, ghAsync)),
+    setDraft: (url, isDraft) => writingAsync(repositoriesOf(url), () => (isDraft ? isNowDraftAsync(url, ghAsync) : isNowUndraftedAsync(url, ghAsync))),
     refreshPull: (url) => writing(repositoriesOf(url), () => forgetMerged(snapshots, url)),
   } satisfies Partial<CodeHost>;
 }

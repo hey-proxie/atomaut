@@ -3,6 +3,7 @@ import type { Lane } from "../ownership/lane-ownership.types.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
 import type { VerifyReading } from "../specs/verify-stamp.types.ts";
+import type { HoldHost } from "../ticket-mode/pull-opening/hold-pull.types.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 
 /** The part of an invocation a check reads: its body and its arguments. */
@@ -45,6 +46,8 @@ export type MainSeams = {
           openPulls?: (repository: string) => OpenPull[] | null;
           /** A ticket run's facts: its checks read the ticket, and the row's reads (rowBody, claimedRows, rowLabels, openPulls) do not run. */
           ticket?: TicketContext;
+          /** What `--hold` reads and drafts a pull request through (HEY-561); the code host's own by default. */
+          holdHost?: HoldHost;
           out?: (line: string) => void; err?: (line: string) => void;
 };
 
@@ -104,3 +107,6 @@ export type Pull = { number: number; body: string; };
 
 /** Lists the open pull requests of one repository, or `null` when they cannot be read. */
 export type OpenPullsOf = (repository: string) => Pull[] | null;
+
+/** A call with `--hold`: the arguments without it, and the reason it gave. */
+export type HoldCall = Readonly<{ argv: string[]; reason: string }>;

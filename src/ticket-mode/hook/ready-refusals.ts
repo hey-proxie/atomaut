@@ -52,3 +52,18 @@ function isBare({ operands, options, fed }: ReadyCall): boolean {
   return operands.length === 0 && !fed && options.every((option) => !/^(?:-R|--repo|--undo)/.test(option));
 }
 
+
+/**
+ * A run never releases a hold on purpose (HEY-561): marking a held pull request ready is refused even when it is on the run's approved or opened list, and so is the form that names none while the run holds any. A record that
+ * cannot be read refuses every one, since it cannot be said which are held.
+ * @param held the URLs the run's record says are held
+ * @param problem why the record cannot be read whole, or null
+ */
+export function heldReadyRefusal(held: readonly string[], problem: string | null): Refusal {
+  const why = problem === null
+    ? "a pull request held on purpose is released by the owner alone (release_pr): while a run holds one, `gh pr ready` names another pull request by its URL"
+    : `the run's record of held pull requests cannot be read, so it cannot be said which pull request \`gh pr ready\` would release (${problem})`;
+  const isReleasing = ({ operands }: ReadyCall): boolean => problem !== null || operands.length === 0 || operands.some((operand) => held.includes(operand));
+  const pattern = /\bgh\s+pr\s+ready\b/;
+  return { pattern, why, holds: (command, { sure }) => (held.length > 0 || problem !== null) && (readyCallsOf(command).some(isReleasing) || (!sure && pattern.test(command))) };
+}

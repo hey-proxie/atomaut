@@ -4,6 +4,7 @@ import { followRoute } from "../followed-pulls/route.ts";
 import { paneRoute } from "../pane-screen/pane-route.ts";
 import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
+import { pullHoldRoute } from "../pull-routes/pull-hold-route.ts";
 import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";
 import { pullRoute } from "../pull-routes/pull-route.ts";
 import { retroRoute } from "../retro-figures/route.ts";
@@ -35,6 +36,7 @@ const MCP_ROUTES: readonly McpRoute[] = [
   (dependencies, { method, path, query }) => repositoryFileRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, body }) => pullArmRoute(dependencies, { method, path, body }),
   (dependencies, { method, path, body }) => pullDisarmRoute(dependencies, { method, path, body }),
+  (dependencies, { method, path, body }) => pullHoldRoute(dependencies, { method, path, body }),
   (dependencies, { method, path, body }) => pullRerunRoute(dependencies, { method, path, body }),
   (dependencies, { method, path }) => trackerReadRoute(dependencies, { method, path }),
   (dependencies, { method, path, query }) => errorsRoute(dependencies, { method, path, query }),

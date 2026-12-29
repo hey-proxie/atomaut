@@ -44,6 +44,8 @@ import { heldBackLeases } from "./held-back.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import { watchedUse } from "./idle-cores.ts";
 import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Lease, Ledger, Look, QueueWords, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk, Wanted } from "./index.types.ts";
+import { leaseMemory } from "./lease-memory.ts";
+import type { LeaseMemory } from "./lease-memory.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
 import { answeredAsSettled, bookResumed, isParked, parkedShare, Parking, resumingWaiter } from "./parking.ts";
@@ -266,6 +268,11 @@ export class Desk {
     return smallLeases({ look: this.#look(), settled: this.#isSettled(), now: this.#seams.now(), owed: this.#owed(), kept: this.#reservation() !== null, called: this.#called(), isFilled: this.#seams.isFilled }).filter(({ id }) => !unable.has(id));
   }
 
+  /** What each lease that is not parked has booked and uses (HEY-560). */
+  leaseMemory(): LeaseMemory[] {
+    return leaseMemory(this.#ledger, this.#seams.look().sample);
+  }
+
   /** The leases that their CPU quota held back lately. */
   heldBack(): HeldBack[] {
     const { sample } = this.#seams.look();
@@ -474,7 +481,7 @@ export class Desk {
 
   /** Give `waiter` its lease when it now fits and no cores it would take are kept for another. */
   #serveOne(waiter: Waiter): void {
-    this.#markResumed(waiter);
+    for (const marked of markedResumed(waiter, this.#look())) this.#put(marked);
     if (answeredAsSettled(waiter, this.#ledger)) {
       this.#waiters = this.#waiters.filter((each) => each !== waiter);
       return;
@@ -484,14 +491,5 @@ export class Desk {
     const kept = this.#reservation();
     this.#waiters = this.#waiters.filter((each) => each !== waiter);
     this.#grant(waiter, wanted, kept === null || kept.waiter === waiter ? {} : PASSED);
-  }
-
-  /** Mark as a suite's the lease that `waiter` asks to book as one and that a `resume` has booked already: it holds its cores, so there is no turn to wait for. */
-  #markResumed(waiter: Waiter): void {
-    const { ask: { suite }, resumes } = waiter;
-    if (suite !== true || resumes === undefined) return;
-    const lease = this.#ledger.find((each) => each.id === resumes.id);
-    const marked = markedResumed(lease, this.#look());
-    if (marked !== null) this.#put(marked);
   }
 }

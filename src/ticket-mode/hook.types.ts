@@ -7,7 +7,7 @@ import type { SearchRoots } from "./wide-search/wide-search.types.ts";
 export type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown }>;
 
 /** The settings a tool call is judged by: its refusals, its connectors, the programs a host runs, the paths it opened, and the notes it adds. */
-export type FolderSettings = Readonly<{ refusals: readonly Refusal[]; connectors: readonly RegExp[]; hostPrograms: readonly string[]; searchRoots: SearchRoots; opened: readonly string[]; notes: readonly (string | undefined)[] }>;
+export type FolderSettings = Readonly<{ refusals: readonly Refusal[]; connectors: readonly RegExp[]; hostPrograms: readonly string[]; searchRoots: SearchRoots; opened: readonly string[]; held: Readonly<{ urls: readonly string[]; problem: string | null }>; notes: readonly (string | undefined)[] }>;
 
 /** What the record of the tickets a new-ticket run created holds: their keys, and their ids, or null when it cannot be read. */
 export type CreatedRecord = Readonly<{ created: string[] | Unreadable; createdIds: string[] }>;
