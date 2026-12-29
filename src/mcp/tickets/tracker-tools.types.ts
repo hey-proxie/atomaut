@@ -1,3 +1,4 @@
+import type { BlockersUnread } from "../../ticket-mode/queue/queue-start-reads.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Call } from "../board/fake-board.test.support.types.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
@@ -13,10 +14,10 @@ export type Filed = Readonly<{ key: string; url: string; team: string; label: st
 export type FiledOnOwner = Readonly<{ key: string; url: string; board: string; movedTo: string }>;
 
 /** What the board answers to an unlink: whether a relation was removed, and the decision heading it was recorded under. */
-export type Unlinked = Readonly<{ removed: boolean; heading?: string }>;
+export type Unlinked = Readonly<{ removed: boolean; heading?: string; blockersUnread?: BlockersUnread }>;
 
 /** What the board answers to a link: whether the relation was added, whether it was not because a ticket is archived, and the decision heading it was recorded under. */
-export type Linked = Readonly<{ added: boolean; archived?: boolean; heading?: string }>;
+export type Linked = Readonly<{ added: boolean; archived?: boolean; heading?: string; blockersUnread?: BlockersUnread }>;
 
 /** What the board answers to a move: the state it came from and went to, and the decision heading it was recorded under. */
 export type Moved = Readonly<{ from: string; to: string; heading?: string }>;

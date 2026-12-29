@@ -101,8 +101,8 @@ These go through the board's tracker adapter, never a tracker client of the serv
 | `move_ticket` | files a ticket of another board's repository on that board (`key`, `repo`, `state`, `confirm: true`), then comments on the ticket here, records the move in its Decisions, leaves it `Canceled` (or `state`) and takes its run, queued or parked, off the board; a ticket with no run is moved too. It refuses a starting or running run, a run with an open pull request or merged plan steps, and a closed ticket. `needs_attention` lists each queued run held for a moved repository, and each move left unfinished. |
 | `comment` | posts a comment. |
 | `set_state` | moves a ticket to a state by name. |
-| `link` | records that one ticket `blocks` another, is `related` to it, or is a `duplicate` of it. |
-| `unlink` | removes such a relation (key, other, kind, reason), such as a stale blocker, recording the removal in key's Decisions first and saying so when there was none. |
+| `link` | records that one ticket `blocks` another, is `related` to it, or is a `duplicate` of it. After a `blocks` link the blocked ticket's blockers are read again at once, and the answer says when they could not be. |
+| `unlink` | removes such a relation (key, other, kind, reason), such as a stale blocker, recording the removal in key's Decisions first and saying so when there was none. After a `blocks` removal the blocked ticket's blockers are read again at once, and the answer says when they could not be. |
 
 ### Act on a pull request
 

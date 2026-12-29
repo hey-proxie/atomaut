@@ -162,3 +162,21 @@ test("HEY-555: link of an archived ticket says it was not linked and the decisio
   const answer = await call("link", { key: "A11-1", other: "A11-2", kind: "related", reason: "r", confirm: true }, { "POST /api/tracker/A11-1/link": { key: "A11-1", added: false, archived: true } });
   assert.deepEqual([answer.text, answer.isError], ["not linked: one of them is archived, so the tracker takes no relation; recorded the decision", undefined]);
 });
+
+/** What the board answers when it could not read the blockers again, and what each tool adds for it. */
+const UNREAD = "; the board could not read A11-2's blockers again (Linear answered 500)";
+const RETRY_AT = Date.parse("2026-12-29T16:05:00Z");
+
+testEach("HEY-588: link and unlink add to their answer that the blockers could not be read again", [
+  { name: "an unlink of a held run", tool: "unlink", answered: { removed: true }, unread: { error: "Linear answered 500", retryAt: RETRY_AT, isHeld: true },
+    text: `removed: A11-1 blocks A11-2; recorded the decision${UNREAD}: it asks again at 16:05Z, and A11-2 does not start before that read` },
+  { name: "an unlink that found no relation, of a run that waits on no blocker read", tool: "unlink", answered: { removed: false }, unread: { error: "Linear answered 500", retryAt: RETRY_AT, isHeld: false },
+    text: `no relation: A11-1 blocks A11-2 was not in the tracker, so nothing was removed; recorded the decision${UNREAD}: it asks again at 16:05Z` },
+  { name: "a link whose failure the board could not record", tool: "link", answered: { added: true }, unread: { error: "Linear answered 500" }, text: `A11-1 blocks A11-2; recorded the decision${UNREAD}` },
+  { name: "a link the tracker already had", tool: "link", answered: { added: false }, unread: { error: "Linear answered 500", retryAt: RETRY_AT, isHeld: true },
+    text: `already linked: A11-1 blocks A11-2; recorded the decision${UNREAD}: it asks again at 16:05Z, and A11-2 does not start before that read` },
+] as const, async ({ tool, answered, unread, text }) => {
+  const routes: Routes = { [`POST /api/tracker/A11-1/${tool}`]: { key: "A11-1", ...answered, blockersUnread: unread } };
+  const answer = await call(tool, { key: "A11-1", other: "A11-2", kind: "blocks", reason: "r", confirm: true }, routes);
+  assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: undefined });
+});

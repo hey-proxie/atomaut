@@ -30,6 +30,7 @@ import { cloneMissing } from "../pool-prepare/pool-org-repos.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { close } from "../pool-settle/pool-settle.ts";
+import { rereadBlockers } from "../pool-start/link-reread.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
 import { keepRunsCapped, reconcile } from "../pool-start/pool-readopt.ts";
 import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
@@ -41,6 +42,7 @@ import { tick } from "../pool-watch/pass-loop.ts";
 import { quickWatch } from "../pool-watch/quick-look.ts";
 import { transcriptActivity } from "../pool-watch/run-activity.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { noteDiskSearch } from "../retro-figures/record.ts";
 import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hostAlertsSettled } from "../run-environment/host-alerts.ts";
@@ -163,6 +165,7 @@ function trackerActions(context: PoolContext) {
     rebaseStacked: () => rebaseStacked(context),
     cloneMissing: () => cloneMissing(context),
     hintedReads: () => hintedReadsOf(context),
+    rereadBlockers: (write: LinkWrite) => rereadBlockers(context, write),
   };
 }
 
