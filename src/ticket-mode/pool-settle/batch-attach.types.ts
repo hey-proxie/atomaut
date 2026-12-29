@@ -1,4 +1,4 @@
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import type { Order } from "../plan-claims/batch-order.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

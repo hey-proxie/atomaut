@@ -11,7 +11,10 @@ import { runFiles } from "../../../scripts/slow-core/run.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { checkoutWith, CLI, STEADY, until } from "./slow-core.test.support.ts";
+
+const SKIP = { skip: needsProc() };
 
 /** Ends a program that starts another every 250 ms as soon as it has started one, so ending it late starts more. */
 const COUNTS_ON_SPEED = `import { test } from "@rstest/core";
@@ -50,7 +53,7 @@ test("hangs", async () => {
 
 const command = (root: string, arguments_: string[]) => runNode({ env: process.env } as Parameters<typeof runNode>[0], root, [CLI, "--root", root, ...arguments_]);
 
-test("a file whose count moves with speed and a file that fails only when slow are named with both readings, and the check is red", () => {
+test("a file whose count moves with speed and a file that fails only when slow are named with both readings, and the check is red", SKIP, () => {
   const root = checkoutWith({ "src/counts.e2e.test.ts": COUNTS_ON_SPEED, "src/starved.e2e.test.ts": FAILS_ON_A_SLOW_CORE });
   const { status, output } = command(root, ["--files", "src/counts.e2e.test.ts,src/starved.e2e.test.ts"]);
   assert.equal(status, 1, output);
@@ -58,7 +61,7 @@ test("a file whose count moves with speed and a file that fails only when slow a
   assert.match(output, /::error::src\/starved\.e2e\.test\.ts: passed in the normal run and failed in the run on a slow core/);
 });
 
-test("a steady file is green, and so is a listed one whose count depends on when its programs end", () => {
+test("a steady file is green, and so is a listed one whose count depends on when its programs end", SKIP, () => {
   const [listed] = Object.keys(ENDS_ON_TIME);
   const root = checkoutWith({ "src/steady.e2e.test.ts": STEADY, [listed]: COUNTS_ON_SPEED });
   const { status, output } = command(root, ["--files", `src/steady.e2e.test.ts,${listed}`]);
@@ -92,7 +95,7 @@ test("a test or hook has a minute, so that a hang fails while the check still ha
   assert.deepEqual([slow.testTimeout, slow.hookTimeout], [60_000, 60_000]);
 });
 
-test("interrupting the command ends the test run it started", async () => {
+test("interrupting the command ends the test run it started", SKIP, async () => {
   const root = checkoutWith({ "src/hangs.e2e.test.ts": HANGS });
   const running = spawn(process.execPath, [CLI, "--root", root, "--files", "src/hangs.e2e.test.ts"], { stdio: "ignore" });
   const pidFile = join(root, "worker.pid");

@@ -1,4 +1,4 @@
-import type { DependencyPull } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { DependencyPull } from "../../../src/plugins/contracts/code-host/pull-reads.types.ts";
 import { presentFields } from "../present-fields.ts";
 import type { ListedPull } from "./dependency-pulls.types.ts";
 import type { PullNode, PullSnapshots } from "./pull-snapshot.types.ts";

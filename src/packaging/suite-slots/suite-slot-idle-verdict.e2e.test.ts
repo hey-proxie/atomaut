@@ -12,6 +12,7 @@ import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { environment, freshIn, killAll } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import type { Ended } from "./suite-slot-idle-verdict.e2e.types.ts";
 
@@ -61,7 +62,7 @@ async function ran(arguments_: readonly string[], root: string): Promise<Ended> 
 
 const SLOT_SAYS_AND_VERDICT_NAMES = /used next to no CPU for 0m08s, so it is being ended[^\n]*the test files that had not finished are named in the run's VERDICT line below; no such line means the run is red\n[\s\S]*^VERDICT fail: 1 of 3 files has no result: src\/c\.test\.ts, ended by SIGTERM/m;
 
-test("HEY-577: a run ended idle says so, then names the file that had not finished, and does not exit 0", { timeout: 120_000 }, async () => {
+test("HEY-577: a run ended idle says so, then names the file that had not finished, and does not exit 0", { timeout: 120_000, skip: needsProc() }, async () => {
   const root = checkout(`import { holdSuiteSlot } from "${moduleUrl("../../suite-slots/suite-slot-hold-program.ts")}";
 await holdSuiteSlot({ label: "idle verdict", pollMs: 20, idleMs: ${IDLE_MS}, graceMs: 20_000 });`);
   const { status, said } = await ran([join(MODULES, "@rstest/core/bin/rstest.js"), "run", "--config", "scripts/rstest/rstest.config.ts"], root);
@@ -69,7 +70,7 @@ await holdSuiteSlot({ label: "idle verdict", pollMs: 20, idleMs: ${IDLE_MS}, gra
   assert.notEqual(status, 0);
 });
 
-test("HEY-577: a check:changed ended idle prints what its test stage said, the unfinished file named, and fails", { timeout: 120_000 }, async () => {
+test("HEY-577: a check:changed ended idle prints what its test stage said, the unfinished file named, and fails", { timeout: 120_000, skip: needsProc() }, async () => {
   const root = checkout("");
   const check = written(root, "check.mjs", `import { main, stagesOf } from "${moduleUrl("../../../scripts/check-changed-program.ts")}";
 import { runStages } from "${moduleUrl("../../../scripts/check-stages.ts")}";

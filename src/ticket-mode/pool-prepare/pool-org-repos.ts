@@ -1,7 +1,7 @@
 // @ts-check
 import { attemptAsync } from "../../lib/attempt.ts";
 import { holdWhileRunning } from "../../lib/running-work.ts";
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import { repositoryOf } from "../board-view/waits-on.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { untilStop } from "../pool/board-stop.ts";

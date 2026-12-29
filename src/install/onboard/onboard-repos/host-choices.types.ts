@@ -1,4 +1,4 @@
-import type { HostRepository } from "../../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../../plugins/contracts/code-host/repository-picking.types.ts";
 import type { Held, HeldRepository, HostStep, PickerDependencies } from "../onboard-repos.types.ts";
 import type { Surroundings } from "../onboard-surroundings.types.ts";
 

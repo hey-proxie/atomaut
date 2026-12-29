@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
+import type { ClosedWork } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";

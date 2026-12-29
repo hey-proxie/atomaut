@@ -36,13 +36,13 @@ test("A11-558: two tickets that share a source file still wait, and the note nam
   const wait = overlapWait(entries[1], entries);
   assert.equal(wait?.key, "A11-1");
   assert.deepEqual(wait?.overlaps.map(({ path }) => path), ["src/x.ts"]);
-  assert.equal(waitNote(entries[1], entries), "Waits on A11-1: both touch src/x.ts");
+  assert.equal(waitNote(entries[1], entries), "Waits on A11-1: both touch src/x.ts; still held: it is at work");
 });
 
 test("A11-558: with no declaration stamped, a shared eslint-suppressions.json still holds the second ticket, and the note names it", () => {
   const entries = running({ "A11-1": [SUPPRESSIONS], "A11-2": [SUPPRESSIONS] });
   assert.equal(overlapWait(entries[1], entries)?.key, "A11-1");
-  assert.equal(waitNote(entries[1], entries), "Waits on A11-1: both touch eslint-suppressions.json");
+  assert.equal(waitNote(entries[1], entries), "Waits on A11-1: both touch eslint-suppressions.json; still held: it is at work");
 });
 
 test("A11-558: a file the repository did not declare still counts, beside one it did", () => {

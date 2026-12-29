@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host/pull-writes.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";

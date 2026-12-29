@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { queueNote } from "../board-view/run-reason.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

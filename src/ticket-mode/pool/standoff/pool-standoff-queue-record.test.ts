@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
-import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { clock, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";

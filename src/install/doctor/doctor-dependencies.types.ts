@@ -1,4 +1,4 @@
-import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { Catalog, DeclaredProject, HostPlaceReading, ProbeRequest, ReviewerHelpers } from "../../plugins/manifest.types.ts";

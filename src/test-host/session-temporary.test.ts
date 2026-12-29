@@ -11,7 +11,7 @@ import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.te
 import { openPane } from "../herdr-agents/open-pane.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
+import type { ReviewClaimEntry } from "../plugins/contracts/code-host/review.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";

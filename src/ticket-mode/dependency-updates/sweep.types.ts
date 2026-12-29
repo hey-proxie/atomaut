@@ -1,4 +1,4 @@
-import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
+import type { DependencyPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { MajorUpdate } from "./classify.types.ts";
 import type { DependencySweepDependencies, SweepContext } from "./context.types.ts";
 import type { DependencyState } from "./filed.types.ts";

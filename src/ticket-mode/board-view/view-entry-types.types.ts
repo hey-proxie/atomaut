@@ -4,6 +4,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes/queue-entry.type
 import type { CancelledStop } from "./cancelled-rerun-words.types.ts";
 import type { RerunRecord } from "./check-rerun-record.types.ts";
 import type { CiView } from "./ci-note.types.ts";
+import type { FileRelease } from "./file-release.types.ts";
 import type { MovedPath, ReplanMove } from "./moved-paths.types.ts";
 import type { OverlapStackRecord } from "./overlap-stack.types.ts";
 import type { MergedStep, PlanStep, StepBase } from "./plan-steps.types.ts";
@@ -235,6 +236,8 @@ export type ViewEntry = PlacedRepositories & Readonly<{
    * name in a list marks a list cut short: the files past the ones listed are unknown and hold nothing, see {@link footprintOf}.
    */
   pullFiles?: Readonly<Record<string, readonly string[]>>;
+  /** What the board last read of an idle run's files, and what it gave up on it (HEY-595). */
+  fileRelease?: FileRelease;
   /** The tickets of its batch its planner said it waits on to merge, rather than stacking on: the keys of its blockers that must merge first. */
   waitMerged?: readonly string[];
   /** Set once a publish run posted its pull requests: when, and the first message's web address, or null when it gave none. */
@@ -247,7 +250,7 @@ export type ViewEntry = PlacedRepositories & Readonly<{
    * Set while a running run's worker last said its own background work is still running: its reason, and whether it has stalled, and why (A11-85).
    * `at` is when it said so, `waiting` that the board reads the run as waiting on background work, `waitingOn` the job it named, `until` when it expects the wait to end (A11-236), and `waitText` what the board last read of the events it declared it waits on (A11-245).
    */
-  working?: Readonly<{ reason: string; at?: number; stalled?: boolean; stallReason?: string; waiting?: boolean; waitingOn?: string; until?: number; waitText?: string; waits?: readonly ViewWait[] }>;
+  working?: Readonly<{ reason: string; at?: number; idleSince?: number; woke?: unknown; stalled?: boolean; stallReason?: string; waiting?: boolean; waitingOn?: string; until?: number; waitText?: string; waits?: readonly ViewWait[] }>;
   /** Set while a reviewer's verdict on one of the run's pull requests is not posted, and the reason it is not (A11-83). */
   verdictNotPosted?: string;
   /** Set while herdr has refused twice, for the same reason, to start the reviewer of one of the run's pull requests: the pull request and herdr's reason (A11-241). */
@@ -278,7 +281,7 @@ export type ViewEntry = PlacedRepositories & Readonly<{
 }>;
 
 /** An event a worker declared it waits on (A11-245), as the board reads it: a ticket by its key and a pull request by its address name a ticket's run; a fleet job, a CI run and an ask for the person's session name none. */
-export type ViewWait = Readonly<{ kind: "ticket"; key: string; until?: "done" | "opened" | "merged" }> | Readonly<{ kind: "pullRequest"; url: string }> | Readonly<{ kind: "fleetJob" | "ciRun" | "session" | "fleetLease" | "fleetFree" }>;
+export type ViewWait = Readonly<{ kind: "ticket"; key: string; until?: "done" | "opened" | "merged" }> | Readonly<{ kind: "file"; path: string }> | Readonly<{ kind: "pullRequest"; url: string }> | Readonly<{ kind: "fleetJob" | "ciRun" | "session" | "fleetLease" | "fleetFree" }>;
 
 /** What of the host a wait to fit is short of, recorded so nothing reads it from the sentence (HEY-338). */
 export type WaitOn = "load" | "memory" | "disk";

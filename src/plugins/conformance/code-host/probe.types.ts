@@ -1,7 +1,8 @@
 /** What a caller seeds for the code host conformance checks: the pull requests, repositories and accounts the checks ask about, and what each optional operation needs. */
 
 import type { ChangeRef, WrapperInputs } from "../../contracts/code-host.ts";
-import type { HostRepository, StackMergeRequest } from "../../contracts/code-host.types.ts";
+import type { StackMergeRequest } from "../../contracts/code-host/merge-queue.types.ts";
+import type { HostRepository } from "../../contracts/code-host/repository-picking.types.ts";
 
 /**
  * What the caller has seeded: an open pull request, its repository, one the host has none of, the account the host acts as, and optionally a change for the port's reads, the inputs a wrapper is asked about

@@ -1,4 +1,4 @@
-import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { Unpushable } from "./access-verdict.types.ts";

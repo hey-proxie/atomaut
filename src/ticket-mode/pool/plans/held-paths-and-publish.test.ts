@@ -69,7 +69,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     await captureStderr(async () => { await pool.watchFeedback(); });
     await pool.tick();
     assert.equal(entry("NBF-2").phase, phase, why);
-    if (phase === "queued") assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/unrelated.ts");
+    if (phase === "queued") assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/unrelated.ts; still held: its pull request is not merged");
   });
 });
 
@@ -104,7 +104,7 @@ test("A11-125: overlapping runs still never start in one pass while another tick
   const down = new Set(["NBF-1"]);
   const { pool, entry, store, clock, status } = await queuedWithPlans(3, { "NBF-1": ["nbl-ui-netbox:src/z.ts"], "NBF-2": ["nbl-ui-netbox:src/a.ts"], "NBF-3": ["nbl-ui-netbox:src/a.ts"] }, down);
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase, entry("NBF-3").phase], ["queued", "running", "queued"], "NBF-3 shares src/a.ts with NBF-2, and waits for it");
-  assert.equal(waitNote(entry("NBF-3"), store.get().entries), "Waits on NBF-2: both touch src/a.ts");
+  assert.equal(waitNote(entry("NBF-3"), store.get().entries), "Waits on NBF-2: both touch src/a.ts; still held: it is at work");
   down.clear();
   for (const key of ["NBF-2", "NBF-3"]) status.set(herdrName(key), "working");
   clock.now += READ_RETRY_MS;

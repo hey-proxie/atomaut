@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
-import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { Reading, Wait } from "./index.types.ts";
 import { readWait, readWaits } from "./wait-read.ts";
 import type { LinkedPulls, PullSeamAnswer, ReadFailure, WaitSeams, World } from "./wait-read.types.ts";

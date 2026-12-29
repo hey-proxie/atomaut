@@ -3,7 +3,9 @@
  * The empty world of one fake host: what it keeps, before a test seeds it.
  */
 
-import type { DefaultBranchRed, MergeFlow, PullListener } from "../../contracts/code-host.types.ts";
+import type { DefaultBranchRed } from "../../contracts/code-host/ci.types.ts";
+import type { MergeFlow } from "../../contracts/code-host/merge-queue.types.ts";
+import type { PullListener } from "../../contracts/code-host/pull-reads.types.ts";
 import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "../checks/code-host-ci.types.ts";
 import { emptyRowsWorld } from "../code-host-rows.ts";
 import type { FakeMergedPulls } from "../pulls/code-host-merged-pulls.types.ts";

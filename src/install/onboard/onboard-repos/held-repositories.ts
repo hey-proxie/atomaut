@@ -1,7 +1,7 @@
 /** What the host file already holds: its clones, the keys they are under, and the rows that keep them. */
 import { resolve } from "node:path";
 
-import type { HostRepository } from "../../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../../plugins/contracts/code-host/repository-picking.types.ts";
 import type { Held, HeldRepository, Row } from "../onboard-repos.types.ts";
 import type { Checkout, Surroundings } from "../onboard-surroundings.types.ts";
 import { isSame } from "./repository-words.ts";

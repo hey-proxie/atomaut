@@ -7,7 +7,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { isUnreadable } from "../../lib/unreadable.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host.types.ts";
+import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

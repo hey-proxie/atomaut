@@ -4,11 +4,11 @@
 import { execFile } from "node:child_process";
 
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { boxReading } from "./box-wait.ts";
 import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
 import type { CiJudged } from "./ci-run-judge.types.ts";
-import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./index.types.ts";
+import type { CiRunWait, FileWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./index.types.ts";
 import { endingPull, mergedPullsOf } from "./ticket-pulls.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import type { Attempt, FleetJobStatusRead, FleetRun, KilledError, LeaseFacts, ListingRead, PullTicketWait, ReadOf, TicketRead, WaitSeams } from "./wait-read.types.ts";
@@ -118,8 +118,16 @@ async function readByKind(wait: Exclude<Wait, TicketWait>, seams: WaitSeams): Pr
     case "ciRun": { return await readCiRun(wait, seams); }
     case "pullRequest": { return await readPullRequest(wait, seams); }
     case "session": { return readSession(wait, seams); }
+    case "file": { return readFile(wait, seams); }
     case "fleetLease": case "fleetFree": { return await readLeases(wait, seams); }
   }
+}
+
+/** `wait`'s file, which the run gave up, read from the queue in memory with `fileHolder`: unreadable where the board gave no way to ask. */
+function readFile(wait: FileWait, { fileHolder }: WaitSeams): Reading {
+  if (fileHolder === undefined) return unreadable(wait, "the board cannot say who holds it");
+  const holder = fileHolder(wait.path);
+  return { wait, status: holder === null ? "finished" : "pending", holder };
 }
 
 async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Reading> {

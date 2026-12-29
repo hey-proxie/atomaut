@@ -14,7 +14,7 @@ import { isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { realExec, realExecAsync, realPlace, realProbe } from "../../plugins/active.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import type { DeclaredProject } from "../../plugins/manifest.types.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "../../plugins/messaging-state.ts";

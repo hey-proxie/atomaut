@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
 import type { SlotRelease } from "../../suite-slots/suite-slot-hold.types.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
@@ -18,6 +19,8 @@ import { connectJobserver } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
 import type { ParkedHost, Wanting } from "./parking.e2e.test.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
+
+const SKIP = { skip: needsProc() };
 
 const scratch = temporaryDirectoryForFile("suite-parking-");
 const fresh = freshIn(scratch);
@@ -71,7 +74,7 @@ const takeFor = (host: ParkedHost, signal?: AbortSignal): Promise<SlotRelease> =
 const WAYS = { "a command in a slot": commandRun, "a suite run": suiteRun };
 
 for (const [way, start] of Object.entries(WAYS)) {
-  test(`${way} that must wait holds neither cores nor a slot, and starts once the board has booked its cores again`, async () => {
+  test(`${way} that must wait holds neither cores nor a slot, and starts once the board has booked its cores again`, SKIP, async () => {
     const host = await parkedHost();
     const run = start(host);
     await until("the lease to be parked", () => host.desk.held().jobs === 0);

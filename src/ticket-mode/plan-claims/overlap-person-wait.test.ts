@@ -45,14 +45,14 @@ test("A11-533: a run waiting on a person whose worktree is unread, or could not 
   const waiting = queuedRun("A11-600", { paths: [`${REPO}:src/a.ts`] });
   const unread = personWaiting({ committedFiles: undefined });
   assert.equal(overlapWait(waiting, [unread, waiting])?.repoWide, REPO);
-  assert.equal(waitNote(waiting, [unread, waiting]), "Waits on A11-508: same repository, files not known");
+  assert.equal(waitNote(waiting, [unread, waiting]), "Waits on A11-508: same repository, files not known; still held: it is at work");
 });
 
 test("A11-533: the control: the same run at work, not waiting on a person, still holds its repository", () => {
   const waiting = queuedRun("A11-600", { paths: [`${REPO}:src/a.ts`] });
   const entries = [working({ committedFiles: [] }), waiting];
   assert.equal(overlapWait(waiting, entries)?.repoWide, REPO);
-  assert.equal(waitNote(waiting, entries), "Waits on A11-508: same repository, files not known");
+  assert.equal(waitNote(waiting, entries), "Waits on A11-508: same repository, files not known; still held: it is at work");
 });
 
 test("A11-533: only a declared session wait is a wait on a person: a dialog, a fleet job, a CI run, a pull request and a ticket keep the repository hold", () => {

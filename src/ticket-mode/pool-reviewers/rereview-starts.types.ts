@@ -1,4 +1,4 @@
-import type { Review } from "../../plugins/contracts/code-host.types.ts";
+import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import type { ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

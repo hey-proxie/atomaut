@@ -1,4 +1,4 @@
-import type { ClosedCommit, ClosedWork } from "../../src/plugins/contracts/code-host.types.ts";
+import type { ClosedCommit, ClosedWork } from "../../src/plugins/contracts/code-host/pull-reads.types.ts";
 import type { CompareReading, NamedPull, Pull, PullAddressParts, WorkInput, WorkState } from "./closed-work.types.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 
