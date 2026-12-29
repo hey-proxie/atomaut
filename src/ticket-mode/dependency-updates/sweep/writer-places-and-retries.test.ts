@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { queueWriter } from "../../queue-store/queue.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { leaveOutcome } from "../../pool/fixtures/tracker-and-writer-fixture.test.support.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue, queueWriter } from "../../queue-store/queue.ts";
+import type { TicketSettings } from "../../settings/index.types.ts";
+import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
+import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../board.ts";
 import { loadState } from "../filed.ts";
 import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
 import { board } from "./board-fixture.ts";
@@ -120,4 +126,24 @@ test("HEY-555: a saved entry says it was declined with true or false, and anythi
   assert.equal(Object.keys(loadState(path).tickets).length, 1);
   written("yes");
   assert.throws(() => loadState(path), /is not a dependency ticket record/);
+});
+
+test("HEY-555: the board's own sweep reads from a cleared run's folder that it found nothing to file, and does not ask again", async () => {
+  const stateDirectory = temporaryDirectory("cleared-run-");
+  let queue: Queue = { ...emptyQueue(2), paused: false };
+  const settings = { clones: {}, stateDir: stateDirectory, writer: { model: "opus", effort: "high" }, dependencyEpic: "A11-251", toolRepository: "o/r" } as unknown as TicketSettings;
+  const sweep = boardDependencySweep({
+    settings, source: { read: async (key: string) => ({ key, title: key, team: "A11" }) } as never, codeHost: createFakeCodeHost("fake-worker"),
+    store: { get: () => queue, set: (next) => { queue = next; } }, queuePath: join(stateDirectory, "queue.json"), repositories: () => [],
+    choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: () => {}, wake: () => {}, now: () => 1,
+    moreRequests: () => [{ key: "asked", repository: null, request: () => "fix it" }],
+  });
+  await sweep();
+  const { id } = present(queue.writers?.[0], "the run the sweep asked for");
+  mkdirSync(writerDirectory(settings, id), { recursive: true });
+  leaveOutcome(writerDirectory(settings, id), { kind: "nothing-to-file", reason: "fixed already" });
+  queue = { ...queue, writers: [] };
+  await sweep();
+  const entry = loadState(join(stateDirectory, DEPENDENCY_TICKETS_FILE)).tickets.asked;
+  assert.deepEqual([entry.state, entry.state === "failed" && entry.declined, queue.writers], ["failed", true, []]);
 });
