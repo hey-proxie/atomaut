@@ -18,6 +18,7 @@ import type { Deferred } from "../accepted-writes/deferred.types.ts";
 import { until } from "../accepted-writes/until.test.support.ts";
 import type { createPool } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { noteLinkWritten, watchLinkWrites } from "../pool-start/link-watch.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
@@ -248,6 +249,39 @@ test("HEY-588: a read overtaken by a link write marks no ticket it was not asked
   release.resolve();
   await overtaken;
   assert.deepEqual([reads, made.entry("NBF-2").blockersReadAt], [["NBF-1", "NBF-1", "NBF-2", "NBF-1"], 100]);
+});
+
+test("HEY-588: a link write is seen by every read that is out, not only the last one asked", () => {
+  const startReads = { pending: new Set<Promise<void>>(), reading: new Set<string>() };
+  const [endFirst, endSecond] = [watchLinkWrites(startReads), watchLinkWrites(startReads)];
+  const write = { blocker: "A11-1", waiter: "A11-2", made: true };
+  noteLinkWritten(startReads, write);
+  assert.deepEqual([endFirst(), endSecond()], [[write], [write]]);
+});
+
+test("HEY-588: a link to a ticket whose run has started reads nothing", async () => {
+  const { entry, call, pass, state } = await linkBoard();
+  await pass();
+  assert.equal(entry().phase, "running", "POSITIVE CONTROL: the run is at work");
+  state.reads.length = 0;
+  await call("link");
+  assert.deepEqual(state.reads, []);
+});
+
+test("HEY-588: a link the tracker already had keeps its blocker on the entry when the read fails", async () => {
+  const { call, state, entry } = await heldBoard();
+  state.read = failing;
+  await call("link");
+  assert.deepEqual(keysOf(entry().blockers), ["A11-1"]);
+});
+
+test("HEY-588: a run that left the queue while its blockers were read is answered as having nothing to say", async () => {
+  const { pool, board, state } = await heldBoard();
+  state.read = async () => {
+    board.store.set({ ...board.store.get(), entries: [] });
+    return failing();
+  };
+  assert.equal(await pool.rereadBlockers({ blocker: "A11-1", waiter: "A11-2", made: true }), null);
 });
 
 test("HEY-588: whatever fails as the board reads again is answered and not thrown", async () => {
