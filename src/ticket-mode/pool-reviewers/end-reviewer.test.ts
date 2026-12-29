@@ -185,3 +185,13 @@ test("a first review whose verdict is posted is asked to close while the port st
   await run.pool.reviewNewHeads();
   assert.equal(asked, 1);
 });
+
+test("a scope of the reviewer's unit that an open pane is still in is spared when the review ends", async () => {
+  const run = await board();
+  run.panes.delete(OWN);
+  run.panes.add(NEXT);
+  run.listed.push(NEXT);
+  Object.assign(run.pull, { state: "MERGED" });
+  await run.pool.releaseReviewers();
+  assert.deepEqual(run.stopped, [OWN, COMMAND]);
+});
