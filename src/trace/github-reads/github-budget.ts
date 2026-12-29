@@ -3,11 +3,11 @@
  */
 import { rows } from "../../plugins/rows.ts";
 import { conditionalReader } from "../publish-program.ts";
+import { isShaped } from "../shaped.ts";
 import { MS_PER_SECOND } from "../trace-time.ts";
 import type { Ask } from "./conditional-github-reads.types.ts";
 import type { AskOptions, BudgetCall, BudgetedGh, BudgetedGhCounters, BudgetedOptions, BudgetLineInput, BudgetState, FailedCall, GithubSummaryInput, KeepRate, MeteredGh, MeteredOptions, RateReading, ReplyOptions, RetryAttempt } from "./github-budget.types.ts";
 import { countingGh } from "./github-events.ts";
-import { isReply } from "./github-reply.ts";
 
 export const GH_MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -52,7 +52,7 @@ const pauseMs = (ms: number) => void Atomics.wait(new Int32Array(new SharedArray
 
 const spent = (message: string, reason: "budget" | "floor" | "failure") => Object.assign(new Error(message), { code: BUDGET_SPENT, reason });
 
-export const isSpent = (error: unknown) => isReply<FailedCall>(error) && error.code === BUDGET_SPENT;
+export const isSpent = (error: unknown) => isShaped<FailedCall>(error) && error.code === BUDGET_SPENT;
 
 const STOP_LABEL: Record<string, string> = { floor: "FLOOR", budget: "BUDGET", failure: "GITHUB ERROR" };
 
@@ -221,7 +221,7 @@ function stopWith(state: BudgetState, message: string, reason: "budget" | "floor
  * @param error the error a failed gh api call threw
  */
 export function httpStatusOf(error: unknown): number | null {
-  const failure: FailedCall = isReply<FailedCall>(error) ? error : {};
+  const failure: FailedCall = isShaped<FailedCall>(error) ? error : {};
   const named = /\bHTTP(?:\/[\d.]+)? (\d{3})\b/.exec(`${failure.stderr ?? ""}\n${failure.message ?? ""}\n${String(failure.stdout ?? "").split("\n", 1)[0]}`);
   return named === null ? null : Number(named[1]);
 }

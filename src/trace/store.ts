@@ -331,7 +331,7 @@ function messageGroups(records: Rec[]): MessageGroup[] {
  * @param args.transcript the id of the transcript the compactions were read from
  */
 function compactionsOf({ records, session, owner, transcript }: CompactionsInput): TraceEvent[] {
-  return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp))).map(({ at }) => {
+  return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp ?? ""))).map(({ at }) => {
     const own = owner(at);
     return { id: `compaction:${session}:${at}`, kind: "compaction", source: "transcript", at, session, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own),
       cause: own.cause, causeKey: own.causeKey, wakeId: own.id, transcript, costUsd: undefined, unmeasured: NO_USAGE_RECORD };

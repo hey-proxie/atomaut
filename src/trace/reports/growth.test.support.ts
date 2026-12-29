@@ -5,7 +5,7 @@ import type { ResultOptions, Spec } from "./growth.test.support.types.ts";
 /** The fixtures' clock. */
 export const T0 = Date.parse("2026-10-05T00:00:00Z");
 export const stamp = (n: number) => new Date(T0 + n * 1000).toISOString();
-export const lines = (records: any[]) => `${records.map((record: any) => JSON.stringify(record)).join("\n")}\n`;
+export const lines = (records: unknown[]) => `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
 
 export const order = (n: number, session = "worker-9") => ({ type: "user", timestamp: stamp(n), message: { role: "user", content: `<pasted_content id="a">You are \`${session}\`. Row #9.</pasted_content id="a">` } });
 export const results = (n: number, { sidechain = false }: ResultOptions = {}) => ({ type: "user", timestamp: stamp(n), isSidechain: sidechain, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });

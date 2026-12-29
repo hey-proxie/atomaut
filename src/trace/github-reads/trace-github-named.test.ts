@@ -8,12 +8,12 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { aggregate } from "../aggregate/report.ts";
 import { readValidators, saveValidators } from "../publish-program.ts";
+import { isShaped } from "../shaped.ts";
 import { type TraceEvent } from "../store.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";
 import { at, linesPrintedBy } from "../trace-fixture.ts";
 import type { Validators } from "./conditional-github-reads.types.ts";
 import type { IssueReply } from "./github-events.types.ts";
-import { isReply } from "./github-reply.ts";
 import type { FakePages, NamedGhOptions, NamedReadOptions } from "./trace-github-named.types.ts";
 
 /**
@@ -159,7 +159,7 @@ function fakeGithub(pages: FakePages) {
 const ROW_12 = "repos/a11ign/a11ign/issues/12";
 
 /** The login `reply` names as its user's. */
-const loginOf = (reply: unknown) => present(isReply<IssueReply>(reply) ? reply.user : null, "the reply's user").login;
+const loginOf = (reply: unknown) => present(isShaped<IssueReply>(reply) ? reply.user : null, "the reply's user").login;
 
 const rowPages = (etag = 'W/"a"', timeline: unknown[] = []) => ({ [ROW_12]: { etag, body: { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } } }, [`${ROW_12}/timeline`]: { etag: 'W/"t"', body: timeline } });
 

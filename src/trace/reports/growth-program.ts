@@ -9,7 +9,8 @@ import { isWake } from "../../readings/wakes-per-row.ts";
 import { baseName, ENV_ASSIGNMENT, segmentsOf, SETUP_COMMANDS, unquote } from "../shell-commands/shell-segments.ts";
 import type { Rec } from "../store.ts";
 import { readRecords, tokensOf } from "../store.ts";
-import type { ContentBlock, Growth, GrowthRead, GrowthReading, Message, PositionedRecord, Query, Request, RequestKey, StepInput, StepResult, Tally, ThreadSpan, ThreadState, ThreadStates, WindowRead, Writer, WriterInput } from "./growth.types.ts";
+import type { ContentBlock, TranscriptRecord } from "../store/transcript-record.types.ts";
+import type { Growth, GrowthRead, GrowthReading, Message, PositionedRecord, Query, Request, RequestKey, StepInput, StepResult, Tally, ThreadSpan, ThreadState, ThreadStates, WindowRead, Writer, WriterInput } from "./growth.types.ts";
 
 /**
  * Growth is read from the transcripts, not the store: a turn stored before `toolCall` names no tool. A request writes the result of the tool before it to the cache, and only the next request reads it, so growth belongs to the request one earlier.
@@ -37,17 +38,23 @@ export const SEVERAL_COMMANDS = "(several commands)";
 export const UNPARSED = "(unparsed)";
 
 /**
+ * The blocks of a record's message, none when its content is text or absent.
+ * @param record the transcript record
+ */
+const blocksOf = (record: TranscriptRecord): ContentBlock[] => (Array.isArray(record?.message?.content) ? record.message.content : []);
+
+/**
  * One name per tool call the record's blocks make.
  * @param record the transcript record
  */
-const toolNamesOf = (record: any): string[] => (Array.isArray(record?.message?.content) ? record.message.content : [])
+const toolNamesOf = (record: TranscriptRecord): string[] => blocksOf(record)
   .filter((block: ContentBlock) => block?.type === "tool_use").map((block: ContentBlock) => String(block.name));
 
 /**
  * The command of each Bash call the record's blocks make ("" for a call whose input names none, which reads as unparsed)
  * @param record the transcript record
  */
-const bashCommandsOf = (record: any): string[] => (Array.isArray(record?.message?.content) ? record.message.content : [])
+const bashCommandsOf = (record: TranscriptRecord): string[] => blocksOf(record)
   .filter((block: ContentBlock) => block?.type === "tool_use" && block.name === "Bash")
   .map((block: ContentBlock) => (typeof block.input?.command === "string" ? block.input.command : ""));
 
@@ -199,13 +206,13 @@ function breakBetween(records: Rec[], { from, to, side }: ThreadSpan): string | 
  * Whether a record belongs to a subagent's thread.
  * @param record the transcript record
  */
-const isSideRecord = (record: any): boolean => record?.isSidechain === true;
+const isSideRecord = (record: TranscriptRecord): boolean => record?.isSidechain === true;
 
 /**
  * Whether the record replaces the window: a compaction summary, the harness's boundary marker, or the echo of a `/clear`
  * @param record the transcript record
  */
-function windowBreak(record: any) {
+function windowBreak(record: TranscriptRecord) {
   const isCompacted = record?.isCompactSummary === true || (record?.type === "system" && record.subtype === "compact_boundary");
   if (isCompacted) return NOT_DERIVABLE.AFTER_COMPACTION;
   const content = record?.message?.content;

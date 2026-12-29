@@ -2,6 +2,7 @@ import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Carry } from "./ingest/ingest-state.types.ts";
 import type { TraceEvent } from "./store/event-types.ts";
+import type { TranscriptRecord } from "./store/transcript-record.types.ts";
 import type { MessageGroup, Owner } from "./store/turn-reading.types.ts";
 
 /** What a subject of a cause key is: a row, a pull request, and the repository of the pull request (`null` for the primary). */
@@ -29,7 +30,7 @@ export type Boundary = { boundary: number; held: MessageGroup[]; settleAt: numbe
 export type KeepInput = { records: Rec[]; groups: MessageGroup[]; boundary: number };
 
 /** A transcript record with its position in the read and its time. */
-export type IndexedRecord = { index: number; at: number; record: any };
+export type IndexedRecord = { index: number; at: number; record: TranscriptRecord };
 
 /** The inputs of the compaction events of a read. */
 export type CompactionsInput = { records: IndexedRecord[]; session: string; owner: Owner; transcript: string };

@@ -35,13 +35,13 @@ import { fileURLToPath } from "node:url";
 
 import { stateEntryPath } from "../host/host-config.ts";
 import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./github-reads/conditional-github-reads.ts";
-import { isReply } from "./github-reads/github-reply.ts";
 import { recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 import type { WantedRow } from "./github-reads/recent-closed-rows.types.ts";
 import type { CodeRepository, DrawnRow, IndexPageInput, Page, PageHoldsInput, PageLink, PageRenderer, PageToRender, PlacePagesInput, PublishArguments, Published, PublishedRun, PublishInputs, Regeneration, RenderAllInput, RenderedPage, RendererOptions, RenderOutcome, RenderOutcomeInput, RowsToStampInput, RunInputs, SayOptions, Stamp, TextWrite, WantedRowsInput, WhyRunInput } from "./publish.types.ts";
 import { leaseTrace } from "./reports/memory-share.ts";
 import type { Held } from "./reports/memory-share.types.ts";
 import { esc } from "./reports/swimlane.ts";
+import { isShaped } from "./shaped.ts";
 export { conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators, VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
 export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 
@@ -68,7 +68,7 @@ export const defaultOut = () => stateEntryPath("trace-pages");
 /** A stamp's rows, or none: a stamp from before row pages were remembered has no `rows`, and none means every row is drawn again. */
 const stampedRows = (rows: unknown): Record<string, DrawnRow> => Object.fromEntries(Object.entries(rows ?? {}).filter((entry): entry is [string, DrawnRow] => isDrawnRow(entry[1])));
 
-const isDrawnRow = (row: unknown): row is DrawnRow => isReply<DrawnRow>(row) && typeof row.input === "string" && Number.isFinite(row.at);
+const isDrawnRow = (row: unknown): row is DrawnRow => isShaped<DrawnRow>(row) && typeof row.input === "string" && Number.isFinite(row.at);
 
 /**
  * A page that is on disk and not empty: a renderer that exits 0 having written nothing is the empty directory this module exists to refuse.

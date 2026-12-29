@@ -6,12 +6,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseRollup, rollupPathOf } from "../../gh-ledger/hourly-callers.ts";
 import { parseLedger as parseGhLedger } from "../../gh-ledger/parse-ledger.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { isShaped } from "../shaped.ts";
 import { hourOf, hoursNotShort, OUTCOME_QUIET_MS, sendsOfLogs, subjectOf, subjectsOf as subjectsOfKey, type TraceEvent, wakeOutcomes } from "../store.ts";
 import { askedEvidence, callEntries, keepAsked, storedCallsPerHour, waitingWakeIds, wakeEntries } from "../store/index-queries.ts";
 import type { IndexView, TraceIndex } from "../store/trace-index.types.ts";
 import { wakeWindow } from "../store/wake-outcomes.ts";
 import { MS_PER_HOUR } from "../trace-time.ts";
-import type { CorrectedOptions, LedgerAdd, OutcomesReport, Ruling, ServedEvents, ServedFiles, ServedTally, SettleOptions } from "./wake-outcome-settling.types.ts";
+import type { CorrectedOptions, LedgerAdd, OutcomesReport, Ruling, ServedEvents, ServedFiles, ServedRecord,ServedTally, SettleOptions } from "./wake-outcome-settling.types.ts";
 
 /** How many wakes are ruled on in one write transaction, so a run that has many of them never holds another writer off for long. */
 const WAKES_PER_TRANSACTION = 100;
@@ -165,19 +166,19 @@ function readServedFile(file: string, tally: ServedTally) {
 }
 
 function readServedLine(line: string, file: string, tally: ServedTally) {
-  const parsed = attempt<any>(() => JSON.parse(line));
+  const parsed = attempt<unknown>(() => JSON.parse(line));
   if (!parsed.ok) return void tally.failed.push(`${file}: a line is not JSON`);
   const record = parsed.value;
   if (!isServedRecord(record)) return void tally.failed.push(`${file}: a line is not a served-by-run record`);
   addServedWake(record, tally);
 }
 
-function isServedRecord(record: any) {
-  return record?.servedBy === "run" && typeof record.at === "number" && Number.isFinite(record.at) && typeof record.session === "string" && typeof record.causeKey === "string"
+function isServedRecord(record: unknown): record is ServedRecord {
+  return isShaped<ServedRecord>(record) && record.servedBy === "run" && typeof record.at === "number" && Number.isFinite(record.at) && typeof record.session === "string" && typeof record.causeKey === "string"
     && typeof record.runId === "string" && record.runId !== "";
 }
 
-function addServedWake(record: any, { held, seen, events }: ServedTally) {
+function addServedWake(record: ServedRecord, { held, seen, events }: ServedTally) {
   const id = `wake:${record.session}:${record.at}`;
   if (held.has(id) || seen.has(id)) return;
   seen.add(id);

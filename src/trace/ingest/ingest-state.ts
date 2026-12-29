@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { dirname } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
+import { isShaped } from "../shaped.ts";
 import type { EmptyStateInput, IngestState, LoadedState, LoadStateInput, PlanReadInput, ReadPlan } from "./ingest-state.types.ts";
 
 /**
@@ -22,7 +23,7 @@ export const stateFileFor = (storePath: string) => `${storePath}.ingest-state.js
 
 export const fingerprint = (bytes: Buffer | Uint8Array) => createHash("sha1").update(bytes).digest("hex");
 
-const parseStateFile = (statePath: string) => attempt<any>(() => JSON.parse(readFileSync(statePath, "utf8")));
+const parseStateFile = (statePath: string) => attempt<unknown>(() => JSON.parse(readFileSync(statePath, "utf8")));
 
 /**
  * The state to resume from, or an empty one and the reason it is empty. `coldStart` is `null` only when a state was read and trusted.
@@ -50,11 +51,13 @@ function trustedState(statePath: string, storePath: string): IngestState | strin
   const read = parseStateFile(statePath);
   if (!read.ok) return `state file unreadable (${(read.error as Error).message})`;
   const parsed = read.value;
-  if (parsed?.version !== STATE_VERSION || typeof parsed.files !== "object" || parsed.files === null) return `state file is not version ${STATE_VERSION}`;
+  if (!isCurrentState(parsed)) return `state file is not version ${STATE_VERSION}`;
   const storeBytes = existsSync(storePath) ? statSync(storePath).size : 0;
   if (storeBytes < parsed.storeBytes) return `the store is smaller (${storeBytes} bytes) than at the last run (${parsed.storeBytes}): it was deleted or replaced`;
   return parsed;
 }
+
+const isCurrentState = (state: unknown): state is IngestState => isShaped<IngestState>(state) && state.version === STATE_VERSION && typeof state.files === "object" && state.files !== null;
 
 export function emptyState({ now, since }: EmptyStateInput): IngestState {
   return { version: STATE_VERSION, firstRunAt: now, firstRunSince: since, storeBytes: 0, files: {} };
@@ -69,7 +72,7 @@ export function restampStoreBytes(storePath: string) {
   const statePath = stateFileFor(storePath);
   if (!existsSync(statePath)) return;
   const read = parseStateFile(statePath);
-  if (!read.ok || typeof read.value?.storeBytes !== "number") return;
+  if (!read.ok || !isShaped<IngestState>(read.value) || typeof read.value.storeBytes !== "number") return;
   saveState(statePath, { ...read.value, storeBytes: statSync(storePath).size });
 }
 

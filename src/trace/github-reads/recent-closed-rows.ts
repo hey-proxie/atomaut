@@ -1,8 +1,8 @@
 /**
  * The rows CLOSED most recently in a repository, read from its issues list newest-updated first, and the rule that stops that list as early as it can.
  */
+import { shapedItems } from "../shaped.ts";
 import type { conditionalReader } from "./conditional-github-reads.ts";
-import { repliesOf } from "./github-reply.ts";
 import type { DisplaceInput, GatherInput, IssueListItem, ListedIssue, RecentWindow, WantedRow } from "./recent-closed-rows.types.ts";
 
 const CLOSED_ROWS_PAGE = 100;
@@ -59,7 +59,7 @@ function gatherClosedPage({ repository, since, page, count, closed, readFresh }:
  */
 function listedIssues(reply: unknown, path: string): ListedIssue[] {
   if (!Array.isArray(reply)) throw new TypeError(`gh api ${path}: the reply carried no list where one was expected`);
-  return repliesOf<IssueListItem>(reply).map((issue) => ({ number: issue.number, closed_at: issue.closed_at, updated_at: issue.updated_at, pull_request: issue.pull_request !== undefined }));
+  return shapedItems<IssueListItem>(reply).map((issue) => ({ number: issue.number, closed_at: issue.closed_at, updated_at: issue.updated_at, pull_request: issue.pull_request !== undefined }));
 }
 
 /**

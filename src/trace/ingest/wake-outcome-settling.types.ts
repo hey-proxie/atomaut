@@ -27,3 +27,6 @@ export type ServedEvents = { events: TraceEvent[]; failed: string[]; };
 
 /** Adds one call to an hour and account. */
 export type LedgerAdd = (hour: string, account: string, made: number) => void;
+
+/** One line of a served-by-run file: a wake a run served, not the wake ledger. */
+export type ServedRecord = { servedBy: "run"; at: number; session: string; causeKey: string; runId: string; cause?: unknown; };
