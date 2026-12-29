@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../lib/present.ts";
+import type { MadeUpTimer } from "./run-clock.test.types.ts";
 import { runClock } from "./run-clock.ts";
-import type { MadeUpTimer } from "./run-clock.types.ts";
 
 /** A clock over a time the test moves, with the one timer that is armed. */
 function madeUp() {
