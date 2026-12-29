@@ -13,3 +13,6 @@ export type ServiceTrack = Readonly<{
 
 /** A lease, which names the service it is for. */
 export type ServiceLease = { service?: string };
+
+/** A service, by its unit's name less `.service`, and the bytes held for it beyond what it uses. */
+export type HeldService = Readonly<{ name: string; bytes: number }>;

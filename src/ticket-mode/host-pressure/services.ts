@@ -11,7 +11,7 @@
  * peaks is, so one freak peak sets no level. A steady service is no spike.
  */
 import type { ServiceSample } from "./sample.types.ts";
-import type { ServiceLease, ServiceTrack, WatchSample } from "./services.types.ts";
+import type { HeldService, ServiceLease, ServiceTrack, WatchSample } from "./services.types.ts";
 
 export const HEAVY_SERVICE_BYTES = 1024 ** 3;
 export const SPIKE_END_MS = 60_000;
@@ -49,11 +49,15 @@ function levelOf({ open, spikes }: Pick<ServiceTrack, "open" | "spikes">, bytes:
   return Math.max(bytes, open?.peak ?? 0, repeated);
 }
 
-/** The `services` that are heavy, the one that used the most first. PURE. */
+/** The `services` that are heavy, the one held to the most first. PURE. */
 export const heavyServices = (services: readonly ServiceSample[]): ServiceSample[] => services.filter(({ recentBytes }) => recentBytes >= HEAVY_SERVICE_BYTES).toSorted((a, b) => b.recentBytes - a.recentBytes);
 
 /** The memory the heavy ones of `services` are held to take back, over what they use now. PURE. */
 export const serviceMemory = (services: readonly ServiceSample[]): number => heavyServices(services).reduce((sum, { bytes, recentBytes }) => sum + recentBytes - bytes, 0);
+
+/** What is held for each of the `services` beyond what it uses, by its unit's name less `.service`, the most first; a service nothing is held for is left out. What a wait names and Grafana is sent. PURE. */
+export const heldByService = (services: readonly ServiceSample[]): HeldService[] =>
+  heavyServices(services).map(({ service, bytes, recentBytes }) => ({ name: service.replace(/\.service$/, ""), bytes: recentBytes - bytes })).filter(({ bytes }) => bytes > 0).toSorted((a, b) => b.bytes - a.bytes);
 
 /** The CPU tokens the `services` hold: one for each heavy one. PURE. */
 export const serviceTokens = (services: readonly ServiceSample[]): number => heavyServices(services).length;

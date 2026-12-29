@@ -17,7 +17,7 @@ import { admit } from "./admission.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
 import type { HostSample } from "./sample.types.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
-import { serviceMemory, serviceTokens, serviceWatch,SPIKE_END_MS, SPIKE_MEMORY_MS, SPIKE_SETTLED_MS } from "./services.ts";
+import { serviceMemory, serviceTokens, serviceWatch, SPIKE_END_MS, SPIKE_MEMORY_MS, SPIKE_SETTLED_MS } from "./services.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
 const PSI = "some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";

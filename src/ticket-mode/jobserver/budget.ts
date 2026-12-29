@@ -16,7 +16,7 @@
  * A HOST SHORT OF ITS MEMORY FLOOR GIVES NOTHING (HEY-249, `floor.ts`), to the first caller as to any other.
  */
 import type { HostSample, Sample, ServiceSample } from "../host-pressure/sample.types.ts";
-import { heavyServices, unleasedServices } from "../host-pressure/services.ts";
+import { heldByService, unleasedServices } from "../host-pressure/services.ts";
 import type { Cores, TokensAndMemory } from "./budget.types.ts";
 import { ordinaryFloor, shortReason } from "./floor.ts";
 import type { Asker, Budget, Ledger, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
@@ -189,7 +189,7 @@ const NAMED_SERVICES = 3;
 
 /** What is kept back for the heavy ones of `services`, which no lease covers, in words for a wait: the sum, then each by name, the most held first; nothing when nothing is. PURE. */
 export function servicesNote(services: readonly ServiceSample[]): string {
-  const held = heavyServices(services).map(({ service, bytes, recentBytes }) => ({ name: service.replace(/\.service$/, ""), bytes: recentBytes - bytes })).filter(({ bytes }) => bytes > 0).toSorted((a, b) => b.bytes - a.bytes);
+  const held = heldByService(services);
   if (held.length === 0) return "";
   const named = held.slice(0, NAMED_SERVICES).map(({ name, bytes }) => `${name} ${gigabytes(bytes)}`);
   if (held.length > NAMED_SERVICES) named.push(`and ${held.length - NAMED_SERVICES} more`);

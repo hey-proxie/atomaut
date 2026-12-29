@@ -181,7 +181,7 @@ test("HEY-143: a process that lives is told from one that cannot be", () => {
   assert.equal(isProcessLive(2 ** 30), false);
 });
 
-test("HEY-143: each look is handed on once judged, and the host's view has the services with the most each lately used", async () => {
+test("HEY-143: each look is handed on once judged, and the host's view has the level each service is held to", async () => {
   const host = { some: 50, scopes: {}, clock: 0 };
   const manager = "/sys/user.slice/user@1.service";
   let bookctx = 1024 ** 3;

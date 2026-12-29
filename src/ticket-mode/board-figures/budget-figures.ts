@@ -6,7 +6,7 @@
  */
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
-import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
@@ -86,8 +86,8 @@ function namedFigures({ host, teams }: BudgetReads, forCores: readonly WaitingAs
 /** The memory held for each service that no lease of the `host` covers, over what it uses, named by its unit less the ticket keys of `teams`; no figure for a host that cannot be read. PURE. */
 function serviceFigures({ host, teams }: BudgetReads): NamedFigure[] {
   if (host === undefined || "unavailable" in host.sample) return [];
-  const held = heavyServices(unleasedServices(host.ledger, host.sample.services)).filter(({ bytes, recentBytes }) => recentBytes > bytes);
-  const values = held.map(({ service, bytes, recentBytes }) => ({ name: cleanedName(service.replace(/\.service$/, ""), teams), value: recentBytes - bytes }));
+  const held = heldByService(unleasedServices(host.ledger, host.sample.services));
+  const values = held.map(({ name, bytes }) => ({ name: cleanedName(name, teams), value: bytes }));
   return [{ name: "atomaut_memory_services_bytes", values, add: sum }];
 }
 
