@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
+import { firstSecretStart } from "../monitoring/secret-text.ts";
 import type { CopyWrite, CopyWriteSeams, KeepPreviousSeams, TextChange } from "./keep-previous.types.ts";
 
 /** The longest diff said in full: a launcher or a unit is a few lines, and a runaway one must not flood the update's log. */
@@ -10,8 +11,6 @@ const MAX_DIFF_LINES = 60;
 const MAX_DIFF_CELLS = 4_000_000;
 /** The mode of a kept copy when the caller names none: a unit somebody edited by hand may carry a secret in an `Environment=` line, and the file it replaced may have been private. */
 const PRIVATE = 0o600;
-/** A line that sets a value named like a secret, to the `=`: what follows it is not said in a log. */
-const SECRET_ASSIGNMENT = /((?:token|secret|password|passwd|credential|api[_-]?key|private[_-]?key)[A-Za-z0-9_]*=).*/i;
 
 
 /**
@@ -75,8 +74,11 @@ function keptBeside(target: string, readDirectory: typeof readdirSync): string[]
   }
 }
 
-/** `line` as a log may say it: what follows a name like a secret's is left out. */
-export const withoutSecret = (line: string): string => line.replace(SECRET_ASSIGNMENT, "$1<not logged>");
+/** `line` as a log may say it: from a secret on, it is left out. */
+export function withoutSecret(line: string): string {
+  const start = firstSecretStart(line);
+  return start === null ? line : `${line.slice(0, start)}<not logged>`;
+}
 
 /**
  * The diff as the lines to say: the first {@link MAX_DIFF_LINES}, and a count of the rest.

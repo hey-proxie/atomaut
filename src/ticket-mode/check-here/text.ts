@@ -1,19 +1,12 @@
 /** The ONE text of a check run for another ticket (HEY-580), which `answer_session_ask` takes as it stands: at most {@link RESULT_CHARS} characters, with no line that looks like a key or a token. PURE. */
 // @ts-check
-import { secretPatterns } from "../../monitoring/journal.ts";
-import { compiledPatterns } from "../../monitoring/scan-program.ts";
+import { withoutSecretLines } from "../../monitoring/secret-text.ts";
 import { MAX_RESULT_CHARS } from "../session-asks/session-answers.ts";
 import type { BashCall, Block, Redacted, ResultFacts, Trim } from "./check-here.types.ts";
 import { HERE_REASON_CHARS } from "./outcome.ts";
 
 /** The most characters the text may be. */
 export const RESULT_CHARS = MAX_RESULT_CHARS;
-
-const SECRETS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);
-const KEY_BEGINS = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
-const KEY_ENDS = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
-/** A password or key given a value under its variable's name, which the log patterns do not all name. */
-const NAMED_VALUES = [/(?:PASS|PASSWD|PWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY)[A-Z0-9_]*\s*=\s*["']?[^\s"'$/]{8,}/, /\b[A-Z0-9_]*(?:SECRET|ACCESS_KEY)[A-Z0-9_]*[ :]+["']?[A-Za-z0-9+/=_-]{16,}/];
 
 /** The least room a command is given: with less left for each, the last ones are counted and not shown. */
 const BLOCK_CHARS = 120;
@@ -35,27 +28,7 @@ export function resultText(facts: ResultFacts): string {
 }
 
 /** `text` without its secret lines, a private key's lines from its BEGIN to its END among them, and how many were left out. */
-export function redacted(text: string): Redacted {
-  const lines = text.split("\n");
-  const kept = linesWithout(lines);
-  return { text: kept.join("\n"), left: lines.length - kept.length };
-}
-
-/** The `lines` that hold no key and no token. */
-function linesWithout(lines: readonly string[]): string[] {
-  let isInKey = false;
-  return lines.filter((line) => {
-    const isHidden = isInKey || KEY_BEGINS.test(line) || isSecret(line);
-    isInKey = (isInKey || KEY_BEGINS.test(line)) && !KEY_ENDS.test(line);
-    return !isHidden;
-  });
-}
-
-/** Whether `line`, indented or not, looks like it holds a key or a token. */
-function isSecret(line: string): boolean {
-  const bare = line.trim();
-  return [...SECRETS, ...NAMED_VALUES].some((secret) => secret.test(bare));
-}
+export const redacted = (text: string): Redacted => withoutSecretLines(text);
 
 /** The first lines of the text, which are always whole, from the `facts` of the run and `why`. */
 function headOf(facts: ResultFacts, why: string): string {

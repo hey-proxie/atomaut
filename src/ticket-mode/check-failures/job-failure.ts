@@ -5,9 +5,8 @@
  * Only a line in the form of a failure names a test as failed: a file's path in any other line says nothing of how its tests went.
  */
 import { stripAnsi } from "../../lib/text/strip-ansi.ts";
-import { redactLeaks } from "../pane-screen/pane-redact.ts";
+import { withSecretsReplaced } from "../../monitoring/secret-text.ts";
 import type { JobFailure, NamedTest } from "./job-failure.types.ts";
-import { TOKEN_PATTERNS } from "./token-patterns.ts";
 
 /** The most characters of the error a job ended on: enough to reach the file an error of the test run is about. */
 const ERROR_CHARS = 500;
@@ -105,6 +104,7 @@ function teardownLines(lines: readonly string[]): readonly string[] {
   return end === -1 ? lines : lines.slice(0, end);
 }
 
-const redacted = (text: string): string => redactLeaks(text, TOKEN_PATTERNS).text;
+/** `text` with every credential in it replaced, as whatever is kept or shown of a job's log has it. PURE. */
+export const redacted = (text: string): string => withSecretsReplaced(text, ({ kept, pattern }) => `${kept}[redacted: ${pattern}]`);
 
 const clippedError = (text: string): string => (text.length > ERROR_CHARS ? `${text.slice(0, ERROR_CHARS - 1)}…` : text);

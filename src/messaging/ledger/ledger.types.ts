@@ -22,5 +22,3 @@ export type KeyRecord = {
   failedTries: number; firstUnsentAt: number | null; lastError: string | null; givenUp: boolean;
 };
 
-/** The shape of a secret in a text, and what is written in its place, given the match and its groups. */
-export type TokenShape = readonly [shape: RegExp, replacement: (whole: string, ...groups: string[]) => string];

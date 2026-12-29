@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { compiledPatterns } from "../../monitoring/scan-program.ts";
-import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
+import { KEY_BLOCKS, lineWith, MADE_UP_SECRETS, SHORT_BODY_LINE } from "../../monitoring/secrets.test.support.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
@@ -75,11 +75,20 @@ async function assertKeptAsAnError(message: string): Promise<void> {
 const hasSecret = (line: string): boolean => compiledPatterns(secretPatterns()).some(([, pattern]) => pattern.test(line));
 
 test("HEY-413: a line of a message that holds a secret is withheld, so joining neither sends it nor loses the rest", async () => {
-  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) await assertWithheld(name, secret);
+  const oneLineSecrets = Object.entries(MADE_UP_SECRETS).filter(([name]) => name !== "private-key");
+  for (const [name, secret] of oneLineSecrets) await assertWithheld(name, secret);
 });
 
 test("HEY-413: a secret that only the joined line shows is withheld, and the rest is kept", async () => {
   const line = await written(["the sign-in failed, bad to", "ken:\n", "abcdefgh12345678"].join(""));
   assert.equal(line, "ticket:serve: the sign-in failed, bad [withheld: a secret]\n");
   assert.equal(hasSecret(line), false);
+});
+
+test("HEY-590: a key block in a message is withheld from its BEGIN to its END line, or to the end of the message", async () => {
+  const [begin = "", ...rest] = KEY_BLOCKS[0] ?? [];
+  const held = "[withheld: a line holding a secret]";
+  const closed = await written(["the pane:", begin, SHORT_BODY_LINE, rest.at(-1), "the run waits"].join("\n"));
+  assert.equal(closed, `ticket:serve: the pane: ${held} ${held} ${held} the run waits\n`);
+  assert.equal(await written(["the pane:", begin, SHORT_BODY_LINE].join("\n")), `ticket:serve: the pane: ${held} ${held}\n`);
 });

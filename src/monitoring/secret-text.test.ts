@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { firstSecretStart, holdsSecret, secretLines, withoutSecretLines, withSecretsReplaced } from "./secret-text.ts";
+import { KEY_BLOCKS, KEY_BODY, MADE_UP_VALUE, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
+
+const replaced = (text: string): string => withSecretsReplaced(text, ({ kept }) => `${kept}<hidden>`);
+
+/** Every key block of the table, with a short unpadded last line in its body, over several lines and in one. */
+const WHOLE_BLOCKS = KEY_BLOCKS.flatMap((block) => {
+  const lines = [...block.slice(0, -1), SHORT_BODY_LINE, block.at(-1) ?? ""];
+  return [{ lines }, { lines: [lines.join(" ")] }];
+});
+
+test("every line of the table that names a secret is one, and none of its value is left", () => {
+  for (const line of NAMED_SECRET_LINES) {
+    assert.ok(holdsSecret(line), line);
+    assert.ok(!replaced(line).includes(MADE_UP_VALUE.slice(0, 5)), replaced(line));
+  }
+});
+
+test("every line of the table that must stay readable is left as it is", () => {
+  for (const line of ORDINARY_LINES) {
+    assert.equal(holdsSecret(line), false, line);
+    assert.equal(replaced(line), line);
+    assert.equal(firstSecretStart(line), null, line);
+  }
+  assert.equal(replaced(ORDINARY_LINES.join("\n")), ORDINARY_LINES.join("\n"));
+});
+
+test("a key block of each kind is one thing, from its BEGIN line to its END line, over several lines and in one", () => {
+  for (const { lines } of WHOLE_BLOCKS) {
+    const text = ["before", ...lines, "after"].join("\n");
+    assert.deepEqual(withoutSecretLines(text), { text: "before\nafter", left: lines.length }, text);
+    assert.equal(replaced(text), "before\n<hidden>\nafter", text);
+  }
+});
+
+test("a key block with no END runs to the end of the text, and an END with no BEGIN is itself one", () => {
+  const [begin, ...rest] = [KEY_BLOCKS[0]?.[0] ?? "", SHORT_BODY_LINE, "after"];
+  assert.equal(replaced(["before", begin, ...rest].join("\n")), "before\n<hidden>");
+  assert.deepEqual(secretLines(["before", begin, ...rest]), [false, true, true, true]);
+  const end = KEY_BLOCKS[0]?.at(-1) ?? "";
+  assert.equal(replaced(`before\n${end}\nafter`), "before\n<hidden>\nafter");
+  assert.deepEqual(secretLines(["before", end, "after"]), [false, true, false]);
+});
+
+test("a line that ends one block and begins the next leaves the block open", () => {
+  const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
+  assert.deepEqual(secretLines([begin, `${end} ${begin}`, SHORT_BODY_LINE, end, "after"]), [true, true, true, true, false]);
+});
+
+test("each line of a printed key with no BEGIN is a secret, the short padded one and the checksum too", () => {
+  for (const line of KEY_BODY) assert.ok(holdsSecret(line), line);
+  assert.equal(replaced(`\n\n${KEY_BODY.join("\n")}\n\nafter`), "\n\n<hidden>\n<hidden>\n<hidden>\n<hidden>\n\nafter");
+});
+
+test("a replaced secret keeps its name, and a URL keeps what follows the password", () => {
+  assert.equal(replaced(`DB_PWD=${MADE_UP_VALUE} then`), "DB_PWD=<hidden> then");
+  assert.equal(replaced(["postgres://user", ":hunter2@db.example/x"].join("")), "postgres://<hidden>@db.example/x");
+});
+
+test("secrets that overlap are replaced once, to the end of the longer one, and the first starts where its name ends", () => {
+  const token = ["ghp", "a1".repeat(20)].join("_");
+  assert.equal(replaced(`GH_TOKEN=${token}.tail end`), "GH_TOKEN=<hidden> end");
+  assert.equal(firstSecretStart(`x GH_TOKEN=${token}`), "x GH_TOKEN=".length);
+  assert.equal(firstSecretStart(`${token} and DB_PWD=${MADE_UP_VALUE}`), 0);
+});

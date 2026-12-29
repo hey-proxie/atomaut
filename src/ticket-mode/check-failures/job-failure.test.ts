@@ -35,7 +35,7 @@ test("HEY-435: only a line in the form of a failure names a failed test, and it 
 test("HEY-435: the error a job ended on has its credentials hidden, and is cut to 500 characters", () => {
   const passwordLog = log("Error during global teardown: Error: password=hunter2hunter2", "x".repeat(600));
   const { text } = present(jobFailureOf(passwordLog), "the job failure of the password log");
-  assert.match(text, /password=\[redacted: secret\]/);
+  assert.match(text, /password=\[redacted: named-secret\]/);
   assert.equal(text.length, 500);
 });
 

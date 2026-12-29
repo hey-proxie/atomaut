@@ -28,16 +28,6 @@ const DASHES = /[\u{2010}-\u{2015}\u{2212}\u{2E3A}\u{2E3B}\u{FE58}]/gu;
  * A DEFINITE secret is dropped and no phrase releases it, while an UNSURE token is withheld like a drop and only the phrase `not a secret` releases that tier.
  * The ledger's `redact` holds the other token shapes, so a shape added there protects the chat the same day and the two cannot drift.
  */
-const SECRET_SHAPES: RegExp[] = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/,
-  /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@/i,
-  /\bnpm_[A-Za-z0-9]{30,}/,
-  /\bglpat-[A-Za-z0-9_-]{16,}/,
-  /\bAIza[0-9A-Za-z_-]{30,}/,
-  /\b[rsp]k_(?:live|test)_[A-Za-z0-9]{16,}/,
-  /\bASIA[0-9A-Z]{16}\b/,
-];
-
 /**
  * A git object name or a branch or file slug is a run of 32 or more token characters that a chairman types all day, so it is set aside before `redact` looks.
  * A run holding a specific shape (`ghp_...`, `xoxb-...`) is never exempt, because its first 31 characters are too short for the catch-all.
@@ -142,7 +132,7 @@ function isPastedSecretShape(token: string): boolean {
  */
 function doesHoldSecret(text: string): boolean {
   const withoutPhrase = text.replaceAll(RELEASE_PHRASE, " ").replaceAll(/\s+/g, " ");
-  return doesHoldRedactableShape(withoutPhrase) || SECRET_SHAPES.some((shape) => shape.test(withoutPhrase)) || doesHoldKeyedCredential(withoutPhrase);
+  return doesHoldRedactableShape(withoutPhrase) || doesHoldKeyedCredential(withoutPhrase);
 }
 
 /**
