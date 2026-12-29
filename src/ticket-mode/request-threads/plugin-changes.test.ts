@@ -62,7 +62,7 @@ test("HEY-570: a first miss after a secret is not read yet in the banner and on 
   assert.equal(logged.length, 1);
 }, 50));
 
-test("HEY-570: a saved secret's check runs after the store and after the runs under way, and no line or answer holds the value", async () => withInstance(async ({ plugin, setNext, logged, board, ask, read, linear, save }) => {
+test("HEY-570: a saved secret's check runs after the store and after the runs under way, and no line or answer holds the value", async () => withInstance(async ({ plugin, setNext, logged, board, keyFile, ask, read, linear, save }) => {
   setNext("held");
   await read();
   await until(() => plugin.runs === 1, "a run is under way");
@@ -80,6 +80,8 @@ test("HEY-570: a saved secret's check runs after the store and after the runs un
   assert.equal(plugin.runs, 2, "the ask that waited got no run of its own, so the save waited for two");
   const after = await linear();
   assert.deepEqual(after.checks, body.checks);
+  const { checkedAt } = await read();
+  assert.deepEqual([body.said, body.checkedAt], [`stored key.path of linear in the file ${keyFile}`, checkedAt], "what was stored, and when its check finished");
   for (const [what, text] of [["the answer", JSON.stringify(body)], ["a read after it", JSON.stringify(after)], ["the log", logged.join("\n")]]) assert.equal(text.includes(TOKEN), false, `${what} does not carry it`);
 }));
 
@@ -101,12 +103,27 @@ test("HEY-570: a run started after the store, before the request thread is told 
   assert.equal(logged.join("\n").includes(TOKEN), false);
 }));
 
-test("HEY-570: a refused secret is a 400 with its sentence, and starts no checks", async () => withInstance(async ({ plugin, save }) => {
+test("HEY-570: a refused secret is a 400 with its sentence, and starts no checks", async () => withInstance(async ({ plugin, ask, save }) => {
   const { status, body } = await save("has space");
-  await sleep(50);
   assert.equal(status, 400);
   assert.match(body.error ?? "", /one line with no space/);
-  assert.equal(plugin.runs, 0);
+  const unknown = await ask<SecretBody>("/api/plugins/secret", { name: "no-such-plugin", setting: "key.path", value: TOKEN, base: "" });
+  assert.deepEqual([unknown.status, typeof unknown.body.error], [400, "string"], "refused by the store, after the request's shape passed");
+  await ask("/api/plugins/action");
+  await sleep(50);
+  assert.equal(plugin.runs, 0, "and only a POST changes what the checks find");
+}));
+
+test("HEY-570: after a secret's check, an ask during a run gets a run of its own, and a later secret still waits for two at most", async () => withInstance(async (started) => {
+  const { plugin, setNext, ask, save } = started;
+  await save(TOKEN);
+  setNext("held");
+  await ask("/api/plugins?check");
+  await until(() => plugin.releases.length === 1, "a run is under way");
+  await ask("/api/plugins?check");
+  plugin.releases[0]();
+  await until(() => plugin.releases.length === 2, "the second ask got its run");
+  await assertSaveWaitsForOneMore(started);
 }));
 
 /**
@@ -149,7 +166,7 @@ async function instance(limitMs?: number) {
     server.closeAllConnections();
     server.close();
   };
-  return { plugin, setNext, logged, board, stop, ...requestsOn(port) };
+  return { plugin, setNext, logged, board, keyFile, stop, ...requestsOn(port) };
 }
 
 /** A scratch home with its host file, which names the linear key's file. */
@@ -260,6 +277,27 @@ async function assertRunsOnce({ plugin, ask, settled }: Instance, action: readon
   await settled();
   await sleep(100);
   assert.equal(plugin.runs, before + 1, `${what} ran them once`);
+}
+
+/**
+ * With a run under way and an ask waiting on it, saves a secret and checks that only the secret's own run follows.
+ * @param started the instance, whose second held run is under way
+ * @param started.plugin the stand-in plugin, which counts its runs
+ * @param started.ask makes a request of the instance
+ * @param started.save saves a secret
+ * @param started.board the stand-in board thread
+ */
+async function assertSaveWaitsForOneMore({ plugin, ask, save, board }: Instance): Promise<void> {
+  await ask("/api/plugins?check");
+  const saved = save(TOKEN);
+  await until(() => board.answered() === 2, "the secret is stored");
+  await sleep(20);
+  plugin.releases[1]();
+  await until(() => plugin.releases.length === 3, "the secret's run");
+  plugin.releases[2]();
+  await saved;
+  await sleep(50);
+  assert.equal(plugin.releases.length, 3, "no run of the waiting ask's own");
 }
 
 /**

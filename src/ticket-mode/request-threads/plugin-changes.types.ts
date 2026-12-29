@@ -12,7 +12,7 @@ export type Plugin = { next: Behaviour; runs: number; releases: (() => void)[] }
 export type Answered<T> = Readonly<{ status: number; body: T }>;
 
 /** The body of a saved secret, or of a refusal. */
-export type SecretBody = { checks: { detail: string; ok: boolean }[] | null; unread: string | null; said?: string; error?: string };
+export type SecretBody = { checks: { detail: string; ok: boolean }[] | null; unread: string | null; checkedAt: string | null; said?: string; error?: string };
 
 /** The stand-in plugin, its module, and what sets what its next check does. */
 export type SharedPlugin = Readonly<{ plugin: Plugin; module: PluginModule; setNext: (next: Behaviour) => void }>;
@@ -25,7 +25,7 @@ export type Condition = () => boolean | Promise<boolean>;
 
 /** A started instance, as the tests drive it. */
 export type Instance = Readonly<{
-  plugin: Plugin; setNext: SharedPlugin["setNext"]; logged: string[]; board: Readonly<{ answered: () => number; holdAnswers: () => () => void }>; stop: () => void;
+  plugin: Plugin; setNext: SharedPlugin["setNext"]; logged: string[]; board: Readonly<{ answered: () => number; holdAnswers: () => () => void }>; keyFile: string; stop: () => void;
   ask: <T>(path: string, body?: object) => Promise<Answered<T>>; read: () => Promise<PluginsAnswer>; linear: () => Promise<PluginsAnswer["concerns"][number]["plugins"][number]>;
   save: (value: string) => Promise<Answered<SecretBody>>; settled: () => Promise<void>;
 }>;
