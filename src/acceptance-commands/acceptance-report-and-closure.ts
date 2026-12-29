@@ -15,7 +15,8 @@ import type { Classification, ClosesListDeclaration, ClosesReference, Section } 
 import { deriveClosureRequirements, doesNeedToken, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities } from "./command-classes-and-declarations.ts";
 import { runAcceptanceCommand } from "./suite-and-checkout-commands/acceptance-command-runner.ts";
 import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./suite-and-checkout-commands/checkout-tsx-and-token-refusals.ts";
-import { extractAcceptanceSection, extractSection, stripTrailingCommentary } from "./suite-and-checkout-commands/pr-body-section-reading.ts";
+import { extractAcceptanceSection, extractSection } from "./suite-and-checkout-commands/pr-body-section-reading.ts";
+import { stripTrailingCommentary } from "./suite-and-checkout-commands/pr-body-section-reading/command-text.ts";
 import { namedTestFiles, runsTheWholeSuite, testFilesRunBy } from "./suite-and-checkout-commands/suite-test-file-population.ts";
 export type { BodyReport, BodyReportInput } from "./acceptance-report-and-closure.types.ts";
 export { ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";

@@ -2,7 +2,8 @@
  * What a pull request's paperwork is missing (HEY-375). PURE: the body, the changed paths, the Region, the test titles and the acceptance file are handed in.
  * Each rule is read by the parser `pr:open`, CI and the reviewer already use, so this is no second reading of it.
  */
-import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
+import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
+import { endsInOperator, endsInsideQuote } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading/shell-continuation.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { isPlainPath } from "../../region-paths/quoted-paths.ts";
