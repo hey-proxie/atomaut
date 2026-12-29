@@ -111,7 +111,7 @@ test("NEGATIVE CONTROL (source, A11-160): no reader the plugin holds for row mod
 test("POSITIVE CONTROL (source, #5074): `row-file.ts` is walked, and it still lists rows -- with a plain list, which is no search", () => {
   assert.ok(COVERED.includes("row-file.ts"), "the walk sees the file this row converted");
   const asked: Record<string, AskedRead> = {
-    "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
+    "row-file/issue-body-and-region-checks/same-title-rows.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
   };
   for (const [file, { by, call, in: plugin }] of Object.entries(asked)) {
     assert.match(sourceOf(file), call, `${file} asks the code host for its list by name (${by})`);

@@ -1,5 +1,5 @@
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import type { AdopterDeclaration } from "../title-kind-and-label-refusals.types.ts";
 import type { openMilestones } from "../title-kind-and-label-refusals/release-declaration.ts";
 import type { primaryMilestoneTitles } from "./filing-refusals.ts";

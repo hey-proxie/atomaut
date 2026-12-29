@@ -5,7 +5,7 @@ import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
 import { rows } from "../../plugins/rows.ts";
 import { filedByLine } from "../../row-claim-program.ts";
 import { boardItemOf } from "../../ticket-port/project-membership.ts";
-import { defaultRun } from "../issue-body-and-region-checks.ts";
+import { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import type { FetchBoardStatusOptions, FilingExpectation, FilingReadBack } from "./filing-read-back.types.ts";
 import { isSameLabel } from "./label-arguments.ts";
 import { homeTracker } from "./tracker-choice.ts";

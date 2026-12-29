@@ -4,7 +4,7 @@
  */
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../../project/project-vocabulary.ts";
-import { READY_FLAG } from "../issue-body-and-region-checks.ts";
+import { READY_FLAG } from "../issue-body-and-region-checks/filing-flags.ts";
 import type { FilingBoarding } from "./board-choice.types.ts";
 import { isSameLabel, labelValuesFromArgv } from "./label-arguments.ts";
 

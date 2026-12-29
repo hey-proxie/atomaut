@@ -11,7 +11,7 @@ import { REPO } from "../project/project-identity.ts";
 import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "../pulls/pr-open-region.ts";
 import { splitRegionEntry } from "../region-paths/region-entries.ts";
 import { readTreeRoot } from "../region-paths/tree-root.ts";
-import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
+import { statedRepository } from "../row-file/issue-body-and-region-checks/region-repository-refusals.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
 import { defaultGit } from "./git-and-row-reads.ts";

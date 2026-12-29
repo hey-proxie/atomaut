@@ -1,5 +1,5 @@
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 
 /** The filed row as a fresh read-back sees it. */
 export type FilingReadBack = {

@@ -13,7 +13,7 @@ import { reviewSpec, SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "../../spec-lint
 import type { ReviewVerdict } from "../../spec-lint/spec-review.types.ts";
 import { specBlocksOf } from "../../specs/spec-lint.ts";
 import { githubTicketAdapter, TRACKER as TICKET_TRACKER } from "../../ticket-port/github-adapter.ts";
-import { defaultRun } from "../issue-body-and-region-checks.ts";
+import { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import { ensureLabelsOn, writeLabelSet } from "./board-writes.ts";
 import { readSpecLintFlag, rowBodyOf } from "./promotion-gate.ts";
 import { promoteFromArgv, promoteRow } from "./promotion-write.ts";

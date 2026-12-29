@@ -17,8 +17,9 @@ import { templateFieldsReason } from "../../row-claim/template-fields-rule.ts";
 import { machineDependencies } from "../../spec-lint/machine-answers.ts";
 import type { LintDependencies } from "../../spec-lint/machine-answers.types.ts";
 import { isSpecLintFlagOn, lintRowBody, specLintRefusalReason } from "../../specs/spec-lint.ts";
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
-import { absentRegionTopDirectoryReason, checkoutOfKey, fileRefusalReason, repositoryHasTopLevelDirectory } from "../issue-body-and-region-checks.ts";
+import { fileRefusalReason } from "../issue-body-and-region-checks.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
+import { absentRegionTopDirectoryReason, checkoutOfKey, repositoryHasTopLevelDirectory } from "../issue-body-and-region-checks/region-repository-refusals.ts";
 import type { FileableBodyOptions, LabelReadSeams, LintFinding, OpenUnclaimedState, PromoteGateDependencies, PromoteGateOutcome, PromoteRefusalOptions, SpecLintAtPromotion, SpecLintRecordOptions } from "./promotion-gate.types.ts";
 
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|py|go|rs|sh)$/i;

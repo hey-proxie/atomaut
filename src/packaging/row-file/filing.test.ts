@@ -9,7 +9,7 @@ import { afterEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { afterRun, capturingWrites, COMPLETE_BODY, DOCS_LANE, filed, FILED_URL, filingReportingStderr, happyDependencies, PIPELINE_LANE, RELEASE } from "./row-file-fixture.ts";
 

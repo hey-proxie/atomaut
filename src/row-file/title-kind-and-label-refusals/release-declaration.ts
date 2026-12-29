@@ -4,7 +4,7 @@
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
-import { defaultRun } from "../issue-body-and-region-checks.ts";
+import { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import { kindLabelOf } from "./kind-label.ts";
 import { isSameLabel, labelValuesFromArgv } from "./label-arguments.ts";
 import type { OpenMilestonesOptions, ReleaseExpectation } from "./release-declaration.types.ts";

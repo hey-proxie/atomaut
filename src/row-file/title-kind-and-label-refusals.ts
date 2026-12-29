@@ -4,9 +4,11 @@
  */
 import { READY_LABEL, STATE_LABELS } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, LANE_PREFIX, LANES_FILE_PATH } from "../project/project-vocabulary.ts";
-import type { defaultRun } from "./issue-body-and-region-checks.ts";
-import { ALLOW_SAME_TITLE_FLAG, KIND_LABELS, openRowTitled, titleFromArgv } from "./issue-body-and-region-checks.ts";
 import type { Tracker } from "./issue-body-and-region-checks.types.ts";
+import type { defaultRun } from "./issue-body-and-region-checks/command-run.ts";
+import { titleFromArgv } from "./issue-body-and-region-checks/filing-arguments.ts";
+import { ALLOW_SAME_TITLE_FLAG, KIND_LABELS } from "./issue-body-and-region-checks/filing-flags.ts";
+import { openRowTitled } from "./issue-body-and-region-checks/same-title-rows.ts";
 import { boardingFor } from "./title-kind-and-label-refusals/board-choice.ts";
 import { kindValuesFromArgv } from "./title-kind-and-label-refusals/kind-label.ts";
 import { isSameLabel, labelValuesFromArgv } from "./title-kind-and-label-refusals/label-arguments.ts";

@@ -13,7 +13,7 @@ import { afterEach, test } from "node:test";
 import { conditionHolds, doneWhenCount, namedDoneWhens, parseWaits, releaseReferencesOf, umbrellaEdge, WAIT_STATES, waitItemOf } from "../../holds/wait-condition.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../../queue/ready-label-audit.ts";
-import { blockedByNumbers, blockedByRefusal } from "../../row-file/issue-body-and-region-checks.ts";
+import { blockedByNumbers, blockedByRefusal } from "../../row-file/issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
 
 afterEach(() => forgetActivation());
 

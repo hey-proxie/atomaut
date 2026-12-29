@@ -11,7 +11,7 @@ import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { withFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { parentFromArgv, parentRef, roadmapFromArgv } from "../../row-file/title-kind-and-label-refusals/parent-and-roadmap-arguments.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";

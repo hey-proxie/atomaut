@@ -1,5 +1,5 @@
-import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import type { roadmapFieldOf, roadmapItemsOf } from "../roadmap-value-reading.ts";
 import type { RoadmapField } from "../roadmap-value-reading.types.ts";
 

@@ -2,7 +2,7 @@
  * The `--kind` argument of a filing and the label it means.
  */
 import { DEFECT_LABEL } from "../../failures/defect-class-line.ts";
-import { KIND_FLAG, KIND_LABELS } from "../issue-body-and-region-checks.ts";
+import { KIND_FLAG, KIND_LABELS } from "../issue-body-and-region-checks/filing-flags.ts";
 import { isSameLabel, labelValuesFromArgv } from "./label-arguments.ts";
 
 /**
