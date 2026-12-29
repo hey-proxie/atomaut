@@ -3,13 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Readers } from "../../dora/index.types.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { measureRepository } from "../../readings/dora.ts";
 import { primaryMilestoneRefusal } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
+import type { PrimaryMilestoneReads } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.types.ts";
+import type { AdopterDeclaration } from "../../row-file/title-kind-and-label-refusals.types.ts";
 import { isShipped } from "../../trunk/release-behind-main.ts";
 import { productRegionsOf } from "../../work-gate/causes/rows-offer.ts";
 import { adopterRowKind } from "../../work-gate/org-health/milestone-clock-rows.ts";
-import type { ReleaseCase, ReleaseCounter, Untyped } from "./adopter-documentation.types.ts";
+import type { DocumentedRepository, ReleaseCase, ReleaseCounter } from "./adopter-documentation.types.ts";
 
 const PRIMARY = "v3 — Ready for a first outside adopter";
 const CODE = [
@@ -27,7 +30,7 @@ const DOCS = ["README.md", "RELEASE.md", "docs/try-it.md"];
  * @param adopterDocumentation the list to declare, or none to declare no list
  * @param on the repository whose entry gets the list
  */
-const declared = (adopterDocumentation?: string[], on = "a11ign/a11ign"): Untyped => ({
+const declared = (adopterDocumentation?: string[], on = "a11ign/a11ign"): AdopterDeclaration => ({
   tracker: TRACKERS, code: CODE,
   dora: [
     { repo: "a11ign/a11ign", releasablePaths: ["packages/cli/"] },
@@ -83,22 +86,22 @@ test("the same Region under an adopterFacing: false repository stays org, and de
 
 test("primaryMilestoneRefusal refuses the docs-only Region without the key and returns null with it", () => {
   const body = "## Region\n\n```\na11ign:README.md\na11ign:docs/try-it.md\n```\n";
-  const dependencies = { primaryMilestones: () => [PRIMARY], run: () => "" } as Untyped;
-  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Untyped, declaration: WITHOUT, ...dependencies });
+  const dependencies: Pick<PrimaryMilestoneReads, "primaryMilestones" | "run"> = { primaryMilestones: () => [PRIMARY], run: () => "" };
+  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0], declaration: WITHOUT, ...dependencies });
   assert.match(String(refused), /REFUSING to file an org row into the primary milestone/);
   assert.match(String(refused), /`a11ign:README\.md` lies under no releasable path of an adopter-facing repository/);
-  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Untyped, declaration: WITH, ...dependencies }), null);
+  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0], declaration: WITH, ...dependencies }), null);
   const code = "## Region\n\n```\na11ign:src/notes.md\n```\n";
-  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0] as Untyped, declaration: WITH, ...dependencies }), null, "a file the list does not name is still refused with the key declared");
+  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0], declaration: WITH, ...dependencies }), null, "a file the list does not name is still refused with the key declared");
 });
 
 const NOW = Date.parse("2026-10-09T09:00:00Z");
-const repository = (adopterDocumentation?: string[]) => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocumentation !== undefined && { adopterDocs: adopterDocumentation }) }) as Untyped;
+const repository = (adopterDocumentation?: string[]): DocumentedRepository => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocumentation !== undefined && { adopterDocs: adopterDocumentation }) });
 const countedFor: ReleaseCounter = (repositoryConfig, paths) => {
-  const readers = {
+  const readers: Readers = {
     releases: () => [], regressions: () => [], range: () => ({ status: "ahead", commits: [] }),
-    mergedPrs: () => [{ number: 13, mergedAt: "2026-10-09T03:27:00Z", mergeCommit: "a".repeat(40), paths }],
-  } as Untyped;
+    mergedPrs: () => [{ number: 13, mergedAt: "2026-10-09T03:27:00Z", mergeCommit: "a".repeat(40), paths, body: null }],
+  };
   return JSON.stringify(measureRepository(repositoryConfig, readers, { now: NOW })).includes("\"changes\":1") ? 1 : 0;
 };
 
@@ -147,7 +150,7 @@ test("(end to end) a parsed declaration carrying adopterDocs flows through adopt
     { repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], adopterDocs: ["README.md"] },
     { repo: "a11ign/lab", release: { kind: "tag" }, releasablePaths: ["src/"], adopterFacing: false },
   ] });
-  const parsed = parseProjectDeclaration(text, "fixture") as Untyped;
+  const parsed = parseProjectDeclaration(text, "fixture");
   assert.equal(adopterRowKind(["a11ign:README.md"], parsed).kind, "adopter");
   assert.equal(adopterRowKind(["a11ign:RELEASE.md"], parsed).kind, "org", "positive control: a file the parsed list does not name");
 });
