@@ -1,3 +1,6 @@
+/** How a panel draws the line of a query: solid when `fill` is left out. */
+export type LineStyle = Readonly<{ fill?: string }>;
+
 /** What a panel changes for the queries its matcher names, such as the query whose `refId` is `options`. */
 export type PanelOverride = Readonly<{ matcher: { id: string; options: string }; properties: readonly { id: string; value: unknown }[] }>;
 

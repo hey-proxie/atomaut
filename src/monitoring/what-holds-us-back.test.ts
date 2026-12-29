@@ -15,7 +15,7 @@ import { hostSample, scopeSample } from "../ticket-mode/host-pressure/samples.te
 import { dashboardFile, queriedBy } from "./dashboard-queries.test.support.ts";
 import { secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";
-import type { Panel, VectorConfigFile } from "./what-holds-us-back.types.ts";
+import type { LineStyle, Panel, VectorConfigFile } from "./what-holds-us-back.types.ts";
 
 const dashboard = dashboardFile("what-holds-us-back.json");
 
@@ -46,7 +46,7 @@ function lineFills(panel: Panel): Record<string, unknown> {
   return Object.fromEntries(memory.map(({ refId, expr }) => {
     const own = (panel.fieldConfig?.overrides ?? []).filter(({ matcher }) => matcher.id === "byFrameRefID" && matcher.options === refId);
     const style = own.flatMap(({ properties }) => properties).find(({ id }) => id === "custom.lineStyle");
-    return [/atomaut_\w+/.exec(expr)?.[0] ?? expr, (style?.value as { fill?: string } | undefined)?.fill];
+    return [/atomaut_\w+/.exec(expr)?.[0] ?? expr, (style?.value as LineStyle | undefined)?.fill];
   }));
 }
 
