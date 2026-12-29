@@ -49,7 +49,7 @@ export function collectorUnit({ directory, isReceiving }: Collector): string {
   return serviceText("monitoring-vector.service", { DIR: directory, RECEIVE: receive, MEMORY: isReceiving ? "256M" : "128M" });
 }
 
-export function serviceText(name: "monitoring-vector.service" | "monitoring-tunnel.service", values: Record<string, string>): string {
+export function serviceText(name: "monitoring-vector.service" | "monitoring-tunnel.service" | "monitoring-door.service", values: Record<string, string>): string {
   return filled(`services/${name}.in`, values);
 }
 

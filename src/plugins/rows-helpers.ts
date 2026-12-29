@@ -1,5 +1,5 @@
 // @ts-check
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { parseWaits } from "../holds/wait-condition.ts";
 import { notBeforeDate } from "../holds/waiting-condition.ts";

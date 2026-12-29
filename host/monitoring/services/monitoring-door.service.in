@@ -1,0 +1,15 @@
+# Rendered and installed by src/monitoring/ on a store with a tunnel. The read door: what the tunnel's metrics forward ends at, on a Unix socket in the monitoring folder and on no port (HEY-592).
+[Unit]
+Description=Read door: another host's figures in, and limited reads of the store out
+# ENDLESS RESTARTS: the shipping host's figures come through it.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/node "@TOOL@/src/monitoring/read-door/program.ts" "@DIR@"
+MemoryMax=192M
+Nice=10
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

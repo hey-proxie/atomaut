@@ -1,6 +1,6 @@
 import type { readFileSync } from "node:fs";
 
-import type { GhRun } from "./board-data.types.ts";
+import type { GhRun } from "../board-data/checkout-commands.types.ts";
 
 /** The input of publishing an edition: the date, the document's body, and the gh call it is posted through. */
 export type PublishEditionInput = { day: string; body: string; run?: GhRun; };
