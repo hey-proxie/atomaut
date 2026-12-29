@@ -30,7 +30,7 @@ import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
 import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts";
 import { SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
-import { findingsOf } from "../pool-ticket-text/pool-ticket-text.ts";
+import { findingsOf } from "../pool-ticket-text/pool-ticket-text/blocker-findings.ts";
 import { LOCAL_REVIEW_FILE } from "../pull-opening/local-review-record.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
