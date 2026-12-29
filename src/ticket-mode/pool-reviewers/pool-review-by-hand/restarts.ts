@@ -9,7 +9,7 @@ import type { ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { earlierBlock, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import type { Ask, HandReview } from "../pool-review-by-hand.types.ts";
-import { forgetPull } from "../pool-reviewers.ts";
+import { forgetPull } from "../pool-reviewers/release.ts";
 import { requireStartable, reviewedWords } from "./head-gate.ts";
 import { retireReviewer, startNow, stateAfterRetire } from "./retire-and-start.ts";
 

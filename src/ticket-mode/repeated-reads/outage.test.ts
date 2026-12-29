@@ -12,7 +12,7 @@ import { GitHubOutageLines } from "../outside-calls/outage-lines.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { releaseReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { releaseReviewers } from "../pool-reviewers/pool-reviewers/release.ts";
 import { readsOf } from "./board-reads.ts";
 import { RepeatedReads } from "./repeated-reads.ts";
 import type { Plan, Said } from "./repeated-reads-fixture.types.ts";

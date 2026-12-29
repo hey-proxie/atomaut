@@ -9,7 +9,8 @@
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { isReviewPostedSince, standingBlock, startOfLook } from "../../reviewer-port/reviewer-port.ts";
 import type { Ask, HandReview, RestartOption } from "../pool-review-by-hand.types.ts";
-import { decisionsSinceReview, isBodyChangedSinceReview, isReviewBlocked, namedCommitOf } from "../pool-reviewers.ts";
+import { isBodyChangedSinceReview, isReviewBlocked, namedCommitOf } from "../pool-reviewers.ts";
+import { decisionsSinceReview } from "../pool-reviewers/head-standing.ts";
 import { shortOf,STUCK_ADVICE } from "./hand-refusal.ts";
 import { isStartable } from "./head-gate.ts";
 import { restartRereview } from "./restarts.ts";
