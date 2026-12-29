@@ -10,9 +10,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { slotLease } from "../../suite-slots/parked-lease.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { lockedSlots, lockFileOf, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
@@ -57,7 +55,7 @@ writeFileSync(process.argv[2], "held");
 setInterval(() => {}, 1000);
 `);
 
-  test("with its slot variable taken out, it takes no second slot and waits for none, though both are held", { skip: !locksAreListed(scratch) && UNLISTED }, async () => {
+  test("with its slot variable taken out, it takes no second slot and waits for none, though others run", { skip: !locksAreListed(scratch) && UNLISTED }, async () => {
     const directory = fresh("inner");
     const [held, holds, runs] = ["held", "holds", "runs"].map((name) => join(directory, name));
     started.push(spawn(process.execPath, [OTHER, held], { env: environment(directory), stdio: "ignore" }));
@@ -83,19 +81,4 @@ test("a process whose parent holds a slot of the folder the config names takes n
   const environment: Record<string, string | undefined> = {};
   await holdSuiteSlot({ label: "below", dir: directory, env: environment, platform: "linux", write: () => {} });
   assert.equal(environment[SLOT_ENV], "0");
-});
-
-test("a lease is not parked while a slot holder is below its budget run", async () => {
-  const directory = fresh("below");
-  await lockedFor(directory, process.pid);
-  const asked: string[] = [];
-  const connect = async (): Promise<never> => {
-    asked.push("connect");
-    throw new Error("away");
-  };
-  const request = { directories: [directory] as const, slots: 2, write: () => {}, connect };
-  await present(slotLease({ ATOMAUT_BUDGET_RUN: `${process.ppid}:check` }, request), "the slot lease for the parent's budget run").park();
-  assert.deepEqual(asked, []);
-  await present(slotLease({ ATOMAUT_BUDGET_RUN: "999999999:check" }, request), "the slot lease for the dead budget run").park();
-  assert.deepEqual(asked, ["connect"]);
 });

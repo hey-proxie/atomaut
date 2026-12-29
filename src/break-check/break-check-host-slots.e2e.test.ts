@@ -4,16 +4,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { noBoard, servedBoard } from "../packaging/suite-slots/suite-board.test.support.ts";
+import type { BoardEnvironment } from "../packaging/suite-slots/suite-board.test.support.types.ts";
 import { assertSlotsFreed } from "../suite-slots/slots-freed.test.support.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
-import { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
+import { SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";
-const SLOTS = Array.from({ length: SLOT_COUNT }, (_, index) => index);
+const SLOTS = [0, 1];
 const HOST_FOLDER = slotDirectory({});
-restoreAfterEach("CI", SLOT_ENV);
+restoreAfterEach("CI", SLOT_ENV, "ATOMAUT_HOST", "ATOMAUT_TICKET_HOST", "ATOMAUT_BUDGET_RUN", "ATOMAUT_BUDGET_JOBS");
 
 /** A check of one fault, run in this process, which waits `slotWaitMs` for a slot. */
 async function checkedHere(slotWaitMs: number): Promise<string> {
@@ -21,6 +23,14 @@ async function checkedHere(slotWaitMs: number): Promise<string> {
   const argv = ["--faults", "faults.json", "--", "node", "-e", "import('./value.mjs').then(({ value }) => process.exit(value === 1 ? 0 : 1))"];
   const { report } = await checked(root, argv, { slotWaitMs });
   return report;
+}
+
+/** This process asks the board of `environment`, under its lease. */
+function asking(environment: BoardEnvironment): void {
+  for (const [name, value] of Object.entries(environment)) {
+    if (value === undefined) Reflect.deleteProperty(process.env, name);
+    else process.env[name] = value;
+  }
 }
 
 /** This process is put in no slot and on no runner, as a test file run by hand is. The folder its slots are in is checked first, so that a lost guard takes none of the host's. */
@@ -41,6 +51,7 @@ const recordedPids = (directory: string): string[] =>
 
 test("HEY-505: a check takes its slot in the run's own folder, never the host's, and gives it up when it ends", { skip }, async () => {
   const folder = outsideSlots();
+  asking(noBoard());
   assertLines(await checkedHere(60_000), "1 faults, 1 tried, 1 caught");
   assert.ok(recordedPids(folder).includes(String(process.pid)), "CONTROL: a slot was taken");
   assert.equal(recordedPids(HOST_FOLDER).includes(String(process.pid)), false, "the host's folder was touched");
@@ -50,16 +61,22 @@ test("HEY-505: a check takes its slot in the run's own folder, never the host's,
 
 test("HEY-505: a check that found the host busy stops waiting, and takes no slot once one is free", { skip }, async () => {
   const folder = outsideSlots();
-  const held = [await hold(), await hold()];
+  const board = await servedBoard();
+  asking(board.env);
+  const running = await hold();
+  board.block();
   assertLines(await checkedHere(200), "the host was busy");
-  for (const release of held) await release();
+  board.open();
+  await running();
   await new Promise((done) => setTimeout(done, 2500));
   await assertSlotsFreed(folder, SLOTS);
   assert.equal(existsSync(join(folder, `waiting-${process.pid}`)), false);
+  await board.close();
 });
 
 test("HEY-505: a slot got as its wait ends is given back", { skip }, async () => {
   const folder = outsideSlots();
+  asking(noBoard());
   await assert.rejects(holdSuiteSlot({ label: "late", env: { ...process.env }, signal: AbortSignal.abort() }), { name: "AbortError" });
   await assertSlotsFreed(folder, SLOTS);
 });

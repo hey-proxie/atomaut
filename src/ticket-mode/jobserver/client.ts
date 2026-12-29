@@ -35,11 +35,11 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
   };
 }
 
-/** The end of the connection over `socket`: when it comes, and how to ask for it. */
-function closingOf(socket: Socket): Pick<JobserverClient, "closed" | "close" | typeof Symbol.dispose> {
+/** The end of the connection over `socket`: when it comes, how to ask for it, and how to let the process end while it is open. */
+function closingOf(socket: Socket): Pick<JobserverClient, "closed" | "close" | "unref" | typeof Symbol.dispose> {
   const closed = new Promise<void>((done) => void socket.once("close", () => done()));
   const close = () => void socket.end();
-  return { closed, close, [Symbol.dispose]: close };
+  return { closed, close, unref: () => void socket.unref(), [Symbol.dispose]: close };
 }
 
 /** The calls that park a lease and book it again, as a suite's or as it was, sent with `send`. */

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
 import { budgetWorkers } from "../scripts/test-workers.ts";
-import { leaseWholeRun } from "../src/suite-slots/leased-start.ts";
+import { leaseSuiteRun } from "../src/suite-slots/leased-start.ts";
 import { holdSuiteSlot } from "../src/suite-slots/suite-slot-hold-program.ts";
 import { runLimitReporters } from "./test/run-limit/run-limit.ts";
 
@@ -17,7 +17,7 @@ const hostSetup = fileURLToPath(new URL("../src/test-host/test-host-setup.ts", i
 /** No run sees the machine's live host, so every project gets both entries: the global setup and the setup file. */
 const hosted ={ ...project, globalSetup: [fileURLToPath(new URL("../src/test-host/test-host.ts", import.meta.url))], setupFiles: [hostSetup] };
 
-await leaseWholeRun();
+await leaseSuiteRun();
 await holdSuiteSlot({ label: `rstest (${root})` });
 
 const shared = defineToolchainConfig({ root, include: ["src/**/*.test.{ts,tsx}", "dev/**/*.test.ts", "test/**/*.test.ts"] });

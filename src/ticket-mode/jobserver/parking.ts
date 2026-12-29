@@ -25,10 +25,10 @@ export function parkedLease(lease: Lease): Lease {
 export const parkedIn = (ledger: Ledger): ParkedWords[] => ledger.filter(isParked).map(({ name, parked }) => ({ name, jobs: parked.jobs }));
 
 /** The line `atomaut budget` prints for the parked lease `name`, which gave back `jobs` cores. PURE. */
-export const parkedWords = ({ name, jobs }: ParkedWords): string => `parked: ${name} gave back ${jobs} core${jobs === 1 ? "" : "s"} while it waits for a suite slot`;
+export const parkedWords = ({ name, jobs }: ParkedWords): string => `parked: ${name} gave back ${jobs} core${jobs === 1 ? "" : "s"} while its test suite waits to start`;
 
 /** What `share` answers the holder of a `parked` elastic lease: it keeps what it has. PURE. */
-export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer => ({ ok: true, ...parked, reason: "its cores are given back while it waits for a suite slot: keep what you have" });
+export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer => ({ ok: true, ...parked, reason: "its cores are given back while its test suite waits to start: keep what you have" });
 
 /**
  * The ask that books the parked `lease` again, asked at `now`, which `reply` is told of. It counts as passed over for long since the lease began, so cores are kept for it at once (ADR 0029). PURE.

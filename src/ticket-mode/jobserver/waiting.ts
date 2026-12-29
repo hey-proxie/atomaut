@@ -46,5 +46,5 @@ const unusedWords = ({ name, bookedBytes, peakBytes }: UnusedBooking): string =>
 /** Who a waiter is by its `asker` and `service`, what its `ask` named, and how long before `now` it asked, by `since`. PURE. */
 export function namedAsk({ ask, asker, since, service }: Waiter, now: number): Omit<WaitingAsk, "reason"> {
   const { name, jobs, memoryBytes } = ask;
-  return { name, unit: asker.unit, ...(service !== null && { service }), ...(jobs !== undefined && { jobs }), ...(memoryBytes !== undefined && { memoryBytes }), since, waitedMs: now - since };
+  return { name, pid: asker.pid, unit: asker.unit, ...(service !== null && { service }), ...(jobs !== undefined && { jobs }), ...(memoryBytes !== undefined && { memoryBytes }), since, waitedMs: now - since };
 }

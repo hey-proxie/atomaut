@@ -5,21 +5,27 @@
  * A PROCESS'S `/proc/<pid>/environ` IS WHAT IT WAS STARTED WITH. A process that took a slot for itself sets `SLOT_ENV` afterwards, which that file never shows, so it is known
  * by the holder it started (`HOLDER_NAME`). Its workers and children do show the variable.
  */
-import { appendFileSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { runUnitIn, ticketOfUnit } from "./run-of-process.ts";
 import type { AcquiredRun, Holder, LiveProcess, Overrun, SlotFile, UnslottedRun, Waiting, WaitRecord } from "./suite-slot-record.types.ts";
 
-/** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
-export const SLOT_COUNT = 2;
 /**
  * The one place every caller on the host can write, which is why the slots live there: a reviewer's `codex sandbox` with `writable_roots = ["/tmp"]` has a read-only home, so slots under
  * `~/.cache` refused it (`Read-only file system`, a11ign/a11ign#3935, found on #3932). A LITERAL `/tmp`, never `os.tmpdir()`: that honours `TMPDIR`, and a caller that points `TMPDIR` at a private
  * directory (a sandbox must) would get a private slot directory and so a limit of its own, which is the one thing the slots exist to prevent.
  */
 const SHARED_TMP = "/tmp";
+
+/**
+ * What {@link SLOT_ENV} holds, and the logs say in the column of a slot, for a run of a few named test files, which takes no slot (HEY-552).
+ */
+export const NAMED_RUN = "named";
+
+/** A slot's lock file, its number captured. */
+const LOCK_FILE = /^slot-(\d+)\.lock$/;
 
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
 export const SLOT_ENV = "ATOMAUT_SUITE_SLOT";
@@ -160,11 +166,11 @@ export async function clearLeaseWait(directory: string, pid: number): Promise<vo
 const leaseWaitFileOf = (directory: string, pid: number): string => join(directory, `${ON_LEASE_PREFIX}${pid}`);
 
 /**
- * The first of the `slots` slots of `directory` that a process above this one under `procDirectory` holds, or null: a run below a holder is inside its slot (HEY-506). A slot this
+ * The first slot of `directory` that a process above this one under `procDirectory` holds, or null: a run below a holder is inside its slot (HEY-506). A slot this
  * process holds itself does not count: a caller that no longer says so in its environment asks for another (HEY-505), and one that still does is inside a slot by that.
  */
-export function slotHeldByAncestor(directory: string, slots: number, procDirectory = "/proc"): number | null {
-  const holders = holdersIn(directory, slots);
+export function slotHeldByAncestor(directory: string, procDirectory = "/proc"): number | null {
+  const holders = holdersIn(directory);
   if (holders.length === 0) return null;
   for (let pid = parentOf(process.pid, procDirectory); pid > 1; pid = parentOf(pid, procDirectory)) {
     const held = holders.find((holder) => holder.pid === pid);
@@ -183,17 +189,6 @@ function parentOf(pid: number, procDirectory: string): number {
 export function runUnitOfProcess(pid: number, procDirectory = "/proc"): string | null {
   const cgroup = textOf(join(procDirectory, String(pid), "cgroup"));
   return runUnitIn(cgroup);
-}
-
-/** Whether the holder of one of the `slots` of `directory` is below the process `above`. */
-export const hasHolderBelow = (directory: string, slots: number, above: number): boolean => holdersIn(directory, slots).some((holder) => holder.pid !== null && isBelow(holder.pid, above));
-
-/** Whether `above` is among the parents of `pid`. */
-function isBelow(pid: number, above: number): boolean {
-  for (let parent = parentOf(pid, "/proc"); parent > 1; parent = parentOf(parent, "/proc")) {
-    if (parent === above) return true;
-  }
-  return false;
 }
 
 /** The runs that wait for a slot in `directory`, read from their records under `procDirectory`; a record whose process is gone is skipped, and the next waiter deletes it. */
@@ -235,10 +230,16 @@ function waitingFileOf(directory: string, pid: number): string {
   return join(directory, `${WAITING_PREFIX}${pid}`);
 }
 
-/** Each of the first `slots` slots of `directory` that is locked now (`/proc/locks`), with what its holder recorded; a record of a holder that has gone, with the lock free, is no holder. */
-export function holdersIn(directory: string, slots: number): Holder[] {
-  return Array.from({ length: slots }, (_, slot) => slot).filter((slot) => lockedSlots(directory, [slot]) === 1).map((slot) => holderOf(slot, textOf(lockFileOf(directory, slot))));
+/** Each slot of `directory` that is locked now (`/proc/locks`), with what its holder recorded; a record of a holder that has gone, with the lock free, is no holder. */
+export function holdersIn(directory: string): Holder[] {
+  return slotNumbersIn(directory).filter((slot) => lockedSlots(directory, [slot]) === 1).map((slot) => holderOf(slot, textOf(lockFileOf(directory, slot))));
 }
+
+/** The numbers of the slots that have a lock file in `directory`, from 0 up: a slot is the record of a suite that runs, and there is no highest number (HEY-552). */
+export function slotNumbersIn(directory: string): number[] {
+  return entriesOf(directory).flatMap((name) => LOCK_FILE.exec(name)?.slice(1) ?? []).map(Number).toSorted((a, b) => a - b);
+}
+
 
 /** The holder of `slot` that its lock file, holding `record`, says. PURE. */
 export function holderOf(slot: number, record: string): Holder {
@@ -258,7 +259,7 @@ export function descendantsOf(pid: number, procDirectory = "/proc"): number[] {
  * because trying a lock to find out would take it. A sandbox with a pid namespace of its own is shown none of these locks, so what it records is 1: never too many.
  */
 function slotsHeldWith(run: AcquiredRun): number {
-  const others = Array.from({ length: run.slots }, (_, index) => index).filter((index) => index !== run.slot);
+  const others = slotNumbersIn(run.slotDir).filter((index) => index !== run.slot);
   return 1 + lockedSlots(run.slotDir, others);
 }
 
@@ -268,18 +269,12 @@ export function lockedSlots(directory: string, indexes: number[]): number {
 }
 
 /**
- * Whether `/proc/locks` shows the lock of slot `index` in `directory` as held. A run that waits looks so, because it starts no program (HEY-506); it starts one only to take a slot
- * not shown held. The device is matched with the inode, so that a lock on another filesystem is never read as this slot's, which would leave a free slot untried.
+ * Whether `/proc/locks` shows the lock of slot `index` in `directory` as held. A run that takes a slot looks so first, and starts no program for one shown held. The device is matched with the inode, so that a lock on another filesystem is never read as this slot's, which would leave a free slot untried.
  */
 export function isSlotLocked(directory: string, index: number): boolean {
   const file = statOf(lockFileOf(directory, index));
   if (file === undefined) return false;
   return textOf("/proc/locks").split("\n").some((line) => isLockOn(line, file));
-}
-
-/** Whether slot `index` of `directory` has a lock file, which a `flock` can wait on. */
-export function hasLockFile(directory: string, index: number): boolean {
-  return statOf(lockFileOf(directory, index)) !== undefined;
 }
 
 /**
@@ -397,4 +392,9 @@ export function textOf(path: string): string {
   } catch {
     return "";
   }
+}
+
+/** Whether slot `index` of `directory` has its lock file. */
+export function hasLockFile(directory: string, index: number): boolean {
+  return existsSync(lockFileOf(directory, index));
 }

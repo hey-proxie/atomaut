@@ -56,7 +56,7 @@ async function check({ isBoard = true, environment: extra = {} }: Checking = {})
   const out = fresh("out");
   const [seen, go, slots] = ["seen", "go", "slots"].map((name) => join(out, name));
   const driver = written(out, "driver.mjs", DRIVER);
-  const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, TMPDIR: out, ...extra };
+  const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, TMPDIR: out, ...extra };
   const run = spawn(process.execPath, [driver, root], { env: given, stdio: ["ignore", "pipe", "pipe"], detached: true });
   started.push(run);
   let said = "";
@@ -109,7 +109,7 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   assert.ok(lease.jobs > 1, `the lease holds ${lease.jobs}`);
   assert.equal(stub.jobs, String(lease.jobs));
   assert.match(present(stub.run, "the run command of the stub check"), /^\d+:check:changed$/);
-  const workers = budgetWorkers(memoryLimit(), { jobs: stub.jobs, held: null });
+  const workers = budgetWorkers(memoryLimit(), { jobs: stub.jobs, held: String(lease.jobs) });
   assert.ok(stub.argv.includes(`--pool.maxWorkers=${workers}`), stub.argv.join(" "));
   assert.equal(stub.group, checked.run.pid, "the run under the lease is in the caller's process group");
   if (locksAreListed(checked.slots)) assert.equal(lockedSlots(checked.slots, [0, 1]), 1);

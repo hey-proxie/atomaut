@@ -1,18 +1,18 @@
 // @ts-check
 /** The machine `atomaut budget` acts on (HEY-143): its jobserver's socket, its own figures, `systemd-run` and its processes. */
 import { execFile, spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { constants } from "node:os";
 
 import { attempt } from "../../lib/attempt.ts";
-import { clearLeaseWait, recordLeaseWait } from "../../suite-slots/suite-slot-record.ts";
-import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
+import { clearLeaseWait, clearWaiting, labelWithTicket, recordLeaseWait, recordWaiting } from "../../suite-slots/suite-slot-record.ts";
+import { oneLine, recordWait, SLOT_DIR_MODE, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import type { ExitCallback, SignalForward, StopForwarding } from "./budget-host.types.ts";
 import { sliceOf } from "./command-cap.ts";
 import { liveCheckoutReads } from "./command-key.ts";
-import type { CommandDependencies, LeaseAnswered } from "./index.types.ts";
+import type { CommandDependencies, EndWait, LeaseAnswered } from "./index.types.ts";
 import { liveShareSeams } from "./share-seams.ts";
 
 const PROBE_MS = 10_000;
@@ -26,7 +26,7 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env): 
     env: environment, pid: process.pid, now: Date.now,
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
-    canScope, leaseWait: () => namedLeaseWait(environment), unleasedHolders: () => unleasedHoldersIn(slotDirectory(environment), Date.now()),
+    canScope, leaseWait: () => namedLeaseWait(environment), suiteWait: () => recordedSuiteWait(environment), unleasedHolders: () => unleasedHoldersIn(slotDirectory(environment), Date.now()),
     cgroup: ownCgroup, sliceMemoryEvents,
     ...liveCheckoutReads,
     systemctl: userManager,
@@ -39,6 +39,23 @@ async function namedLeaseWait(environment: NodeJS.ProcessEnv): Promise<LeaseAnsw
   const directory = slotDirectory(environment);
   await recordLeaseWait(directory, process.pid);
   return () => clearLeaseWait(directory, process.pid);
+}
+
+/** Record in the suite-slot folder of `environment` that this process's suite waits to start, as every waiting suite does; the answer says the wait is over, and appends it to the log of waits. */
+function recordedSuiteWait(environment: NodeJS.ProcessEnv): EndWait {
+  const directory = slotDirectory(environment);
+  mkdirSync(directory, { recursive: true, mode: SLOT_DIR_MODE });
+  const [began, label] = [Date.now(), oneLine(labelWithTicket(process.argv.slice(2).join(" "), environment))];
+  recordWaiting({ dir: directory, pid: process.pid, began, label, write });
+  return () => {
+    clearWaiting(directory, process.pid);
+    recordWait({ slotDir: directory, index: "-", waited: Date.now() - began, label, at: Date.now(), write });
+  };
+}
+
+/** Say `text` on this process's stderr. */
+function write(text: string): void {
+  process.stderr.write(text);
 }
 
 /** Whether `systemd-run` starts a scope here with `properties`. */

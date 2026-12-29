@@ -26,6 +26,8 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   cgroup: () => string | null;
   /** Name a wait for a lease to the suite slot this process may run in; the answer says it is over. */
   leaseWait?: () => Promise<LeaseAnswered>;
+  /** Record that a suite waits to start; the answer, called once it no longer does, ends the record and notes how long it was. */
+  suiteWait?: () => EndWait;
   /** The holders of the host's suite slots that have no lease (HEY-546); left out, none is named. */
   unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
@@ -83,6 +85,8 @@ export type JobserverClient = Readonly<{
   /** Resolves when the connection has closed, from either end. */
   closed: Promise<void>;
   close: () => void;
+  /** Lets this process end while the connection is open. */
+  unref: () => void;
   /** Closes the connection as the block that took it with `using` ends. */
   [Symbol.dispose]: () => void;
 }>;
@@ -133,7 +137,7 @@ export type Ledger = readonly Lease[];
 /** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
 export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
 
-export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
+export type WaitingAsk = Readonly<{ name: string; pid?: number; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string; unused?: readonly UnusedBooking[] }>;
 
 
 /** Says that a named wait for a lease is over. */
@@ -141,3 +145,6 @@ export type LeaseAnswered = () => Promise<void>;
 
 /** An ask for a lease, which answers when the board or this machine has decided. */
 export type LeaseAsk<T> = () => Promise<T>;
+
+/** Says that a recorded wait is over. */
+export type EndWait = () => void;

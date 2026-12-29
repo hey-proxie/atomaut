@@ -8,7 +8,7 @@ import type { CeilingEnd, CeilingOptions, KillStep, Start, Watched } from "./hol
 import { endedIdle, IDLE_FUNCTIONS, IDLE_MS, idleArguments } from "./idle-holder.ts";
 import type { TextWriter } from "./index.types.ts";
 import { signalEach } from "./suite-slot-end.ts";
-import { descendantsOf, IDLE_ENDS_LOG, OVERRUNS_LOG, recordOverrun } from "./suite-slot-record.ts";
+import { descendantsOf, IDLE_ENDS_LOG, NAMED_RUN, OVERRUNS_LOG, recordOverrun } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
 export type { Start } from "./hold-ceiling.types.ts";
 
@@ -109,7 +109,8 @@ function endTree(run: Watched, write: TextWriter): KillStep {
 
 /** What `run` is told when it is ended. */
 export function overrunMessage(run: Pick<Watched, "slot" | "maxHoldMs" | "label">): string {
-  return `suite-slots: this run has held slot ${run.slot} for ${span(run.maxHoldMs)}, the most a run may (HEY-147), and is being ended: ${run.label}`;
+  const has = run.slot === NAMED_RUN ? "of named test files has run" : `has held slot ${run.slot}`;
+  return `suite-slots: this run ${has} for ${span(run.maxHoldMs)}, the most a run may (HEY-147), and is being ended: ${run.label}`;
 }
 
 /** The positional arguments of {@link WATCH_SCRIPT} for `run`. */

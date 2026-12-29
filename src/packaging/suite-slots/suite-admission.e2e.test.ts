@@ -1,0 +1,184 @@
+/**
+ * HOW MANY SUITES GO AT ONCE FOLLOWS THE HOST (HEY-552): real runs, each asking a served made-up job server for its lease as `budget run` does and then taking a slot, in a private slot folder. Never the host's
+ * board or slots.
+ */
+import assert from "node:assert/strict";
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
+import { IDLE_ENDS_LOG, NAMED_RUN, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
+import { connectJobserver } from "../../ticket-mode/jobserver/client.ts";
+import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
+import type { JobserverClient } from "../../ticket-mode/jobserver/index.types.ts";
+import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
+import { environment, freshIn, killAll, overruns, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import type { Asked, Board, End, Running, Suite } from "./suite-admission.e2e.types.ts";
+import { noBoard, pressureOn } from "./suite-board.test.support.ts";
+
+const GB = 1024 ** 3;
+const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold-program.ts", import.meta.url));
+const NAMED_ARGV = ["node", "rstest", "run", "src/lib/attempt.test.ts"];
+
+const scratch = temporaryDirectoryForFile("suite-admission-");
+const fresh = freshIn(scratch);
+const started: ChildProcess[] = [];
+after(() => killAll(started, scratch));
+
+/** A made-up desk on a served socket, a slot folder, and runs that ask it. */
+async function board(): Promise<Board> {
+  const state = socketStateDirectory();
+  const hostFile = join(fresh("host"), "host.json");
+  writeFileSync(hostFile, JSON.stringify({ stateDir: state }));
+  const made = madeUpDesk();
+  const socket = jobserverSocket(state);
+  const served = await serveJobserver(socket, made.desk);
+  closedAfter(() => served.close());
+  const ends: End[] = [];
+  closedAfter(async () => { for (const end of ends) await end(); });
+  return { ...made, ...pressureOn(made), slots: fresh("slots"), hostFile, socket, order: [], ends };
+}
+
+const slotFiles = (directory: string): string[] => readdirSync(directory).filter((name) => /^slot-\d+\.lock$/.test(name)).toSorted((a, b) => a.localeCompare(b));
+
+test("with room for three, three suites run at once", async () => {
+  const host = await board();
+  const all = ["a", "b", "c"].map((name) => suite(host, name, 2));
+  await until("all three to run", () => all.every((each) => each.isRunning()));
+  assert.deepEqual(slotFiles(host.slots), ["slot-0.lock", "slot-1.lock", "slot-2.lock"]);
+});
+
+test("with no memory for a third, it waits, says what for, and holds no slot and no cores; it starts when there is room", async () => {
+  const host = await board();
+  const [first, second] = [suite(host, "a", 8), suite(host, "b", 8)];
+  await until("two to run", () => first.isRunning() && second.isRunning());
+  const third = suite(host, "c", 12);
+  await until("the third to be told why it waits", () => third.waits.length > 0);
+  assert.match(third.waits[0], /memory/);
+  assert.equal(third.isRunning(), false);
+  assert.equal(slotFiles(host.slots).length, 2);
+  assert.equal(host.desk.leases().some((lease) => lease.pid === third.pid), false);
+  await first.end();
+  await second.end();
+  await until("the third to run", third.isRunning);
+});
+
+test("under pressure none starts", async () => {
+  const host = await board();
+  host.block();
+  const all = ["a", "b", "c"].map((name) => suite(host, name, 1));
+  await until("all three to be told they wait", () => all.every((each) => each.waits.length > 0));
+  assert.equal(all.some((each) => each.isRunning()), false);
+  assert.deepEqual(slotFiles(host.slots), []);
+  assert.equal(host.desk.held().jobs, 0);
+  host.open();
+  await until("all three to run", () => all.every((each) => each.isRunning()));
+});
+
+test("suites are served first asked, first served", async () => {
+  const host = await board();
+  host.block();
+  const all = [await queued(host, "a"), await queued(host, "b"), await queued(host, "c")];
+  host.open();
+  for (const [index, each] of all.entries()) await takeTurn(host, each, index);
+  assert.deepEqual(host.order, ["a", "b", "c"]);
+});
+
+test("a run of a few named test files never waits for a suite: it starts and takes no slot while suites wait", async () => {
+  const host = await board();
+  host.block();
+  const waiting = suite(host, "a", 1);
+  await until("the suite to be told it waits", () => waiting.waits.length > 0);
+  const environment_: Record<string, string | undefined> = { ...environment(host.slots), ...noBoard() };
+  const release = await holdSuiteSlot({ label: "named", argv: NAMED_ARGV, env: environment_, dir: host.slots, platform: "linux", write: () => {} });
+  assert.equal(environment_[SLOT_ENV], NAMED_RUN);
+  assert.equal(waiting.isRunning(), false);
+  assert.deepEqual(slotFiles(host.slots), []);
+  await release();
+  assert.equal(environment_[SLOT_ENV], undefined);
+});
+
+/** A suite named `name` of `host` that the desk has told to wait, asked a second after the one before. */
+async function queued(host: Board, name: string): Promise<Suite> {
+  const { world } = host;
+  world.now += 1000;
+  const each = suite(host, name, 20);
+  await until(`${name} to be told it waits`, () => each.waits.length > 0);
+  return each;
+}
+
+/** Check that `each`, the suite at `index` of those that asked, is the next of `host` to start, and end it. */
+async function takeTurn(host: Board, each: Suite, index: number): Promise<void> {
+  await until("its turn", () => host.order.length > index);
+  assert.deepEqual(host.order, ["a", "b", "c"].slice(0, index + 1));
+  await each.end();
+}
+
+/** A suite named `name` of `host`: it asks for `gigabytes`, and once the desk grants them runs in a slot until it is ended. */
+function suite(host: Board, name: string, gigabytes: number): Suite {
+  const { world, ends, slots } = host;
+  const pid = 101 + ends.length;
+  world.units[pid] = `agent-org-run-HEY_${pid}`;
+  const [release, ran] = ["release", "ran"].map((file) => join(slots, `${name}.${file}`));
+  const waits: string[] = [];
+  const running: Running = {};
+  const granted = run(host, { pid, name, gigabytes, release, ran, waits, running });
+  void markHandled(granted);
+  const end = async (): Promise<void> => {
+    writeFileSync(release, "");
+    if (running.status === undefined) return;
+    await running.status;
+    const client = await granted;
+    client.close();
+  };
+  ends.push(end);
+  return { pid, waits, end, isRunning: () => existsSync(ran) };
+}
+
+/** Wait for `granted`, so that a run that is never granted is no unhandled rejection. */
+async function markHandled(granted: Promise<unknown>): Promise<void> {
+  await Promise.allSettled([granted]);
+}
+
+/** Ask the desk of `host` for the lease of the run `asking`, as `budget run` does, then run its command in a slot, and note when it has started. Answers the connection that holds the lease. */
+async function run(host: Board, asking: Asked): Promise<JobserverClient> {
+  const { pid, name, gigabytes, release, ran, waits, running } = asking;
+  const client = await connectJobserver(host.socket);
+  const answer = await client.acquire({ pid, name, jobs: 3, memoryBytes: gigabytes * GB, suite: true, wide: true, wait: true }, (reason) => { waits.push(reason); });
+  assert.ok(answer.ok, JSON.stringify(answer));
+  const environment_ = { ...environment(host.slots), ATOMAUT_HOST: host.hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: `${pid}:${name}` };
+  running.status = runUnderSlot({ command: "sh", args: ["-c", 'touch "$1"; until [ -e "$0" ]; do sleep 0.02; done', release, ran], dir: host.slots, env: environment_, label: name, pollMs: 20, write: () => {}, output: "ignore" });
+  await until(`${name} to start`, () => existsSync(ran));
+  host.order.push(name);
+  return client;
+}
+
+/** A process in the slot folder `directory` that does what an rstest config of a named-file run does, with `limits` on it, and then sleeps. Answers the signal that ended it. */
+async function namedRun(directory: string, limits: Readonly<Record<string, number>>): Promise<NodeJS.Signals | null> {
+  const script = join(directory, "named.mjs");
+  writeFileSync(script, `
+import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(HOLD).href)};
+await holdSuiteSlot({ label: "named", argv: ${JSON.stringify(NAMED_ARGV)}, ...${JSON.stringify(limits)} });
+setTimeout(() => {}, 60_000);
+`);
+  const run = spawn(process.execPath, [script], { env: environment(directory), stdio: "ignore" });
+  started.push(run);
+  return await new Promise((done) => run.once("exit", (_code, signal) => done(signal)));
+}
+
+test("a run of named files is still ended at the ceiling", { timeout: 30_000 }, async () => {
+  const directory = fresh("ceiling");
+  assert.notEqual(await namedRun(directory, { maxHoldMs: 2000, graceMs: 500 }), null);
+  assert.deepEqual(overruns(directory).map((fields) => fields[3]), [NAMED_RUN]);
+});
+
+test("a run of named files that does nothing is still ended", { timeout: 30_000 }, async () => {
+  const directory = fresh("idle");
+  assert.notEqual(await namedRun(directory, { idleMs: 2000, graceMs: 500 }), null);
+  await until("the idle end to be logged", () => existsSync(join(directory, IDLE_ENDS_LOG)));
+});

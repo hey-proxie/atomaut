@@ -1,9 +1,9 @@
-# The job server serves suites in turn, on their least cores (HEY-552, step 1 of 2)
+# A suite starts on its lease, and the count of two goes (HEY-552, step 2 of 2)
 
-`atomaut budget run --suite` asks for a test suite's lease: 3 cores or more, never under them, in the order suites asked, on a host under no pressure, with memory for it. A later suite that fits what the first cannot use starts, for up to 5 minutes. A heavy system service has memory held for it. Nothing marks a run as a suite's by itself until step 2.
+A test suite starts when the job server leases it its least cores and memory on a host under no pressure, first asked first served. There is no fixed count of suites. A run of 1 to 4 named test files takes no slot and waits for no suite. With no answer from the job server the host's own figures decide.
 
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/jobserver/desk-suites.test.ts src/ticket-mode/jobserver/suite-op.test.ts src/ticket-mode/jobserver/budget-command-suite.test.ts src/ticket-mode/jobserver/booking.test.ts src/ticket-mode/jobserver/reservation.test.ts src/ticket-mode/host-pressure/sample.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/packaging/suite-slots/suite-admission.e2e.test.ts src/suite-slots/named-files.test.ts src/suite-slots/local-admission.test.ts src/suite-slots/parked-lease.test.ts src/ticket-mode/jobserver/parking.e2e.test.ts
 ```

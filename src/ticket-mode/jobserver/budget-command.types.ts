@@ -1,3 +1,4 @@
+import type { EndWait } from "./index.types.ts";
 import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { command } from "./budget-command.test.support.ts";
 import type { Ask, BudgetAnswer, BudgetRequest, CommandDependencies } from "./index.types.ts";
@@ -40,3 +41,6 @@ export type Killed = Shared & Readonly<{ oomBefore: number | null; isTerminated:
 
 /** Under what `name` a run asks, and the `scope` it gets, if any. */
 export type Asking = Readonly<{ name: string; scope: Scope | null }>;
+
+/** A suite's recorded wait, once there is one: how to say it is over. */
+export type SuiteWaitNoted = { over?: EndWait };

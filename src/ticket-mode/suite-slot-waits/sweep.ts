@@ -9,7 +9,7 @@
  */
 import { holdersIn, waitersIn } from "../../suite-slots/suite-slot-record.ts";
 import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
-import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
+import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";
@@ -29,7 +29,7 @@ const NO_TICKET_LABEL = /^no ticket · /;
 /** The reads of the host's own slot directory. */
 export const liveSlotReads = (): SlotReads => {
   const directory = slotDirectory();
-  return { waiters: () => waitersIn(directory), holders: () => holdersIn(directory, SLOT_COUNT) };
+  return { waiters: () => waitersIn(directory), holders: () => holdersIn(directory) };
 };
 
 

@@ -8,33 +8,56 @@ import { readFileSync } from "node:fs";
 import { IDLE_MS } from "./idle-holder.ts";
 import { isSameRun } from "./run-of-process.ts";
 import type { RunIdentity } from "./run-of-process.types.ts";
-import { clearWaiting, lockFileOf, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
-import type { HeldByInput, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
+import { clearWaiting, holdersIn, lockFileOf, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
+import type { HeldByInput, ReportState, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 
 /**
- * The report of a wait for the `slots` in `slotDir` on the clock `now`, written with `write` at the first `say` and then once every `reportMs`. The first `say` also writes `waiting-<pid>` in `slotDir`, with `label`:
- * who waits and since when, which the board reads to name the holder of a slot that a run has waited for too long (HEY-244).
+ * The report of a suite's wait to start, in the slot folder `slotDir` on the clock `now`, written with `write` at the first `say` and then once every `reportMs`. `record` writes `waiting-<pid>` in `slotDir`, with
+ * `label`: who waits and since when, which the board reads to name the holder of a slot that a run has waited for too long (HEY-244), and which gives a run its turn when the board does not answer (HEY-552).
  */
-export function waitReport({ slotDir, slots, write, reportMs, now, label = "" }: WaitReportOptions): WaitReport {
-  const began = now();
-  let reportedAt: number | null = null;
-  const say = () => {
-    if (reportedAt !== null && now() - reportedAt < reportMs) return;
-    if (reportedAt === null) recordWaiting({ dir: slotDir, pid: process.pid, began, label, write });
-    write(waitingMessage({ slotDir, slots, waited: now() - began, now: now(), waiter: { label, unit: runUnitOfProcess(process.pid) } }));
-    reportedAt = now();
+export function waitReport({ slotDir, write, reportMs, now, label = "" }: WaitReportOptions): WaitReport {
+  const state: ReportState = { began: now(), reportedAt: null, isRecorded: false };
+  const options = { slotDir, write, reportMs, now, label };
+  return {
+    record: () => recordOnce(options, state),
+    say: (reason) => sayWait(options, state, reason),
+    isDue: () => isReportDue(options, state),
+    waited: () => (state.reportedAt === null ? null : now() - state.began),
+    taken: () => { if (state.isRecorded) clearWaiting(slotDir, process.pid); },
   };
-  return { say, waited: () => (reportedAt === null ? null : now() - began), taken: () => { if (reportedAt !== null) clearWaiting(slotDir, process.pid); } };
 }
 
-/** What a queued run prints: which of the `slots` in `slotDir` are held, by what, and how long it has waited (`waited`), at the time `now`, to the run `waiter`. */
-function waitingMessage({ slotDir, slots, waited, now, waiter }: WaitingMessageInput): string {
-  const held = Array.from({ length: slots }, (_, index) => `  ${describeSlot(slotDir, index, now)}${ownRunMark(slotDir, index, waiter)}`).join("\n");
-  const idle = `A holder that does nothing for ${IDLE_MS / MS_PER_SECOND / SECONDS_PER_MINUTE} minutes is ended.`;
-  return `suite-slots: all ${slots} slots for a full test suite on this host are held; waiting for one (waited ${span(waited)}). ${idle}\n${held}\n`;
+/** Write the record of the wait that `options` describe, unless `state` says it is written. */
+function recordOnce(options: WaitReportOptions, state: ReportState): void {
+  const { slotDir, write, label = "" } = options;
+  if (!state.isRecorded) recordWaiting({ dir: slotDir, pid: process.pid, began: state.began, label, write });
+  Object.assign(state, { isRecorded: true });
+}
+
+/** Whether the next report of `state` is due, by the clock and report time of `options`. */
+function isReportDue(options: WaitReportOptions, state: ReportState): boolean {
+  const { reportedAt } = state;
+  return reportedAt === null || options.now() - reportedAt >= options.reportMs;
+}
+
+/** Say that the run waits for `reason`, and record its wait first, when a report of `state` is due by `options`. */
+function sayWait(options: WaitReportOptions, state: ReportState, reason: string): void {
+  if (!isReportDue(options, state)) return;
+  recordOnce(options, state);
+  const { slotDir, write, now, label = "" } = options;
+  write(waitingMessage({ slotDir, reason, waited: now() - state.began, now: now(), waiter: { label, unit: runUnitOfProcess(process.pid) } }));
+  Object.assign(state, { reportedAt: now() });
+}
+
+/** What a waiting run prints: why it waits (`reason`), which suites of `slotDir` run now, and how long it has waited (`waited`), at the time `now`, to the run `waiter`. */
+function waitingMessage({ slotDir, reason, waited, now, waiter }: WaitingMessageInput): string {
+  const running = holdersIn(slotDir).map(({ slot }) => `  ${describeSlot(slotDir, slot, now)}${ownRunMark(slotDir, slot, waiter)}\n`);
+  const idle = `A suite that does nothing for ${IDLE_MS / MS_PER_SECOND / SECONDS_PER_MINUTE} minutes is ended.`;
+  const suites = running.length === 0 ? "no other suite is seen running" : `${running.length} suite${running.length === 1 ? " runs" : "s run"} now:`;
+  return `suite-slots: this test suite waits to start (waited ${span(waited)}): ${reason}\n${idle} ${suites}\n${running.join("")}`;
 }
 
 /** `ms` as `4m12s`. */
