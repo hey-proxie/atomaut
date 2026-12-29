@@ -246,8 +246,8 @@ test("negative control: a module that reads through readStore, and one that read
   assert.deepEqual(rawStoreReads(root), [], "the remedy applied: the same module is no longer reported");
 });
 
-test("negative control: the scan passes haiku-tier-report.ts and trace.ts as they stand, which read through readStore and openStore", () => {
-  const readers = ["src/trace/reports/haiku-tier-report-program.ts", "src/trace/trace.ts"];
+test("negative control: the scan passes haiku-tier-report.ts and report-queries.ts as they stand, which read through readStore", () => {
+  const readers = ["src/trace/reports/haiku-tier-report-program.ts", "src/trace/store/report-queries.ts"];
   for (const file of readers) assert.match(readFileSync(join(ROOT, file), "utf8"), /\b(readStore|openStore)\(/, `${file} reads through the store's own functions`);
   assert.deepEqual(rawStoreReads(ROOT, readers), []);
 });
@@ -326,7 +326,7 @@ test("`cost --by day` counts a turn that is on three lines once and prices it fr
   write(store, [one, turn("t2", { model: SONNET, tokens: { ...TOKENS, cacheRead: 0 }, costUsd: STORED_WRONG, at: Date.UTC(2026, 9, 11, 1) }), one, one]);
   const run = await trace(dir, "cost", "--by", "day", "--store", store);
   assert.equal(run.status, 0, run.err);
-  assert.match(run.out.split("\n", 1)[0], /read through readStore, repriced from PRICES/, "the first line names how the sum was read");
+  assert.match(run.out.split("\n", 1)[0], /the last copy of each id, repriced from PRICES/, "the first line names how the sum was read");
   const [key, turns, unpriced, usd] = rowOf(run.out, "2026-10-10");
   assert.deepEqual([key, turns, unpriced], ["2026-10-10", "1", "0"], "the turn once, not three times");
   assert.equal(Number(usd), Math.round(BY_HAND * 10_000) / 10_000, "priced from PRICES");

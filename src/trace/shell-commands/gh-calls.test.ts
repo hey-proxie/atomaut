@@ -7,6 +7,7 @@ import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { topCallers } from "../../gh-ledger/top-callers.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { emptyState } from "../ingest/ingest-state.ts";
+import { heldTotalsOf } from "../reports/trace-row-report.ts";
 import type { TraceEvent } from "../store.ts";
 import { openTraceIndex, readStore } from "../store.ts";
 import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, summarize } from "./gh-calls.ts";
@@ -223,7 +224,7 @@ test("POINTS: a call's points are the cost its response carried, else one for a 
 test("REPORT: the row's calls and GraphQL points, the floor marked, the calls of no row listed apart by caller, and from when the store holds calls", () => {
   const all = withTurns();
   const mine = all.filter((call) => call.row === 9001);
-  const text = ghCallLines({ events: mine, held: all }).join("\n");
+  const text = ghCallLines({ events: mine, held: heldTotalsOf(all).calls }).join("\n");
   assert.match(text, /keyed to this row \(by the session id on the line; a LOWER BOUND.*2 calls: 2 on the GraphQL pool = 4 points \(3 read from responses, 1 calls FLOOR/);
   assert.match(text, /KEYED TO NO ROW, listed apart \(3 of the store's 6 are keyed\): 3 calls/);
   assert.match(text, /because: 2 carry no session id.*; 1 name a session the store holds no later turn of yet/);

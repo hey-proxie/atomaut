@@ -49,7 +49,13 @@ function ghCallIdOf(line: Buffer): string | null {
   return line.subarray(close + 1, close + 1 + GH_CALL_AFTER_ID.length).equals(GH_CALL_AFTER_ID) ? line.toString("utf8", ID_PREFIX.length, close) : null;
 }
 
-function eachLineOfFile(path: string, take: PlacedLineTaker, chunkBytes: number): void {
+/**
+ * Every line of the store at `path`, with where it starts.
+ * @param path the store's file
+ * @param take called for each line
+ * @param chunkBytes how many bytes are read at a time
+ */
+export function eachLineOfFile(path: string, take: PlacedLineTaker, chunkBytes: number = STORE_READ_CHUNK): void {
   const fd = openSync(path, "r");
   try {
     eachPlacedLine(fd, take, chunkBytes);

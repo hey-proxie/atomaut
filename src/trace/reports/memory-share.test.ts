@@ -1,6 +1,6 @@
 /** HEY-249: a trace job holds a lease of what it was measured to need, or is put off */
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -32,11 +32,22 @@ async function world({ served = true, env: environment = {}, localBytes = 20 * G
   return { ...made, deps: dependencies };
 }
 
-test("HEY-403: with no history the ingest asks for 1 GB and the publisher for 6 GB, and never more than half the host", async () => {
+test("HEY-565: with no history the ingest asks for 1 GB and the publisher for 2 GB, and never more than half the host", async () => {
   const { deps } = await world();
   assert.equal(needOf("trace-ingest", deps), GB);
-  assert.equal(needOf("trace-publish", deps), 6 * GB);
-  assert.equal(needOf("trace-publish", { ...deps, totalBytes: 8 * GB }), 4 * GB);
+  assert.equal(needOf("trace-publish", deps), 2 * GB);
+  assert.equal(needOf("trace-publish", { ...deps, totalBytes: 3 * GB }), 1.5 * GB);
+});
+
+test("HEY-565: the publisher's peaks from before it read through the index do not size its lease", async () => {
+  const { deps } = await world();
+  const today = new Date(NOW).toISOString().slice(0, 10);
+  for (const job of ["map", "row"]) writeFileSync(deps.file.replace(/\.json$/, () => `-${job}.json`), JSON.stringify({ [today]: 7.9 * GB }));
+  assert.equal(needOf("trace-publish", deps), 2 * GB);
+  recordPeak("map", 2.5 * GB, { file: deps.file, now: NOW });
+  recordPeak("row", 1 * GB, { file: deps.file, now: NOW });
+  assert.deepEqual(["map", "row"].map((job) => existsSync(deps.file.replace(/\.json$/, () => `-${job}-indexed.json`))), [true, true]);
+  assert.equal(needOf("trace-publish", deps), 3 * GB);
 });
 
 test("HEY-403: the ingest's peaks from before it had an index do not size its lease", async () => {
@@ -52,7 +63,7 @@ test("HEY-249: the need is the largest daily peak of the last 7 days plus a fift
   recordPeak("ingest", 5 * GB, at(2));
   recordPeak("ingest", 1 * GB, at(0));
   assert.equal(needOf("trace-ingest", deps), 6 * GB);
-  assert.equal(needOf("trace-publish", deps), 6 * GB, "no history of its own");
+  assert.equal(needOf("trace-publish", deps), 2 * GB, "no history of its own");
   recordPeak("row", 0.2 * GB, at(0));
   assert.equal(needOf("trace-publish", deps), GB);
   recordPeak("map", 2.5 * GB, at(0));
@@ -64,17 +75,17 @@ test("HEY-249: the lease is for the need, ends on close, and a killed job makes 
   const { deps, desk } = await world();
   const share = await leaseTrace("trace-publish", deps);
   assert.ok("close" in share);
-  assert.deepEqual(desk.leases().map(({ name, jobs, memoryBytes }) => [name, jobs, memoryBytes]), [["trace-publish", 1, 6 * GB]]);
+  assert.deepEqual(desk.leases().map(({ name, jobs, memoryBytes }) => [name, jobs, memoryBytes]), [["trace-publish", 1, 2 * GB]]);
   share.killed("map");
   share.close();
   await until(() => desk.leases().length === 0);
-  assert.equal(needOf("trace-publish", deps), 9 * GB);
+  assert.equal(needOf("trace-publish", deps), 3 * GB);
 });
 
 test("HEY-249: a job that does not fit is put off with the board's reason", async () => {
   const { deps, world: host, desk } = await world();
-  host.sample = hostSample({ availableBytes: 9 * GB });
-  assert.deepEqual(await leaseTrace("trace-publish", deps), { putOff: "waits for memory: needs about 6.0 GB, 3.0 GB free" });
+  host.sample = hostSample({ availableBytes: 6.1 * GB });
+  assert.deepEqual(await leaseTrace("trace-publish", deps), { putOff: "waits for memory: needs about 2.0 GB, 1.0 GB free" });
   assert.equal(desk.leases().length, 0);
 });
 
@@ -83,13 +94,13 @@ test("HEY-249: with a silent board a job goes ahead when the local estimate hold
   const share = await leaseTrace("trace-publish", offline.deps);
   assert.ok("close" in share);
   share.close();
-  const tightWorld = await world({ served: false, localBytes: 2 * GB });
+  const tightWorld = await world({ served: false, localBytes: GB });
   const tight = await leaseTrace("trace-publish", tightWorld.deps);
-  assert.deepEqual(tight, { putOff: "board not answering, and the local estimate has 2.0 GB of the 6.0 GB needed" });
+  assert.deepEqual(tight, { putOff: "board not answering, and the local estimate has 1.0 GB of the 2.0 GB needed" });
 });
 
 test("HEY-339: a job put off on a silent board's estimate leaves no share that a board would later take on", async () => {
-  const { deps, desk } = await world({ served: false, localBytes: 2 * GB });
+  const { deps, desk } = await world({ served: false, localBytes: GB });
   const path = socketPath();
   let isUp = false;
   const connect = () => connectJobserver(isUp ? path : `${path}-none`);

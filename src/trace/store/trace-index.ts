@@ -148,9 +148,9 @@ function rebuild(index: IndexDatabase, store: StoreFile): void {
   setMeta(index, "inode", String(fstatSync(store.fd).ino));
 }
 
-/** The corrections in progress that `index` holds. In the same file, a line one of them was blanking is finished first, so that the whole of `store` reads. */
+/** The corrections in progress that `index` holds, of whatever version: every one so far has had the table, so a correction a run of the last one died in is finished by the rebuild of this one. In the same file, a line one of them was blanking is finished first, so that the whole of `store` reads. */
 function keptIntents(index: IndexDatabase, store: StoreFile): Intent[] {
-  if (versionOf(index) !== INDEX_VERSION) return [];
+  if (versionOf(index) === 0) return [];
   const intents = index.db.prepare("SELECT id, offset, length FROM corrections").all() as Intent[];
   if (metaOf(index, "inode") === String(fstatSync(store.fd).ino)) for (const intent of intents) finishBlanking(store, intent);
   return intents;

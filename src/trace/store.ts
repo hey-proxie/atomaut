@@ -25,7 +25,7 @@ export { NO_USAGE_RECORD } from "./store/event-types.ts";
 export type { ToolCall, ToolRead } from "./store/index.types.ts";
 export { duplicateIds, openStore, readStore, readStoreLight } from "./store/store-reading.ts";
 export type { Duplicates } from "./store/store-reading.types.ts";
-export { appendEvents, appendThroughIndex, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
+export { appendEvents, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
 export type { RewriteStage } from "./store/store-writes.types.ts";
 export { openTraceIndex } from "./store/trace-index.ts";
 export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading.ts";
@@ -399,7 +399,7 @@ export const COST_BY: CostBy[] = ["day", "row", "cause", "session"];
 const NO_KEY = { row: "(no row)", cause: "(no cause)" };
 
 /**
- * The turns of a store summed by `day` (UTC), `row`, `cause` or `session`: each turn ONCE (the caller read through `readStore`) and priced from `PRICES` at the call, never from the stored
+ * The turns of a store summed by `day` (UTC), `row`, `cause` or `session`: each turn ONCE (the caller hands in one event per id) and priced from `PRICES` at the call, never from the stored
  * `costUsd` (a stored value that disagrees is not the one summed). `usdAtClientRate` is the same turns with every cache-read token priced at `CLIENT_CACHE_READ_RATE`, so the two differ by
  * the cache-read tokens times the gap between that rate and the model's own. A turn with no price (or no tokens) is counted in `unpriced` and adds no dollars, which is not the same as free.
  * @param events the events of the store, turns among them

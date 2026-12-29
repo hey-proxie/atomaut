@@ -284,21 +284,16 @@ test("(6c) a version-6 state starts cold, and the turn stored without `toolCall`
   assert.deepEqual(afterTool(transcripts.stored())?.toolCall, { tools: ["Bash"], commands: ["pnpm test"] });
 });
 
-test("(7) the store is read ONCE per run, not once per file", () => {
+test("(7) a run over several files stores each event once, and hands none of the store back", () => {
   const transcripts = world();
   for (const name of ["a", "b", "c", "d", "e"]) {
     const codePoint = present(name.codePointAt(0), "the code point of the name's first letter");
     transcripts.write(name, [wake("2026-10-04T10:00:00.000Z", `worker-900${codePoint - 96}`), block("2026-10-04T10:00:04.000Z", `msg_${name}`)]);
   }
-  let reads = 0;
-  const run = ingestTranscripts({ codexRoot: null, root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW }, (path) => {
-    reads += 1;
-    return readStore(path);
-  });
+  const run = ingestTranscripts({ codexRoot: null, root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW });
   assert.equal(run.report.read, 5, "positive control: five files were ingested");
-  assert.equal(reads, 0, "the ingest itself reads none of it (HEY-403)");
-  assert.equal(run.store.events.length + run.store.events.length, 20, "five wakes and five turns");
-  assert.equal(reads, 1);
+  assert.deepEqual(Object.keys(run), ["report", "duplicates"], "a report asks the index for what it prints (HEY-565)");
+  assert.equal(readStore(transcripts.storePath).length, 10, "five wakes and five turns");
 });
 
 test("FOOTER: says from when the state holds the transcripts, what it re-read, and what it held back", () => {
