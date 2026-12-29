@@ -8,7 +8,7 @@ import { present } from "../../lib/present.ts";
 import type { Reply, Resumption, Waiter } from "./desk.types.ts";
 import type { Lease, Ledger, ShareAnswer, Wanted } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
-import type { ParkedLease, ParkedWords } from "./parking.types.ts";
+import type { ParkedLease, ParkedWords, ResumeAsked } from "./parking.types.ts";
 import { PASSED_OVER_MS } from "./reservation.ts";
 import { isBookedWhole, resumedAs, resumedSize, resumption } from "./resumed-lease.ts";
 
@@ -34,7 +34,7 @@ export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer =
 /**
  * The ask that books the parked `lease` again, asked at `now`, which `reply` is told of. It takes no fewer cores than `least`, its suite's. It counts as passed over for long since the lease began, so cores are kept for it at once (ADR 0029). PURE.
  */
-export function resumingWaiter(lease: ParkedLease, reply: Reply, { now, least }: Readonly<{ now: number; least: number }>): Waiter {
+export function resumingWaiter(lease: ParkedLease, reply: Reply, { now, least }: ResumeAsked): Waiter {
   const { pid, name, unit, at, service = null } = lease;
   const patience = { from: Math.min(at, now - PASSED_OVER_MS) };
   const resumes = resumptionOf(lease, least);

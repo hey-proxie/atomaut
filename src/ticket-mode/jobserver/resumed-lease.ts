@@ -12,11 +12,12 @@ import type { Resumption } from "./desk.types.ts";
 import type { Elastic, Lease, Wanted } from "./index.types.ts";
 import { BREAK_CHECK_LEASE } from "./lease-parts.ts";
 import { isWide } from "./ledger.ts";
+import type { ResumedFrom } from "./resumed-lease.types.ts";
 
 /** Whether `lease` is booked again with all it had and no fewer cores. PURE. */
 export const isBookedWhole = (lease: Lease): boolean => lease.name === BREAK_CHECK_LEASE || lease.coresUsed?.hasParts === true || (lease.elastic !== undefined && !isWide(lease));
 
-/** The most cores the parked `lease` asks for again: what it gave back, but for one that was fixed, which may hold as many as it could before (its other figures were cut to what it last held). PURE. */
+/** The most cores the parked `lease` asks for again: what it gave back, as `parked` says, but for one that its `coresUsed` says was fixed, which may hold as many as its `elastic` record says it could (its other figures were cut to what it last held). PURE. */
 export function resumedSize({ parked, elastic, coresUsed }: Lease): number {
   const fixedMost = coresUsed?.wasFixed === true ? (elastic?.most ?? elastic?.workers) : undefined;
   return fixedMost ?? present(parked, "what the parked lease had").jobs;
@@ -29,7 +30,7 @@ export function resumption(lease: Lease, wanted: Wanted, least: number): Resumpt
 }
 
 /** `booked`, a lease that had `had` cores and takes no fewer than `least`: a fixed one that had more than that becomes a wide one of its own size. Any other is itself. PURE. */
-export function resumedAs(booked: Lease, { had, least }: Readonly<{ had: number; least: number }>): Lease {
+export function resumedAs(booked: Lease, { had, least }: ResumedFrom): Lease {
   if (booked.elastic !== undefined || had <= least || isBookedWhole(booked)) return booked;
   const elastic = { ...wideOf({ jobs: had, memoryBytes: booked.memoryBytes }), most: had };
   return { ...booked, elastic, mostJobs: Math.max(had, booked.mostJobs ?? had), coresUsed: { ...booked.coresUsed, jobs: booked.jobs, wasFixed: true } };

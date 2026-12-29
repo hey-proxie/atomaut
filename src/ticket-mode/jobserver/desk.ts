@@ -171,8 +171,7 @@ export class Desk {
       reply(lease === undefined ? { ok: false, reason: `no lease of process ${pid}` } : { ok: true, lease });
       return { withdraw: () => {} };
     }
-    const least = leaseLeast(lease, this.#look().sample);
-    const waiter = resumingWaiter(lease, reply, { now: this.#seams.now(), least });
+    const waiter = resumingWaiter(lease, reply, { now: this.#seams.now(), least: leaseLeast(lease, this.#look().sample) });
     this.#waiters = [waiter, ...this.#waiters];
     this.#serveOne(waiter);
     if (this.#waiters.includes(waiter)) reply({ ok: false, waiting: true, reason: this.#shortage(waiter, wantedNow(this.#judging, waiter)) ?? NEXT_LOOK });
