@@ -28,7 +28,8 @@ import type { Observation } from "./sources/stall.types.ts";
 import { observeSummary } from "./sources/summary.ts";
 import { observeWatched } from "./sources/watched.ts";
 import type { BuildProviderInput, ConfiguredWatch, Decision, ErrorClass, ExitCodeInput, ExitSignal, Gathered, IssueRef, LineWriter, MainDependencies, Note, Observed, ProviderTable, ProviderToStartInput, ReaderAndRefuses, ReaderAndRefusesInput, Reading, RecordNotesInput, RefusalInput, RepositoryRef, Source, SourceContext, SourcesInput, StartedProvider, StartRefusal, TickNeeds, WatchArgumentsInput, WatchNeeds, WatchReader, WatchResult, WatchSite } from "./watch.types.ts";
-import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
+import { hostFiles } from "./watch/watch-list/host-files.ts";
+import { createWatchReaders } from "./watch/watch-list/real-readers.ts";
 export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
 export { createGhReader } from "./replies/gh-reader.ts";
 

@@ -59,7 +59,8 @@ import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
-import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
+import { hostFiles } from "./watch/watch-list/host-files.ts";
+import { createWatchReaders } from "./watch/watch-list/real-readers.ts";
 export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./listen/notice-retries.ts";
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
 
