@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -10,6 +10,13 @@ function projectWith(text: string): string {
   const path = join(temporaryDirectory("messaging-state-"), "project.json");
   writeFileSync(path, text);
   return path;
+}
+
+function folderWith(provider: string): string {
+  const root = temporaryDirectory("messaging-state-");
+  mkdirSync(join(root, ".agent-org"));
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ messaging: { provider } }));
+  return root;
 }
 
 test("the provider the project's messaging key names is the state, with whether it is enabled and its settings, and nothing it points at is opened", async () => {
@@ -34,4 +41,13 @@ test("a ticket-only host keeps its messaging in tickets.messaging, so with none 
   assert.deepEqual(await messagingStateOfFile(host), { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: { file: "host.json", block: "tickets.messaging" } });
   const missing = await messagingStateOfFile(join(temporaryDirectory("messaging-state-"), "absent.json"));
   assert.match("why" in missing ? missing.why : "", /the host file .*absent\.json cannot be read, so project\.json is not found/);
+});
+
+test("HEY-591: a host file that names a primary has its messaging key read from that project's settings folder, and from its checkout when it names none", async () => {
+  const checkout = folderWith("in-the-checkout");
+  const apart = { primary: "app", projects: [{ id: "other", checkout: "/nonexistent" }, { id: "app", checkout, settings: folderWith("kept-apart") }] };
+  const settingsApart = await messagingStateOf(apart);
+  const inCheckout = await messagingStateOf({ primary: "app", projects: [{ id: "app", checkout }] });
+  assert.equal(settingsApart.provider, "kept-apart");
+  assert.equal(inCheckout.provider, "in-the-checkout");
 });

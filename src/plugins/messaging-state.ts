@@ -1,8 +1,9 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
+import { DECLARATION_IN_SETTINGS } from "../lib/state-files/settings-root.ts";
 import {  parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
 export {MessagingConfigRefusal} from "../messaging/config.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "../messaging/providers/plugin.ts";
@@ -40,11 +41,22 @@ const hasNoProject = (host: Record<string, unknown>): boolean => hasTicketOnlySh
 /** The state of the project's `messaging` key: the file at `projectPath`, or the primary's of the parsed host file `host`. A project that cannot be resolved or read is a state with its reason, so a list or a doctor run says it and goes on. */
 async function stateOfProject(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
   try {
-    const path = projectPath ?? (await projectPathOf({}, host));
+    const path = projectPath ?? primaryDeclarationOf(host) ?? (await projectPathOf({}, host));
     return path === null ? { provider: null, why: "this machine declares no project, so messaging is not configured" } : stateOfProjectFile(path);
   } catch (error) {
     return { provider: null, why: `project.json could not be read: ${messageOf(error)}` };
   }
+}
+
+/**
+ * The declaration of the project `host` names as `primary`, under its `settings` or else its `checkout`: found without the project's reader, which is a gate module the board's process never loads.
+ * Null when the entry names no such folder, so that reader says why.
+ */
+function primaryDeclarationOf(host: Record<string, unknown>): string | null {
+  const projects: readonly unknown[] = Array.isArray(host.projects) ? host.projects : [];
+  const entry = projects.filter(isObject).find(({ id }) => typeof host.primary === "string" && id === host.primary);
+  const root = entry?.settings ?? entry?.checkout;
+  return typeof root === "string" && isAbsolute(root) ? join(root, DECLARATION_IN_SETTINGS) : null;
 }
 
 /** What the `tickets.messaging` key of the parsed host file `host` with no project (ticket-only or bare) says: the same words as a project's, naming the host file, and what the config reader refuses is a state with its refusal. */
