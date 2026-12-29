@@ -13,8 +13,9 @@ import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-rec
 import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt/trust.ts";
 import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { ATTENTION_LANES } from "./attention/lanes.ts";
+import { STUCK_MINUTES } from "./attention/stuck-limit.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
-import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
+import { attentionItems } from "./needs-attention.ts";
 import type { LanedItem } from "./needs-attention.types.ts";
 
 const quiet = healthOf({});

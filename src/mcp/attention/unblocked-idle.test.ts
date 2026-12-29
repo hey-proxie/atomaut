@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadSignals, setSignals } from "../../ticket-mode/board-signals/store.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
-import { ATTENTION_KINDS, attentionItems } from "../needs-attention.ts";
+import { attentionItems } from "../needs-attention.ts";
+import { ATTENTION_KINDS } from "./attention-kinds.ts";
 
 const IDLE: BoardSignal = {
   kind: "unblocked-idle", key: "A11-669", target: "A11-669", since: Date.parse("2026-12-17T12:24:00Z"),
