@@ -85,10 +85,10 @@ function coldFigures(firstTurns: FirstTurn[]): ColdFigures {
 const reviewerLine = (codex: ReturnType<typeof wakeCache>["codexReviewers"]) => `${REVIEWERS}: ${NOT_DERIVABLE}: no wake of a Claude-run reviewer is in the store; ${codex.requests} Codex requests of ${codex.sessions} reviewer sessions are, and a Codex request has no cache-write field`;
 
 /**
- * THE REPORT. `events` is the whole store (a previous turn before the window is still the previous turn); `window` is the wakes it counts.
+ * THE REPORT. `events` is every turn, wake and compaction of the store (a previous turn before the window is still the previous turn); `window` is the wakes it counts.
  * Grouping by window action and by gap tells apart the two candidate causes of a cold re-wake: the window was emptied, or the cache's lifetime lapsed between wakes.
  * @param input the store's events and the time window whose wakes are counted
- * @param input.events the whole store's events
+ * @param input.events the store's turns, wakes and compactions, of any time
  * @param input.window the time window whose wakes are counted
  */
 export function wakeCache({ events, window }: WakeCacheOptions) {

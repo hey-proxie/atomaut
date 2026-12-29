@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { heldTotalsOf } from "./reports/trace-row-report.ts";
 import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, readStore, readStoreLight, subjectOf } from "./store.ts";
 import { storedFormOf } from "./store/stored-form.ts";
 import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
@@ -260,7 +261,7 @@ test("REPORT: the totals are per actor, a Codex reviewer is its own actor, and t
   const codex = { id: "codex-turn:r1", kind: "turn", source: "transcript", at: at("2026-10-04T11:00:00Z"), session: "reviewer-9100", row: null, pr: 9100, repo: null, cause: null, causeKey: null,
     wakeId: null, model: "gpt-5.6-terra", tokens: { input: 1, output: 40, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, costUsd: null, wallClockMs: null, harness: "codex" };
   const events = [...readPm().events, codex];
-  const text = render({ number: 9100, rows: [], prs: [9100], events: eventsForRow(events, { rows: [9002], prs: [9100] }), held: events });
+  const text = render({ number: 9100, rows: [], prs: [9100], events: eventsForRow(events, { rows: [9002], prs: [9100] }), held: heldTotalsOf(events) });
   assert.match(text, /per actor on this row:\n/);
   assert.match(text, /\n {2}product-manager\s+3 turns\s+\$0\.0041 over 3 priced\s+out 170\n/, "3 turns: the two of the several-row wake and the review of 9100");
   assert.match(text, /\n {2}reviewer-9100 \(codex\)\s+1 turns\s+\$0\.0000 over 0 priced\s+out 40\n/, "the Codex turn is unpriced and says so, and is not folded into a Claude reviewer");

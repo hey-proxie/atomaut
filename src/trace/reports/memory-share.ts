@@ -27,10 +27,10 @@ export type TraceLease = keyof typeof LEASES;
 
 const DAYS_KEPT = 7;
 const MS_PER_DAY = 86_400_000;
-/** What a lease asks for with no history. The ingest reads only what is new; a publisher reads the whole store to draw its pages. */
-const NO_HISTORY_BYTES: Record<TraceLease, number> = { "trace-ingest": BYTES_PER_GB, "trace-publish": 6 * BYTES_PER_GB };
-/** The name of a job's peaks file, where it is not the job's: the ingest's peaks from before it had an index are many times what it takes now, and would size its lease for a week more. */
-const PEAK_NAMES: Partial<Record<TraceJob, string>> = { ingest: "ingest-indexed" };
+/** What a lease asks for with no history. The ingest reads only what is new, and a publisher only what its pages print. */
+const NO_HISTORY_BYTES: Record<TraceLease, number> = { "trace-ingest": BYTES_PER_GB, "trace-publish": 2 * BYTES_PER_GB };
+/** The name of a job's peaks file, where it is not the job's: the peaks from before each read through the index are many times what it takes now, and would size its lease for a week more. */
+const PEAK_NAMES: Partial<Record<TraceJob, string>> = { ingest: "ingest-indexed", map: "map-indexed", row: "row-indexed" };
 const LEAST_BYTES = BYTES_PER_GB;
 const MARGIN = 1.2;
 /** How much more than its lease a job the kernel killed is taken to need. */

@@ -1,6 +1,7 @@
 import { defaultStore } from "../otel-receiver-program.ts";
 import type { TraceEvent } from "../store.ts";
-import { CLIENT_CACHE_READ_RATE, costBy, readStore } from "../store.ts";
+import { CLIENT_CACHE_READ_RATE, costBy } from "../store.ts";
+import { spendEvents } from "../store/report-queries.ts";
 import { MANAGERS } from "../triage/triage-sample-program.ts";
 import type { CausesInput, CauseTally, DaySpan, ManagerSpendReading, ReadingOptions, SpendRow, SpendRowsInput, Wake } from "./manager-spend.types.ts";
 
@@ -25,7 +26,8 @@ const USAGE = "usage: trace manager-spend --day <YYYY-MM-DD> [--sessions a,b,c] 
 
 export function mainManagerSpend(argv: string[]) {
   const { day, sessions, store } = parseManagerSpendArguments(argv);
-  const reading = managerSpendReading(readStore(store), { day, sessions });
+  const { from, to } = parseDay(day);
+  const reading = managerSpendReading(spendEvents(store, { from, to }).events, { day, sessions });
   console.log(renderReading(reading));
 }
 
@@ -88,7 +90,7 @@ function readingTailLines(reading: ManagerSpendReading): string[] {
     `Wakes served by a run: ${total.servedByRun} of ${total.wakes}. ${total.lackingServedBy} wake${total.lackingServedBy === 1 ? "" : "s"} carried no \`servedBy\`: they are counted in neither \`served by run\` nor as seat.`,
     "",
     ...causeLinesOf(reading),
-    "Read through `readStore` (one event per id), repriced from PRICES at the call; the stored `costUsd` is not summed. `unpriced` turns add no dollars, which is not free. `outcome unknown` is a wake whose outcome is `null` or not yet derived, never `no-op`.",
+    "Read once per event id, repriced from PRICES at the call; the stored `costUsd` is not summed. `unpriced` turns add no dollars, which is not free. `outcome unknown` is a wake whose outcome is `null` or not yet derived, never `no-op`.",
   ];
 }
 

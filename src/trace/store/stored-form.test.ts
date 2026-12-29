@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { render } from "../reports/trace-row-report.ts";
-import { appendEvents, appendThroughIndex, openStore, outcomeSplit, readStore } from "../store.ts";
+import { heldTotalsOf, render } from "../reports/trace-row-report.ts";
+import { appendEvents, outcomeSplit, readStore } from "../store.ts";
 import { keyableCalls, waitingWakeIds } from "./index-queries.ts";
 import type { Append } from "./stored-form.test.types.ts";
 import { eventOfStoredText, storedLineOf } from "./stored-form.ts";
@@ -64,7 +64,10 @@ function assertNothingRewritten(append: Append): void {
 
 test("adding what an old store already holds rewrites none of its lines, with or without the index", () => {
   assertNothingRewritten((path) => appendEvents(path, readStore(path)));
-  assertNothingRewritten((path) => appendThroughIndex(openStore(path), readStore(path)));
+  assertNothingRewritten((path) => {
+    using index = openTraceIndex(path);
+    return index.upsert(readStore(path));
+  });
 });
 
 test("a corrected copy of an old wake is written in the old form", () => {
@@ -89,5 +92,5 @@ test("an outcome asked and not told counts as null, and only one left out as not
 
 test("the row report prints a GitHub record with no login as `by null`, as it did", () => {
   const events = readStore(storeOf({ ...base("gh:o/r#9001:filed:once", "filed"), source: "github", session: "github", actor: null }));
-  assert.match(render({ number: 9001, rows: [9001], prs: [], events, held: events }), /FILED {3}row #9001 by null/);
+  assert.match(render({ number: 9001, rows: [9001], prs: [], events, held: heldTotalsOf(events) }), /FILED {3}row #9001 by null/);
 });

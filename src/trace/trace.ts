@@ -10,8 +10,7 @@ import { aggregate } from "./aggregate/report.ts";
 import { claimsOf } from "./aggregate/row-figures.ts";
 import { weekStart } from "./aggregate/tallies.ts";
 import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness/freshness-program.ts";
-import { countingGh, readGithubEvents } from "./github-reads/github-events.ts";
-import { readGithubOf } from "./github-reads/trace-github-reading.ts";
+import { countingGh } from "./github-reads/github-events.ts";
 import { loadState, saveState, stateFileFor } from "./ingest/ingest-state.ts";
 import { ghLedgerFiles, promptLogFiles } from "./ingest/trace-host-files.ts";
 import { readMergePaths } from "./ingest/trace-merged-paths.ts";
@@ -19,9 +18,11 @@ import { isManagerSpend, mainManagerSpend } from "./reports/manager-spend.ts";
 import { buildMap } from "./reports/map.ts";
 import { recordPeak, traceMemoryFile } from "./reports/memory-share.ts";
 import type { TraceJob } from "./reports/memory-share.types.ts";
+import { ofAggregate, ofMap, readRowStore, readSourcesStore } from "./reports/report-reading.ts";
 import { renderWakeCache, wakeCache } from "./reports/wake-cache.ts";
 import { ingestGhCalls } from "./shell-commands/gh-calls.ts";
-import { appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
+import { compactStore, costBy, duplicateIds, openTraceIndex, outcomeSplit, repriceEvents } from "./store.ts";
+import { costEvents, wakeCacheEvents, wakeOutcomeEvents } from "./store/report-queries.ts";
 import { storedFormOf } from "./store/stored-form.ts";
 
 export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
@@ -35,7 +36,7 @@ import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settl
 import { swimlane } from "./reports/swimlane.ts";
 import { ingestLines, NOT_HELD, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
 import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
-import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowGithubRead, RowIngestRead, RowSubjects, StoreEventsReader, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
+import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowIngestRead, RowSubjects, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
 import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
 
@@ -129,14 +130,13 @@ function reportCommandOf(argv: string[]): TraceCommand | null {
 async function mainRow(argv: string[]) {
   const { number, since, store: storePath, json, html, out } = parseArguments(argv);
   const rowRepository = await homeRowRepository();
-  const { store, report: ingested } = ingestRowReport({ since, storePath, rowRepo: rowRepository });
+  const { report: ingested } = ingestRowReport({ since, storePath, rowRepo: rowRepository });
   const gh = countingGh(ghApi);
   const { rows, prs } = resolveSubject(number, rowRepository, gh);
-  const github = readRowGithub({ rows, prs, rowRepo: rowRepository, gh, store });
-  const events = eventsForRow(store.events, { rows, prs });
+  const { github, events, held } = readRowStore({ storePath, rows, prs, rowRepo: rowRepository, gh, isText: !html && !json });
   const now = Date.now();
   if (html) return writeSwimlanes({ out: out as string, subjects: subjectsOf({ rows, prs, number, events }), now, github });
-  console.log(json ? JSON.stringify({ number, rows, prs, github, waterfalls: waterfallsOf({ rows, prs, number, events, now }), events: repriceEvents(events).map(storedFormOf) }, null, 2) : render({ number, rows, prs, events, ingest: ingested, github, held: store.events, now }));
+  console.log(json ? JSON.stringify({ number, rows, prs, github, waterfalls: waterfallsOf({ rows, prs, number, events, now }), events: repriceEvents(events).map(storedFormOf) }, null, 2) : render({ number, rows, prs, events, ingest: ingested, github, held, now }));
 }
 
 /**
@@ -160,20 +160,6 @@ function ingestRowReport({ since, storePath, rowRepo }: RowIngestRead) {
   return ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache) });
 }
 
-/**
- * The GitHub reading of one row's report: its events are read and appended to the store.
- * @param reading the rows and pull requests, the repository, the reader and the store
- * @param reading.rows the rows the number is about
- * @param reading.prs the pull requests that close them
- * @param reading.rowRepo the repository of the rows, as owner/name
- * @param reading.gh the counting reader of gh api answers
- * @param reading.store the open store
- */
-function readRowGithub({ rows, prs, rowRepo, gh, store }: RowGithubRead) {
-  const seen = readGithubEvents({ rows, prs, repo: rowRepo, gh });
-  return { calls: gh.calls, read: seen.length, added: appendThroughIndex(store, seen).added };
-}
-
 function mainDuplicates() {
   const { store } = parseDuplicatesArguments(process.argv.slice(2));
   const found = duplicateIds(store);
@@ -183,8 +169,8 @@ function mainDuplicates() {
 
 function mainCost() {
   const { by, since, store } = parseCostArguments(process.argv.slice(2));
-  const events = repriceEvents(readStore(store));
-  const lines = costReport(costBy(events, by, since), { by, since, store, events: events.length });
+  const { events, count } = costEvents(store, since);
+  const lines = costReport(costBy(repriceEvents(events), by, since), { by, since, store, events: count });
   for (const line of lines) console.log(line);
 }
 
@@ -238,8 +224,7 @@ function askPull(number: number, rowRepository: string, gh: GhApiReader) {
 
 /**
  * One run's ingest half: load the state, ingest the transcripts, then the `gh` call ledgers (whose calls are keyed to the turns just written) and the deferral logs, and save the state once the events are
- * in. The state is saved even when a file failed, because the files that did not fail were read. The ingest goes through the store's index and holds none of its events: `store` is read the first time a
- * report asks for it, and never by a run that prints none. `readEvents` is a parameter so a test can count those reads.
+ * in. The state is saved even when a file failed, because the files that did not fail were read. The ingest goes through the store's index and holds none of its events: a report asks the index for what it prints.
  * @param run the roots, ledgers, window and store path of one run
  * @param run.root the transcripts' root directory
  * @param run.codexRoot the Codex sessions' root directory, or null for none
@@ -253,12 +238,9 @@ function askPull(number: number, rowRepository: string, gh: GhApiReader) {
  * @param run.servedLogs the served-by-run files
  * @param run.now the time of the run
  * @param run.light whether this is the clock's run, which settles wake outcomes only hourly
- * @param readEvents how the store is read, so a test can count the reads
  */
-export function ingestTranscripts({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: IngestTranscriptsRun, readEvents: StoreEventsReader = readStore) {
-  const { report, duplicates } = ingestThroughIndex({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light });
-  let held: ReturnType<typeof openStore> | undefined;
-  return { report, duplicates, get store() { return (held ??= openStore(storePath, readEvents)); } };
+export function ingestTranscripts({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: IngestTranscriptsRun) {
+  return ingestThroughIndex({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light });
 }
 
 /** The run of `asked` with the store's index open over it, and the duplicates the index holds after it. */
@@ -303,12 +285,12 @@ function ledgerReports({ bound, hourly, afterTranscripts, lightRun }: LedgerRead
  */
 async function mainAggregate() {
   const { since, store: storePath, json, budget } = parseAggregateArguments(process.argv.slice(2));
-  const { rowRepo, cache, now, ledger, store, ingested, pulls, openRows, unreadRows, github, moves, trackerOf } = await readSources({ since, storePath, budget, log: json ? console.error : console.log });
+  const { rowRepo, cache, now, ledger, events, ingested, pulls, openRows, unreadRows, github, moves, trackerOf } = await readSources({ since, storePath, budget, log: json ? console.error : console.log, select: ofAggregate });
   const starts = Array.from({ length: Math.floor((weekStart(now) - since) / (WEEK_DAYS * MS_PER_DAY)) + 1 }, (_, week) => since + week * WEEK_DAYS * MS_PER_DAY);
-  const { readings, unreadable, skippedInstances } = wakesPerRowByWeek({ starts, pulls, rowRepo, claims: claimsOf(store.events), ledger, cache });
+  const { readings, unreadable, skippedInstances } = wakesPerRowByWeek({ starts, pulls, rowRepo, claims: claimsOf(events), ledger, cache });
   const held = { from: ingested.firstRunSince, basis: `the ingest state's first run, ${new Date(ingested.firstRunAt).toISOString()}, over transcripts modified after that time` };
   const { paths: pullPaths, note } = await readMergePathsOfHome({ rowRepo, since });
-  const result = aggregate({ events: store.events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows: openRows ?? undefined, moves, pullPaths, trackerOf });
+  const result = aggregate({ events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows: openRows ?? undefined, moves, pullPaths, trackerOf });
   const skipped = skippedInstances > 0 ? [`spare-cycles: ${skippedInstances} unparseable line${skippedInstances === 1 ? "" : "s"} skipped, not read as instances (agent-org#1122)`] : [];
   if (json) for (const line of skipped) console.error(line);
   console.log(json ? JSON.stringify(result, null, 2) : renderAggregate(result, { ingestFooter: ["", ...ingestLines(ingested), githubSummary({ github, budget, unread: unreadRows.length }), ...(note ? [note] : []), ...skipped, NOT_HELD] }));
@@ -346,23 +328,25 @@ function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: We
 /**
  * What both reports read: the transcripts, the wake ledger and the `gh` call ledgers ingested into the store, the merged pull requests and open rows listed, and what GitHub saw of the merged rows
  * read into the store, within the call budget. `log` receives the budget line before anything is read.
+ * The events the report prints from are what `select` asks the index for, once everything is in the store.
  * The package moves are read before the long reading that can spend the budget, one counted call each. The named subjects are read after the merged reading is in the store, so a subject it read is not read twice. The rows' trackers are read last, one call each, so the events above do not lose the budget to them. Validators are saved after the events are in the store, since a validator is kept only for a reading the store already holds.
- * @param sources what is read: the window, the store, the call budget and the log
+ * @param sources what is read: the window, the store, the call budget, the log and the events wanted
  * @param sources.since the earliest time read
  * @param sources.storePath the path of the store
  * @param sources.budget the most gh api calls the run may make
  * @param sources.log where the budget line goes
+ * @param sources.select the events the report prints from
  */
-async function readSources({ since, storePath, budget, log }: ReportSourcesRead) {
+async function readSources({ since, storePath, budget, log, select }: ReportSourcesRead) {
   log(budgetLine({ budget }));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const declaration = homeProjectDeclaration();
   const rowRepository = declaration.tracker[0].repo;
   const cache = stateEntryPath("");
   const now = Date.now();
-  const { ledger, store, ingested } = ingestedOf({ since, storePath, rowRepo: rowRepository, cache, now });
-  const github = readGithubOf({ declaration, rowRepo: rowRepository, since, now, budget, storePath, store });
-  return { rowRepo: rowRepository, cache, now, ledger, store, ingested, pulls: github.pulls, openRows: github.openRows, unreadRows: github.unreadRows, github: github.summary, moves: github.moves, trackerOf: github.trackerOf };
+  const { ledger, ingested } = ingestedOf({ since, storePath, rowRepo: rowRepository, cache, now });
+  const { github, events } = readSourcesStore({ storePath, select, declaration, rowRepo: rowRepository, since, now, budget });
+  return { rowRepo: rowRepository, cache, now, ledger, events, ingested, pulls: github.pulls, openRows: github.openRows, unreadRows: github.unreadRows, github: github.summary, moves: github.moves, trackerOf: github.trackerOf };
 }
 
 /**
@@ -376,14 +360,14 @@ async function readSources({ since, storePath, budget, log }: ReportSourcesRead)
  */
 function ingestedOf({ since, storePath, rowRepo, cache, now }: WindowIngestRead) {
   const ledger = parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8"));
-  const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), now });
-  return { ledger, store, ingested };
+  const { report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), now });
+  return { ledger, ingested };
 }
 
 async function mainMap() {
   const { since, store: storePath, out, budget, filter } = parseMapArguments(process.argv.slice(2));
-  const { rowRepo, now, store, pulls, unreadRows, github } = await readSources({ since, storePath, budget, log: console.log });
-  writeFileSync(out, buildMap({ events: repriceEvents(store.events), pulls, rowRepo, window: { from: since, to: now }, filter, generatedAt: now }));
+  const { rowRepo, now, events, pulls, unreadRows, github } = await readSources({ since, storePath, budget, log: console.log, select: ofMap });
+  writeFileSync(out, buildMap({ events: repriceEvents(events), pulls, rowRepo, window: { from: since, to: now }, filter, generatedAt: now }));
   console.log(`wrote ${out}: the merged rows since ${new Date(since).toISOString()}; ${githubSummary({ github, budget, unread: unreadRows.length })}`);
 }
 
@@ -479,8 +463,9 @@ async function mainWakeCache() {
   const rowRepository = homeProjectDeclaration().tracker[0].repo;
   const now = Date.now();
   const ledger = parseLedger(readFileSync(stateEntryPath("wake-ledger"), "utf8"));
-  const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo: rowRepository, storePath, now });
-  const report = wakeCache({ events: repriceEvents(store.events), window: { from: since, to: until } });
+  const { report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo: rowRepository, storePath, now });
+  using index = openTraceIndex(storePath);
+  const report = wakeCache({ events: repriceEvents(wakeCacheEvents(index)), window: { from: since, to: until } });
   console.log(json ? JSON.stringify(report, null, 2) : renderWakeCache(report, { footer: ["", ...ingestLines(ingested)] }));
 }
 
@@ -488,8 +473,9 @@ async function mainWakeCache() {
 async function mainWakeOutcomes() {
   const { since, until, store: storePath, json } = parseWakeOutcomesArguments(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  const { store, report: ingested } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo });
-  const split = outcomeSplit({ events: store.events, window: { from: since, to: until } });
+  const { report: ingested } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo });
+  using index = openTraceIndex(storePath);
+  const split = outcomeSplit({ events: wakeOutcomeEvents(index, { from: since, to: until }), window: { from: since, to: until } });
   const reader = `reader: outcome and runId of each wake event, set by \`settleWakeOutcomes\` (src/trace/trace.ts) from the \`gh\` ledgers' lines in the store, the turns' command text and tool calls, and the two prompt:session logs; `
     + `${ingested.outcomes?.countedHours ?? 0} UTC hours are counted by the ledger with no shortfall in the store; ${ingested.outcomes?.settled ?? 0} wake outcomes written by this run, ${ingested.outcomes?.pending ?? 0} waiting for a batch (written together once the oldest is ${SETTLE_AFTER_MS / MS_PER_HOUR} hours old)`;
   console.log(json ? JSON.stringify(split, null, 2) : renderOutcomeSplit(split, { footer: ["", reader, ...ingestLines(ingested)] }));

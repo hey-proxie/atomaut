@@ -58,7 +58,13 @@ function eachLineOfFile(path: string, take: PlacedLineTaker, chunkBytes: number)
   }
 }
 
-function eachPlacedLine(fd: number, take: PlacedLineTaker, chunkBytes: number): void {
+/**
+ * Every line of the file open at `fd`, with where it starts.
+ * @param fd the store's descriptor, at its start
+ * @param take called for each line
+ * @param chunkBytes how many bytes are read at a time
+ */
+export function eachPlacedLine(fd: number, take: PlacedLineTaker, chunkBytes: number = STORE_READ_CHUNK): void {
   let offset = 0;
   eachLine(fd, (line, terminated) => {
     take(line, terminated, { fd, offset });

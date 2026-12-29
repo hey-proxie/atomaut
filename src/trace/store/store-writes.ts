@@ -10,8 +10,7 @@ import { eachLine, NEWLINE_BYTE, openStore, STORE_READ_CHUNK } from "./store-rea
 import type { OpenedStore } from "./store-reading.types.ts";
 import type { AppendCounts, CompactStoreInput, Copies, EventIndex, KeepCopiesInput, Pass, RewriteOptions, RewriteSettings, StoreCount, SwapHandle, SwapInInput, WriteLateInput, WriteTemporaryInput } from "./store-writes.types.ts";
 import { storedLineOf } from "./stored-form.ts";
-import { openTraceIndex, withStoreLock } from "./trace-index.ts";
-import type { TraceIndex, Upserted } from "./trace-index.types.ts";
+import { withStoreLock } from "./trace-index.ts";
 
 const TAIL_POLLS = 100;
 const TAIL_POLL_MS = 10;
@@ -264,25 +263,6 @@ export function appendToStore(store: OpenedStore, events: TraceEvent[]): AppendC
   const superseded = changes.filter(({ change }) => change === "superseded").length;
   if (fresh.length > 0) writeFreshEvents(store.path, fresh, superseded);
   return { added: fresh.length - superseded, superseded, skipped: events.length - fresh.length };
-}
-
-/**
- * {@link appendToStore} for a run beside the ingest: the file is written through its index (`trace-index.ts`), which appends a correction and blanks the old line instead of rewriting the store, and the
- * events read are kept in step.
- * @param store the open store, as `openStore` gives it
- * @param events the events to add or correct
- * @returns what the file gained and had corrected
- */
-export function appendThroughIndex(store: OpenedStore, events: TraceEvent[]): Upserted {
-  using index = openTraceIndex(store.path);
-  return writeAndHold(index, store, events);
-}
-
-/** Writes `events` through `index`, and holds them in the open `store` as well. */
-function writeAndHold(index: TraceIndex, store: OpenedStore, events: TraceEvent[]): Upserted {
-  const written = index.upsert(events);
-  for (const event of events) holdEvent(store, event);
-  return written;
 }
 
 function writeFreshEvents(path: string, fresh: TraceEvent[], superseded: number): void {

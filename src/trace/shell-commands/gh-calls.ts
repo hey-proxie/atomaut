@@ -6,7 +6,7 @@ import { fingerprint, HEAD_BYTES, planRead } from "../ingest/ingest-state.ts";
 import type { FileState } from "../ingest/ingest-state.types.ts";
 import type { TraceEvent } from "../store.ts";
 import { keyableCalls, turnFollowing } from "../store/index-queries.ts";
-import type { GhCallLinesInput, GhCallsInput, GhCallsReport, GhCallsResult, IngestRun, LedgerCalls, LedgerRead, LedgerSink, StateAfterRead, TurnLookup } from "./gh-calls.types.ts";
+import type { CallSummary, CallTotals, GhCallLinesInput, GhCallsInput, GhCallsReport, GhCallsResult, IngestRun, LedgerCalls, LedgerRead, LedgerSink, StateAfterRead, TurnLookup } from "./gh-calls.types.ts";
 
 const MS_PER_SECOND = 1000;
 /** A second's lines are read together or not at all: a line is written when its call finishes, and identical lines of one second are told apart by their order, which a read that ended between them would break. */
@@ -217,46 +217,77 @@ const pointsOf = (call: TraceEvent) => call.cost ?? (call.resource?.startsWith("
 const summaryText = (s: ReturnType<typeof summarize>) => `${s.calls} calls: ${s.graphql} on the GraphQL pool = ${s.points} points (${s.read} read from responses, ${s.floorCalls} calls FLOOR at 1 point each because the response carried no cost; `
   + `${s.inferredPool} of the pool assignments only inferred, \`graphql?\`), ${s.core} on core, ${s.other} other`;
 
+const NO_CALLS: CallSummary = { calls: 0, graphql: 0, core: 0, other: 0, points: 0, read: 0, floorCalls: 0, inferredPool: 0 };
+
 /**
  * The calls' own account of themselves: how many, which pool, and how many points were READ from a response against how many are the floor of one per call whose response carried none.
  * @param calls the calls to count
  */
-export function summarize(calls: TraceEvent[]) {
-  const graphql = calls.filter((call) => call.resource?.startsWith("graphql"));
-  return {
-    calls: calls.length, graphql: graphql.length, core: calls.filter((call) => call.resource === "core").length, other: calls.filter((call) => !call.resource?.startsWith("graphql") && call.resource !== "core").length,
-    points: graphql.reduce((sum, call) => sum + pointsOf(call), 0), read: graphql.reduce((sum, call) => sum + (call.cost ?? 0), 0), floorCalls: graphql.filter((call) => call.cost === undefined).length,
-    inferredPool: graphql.filter((call) => call.resource === "graphql?").length,
-  };
+export function summarize(calls: TraceEvent[]): CallSummary {
+  let summary = NO_CALLS;
+  for (const call of calls) summary = addCall(summary, call);
+  return summary;
+}
+
+/** `summary` with `call` counted in it. */
+function addCall(summary: CallSummary, call: TraceEvent): CallSummary {
+  const counted = { ...summary, calls: summary.calls + 1 };
+  if (call.resource?.startsWith("graphql")) return addGraphqlCall(counted, call);
+  if (call.resource === "core") return { ...counted, core: counted.core + 1 };
+  return { ...counted, other: counted.other + 1 };
+}
+
+function addGraphqlCall(summary: CallSummary, call: TraceEvent): CallSummary {
+  return { ...summary, graphql: summary.graphql + 1, points: summary.points + pointsOf(call), read: summary.read + (call.cost ?? 0),
+    floorCalls: summary.floorCalls + Number(call.cost === undefined), inferredPool: summary.inferredPool + Number(call.resource === "graphql?") };
+}
+
+/** The totals of no call. */
+export const emptyCallTotals = (): CallTotals => ({ all: 0, script: 0, noTurn: 0, unkeyed: NO_CALLS, callers: new Map(), accountsSince: new Map() });
+
+/**
+ * The totals of the store's calls with one more event counted; any other kind of event is left out.
+ * @param totals the totals so far, whose maps are added to
+ * @param event an event of the store
+ * @returns the totals with it
+ */
+export function countHeldCall(totals: CallTotals, event: TraceEvent): CallTotals {
+  if (event.kind !== "gh_call") return totals;
+  const account = event.account ?? "?";
+  totals.accountsSince.set(account, Math.min(totals.accountsSince.get(account) ?? Infinity, event.at));
+  const counted = { ...totals, all: totals.all + 1 };
+  return event.keyedBy === "none" ? countUnkeyed(counted, event) : counted;
+}
+
+function countUnkeyed(totals: CallTotals, call: TraceEvent): CallTotals {
+  const caller = `${call.account} ${call.script}`;
+  totals.callers.set(caller, addCall(totals.callers.get(caller) ?? NO_CALLS, call));
+  return { ...totals, unkeyed: addCall(totals.unkeyed, call), script: totals.script + Number(call.unkeyed === "script"), noTurn: totals.noTurn + Number(call.unkeyed === "no-turn") };
 }
 
 /**
  * The `gh` call half of a report: the calls keyed to this row and the points they spent, then every call the store holds that is keyed to NO row, listed apart and never dropped, then from when the store
- * holds calls. `held` is every event of the store; `events` are the row's.
+ * holds calls. `held` is the totals of every call of the store; `events` are the row's.
  */
 export function ghCallLines({ events, held }: GhCallLinesInput): string[] {
   const rowCalls = events.filter((event) => event.kind === "gh_call");
   const out = [`GH CALLS keyed to this row (by the session id on the line; a LOWER BOUND, because a call with no id, from a unit or from before the wrapper wrote one, is keyed to no row): ${rowCalls.length === 0 ? "none" : summaryText(summarize(rowCalls))}`];
   if (!held) return out;
-  out.push(...unkeyedLines(held.filter((event) => event.kind === "gh_call")),
-    "GH CALLS HELD, per account (the earliest call the store holds; a ledger keeps 2 MiB, the newest half past it, so a call older than that is GONE):", ...heldFromLines(held));
+  out.push(...unkeyedLines(held),
+    "GH CALLS HELD, per account (the earliest call the store holds; a ledger keeps 2 MiB, the newest half past it, so a call older than that is GONE):", ...heldFromLines(held.accountsSince));
   return out;
 }
 
-function unkeyedLines(everyCall: TraceEvent[]): string[] {
-  const unkeyed = everyCall.filter((call) => call.keyedBy === "none");
-  const why = (reason: string) => unkeyed.filter((call) => call.unkeyed === reason).length;
-  const lines = [`GH CALLS KEYED TO NO ROW, listed apart (${everyCall.length - unkeyed.length} of the store's ${everyCall.length} are keyed): ${unkeyed.length === 0 ? "none" : summaryText(summarize(unkeyed))}`,
-    `  because: ${why("script")} carry no session id (a unit or script, or written before the wrapper named its session); ${why("no-turn")} name a session the store holds no later turn of yet`];
-  if (unkeyed.length > 0) lines.push("  the callers spending most of them, by account and script:", ...topCallers(unkeyed));
+function unkeyedLines({ all, script, noTurn, unkeyed, callers }: CallTotals): string[] {
+  const lines = [`GH CALLS KEYED TO NO ROW, listed apart (${all - unkeyed.calls} of the store's ${all} are keyed): ${unkeyed.calls === 0 ? "none" : summaryText(unkeyed)}`,
+    `  because: ${script} carry no session id (a unit or script, or written before the wrapper named its session); ${noTurn} name a session the store holds no later turn of yet`];
+  if (unkeyed.calls > 0) lines.push("  the callers spending most of them, by account and script:", ...topCallers(callers));
   return lines;
 }
 
-/** `unkeyed` is the calls of no row, ranked by points then calls: who burns the pool, by account and script */
-function topCallers(unkeyed: TraceEvent[]) {
-  const byCaller: Map<string, TraceEvent[]> = new Map();
-  for (const call of unkeyed) byCaller.set(`${call.account} ${call.script}`, [...(byCaller.get(`${call.account} ${call.script}`) ?? []), call]);
-  return [...byCaller].map(([caller, calls]) => ({ caller, ...summarize(calls) })).toSorted((a, b) => b.points - a.points || b.calls - a.calls).slice(0, TOP_UNKEYED)
+/** The calls of no row of each of the `callers` (an account and script), ranked by points then calls: who burns the pool. */
+function topCallers(callers: CallTotals["callers"]) {
+  return [...callers].map(([caller, summary]) => ({ caller, ...summary })).toSorted((a, b) => b.points - a.points || b.calls - a.calls).slice(0, TOP_UNKEYED)
     .map((top) => `    ${String(top.points).padStart(7)} pts ${String(top.calls).padStart(6)} calls  ${top.caller}`);
 }
 
@@ -268,12 +299,10 @@ const iso = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:M
 
 /**
  * The earliest call per account the store holds: a ledger is bounded, so a call older than its trim is gone and an absence before it is not "nothing was called".
- * @param everything every event the store holds
+ * @param accountsSince the time of each account's earliest call
  */
-function heldFromLines(everything: TraceEvent[]) {
-  const first: Map<string, number> = new Map();
-  for (const call of everything) if (call.kind === "gh_call") first.set(call.account ?? "?", Math.min(first.get(call.account ?? "?") ?? Infinity, call.at));
-  return [...first].toSorted(([, a], [, b]) => a - b).map(([account, at]) => `  ${account.padEnd(22)} held from ${iso(at)}Z`);
+function heldFromLines(accountsSince: CallTotals["accountsSince"]) {
+  return [...accountsSince].toSorted(([, a], [, b]) => a - b).map(([account, at]) => `  ${account.padEnd(22)} held from ${iso(at)}Z`);
 }
 
 /**

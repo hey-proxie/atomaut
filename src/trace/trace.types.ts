@@ -2,10 +2,10 @@
  * The types of `trace.ts`: the commands it runs, the inputs of its readings, and the bound of an ingest run.
  */
 import type { LedgerEntry, PullRequest } from "../readings/wakes-per-row.ts";
-import type { countingGh } from "./github-reads/github-events.ts";
 import type { IngestState } from "./ingest/ingest-state.types.ts";
+import type { ReportSelection } from "./reports/report-reading.types.ts";
 import type { GithubReadCounts } from "./reports/trace-row-report.types.ts";
-import type { openStore, TraceEvent } from "./store.ts";
+import type { TraceEvent } from "./store.ts";
 import type { TraceIndex } from "./store/trace-index.types.ts";
 
 /** A command of the trace, run for its effect. */
@@ -13,9 +13,6 @@ export type TraceCommand = () => unknown;
 
 /** The reader of `gh api` answers: a call with its arguments, which returns the answer or throws. */
 export type GhApiReader = (arguments_: string[]) => any;
-
-/** The reader of the events of the store at a path. */
-export type StoreEventsReader = (path: string) => TraceEvent[];
 
 /** The rows or pull requests a number is about. */
 export type RowSubjects = { rows: number[]; prs: number[]; };
@@ -25,9 +22,6 @@ export type GhFailure = { stderr?: string; };
 
 /** The window and store of an ingest of one row's report. */
 export type RowIngestRead = { since: number; storePath: string; rowRepo: string; };
-
-/** The rows and pull requests of one row's report, read from GitHub into the store. */
-export type RowGithubRead = { rows: number[]; prs: number[]; rowRepo: string; gh: ReturnType<typeof countingGh>; store: ReturnType<typeof openStore>; };
 
 /** The inputs of the pull requests that close one row. */
 export type PullsClosingRead = { row: number; rowRepo: string; gh: GhApiReader; };
@@ -47,8 +41,8 @@ export type HomeMergePathsRead = { rowRepo: string; since: number; };
 /** The inputs of the weekly readings of the wakes per row. */
 export type WeeklyReadRun = { starts: number[]; pulls: PullRequest[]; rowRepo: string; claims: Map<number, number>; ledger: LedgerEntry[]; cache: string; };
 
-/** The inputs of the sources a report reads: the window, the store, the call budget and where the budget line goes. */
-export type ReportSourcesRead = { since: number; storePath: string; budget: number; log: (line: string) => void; };
+/** The inputs of the sources a report reads: the window, the store, the call budget, where the budget line goes, and the events wanted. */
+export type ReportSourcesRead = { since: number; storePath: string; budget: number; log: (line: string) => void; select: ReportSelection; };
 
 /** The inputs of the ingest a report begins with: the window, the store, the repository of the rows and the cache. */
 export type WindowIngestRead = { since: number; storePath: string; rowRepo: string; cache: string; now: number; };

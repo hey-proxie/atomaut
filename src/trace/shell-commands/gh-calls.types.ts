@@ -31,7 +31,13 @@ export type LedgerCalls = { calls: TraceEvent[]; skipped: number; };
 export type TurnLookup = (session: string, at: number) => TraceEvent | undefined;
 
 /** The inputs of the calls summary of the held ledger lines: the events, and the lines held back. */
-export type GhCallLinesInput = { events: TraceEvent[]; held?: TraceEvent[]; };
+export type GhCallLinesInput = { events: TraceEvent[]; held?: CallTotals; };
+
+/** What some calls add up to: how many, on which pool, and the points read or taken as a floor. */
+export type CallSummary = { calls: number; graphql: number; core: number; other: number; points: number; read: number; floorCalls: number; inferredPool: number; };
+
+/** What the footer keeps of every call the store holds: counts, and no call. */
+export type CallTotals = { all: number; script: number; noTurn: number; unkeyed: CallSummary; callers: Map<string, CallSummary>; accountsSince: Map<string, number>; };
 
 /** The fields a test's fixture line of the gh ledger is written with. */
 export type LineFields = { time: string; account?: string; resource?: string; cost?: string | number; command?: string; workspace?: string; caller?: string; sessionId?: string };

@@ -9,7 +9,7 @@ import type { IndexDatabase } from "./index.types.ts";
 import type { CacheRestore, UserVersionRow, WholeStoreLoad, WriteWork } from "./index-database.types.ts";
 
 /** Raise it when the tables, or what is written in them, change: an index of another version is built again from the store. */
-export const INDEX_VERSION = 1;
+export const INDEX_VERSION = 2;
 /** How long a writer waits for another's transaction: longer than the longest one, which builds the index of a large store. */
 const BUSY_TIMEOUT_MS = 60_000;
 const OPEN_ATTEMPTS = 100;
@@ -17,20 +17,25 @@ const OPEN_WAIT_MS = 100;
 /** The write-ahead log is cut back to this after a checkpoint, so building the index leaves no log of the index's own size. */
 const WAL_LIMIT_BYTES = 67_108_864;
 
-const TABLES = ["meta", "events", "calls_per_hour", "duplicates", "corrections", "asked"];
+const TABLES = ["meta", "events", "calls_per_hour", "duplicates", "corrections", "asked", "about"];
 const SCHEMA = `
   CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
-  CREATE TABLE events (id TEXT NOT NULL UNIQUE, kind TEXT, at INTEGER, owner TEXT, wake TEXT, waiting INTEGER NOT NULL, offset INTEGER NOT NULL, length INTEGER NOT NULL);
+  CREATE TABLE events (id TEXT NOT NULL UNIQUE, kind TEXT, at INTEGER, owner TEXT, wake TEXT, session TEXT, waiting INTEGER NOT NULL, offset INTEGER NOT NULL, length INTEGER NOT NULL);
   CREATE TABLE calls_per_hour (hour TEXT, account TEXT, calls INTEGER NOT NULL, PRIMARY KEY (hour, account)) WITHOUT ROWID;
   CREATE TABLE duplicates (id TEXT, offset INTEGER, PRIMARY KEY (id, offset)) WITHOUT ROWID;
   CREATE TABLE corrections (id TEXT PRIMARY KEY, offset INTEGER NOT NULL, length INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE asked (id TEXT PRIMARY KEY, evidence TEXT NOT NULL) WITHOUT ROWID;
+  CREATE TABLE about (subject TEXT NOT NULL, number INTEGER NOT NULL, event INTEGER NOT NULL, PRIMARY KEY (subject, number, event)) WITHOUT ROWID;
 `;
+/** The kinds no report reads by kind, and most of the store's lines: left out of `events_kind`. A query must repeat this condition as it is written here, or SQLite does not use the index. */
+export const REPORTED_KINDS = "kind NOT IN ('gh_call','api_request')";
 /** One index per query that is asked: each adds to what every new event writes. */
 export const SECONDARY_INDEXES = `
   CREATE INDEX IF NOT EXISTS events_owner ON events (owner, kind, at) WHERE owner IS NOT NULL;
   CREATE INDEX IF NOT EXISTS events_wake ON events (wake) WHERE wake IS NOT NULL;
   CREATE INDEX IF NOT EXISTS events_waiting ON events (kind) WHERE waiting = 1;
+  CREATE INDEX IF NOT EXISTS events_kind ON events (kind, at) WHERE ${REPORTED_KINDS};
+  CREATE INDEX IF NOT EXISTS events_session ON events (session, at) WHERE session IS NOT NULL;
 `;
 
 /** The page cache of a connection, and of one that is loading a whole store: a load puts ids in random places, and with SQLite's default 2 MB it wrote the same pages to the log thousands of times. */

@@ -2,11 +2,11 @@
  * The text of the row report: one line per event, the GitHub and turn details, the totals per actor, and the footer that says what was read and from when.
  */
 import type { DeferralsReport, IngestReport } from "../ingest/store-ingest.types.ts";
-import { ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
+import { countHeldCall, emptyCallTotals, ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
 import { DEFINITIONS, eventsForRow, repriceEvents, type Tokens, type TraceEvent } from "../store.ts";
 import { clock, isoSeconds } from "../trace-time.ts";
 import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "../waterfall/waterfall.ts";
-import type { ActorTotal, FooterInput, GithubDetailOf, NumberedRows, NumberSubjects, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
+import type { ActorTotal, DeferralsHeld, FooterInput, GithubDetailOf, HeldTotals, NumberedRows, NumberSubjects, RowReportInput, WaterfallSubjects } from "./trace-row-report.types.ts";
 
 export const COST_DECIMALS = 4;
 
@@ -50,7 +50,7 @@ const actorOf = (event: TraceEvent) => `${event.session}${event.harness === "cod
 
 /**
  * The report for one row's events, as text.
- * `held` is every event of the store, for the footer's "held from"; `now` is the reading's time, which an open phase runs to
+ * `held` is the totals of the whole store, for the footer's "held from"; `now` is the reading's time, which an open phase runs to
  * A row can hold thousands of gh-ledger calls, so they are summarised, never listed one line each.
  * @param report what the report covers
  * @param report.number the number asked about
@@ -59,7 +59,7 @@ const actorOf = (event: TraceEvent) => `${event.session}${event.harness === "cod
  * @param report.events the events of the row
  * @param report.ingest the transcript ingest report, when one was made
  * @param report.github the GitHub reading, when one was made
- * @param report.held every event of the store, for the footer
+ * @param report.held the totals of the whole store, for the footer
  * @param report.now the time of the reading
  */
 export function render({ number, rows, prs, events: found, ingest: ingested, github, held, now = Date.now() }: RowReportInput) {
@@ -122,16 +122,16 @@ function summaryLines(events: TraceEvent[], turns: TraceEvent[]): string[] {
  * The footer of the report: what the ingest read, what is held, the GitHub calls, and what is not held.
  * @param footer what the report was made from
  * @param footer.ingested the transcript ingest report, when one was made
- * @param footer.held every event of the store, for the footer
+ * @param footer.held the totals of the whole store, for the footer
  * @param footer.found the events of the row
  * @param footer.github the GitHub reading, when one was made
  */
 function footerLines({ ingested, held, found, github }: FooterInput): string[] {
   return [
     ...(ingested ? ingestLines(ingested) : []),
-    ...(held ? ["TRANSCRIPTS HELD, per actor (the earliest turn or wake in the store; Claude Code sessions and Codex reviewer sessions):", ...heldFrom(held)] : []),
-    ...ghCallLines({ events: found, held }),
-    ...(held ? [deferralHeldLine(held)] : []),
+    ...(held ? ["TRANSCRIPTS HELD, per actor (the earliest turn or wake in the store; Claude Code sessions and Codex reviewer sessions):", ...heldFrom(held.actorsSince)] : []),
+    ...ghCallLines({ events: found, held: held?.calls }),
+    ...(held ? [deferralHeldLine(held.deferrals)] : []),
     ...(github ? [`GitHub: ${github.calls} REST calls (gh api); ${github.read} events read, ${github.added} new to the store`] : []),
     NOT_HELD, "", ...WATERFALL_DEFINITIONS, ...DEFINITIONS,
   ];
@@ -163,25 +163,50 @@ export function subjectsOf({ rows, prs, number, events: stored }: NumberSubjects
   return rows.length > 0 ? rows.map((row) => ({ title: `row #${row}`, found: eventsForRow(events, { rows: [row], prs }) })) : [{ title: `pull request #${number}`, found: events }];
 }
 
+/** The totals of an empty store. */
+export const emptyHeldTotals = (): HeldTotals => ({ actorsSince: new Map(), deferrals: { spans: 0, earliest: Infinity }, calls: emptyCallTotals() });
+
+/**
+ * The totals of events already in hand.
+ * @param events the events, each id once
+ * @returns the totals
+ */
+export function heldTotalsOf(events: TraceEvent[]): HeldTotals {
+  let totals = emptyHeldTotals();
+  for (const event of events) totals = countHeld(totals, event);
+  return totals;
+}
+
+/**
+ * What the footer says of the whole store, with one more of its events counted.
+ * @param totals the totals so far, whose maps are added to
+ * @param event an event of the store
+ * @returns the totals with it
+ */
+export function countHeld(totals: HeldTotals, event: TraceEvent): HeldTotals {
+  if (isOfASession(event)) keepEarliest(totals.actorsSince, event);
+  const deferrals = event.kind === "deferral" ? countDeferral(totals.deferrals, event) : totals.deferrals;
+  return { actorsSince: totals.actorsSince, deferrals, calls: countHeldCall(totals.calls, event) };
+}
+
+const countDeferral = (held: DeferralsHeld, event: TraceEvent): DeferralsHeld => ({ spans: held.spans + 1, earliest: Math.min(held.earliest, event.startedAt ?? event.at) });
+
 /**
  * From when the store holds deferral spans: the log is kept from the first tick that wrote it, so a wait before that is in no record.
- * @param everything every event of the store
+ * @param deferrals the spans the store holds
  */
-function deferralHeldLine(everything: TraceEvent[]) {
-  const spans = everything.filter((event) => event.kind === "deferral");
-  if (spans.length === 0) return "DEFERRAL SPANS HELD: none in the store yet; a wait of this row's is NOT shown as absent, it is unrecorded (name it from the review event, the ledger's delivery and the seat's turns, and mark it inferred)";
-  const first = Math.min(...spans.map((event) => event.startedAt ?? event.at));
-  return `DEFERRAL SPANS HELD: ${spans.length} ended waits, the earliest started ${isoSeconds(first).slice(0, "YYYY-MM-DD HH:MM".length)}Z; a wait before the first tick that wrote the log is unrecorded, and one still open is not in it`;
+function deferralHeldLine(deferrals: DeferralsHeld) {
+  const { spans, earliest } = deferrals;
+  if (spans === 0) return "DEFERRAL SPANS HELD: none in the store yet; a wait of this row's is NOT shown as absent, it is unrecorded (name it from the review event, the ledger's delivery and the seat's turns, and mark it inferred)";
+  return `DEFERRAL SPANS HELD: ${spans} ended waits, the earliest started ${isoSeconds(earliest).slice(0, "YYYY-MM-DD HH:MM".length)}Z; a wait before the first tick that wrote the log is unrecorded, and one still open is not in it`;
 }
 
 /**
  * The earliest turn or wake the store holds, per kind of actor, over the whole store: an absence before it is "not read", never "nothing happened".
- * @param everything every event of the store
+ * @param actorsSince the time of each kind's earliest event
  */
-function heldFrom(everything: TraceEvent[]) {
-  const first: Map<string, number> = new Map();
-  for (const event of everything) if (isOfASession(event)) keepEarliest(first, event);
-  return [...first].toSorted(([, a], [, b]) => a - b).map(([kind, at]) => `  ${kind.padEnd(28)} held from ${isoMinute(at)}Z`);
+function heldFrom(actorsSince: HeldTotals["actorsSince"]) {
+  return [...actorsSince].toSorted(([, a], [, b]) => a - b).map(([kind, at]) => `  ${kind.padEnd(28)} held from ${isoMinute(at)}Z`);
 }
 
 function isOfASession({ source }: TraceEvent) {
