@@ -1,5 +1,5 @@
 /**
- * The search on facts each test gives it. `board-document-chrome-resolver.e2e.test.ts` runs it on this machine's real disk.
+ * The search on facts each test gives it. `chrome-binary.e2e.test.ts` runs it on this machine's real disk.
  * An override that points at nothing is a misconfiguration, so it is never skipped.
  *
  * #280: `board-report.yml` had never once succeeded, on any route -- the publish step hardcoded
@@ -14,10 +14,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { resolveChromeBinary } from "../../board/board-document.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
+import { resolveChromeBinary } from "./chrome-binary.ts";
 
-const SCRIPT = fileURLToPath(new URL("../../board/board-document.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("pdf-edition.ts", import.meta.url));
 
 test("the env var override is used when it points at something real", () => {
   const found = resolveChromeBinary({
@@ -67,7 +67,7 @@ test("REFUSES with a readable sentence naming the env var, never a raw ENOENT, w
 test("main()'s PDF path actually CALLS resolveChromeBinary(), rather than hardcoding a path at the call site", () => {
   const code = blankComments(readFileSync(SCRIPT, "utf8"));
   const chromeAssignment = code.match(/\bchrome\s*=\s*([^;]+);/);
-  assert.ok(chromeAssignment, "no `chrome = ...` assignment found in board-document.ts -- the call site "
+  assert.ok(chromeAssignment, "no `chrome = ...` assignment found in pdf-edition.ts -- the call site "
     + "moved or was renamed, and this scan needs updating rather than silently examining nothing");
   assert.match(chromeAssignment[1], /^chromeOrRefuse\(\)$/,
     `the call site assigns \`chrome = ${chromeAssignment[1].trim()}\`, not the resolver's return value -- `

@@ -62,7 +62,7 @@ test("the import graph reads a .ts file's type assertion as no element, so a clo
 
 /** The guards that stripped comments with a regex of their own, which took a `/*` or a `//` that opened no comment for one and dropped the code after it. */
 const GUARDS_THAT_HAD_THEIR_OWN = [
-  "../../packaging/board/board-document-chrome-resolver.test.ts",
+  "../../board-document/pdf/chrome-binary.test.ts",
   "../../packaging/board/board-status-health.test.ts",
   "../../packaging/metrics/conflict-metrics.test.ts",
   "../../packaging/work-gate-source/work-gate-size.test.ts",

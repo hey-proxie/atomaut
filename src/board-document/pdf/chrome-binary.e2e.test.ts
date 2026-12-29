@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
-import { resolveChromeBinary } from "../../board/board-document.ts";
-import type { ChromeProbe } from "./board-document-chrome-resolver.e2e.types.ts";
+import type { ChromeProbe } from "./chrome-binary.e2e.types.ts";
+import { resolveChromeBinary } from "./chrome-binary.ts";
 
 /**
  * #1551: THIS TEST ASSERTS THE MACHINE, so on a machine with no Chrome it has nothing real to find. The shared
