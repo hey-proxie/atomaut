@@ -171,6 +171,16 @@ test("HEY-576: a lease that comes back keeps what was known of the cores it used
   assert.deepEqual(leaseOf(made, 1).coresUsed, { jobs: 11, last: 1, wasFixed: true });
 });
 
+test("HEY-576: a lease that was fixed, came back and is parked again is booked with all it held when its parker is gone", () => {
+  const made = parked({ jobs: 8 });
+  back(made, "suite");
+  const parker = {};
+  made.desk.unpark(1, SUITE);
+  made.desk.park(1, parker);
+  made.desk.unpark(1, parker);
+  assert.equal(leaseOf(made, 1).jobs, 8);
+});
+
 /** By `op`, the lease that `ask` got is booked again on the 6 cores that are free, with its memory. */
 function assertStartsOnSix(ask: Partial<Ask>, op: BackOp): void {
   const made = parked(ask);

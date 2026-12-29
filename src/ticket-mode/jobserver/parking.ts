@@ -15,10 +15,10 @@ import { isBookedWhole, resumedAs, resumedSize, resumption } from "./resumed-lea
 /** Whether `lease` is parked: it has given back what it had. PURE. */
 export const isParked = (lease: Lease): lease is ParkedLease => lease.parked !== undefined;
 
-/** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528). PURE. */
+/** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528), but one that was fixed remembers all it holds, which `unpark` books again (HEY-576). PURE. */
 export function parkedLease(lease: Lease): Lease {
   if (lease.parked !== undefined) return lease;
-  const kept = isWide(lease) ? Math.min(lease.jobs, lease.elastic.startedJobs) : lease.jobs;
+  const kept = isWide(lease) && lease.coresUsed?.wasFixed !== true ? Math.min(lease.jobs, lease.elastic.startedJobs) : lease.jobs;
   return { ...lease, jobs: 0, memoryBytes: 0, parked: { jobs: kept, memoryBytes: lease.memoryBytes } };
 }
 
