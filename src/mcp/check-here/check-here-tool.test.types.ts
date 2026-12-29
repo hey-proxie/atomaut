@@ -9,3 +9,6 @@ export type Sent = Readonly<{ body?: unknown }>;
 
 /** The part of `check_in`'s detail that tells of the checks run here. */
 export type CheckInDetail = Readonly<{ checksHere: readonly HereView[] }>;
+
+/** A trimmed detail of `check_in`, with what it left out. */
+export type CheckInTrimmed = CheckInDetail & Readonly<{ changes: readonly unknown[]; omitted: unknown }>;

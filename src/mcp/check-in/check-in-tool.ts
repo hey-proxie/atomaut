@@ -5,6 +5,7 @@
  */
 import { detailText } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
+import type { HereView } from "../check-here/check-here.types.ts";
 import { checksHerePart, checksInWindow } from "../check-here/check-in-part.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { readTool } from "../read-tools.ts";
@@ -29,12 +30,12 @@ const SINCE_REFUSAL = "since must be an ISO time, such as 2026-12-04T18:00:00Z, 
 const SINCE_SCHEMA = { type: ["string", "number"], description: `what changed and which errors repeat are told from here: an ISO time, or a number of minutes back from now; ${DEFAULT_MINUTES} when not given` } as const;
 
 const LISTS: readonly TrimmableList[] = [
+  { path: ["checksHere"], drop: "back", keyOf: (check) => (check as HereView).id, get: () => "check_here with each id under keys" },
   { path: ["changes"], drop: "front", get: () => "board_log with a later since" },
   { path: ["items"], drop: "back", get: () => "needs_attention with detail: true" },
   { path: ["unqueued"], drop: "back", get: () => "check_in without detail" },
   { path: ["paperworkHolds"], drop: "back", get: () => "pr on each pull request" },
   { path: ["postponedChecks"], drop: "back", get: () => "check_in without detail" },
-  { path: ["checksHere"], drop: "back", get: () => "check_here with each id" },
 ];
 
 /**

@@ -14,7 +14,7 @@ import type { ToolAnswer } from "../protocol.types.ts";
 import { boardTools } from "../server.ts";
 import { isBoardMcpTool, MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "../tool-names.ts";
 import type { ChecksHereRead, HereView } from "./check-here.types.ts";
-import type { CheckInDetail, Refused, Sent } from "./check-here-tool.test.types.ts";
+import type { CheckInDetail, CheckInTrimmed, Refused, Sent } from "./check-here-tool.test.types.ts";
 import { checkHereTools } from "./check-here-tool.ts";
 import { checksHerePart } from "./check-in-part.ts";
 
@@ -125,15 +125,34 @@ test("HEY-580: check_in shows the 3 newest results whole, then a line for each o
   const atStart = endedAgo("h4", 20);
   assert.deepEqual(partOf([atStart, endedAgo("h9", 21), under, endedAgo("h1", 1), endedAgo("h3", 3), endedAgo("h2", 2)]), [
     "Checks run here for other tickets:", "TEXT h1", "", "TEXT h2", "", "TEXT h3", "",
-    "- h4 for A11-7: FAILED, ended 17:40Z: check_here {\"id\": \"h4\"}",
-    "- h8 for A11-8: queued, waiting for the login",
+    "Not shown whole:\n- h4 for A11-7: FAILED, ended 17:40Z: check_here {\"id\": \"h4\"}\n- h8 for A11-8: queued, waiting for the login",
   ]);
 });
 
 test("HEY-580: check_in says nothing of checks when there are none, and why when they were not read", () => {
   assert.deepEqual(partOf([]), []);
   assert.deepEqual(partOf([endedAgo("h9", 30)]), []);
-  assert.deepEqual(partOf([{ id: "h8", from: "A11-8", check: "c", minutes: 10, askedAt: 0, state: "running" }]), ["Checks run here for other tickets:", "- h8 for A11-8: running, with 10 minutes from its start"]);
+  assert.deepEqual(partOf([{ id: "h8", from: "A11-8", check: "c", minutes: 10, askedAt: 0, state: "running" }]), ["Checks run here for other tickets:", "Not shown whole:\n- h8 for A11-8: running, with 10 minutes from its start"]);
   assert.deepEqual(checksHerePart({ value: null, failure: "no route" }, 0), ["Checks run here: not read (no route)"]);
   assert.deepEqual(checksHerePart({ value: null, failure: null }, 0), ["Checks run here: not read (not served)"]);
+});
+
+test("HEY-580: the lines of older results are cut to their room", () => {
+  const many = Array.from({ length: 200 }, (_, index) => endedAgo(`h${index}`, 1));
+  const section = partOf(many).join("\n");
+  assert.ok(section.length < 2000, String(section.length));
+});
+
+test("HEY-580: a detail that is too large drops check results before anything else, and names them", async () => {
+  const checks = Array.from({ length: 100 }, (_, index) => ({ ...endedAgo(`h${index}`, 1), text: "x".repeat(4000) }));
+  const routes = { "GET /api/checks-here": { checks } };
+  const change = { key: "A11-600", kind: "started", model: "opus", effort: "high", instance: null, at: NOW };
+  const board = fakeBoard({ ...routes, [`GET /api/run-changes?since=${NOW - 20 * 60_000}`]: { changes: [change], latest: {} } });
+  const checkIn = present(boardTools(board, { now: () => NOW }).find(({ name }) => name === "check_in"), "check_in");
+  const answer = await checkIn.call({ detail: true });
+  const detail = JSON.parse(answer.text) as CheckInTrimmed;
+  assert.equal(detail.changes.length, 1);
+  assert.ok(detail.checksHere.length < 100);
+  assert.match(JSON.stringify(detail.omitted), /check_here with each id under keys/);
+  assert.ok(JSON.stringify(detail.omitted).includes('"h99"'), JSON.stringify(detail.omitted));
 });
