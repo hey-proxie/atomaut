@@ -10,6 +10,8 @@
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *
+ * AN ASK THAT NAMED NO CORES BOOKS WHAT ITS COMMAND WAS SEEN TO USE (HEY-581, `learnt-cores.ts`), and its lease grows when the command is busy.
+ *
  * A SUITE'S ASK (HEY-552, `suite-asks.ts`) takes its least cores on a host under no pressure, the first asked first. A lease not asked for as a suite's is parked and booked again as one (`suite`).
  *
  * AN ELASTIC LEASE THAT NAMED A LEAST GIVES CORES BACK to a round that waits for CPU and to an ask that has waited a minute (HEY-526, `called-back.ts`).
@@ -44,6 +46,7 @@ import { heldBackLeases } from "./held-back.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import { watchedUse } from "./idle-cores.ts";
 import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Lease, Ledger, Look, QueueWords, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk, Wanted } from "./index.types.ts";
+import { asLearntLease, learntWanted } from "./learnt-cores.ts";
 import { leaseMemory } from "./lease-memory.ts";
 import type { LeaseMemory } from "./lease-memory.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
@@ -343,7 +346,8 @@ export class Desk {
   #owedTo(waiter: Waiter, look: Look): Wanted {
     const sized = sizedOn(this.#judging, waiter, look);
     const least = leastNow(this.#judging, waiter);
-    return least === null || least >= sized.jobs ? sized : cutAsk(this.#seams.peaks(), waiter.ask, { sized, jobs: least });
+    const wanted = least === null || least >= sized.jobs ? sized : cutAsk(this.#seams.peaks(), waiter.ask, { sized, jobs: least });
+    return learntWanted(this.#seams.peaks(), waiter, { wanted, sample: look.sample });
   }
 
   /** A lease made again for the elastic holder that `ask` names, which a restarted board holds none for, on the ledger; null when that process is gone. */
@@ -442,7 +446,8 @@ export class Desk {
     if (waiter.resumes !== undefined) return this.#book(waiter, wanted);
     const made = { ...leaseOf(this.#maker(), waiter, wanted), ...mark, ...givingBack(waiter.ask) };
     const sized = isElasticAsk(waiter.ask) ? { ...made, elastic: elasticOf(this.#seams.peaks(), waiter.ask, wanted) } : made;
-    const lease = waiter.ask.suite === true ? asStarted(sized, waiter.ask, this.#look().sample) : sized;
+    const learnt = asLearntLease(sized);
+    const lease = waiter.ask.suite === true ? asStarted(learnt, waiter.ask, this.#look().sample) : learnt;
     this.#add(lease);
     waiter.reply({ ok: true, lease });
   }

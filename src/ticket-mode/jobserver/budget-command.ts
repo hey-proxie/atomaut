@@ -34,6 +34,7 @@ import { holderWords, smallWords } from "./elastic.ts";
 import { heldBackWords } from "./held-back.ts";
 import { idleCoresWords } from "./idle-cores.ts";
 import type { Ask, BudgetRequest, CommandDependencies, LeaseAsk, NextAllowed, Share, ShareTold, StoppedAsk } from "./index.types.ts";
+import { bookedCoresWords, learntLineWords } from "./learnt-cores.ts";
 import { bookedLine } from "./lease-memory.ts";
 import { oneProcessCommand, pastWrappers } from "./one-process.ts";
 import { parkedWords } from "./parking.ts";
@@ -119,11 +120,11 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
   return asked.ok ? asked.value : { ...(await dependencies.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `idleCores`, `parked` or `givingBack` cores, of `unleasedHolders` of a suite slot and each ask that is `waiting`, then its `note` when it has one. The `leases` say what each has booked and uses. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [], leases = [], unleasedHolders = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `learnt`, `idleCores`, `parked` or `givingBack` cores, of `unleasedHolders` of a suite slot and each ask that is `waiting`, then its `note` when it has one. The `leases` say what each has booked and uses. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [], leases = [], learnt = [], unleasedHolders = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...unleasedHolders.map(unleasedHolderWords), ...leases.map(bookedLine), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...learnt.map(learntLineWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...unleasedHolders.map(unleasedHolderWords), ...leases.map(bookedLine), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `dependencies`: a lease that outlives this process, its id on stdout, for what `request` names. */
@@ -239,7 +240,8 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
   const unit = runUnitOf(dependencies);
   const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
   const scope = await scopeFor(dependencies, unit);
-  const ask = await asked(dependencies, asSized(request, oneProcess, dependencies.cwd()), { name, scope });
+  const sized = await asked(dependencies, asSized(request, oneProcess, dependencies.cwd()), { name, scope });
+  const ask = isLearningCores(request, oneProcess) ? { ...sized, learnCores: true } : sized;
   return { ask, command, inRun: unit !== null, scope, ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
 }
 
@@ -281,6 +283,9 @@ const isTestRun = (command: readonly string[]): boolean => isYielding(command) &
 
 /** Whether a request names none of `jobs`, `minJobs`, `single` and `elastic`, so the command may be read for the cores it needs (HEY-434). PURE. */
 const isNamingNoCores = ({ jobs, minJobs, single, elastic }: BudgetRequest): boolean => jobs === undefined && minJobs === undefined && !single && !elastic;
+
+/** Whether the lease of a request, whose command was read as `oneProcess` or not, may be booked at the cores its command was seen to use (HEY-581): its caller named no `jobs`, `single`, `elastic`, `wide` or `suite`, and its `command` is no break check. It is judged by what the caller named, so a suite read as one from its command is included. PURE. */
+const isLearningCores = ({ jobs, single, elastic, wide, suite, command }: BudgetRequest, oneProcess: string | null): boolean => jobs === undefined && !single && !elastic && wide !== true && suite !== true && oneProcess === null && !isBreakCheck(command);
 
 /** Why the command read as `oneProcess` was given one core, and what asks for more; nothing for a command not read as one. PURE. */
 const oneCoreWords = (oneProcess: string | undefined): string =>
@@ -326,6 +331,7 @@ async function runShared(dependencies: CommandDependencies, shared: Shared): Pro
   const share = await namedWait(dependencies, () => shareWhenFree(dependencies, shared));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true, goesBack: scope !== null }) + oneCoreWords(shared.oneProcess));
+  if (share.learnt !== undefined) dependencies.err(`budget: ${bookedCoresWords(share.jobs, share.learnt)}`);
   sayUncapped(dependencies, shared);
   return underShare(dependencies, share, shared);
 }

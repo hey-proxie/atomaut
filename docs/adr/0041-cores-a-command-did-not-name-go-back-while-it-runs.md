@@ -5,7 +5,7 @@ A command under `budget run` with no `--jobs` booked every free core until it en
 ## Considered options
 
 - **Read scripts as well as command lines.** Each kind of script, Makefile or program would be one more special case, and one that is not read still holds the host.
-- **Give such a command fewer cores at the start.** A test suite sizes its pool once, so it would stay small for its whole run on a free host.
+- **Give such a command fewer cores at the start.** A test suite sizes its pool once, so it would stay small for its whole run on a free host. ADR 0044 does this now, and keeps the pool's size, so that reason no longer applies.
 - **A shorter window.** Replayed over 31 recorded runs that used 2 cores or more, a window of 80 s took cores that 15 of them needed again, 120 s did so to 8, 160 s to 4 and 200 s to 2.
 - **A longer window.** At 5 minutes and more, a full host with idle processors lasts longer than the 5 minutes the ticket allows.
 - **Take cores from commands that named `--jobs` too.** They stated a need, so `atomaut budget` only says that they are mostly idle.

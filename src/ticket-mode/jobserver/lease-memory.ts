@@ -8,7 +8,8 @@ import type { Sample } from "../host-pressure/sample.types.ts";
 import { gigabytes } from "./budget.ts";
 import { holderWords } from "./elastic.ts";
 import type { Lease, Ledger } from "./index.types.ts";
-import type { LeaseMemory } from "./lease-memory.types.ts";
+import type { LeaseCores, LeaseMemory } from "./lease-memory.types.ts";
+import { isOfLease } from "./lease-parts.ts";
 import { scopeBytes } from "./ledger.ts";
 import { isParked } from "./parking.ts";
 
@@ -24,6 +25,13 @@ export function leaseMemory(ledger: Ledger, sample: Sample): LeaseMemory[] {
 export function usedOf({ scope }: Pick<Lease, "scope">, sample: Sample): Pick<LeaseMemory, "usedBytes"> {
   const used = scope === undefined || "unavailable" in sample ? null : scopeBytes(scope, sample);
   return used === null ? {} : { usedBytes: used };
+}
+
+/** The cores that the `scope` of a lease and its parts use by `sample`, as `usedCores`, or nothing when that cannot be seen. PURE. */
+export function usedCoresOf({ scope }: Pick<Lease, "scope">, sample: Sample): LeaseCores {
+  if (scope === undefined || "unavailable" in sample) return {};
+  const figures = sample.scopes.filter((each) => isOfLease(each.scope, scope)).flatMap(({ cores }) => (cores === undefined ? [] : cores));
+  return figures.length === 0 ? {} : { usedCores: figures.reduce((sum, cores) => sum + cores, 0) };
 }
 
 /** The line `atomaut budget` prints for the lease of `name`, held by the run `unit` or the `service`: its `bookedBytes`, and its `usedBytes` when they are seen. PURE. */

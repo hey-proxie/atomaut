@@ -64,7 +64,7 @@ export const keysOfLease = ({ name, command }: Pick<Lease, "name" | "command">):
 export const learntTotal = (peaks: Peaks, ask: Ask): number | undefined => expectedPeak(peaks, [historyKey(peaks, ask)])?.memoryBytes;
 
 /** The key of the history of a command in `peaks`: that of what it is (`command`), else that of its `name`. PURE. */
-function historyKey(peaks: Peaks, { name, command }: Pick<Ask, "name" | "command">): string {
+export function historyKey(peaks: Peaks, { name, command }: Pick<Ask, "name" | "command">): string {
   return command === undefined || peaks[learntKey(command)] === undefined ? commandKey(name) : learntKey(command);
 }
 

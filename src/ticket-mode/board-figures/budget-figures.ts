@@ -9,11 +9,11 @@ import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
-import { usedOf } from "../jobserver/lease-memory.ts";
+import { usedCoresOf, usedOf } from "../jobserver/lease-memory.ts";
 import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
 import { isWaitingForCores } from "../jobserver/waiting.ts";
-import type { BudgetReads, CoreReads, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
+import type { BudgetReads, CoreReads, LeaseUse, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
 
 /** The most values of `name` that one figure keeps, {@link OTHER} included; the 0 of a name that has gone comes on top. */
 export const MAX_NAMES = 20;
@@ -77,21 +77,27 @@ function couldHoldSamples(sample: MakeSample, couldHold: HostView["couldHold"]):
 /** The figures with a `name`, each with the values it adds up and how: the leases of the `host`, named by the ticket key prefixes `teams`, and the asks `forCores`. PURE. */
 function namedFigures({ host, teams }: BudgetReads, forCores: readonly WaitingAsk[]): NamedFigure[] {
   const leases = leaseFigures(host, teams);
-  const used = leases.flatMap(({ name, usedBytes }) => (usedBytes === undefined ? [] : { name, value: usedBytes }));
   const asks = askFigures(forCores, teams);
   return [
     { name: "atomaut_cores_leased", values: leases.map(({ name, jobs }) => ({ name, value: jobs })), add: sum },
+    usedFigure("atomaut_cores_lease_used", leases.map(({ name, usedCores }) => ({ name, value: usedCores }))),
     { name: "atomaut_memory_leased_bytes", values: leases.map(({ name, memoryBytes }) => ({ name, value: memoryBytes })), add: sum },
-    { name: "atomaut_memory_lease_used_bytes", values: used, add: sum, held: new Set(leases.filter(({ usedBytes }) => usedBytes === undefined).map(({ name }) => name)) },
+    usedFigure("atomaut_memory_lease_used_bytes", leases.map(({ name, usedBytes }) => ({ name, value: usedBytes }))),
     { name: "atomaut_core_waits", values: asks.map(({ name }) => ({ name, value: 1 })), add: sum },
     { name: "atomaut_core_wait_longest_seconds", values: asks.map(({ name, seconds }) => ({ name, value: seconds })), add: longest },
   ];
 }
 
-/** The name, jobs, booked memory and, when seen, used memory of each lease of the `host`, named by the ticket key prefixes `teams`. PURE. */
+/** The figure `name` of what the leases use, of the `values` that are seen; a lease's name whose use is not seen is held, so it is not sent as 0. PURE. */
+function usedFigure(name: string, values: readonly LeaseUse[]): NamedFigure {
+  const seen = values.flatMap(({ name: lease, value }) => (value === undefined ? [] : { name: lease, value }));
+  return { name, values: seen, add: sum, held: new Set(values.filter(({ value }) => value === undefined).map((each) => each.name)) };
+}
+
+/** The name, jobs, booked memory and, when seen, used memory and cores of each lease of the `host`, named by the ticket key prefixes `teams`. PURE. */
 function leaseFigures(host: HostView | undefined, teams: ReadonlySet<string>) {
   if (host === undefined) return [];
-  return host.ledger.map((lease) => ({ name: cleanedName(lease.name, teams), jobs: lease.jobs, memoryBytes: lease.memoryBytes, ...usedOf(lease, host.sample) }));
+  return host.ledger.map((lease) => ({ name: cleanedName(lease.name, teams), jobs: lease.jobs, memoryBytes: lease.memoryBytes, ...usedOf(lease, host.sample), ...usedCoresOf(lease, host.sample) }));
 }
 
 /** The name, by the ticket key prefixes `teams`, and the seconds waited of each of the asks `forCores`. PURE. */

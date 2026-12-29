@@ -9,11 +9,23 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bookedBytes } from "../jobserver/booking.ts";
 import { COMMANDS_KEPT, expectedPeak, expectedPerJob, isUnknownKind, learntKey, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
 import type { KeysOfUnit, Peak, Peaks } from "./peaks.types.ts";
+import type { ScopeSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 const RUN = `${UNIT}-100.scope`;
 const COMMAND = `${UNIT}-cmd-200.scope`;
+
+/** A look at `at` whose command scope has used `seconds` of CPU, with `over` for what else the scope says. */
+const commandLook = (at: number, seconds: number, over: Partial<ScopeSample> = {}) => hostSample({ at, scopes: [scopeSample({ unit: UNIT, scope: COMMAND, bytes: 100, cpuUsec: seconds * 1_000_000, ...over })] });
+
+/** The busiest stretch recorded of a command seen at `looks` and then gone. */
+function busiestOf(...looks: ReturnType<typeof commandLook>[]): Peak["busiest"] {
+  const { told, see } = learner();
+  for (const each of looks) see(each);
+  see(hostSample({ at: (looks.at(-1)?.at ?? 0) + 5000 }));
+  return told[0][1].busiest;
+}
 
 /** A learner that names each run by `run` and knows the one command, and what it was told. */
 function learner(run: KeysOfUnit = () => ["run:worker:a/x"]) {
@@ -29,7 +41,7 @@ test("HEY-143: a run's peak is its own scopes, a command's its own, each recorde
   see(hostSample({ at: 10_000, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 800, cpuUsec: 10_000_000 }), scopeSample({ unit: UNIT, scope: COMMAND, bytes: 100, cpuUsec: 11_000_000 })] }));
   assert.deepEqual(told, []);
   see(hostSample({ at: 15_000, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 800, cpuUsec: 10_000_000 })] }));
-  assert.deepEqual(told, [[["cmd:suite"], { memoryBytes: 4500, cores: 2, at: 15_000 }]]);
+  assert.deepEqual(told, [[["cmd:suite"], { memoryBytes: 4500, cores: 2, at: 15_000, busiest: { cores: 2, of: 16 } }]]);
   see(hostSample({ at: 20_000 }));
   assert.deepEqual(told[1], [["run:worker:a/x"], { memoryBytes: 1200, cores: 0.67, at: 20_000 }]);
 });
@@ -99,7 +111,7 @@ test("HEY-172: a run's peak leaves out the heavy command it ran, which is record
   see(hostSample({ at: 0, scopes: [{ ...run, cpuUsec: 0 }, scopeSample({ unit: UNIT, scope: COMMAND, bytes: 5000, cpuUsec: 0 })] }));
   see(hostSample({ at: 10_000, scopes: [{ ...run, cpuUsec: 10_000_000 }, scopeSample({ unit: UNIT, scope: COMMAND, bytes: 5000, cpuUsec: 40_000_000 })] }));
   see(hostSample({ at: 20_000 }));
-  assert.deepEqual(told, [[["run:worker:a/x"], { memoryBytes: 500, cores: 1, at: 20_000 }], [["cmd:suite"], { memoryBytes: 5000, cores: 4, at: 20_000 }]]);
+  assert.deepEqual(told, [[["run:worker:a/x"], { memoryBytes: 500, cores: 1, at: 20_000 }], [["cmd:suite"], { memoryBytes: 5000, cores: 4, at: 20_000, busiest: { cores: 4, of: 16 } }]]);
 });
 
 const UNKNOWN = "run:worker:unknown/Ticket mode";
@@ -287,3 +299,33 @@ function twoLeases() {
   const see = peakLearner({ run: () => [], command: (scope) => names.get(scope) ?? [] }, (keys, peak) => { told.push([keys, peak]); });
   return { told, see };
 }
+
+test("HEY-581: a command keeps the most cores it used between two looks, with the quota it had then", () => {
+  const looks = [commandLook(0, 0, { quota: 11 }), commandLook(5000, 25, { quota: 8 }), commandLook(10_000, 30, { quota: 4 })];
+  assert.deepEqual(busiestOf(...looks), { cores: 5, of: 8 });
+});
+
+test("HEY-581: a scope with no quota could use the host's cores, and a stretch its quota stopped says so", () => {
+  assert.deepEqual(busiestOf(commandLook(0, 0), commandLook(5000, 10)), { cores: 2, of: 16 });
+  assert.deepEqual(busiestOf(commandLook(0, 0, { quota: 4 }), commandLook(5000, 10, { quota: 4, throttledShare: 0.5 })), { cores: 2, of: 4, held: true });
+});
+
+test("HEY-581: a gap under 4.5 seconds is counted with the next, so it shows no peak that was none", () => {
+  assert.deepEqual(busiestOf(commandLook(0, 0), commandLook(1000, 8), commandLook(5000, 10)), { cores: 2, of: 16 });
+  assert.deepEqual(busiestOf(commandLook(0, 0), commandLook(4500, 9)), { cores: 2, of: 16 });
+});
+
+test("HEY-581: a run seen once or for under 4.5 seconds, and a command with parts of its own, have no figure", () => {
+  assert.equal(busiestOf(commandLook(0, 0)), undefined);
+  assert.equal(busiestOf(commandLook(0, 0), commandLook(4000, 8)), undefined);
+  const part = scopeSample({ unit: UNIT, scope: `${UNIT}-cmd-2001-break-check.scope`, bytes: 100, cpuUsec: 0 });
+  const whole = commandLook(5000, 10);
+  assert.equal(busiestOf(commandLook(0, 0), { ...whole, scopes: [...whole.scopes, part] }), undefined);
+});
+
+test("HEY-581: the busiest stretch is read back from the file, one that is no record is left out, and an earlier file loads", async () => {
+  const stateDirectory = temporaryDirectory("peaks-");
+  const kept = { ...peak(100), busiest: { cores: 2, of: 4 } };
+  await savePeaks(stateDirectory, { "cmd:suite": [peak(1), kept, { ...peak(2), busiest: { cores: 2, of: 0 } }, { ...peak(3), busiest: { of: 4 } as never }] });
+  assert.deepEqual(loadPeaks(stateDirectory)["cmd:suite"], [peak(1), kept]);
+});

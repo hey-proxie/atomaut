@@ -18,8 +18,9 @@ import { present } from "../../lib/present.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
+import { isHeld } from "../jobserver/held-back.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "../jobserver/lease-parts.ts";
-import type { Expected, Look, LookName, Peak, PeakFigure, PeakKeys, PeakRecord, Peaks, SampleLook, Seen, Tracked, WithJobs } from "./peaks.types.ts";
+import type { Busiest, Expected, Look, LookName, Peak, PeakFigure, PeakKeys, PeakRecord, Peaks, SampleLook, Seen, Stretches, Tracked, WithJobs } from "./peaks.types.ts";
 import type { ScopeSample } from "./sample.types.ts";
 
 
@@ -35,6 +36,11 @@ export const PEAKS_KEPT = 20;
 /** The newest peaks of a key that say what to expect of it, with {@link HEADROOM} for growth: see {@link expectedPeak} for which of them. */
 const PEAKS_JUDGED = 5;
 const HEADROOM = 1.2;
+
+/** The shortest time between two looks that a command's use is counted over (HEY-581): a shorter gap would show a peak that was none. */
+const STRETCH_LEAST_MS = 4500;
+
+const USEC_PER_MS = 1000;
 
 
 /** What one job of the command known by `key` in `peaks` took, from the newest peaks that say how many jobs made them, with {@link HEADROOM}; null while none does. PURE. */
@@ -130,7 +136,10 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 }
 
 /** Whether `value` is a peak. PURE. */
-const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs));
+const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs)) && (value.busiest === undefined || isBusiest(value.busiest));
+
+/** Whether `value` is the record of a busiest stretch. PURE. */
+const isBusiest = (value: unknown): value is Busiest => isRecord(value) && Number.isFinite(value.cores) && Number.isFinite(value.of) && (value.of as number) > 0;
 
 /** Write `peaks` to the file at `stateDirectory`, over a neighbour renamed onto it, and remove the {@link CHARGED_PEAKS_FILE}. THROWS when it cannot be written. */
 export function savePeaks(stateDirectory: string, peaks: Peaks): Promise<void> {
@@ -147,9 +156,9 @@ export function savePeaks(stateDirectory: string, peaks: Peaks): Promise<void> {
 export function peakLearner(keys: PeakKeys, record: PeakRecord): SampleLook {
   const runs = new Map<string, Tracked>();
   const commands = new Map<string, Tracked>();
-  return ({ at, scopes }) => {
+  return ({ at, scopes, cores }) => {
     follow(runs, runsOf(scopes), { at, record, keys: keys.run });
-    follow(commands, commandsOf(scopes), { at, record, keys: keys.command, ...(keys.jobs !== undefined && { jobs: keys.jobs }) });
+    follow(commands, commandsOf(scopes), { at, record, hostCores: cores, keys: keys.command, ...(keys.jobs !== undefined && { jobs: keys.jobs }) });
   };
 }
 
@@ -174,7 +183,21 @@ function looked(tracked: Tracked | undefined, seen: Seen, look: Look & Readonly<
   const memoryBytes = Math.max(tracked?.memoryBytes ?? 0, seen.memoryBytes);
   const jobs = look.jobs?.(look.name) ?? tracked?.jobs;
   const parts = Math.max(tracked?.parts ?? 0, seen.parts);
-  return { keys: named, ...(jobs !== undefined && { jobs }), parts, memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
+  return { keys: named, ...(jobs !== undefined && { jobs }), parts, memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen), ...stretchesAfter(tracked, seen, look) };
+}
+
+/** The busiest stretch of a command `tracked`, brought up to what is seen of its `scopes`, the first its `own`, at the time `at`; nothing for a run, which names no `hostCores`, or for a scope that cannot be read. PURE. */
+function stretchesAfter(tracked: Tracked | undefined, { scopes }: Seen, { at, hostCores }: Look): Stretches {
+  const own = scopes[0];
+  const kept: Stretches = { ...(tracked?.counted !== undefined && { counted: tracked.counted }), ...(tracked?.busiest !== undefined && { busiest: tracked.busiest }) };
+  if (hostCores === undefined || own.cpuUsec === null) return kept;
+  const counted = { at, usec: own.cpuUsec };
+  if (kept.counted === undefined) return { ...kept, counted };
+  const ms = at - kept.counted.at;
+  if (ms < STRETCH_LEAST_MS) return kept;
+  const cores = Math.round(((counted.usec - kept.counted.usec) / (ms * USEC_PER_MS)) * 100) / 100;
+  if (cores <= (kept.busiest?.cores ?? -1)) return { ...kept, counted };
+  return { counted, busiest: { cores, of: own.quota ?? hostCores, ...(isHeld(own) && { held: true as const }) } };
 }
 
 /** The CPU time of each scope of `tracked`, brought up to the `scopes` seen. PURE. */
@@ -188,11 +211,11 @@ function cpuAfter(tracked: Tracked | undefined, { scopes }: Seen): Tracked["cpu"
 
 /** The peak of `tracked`, a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` that made it and each scope's `cpu`, gone `at` a time. PURE. */
 function peakOf(tracked: Tracked, at: number): Peak {
-  const { memoryBytes, from, to, cpu } = tracked;
+  const { memoryBytes, from, to, cpu, parts, busiest } = tracked;
   const jobs = jobsOf(tracked);
   const usec = cpu.values().reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;
-  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs !== undefined && { jobs }) };
+  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs !== undefined && { jobs }), ...(busiest !== undefined && parts === 0 && { busiest }) };
 }
 
 /** The jobs that made the memory of `tracked`: the `jobs` its lease held, but for break-check's own lease, told by its `keys`, no more than the copies it had (`parts`), when any were seen. PURE. */

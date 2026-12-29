@@ -44,3 +44,6 @@ export type HoldCase = Readonly<{ name: string; reason: HoldReason; over?: Parti
 
 /** What the figures of the cores are worked out from: the host as `read`, its `ledger`, and the cores `held` by live runs. */
 export type CoreReads = Readonly<{ read: HostSample; ledger: Ledger; held: number }>;
+
+/** What the leases of one name use, left out when that cannot be seen. */
+export type LeaseUse = Readonly<{ name: string; value: number | undefined }>;
