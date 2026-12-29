@@ -12,8 +12,8 @@ export type Pending = Readonly<{ withdraw: () => void }>;
 /** When an ask that waits last began to be passed over (`from`), and, for a suite, when a later one first started past it (`passedAt`, HEY-552). */
 export type Patience = { from: number; passedAt?: number };
 
-/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. `below` marks a suite that waits only for the host, beside one already running under its lease (HEY-552). */
-export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption; below?: true }>;
+/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. `below` marks a suite that waits only for the host, beside one already running under its lease (HEY-552). A `resume` has its lease's `since`, and `askedAt` says when it was asked. */
+export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption; below?: true; askedAt?: number }>;
 
 /** What an ask that books a parked lease again asks for: the lease, what it wants of it, and the `least` cores it takes when it takes fewer than it wants. */
 export type Resumption = Readonly<{ id: string; wanted: Wanted; least?: number }>;

@@ -4,6 +4,7 @@ import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import type { Choice } from "./choice.types.ts";
 import type { ReadCopy } from "./copy-use.types.ts";
 import type { RunWait, ScopeWatch } from "./copy-watch.types.ts";
+import type { GaveWay, Slot } from "./give-way.types.ts";
 import type { CopyKind, CopyPart, Held, Shares, TakePart } from "./held-cores.types.ts";
 
 /** One run of changed lines: the new file's lines `from` to `to`, both counted, and the text the old file had in their place. */
@@ -191,6 +192,8 @@ export type TrialResults = Readonly<{
   broken?: Broken;
   /** How long the runs that were looked at waited, where the copies were looked at. */
   waits?: readonly RunWait[];
+  /** How often and how long the check gave way to other runs. */
+  gaveWay?: GaveWay;
 }>;
 
 /** The words of each kind of outcome, or null for one that gets no row. */
@@ -293,8 +296,8 @@ export type Listing = Readonly<{ faults: readonly Fault[]; changedLines: Readonl
 /** The paths of a checkout, from its root, that a copy links to: the `node_modules` directories, and whatever `--link` named. */
 export type Linked = Readonly<{ packages: readonly string[]; paths: readonly string[] }>;
 
-/** What the faults are tried from, `jobs` at a time. `since` is when the whole run's time started. */
-export type Plan = Found & Readonly<{ jobs: number; since: number }>;
+/** What the faults are tried from, `jobs` at a time, in the suite `slot`. `since` is when the whole run's time started. */
+export type Plan = Found & Readonly<{ jobs: number; since: number; slot: Slot }>;
 
 export type CanScope = (properties: readonly string[]) => Promise<boolean>;
 
@@ -392,7 +395,7 @@ export type Isolated = Readonly<{ directory: string; root: string; job: number; 
 export type CopyOptions = Readonly<{ linked: Linked; leftOut: string | null; folder: string }>;
 
 /** Where the faults are tried, what stops them, and who is told of each as it settles. */
-export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: OnSettled; looked?: Looked | undefined }>;
+export type Trying = Readonly<{ directory: string; stop: AbortSignal; onSettled?: OnSettled; looked?: Looked | undefined; settledBefore?: number }>;
 
 /** What the copies of a trial are looked at with: what reads them, and the tree of the first one, which a further copy must have too. */
 export type Looked = Readonly<{ read: ReadCopy; tree: string }>;

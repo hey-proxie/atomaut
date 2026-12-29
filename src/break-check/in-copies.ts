@@ -5,8 +5,11 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { present } from "../lib/present.ts";
-import { MEMORY_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { hasSlotHolderBelow, slotDirectory } from "../suite-slots/suite-slot-record.ts";
+import { MEMORY_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
+import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
@@ -15,15 +18,19 @@ import type { ReadCopy } from "./copy-use.types.ts";
 import { CopyWatch } from "./copy-watch.ts";
 import type { Leave } from "./copy-watch.types.ts";
 import { FurtherCopies } from "./further-copies.ts";
+import { gateOf, gaveWayNotes, tallyOf } from "./give-way.ts";
+import type { Gate } from "./give-way.types.ts";
+import { leaseOf, whoWaits } from "./give-way-board.ts";
 import { heldBy } from "./held-cores.ts";
 import type { Held } from "./held-cores.types.ts";
-import type { Copying, Jobs, LookNow } from "./in-copies.types.ts";
+import type { Copying, Jobs, LookNow, Timing } from "./in-copies.types.ts";
 import type { BreakCheckDependencies, Copied, CopyTrial, Fault, Found, Journal, Keeping, OnSettled, Options, Plan, Remaining, Reported, Run, ScopeName, Selection, Team, TrialResults, Tried, Trying } from "./index.types.ts";
 import { isolationOf, unsafeWithoutSandbox } from "./isolation.ts";
 import { openJournal } from "./journal.ts";
 import { scopeProperties } from "./limited-run.ts";
 import { isOwnForm } from "./options.ts";
 import { WHOLE_COMMAND } from "./output-verdict.ts";
+import { runClock } from "./run-clock.ts";
 import { runnerOf } from "./runner.ts";
 import { scopeNameOf } from "./scope-name.ts";
 import { heldJobs } from "./share.ts";
@@ -96,7 +103,7 @@ async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, sto
   const prepared = await preparedOf(dependencies, { ...plan, faults });
   const within = withinSelection(faults, prepared.selection, plan.options);
   const results = await triedIn({ ...prepared, plan: { ...prepared.plan, faults: within }, isSandboxed }, stop);
-  const notes = [...plan.notes, ...unsandboxedNotes(unsafe), ...notesOf(prepared.scopeName, within, prepared.selection)];
+  const notes = [...plan.notes, ...unsandboxedNotes(unsafe), ...notesOf(prepared.scopeName, within, prepared.selection), ...gaveWayNotes(results.gaveWay)];
   const stopped = stop.aborted && isOwnForm(plan.options) ? [stoppedWords({ done: results.tried.length, total: faults.length, isFresh: plan.options.isFresh })] : [];
   const report = reportOf({ ...results, isEveryRow: plan.options.faultsFile !== null, choice: plan.choice }, plan.options.memoryBytes, [...notes, ...stopped]);
   return { report, isBroken: results.broken !== undefined };
@@ -178,7 +185,7 @@ async function resumed(trial: CopyTrial, trying: Trying, { journal, before, left
   const jobs = Math.max(1, Math.min(plan.jobs, left.length));
   const settled = [...before];
   const onSettled = keeping({ journal, settled, stop: trying.stop, say: (underWay = jobs) => dependencies.complain(progressWords(settled.length, plan.faults.length, underWay)) });
-  const results = await triedInCopies({ ...trial, plan: { ...plan, jobs, faults: left } }, { ...trying, onSettled });
+  const results = await triedInCopies({ ...trial, plan: { ...plan, jobs, faults: left } }, { ...trying, onSettled, settledBefore: before.length });
   const all = new Map((trying.stop.aborted ? settled : [...before, ...results.tried]).map((each) => [each.fault, each]));
   return { ...results, tried: plan.faults.flatMap((fault) => all.get(fault) ?? []) };
 }
@@ -193,40 +200,68 @@ function keeping({ journal, settled, stop, say }: Keeping): OnSettled {
   };
 }
 
-/** One copy for each job of `trial` beside the first under `directory`, and its faults tried in them until the time ends or `stop` says so; `onSettled` is told of each. `looked` is there where the copies are looked at. */
-async function triedInCopies(trial: CopyTrial, { directory, stop, looked, onSettled }: Trying): Promise<TrialResults> {
+/** One copy for each job of `trial` beside the first under `directory`, and its faults tried in them; `trying` says where, and what stops them. */
+async function triedInCopies(trial: CopyTrial, trying: Trying): Promise<TrialResults> {
   const { plan, selection } = trial;
   if (plan.faults.length === 0) return { tried: [], alreadyFailing: [], problems: [] };
-  const copies = Array.from({ length: plan.jobs }, (_, job) => resolve(directory, `copy-${job}`));
+  const copies = Array.from({ length: plan.jobs }, (_, job) => resolve(trying.directory, `copy-${job}`));
   for (const copy of copies.slice(1)) await makeCopy(plan.root, copy, plan);
-  const deadline = plan.since + plan.options.minutes * MS_PER_MINUTE;
-  const jobs = await jobsIn(trial, { directory, copies, looked, signal: endingAt(deadline, stop) });
-  const now = (): number => (stop.aborted ? Infinity : Date.now());
   const faults = plan.faults.filter((fault) => fault.unrunnable !== undefined || selection.files[fault.file] !== undefined);
-  const results = await runTrials({ faults, tests: selection.files, changed: new Set(plan.changed), isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run: jobs.run, onSettled, helpers: jobs.helpers });
+  return timedTrials(trial, { ...trying, copies, faults });
+}
+
+/**
+ * Try the `faults` of `trial` in the `copies` under `directory` until the run's time ends or `stop` says so; `onSettled` is told of each, `settledBefore` of them (`earlier`) were settled by an earlier run, and `looked` is there where
+ * the copies are looked at.
+ */
+async function timedTrials(trial: CopyTrial, { directory, copies, faults, stop, looked, onSettled, settledBefore: earlier = 0 }: Timing): Promise<TrialResults> {
+  const { plan, selection } = trial;
+  const deadline = plan.since + plan.options.minutes * MS_PER_MINUTE;
+  const clock = runClock();
+  const { counted, done } = tallyOf(earlier, earlier + faults.length, onSettled);
+  const jobs = await jobsIn(trial, { directory, copies, looked, signal: AbortSignal.any([stop, clock.signalAt(deadline)]), clock, done });
+  const now = (): number => (stop.aborted ? Infinity : clock.now());
+  const results = await runTrials({ faults, tests: selection.files, changed: new Set(plan.changed), isWholeCommand: selection.isWholeCommand, jobs: plan.jobs, deadline, now, run: jobs.run, onSettled: counted, helpers: jobs.helpers });
   return ended(jobs, results);
 }
 
-/** The `results` of a trial, with what the looks of its `watch` saw, once `settle` has left the lease as it was named. */
-async function ended({ settle, watch }: Jobs, results: TrialResults): Promise<TrialResults> {
+/** The `results` of a trial, with what the looks of its `watch` saw and how often its `gate` gave way, once `settle` has left the lease as it was named. */
+async function ended({ settle, watch, gate }: Jobs, results: TrialResults): Promise<TrialResults> {
   await settle?.();
-  return watch === undefined ? results : { ...results, waits: watch.waits() };
+  return { ...results, gaveWay: gate.gaveWay(), ...(watch !== undefined && { waits: watch.waits() }) };
 }
 
-/** What runs the jobs of `trial` in the `copies` under `directory`, until `signal` ends them, and, where the copies can be looked at, what starts further ones, as `looked` says. */
-async function jobsIn(trial: CopyTrial, { directory, copies, looked, signal }: Copying): Promise<Jobs> {
+/**
+ * What runs the jobs of `trial` in the `copies` under `directory`, until `signal` ends them, and, where the copies can be looked at, what starts further ones, as `looked` says. Its runs are held back while the check
+ * gives way, which stops the `clock` and says how far it is by `done`.
+ */
+async function jobsIn(trial: CopyTrial, { directory, copies, looked, signal, clock, done }: Copying): Promise<Jobs> {
   const { dependencies, plan } = trial;
   const held = heldBy({ ...dependencies.shares, environment: dependencies.environment, copies: plan.jobs, say: dependencies.complain });
   const watch = looked === undefined ? undefined : watchOf(trial, held, looked.read);
   const isolations = await Promise.all(copies.map((_, job) => isolationIn(trial, directory, job)));
-  const run = runnerIn(trial, { directory, copies, isolations, held, watch, signal });
-  if (looked === undefined || watch === undefined) return { run };
+  const gate = gateIn(trial, held, { signal, clock, done });
+  const run = gate.around(runnerIn(trial, { directory, copies, isolations, held, watch, signal }));
+  if (looked === undefined || watch === undefined) return { run, gate };
   const further = new FurtherCopies({ plan, directory, tree: looked.tree, copies, isolations, isolationOf: (job) => isolationIn(trial, directory, job), say: dependencies.complain, isWanted: () => !signal.aborted && watch.isWanted(), onRefused: () => watch.refuse() });
   const helpers = { join: (team: Team) => watch.join(team), isWanted: () => watch.isWanted(), prepare: (job: number) => further.prepare(job) };
-  return { run, watch, helpers, settle: () => held.settle() };
+  return { run, gate, watch, helpers, settle: () => held.settle() };
 }
 
 const isolationIn = ({ plan, isSandboxed }: CopyTrial, directory: string, job: number): Promise<string[]> => isolationOf({ ...plan, directory, job, isSandboxed });
+
+/**
+ * What holds back the runs of a trial while another run waits for the slot of its `plan` or for its lease, which `dependencies` say and whose cores are `held`. `signal` ends the trials, the `clock` stands while it
+ * gives way, and `done` says how far they are.
+ */
+function gateIn({ dependencies, plan }: CopyTrial, held: Held, { signal, clock, done }: Pick<Copying, "signal" | "clock" | "done">): Gate {
+  const { environment, complain } = dependencies;
+  const pid = Number(environment[RUN_ENV]?.split(":", 1)[0]);
+  const connect = pid > 0 ? async () => connectJobserver(jobserverSocket(ticketStateDirectoryOf(environment))) : null;
+  const waiting = whoWaits({ slotFolder: plan.slot.isHeld ? slotDirectory() : null, connect });
+  const lease = connect === null ? null : leaseOf(pid, connect, () => hasSlotHolderBelow(slotDirectory(), pid));
+  return gateOf({ waiting, slot: plan.slot, lease, shrink: () => held.shrink(), clock, stop: signal, say: complain, done });
+}
 
 /** What watches the copies of `trial` as they share the cores `held`, by what `read` says of them; `dependencies` says how often. */
 function watchOf({ dependencies }: CopyTrial, held: Held, read: ReadCopy): CopyWatch {
@@ -239,12 +274,6 @@ function watchOf({ dependencies }: CopyTrial, held: Held, read: ReadCopy): CopyW
 function onTimer(ms: number, look: LookNow): Leave {
   const timer = setInterval(look, ms);
   return () => clearInterval(timer);
-}
-
-/** What aborts at `deadline`, or when `stop` does. */
-function endingAt(deadline: number, stop: AbortSignal): AbortSignal {
-  const left = Math.max(0, deadline - Date.now());
-  return AbortSignal.any([stop, AbortSignal.timeout(left)]);
 }
 
 /** The runner of a trial in the `copies` under `directory`, whose runs `signal` ends: of its `plan`, by its `selection`, in scopes `scopeName` names, started with `scopeOptions`, each with a part of the cores `held`, through its `isolations`, told to `watch`, over `dependencies`. */

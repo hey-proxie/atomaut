@@ -39,7 +39,7 @@ export function resumingWaiter(lease: ParkedLease, reply: Reply, { now, least }:
   const patience = { from: Math.min(at, now - PASSED_OVER_MS) };
   const resumes = resumptionOf(lease, least);
   const ask = { pid, name, ...(resumes.least !== undefined && { wide: true as const }) };
-  return { ask, asker: { unit, pid }, reply, since: at, service, patience, resumes };
+  return { ask, asker: { unit, pid }, reply, since: at, askedAt: now, service, patience, resumes };
 }
 
 /**
