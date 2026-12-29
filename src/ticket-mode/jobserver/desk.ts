@@ -21,6 +21,7 @@
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after `DETACHED_IDLE_MS` (`desk-lapsed.ts`) with no heartbeat.
  */
+import { present } from "../../lib/present.ts";
 import { elasticOf, isElasticAsk } from "./booking.ts";
 import { budgetFor, gigabytes, neverFits, tokensFor, waitReason } from "./budget.ts";
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
@@ -442,7 +443,7 @@ export class Desk {
   /** Book the parked lease that `waiter` asks for again with what is `wanted`: as a suite's when it asks as one. */
   #book(waiter: Waiter, wanted: Wanted): void {
     if (waiter.ask.suite !== true) return this.#put(bookResumed(waiter, this.#ledger, wanted));
-    const parked = this.#ledger.find((each) => each.id === waiter.resumes!.id)!;
+    const parked = present(this.#ledger.find((each) => each.id === waiter.resumes?.id), "the parked lease that is booked again");
     const { sample } = this.#look();
     const lease = bookedAsSuite(parked, wanted, leaseLeast(parked, sample));
     this.#parking.forget(lease.id);

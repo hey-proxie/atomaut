@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, runUsage, takeSample } from "./sample.ts";
@@ -138,7 +139,7 @@ test("HEY-552: a service directly under system.slice is sampled, so the heavy-se
   const sample = await takeSample({ ...live, pressure: async () => PSI });
   assert.ok(!("unavailable" in sample));
   assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]), [["qwen4.service", 2 * GB]]);
-  assert.equal(sample.services[0]!.cpuSome, undefined, "a system service's CPU wait is not judged");
+  assert.equal(present(sample.services[0], "the model's service").cpuSome, undefined, "a system service's CPU wait is not judged");
 });
 
 /** A service's cgroup at `directory` that holds `gigabytes`. */

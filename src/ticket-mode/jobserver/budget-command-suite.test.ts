@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import type { Ask } from "./index.types.ts";
 
 /** What the desk is asked by `budget run` with `flags` of a script, in the `environment`. */
-async function askedBy(flags: readonly string[], environment: Record<string, string> = {}): Promise<Ask | undefined> {
+async function askedBy(flags: readonly string[], environment: Record<string, string> = {}): Promise<Ask> {
   const made = await command({ env: environment });
   const acquire = made.desk.acquire.bind(made.desk);
   let seen: Ask | undefined;
@@ -17,17 +18,17 @@ async function askedBy(flags: readonly string[], environment: Record<string, str
     return acquire(ask, reply);
   };
   await main(["run", "--name=suite", ...flags, "--", "sh", "suite.sh"], made.deps);
-  return seen;
+  return present(seen, "the ask of the run");
 }
 
 test("HEY-552: --suite asks as a suite, wide, with when it first asked", async () => {
   const ask = await askedBy(["--suite"]);
-  assert.deepEqual([ask!.suite, ask!.wide, Number.isFinite(ask!.askedAt)], [true, true, true]);
+  assert.deepEqual([ask.suite, ask.wide, Number.isFinite(ask.askedAt)], [true, true, true]);
 });
 
 test("HEY-552: a run without --suite asks for no suite, a test run included", async () => {
   const ask = await askedBy(["--wide"]);
-  assert.deepEqual([ask!.suite, ask!.askedAt], [undefined, undefined]);
+  assert.deepEqual([ask.suite, ask.askedAt], [undefined, undefined]);
 });
 
 /** Assert that `run --suite` with `flag` is a usage error. */
@@ -53,5 +54,5 @@ test("HEY-552: --help says --suite and what it is for", async () => {
 
 test("HEY-552: a suite with no scope is still wide, so what it holds above its least is lent", async () => {
   const ask = await askedBy(["--suite"], { [RUN_UNIT_ENV]: "" });
-  assert.equal(ask!.wide, true);
+  assert.equal(ask.wide, true);
 });

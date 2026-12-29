@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FLOOR, GB, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
@@ -16,6 +17,12 @@ const suite = (made: MadeDesk, pid: number, over: Partial<Ask> = {}): AskedDesk 
 };
 
 const leaseOf = (made: MadeDesk, pid: number): Lease | undefined => made.desk.leases().find((lease) => lease.pid === pid);
+const leased = (made: MadeDesk, pid: number): Lease => present(leaseOf(made, pid), `the lease of the process ${pid}`);
+const granted = ({ answers }: AskedDesk): Lease => {
+  const [answer] = answers;
+  assert.ok(answer?.ok, JSON.stringify(answers));
+  return answer.lease;
+};
 const jobsOf = (made: MadeDesk, ...pids: number[]): (number | undefined)[] => pids.map((pid) => leaseOf(made, pid)?.jobs);
 const reasonOf = ({ answers }: AskedDesk): string => {
   const [answer] = answers;
@@ -40,8 +47,8 @@ test("HEY-552: a suite that took every free core gives back all above its least 
   suite(made, 1);
   const [first] = jobsOf(made, 1);
   assert.equal(first, 12);
-  assert.deepEqual(leaseOf(made, 1)!.elastic!.startedJobs, 3);
-  assert.deepEqual(leaseOf(made, 1)!.elastic!.least, 3);
+  assert.deepEqual(present(leased(made, 1).elastic, "its elastic record").startedJobs, 3);
+  assert.deepEqual(present(leased(made, 1).elastic, "its elastic record").least, 3);
   for (const pid of [2, 3, 4]) suite(made, pid, { jobs: 3 });
   made.desk.sweep();
   assert.deepEqual(jobsOf(made, 1, 2, 3, 4), [3, 3, 3, 3]);
@@ -76,8 +83,7 @@ test("HEY-552: the first asked is asked first at every change", () => {
   const held = asked(made.desk, { pid: 2, jobs: 12 });
   suite(made, 3, { jobs: 3 });
   suite(made, 4, { jobs: 3 });
-  assert.ok(held.answers[0]!.ok);
-  made.desk.release(held.answers[0]!.lease.id);
+  made.desk.release(granted(held).id);
   assert.deepEqual(made.desk.leases().map(({ pid }) => pid), [3, 4]);
 });
 
@@ -105,10 +111,9 @@ test("HEY-552: the first suite is passed over for 5 minutes in all, and then wha
   const late = suite(made, 6, { jobs: 1, memoryBytes: GB });
   assert.equal(leaseOf(made, 6), undefined);
   assert.match(reasonOf(late), /passed over for 5 min|cores are kept for suite-3/);
-  assert.ok(made.running.answers[0]!.ok);
-  made.desk.release(made.running.answers[0]!.lease.id);
-  made.desk.release(leaseOf(made, 4)!.id);
-  made.desk.release(leaseOf(made, 5)!.id);
+  made.desk.release(granted(made.running).id);
+  made.desk.release(leased(made, 4).id);
+  made.desk.release(leased(made, 5).id);
   assert.equal(leaseOf(made, 3)?.jobs, 3);
 });
 
@@ -120,7 +125,7 @@ test("HEY-552: no cores are kept for a suite that waits for memory no lease's en
   made.world.now += 301_000;
   made.desk.sweep();
   assert.equal(suite(made, 5, { jobs: 3, memoryBytes: GB }).answers[0]?.ok, true);
-  assert.equal(made.desk.waiting()[0]!.reserved, undefined);
+  assert.equal(present(made.desk.waiting()[0], "the ask that waits").reserved, undefined);
 });
 
 test("HEY-552: no cores are kept for any ask that waits for memory no lease's end would free", () => {
@@ -160,7 +165,7 @@ test("HEY-552: a suite of a ticket the board queued itself comes after the other
 test("HEY-552: an earlier suite that the live leases leave no room for holds nobody back", () => {
   const made = madeUpDesk();
   asked(made.desk, { pid: 2, jobs: 9 });
-  made.world.units[3] = made.world.units[2]!;
+  made.world.units[3] = present(made.world.units[2], "the run of the process 2");
   suite(made, 3, { jobs: 8, minJobs: 8 });
   suite(made, 4, { jobs: 3 });
   assert.equal(leaseOf(made, 4)?.jobs, 3);
@@ -196,9 +201,8 @@ test("HEY-552: a suite that names no cores waits for 3, and takes no fewer", () 
   const held = asked(made.desk, { pid: 2, jobs: 10 });
   const waits = suite(made, 3);
   assert.match(reasonOf(waits), /waits for CPU: asks for 3 jobs, 2 free/);
-  assert.ok(held.answers[0]!.ok);
-  made.desk.release(held.answers[0]!.lease.id);
-  assert.ok(leaseOf(made, 3)!.jobs >= 3);
+  made.desk.release(granted(held).id);
+  assert.ok(leased(made, 3).jobs >= 3);
 });
 
 test("HEY-552: on a busy host a suite's share does not take its memory under that of 3 cores", () => {
@@ -206,8 +210,8 @@ test("HEY-552: on a busy host a suite's share does not take its memory under tha
   made.world.state = { state: "busy", why: "load", quiet: 0 };
   for (const pid of [5, 6, 7, 8, 9]) asked(made.desk, { pid, jobs: 1, memoryBytes: 1 });
   suite(made, 3);
-  assert.ok(leaseOf(made, 3)!.jobs >= 3);
-  assert.ok(leaseOf(made, 3)!.memoryBytes >= 3 * GB, String(leaseOf(made, 3)!.memoryBytes));
+  assert.ok(leased(made, 3).jobs >= 3);
+  assert.ok(leased(made, 3).memoryBytes >= 3 * GB, String(leased(made, 3).memoryBytes));
 });
 
 test("HEY-552: neither pressure nor a call-back takes a suite under its least", () => {
@@ -215,17 +219,17 @@ test("HEY-552: neither pressure nor a call-back takes a suite under its least", 
   suite(made, 1);
   press(made);
   made.desk.sweep();
-  assert.equal(leaseOf(made, 1)!.jobs, 3);
+  assert.equal(leased(made, 1).jobs, 3);
   calm(made);
   made.world.starts = [{ key: "HEY-9", jobs: 14 }] as never;
   made.desk.sweep();
-  assert.equal(leaseOf(made, 1)!.jobs, 3);
+  assert.equal(leased(made, 1).jobs, 3);
 });
 
 /** The jobs of the lease of the process 1 after one more look of the desk of `made`, three minutes on. */
 function jobsAfterLook(made: MadeDesk): number {
   made.desk.sweep();
-  const { jobs } = leaseOf(made, 1)!;
+  const { jobs } = leased(made, 1);
   const { world } = made;
   world.now += 180_000;
   return jobs;

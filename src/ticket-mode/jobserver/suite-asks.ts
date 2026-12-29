@@ -8,6 +8,7 @@
  * AMONG SUITES THE ONE THAT ASKED FIRST IS ASKED FIRST at every change, within the two groups of HEY-523. A later one that fits what it cannot use starts, until it has been passed over for {@link SUITE_PASSED_MS}; from
  * then what is freed is kept for it. One that cannot start while the live leases stay, that has been short of memory for long (`canStart`), or whose memory no lease's end would free, holds nobody back.
  */
+import { present } from "../../lib/present.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import { bookedBytes, cutTo, isTakingLearntTotal } from "./booking.ts";
@@ -62,7 +63,7 @@ export const isWaitingSuite = ({ ask, below }: Waiter): boolean => ask.suite ===
 export function suitesInTurn(waiters: readonly Waiter[], rank: Rank): Waiter[] {
   const suites = waiters.filter(isWaitingSuite).toSorted((a, b) => rank(a) - rank(b) || a.since - b.since);
   let next = 0;
-  return waiters.map((waiter) => (isWaitingSuite(waiter) ? suites[next++]! : waiter));
+  return waiters.map((waiter) => (isWaitingSuite(waiter) ? present(suites[next++], "a suite for each place of one") : waiter));
 }
 
 /** The first suite among `inOrder`, the asks in serving order, whose turn comes before that of `waiter` and that no later one may pass now (`isKeptFor`), when `waiter` is a suite. PURE. */
@@ -113,7 +114,7 @@ export const leaseLeast = ({ asked, single, elastic }: Lease, sample: Sample): n
  */
 export function suiteWaiter(lease: Lease, reply: Reply, { since, sample, peaks }: SuiteAsked): Waiter {
   const { pid, name, command, unit, service = null, asked, single } = lease;
-  const { jobs: had, memoryBytes: hadBytes } = lease.parked!;
+  const { jobs: had, memoryBytes: hadBytes } = present(lease.parked, "what the parked lease had");
   const least = leaseLeast(lease, sample);
   const isRaised = had < least && asked === undefined && single !== true;
   const jobs = isRaised ? least : had;

@@ -11,6 +11,7 @@ import { cpus, freemem, loadavg } from "node:os";
 import { basename, join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
@@ -153,7 +154,7 @@ const memoryOnly = ({ service, bytes, recentBytes }: ServiceSample): ServiceSamp
 const mergedByName = (services: readonly ServiceSample[]): ServiceSample[] =>
   groupBy(services, (each) => each.service).values().map((named) => {
     const bytes = named.reduce((sum, each) => sum + each.bytes, 0);
-    return { ...named[0]!, bytes, recentBytes: bytes };
+    return { ...present(named[0], "a service of the name"), bytes, recentBytes: bytes };
   }).toArray();
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */

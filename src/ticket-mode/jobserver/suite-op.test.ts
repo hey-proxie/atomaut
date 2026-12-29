@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "./desk.test.support.ts";
 import type { Answer, Ask, JobserverClient, Lease } from "./index.types.ts";
@@ -33,6 +34,8 @@ const leaseOf = (answer: Answer): Lease => {
   return answer.lease;
 };
 
+const onlyLease = ({ desk }: Served): Lease => present(desk.leases()[0], "the lease of the desk");
+
 /** What a new client that `connect` gives is answered when it asks for a suite of the process 1, told by `onWaiting` why it waits. */
 async function suiteOf({ connect }: Served, onWaiting: OnWaiting): Promise<Answer> {
   const client = await connect();
@@ -58,8 +61,8 @@ test("HEY-552: a lease that was not asked for as a suite's is parked while the s
   const reasons: string[] = [];
   const pending = suiteOf(made, (reason) => { reasons.push(reason); });
   await until(() => reasons.length === 1);
-  assert.match(reasons[0]!, /under pressure/);
-  assert.equal(made.desk.leases()[0]!.jobs, 0);
+  assert.match(present(reasons[0], "why it waits"), /under pressure/);
+  assert.equal(onlyLease(made).jobs, 0);
   calm(made);
   const lease = leaseOf(await pending);
   assert.deepEqual([lease.jobs, lease.suite], [2, 2], "it named --jobs=2, which is not raised");
@@ -69,10 +72,10 @@ test("HEY-552: a lease that named no cores is booked again raised to the least",
   const made = await served();
   const client = await made.connect();
   leaseOf(await client.acquire({ pid: 1, name: "script", memoryBytes: 1, single: false }, () => {}));
-  const before = made.desk.leases()[0]!;
+  const before = onlyLease(made);
   press(made);
   const pending = suiteOf(made, () => {});
-  await until(() => made.desk.leases()[0]!.jobs === 0);
+  await until(() => onlyLease(made).jobs === 0);
   calm(made);
   const lease = leaseOf(await pending);
   assert.equal(lease.jobs, Math.max(3, before.jobs));
@@ -88,7 +91,7 @@ test("HEY-552: a second suite under a suite's lease starts at once, and one besi
   const reasons: string[] = [];
   const pending = suiteOf(made, (reason) => { reasons.push(reason); });
   await until(() => reasons.length === 1);
-  assert.equal(made.desk.leases()[0]!.jobs, 2);
+  assert.equal(onlyLease(made).jobs, 2);
   calm(made);
   leaseOf(await pending);
 });
@@ -102,7 +105,7 @@ test("HEY-552: a suite's lease with no suite running under it is parked under pr
   await first.closed;
   press(made);
   const pending = suiteOf(made, () => {});
-  await until(() => made.desk.leases()[0]!.jobs === 0);
+  await until(() => onlyLease(made).jobs === 0);
   calm(made);
   assert.equal(leaseOf(await pending).suite, 2);
 });
@@ -113,12 +116,12 @@ test("HEY-552: a suite that stops waiting is withdrawn, and its lease is booked 
   press(made);
   const client = await made.connect();
   const rejected = assert.rejects(client.suite(1, () => {}));
-  await until(() => made.desk.leases()[0]!.jobs === 0);
+  await until(() => onlyLease(made).jobs === 0);
   client.close();
-  await until(() => made.desk.leases()[0]!.jobs === 2);
+  await until(() => onlyLease(made).jobs === 2);
   await rejected;
   assert.deepEqual(made.desk.waiting(), []);
-  assert.equal(made.desk.leases()[0]!.suite, undefined);
+  assert.equal(onlyLease(made).suite, undefined);
 });
 
 test("HEY-552: a suite of a process with no lease is told so", async () => {
@@ -154,11 +157,11 @@ test("HEY-552: a fixed lease is booked again with all the cores it had, never cu
   leaseOf(await acquireOf(made, { pid: 1, name: "script", jobs: 8 }));
   press(made);
   const pending = suiteOf(made, () => {});
-  await until(() => made.desk.leases()[0]!.jobs === 0);
+  await until(() => onlyLease(made).jobs === 0);
   made.world.units[3] = "agent-org-run-HEY_3";
   made.desk.hold({ pid: 3, name: "other", jobs: 7, memoryBytes: 1, at: 0 });
   calm(made);
-  assert.equal(made.desk.leases()[0]!.jobs, 0, "5 cores are free, and the command runs 8");
+  assert.equal(onlyLease(made).jobs, 0, "5 cores are free, and the command runs 8");
   made.world.dead.add(3);
   made.desk.sweep();
   assert.equal(leaseOf(await pending).jobs, 8);

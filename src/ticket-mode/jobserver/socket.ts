@@ -11,6 +11,7 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { join } from "node:path";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import type { Desk } from "./desk.ts";
 import { idleLeases } from "./idle-cores.ts";
 import type { Ask, HoldAsk, Message, ShareAsk, StoppedAsk } from "./index.types.ts";
@@ -89,7 +90,7 @@ export class Gate {
 function inAskedOrder(kept: readonly KeptRequest[]): KeptRequest[] {
   const saying = kept.filter(isSayingWhen).toSorted((a, b) => a.askedAt - b.askedAt);
   let next = 0;
-  return kept.map((each) => (isSayingWhen(each) ? saying[next++]! : each));
+  return kept.map((each) => (isSayingWhen(each) ? present(saying[next++], "a kept request for each place of one that says when") : each));
 }
 
 const isSayingWhen = ({ askedAt }: KeptRequest): boolean => askedAt !== Infinity;
