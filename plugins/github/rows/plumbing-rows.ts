@@ -2,7 +2,7 @@ import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/reco
 import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { CiRunRead, EvalPullRead, EvalRowRead } from "../../../src/plugins/contracts/code-host-rows-plumbing.types.ts";
 import type { RefusedRunFailure, RepositoryArguments, RepositoryRowArguments, RowsHelpersOf, RowsRunners } from "./index.types.ts";
-import type { CiRunLogArguments, OwnRunPicker, PlumbingRows, ReleaseTagArguments } from "./plumbing-rows.types.ts";
+import type { CiRunLogArguments, CompletedRunsBody, OwnRunPicker, PlumbingRows, ReleaseTagArguments } from "./plumbing-rows.types.ts";
 import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 
 /** The words `gh` refuses a log with when the run has none: expired, or never kept. */
@@ -90,8 +90,9 @@ export function gatingCiRunOf({ repo, run }: RepositoryArguments): CiRunRead | n
  * @param filter the query-string fragment the runs must satisfy
  * @param run the runner the command goes through
  */
-function newestCompletedRun(repository: string, filter: string, run: RowsRun): any {
-  return JSON.parse(run(["api", `repos/${repository}/actions/workflows/ci.yml/runs?${filter}&status=completed&per_page=1`])).workflow_runs?.[0];
+function newestCompletedRun(repository: string, filter: string, run: RowsRun): NonNullable<CompletedRunsBody["workflow_runs"]>[number] | undefined {
+  const answer: CompletedRunsBody = JSON.parse(run(["api", `repos/${repository}/actions/workflows/ci.yml/runs?${filter}&status=completed&per_page=1`]));
+  return answer.workflow_runs?.[0];
 }
 
 /**

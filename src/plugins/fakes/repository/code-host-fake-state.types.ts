@@ -1,6 +1,7 @@
 import type { ChangeRef, CheckProgress, CiRun, CodeHostEvent, CodeHostEventKind, PullFeedback, PullQueue, RunArtifact } from "../../contracts/code-host.ts";
 import type { ClosedCommit, HostRepository, MergedFindings, QueueFailure, Reply, RepositoryOwner, ReviewClaimEntry, ReviewState, StackMergeFacts, StackMergeRequest, UpdateBranchResult } from "../../contracts/code-host.types.ts";
 import type { PullRecord } from "../../contracts/code-host-pull-record.types.ts";
+import type { ReviewedPull } from "../../contracts/code-host-review-view.types.ts";
 
 /** A pull request as the fake holds it. */
 export type FakePull = {
@@ -22,7 +23,7 @@ export type FakePull = {
    * as it does for a commit the map does not name.
    */
   patchIds?: Readonly<Record<string, string>>;
-  feedback: Partial<PullFeedback>; replies: readonly Reply[]; body?: string; /** More of the pull request as the gate reads it (`ReviewState.view`), such as its `reviews` with their bodies (A11-290). */ view?: Readonly<Record<string, any>>; reviews: ReviewState["reviews"]; settled: boolean; unrequiredRed?: ReviewState["unrequiredRed"]; trust: ReviewState["trust"]; merge: { armed: boolean; mergeable: boolean | null };
+  feedback: Partial<PullFeedback>; replies: readonly Reply[]; body?: string; /** More of the pull request as the gate reads it (`ReviewState.view`), such as its `reviews` with their bodies (A11-290). */ view?: SeededView; reviews: ReviewState["reviews"]; settled: boolean; unrequiredRed?: ReviewState["unrequiredRed"]; trust: ReviewState["trust"]; merge: { armed: boolean; mergeable: boolean | null };
 };
 
 export type Pulls = Map<string, FakePull>;
@@ -105,3 +106,6 @@ export type FakeRepositories = {
   cloneFailures: Map<string, string>;
   cloned: { fullName: string; path: string }[];
 };
+
+/** The view a test seeds: fields of {@link ReviewedPull}, each as the test states GitHub answered it, unchecked like the answer itself. */
+export type SeededView = Readonly<Partial<Record<keyof ReviewedPull, unknown>>>;

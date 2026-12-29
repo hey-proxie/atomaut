@@ -4,10 +4,10 @@ import { isWrittenByNamed } from "../account-match.ts";
 import type { AsyncGh, Gh, PullAddressParts } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";
 import { cancelledChecks, cancelledRequired, checksFrom, failingChecks, pendingRequired, runningChecks, time } from "./pull-check-reading.ts";
-import type { Check } from "./pull-check-reading.types.ts";
-import type { AuthorPredicate, ChangedFiles, CheckRollup, Comment, CommentNode, CommentReviewFeedback, FeedbackAsk, FeedbackItem, FeedbackWithoutFiles, FilesPage, FlowRequiresReading, ForcePush, Login, PullFeedbackAsk, QueueFeedback, Reading, Review, ReviewDecisionFeedback, ReviewNode, ReviewThreadNode } from "./pull-feedback.types.ts";
+import type { AuthorPredicate, ChangedFiles, CheckRollup, CommentReviewFeedback, FeedbackAsk, FeedbackItem, FeedbackWithoutFiles, FilesPage, FlowRequiresReading, ForcePush, Login, PullFeedbackAsk, QueueFeedback, Reading, ReviewDecisionFeedback } from "./pull-feedback.types.ts";
+import type { CommentEntryNode, ReviewEntryNode, TimelineNode } from "./pull-node.types.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf } from "./pull-snapshot.ts";
-import type { PullSnapshots } from "./pull-snapshot.types.ts";
+import type { PullNode, PullSnapshots } from "./pull-snapshot.types.ts";
 export type { FailingCheck, PullFeedback } from "../../../src/plugins/contracts/code-host.ts";
 export { cancelledRequired, checksFrom, failingChecks, runningChecks, settledChecks } from "./pull-check-reading.ts";
 export type { Check } from "./pull-check-reading.types.ts";
@@ -108,12 +108,12 @@ export function pullOf(url: string): PullAddressParts | null {
 async function flowRequiresOf(reading: FlowRequiresReading): Promise<string[]> {
   const { snapshots, repository, pr, flow } = reading;
   const { checks, cut } = rollupOf(pr);
-  return cut || checks.some((check: Check | null) => check?.isRequired === true) ? [] : await flowGateOf(snapshots, repository, { node: pr, flow });
+  return cut || checks.some((check) => check?.isRequired === true) ? [] : await flowGateOf(snapshots, repository, { node: pr, flow });
 }
 
-const isFilesPage = (page: any): page is FilesPage =>
-  page !== null && typeof page === "object" && Array.isArray(page.nodes) && page.nodes.every((file: any) => typeof file?.path === "string")
-  && page.pageInfo !== null && typeof page.pageInfo === "object" && typeof page.pageInfo.hasNextPage === "boolean";
+const isFilesPage = (page: unknown): page is FilesPage =>
+  page !== null && typeof page === "object" && "nodes" in page && Array.isArray(page.nodes) && page.nodes.every((file: unknown) => typeof file === "object" && file !== null && "path" in file && typeof file.path === "string")
+  && "pageInfo" in page && page.pageInfo !== null && typeof page.pageInfo === "object" && "hasNextPage" in page.pageInfo && typeof page.pageInfo.hasNextPage === "boolean";
 
 /**
  * Every file the pull request changes: the page the first read returned, then the pages after it, one read each, up to {@link MAX_FILE_PAGES}.
@@ -152,8 +152,8 @@ async function morePageOf(snapshots: PullSnapshots, pull: PullAddressParts, curs
 }
 
 /** Whether `review` takes a side on commit `head`, and an author `isCounted` counts wrote it. A review on an earlier commit says nothing of this one. */
-const isVerdictOn = (review: Review, head: string, isCounted: AuthorPredicate): boolean =>
-  VERDICT_REVIEWS.has(review.state) && review.commit?.oid === head && isCounted(review.author);
+const isVerdictOn = (review: ReviewEntryNode, head: string, isCounted: AuthorPredicate): boolean =>
+  VERDICT_REVIEWS.has(String(review.state)) && review.commit?.oid === head && isCounted(review.author ?? null);
 
 /**
  * The latest of some times, or null when none is known.
@@ -176,7 +176,7 @@ const accountOf = (login: string): string => login.replace(/\[bot\]$/, "");
  * @param pr the pull request's node as the query answers it
  * @param matchers the matchers that name a review comment
  */
-export function commentReviewFeedback(pr: Record<string, any>, matchers: readonly ReviewCommentMatcher[]): CommentReviewFeedback {
+export function commentReviewFeedback(pr: PullNode, matchers: readonly ReviewCommentMatcher[]): CommentReviewFeedback {
   const head = typeof pr.headRefOid === "string" ? pr.headRefOid : null;
   if (head === null || matchers.length === 0) return {};
   const arrived = headArrivedAt(pr, head);
@@ -191,8 +191,8 @@ export function commentReviewFeedback(pr: Record<string, any>, matchers: readonl
  * @param matchers the matchers that name a review comment
  * @param arrived the time the head arrived, in milliseconds
  */
-function newestReviewOf(pr: Record<string, any>, matchers: readonly ReviewCommentMatcher[], arrived: number): CommentReview | null {
-  const reviews = (pr.comments?.nodes ?? []).flatMap((comment: Comment): CommentReview[] => {
+function newestReviewOf(pr: PullNode, matchers: readonly ReviewCommentMatcher[], arrived: number): CommentReview | null {
+  const reviews = (pr.comments?.nodes ?? []).flatMap((comment): CommentReview[] => {
     const review = reviewAfter(comment, arrived);
     return review !== null && isReviewComment(review.author, comment.body as string, matchers) ? [review] : [];
   });
@@ -220,9 +220,9 @@ function isReviewComment(login: string, body: string, matchers: readonly ReviewC
  * @param pr the pull request's node as the query answers it
  * @param head the head commit's id
  */
-export function headArrivedAt(pr: Record<string, any>, head: string): number | null {
+export function headArrivedAt(pr: PullNode, head: string): number | null {
   const commit = pr.commits?.nodes?.at(-1)?.commit;
-  const committed = commit?.oid === head ? time(commit.committedDate) : null;
+  const committed = commit?.oid === head ? time(commit.committedDate ?? null) : null;
   const nodes: readonly (ForcePush | null)[] = Array.isArray(pr.timelineItems?.nodes) ? pr.timelineItems.nodes.map((node: unknown) => presentFields<ForcePush | null>(node)) : [];
   const forcePushes = nodes.flatMap((node) => (node?.__typename === "HeadRefForcePushedEvent" && node.afterCommit?.oid === head ? [time(node.createdAt ?? null)] : []));
   return latestOf([committed, ...forcePushes]);
@@ -233,9 +233,9 @@ export function headArrivedAt(pr: Record<string, any>, head: string): number | n
  * @param comment the conversation comment
  * @param arrived the time the head arrived, in milliseconds
  */
-function reviewAfter(comment: Comment, arrived: number): CommentReview | null {
+function reviewAfter(comment: CommentEntryNode, arrived: number): CommentReview | null {
   const login = comment.author?.login;
-  const at = latestOf([time(comment.createdAt ?? null), time(comment.lastEditedAt)]);
+  const at = latestOf([time(comment.createdAt ?? null), time(comment.lastEditedAt ?? null)]);
   const isReadable = typeof login === "string" && typeof comment.body === "string";
   if (!isReadable || at === null || at <= arrived) return null;
   return { author: login, at, url: typeof comment.url === "string" ? comment.url : "" };
@@ -245,7 +245,7 @@ function reviewAfter(comment: Comment, arrived: number): CommentReview | null {
  * The queue's part of the feedback: left out when the host did not say.
  * @param pr the pull request's node as the query returns it
  */
-const queueFeedback = (pr: Record<string, any>): QueueFeedback => {
+const queueFeedback = (pr: PullNode): QueueFeedback => {
   const queue = queueOf(pr);
   return queue === undefined ? {} : { queue };
 };
@@ -254,19 +254,19 @@ const queueFeedback = (pr: Record<string, any>): QueueFeedback => {
  * Whether a node of the timeline is the merge queue removing the pull request.
  * @param node the timeline's node
  */
-const isRemoval = (node: any): boolean => node?.__typename === "RemovedFromMergeQueueEvent";
+const isRemoval = (node: TimelineNode): boolean => node?.__typename === "RemovedFromMergeQueueEvent";
 
 /**
  * What the merge queue did to the pull request, from the query's timeline (contract 1.21), or undefined when the answer carries none, which is "the host did not say" and never "no removals". The timeline holds only removals, commits and
  * force-pushes, oldest first, so the removals since the head last moved are the ones after the last node that is not a removal. A pull request in the queue now has a `mergeQueueEntry`.
  * @param pr the pull request's node as the query returns it
  */
-export function queueOf(pr: Record<string, any>): PullQueue | undefined {
-  const nodes: unknown = pr.timelineItems?.nodes;
+export function queueOf(pr: PullNode): PullQueue | undefined {
+  const nodes = pr.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return undefined;
   const lastPush = nodes.findLastIndex((node) => !isRemoval(node));
-  const removals = nodes.slice(lastPush + 1).map((node: any): QueueRemoval => ({
-    at: time(node.createdAt) ?? 0, reason: typeof node.reason === "string" ? node.reason : "unknown", actor: typeof node.actor?.login === "string" ? node.actor.login : null,
+  const removals = nodes.slice(lastPush + 1).map((node): QueueRemoval => ({
+    at: time(node.createdAt ?? null) ?? 0, reason: typeof node.reason === "string" ? node.reason : "unknown", actor: typeof node.actor?.login === "string" ? node.actor.login : null,
     groupCommit: typeof node.beforeCommit?.oid === "string" ? node.beforeCommit.oid : null,
   }));
   return { queued: pr.mergeQueueEntry !== null && pr.mergeQueueEntry !== undefined, removals };
@@ -280,7 +280,7 @@ export function queueOf(pr: Record<string, any>): PullQueue | undefined {
  * @param ask what is asked: the account whose own feedback is left out, the accounts left out too, and the policy
  * @param flowRequires the checks the repository's flow requires where GitHub names none
  */
-function feedbackOf(pr: Record<string, any>, ask: FeedbackAsk, flowRequires: readonly string[]): FeedbackWithoutFiles {
+function feedbackOf(pr: PullNode, ask: FeedbackAsk, flowRequires: readonly string[]): FeedbackWithoutFiles {
   const { checks: answered, cut: rollupCut } = rollupOf(pr) as CheckRollup;
   const contexts = checksFrom(answered);
   const red = failingChecks(contexts, ask.policy, flowRequires);
@@ -364,32 +364,32 @@ const newestOf = (times: (number | null)[]): number | null => {
 const isNewerTime = (at: number | null, than: number | null): boolean => at !== null && (than === null || at > than);
 
 /** The feedback items of `pr`: the reviews that ask for something and the conversation comments of the authors `isOtherAuthor` lets, each with its time and its author's login. */
-function feedbackItems(pr: Record<string, any>, isOtherAuthor: AuthorPredicate): FeedbackItem[] {
-  const reviews = (pr.reviews?.nodes ?? []).filter((r: ReviewNode) => FEEDBACK_REVIEWS.has(r.state) && isOtherAuthor(r.author))
-    .map((r: ReviewNode) => ({ at: time(r.submittedAt ?? null), author: r.author?.login ?? "" }));
-  const comments = [...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t: ReviewThreadNode) => t.comments?.nodes ?? [])]
-    .filter((c: CommentNode) => isOtherAuthor(c.author))
-    .map((c: CommentNode) => ({ at: time(c.createdAt ?? null), author: c.author?.login ?? "" }));
+function feedbackItems(pr: PullNode, isOtherAuthor: AuthorPredicate): FeedbackItem[] {
+  const reviews = (pr.reviews?.nodes ?? []).filter((r) => FEEDBACK_REVIEWS.has(String(r.state)) && isOtherAuthor(r.author ?? null))
+    .map((r) => ({ at: time(r.submittedAt ?? null), author: r.author?.login ?? "" }));
+  const comments = [...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t) => t.comments?.nodes ?? [])]
+    .filter((c) => isOtherAuthor(c.author ?? null))
+    .map((c) => ({ at: time(c.createdAt ?? null), author: c.author?.login ?? "" }));
   return [...reviews, ...comments];
 }
 
 /** The state of `pr` as the board words it: `merged`, `closed`, or `open`. */
-function stateOf(pr: Record<string, any>): "merged" | "closed" | "open" {
+function stateOf(pr: PullNode): "merged" | "closed" | "open" {
   return pr.state === "MERGED" ? "merged" : (pr.state === "CLOSED" ? "closed" : "open");
 }
 
 /** Whether the head of `pr` is approved: the newest review that rules on `head` says so, counting only the authors `isOtherAuthor` lets. */
-function isApprovedAtHeadOf(pr: Record<string, any>, head: string | null, isOtherAuthor: AuthorPredicate): boolean {
+function isApprovedAtHeadOf(pr: PullNode, head: string | null, isOtherAuthor: AuthorPredicate): boolean {
   return head !== null && verdictAt(pr.reviews?.nodes ?? [], head, isOtherAuthor) === "approved";
 }
 
 /** The review decision of `pr` as the board words it, or nothing when the answer carries none or names one this does not know: absent is not the same as null, which is a branch that requires no review. */
-function reviewDecisionOf(pr: Record<string, any>): ReviewDecisionFeedback {
+function reviewDecisionOf(pr: PullNode): ReviewDecisionFeedback {
   return pr.reviewDecision === null || Object.hasOwn(REVIEW_DECISIONS, String(pr.reviewDecision)) ? { reviewDecision: pr.reviewDecision === null ? null : REVIEW_DECISIONS[String(pr.reviewDecision)] } : {};
 }
 
 /** What the newest review that rules on `head` says of the head of `pr`, counting every author but the workers' own `self`, which does not count for readiness. */
-function verdictAtHeadOf(pr: Record<string, any>, head: string | null, self: string): "approved" | "changes-requested" | null {
+function verdictAtHeadOf(pr: PullNode, head: string | null, self: string): "approved" | "changes-requested" | null {
   return head === null ? null : verdictAt(pr.reviews?.nodes ?? [], head, (author) => isOtherThan(author, [self]));
 }
 
@@ -399,10 +399,10 @@ function verdictAtHeadOf(pr: Record<string, any>, head: string | null, self: str
  * @param head the head commit's id
  * @param isCounted whether an author's review counts
  */
-function verdictAt(reviews: readonly Review[], head: string, isCounted: AuthorPredicate): "approved" | "changes-requested" | null {
-  const at = (review: Review): number => time(review.submittedAt ?? null) ?? 0;
+function verdictAt(reviews: readonly ReviewEntryNode[], head: string, isCounted: AuthorPredicate): "approved" | "changes-requested" | null {
+  const at = (review: ReviewEntryNode): number => time(review.submittedAt ?? null) ?? 0;
   const ruling = reviews.filter((review) => isVerdictOn(review, head, isCounted));
-  let newest: Review | null = null;
+  let newest: ReviewEntryNode | null = null;
   for (const review of ruling) if (newest === null || at(review) >= at(newest)) newest = review;
   if (newest === null) return null;
   return newest.state === "APPROVED" ? "approved" : "changes-requested";

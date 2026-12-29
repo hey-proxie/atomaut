@@ -1,8 +1,11 @@
 import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
+import type { RollupCheck } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
+import type { CheckContextNode } from "../pulls/pull-node.types.ts";
 import { labelsOf } from "../pulls/pull-record.ts";
 import { flowGateOf, rollupOf } from "../pulls/pull-snapshot.ts";
 import type { PullNode } from "../pulls/pull-snapshot.types.ts";
-import type { AuthorIdentity, AuthorNode, CheckEvent, JudgedPull, PeekArguments, PullReviewNode, PullStateArguments, Remembered, RepositoryPull, ReviewReads, ReviewReadsOptions, StateAsk, StateReadArguments, WaitedOnChecksArguments } from "./reviews.types.ts";
+import type { AuthorIdentity, CheckEvent, JudgedPull, PeekArguments, PullStateArguments, Remembered, RepositoryPull, ReviewReads, ReviewReadsOptions, StateAsk, StateReadArguments, ViewedPull, WaitedOnChecksArguments } from "./reviews.types.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */
 export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author", "isCrossRepository", "isDraft", "statusCheckRollup", "body", "state", "number", "baseRefName", "headRefName", "title", "url", "updatedAt", "checkEvents"];
@@ -11,7 +14,7 @@ export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author"
  * The login `gh` prints for an author: a bot is `app/<login>`, as `gh pr view --json author` spells it, and the policy's declared identities are written for that.
  * @param author the author GraphQL names, with its login and its type, or none
  */
-const authorOf = (author: AuthorNode): AuthorIdentity | null => {
+const authorOf = (author: PullNode["author"]): AuthorIdentity | null => {
   if (typeof author?.login !== "string") return null;
   const isBot = author.__typename === "Bot";
   return { login: isBot ? `app/${author.login}` : author.login, is_bot: isBot };
@@ -24,7 +27,7 @@ const NO_TIME = "0001-01-01T00:00:00Z";
  * One check of GraphQL's rollup as `gh pr view --json statusCheckRollup` prints it: a check run by its `name`, with an empty conclusion and no time as `gh` words them, a commit status by its `context`, started when it was created.
  * @param check one check of the rollup, as GraphQL names it
  */
-const checkOf = (check: Record<string, any>): Record<string, unknown> => (check.__typename === "StatusContext"
+const checkOf = (check: CheckContextNode): RollupCheck => (check.__typename === "StatusContext"
   ? { __typename: check.__typename, context: check.context, state: check.state, startedAt: check.createdAt, targetUrl: check.targetUrl }
   : { __typename: check.__typename, name: check.name, status: check.status, conclusion: check.conclusion ?? "", startedAt: check.startedAt ?? NO_TIME, completedAt: check.completedAt ?? NO_TIME, detailsUrl: check.detailsUrl });
 
@@ -32,7 +35,7 @@ const checkOf = (check: Record<string, any>): Record<string, unknown> => (check.
  * When each check of the rollup started and ended, as the stall timeout reads a pull request's activity (A11-552): one `{ name, event, at }` for each time the host printed, `at` in ms. A check that has not started or ended has no such time (`NO_TIME`), and a commit status has its creation as its start.
  * @param checks the rollup as {@link checkOf} words it
  */
-const checkEventsOf = (checks: readonly Record<string, unknown>[]): CheckEvent[] =>
+const checkEventsOf = (checks: readonly RollupCheck[]): CheckEvent[] =>
   checks.flatMap((check) => (["started", "completed"] as const).flatMap((event) => {
     const at = Date.parse(String(check[`${event}At`] ?? ""));
     return Number.isFinite(at) && at > 0 ? { name: String(check.name ?? check.context ?? "a check"), event, at } : [];
@@ -78,7 +81,7 @@ async function pullStateOf({ snapshots, url }: PullStateArguments): Promise<stri
   if (pull === null) return null;
   const found = await snapshots.pull(pull.repository, pull.number);
   const state = found?.node.state;
-  return ["OPEN", "MERGED", "CLOSED"].includes(state) ? state : null;
+  return state !== undefined && ["OPEN", "MERGED", "CLOSED"].includes(state) ? state : null;
 }
 
 function peekState({ read, now, url }: PeekArguments): ReviewState | null {
@@ -100,7 +103,7 @@ async function stateOrNull(ask: StateAsk): Promise<ReviewState | null> {
 async function stateOf(ask: StateAsk): Promise<ReviewState | null> {
   const pr = ghViewOf(ask.got.node);
   if (typeof pr.headRefOid !== "string") return null;
-  const state = await judgedStateOf(ask, pr);
+  const state = await judgedStateOf(ask, { ...pr, headRefOid: pr.headRefOid });
   ask.remember(ask.url, state);
   return state;
 }
@@ -110,7 +113,7 @@ async function stateOf(ask: StateAsk): Promise<ReviewState | null> {
  * @param ask the pull request's read and its judge
  * @param pr its view, whose head is known
  */
-async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<ReviewState> {
+async function judgedStateOf(ask: StateAsk, pr: ViewedPull): Promise<ReviewState> {
   const { judge, got, pull } = ask;
   const reviews = reviewsOf(pr);
   const { cut } = rollupOf(got.node);
@@ -132,8 +135,8 @@ function judgedFrom(node: PullNode, required: readonly string[] | null): JudgedP
 }
 
 /** The reviews of the pull request's view `pr`, each as the reviewer reads it. */
-function reviewsOf(pr: Record<string, any>): Review[] {
-  return (pr.reviews ?? []).map((review: PullReviewNode) => ({
+function reviewsOf(pr: ReviewedPull): Review[] {
+  return (pr.reviews ?? []).map((review) => ({
     author: String(review.author?.login ?? ""), state: String(review.state ?? ""), commit: String(review.commit?.oid ?? ""),
     at: Date.parse(String(review.submittedAt ?? "")) || 0, body: String(review.body ?? ""),
   }));
@@ -167,11 +170,11 @@ async function waitedOnChecksOf({ node, flow, repository, snapshots }: WaitedOnC
  * The pull request as `gh pr view --json` gave it to the policy. The snapshot answers GraphQL's shape, which this turns into the shape the policy was written for.
  * @param node the pull request's node in the snapshot
  */
-function ghViewOf(node: PullNode): Record<string, any> {
+function ghViewOf(node: PullNode): ReviewedPull {
   return {
     number: node.number, url: node.url, title: node.title, body: node.body, state: node.state, headRefOid: node.headRefOid, headRefName: node.headRefName, baseRefName: node.baseRefName, updatedAt: node.updatedAt,
-    isCrossRepository: node.isCrossRepository, isDraft: node.isDraft, author: authorOf(node.author),
-    reviews: (node.reviews?.nodes ?? []).map((r: Record<string, any>) => ({ author: r.author === null ? null : { login: r.author?.login }, state: r.state, body: r.body, commit: r.commit, submittedAt: r.submittedAt })),
+    isCrossRepository: node.isCrossRepository, isDraft: node.isDraft, author: authorOf(node.author) ?? undefined,
+    reviews: (node.reviews?.nodes ?? []).map((r) => ({ author: r.author === null ? undefined : { login: r.author?.login }, state: r.state, body: r.body, commit: r.commit ?? undefined, submittedAt: r.submittedAt ?? undefined })),
     statusCheckRollup: rollupOf(node).checks.map(checkOf), checkEvents: checkEventsOf(rollupOf(node).checks.map(checkOf)),
   };
 }

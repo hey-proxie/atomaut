@@ -3,7 +3,8 @@ import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullR
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { presentFields } from "../present-fields.ts";
 import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
-import type { CheckWithTimes, CommitsConnection, LabelList, LabelsLike, NodesLike, PullReadRequest, QueueEntryLike, RecordLogin } from "./pull-record.types.ts";
+import type { AuthoredNode, CheckContextNode, NodeConnection, ReviewEntryNode } from "./pull-node.types.ts";
+import type { CheckWithTimes, LabelList, PullReadRequest } from "./pull-record.types.ts";
 import { rollupOf } from "./pull-snapshot.ts";
 import type { PullNode, PullSnapshots, RepositorySnapshot } from "./pull-snapshot.types.ts";
 import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
@@ -19,10 +20,10 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
-const loginOf = (author: RecordLogin): string => text(author?.login);
-const nodesOf = (connection: unknown): Record<string, any>[] => {
-  const nodes = (connection as NodesLike)?.nodes;
-  return Array.isArray(nodes) ? nodes.filter((node): node is Record<string, any> => node !== null && typeof node === "object") : [];
+const loginOf = ({ author }: AuthoredNode): string => text(author?.login);
+const nodesOf = <Node>(connection: NodeConnection<Node> | undefined): Node[] => {
+  const nodes = connection?.nodes;
+  return Array.isArray(nodes) ? nodes.filter((node) => node !== null && typeof node === "object") : [];
 };
 
 /**
@@ -79,8 +80,8 @@ async function recordFromSnapshot(read: PullReadRequest): Promise<PullRecord | n
 function fieldsOf(read: PullReadRequest, node: PullNode): Omit<PullRecord, "files" | "filesComplete" | "overlapping" | "overlapComplete" | "labels" | "holdEvents" | "queueRemoval" | "uncheckedSince"> {
   const { url, pull, policy } = read;
   return {
-    url, repository: `${pull.owner}/${pull.repo}`, number: pull.number, title: text(node.title), body: text(node.body), author: loginOf(node.author),
-    state: STATES[text(node.state)], draft: node.isDraft === true, base: node.baseRefName, branch: node.headRefName, head: node.headRefOid,
+    url, repository: `${pull.owner}/${pull.repo}`, number: pull.number, title: text(node.title), body: text(node.body), author: loginOf(node),
+    state: STATES[text(node.state)], draft: node.isDraft === true, base: text(node.baseRefName), branch: text(node.headRefName), head: text(node.headRefOid),
     merge: mergeOf(node), reviews: reviewsOf(node), inlineComments: inlineCommentsOf(node), checks: checksOf(node, policy),
   };
 }
@@ -102,8 +103,8 @@ function mergeOf(node: PullNode): PullRecord["merge"] {
 }
 
 /** The place a merge queue `entry` names, or null when there is no entry or it names none. PURE. */
-function positionOf(entry: unknown): number | null {
-  const position = (entry as QueueEntryLike)?.position;
+function positionOf(entry: PullNode["mergeQueueEntry"]): number | null {
+  const position = entry?.position;
   return typeof position === "number" ? position : null;
 }
 
@@ -115,7 +116,7 @@ export function overlappingOf(snapshot: RepositorySnapshot, number: number, file
   const ours = new Set(files);
   return snapshot.pulls.values()
     .filter((other) => other.number !== number && other.state === "OPEN")
-    .map((other) => ({ url: text(other.url), number: other.number as number, title: text(other.title), branch: text(other.headRefName), sharedFiles: firstFilesOf(other).filter((path) => ours.has(path)) }))
+    .map((other) => ({ url: text(other.url), number: other.number, title: text(other.title), branch: text(other.headRefName), sharedFiles: firstFilesOf(other).filter((path) => ours.has(path)) }))
     .filter(({ sharedFiles }) => sharedFiles.length > 0)
     .toArray()
     .toSorted((a, b) => b.number - a.number)
@@ -145,14 +146,14 @@ function keepNewest(newest: Map<string, ReturnType<typeof checkOf>>, check: Retu
  *
  * @param context the rollup context to read as a check
  */
-function checkOf(context: Record<string, any>): CheckWithTimes {
+function checkOf(context: CheckContextNode): CheckWithTimes {
   if (context.__typename === "StatusContext") return statusCheckOf(context);
   const isRequired = context.isRequired === true;
   return { name: text(context.name), status: text(context.status), conclusion: textOrNull(context.conclusion), required: isRequired, detailsUrl: textOrNull(context.detailsUrl), completedAt: textOrNull(context.completedAt), startedAt: textOrNull(context.startedAt) };
 }
 
 /** A commit status `context` as a check: pending until it has a state that concludes, and concluded by that state. PURE. */
-function statusCheckOf(context: Record<string, any>): ReturnType<typeof checkOf> {
+function statusCheckOf(context: CheckContextNode): ReturnType<typeof checkOf> {
   const isRequired = context.isRequired === true;
   const state = text(context.state);
   const isConcluded = state !== "" && !UNCONCLUDED_STATUSES.has(state);
@@ -166,7 +167,7 @@ function statusCheckOf(context: Record<string, any>): ReturnType<typeof checkOf>
  */
 function inlineCommentsOf(node: PullNode): PullRecordComment[] {
   return nodesOf(node.reviewThreads).flatMap((thread) => nodesOf(thread.comments).map((comment) => ({
-    author: loginOf(comment.author), path: text(comment.path), line: Number.isSafeInteger(comment.line) ? (comment.line as number) : null, at: text(comment.createdAt), body: text(comment.body), url: text(comment.url), resolved: thread.isResolved === true,
+    author: loginOf(comment), path: text(comment.path), line: Number.isSafeInteger(comment.line) ? (comment.line as number) : null, at: text(comment.createdAt), body: text(comment.body), url: text(comment.url), resolved: thread.isResolved === true,
   }))).toSorted((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -174,20 +175,20 @@ function inlineCommentsOf(node: PullNode): PullRecordComment[] {
  * The names of `node`'s labels (contract 4.6): none when it lists none, and no list at all when GitHub cut it short (more than the first page), since a `hold:` label past the page would read as no hold. PURE.
  */
 export function labelsOf(node: PullNode): Readonly<LabelList> {
-  if ((node.labels as LabelsLike)?.pageInfo?.hasNextPage === true) return {};
+  if (node.labels?.pageInfo?.hasNextPage === true) return {};
   return { labels: nodesOf(node.labels).map((label) => text(label.name)).filter((name) => name !== "") };
 }
 
 /** The events of `node` a person's hold is read from (contract 4.15), as the host gave them, or none at all when it gave no list: an absent list is not "nobody holds it". PURE. */
 function holdEventsOf(node: PullNode): Pick<PullRecord, "holdEvents"> {
-  return Array.isArray((node.holdEvents as NodesLike)?.nodes) ? { holdEvents: nodesOf(node.holdEvents).map((event) => presentFields<NonNullable<PullRecord["holdEvents"]>[number]>(event)) } : {};
+  return Array.isArray(node.holdEvents?.nodes) ? { holdEvents: nodesOf(node.holdEvents).map((event) => presentFields<NonNullable<PullRecord["holdEvents"]>[number]>(event)) } : {};
 }
 
 /** The merge queue's last removal of `node` (contract 5.6), read from the hold events: no field when they hold none, or when the host gave no list of them. PURE. */
 function queueRemovalOf(node: PullNode): Pick<PullRecord, "queueRemoval"> {
   const { holdEvents } = holdEventsOf(node);
   if (holdEvents === undefined) return {};
-  const last = lastRemovalOf(holdEvents as unknown as Record<string, any>[]);
+  const last = lastRemovalOf(holdEvents);
   return last === null ? {} : { queueRemoval: { ...last.removal, groupCommit: textOrNull(last.event.beforeCommit?.oid) } };
 }
 
@@ -195,16 +196,16 @@ function queueRemovalOf(node: PullNode): Pick<PullRecord, "queueRemoval"> {
 function uncheckedOf(node: PullNode): Pick<PullRecord, "uncheckedSince"> {
   if (node.state !== "OPEN" || node.mergeQueueEntry !== null || !isApproved(node.reviewDecision, node.headRefOid, latestVerdictsOf(node))) return {};
   const forcePush = nodesOf(node.holdEvents).findLast((event) => event.__typename === "HeadRefForcePushedEvent");
-  const since = uncheckedSinceOf(node.headRefOid, (node.commits as CommitsConnection | undefined)?.nodes?.[0]?.commit, forcePush?.createdAt);
+  const since = uncheckedSinceOf(node.headRefOid, node.commits?.nodes?.[0]?.commit, forcePush?.createdAt);
   return since === null ? {} : { uncheckedSince: since };
 }
 
 /** Each reviewer's latest approval or request for changes of `node`. PURE. */
-function latestVerdictsOf(node: PullNode): Record<string, any>[] {
-  const latest = new Map<string, Record<string, any>>();
-  const verdicts = nodesOf(node.reviews).filter((review) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state));
+function latestVerdictsOf(node: PullNode): ReviewEntryNode[] {
+  const latest = new Map<string, ReviewEntryNode>();
+  const verdicts = nodesOf(node.reviews).filter((review) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(String(review.state)));
   const oldestFirst = verdicts.toSorted((a, b) => text(a.submittedAt).localeCompare(text(b.submittedAt)));
-  for (const review of oldestFirst) latest.set(loginOf(review.author), review);
+  for (const review of oldestFirst) latest.set(loginOf(review), review);
   return latest.values().toArray();
 }
 
@@ -214,6 +215,6 @@ function latestVerdictsOf(node: PullNode): Record<string, any>[] {
  * @param node the pull request node whose reviews are read
  */
 function reviewsOf(node: PullNode): PullRecordReview[] {
-  return nodesOf(node.reviews).map((review) => ({ author: loginOf(review.author), state: text(review.state), at: text(review.submittedAt), commit: textOrNull(review.commit?.oid), body: text(review.body), url: text(review.url) }))
+  return nodesOf(node.reviews).map((review) => ({ author: loginOf(review), state: text(review.state), at: text(review.submittedAt), commit: textOrNull(review.commit?.oid), body: text(review.body), url: text(review.url) }))
     .toSorted((a, b) => a.at.localeCompare(b.at));
 }

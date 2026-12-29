@@ -1,3 +1,4 @@
+import type { RowCommentRead } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { AimedRun, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The arguments of a read of one row, by its repository and number. */
@@ -59,3 +60,9 @@ export type ReadAttempt<T> = () => T;
 
 /** The ordered closed rows the blocker backoff reads, as GitHub's connection returns them (`nodes`), or `null` when the answer carries none. */
 export type RecentlyClosedNode = { number: number; closedAt: string | null; updatedAt: string | null };
+
+/** One row of the combined read of comments, as GraphQL answers it under its alias. */
+export type CommentedRowNode = { number?: number; comments?: { nodes?: RowCommentRead[] } };
+
+/** GraphQL's answer to the combined read of comments. */
+export type CommentedRowsAnswer = { errors?: unknown; data?: { repository?: Record<string, CommentedRowNode | null> } };

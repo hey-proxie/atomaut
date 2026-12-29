@@ -83,7 +83,7 @@ test("done-when 3: a row GitHub already closed natively is not closed again -- o
   assert.equal(issueCalls.some((commandArguments) => commandArguments[1] === "close"), false);
   const strip = issueCalls.find((commandArguments) => commandArguments[1] === "edit");
   assert.deepEqual([strip?.[2], strip?.[strip.indexOf("--repo") + 1]], ["2995", TRACKER]);
-  assert.deepEqual(strip?.filter((a: any, i: any) => strip[i - 1] === "--remove-label").toSorted(byCodeUnit), ["in-progress", "session:worker-2995"]);
+  assert.deepEqual(strip?.filter((_, i) => strip[i - 1] === "--remove-label").toSorted(byCodeUnit), ["in-progress", "session:worker-2995"]);
   assert.match(run.stdout + run.stderr, /DEGRADED|Status/, "and the Status move was ASKED for (the shim's board is unreadable, which the closer reports rather than hides)");
 });
 

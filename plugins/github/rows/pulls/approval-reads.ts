@@ -1,5 +1,5 @@
 import type { ApprovalFacts, ApprovalReview as Review, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { CommitSha, PullHeadRead } from "./approval-reads.types.ts";
+import type { ComparedCommits, PullHeadRead } from "./approval-reads.types.ts";
 
 /**
  * WHAT `approvalHeadReasons` NEEDS for pull request `number` of `repo`, or `null` for "could not ask": a refused `run` or an answer that does not
@@ -22,20 +22,20 @@ export function approvalFactsOf(
 }
 
 function approvalFactsRead({ repo, number, head }: PullHeadRead, run: RowsRun): ApprovalFacts {
-  const reviews: Review[] = jsonLinesOf(run(["api", `repos/${repo}/pulls/${number}/reviews`, "--paginate", "--jq",
+  const reviews = jsonLinesOf<Review>(run(["api", `repos/${repo}/pulls/${number}/reviews`, "--paginate", "--jq",
     ".[] | {reviewer: .user.login, state, commitId: .commit_id, submittedAt: .submitted_at}"]));
-  const commitsOf = (range: string) => jsonLinesOf(run(["api", `repos/${repo}/compare/${range}`, "--paginate",
+  const commitsOf = (range: string) => jsonLinesOf<ComparedCommits>(run(["api", `repos/${repo}/compare/${range}`, "--paginate",
     "--jq", "{status, commits: [.commits[] | {sha, parents: [.parents[].sha]}]}"]));
-  const ownShas = commitsOf(`main...${head}`).flatMap((page) => page.commits.map((c: CommitSha) => c.sha));
+  const ownShas = commitsOf(`main...${head}`).flatMap((page) => page.commits.map((c) => c.sha));
   const approvals = latestApprovals(reviews).map((review) => approvalSince(review, commitsOf(`${review.commitId}...${head}`)));
   return { ownShas, approvals };
 }
 
-function jsonLinesOf(out: string): any[] {
+function jsonLinesOf<Line>(out: string): Line[] {
   return out.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
-function approvalSince(review: Review, pages: any[]): ApprovalFacts["approvals"][number] {
+function approvalSince(review: Review, pages: ComparedCommits[]): ApprovalFacts["approvals"][number] {
   const isAncestor = ["ahead", "identical"].includes(pages[0]?.status);
   return { reviewer: review.reviewer, commitId: review.commitId, sinceApproval: isAncestor ? pages.flatMap((page) => page.commits) : null };
 }

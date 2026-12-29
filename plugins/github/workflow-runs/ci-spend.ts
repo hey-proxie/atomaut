@@ -1,6 +1,6 @@
 import type { BranchCiRun } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
-import type { BranchCiReads, JobSource, PageItems, PageItemsOf, PageRequest, PageStep, RunWithoutJobs } from "./ci-spend.types.ts";
+import type { BranchCiReads, JobSource, ListedJobAnswer, ListedRunAnswer, PageItems, PageItemsOf, PageRequest, PageStep, RunWithoutJobs } from "./ci-spend.types.ts";
 
 /** The runs or jobs GitHub is asked for in one page: its largest. */
 const PAGE_SIZE = 100;
@@ -9,7 +9,7 @@ const PAGE_SIZE = 100;
 export const MAX_PAGES = 5;
 
 /** The statuses GitHub reports for a run that has not started: all are read as `queued`, as `readCiRun` reads them. */
-const NOT_STARTED: ReadonlySet<string> = new Set(["queued", "requested", "waiting", "pending"]);
+const NOT_STARTED: ReadonlySet<string | undefined> = new Set(["queued", "requested", "waiting", "pending"]);
 
 /**
  * Whether a job's time is one the board can read: a time, or one that is not set yet.
@@ -45,20 +45,20 @@ export async function readBranchCi(repository: string, branch: string, options: 
 }
 
 /** The runs `gh` lists of `branch` in `repository`, only those whose `head_branch` is `branch`, or null when the list could not be read. */
-async function readBranchRuns(repository: string, branch: string, gh: AsyncGh): Promise<any[] | null> {
-  const listed = await readPages(gh, `repos/${repository}/actions/runs?branch=${encodeURIComponent(branch)}`, (page) => ({ items: page?.workflow_runs, total: page?.total_count }));
+async function readBranchRuns(repository: string, branch: string, gh: AsyncGh): Promise<ListedRunAnswer[] | null> {
+  const listed = await readPages<ListedRunAnswer>(gh, `repos/${repository}/actions/runs?branch=${encodeURIComponent(branch)}`, (page) => ({ items: page?.workflow_runs, total: page?.total_count }));
   return listed === null ? null : listed.filter((run) => run?.head_branch === branch);
 }
 
 /** The `listed` runs, each with its jobs from `source`, or null at the first run that is unknown or whose jobs could not be read: the runs after it are not asked about. */
-async function attachJobs(listed: any[], source: JobSource): Promise<BranchCiRun[] | null> {
+async function attachJobs(listed: ListedRunAnswer[], source: JobSource): Promise<BranchCiRun[] | null> {
   const runs: BranchCiRun[] = [];
   for (const each of listed) if (!(await addRunWithJobs(runs, each, source))) return null;
   return runs;
 }
 
 /** Adds the run `each` to `runs` with the jobs `gh` reads of its `repository` (none for a run in `settled` at an attempt no newer than the one held), and says whether it could: false for a run whose shape is unknown or whose jobs could not be read. */
-async function addRunWithJobs(runs: BranchCiRun[], each: any, { repository, settled, gh }: JobSource): Promise<boolean> {
+async function addRunWithJobs(runs: BranchCiRun[], each: ListedRunAnswer, { repository, settled, gh }: JobSource): Promise<boolean> {
   const run = runOf(each);
   if (run === null) return false;
   const held = settled.get(run.id);
@@ -68,17 +68,19 @@ async function addRunWithJobs(runs: BranchCiRun[], each: any, { repository, sett
   return true;
 }
 
+/** Whether `status` is one of the three a run is read as. */
+const isRunStatus = (status: string | undefined): status is RunWithoutJobs["status"] => ["queued", "in_progress", "completed"].includes(status ?? "");
+
 /**
  * One run of the list, without its jobs (its `run_attempt` as `attempt`, 1 when the list gives none), or null for a run whose shape this does not know, a `run_attempt` that is no positive integer included.
  * @param run the run as the list gives it
  */
-function runOf(run: any): RunWithoutJobs | null {
+function runOf(run: ListedRunAnswer): RunWithoutJobs | null {
   const status = NOT_STARTED.has(run?.status) ? "queued" : run?.status;
   const isKnown = typeof run?.id === "number" && typeof run?.head_sha === "string" && isTime(run?.created_at);
   const attempt = run?.run_attempt === undefined ? 1 : run.run_attempt;
   const isAttemptKnown = Number.isSafeInteger(attempt) && attempt >= 1;
-  const isStatusKnown = ["queued", "in_progress", "completed"].includes(status);
-  return isStatusKnown && isKnown && isAttemptKnown ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status, attempt } : null;
+  return isKnown && isAttemptKnown && isRunStatus(status) ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status, attempt } : null;
 }
 
 /**
@@ -87,8 +89,8 @@ function runOf(run: any): RunWithoutJobs | null {
  * @param path the API path of the list, with any query it already has
  * @param itemsOf picks a page's items and its total from the parsed answer
  */
-async function readPages(gh: AsyncGh, path: string, itemsOf: PageItemsOf): Promise<any[] | null> {
-  const found: any[] = [];
+async function readPages<Item>(gh: AsyncGh, path: string, itemsOf: PageItemsOf<Item>): Promise<Item[] | null> {
+  const found: Item[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const step = await takeNextPage({ gh, path, page }, found, itemsOf);
     if (step.kind !== "more") return step.kind === "whole" ? step.found : null;
@@ -102,7 +104,7 @@ async function readPages(gh: AsyncGh, path: string, itemsOf: PageItemsOf): Promi
  * @param found the items read so far
  * @param itemsOf picks a page's items and its total from the parsed answer
  */
-async function takeNextPage(request: PageRequest, found: any[], itemsOf: PageItemsOf): Promise<PageStep> {
+async function takeNextPage<Item>(request: PageRequest, found: Item[], itemsOf: PageItemsOf<Item>): Promise<PageStep<Item>> {
   const { gh, path, page } = request;
   const pagePath = `${path}${path.includes("?") ? "&" : "?"}per_page=${PAGE_SIZE}&page=${page}`;
   const answer = JSON.parse(await gh(["api", pagePath]));
@@ -110,7 +112,7 @@ async function takeNextPage(request: PageRequest, found: any[], itemsOf: PageIte
 }
 
 /** Adds the `items` of a page, of which the host says `total` exist, to `found`, and answers whole with `found` when the list is complete, stuck when it cannot be completed, and more when more pages are to be read. An empty page while the host says more exist is a list that cannot be completed. */
-function takePage(found: any[], { items, total }: PageItems): PageStep {
+function takePage<Item>(found: Item[], { items, total }: PageItems<Item>): PageStep<Item> {
   if (!Array.isArray(items) || !Number.isSafeInteger(total)) return { kind: "stuck" };
   found.push(...items);
   if (found.length >= (total as number)) return { kind: "whole", found };
@@ -125,7 +127,7 @@ function takePage(found: any[], { items, total }: PageItems): PageStep {
  * @param gh the async `gh` runner the pages are read through
  */
 async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<BranchCiRun["jobs"] | null> {
-  const read = await readPages(gh, `repos/${repository}/actions/runs/${id}/jobs?filter=all`, (page) => ({ items: page?.jobs, total: page?.total_count }));
+  const read = await readPages<ListedJobAnswer>(gh, `repos/${repository}/actions/runs/${id}/jobs?filter=all`, (page) => ({ items: page?.jobs, total: page?.total_count }));
   const jobs = read?.map(jobOf);
   return jobs === undefined || jobs.includes(null) ? null : (jobs as BranchCiRun["jobs"]);
 }
@@ -134,7 +136,7 @@ async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<B
  * One job as the board bills it: its runner's labels and its times, or null for a job whose shape this does not know.
  * @param job the job as the jobs read gives it
  */
-function jobOf(job: any): BranchCiRun["jobs"][number] | null {
+function jobOf(job: ListedJobAnswer): BranchCiRun["jobs"][number] | null {
   if (!isTimeOrUnset(job?.started_at) || !isTimeOrUnset(job?.completed_at) || !areLabels(job?.labels)) return null;
   return { labels: job.labels, startedAt: job.started_at ?? null, completedAt: job.completed_at ?? null };
 }

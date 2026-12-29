@@ -1,4 +1,5 @@
 import type { Pool as PoolReading } from "../../../gh/api-pool.types.ts";
+import type { RowCommentRead, WorkflowRun } from "./answer-shapes.types.ts";
 import type { AimedRun, ArmedNode, ArmingPullRead, ArmMergeSeams, At, BatchAnswer, BatchCall, BranchPull, ClosingIssue, GateRunOptions, GuardCheckRun, GuardPullRead, OpenPullNode, OutcomeRead, QueueEjection, QueuePull, QueueSeat, RecentClosesPull, RowsRun, SweepFacts } from "./record-shapes.types.ts";
 
 /**
@@ -139,7 +140,7 @@ export interface RowsMergeGuardReads {
    * @param request.perPage how many runs a page holds
    * @param request.run the runner the call is made with, when the caller keeps its own
    */
-  trunkRunsPage(request: At<{ repo: string; workflow: string; page: number; perPage: number }>): any[];
+  trunkRunsPage(request: At<{ repo: string; workflow: string; page: number; perPage: number }>): WorkflowRun[];
   readQueueSeat(request: At<{ repo: string; number: string }>): QueueSeat;
   /**
    * The write: enqueues the pull request with node id `id` at the front of the merge queue, expecting its head to be `headOid`.
@@ -331,7 +332,7 @@ export interface RowsMergeGuardReads {
    * @param request.last how many of each row's newest comments to read
    * @param request.run the runner the read is made with
    */
-  newestCommentsOf(request: { repo: string; numbers: number[]; last: number; run: RowsRun }): Map<number, any[]> | null;
+  newestCommentsOf(request: { repo: string; numbers: number[]; last: number; run: RowsRun }): Map<number, RowCommentRead[]> | null;
   /**
    * The `limit` most recently updated closed rows, under the tick's refusal memory, or `null` when the answer carries none.
    * @param request the rows to read

@@ -3,6 +3,7 @@
  */
 import type { Pool } from "../../../gh/api-pool.ts";
 import type { ApiBudget } from "../../../ticket-port/port.types.ts";
+import type { WorkflowRun } from "../../contracts/code-host-rows/answer-shapes.types.ts";
 import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../../contracts/code-host-rows/record-shapes.types.ts";
 import type { FakeCi } from "../checks/code-host-ci.types.ts";
 import type { FakeGate } from "../checks/code-host-gate.types.ts";
@@ -86,7 +87,7 @@ export type FakeRowsWorld = {
   /** Rows of other repositories, by `owner/name#number`: a pull request may close a row where it lives. */
   foreignRows: Map<string, FakeRow>;
   /** The trunk workflow's runs on `main`, newest first, as `redStreak` reads them. */
-  trunkRuns: any[];
+  trunkRuns: WorkflowRun[];
   /** The CI facts the cross-repo-red verdict reads: check runs of a head, runs of a workflow, jobs and failed logs of a run, and the state of a row (`code-host-ci.ts`). */
   ci: FakeCi;
   /** The contexts branch protection requires of `main`, or null when the answer carries none; and when `main`'s tip was committed. */

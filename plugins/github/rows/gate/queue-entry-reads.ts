@@ -1,6 +1,6 @@
 /** This file spawns nothing: the GitHub plugin is the one place a `gh` call shape may live, which `gh-call-ratchet.test.ts` enforces. */
 import type { QueueEntry } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { DequeueArguments, MergeGroupRunCountArguments, QueueEntriesArguments } from "./queue-entry-reads.types.ts";
+import type { DequeueArguments, MergeGroupRunCountArguments, QueueEntriesArguments, QueueEntryNode } from "./queue-entry-reads.types.ts";
 
 const ENTRIES_QUERY = "query($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){mergeQueue(branch:$b){entries(first:100){nodes{state enqueuedAt position headCommit{oid} pullRequest{number id}}}}}}";
 const DEQUEUE_MUTATION = "mutation($id:ID!){dequeuePullRequest(input:{id:$id}){mergeQueueEntry{state}}}";
@@ -23,12 +23,12 @@ export function queueEntriesOf({ repo, branch, run }: QueueEntriesArguments): Qu
   return nodes.map((node) => queueEntryOf(node));
 }
 
-function queueEntryOf(node: any): QueueEntry {
+function queueEntryOf(node: QueueEntryNode): QueueEntry {
   if (typeof node?.state !== "string" || typeof node?.enqueuedAt !== "string" || !Number.isSafeInteger(node?.position)) throw new TypeError("a merge-queue entry carries no state, enqueuedAt or position");
   return {
-    state: node.state, enqueuedAt: node.enqueuedAt, position: node.position,
+    state: node.state, enqueuedAt: node.enqueuedAt, position: Number(node.position),
     headSha: typeof node.headCommit?.oid === "string" ? node.headCommit.oid : null,
-    pull: Number.isSafeInteger(node.pullRequest?.number) ? node.pullRequest.number : null,
+    pull: Number.isSafeInteger(node.pullRequest?.number) ? Number(node.pullRequest?.number) : null,
     pullId: typeof node.pullRequest?.id === "string" ? node.pullRequest.id : null,
   };
 }

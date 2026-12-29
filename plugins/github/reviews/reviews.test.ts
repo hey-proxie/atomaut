@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../src/lib/present.ts";
+import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createPullSnapshots, SNAPSHOT_TTL_MS } from "../pulls/pull-snapshot.ts";
@@ -193,7 +194,7 @@ test("A11-356: the states kept for peeking are let go once they expire, whether 
 });
 
 test("A11-365: a pull request whose head is read as `gh` printed it: the reviews keep their text, a bot author is `app/<login>`, a run in flight has an empty conclusion", async () => {
-  const judged: Record<string, any>[] = [];
+  const judged: ReviewedPull[] = [];
   const judging = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: (pr) => { judged.push(pr); return "inside"; }, settledOf: () => true, unrequiredRedOf: () => [] }));
   const node = { ...pull(1), author: { login: "dependabot", __typename: "Bot" }, reviews: { nodes: [{ author: { login: "reviewer" }, state: "CHANGES_REQUESTED", body: "no", commit: { oid: head(1) }, submittedAt: "2026-10-28T10:00:00Z" }] },
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: "suite", status: "IN_PROGRESS", conclusion: null, startedAt: "2026-10-28T10:01:00Z", completedAt: null }] } } } }] } };

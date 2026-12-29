@@ -3,7 +3,7 @@
  */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ClaimedRowsPage, PullHeadRead, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
-import type { LabelName, RepositoryRowArguments, RowsHelpersOf, RowsRunners, RunCarrying } from "../index.types.ts";
+import type { LabelName, RefusedRunFailure, RepositoryRowArguments, RowsHelpersOf, RowsRunners, RunCarrying } from "../index.types.ts";
 import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber, mergedPullClosingOf } from "../pulls/closing-pull-reads.ts";
 import { withOwnRun } from "../with-own-run.ts";
 import { closedRowPageOf } from "./closed-row-page.ts";
@@ -56,11 +56,14 @@ export function rowWithCommentsOf({ repo, number, run }: RepositoryRowArguments)
 function issueViewOutput(repository: string, number: number, run: RowsRun): string | null {
   try {
     return run(["issue", "view", String(number), "--repo", repository, "--json", "state,labels,comments,body"]);
-  } catch (error: any) {
-    if (NO_SUCH_ISSUE.test(String(error?.stderr ?? error?.message ?? ""))) return null;
+  } catch (error) {
+    if (isNoSuchIssue(error as RefusedRunFailure | undefined)) return null;
     throw error;
   }
 }
+
+/** Whether `refused` is `gh` saying of `gh issue view` that there is no such issue. */
+const isNoSuchIssue = (refused: RefusedRunFailure | undefined): boolean => NO_SUCH_ISSUE.test(String(refused?.stderr ?? refused?.message ?? ""));
 
 /**
  * ONE file of `repo`, raw: with no `ref` GitHub answers from the default branch. The detector reads a file as a merge left it, and a caller's `ref` is a validated commit oid.

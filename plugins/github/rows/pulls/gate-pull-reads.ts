@@ -1,11 +1,13 @@
 /**
  * Each read takes the `run` the gate hands it and builds the argument list the gate built, so the tick's memo keys and the ledger's lines stay what they are. Each THROWS when `gh` refuses or an answer is not the shape, unless its comment says it answers `null`: "could not read" is never an empty list.
  */
+import type { ListedRow } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { ActionsJob, RequiredContexts, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { presentFields } from "../../present-fields.ts";
-import type { RepositoryRowArguments, RunCarrying } from "../index.types.ts";
+import type { RefusedRunFailure, RepositoryRowArguments, RunCarrying } from "../index.types.ts";
+import { presentedRows } from "../present-row.ts";
 import type {
-  ActionsJobRequest, Attempt, BranchPull, BranchPullsRequest, CheckRunSummary, ClassicProtection, CommitArguments, CompareArguments, LabelPrefixRequest, MainTip, MergedPull,
+  ActionsJobRequest, Attempt, BranchAnswer, BranchPull, BranchPullsRequest, BranchRuleAnswer, CheckRunSummary, ClassicProtection, CommitArguments, CompareArguments, LabelPrefixRequest, MainTip, MergedPull,
   MergeGroupJobsRequest, MergeGroupRun, MergeGroupRunsRequest, OpenRowsRequest, PullNumberArguments, RequiredContextsRequest, RequiredSource, RequiredSourceRequest,
 } from "./gate-pull-reads.types.ts";
 
@@ -29,20 +31,24 @@ const RULES_ENDPOINT = "rules/branches/main";
  */
 function rulesetContexts(rules: unknown): unknown {
   if (!Array.isArray(rules)) return null;
-  return rules
+  const listed: (BranchRuleAnswer | null)[] = rules;
+  return listed
     .filter((rule) => rule?.type === "required_status_checks")
     .flatMap((rule) => rule?.parameters?.required_status_checks ?? [])
-    .map((check: any) => check?.context);
+    .map((check) => check?.context);
 }
 
 /**
  * The two facts of a `branches/main` answer the gate uses: whether `main` is protected at all (`false` is a trunk fact worth escalating) and the classic list. Quoted in the report instead of the whole body, which carries a commit.
  * @param branch the answer of `branches/main`, as GitHub gave it
  */
-function classicProtection(branch: any): ClassicProtection | null {
-  if (branch === null || typeof branch !== "object") return null;
+function classicProtection(branch: unknown): ClassicProtection | null {
+  if (!isBranchAnswer(branch)) return null;
   return { protected: branch.protected, contexts: branch.protection?.required_status_checks?.contexts };
 }
+
+/** Whether `branch` is an object, as the answer of `branches/main` is. */
+const isBranchAnswer = (branch: unknown): branch is BranchAnswer => branch !== null && typeof branch === "object";
 
 /** How much of an unusable answer is worth echoing before it becomes the noise it is reporting. */
 const ECHOED_ANSWER_CHARS = 200;
@@ -112,7 +118,7 @@ function quoted(text: string): string {
   return trimmed.length > ECHOED_ANSWER_CHARS ? `${trimmed.slice(0, ECHOED_ANSWER_CHARS)}... (${trimmed.length} chars)` : trimmed;
 }
 
-function parsedOrNull(text: string): any {
+function parsedOrNull<Answer = unknown>(text: string): Answer | null {
   try {
     return JSON.parse(text);
   } catch {
@@ -139,7 +145,7 @@ function attempt(run: RowsRun, commandArguments: string[]): Attempt {
   try {
     return { answer: run(commandArguments) };
   } catch (error) {
-    return { refusal: String((error as any)?.message ?? error).split("\n", 1)[0].trim() };
+    return { refusal: String((error as RefusedRunFailure | undefined)?.message ?? error).split("\n", 1)[0].trim() };
   }
 }
 
@@ -281,10 +287,10 @@ export function actionsJobOf({ repo, jobId, run }: ActionsJobRequest): ActionsJo
  * @param request.fields the JSON fields to print for each row
  * @param request.run the executor that runs `gh`
  */
-export function openRowsOf({ limit, fields, run }: OpenRowsRequest): any[] {
+export function openRowsOf({ limit, fields, run }: OpenRowsRequest): ListedRow[] {
   const answer = run(["issue", "list", "--state", "open", "--limit", String(limit), "--json", fields]);
   const parsed = JSON.parse(answer);
-  if (Array.isArray(parsed)) return parsed;
+  if (Array.isArray(parsed)) return presentedRows(parsed);
   throw new Error(`the answer was not a list: ${JSON.stringify(String(answer).slice(0, 120))}`);
 }
 

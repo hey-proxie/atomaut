@@ -72,3 +72,15 @@ export type World = { signedOut?: boolean; minterFails?: string; owners: Record<
 
 /** A call a fake GitHub recorded: what it said, and the environment it ran with. */
 export type RecordedCall = { said: string; env: Readonly<Record<string, string>> };
+
+/** The answer to the read of one board of an owner, keyed by the kind of owner asked. */
+export type BoardNodeAnswer = Record<string, { projectV2: unknown }>;
+
+/** The answer to the read of who a login is. */
+export type OwnerAnswer = { repositoryOwner: { id: string; __typename: Owner["kind"] } | null };
+
+/** The answer to the read of an owner's boards by title, keyed by the kind of owner asked. */
+export type BoardListAnswer = Record<string, { projectsV2: { nodes: ListedProject[] } }>;
+
+/** The answer to the making of a board. */
+export type MadeBoardAnswer = { createProjectV2: { projectV2: { number: number } } };

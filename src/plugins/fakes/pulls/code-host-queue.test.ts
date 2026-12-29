@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { workflowRun } from "../checks/workflow-run.test.support.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import type { FakeRowPull } from "../code-host-rows.ts";
 import { notFound, trunkRunsKey } from "./code-host-queue.ts";
@@ -87,7 +88,7 @@ test("a dispatch records the workflow and runs the test's hook as it is made; a 
 test("the runs of a workflow by event filter answer as seeded, null for an answer with no list, an error as a refused read, and a workflow never seeded as GitHub's 404", () => {
   const host = createFakeCodeHost();
   const { trunkRuns } = host.rowsWorld.tail.queue;
-  const runs = [{ id: 1, head_sha: "a".repeat(40) }];
+  const runs = [workflowRun(1, { head_sha: "a".repeat(40) })];
   trunkRuns.set(trunkRunsKey(REPO, "ci.yml", "event=push"), runs);
   trunkRuns.set(trunkRunsKey(REPO, "ci.yml", "event=schedule"), null);
   trunkRuns.set(trunkRunsKey(REPO, "trunk.yml", null), new Error("HTTP 403"));
@@ -105,7 +106,7 @@ test("a check run's annotations, the pull request a commit came from and a workf
   originPulls.set("a".repeat(40), { number: 7, title: "a merge", labels: ["session:worker-3"] });
   originPulls.set("b".repeat(40), new Error("HTTP 502"));
   checkoutRuns.set("trunk.yml", [{ headSha: "a", databaseId: 1 }]);
-  runsOnMain.set("ci.yml", [{ id: 5 }, { id: 4 }, { id: 3 }]);
+  runsOnMain.set("ci.yml", [workflowRun(5), workflowRun(4), workflowRun(3)]);
   assert.deepEqual(host.rows.annotationsOfCheckRun({ repo: REPO, checkRunId: 503, run: refused }), [{ message: "RECHECK_RESULT=pass" }]);
   assert.deepEqual(host.rows.annotationsOfCheckRun({ repo: REPO, checkRunId: 1, run: refused }), []);
   assert.deepEqual(host.rows.originPullOfCommit({ repo: REPO, sha: "a".repeat(40), run: refused }), { number: 7, title: "a merge", labels: ["session:worker-3"] });
@@ -113,9 +114,9 @@ test("a check run's annotations, the pull request a commit came from and a workf
   assert.throws(() => host.rows.originPullOfCommit({ repo: REPO, sha: "b".repeat(40), run: refused }), /HTTP 502/);
   assert.deepEqual(host.rows.checkoutWorkflowRunsOf({ workflow: "trunk.yml", limit: 20, run: refused }), [{ headSha: "a", databaseId: 1 }]);
   assert.deepEqual(host.rows.checkoutWorkflowRunsOf({ workflow: "other.yml", limit: 20, run: refused }), []);
-  assert.deepEqual(host.rows.workflowRunsOnMain({ repo: REPO, workflow: "ci.yml", perPage: 2, run: refused }), [{ id: 5 }, { id: 4 }], "the page is cut as the page size says");
-  host.rowsWorld.trunkRuns = [{ id: 9 }];
-  assert.deepEqual(host.rows.workflowRunsOnMain({ repo: REPO, workflow: "trunk.yml", perPage: 20, run: refused }), [{ id: 9 }], "the trunk workflow's runs are the world's own");
+  assert.deepEqual(host.rows.workflowRunsOnMain({ repo: REPO, workflow: "ci.yml", perPage: 2, run: refused }), [workflowRun(5), workflowRun(4)], "the page is cut as the page size says");
+  host.rowsWorld.trunkRuns = [workflowRun(9)];
+  assert.deepEqual(host.rows.workflowRunsOnMain({ repo: REPO, workflow: "trunk.yml", perPage: 20, run: refused }), [workflowRun(9)], "the trunk workflow's runs are the world's own");
 });
 
 test("the API budget is seeded, and a refused operation is named in the world's failures", () => {

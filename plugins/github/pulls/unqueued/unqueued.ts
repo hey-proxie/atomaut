@@ -4,8 +4,10 @@
 import type { UnqueuedPull, UnqueuedRemoval, UnqueuedRepository } from "../../../../src/plugins/contracts/code-host-unqueued.types.ts";
 import { GhFailure } from "../../gh.ts";
 import type { AsyncGh } from "../../index.types.ts";
+import { presentFields } from "../../present-fields.ts";
+import type { CheckContextNode, RollupNode, TimelineNode } from "../pull-node.types.ts";
 import { isApproved, uncheckedSinceOf } from "./head-checks.ts";
-import type { GraphqlNode, TimelineEvent } from "./index.types.ts";
+import type { UnqueuedData, UnqueuedNode, UnqueuedRepositoryNode } from "./index.types.ts";
 import { removalOf } from "./removal.ts";
 
 /** The most open pull requests read of one repository, newest first: GraphQL's page. */
@@ -72,7 +74,7 @@ export function unqueuedArguments(names: readonly string[]): string[] {
  * @param arguments_ the `gh` arguments of the query
  * @param gh runs a `gh` call and resolves to its text
  */
-async function answerOf(arguments_: string[], gh: AsyncGh): Promise<GraphqlNode | null> {
+async function answerOf(arguments_: string[], gh: AsyncGh): Promise<UnqueuedData | null> {
   try {
     return dataOf(await gh(arguments_));
   } catch (error) {
@@ -81,9 +83,9 @@ async function answerOf(arguments_: string[], gh: AsyncGh): Promise<GraphqlNode 
 }
 
 /** The `data` object of a GraphQL answer's `text`, or null when it is not one. PURE. */
-function dataOf(text: string): GraphqlNode | null {
+function dataOf(text: string): UnqueuedData | null {
   try {
-    const data: unknown = JSON.parse(text)?.data;
+    const data: UnqueuedData | null | string = JSON.parse(text)?.data ?? null;
     return typeof data === "object" && data !== null ? data : null;
   } catch {
     return null;
@@ -91,18 +93,18 @@ function dataOf(text: string): GraphqlNode | null {
 }
 
 /** The answer for one `repository` from its `node` of the data. PURE. */
-function repositoryOf(repository: string, node: GraphqlNode | null): UnqueuedRepository {
+function repositoryOf(repository: string, node: UnqueuedRepositoryNode | null): UnqueuedRepository {
   const list = node?.pullRequests;
   if (!Array.isArray(list?.nodes)) return { repository, pulls: null, complete: false };
-  return { repository, pulls: (list.nodes as GraphqlNode[]).filter(isApprovedOutOfQueue).map((pull) => pullOf(repository, pull)).filter(({ armed, uncheckedSince }) => !armed || uncheckedSince !== null), complete: list.pageInfo?.hasNextPage === false };
+  return { repository, pulls: list.nodes.filter(isApprovedOutOfQueue).map((pull) => pullOf(repository, pull)).filter(({ armed, uncheckedSince }) => !armed || uncheckedSince !== null), complete: list.pageInfo?.hasNextPage === false };
 }
 
 /** Whether `pull` is approved and not in the merge queue. PURE. */
-const isApprovedOutOfQueue = (pull: GraphqlNode): boolean => pull.mergeQueueEntry === null && isApproved(pull.reviewDecision, pull.headRefOid, pull.latestOpinionatedReviews?.nodes ?? []);
+const isApprovedOutOfQueue = (pull: UnqueuedNode): boolean => pull.mergeQueueEntry === null && isApproved(pull.reviewDecision, pull.headRefOid, pull.latestOpinionatedReviews?.nodes ?? []);
 
 /** One `pull` request of `repository` as the contract words it. PURE. */
-function pullOf(repository: string, pull: GraphqlNode): UnqueuedPull {
-  const labels: GraphqlNode[] = pull.labels?.nodes ?? [];
+function pullOf(repository: string, pull: UnqueuedNode): UnqueuedPull {
+  const labels = pull.labels?.nodes ?? [];
   return {
     url: pull.url, repository, number: pull.number, title: pull.title, author: pull.author?.login ?? "", draft: pull.isDraft === true, head: pull.headRefOid, armed: pull.autoMergeRequest !== null,
     uncheckedSince: uncheckedSinceOf(pull.headRefOid, pull.commits?.nodes?.[0]?.commit, pull.since?.nodes?.[0]?.createdAt),
@@ -112,17 +114,18 @@ function pullOf(repository: string, pull: GraphqlNode): UnqueuedPull {
 }
 
 /** The last removal of `pull` with the jobs that failed on the merge group's commit, or null when it has none. The head moved when the newest of removals, commits and force pushes is not a removal. PURE. */
-function unqueuedRemovalOf(pull: GraphqlNode): UnqueuedRemoval | null {
-  const event: TimelineEvent | undefined = pull.removals?.nodes?.[0];
-  if (event === undefined) return null;
+function unqueuedRemovalOf(pull: UnqueuedNode): UnqueuedRemoval | null {
+  const first = pull.removals?.nodes?.[0];
+  if (first === undefined) return null;
+  const event = presentFields<TimelineNode>(first);
   const removal = removalOf(event, { headMoved: pull.since?.nodes?.[0]?.__typename !== "RemovedFromMergeQueueEvent" });
   return removal === null ? null : { ...removal, failedJobs: failedJobsOf(event.beforeCommit?.statusCheckRollup ?? null) };
 }
 
 /** The names of the failed checks of a merge group commit's `rollup`, or null when it was not given, or was cut short with no failure on its first page. PURE. */
-function failedJobsOf(rollup: GraphqlNode | null): string[] | null {
+function failedJobsOf(rollup: RollupNode | null): string[] | null {
   const contexts = rollup?.contexts;
   if (!Array.isArray(contexts?.nodes)) return null;
-  const failed = (contexts.nodes as GraphqlNode[]).filter((check) => FAILED_CHECKS.has(check.conclusion) || FAILED_STATUSES.has(check.state)).map((check) => String(check.name ?? check.context));
+  const failed = contexts.nodes.map((node) => presentFields<CheckContextNode>(node)).filter((check) => FAILED_CHECKS.has(check.conclusion) || FAILED_STATUSES.has(check.state)).map((check) => String(check.name ?? check.context));
   return failed.length === 0 && contexts.pageInfo?.hasNextPage !== false ? null : [...new Set(failed)];
 }

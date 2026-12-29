@@ -133,7 +133,7 @@ test("a reading lists the unarmed ones, asks for arming only past the threshold,
   const gh = seeded({ prs, armed: [5] });
   const reading = readReading({ prs, repos: [REPO], now: NOW, run: gh.run });
   assert.deepEqual(reading.listed.map((row) => [row.number, row.reason]).toSorted((a, b) => Number(a[0]) - Number(b[0])), [[1, "not armed"], [3, "draft"], [4, "hold"]]);
-  const armingAsked = gh.asked("armedNodeOf").map((request) => request.number);
+  const armingAsked = gh.asked("armedNodeOf").map((request) => Number(request.number));
   assert.deepEqual(armingAsked.toSorted((a, b) => a - b), [1, 4, 5]);
   assert.deepEqual(gh.asked("reviewsOf"), [], "the tick's list carries the reviews, so none is read");
   assert.deepEqual(reading.unread, []);

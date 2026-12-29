@@ -1,6 +1,6 @@
 import type { ClosedClassRowRead, ClosedRowTitled, CommitLoginRead, LabelledOpenRow, LabelledRowRead, MergedPullRead } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 import type { LabelledRowsReader } from "./class-ci-reads.types.ts";
-import type { ClosedClassRowsArguments, ClosedListingRequest, CommitLoginsArguments, LabelledRowsArguments, MergedPullRow, MergedPullsArguments, MergedPullsReader, OpenRowsCarryingLabelArguments, RepositoryListingArguments } from "./class-row-reads.types.ts";
+import type { ClosedClassRowsArguments, ClosedListingRequest, CommitLoginsArguments, LabelledRowsArguments, LabelledSelection, MergedPullRow, MergedPullsArguments, MergedPullsReader, OpenRowsCarryingLabelArguments, RepositoryListingArguments } from "./class-row-reads.types.ts";
 
 /** What `gh` is asked to keep of each row: the raw `issues` listing carries every body, which no caller of this file reads. */
 const CLOSED_ROW_PROJECTION = "[.[] | {number, state, closed_at, title, pull_request: (.pull_request != null), labels: [.labels[].name]}]";
@@ -69,7 +69,7 @@ export function closedRowsTitledOf({ repo, perPage, run }: RepositoryListingArgu
  */
 export function labelledRowsOf(read: LabelledRowsReader, { repo, label, run }: LabelledRowsArguments): LabelledRowRead[] {
   const asked = { label, select: LABELLED_ROW_SELECT, repo, run };
-  return [...read({ ...asked, state: "OPEN" }), ...read({ ...asked, state: "CLOSED" })]
+  return [...read<LabelledSelection>({ ...asked, state: "OPEN" }), ...read<LabelledSelection>({ ...asked, state: "CLOSED" })]
     .map((row) => ({ number: row.number, title: row.title, state: row.state, closedAt: row.closedAt ?? null }));
 }
 

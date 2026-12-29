@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
+import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { hasFeatures } from "../../../src/plugins/has-features.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
@@ -70,8 +72,8 @@ test("a read of feedback leaves out the accounts the board is told to ignore, as
 test("a read of a pull request's review state is judged by the policy from the pull request in the snapshot, in the shape `gh pr view` gave it", async () => {
   const asked: string[][] = [];
   const node = pullNode({ author: { login: "dependabot", __typename: "Bot" }, isCrossRepository: true, reviews: { nodes: [{ author: { login: "a11ign-reviewer" }, state: "APPROVED", body: "ok", commit: { oid: HEAD }, submittedAt: at(5) }] } });
-  const judged: Record<string, any>[] = [];
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author", trustOf: (pr) => { judged.push(pr); return pr.isCrossRepository === true ? "outside" : "inside"; }, settledOf: (pr) => pr.statusCheckRollup.length === 0, unrequiredRedOf: () => [] }));
+  const judged: ReviewedPull[] = [];
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author", trustOf: (pr) => { judged.push(pr); return pr.isCrossRepository === true ? "outside" : "inside"; }, settledOf: (pr) => present(pr.statusCheckRollup, "the rollup of the pull request").length === 0, unrequiredRedOf: () => [] }));
   const host = createCodeHost(fake({ policy, exec: (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: listAnswer([node]), stderr: "" }; } }));
   const state = await host.readReviewState(URL);
   assert.equal(asked.length, 1, "one call: the repository's snapshot");
@@ -82,7 +84,7 @@ test("a read of a pull request's review state is judged by the policy from the p
 });
 
 test("A11-365: the rollup is given to the policy as `gh pr view` printed it: a run in flight has an empty conclusion and the zero time, a commit status its context and the time it was created", async () => {
-  const judged: Record<string, any>[] = [];
+  const judged: ReviewedPull[] = [];
   const policy = corePolicy(() => ({ fields: "headRefOid,statusCheckRollup", trustOf: () => "inside", settledOf: (pr) => { judged.push(pr); return true; }, unrequiredRedOf: () => [] }));
   const rollup = [{ __typename: "CheckRun", name: "suite", status: "IN_PROGRESS", conclusion: null, startedAt: at(3), completedAt: null, detailsUrl: "https://github.com/netboxlabs/nbl-ui-netbox/actions/runs/5/job/6" },
     { __typename: "StatusContext", context: "netlify", state: "SUCCESS", createdAt: at(4), targetUrl: "https://example.com/deploy" }];

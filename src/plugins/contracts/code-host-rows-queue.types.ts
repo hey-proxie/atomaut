@@ -1,6 +1,7 @@
 /** Types of code-host-rows-queue. */
 
 import type { Pool } from "../../gh/api-pool.types.ts";
+import type { CheckAnnotation, ListedRun, MainPullRollup, WorkflowRun } from "./code-host-rows/answer-shapes.types.ts";
 import type { At, RowsRun } from "./code-host-rows/record-shapes.types.ts";
 
 /**
@@ -60,19 +61,19 @@ export interface RowsQueue {
    * The newest `limit` runs of `workflow` in the repository the working directory is in (no repository is named): `{ headSha, conclusion, status, databaseId }` of each. `null` for an answer that is not a list. THROWS when the read is refused.
    * @param request the `workflow` file and the `limit` of runs to read, and the caller's `run` when it keeps one
    */
-  checkoutWorkflowRunsOf(request: At<{ workflow: string; limit: number }>): any[] | null;
+  checkoutWorkflowRunsOf(request: At<{ workflow: string; limit: number }>): ListedRun[] | null;
 
   /**
    * The open pull requests of `repo` against `main`, the newest hundred, with `number`, `headRefOid`, `autoMergeRequest`, `statusCheckRollup` and `isDraft` of each, as the listing answers them. THROWS when the read is refused or is not JSON.
    * @param request the repository, and the caller's `run` when it keeps one
    */
-  openMainPullRollupsOf(request: At<{ repo: string }>): any[];
+  openMainPullRollupsOf(request: At<{ repo: string }>): MainPullRollup[];
 
   /**
    * The newest `perPage` runs of the workflow file `workflow` (`trunk.yml`) on `main`, newest first, as the runs listing answers them; none where the answer carries no list. THROWS when the read is refused or is not JSON.
    * @param request the repository, the `workflow` file and the `perPage` of runs to read, and the caller's `run` when it keeps one
    */
-  workflowRunsOnMain(request: At<{ repo: string; workflow: string; perPage: number }>): any[];
+  workflowRunsOnMain(request: At<{ repo: string; workflow: string; perPage: number }>): WorkflowRun[];
 
   /**
    * The runs of `workflow` on `main` for one `event=<name>` filter (`null` asks none, the primary's `trunk.yml` runs on `main` only), the newest ten: the run list the answer carries, or `null` when the answer carries none
@@ -80,12 +81,12 @@ export interface RowsQueue {
    * of JSON `null` is a refused read.
    * @param request the repository, the `workflow` file and the `eventFilter` (`null` for none), and the caller's `run` when it keeps one
    */
-  trunkRunsOf(request: At<{ repo: string; workflow: string; eventFilter: string | null }>): any[] | null;
+  trunkRunsOf(request: At<{ repo: string; workflow: string; eventFilter: string | null }>): WorkflowRun[] | null;
   /**
    * The annotations of check run `checkRunId` (an Actions job id is its check-run id); `null` for an answer that is not a list. THROWS when the read is refused or is not JSON.
    * @param request the repository and the `checkRunId`, and the caller's `run` when it keeps one
    */
-  annotationsOfCheckRun(request: At<{ repo: string; checkRunId: number | string }>): any[] | null;
+  annotationsOfCheckRun(request: At<{ repo: string; checkRunId: number | string }>): CheckAnnotation[] | null;
   /**
    * The first pull request GitHub associates with commit `sha`, never one parsed out of a merge message; `null` when it has none or the answer is not a list. THROWS when the read is refused or is not JSON.
    * @param request the repository and the commit `sha`, and the caller's `run` when it keeps one

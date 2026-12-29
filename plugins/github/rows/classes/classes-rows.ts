@@ -1,3 +1,4 @@
+import type { LabelledRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
 import { readRowsByLabel } from "../row-lifecycle/rows-by-label.ts";
@@ -13,7 +14,7 @@ import type { ClassesRows } from "./classes-rows.types.ts";
  * @param helpers returns the shared helpers (the pool and the window cut), read each time an operation needs them
  */
 export function classesRowsOf(runners: RowsRunners, helpers: RowsHelpersOf): ClassesRows {
-  const byLabel: Parameters<typeof sharedFailureRowsOf>[0] = (ask) => readRowsByLabel(ask, helpers().pool);
+  const byLabel: Parameters<typeof sharedFailureRowsOf>[0] = <Row>(ask: LabelledRead) => readRowsByLabel<Row>(ask, helpers().pool);
   const sincing = () => ({ pool: helpers().pool, WindowCutShort: helpers().WindowCutShort });
   return {
     redCheckOf, recentRunsOf, jobOfCheckUrl, jobFailedStepOf, jobLogTextOf, changedFilesPageOf, pullMergedAtOf, openPullBehindBy, updatePullBranch, fileSharedFailureRow,

@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { readPullRecord } from "./pull-record.ts";
-import type { PullNode } from "./pull-snapshot.types.ts";
 import { snapshotsOf } from "./pull-snapshot-fixture.ts";
+import type { RawPullNode } from "./pull-snapshot-fixture.types.ts";
 
 const REPOSITORY = "o/r";
 const URL = "https://github.com/o/r/pull/40";
@@ -13,7 +13,7 @@ const author = (login: string) => ({ login, __typename: "User" });
 const files = (...paths: string[]) => ({ nodes: paths.map((path) => ({ path })), pageInfo: { hasNextPage: false, endCursor: null } });
 
 /** A pull request as the snapshot's query answers it, numbered `number`, with `over` laid on it. */
-const node = (number: number, over: PullNode = {}): PullNode => ({
+const node = (number: number, over: RawPullNode = {}): RawPullNode => ({
   number, url: `https://github.com/o/r/pull/${number}`, state: "OPEN", title: `pull ${number}`, body: "", isDraft: false, headRefName: `branch-${number}`, headRefOid: HEAD, baseRefName: "main", author: author("worker-bot"),
   reviewDecision: null, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", mergeQueueEntry: null, autoMergeRequest: null, files: files(), reviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] },
   commits: { nodes: [{ commit: { oid: HEAD, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [] } } } }] }, ...over,
@@ -131,7 +131,7 @@ test("HEY-396: the record says the queue's last removal from the hold events, wi
 const commitsWithRollup = (statusCheckRollup: unknown) => ({ nodes: [{ commit: { oid: HEAD, committedDate: "2026-12-25T06:24:34Z", statusCheckRollup } }] });
 
 test("HEY-396 (a): an approved head with no rollup says since when, from its commit or a later force push; one in the queue, not approved or with checks says nothing", async () => {
-  const sinceOf = async (over: PullNode) => {
+  const sinceOf = async (over: RawPullNode) => {
     const pulled = node(40, { reviewDecision: "APPROVED", commits: commitsWithRollup(null), ...over });
     const record = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [pulled] }), corePolicy());
     return record?.uncheckedSince;
@@ -146,7 +146,7 @@ test("HEY-396 (a): an approved head with no rollup says since when, from its com
 
 test("HEY-396: a pull request that is not open is told nothing of its checks, and a full window of events with no removal says nothing of the queue", async () => {
   const commits = { nodes: [{ commit: { oid: HEAD, committedDate: "2026-12-25T06:24:34Z", statusCheckRollup: null } }] };
-  const readOf = async (over: PullNode) => readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { reviewDecision: "APPROVED", commits, ...over })] }), corePolicy());
+  const readOf = async (over: RawPullNode) => readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { reviewDecision: "APPROVED", commits, ...over })] }), corePolicy());
   for (const state of ["MERGED", "CLOSED"]) {
     const record = await readOf({ state });
     assert.equal(record?.uncheckedSince, undefined, state);

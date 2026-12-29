@@ -325,7 +325,7 @@ function hostReaders(context: GhContext): Pick<Readers, "unit" | "fleet" | "gate
   return { unit: (name) => readUnit(context, name), fleet: () => readFleet(context), gate: () => readGate(context) };
 }
 
-function githubApiOf(gh: AsyncRowsRun) {
+function githubApiOf(gh: AsyncRowsRun): GithubApi {
   return { api: async (path: string) => rows().restGetAsync({ path, run: gh }) };
 }
 

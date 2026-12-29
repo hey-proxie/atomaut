@@ -3,6 +3,7 @@
  */
 import { type ChangeRef, DEPENDENCY_PULL_AUTHOR, type PullFeedback } from "../../contracts/code-host.ts";
 import type { CodeHost, ReviewState } from "../../contracts/code-host.types.ts";
+import type { ReviewedPull } from "../../contracts/code-host-review-view.types.ts";
 import { HOST } from "../repository/code-host-fake-state.ts";
 import type { FakePull } from "../repository/code-host-fake-state.types.ts";
 import type { AuthorFilter, ReadsState } from "./code-host-fake-pull-reads.types.ts";
@@ -12,7 +13,7 @@ import type { AuthorFilter, ReadsState } from "./code-host-fake-pull-reads.types
  * @param pull the pull request the fake holds, if it holds it
  */
 const reviewStateOf = (pull: FakePull | undefined): ReviewState | null => (pull === undefined ? null : { head: pull.head, trust: pull.trust, reviews: pull.reviews, settled: pull.settled,
-  ...(pull.unrequiredRed !== undefined && { unrequiredRed: pull.unrequiredRed }), view: { number: pull.number, ...(pull.body !== undefined && { body: pull.body }), ...pull.view } });
+  ...(pull.unrequiredRed !== undefined && { unrequiredRed: pull.unrequiredRed }), view: { number: pull.number, ...(pull.body !== undefined && { body: pull.body }), ...(pull.view as Partial<ReviewedPull> | undefined) } });
 
 /**
  * The seeded feedback without its review comment (contract 4.2): what a caller that names no review comments is answered, since a host says nothing of one it was not told how to find.

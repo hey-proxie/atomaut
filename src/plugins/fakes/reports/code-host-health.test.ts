@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { WindowCutShort } from "../../../ticket-port/window-cut-short.ts";
 import { createFakeCodeHost } from "../code-host.ts";
 import { fakeRow } from "../code-host-rows.ts";
 import { type FakeForeignPull, holdRepository, withRepositoryReads } from "./code-host-health.ts";
-import type { CommentWithBody } from "./code-host-health.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -66,13 +66,13 @@ test("withRepositoryReads: rows by label carry their comments, a window of merge
   const world = host.rowsWorld;
   holdRepository(world, "o/tracker", { rows: [fakeRow(world, 1, { labels: ["in-progress"], comments: [{ id: 1, body: "claim", createdAt: "2026-10-04T10:00:00Z" }] }), fakeRow(world, 2, { labels: ["ready"] })] });
   const claimed = host.rows.readRowsByLabel({ label: "in-progress", state: "OPEN", select: "number comments(first:100){nodes{body createdAt}}", repo: "o/tracker", run: refused });
-  assert.deepEqual(claimed.map((row) => [row.number, row.comments.nodes.map((c: CommentWithBody) => c.body)]), [[1, ["claim"]]]);
+  assert.deepEqual(claimed.map((row) => [row.number, present(row.comments, "the comments of a claimed row").nodes.map((c) => c.body)]), [[1, ["claim"]]]);
   holdRepository(world, "o/code", { pulls: [pull(1, { updatedAt: "2026-10-04T13:00:00Z", files: [".acceptance/a.md"], mergeCommit: "a".repeat(40) }), pull(2, { updatedAt: "2026-10-04T12:30:00Z" }),
     pull(3, { updatedAt: "2026-10-03T00:00:00Z", mergedAt: "2026-10-03T00:00:00Z" })] });
   const window = host.rows.readMergedPullRequests({ repo: "o/code", select: "number", run: refused, window: { since: "2026-10-04T00:00:00Z" } });
   assert.deepEqual(window.map((row) => row.number), [1, 2], "the one merged and last updated before the window is not in it");
   const [first] = host.rows.readRowsSince({ ask: { kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", repo: "o/code", select: "number", since: "2026-10-04T00:00:00Z" }, run: refused });
-  assert.deepEqual([first.number, first.files.nodes, first.mergeCommit], [1, [{ path: ".acceptance/a.md" }], { oid: "a".repeat(40) }]);
+  assert.deepEqual([first.number, present(first.files, "the files of the merged pull request").nodes, first.mergeCommit], [1, [{ path: ".acceptance/a.md" }], { oid: "a".repeat(40) }]);
   world.pulls.set(9, pull(9, { mergedAt: "2026-10-04T12:00:00Z" }));
   assert.ok(host.rows.readMergedPullRequests({ repo: world.repo, select: "number", run: refused, window: { since: "2026-10-04T00:00:00Z" } }).some((row) => row.number === 9), "the world's own repository is the base fake's");
 });

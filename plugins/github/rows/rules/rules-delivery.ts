@@ -1,6 +1,6 @@
 import type { ClosingPullRead, CrossReferencingPull } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { RepositoryRowArguments } from "../index.types.ts";
-import type { GraphqlPageArguments, PageInfoRead, PageReader, RepositoryPath, SourceCarrying, TakeNodesArguments } from "./rules-delivery.types.ts";
+import type { ChangedFilesAnswer, ConnectionPage, CrossReferenceAnswer, GraphqlPageArguments, PageInfoRead, PageReader } from "./rules-delivery.types.ts";
 
 /**
  * #2026: HOW MUCH OF EACH CONNECTION ONE REQUEST CARRIES -- a PAGE SIZE, not a window. GitHub caps a connection page at 100, and both reads below page to the END rather than stopping at the first page.
@@ -58,8 +58,8 @@ export function closingPullsOf({ repo, number, run }: RepositoryRowArguments): C
  * @param input.run the runner that asks gh for the answer
  */
 export function crossReferencingPullsOf({ repo, number, run }: RepositoryRowArguments): CrossReferencingPull[] {
-  return everyNodeOf((cursor) => graphqlPage({ run, repo, query: CROSS_REFERENCE_QUERY, number, cursor }).data.repository.issue.timelineItems)
-    .map((node: SourceCarrying) => node.source ?? {});
+  return everyNodeOf((cursor) => graphqlPage<CrossReferenceAnswer>({ run, repo, query: CROSS_REFERENCE_QUERY, number, cursor }).data.repository.issue.timelineItems)
+    .map((node) => node.source ?? {});
 }
 
 /**
@@ -67,11 +67,11 @@ export function crossReferencingPullsOf({ repo, number, run }: RepositoryRowArgu
  *
  * @param page reads one page of the connection, from the cursor it is given
  */
-function everyNodeOf(page: PageReader): any[] {
-  const all: any[] = [];
+function everyNodeOf<Node>(page: PageReader<Node>): Node[] {
+  const all: Node[] = [];
   let cursor: string | null = null;
   for (let read = 0; read < MAX_PAGES; read += 1) {
-    const pageInfo = takeNodes(all, page(cursor));
+    const pageInfo: PageInfoRead = takeNodes(all, page(cursor));
     if (pageInfo.hasNextPage) cursor = pageInfo.endCursor ?? null;
     else return all;
   }
@@ -79,7 +79,7 @@ function everyNodeOf(page: PageReader): any[] {
 }
 
 /** Adds the `nodes` of a connection's page to `all`, and answers the page's `pageInfo`. THROWS when the page carries none, as its end cannot then be read. */
-function takeNodes(all: any[], { nodes, pageInfo }: TakeNodesArguments): PageInfoRead {
+function takeNodes<Node>(all: Node[], { nodes, pageInfo }: ConnectionPage<Node>): PageInfoRead {
   all.push(...(nodes ?? []));
   if (!pageInfo) throw new Error("a connection page carried no `pageInfo`, so its end cannot be read");
   return pageInfo;
@@ -96,7 +96,7 @@ function takeNodes(all: any[], { nodes, pageInfo }: TakeNodesArguments): PageInf
  * @param input.number the row's or pull request's number
  * @param input.cursor the cursor of the page, or null for the first page
  */
-function graphqlPage({ run, repo, query, number, cursor }: GraphqlPageArguments): any {
+function graphqlPage<Answer>({ run, repo, query, number, cursor }: GraphqlPageArguments): Answer {
   const [owner, name] = repo.split("/", 2);
   const arguments_ = ["api", "graphql", "-f", `query=${query}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`];
   if (cursor) arguments_.push("-f", `after=${cursor}`);
@@ -112,6 +112,6 @@ function graphqlPage({ run, repo, query, number, cursor }: GraphqlPageArguments)
  * @param input.run the runner that asks gh for the answer
  */
 export function changedPathsOfPull({ repo, number, run }: RepositoryRowArguments): string[] {
-  return everyNodeOf((cursor) => graphqlPage({ run, repo, query: CHANGED_FILES_QUERY, number, cursor }).data.repository.pullRequest.files)
-    .map((file: RepositoryPath) => file.path);
+  return everyNodeOf((cursor) => graphqlPage<ChangedFilesAnswer>({ run, repo, query: CHANGED_FILES_QUERY, number, cursor }).data.repository.pullRequest.files)
+    .map((file) => file.path);
 }

@@ -7,7 +7,7 @@ import { rows } from "../plugins/rows.ts";
 import { gh, REPO, ROOT } from "./board-data.ts";
 import type { GhRun } from "./board-data.types.ts";
 import { editionDay } from "./board-discussion.ts";
-import type { EditionGapInput, LivenessVerdict, MissedDay, MissedWindowInput, RecentWorkflowRun, ScheduleNeverFiredInput, WorkflowRunEvent, WorkflowRunStamp } from "./board-schedule-liveness.types.ts";
+import type { EditionGapInput, LivenessVerdict, MissedDay, MissedWindowInput, RecentWorkflowRun, ScheduleNeverFiredInput, WorkflowRunEvent } from "./board-schedule-liveness.types.ts";
 
 const ISSUE = "20";
 const REPORT_WORKFLOW = "board-report.yml";
@@ -407,7 +407,7 @@ export function scheduleNeverFired({ events, createdAt, now, graceHours = GRACE_
  * Status comes back too, because unfinished runs prove nothing; the filtering is left to `scheduleNeverFired`, the pure function a test can reach.
  * @param workflowFile the workflow's file name, like `board-report.yml`
  */
-export function workflowRunEvents(workflowFile: string): string[] | null {
+export function workflowRunEvents(workflowFile: string): WorkflowRunEvent[] | null {
   try {
     return rows().workflowRunListOf({ repo: REPO, workflow: workflowFile, fields: "event,status,conclusion", limit: 100, run: gh });
   } catch {
@@ -437,7 +437,7 @@ export function scheduledRunDays(workflowFile: string): string[] | null {
   try {
     return rows().workflowRunListOf({ repo: REPO, workflow: workflowFile, fields: "event,createdAt", limit: 100, run: gh })
       .filter((r: WorkflowRunEvent) => r.event === "schedule")
-      .map((r: WorkflowRunStamp) => editionDay(new Date(r.createdAt)));
+      .map((r: RecentWorkflowRun) => editionDay(new Date(String(r.createdAt))));
   } catch {
     return null;
   }

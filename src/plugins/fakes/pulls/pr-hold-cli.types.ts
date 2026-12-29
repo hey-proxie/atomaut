@@ -44,4 +44,4 @@ export type RoutedRowsInput = { hosts: Map<string, FakeHost>; home: string; aske
 export type ClosedRow = { number: number; labels: string[]; repo?: string };
 
 /** The request an operation of the fake rows is called with, when it names a repository. */
-export type RowRequest = { repo?: unknown } | null;
+export type RowRequest = Partial<Record<"repo" | "how" | "label" | "createdWith" | "fields" | "number", unknown>> | null;

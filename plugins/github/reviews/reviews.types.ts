@@ -1,4 +1,5 @@
 import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { PullNode, PullRead, PullSnapshots, RepositoryFlow } from "../pulls/pull-snapshot.types.ts";
 
@@ -38,9 +39,6 @@ export type StateAsk = {
   url: string; pull: { repository: string; number: number }; got: PullRead; judge: ReturnType<CodeHostPolicy["review"]>; snapshots: PullSnapshots; remember: (url: string, state: ReviewState) => void;
 };
 
-/** The author GraphQL names for a review or comment: its login and its type, or none. */
-export type AuthorNode = { login?: unknown; __typename?: unknown } | null;
-
 /** The identity of an author as the policy reads it: its login, and whether it is a bot. */
 export type AuthorIdentity = { login: string; is_bot: boolean };
 
@@ -65,9 +63,6 @@ export type PeekArguments = { read: Map<string, Remembered>; now: () => number; 
 /** The checks a pull request waits on, as its judgement reads them: the cut-short note, the required checks and the labels. */
 export type JudgedPull = { checksCut?: string; requiredChecks?: readonly string[]; labels?: string[] };
 
-/** A review of a pull request as the snapshot holds it, unchecked. */
-export type PullReviewNode = { author?: { login?: string }; state?: string; body?: string; commit?: { oid?: string }; submittedAt?: string };
-
 /** The repository and number a pull request URL names. */
 export type RepositoryPull = { repository: string; number: number };
 
@@ -76,3 +71,6 @@ export type WaitedOnChecksArguments = { node: PullNode; flow: RepositoryFlow; re
 
 /** The page information of a pull request's labels: whether another page of them follows. */
 export type LabelPageInfo = { hasNextPage: boolean };
+
+/** The view of a pull request whose head is known. */
+export type ViewedPull = ReviewedPull & Readonly<{ headRefOid: string }>;
