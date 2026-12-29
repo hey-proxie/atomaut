@@ -81,13 +81,13 @@ export function bytesByWorkers(peaks: Peaks, ask: Ask, workers: number): number 
 export const limitedAt = (peaks: Peaks, ask: Ask): Pick<Wanted, "isLimitBooked"> => (bytesByWorkers(peaks, ask, 1) === null ? {} : { isLimitBooked: true });
 
 /** What `jobs` of `ask` are allowed together by `peaks`, a learnt total shared over `basis` jobs: a test run's workers what they are booked. PURE. */
-export const allowedBytes = (peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number => bytesByWorkers(peaks, ask, jobs) ?? jobs * allowedPerJob(peaks, ask, basis);
+export const allowedTogether = (peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number => bytesByWorkers(peaks, ask, jobs) ?? jobs * allowedPerJob(peaks, ask, basis);
 
 /** What the next run of the command `lease` holds will be allowed when it names no memory, by `peaks`, on the host of `sample`: a wide one is asked for again as its workers (HEY-528), and one that was fixed until it gave cores back as the fixed one it was (HEY-541). PURE. */
 export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAllowed {
   const { again, jobs } = askedAgain(lease);
   const isTotal = lease.single === true || isTakingLearntTotal(peaks, again);
-  const wanted = isTotal ? present(learntTotal(peaks, again), "the peak learnt as the command was stopped") : allowedBytes(peaks, again, { jobs, basis: jobs });
+  const wanted = isTotal ? present(learntTotal(peaks, again), "the peak learnt as the command was stopped") : allowedTogether(peaks, again, { jobs, basis: jobs });
   const nextBytes = heldToHost(wanted, sample);
   return { nextBytes: Math.round(nextBytes), isMost: nextBytes < wanted, ...limitedAt(peaks, again) };
 }
@@ -109,7 +109,7 @@ const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "job
 /** `jobs` of the `ask`: what they are booked at and allowed, by `peaks`, a learnt total shared over `basis` jobs. PURE. */
 export function cutTo(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): Wanted {
   const booked = isUnknownFixed(peaks, ask) ? Math.max(UNKNOWN_BOOKED_LEAST, jobs * UNKNOWN_BOOKED_PER_JOB) : bookedBytes(peaks, ask, { jobs, basis });
-  return { jobs, ...bookedAt(allowedBytes(peaks, ask, { jobs, basis }), booked), ...limitedAt(peaks, ask) };
+  return { jobs, ...bookedAt(allowedTogether(peaks, ask, { jobs, basis }), booked), ...limitedAt(peaks, ask) };
 }
 
 /** Whether `ask` is for a lease of a fixed size of which nothing is known: it names no memory, `peaks` have no history of it, its client caps by what it is allowed (`capsApart`), and it has a scope of its own, without which the booking could never follow what it uses. PURE. */
