@@ -90,6 +90,11 @@ export const pidIn = (file: string): number => Number(readFileSync(file, "utf8")
 
 /** The lines of `overruns.log` in `directory`, one array of fields each. */
 export function overruns(directory: string): string[][] {
-  const log = join(directory, OVERRUNS_LOG);
+  return logRows(directory, OVERRUNS_LOG);
+}
+
+/** The lines of the log `name` in `directory`, one array of fields each; none when it was never written. */
+export function logRows(directory: string, name: string): string[][] {
+  const log = join(directory, name);
   return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => line.split("\t")) : [];
 }

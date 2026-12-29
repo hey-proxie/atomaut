@@ -15,3 +15,6 @@ export type Asked = Readonly<{ pid: number; name: string; gigabytes: number; rel
 
 /** A suite of a test: the pid of its lease, why it was told it waits, how to end it, and whether it runs. */
 export type Suite = Readonly<{ pid: number; waits: string[]; end: End; isRunning: () => boolean }>;
+
+/** How a run of named files ended: its process id, its exit code or the signal that ended it, and what was written to its stderr. */
+export type NamedEnd = Readonly<{ pid: number | undefined; code: number | null; signal: NodeJS.Signals | null; stderr: string }>;

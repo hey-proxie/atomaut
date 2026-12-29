@@ -7,7 +7,7 @@ import { clockOf } from "../board-view/update-banner.ts";
 import { herdrName } from "../pool/pool.ts";
 import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import type { StopRun } from "./pool-resume-environment.types.ts";
-import { createdWith, INTERRUPTED, liveRuns, MIN, PANES, restartIdle, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
+import { createdWith, INTERRUPTED, liveRuns, MIN, restartIdle, stopOnIdleWatchRead, T0, writeTranscript } from "./pool-resume-fixture.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
@@ -24,19 +24,20 @@ const doNothing = (): void => {};
 test("A11-279: herdr restarts under two live runs and restores both panes without their environment: both are started again with it, resume their sessions with the resume prompt, and carry on, with no person", async () => {
   const run = await liveRuns();
   const before = createdWith(run.herdr.calls).length;
+  const startedBefore = startsOf(run.herdr.calls).length;
   run.held.herdr = "2";
   run.herdr.restoreWithoutEnvironment();
   for (const key of ["NBF-1", "NBF-2"] as const) {
     run.status.set(herdrName(key), "idle");
-    run.herdr.screens.set(PANES[key], INTERRUPTED);
+    run.herdr.screens.set(run.panes[key], INTERRUPTED);
   }
   await run.advance(30_000);
   const restarted = ["NBF-1", "NBF-2"] as const;
   for (const key of restarted) assertRestoredInNewPane(run, key);
   assert.equal(createdWith(run.herdr.calls).length - before, 2, "one new workspace for each run");
-  const resumed = startsOf(run.herdr.calls).slice(-2);
-  assert.deepEqual(resumed.map(({ tail }) => tail.slice(0, 3)), [[RESUME_PROMPT, "--resume", "session-t-nbf-1"], [RESUME_PROMPT, "--resume", "session-t-nbf-2"]], "each resumes its own session, its first prompt the resume prompt");
-  assert.deepEqual(resumed.map(({ pane }) => pane), [run.entry("NBF-1").pane, run.entry("NBF-2").pane]);
+  assert.equal(startsOf(run.herdr.calls).length - startedBefore, 2, "one new agent for each run");
+  const resumed = restarted.map((key) => startsOf(run.herdr.calls).filter(({ pane }) => pane === run.entry(key).pane).map(({ tail }) => tail.slice(0, 3)));
+  assert.deepEqual(resumed, [[[RESUME_PROMPT, "--resume", "session-t-nbf-1"]], [[RESUME_PROMPT, "--resume", "session-t-nbf-2"]]], "each resumes its own session in its new pane, its first prompt the resume prompt");
   for (const key of restarted) run.status.set(herdrName(key), "working");
   await run.advance(30_000);
   await run.advance(30_000);
@@ -214,10 +215,10 @@ async function restartedHolding(environment: Record<string, string>) {
 
 function assertRestoredInNewPane(run: Awaited<ReturnType<typeof liveRuns>>, key: "NBF-1" | "NBF-2"): void {
   const entry = run.entry(key);
-  assert.notEqual(entry.pane, PANES[key], `${key} is in a new pane`);
+  assert.notEqual(entry.pane, run.panes[key], `${key} is in a new pane`);
   assert.deepEqual(run.herdr.envs.get(entry.pane ?? ""), { ...BUS_OFF, ATOMAUT_TICKET: key, ATOMAUT_TICKET_BRANCH: key.toLowerCase(), ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" }, `${key}: the environment inside the resumed pane`);
-  assert.equal(run.herdr.envs.has(PANES[key]), false, `${key}: its old pane is gone`);
+  assert.equal(run.herdr.envs.has(run.panes[key]), false, `${key}: its old pane is gone`);
   assert.deepEqual(run.entry(key).resume, { at: T0 + 30_000, after: "restart", environment: "restored" });
   assert.equal(resumeLine(run.entry(key)), `Resumed after a restart at ${clockOf(T0 + 30_000)}; its environment was restored`);
-  assert.deepEqual(run.resumes(PANES[key]), [], `${key}: nothing is typed into the pane that lost its environment`);
+  assert.deepEqual(run.resumes(run.panes[key]), [], `${key}: nothing is typed into the pane that lost its environment`);
 }
