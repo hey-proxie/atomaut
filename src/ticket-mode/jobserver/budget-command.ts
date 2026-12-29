@@ -259,8 +259,8 @@ const asSized = (request: BudgetRequest, oneProcess: string | null, cwd: string)
   return !sized.elastic && !sized.single && isSuiteCommand(command, cwd) ? { ...sized, wide: true, suite: true } : sized;
 };
 
-/** Whether `command`, run from `cwd`, is a test suite: a test run that is not one of a few named test files (HEY-552). */
-const isSuiteCommand = (command: readonly string[], cwd: string): boolean => isTestRun(command) && !isNamedFilesRun(pastWrappers(command) ?? command, { cwd });
+/** Whether `command`, run from `cwd`, is a test suite: a test run that is not one of a few named test files, and that does run tests, as a `--plan` of them does not (HEY-552). */
+const isSuiteCommand = (command: readonly string[], cwd: string): boolean => isTestRun(command) && !command.includes("--plan") && !isNamedFilesRun(pastWrappers(command) ?? command, { cwd });
 
 /** Whether the command of `request`, which has a scope, may start more workers than it is given cores (HEY-528): a test run, or one that passed `--wide`, unless it is held to what it starts with. PURE. */
 function isStartingWide(request: BudgetRequest): boolean {

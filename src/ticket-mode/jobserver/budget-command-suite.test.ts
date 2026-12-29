@@ -73,6 +73,11 @@ test("HEY-552: a test run named on the command line asks as a suite", async () =
   assert.equal(ask.suite, true);
 });
 
+test("HEY-552: a plan of a test run runs no test, so it asks as no suite", async () => {
+  const ask = await askedOf(["pnpm", "run", "check:changed", "--plan"]);
+  assert.ok(!("suite" in ask) || ask.suite !== true);
+});
+
 test("HEY-552: a run of a few named test files asks as no suite", async () => {
   const ask = await askedOf(["pnpm", "exec", "rstest", "run", "src/lib/attempt.test.ts"]);
   assert.equal(ask.suite, undefined);
