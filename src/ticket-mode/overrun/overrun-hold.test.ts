@@ -147,3 +147,14 @@ test("HEY-585: a hold that comes while the check's steps are read stops nothing"
   await board.watch(14, runningUi(1, START));
   assert.deepEqual([board.checks.cancels, board.record()], [[], undefined]);
 });
+
+test("HEY-585: after a hold, a refused cancel waits for the check's own limit, one and a half times its longest run", async () => {
+  const board = world({ past: [10, 10, 10, 10, 10].map((minutes) => minutes * MINUTE) });
+  board.checks.cancelRefusal = "HTTP 409";
+  await board.watch(16, runningUi(1, START));
+  await recordHoldEnd(board.stateDir, { url: URL, at: board.clock.ms });
+  await board.watch(11, runningUi(1, START));
+  assert.equal(board.host.calls.filter((call) => call === "cancelRuns").length, 1, "11 minutes is over the floor, not over 15");
+  await board.watch(5, runningUi(1, START));
+  assert.equal(board.host.calls.filter((call) => call === "cancelRuns").length, 2);
+});
