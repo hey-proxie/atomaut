@@ -6,7 +6,8 @@ import { createInterface } from "node:readline";
 
 import { stateEntryPath } from "../host/host-config.ts";
 import { messageOf } from "../lib/attempt.ts";
-import type { ExportContext, FailureContext, MadeEvent, OtelEvent, OtelExport, ReceiverArguments, ReceiverOptions, RejectedRecord } from "./otel-receiver.types.ts";
+import type { AnyValue, ExportContext, FailureContext, KeyValue, LogRecord, LogsExport, MadeEvent, OtelEvent, OtelExport, ReceiverArguments, ReceiverOptions, RejectedRecord, ResourceLog } from "./otel-receiver.types.ts";
+import { isShaped } from "./shaped.ts";
 
 /**
  * A transcript turn is attributed by the wake that opened it, so spend no wake explains belongs to no task; the exporter says per request which process spent it.
@@ -30,15 +31,17 @@ const HTTP = { ok: 200, badRequest: 400, notFound: 404, methodNotAllowed: 405, t
 export const defaultStore = () => stateEntryPath("trace/events.ndjson");
 
 /** @param list an OTLP `KeyValue[]` */
-const attributesOf = (list: any): Record<string, any> => Object.fromEntries((Array.isArray(list) ? list : []).map((pair) => [pair?.key, anyValue(pair?.value)]));
+const attributesOf = (list: unknown): Record<string, unknown> => Object.fromEntries(pairsOf(list).map((pair) => [pair?.key, anyValue(pair?.value)]));
+
+const pairsOf = (list: unknown): (KeyValue | null)[] => (Array.isArray(list) ? list : []);
 
 /**
  * An OTLP `AnyValue` as a JS value; `undefined` for a kind this reader does not use (arrays, maps).
  * OTLP/JSON writes an int64 as a string, so it is converted to a number.
  * @param value the `AnyValue` object as the exporter sent it
  */
-function anyValue(value: any) {
-  if (value === null || typeof value !== "object") return undefined;
+function anyValue(value: unknown) {
+  if (!isShaped<AnyValue>(value)) return undefined;
   if (value.stringValue !== undefined) return value.stringValue;
   if (value.intValue !== undefined) return Number(value.intValue);
   return value.doubleValue ?? value.boolValue;
@@ -48,8 +51,8 @@ function anyValue(value: any) {
  * A finite number or `null`, never 0 for an absent field: a request that reports no `cost_usd` is unknown, not free.
  * @param value the attribute value as the exporter sent it
  */
-const numberOrNull = (value: any) => (typeof value === "number" && Number.isFinite(value) ? value : null);
-const textOrNull = (value: any) => (typeof value === "string" && value !== "" ? value : null);
+const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 
 /** Why a request was refused: the HTTP status and what to tell the exporter's operator. */
 class Refusal extends Error {
@@ -147,8 +150,8 @@ function jsonOfBody(text: string): unknown {
  * @param payload the parsed export body
  * @throws {TypeError} when the body is not an OTLP logs export at all
  */
-export function eventsOfOtlpLogs(payload: any): OtelExport {
-  if (payload === null || typeof payload !== "object" || !Array.isArray(payload.resourceLogs)) throw new TypeError("not an OTLP logs export: no resourceLogs array");
+export function eventsOfOtlpLogs(payload: unknown): OtelExport {
+  if (!isLogsExport(payload)) throw new TypeError("not an OTLP logs export: no resourceLogs array");
   const sorted: OtelExport = { events: [], rejected: [] };
   for (const resourceLog of payload.resourceLogs) {
     for (const record of apiRequestsOf(resourceLog)) sortMade(eventOf(record, attributesOf(resourceLog?.resource?.attributes)), sorted);
@@ -156,14 +159,16 @@ export function eventsOfOtlpLogs(payload: any): OtelExport {
   return sorted;
 }
 
+const isLogsExport = (payload: unknown): payload is LogsExport => isShaped<LogsExport>(payload) && Array.isArray(payload.resourceLogs);
+
 function sortMade(made: MadeEvent | RejectedRecord, sorted: OtelExport): void {
   if ("event" in made) sorted.events.push(made.event);
   else sorted.rejected.push(made.rejected);
 }
 
-function apiRequestsOf(resourceLog: any): any[] {
-  const records = (resourceLog?.scopeLogs ?? []).flatMap((scope: any) => scope?.logRecords ?? []);
-  return records.filter((one: any) => one?.body?.stringValue === API_REQUEST);
+function apiRequestsOf(resourceLog: ResourceLog): LogRecord[] {
+  const records = (resourceLog?.scopeLogs ?? []).flatMap((scope) => scope?.logRecords ?? []);
+  return records.filter((one) => one?.body?.stringValue === API_REQUEST);
 }
 
 /**
@@ -172,7 +177,7 @@ function apiRequestsOf(resourceLog: any): any[] {
  * @param record one OTLP log record
  * @param resource the export's resource attributes
  */
-function eventOf(record: any, resource: Record<string, any>): MadeEvent | RejectedRecord {
+function eventOf(record: LogRecord, resource: Record<string, unknown>): MadeEvent | RejectedRecord {
   const attributes = { ...resource, ...attributesOf(record.attributes) };
   const requestId = textOrNull(attributes.request_id);
   if (requestId === null) return { rejected: "api_request with no request_id" };
@@ -198,10 +203,10 @@ function apiRequestEventOf(requestId: string, at: number, attributes: Record<str
  * @param attributes the merged attributes, where the record's win over the resource's
  * @returns epoch ms
  */
-function timeOf(record: any, attributes: Record<string, any>): number | null {
-  const stamped = Date.parse(attributes["event.timestamp"] ?? "");
+function timeOf(record: LogRecord, attributes: Record<string, unknown>): number | null {
+  const stamped = Date.parse(String(attributes["event.timestamp"] ?? ""));
   if (Number.isFinite(stamped)) return stamped;
-  return /^\d+$/.test(String(record?.timeUnixNano ?? "")) ? Number(BigInt(record.timeUnixNano) / NANOS_PER_MS) : null;
+  return /^\d+$/.test(String(record?.timeUnixNano ?? "")) ? Number(BigInt(record.timeUnixNano ?? "") / NANOS_PER_MS) : null;
 }
 
 /**

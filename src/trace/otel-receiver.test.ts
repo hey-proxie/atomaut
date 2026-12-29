@@ -28,7 +28,7 @@ const errorOf = async (reply: Response) => { const { error } = await reply.json(
  * @param payload.resourceLogs the resource and log records of the export
  * @param drop the attribute keys to remove, or one key
  */
-function withoutAttributes(payload: FixturePayload, drop: string|any[]) {
+function withoutAttributes(payload: FixturePayload, drop: string | string[]) {
   const strip = (list: FixturePair[]) => list.filter((pair) => !drop.includes(pair.key));
   const copy = structuredClone(payload);
   for (const resourceLog of copy.resourceLogs) {

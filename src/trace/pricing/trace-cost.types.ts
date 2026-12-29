@@ -2,9 +2,6 @@
  * The types of `trace-cost.test.ts`: a row of the price table, a subject of events, and the options of a stored turn.
  */
 
-/** A row of the price table, matched by the prefix a model's name starts with. */
-export type PriceEntry = { prefix: any; };
-
 /** The rows and pull requests whose events a test reads. */
 export type EventSubject = { rows: number[]; prs: number[]; };
 

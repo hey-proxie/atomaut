@@ -18,6 +18,24 @@ export type OtelEvent = {
 /** The tokens of one request, each `null` when the exporter did not send it. */
 export type OtelUsage = { input: number | null; output: number | null; cacheRead: number | null; cacheCreation: number | null };
 
+/** An OTLP `AnyValue`: one field says the kind. */
+export type AnyValue = { stringValue?: string; intValue?: number | string; doubleValue?: number; boolValue?: boolean };
+
+/** An OTLP `KeyValue`. */
+export type KeyValue = { key: string; value?: unknown };
+
+/** One OTLP log record, as far as the receiver reads it. */
+export type LogRecord = { body?: { stringValue?: string }; attributes?: unknown; timeUnixNano?: number | string };
+
+/** One scope's log records. */
+export type ScopeLogs = { logRecords?: LogRecord[] };
+
+/** One resource's logs. */
+export type ResourceLog = { resource?: { attributes?: unknown }; scopeLogs?: ScopeLogs[] };
+
+/** An OTLP logs export. */
+export type LogsExport = { resourceLogs: ResourceLog[] };
+
 /** The events of one export, and the reason each record that was not one was refused. */
 export type OtelExport = { events: OtelEvent[]; rejected: string[] };
 
@@ -61,7 +79,7 @@ export type FixturePayload = { resourceLogs: FixtureResourceLog[] };
 export type PostOptions = { path?: string; headers?: Record<string, string>; method?: string };
 
 /** The test's helper that posts one body to the receiver. */
-export type PostFunction = (payload: any, options?: PostOptions) => Promise<Response>;
+export type PostFunction = (payload: unknown, options?: PostOptions) => Promise<Response>;
 
 /** What a test's steps are given: the post helper, the store file, the log lines and the server. */
 export type ReceiverSteps = { post: PostFunction; storePath: string; logged: string[]; server: Server };

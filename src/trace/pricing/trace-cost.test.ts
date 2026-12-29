@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { heldTotalsOf } from "../reports/trace-row-report.ts";
 import { costOf, eventsForRow, PRICES, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, type TraceEvent } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
 import { render, waterfallsOf } from "../trace.ts";
 import { at, readPm, ROW_REPO, usage } from "../trace-fixture.ts";
-import type { EventSubject, OutputPriceAct, OutputRow, PriceEntry, StoredTurnOptions } from "./trace-cost.types.ts";
+import type { EventSubject, OutputPriceAct, OutputRow, StoredTurnOptions } from "./trace-cost.types.ts";
 
 test("COST: the price table reproduces Claude Code's own cost_usd on the Haiku request it was checked against; Sonnet 5.5 is the page's rate, not the client's", () => {
   const haikuTokens = tokensOf(usage({ input: 10, output: 43, read: 12_548, write1h: 9289 }));
@@ -53,8 +54,8 @@ test("COST (#4057): Fable 5.1 reads at $0.25 and Fable 5 at $1 (the page lists t
   assert.ok(prefixes.includes("claude-fable-5-1") && prefixes.indexOf("claude-fable-5-1") < prefixes.indexOf("claude-fable-5"), "5.1 stands before 5");
   const without = PRICES.filter((price) => price.prefix !== "claude-fable-5-1");
   assert.equal(without.length, PRICES.length - 1, "the table holds exactly one row to delete");
-  assert.equal(fable51RowOf(PRICES).cacheRead, 0.25);
-  assert.equal(fable51RowOf(without).cacheRead, 1, "without its own row a 5.1 turn is priced as Fable 5");
+  assert.equal(present(fable51RowOf(PRICES), "the 5.1 row").cacheRead, 0.25);
+  assert.equal(present(fable51RowOf(without), "a row for a 5.1 turn").cacheRead, 1, "without its own row a 5.1 turn is priced as Fable 5");
 });
 
 test("COST (#3582): POSITIVE CONTROL: with the two rows deleted the same turns are unpriced", () => {
@@ -139,13 +140,13 @@ test("REPRICED: a changed price in PRICES moves a turn stored at the old one", (
  * @param table the price table
  * @param model the model's name
  */
-const priceRowOf = (table: any[], model: string) => table.find((entry: PriceEntry) => model.startsWith(entry.prefix)) ?? null;
+const priceRowOf = (table: typeof PRICES, model: string) => table.find((entry) => model.startsWith(String(entry.prefix))) ?? null;
 
 /**
  * The first price row the 5.1 model's name starts with.
  * @param table the price table
  */
-const fable51RowOf = (table: any[]) => table.find((entry: PriceEntry) => "claude-fable-5-1".startsWith(entry.prefix));
+const fable51RowOf = (table: typeof PRICES) => table.find((entry) => "claude-fable-5-1".startsWith(String(entry.prefix)));
 
 function atOutputPrice(row: OutputRow, price: number, act: OutputPriceAct) {
   const was = row.output;
