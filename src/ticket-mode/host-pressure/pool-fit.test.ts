@@ -411,7 +411,10 @@ test("HEY-572: the board's log says once when a ticket begins to give way, with 
   const run = filledBoard();
   run.set("P-1", { phase: "finished" });
   run.host.waiting = [{ name: "replay", unit: runUnitName("P-1"), since: 0, waitedMs: 0, reason: "r" }];
-  const lines = async (): Promise<string> => (await boardLogOf(() => run.pool.tick())).join("");
+  const lines = async (): Promise<string> => {
+    const logged = await boardLogOf(() => run.pool.tick());
+    return logged.join("");
+  };
   assert.match(await lines(), /F-1 gives way to P-1, which waits for cores for "replay" \(load 1\.0 of 16 cores\)/);
   assert.doesNotMatch(await lines(), /gives way/);
   run.host.waiting = [];

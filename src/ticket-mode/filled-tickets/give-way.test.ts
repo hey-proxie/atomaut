@@ -11,12 +11,12 @@ import { logEvent, logOf, RUN_LOG_MAX } from "../queue/run-log.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { filledRunsOf, isFilledRun, isFilledTicket } from "./filled.ts";
-import { canTakeAPlace, giveWayReading } from "./give-way.ts";
+import { giveWayReading,placeCheckOf } from "./give-way.ts";
 import type { Asked, GiveWayWorld } from "./give-way.types.ts";
 
 const BY_FILL = { by: "board", reason: "idle-fill" } as const;
 const queuedEvent = (mark: Record<string, unknown> = {}): RunEvent => ({ at: 1, kind: "queued", model: "sonnet", effort: "high", planFirst: false, ...mark }) as RunEvent;
-/** A ticket whose blockers and plan are read, so that only what `more` names holds it. */
+/** The ticket `key`, its blockers and plan read, so that only what `more` names holds it. */
 const entryOf = (key: string, more: Record<string, unknown> = {}): Entry => ({ ticket: { key }, phase: "queued", queuedAt: 1, blockers: [], blockersReadAt: 100, paths: [], ...more }) as unknown as Entry;
 
 /** A queue of `entries`, where the keys of `filled` were queued by the idle fill and the others by a person. */
@@ -31,7 +31,7 @@ const blockedBy = (key: string) => ({ blockers: [{ key, status: "Todo", state: "
 
 /** The world of `queue`, with nothing held or waited for, that `more` changes. */
 const worldOf = (queue: Queue, more: Partial<GiveWayWorld> = {}): GiveWayWorld =>
-  ({ queue, ledger: [], waiting: [], isFilled: filledRunsOf(queue), canPlace: canTakeAPlace(queue, 100), asked: new Map(), ...more });
+  ({ queue, ledger: [], waiting: [], isFilled: filledRunsOf(queue), canPlace: placeCheckOf(queue, 100), asked: new Map(), ...more });
 
 /** What `F-1` gives way to beside `others`, on a world that `more` changes, where the keys of `filled` were queued by the fill. */
 function answer(others: readonly Entry[], more: Partial<GiveWayWorld> = {}, filled?: readonly string[]): string | null {
@@ -40,7 +40,9 @@ function answer(others: readonly Entry[], more: Partial<GiveWayWorld> = {}, fill
 
 /** What the filled `run` gives way to beside one queued ticket of a person. */
 function besideAPersons(run: Entry): string | null {
-  return giveWayReading(worldOf(queueOf([run, entryOf("P-1")])))(run);
+  const queue = queueOf([run, entryOf("P-1")]);
+  const answerFor = giveWayReading(worldOf(queue));
+  return answerFor(run);
 }
 
 testEach("HEY-523: which tickets are filled, by the newest queueing", [
@@ -128,14 +130,20 @@ test("HEY-572: a ticket that waits is named before one that only could take a pl
   assert.equal(answer([entryOf("P-1"), waits], { waiting: [{ ...ask, unit: runUnitName("P-2") }] }), 'gives way to P-2, which waits for cores for "reading"');
 });
 
+/** A pass over `count` tickets made its `reads`, one of each log, and `asked` about each person's place once. */
+function assertOnceEach({ reads, asked }: ReturnType<typeof countedPass>, count: number): void {
+  assert.deepEqual([reads.length, new Set(reads).size], [count, count]);
+  assert.deepEqual([asked.length, new Set(asked).size], [count / 2, count / 2]);
+}
+
 /** A queue of `count` queued tickets, half of them a person's and half filled, and what a pass over it calls: each ticket's log, and the place question. */
 function countedPass(count: number) {
   const keys = Array.from({ length: count }, (_, index) => (index % 2 === 0 ? `F-${index}` : `P-${index}`));
   const entries = keys.map((key) => entryOf(key, { sessionWait: "a session holds it" }));
-  const { runLog } = queueOf(entries, keys.filter((key) => key.startsWith("F-")));
+  const { runLog = {} } = queueOf(entries, keys.filter((key) => key.startsWith("F-")));
   const reads: string[] = [];
   const asked: string[] = [];
-  const queue = { entries, runLog: new Proxy(runLog ?? {}, { get: (log, key: string) => (reads.push(key), Reflect.get(log, key)) }) } as unknown as Queue;
+  const queue = { entries, runLog: new Proxy(runLog, { get: (log, key: string) => (reads.push(key), Reflect.get(log, key)) }) } as unknown as Queue;
   const answerFor = giveWayReading(worldOf(queue, { canPlace: (entry) => (asked.push(entry.ticket.key), false) }));
   for (const entry of entries) answerFor(entry);
   return { reads, asked };
@@ -143,12 +151,8 @@ function countedPass(count: number) {
 
 test("HEY-572: a pass reads each ticket's log once and asks about each person's place once, so twice the queue costs at most twice the calls", () => {
   const [small, large] = [countedPass(20), countedPass(40)];
-  for (const [{ reads, asked }, count] of [[small, 20], [large, 40]] as const) {
-    assert.equal(reads.length, count);
-    assert.equal(new Set(reads).size, count);
-    assert.equal(asked.length, count / 2);
-    assert.equal(new Set(asked).size, count / 2);
-  }
+  assertOnceEach(small, 20);
+  assertOnceEach(large, 40);
 });
 
 test("HEY-572: a finished ticket with nothing of the budget is not so much as read", () => {
@@ -183,7 +187,8 @@ test("HEY-523: a filled ticket that is only queued has no place to give way for"
 test("HEY-523: the other tickets of a filled batch do not hold it", () => {
   const first = entryOf("F-1", { batch: "b" });
   const queue = queueOf([first, entryOf("F-2", { batch: "b" })]);
-  assert.equal(giveWayReading(worldOf(queue, { asked: new Map([["b", null]]) }))(first), null);
+  const answerFor = giveWayReading(worldOf(queue, { asked: new Map([["b", null]]) }));
+  assert.equal(answerFor(first), null);
 });
 
 test("HEY-523: the first in queue order is the one named", () => {

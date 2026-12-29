@@ -7,7 +7,8 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { filledRunsOf } from "../filled-tickets/filled.ts";
-import { canTakeAPlace, giveWayReading, hasPendingFleetJob, isNewFilledStart } from "../filled-tickets/give-way.ts";
+import { giveWayReading, hasPendingFleetJob, isNewFilledStart, placeCheckOf } from "../filled-tickets/give-way.ts";
+import type { Asked, IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
@@ -89,9 +90,9 @@ export function reviewersUnderWay({ pullReads, reviewerRereviewed }: PoolContext
 /** The admission of one pass over the queue of `context`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. A filled run that gives way (HEY-523) claims nothing. `already` are the runs an earlier gate of the pass has admitted. */
 export function fitGate(context: PoolContext, already: readonly Entry[] = []): Readonly<FitGate> {
   const waiting = new Map<string, Wait>();
-  const starts: FilledStarts = { isFilled: filledRunsOf(context.store.get()), asked: new Map(already.map((entry) => [runOf(entry), null])), answer: null };
+  const starts = filledStartsOf(context, already);
   const doesFit = (entry: Entry): boolean => {
-    const wait = givingWay(context, entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry));
+    const wait = givingWay(entry, starts) ?? waitFor(context, runOf(entry), candidateOf(context, entry));
     starts.asked.set(runOf(entry), wait);
     if (wait !== null) waiting.set(entry.ticket.key, wait);
     return wait === null;
@@ -99,20 +100,27 @@ export function fitGate(context: PoolContext, already: readonly Entry[] = []): R
   return { fits: doesFit, waiting };
 }
 
-/** The wait of `entry` when it gives way to other work of `context`, as the one reading of the pass in `starts` has it; null otherwise. */
-function givingWay(context: PoolContext, entry: Entry, starts: FilledStarts): Wait | null {
+/** What a pass of `context` keeps for its filled starts, with the runs `already` admitted: the queue is read for them once, when the first is asked about. */
+function filledStartsOf(context: PoolContext, already: readonly Entry[]): FilledStarts {
+  const isFilled = filledRunsOf(context.store.get());
+  const asked = new Map<string, Wait | null>(already.map((entry) => [runOf(entry), null]));
+  let reading: LineOf | null = null;
+  return { isFilled, asked, lineOf: (entry) => (reading ??= readingOf(context, isFilled, asked))(entry) };
+}
+
+/** The wait of `entry` when it gives way to other work, as the one reading of the pass in `starts` has it; null otherwise. */
+function givingWay(entry: Entry, starts: FilledStarts): Wait | null {
   if (!isNewFilledStart(entry, starts.isFilled)) return null;
-  starts.answer ??= readingOf(context, starts);
-  const wait = starts.answer(entry);
+  const wait = starts.lineOf(entry);
   return wait === null ? null : { wait, brief: wait, givesWay: true };
 }
 
-/** What answers the filled starts of a pass of `context`, read now. On a host nobody has looked at, nothing gives way. */
-function readingOf(context: PoolContext, { isFilled, asked }: FilledStarts): (entry: Entry) => string | null {
+/** What answers the filled starts of a pass of `context`, read now, with `isFilled` and what the pass has `asked`. On a host nobody has looked at, nothing gives way. */
+function readingOf(context: PoolContext, isFilled: IsFilled, asked: Asked): LineOf {
   const host = context.deps.hostView?.();
   if (host === undefined) return () => null;
   const queue = context.store.get();
-  return giveWayReading({ queue, ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], isFilled, canPlace: canTakeAPlace(queue, context.now()), asked });
+  return giveWayReading({ queue, ledger: host.ledger, waiting: context.deps.budgetWaits?.() ?? [], isFilled, canPlace: placeCheckOf(queue, context.now()), asked });
 }
 
 /** What the run of `entry` is, to admission, under the `settings` of the board. */
@@ -132,8 +140,9 @@ export function recordFitWaits(context: PoolContext, waiting: ReadonlyMap<string
   updateEach(context, changed, (queue, key) => withFitWait(queue, key, reasons.get(key)));
 }
 
-/** Say once, in the log of `context`, that `entry` begins or changes what it gives way to, with the host's load, or that it no longer does: the history the check after merge reads (HEY-572). */
-function sayGivingWay(context: PoolContext, { ticket: { key }, fitWait }: Entry, wait: Wait | undefined): void {
+/** Say once, in the log of `context`, that `entry` begins to give way, or changes what to with its new `wait`, with the host's load, or that it no longer does: the history the check after merge reads (HEY-572). */
+function sayGivingWay(context: PoolContext, entry: Entry, wait: Wait | undefined): void {
+  const { ticket: { key }, fitWait } = entry;
   const before = givingWayWords(fitWait);
   const after = givingWayWords(wait);
   if (before === after) return;

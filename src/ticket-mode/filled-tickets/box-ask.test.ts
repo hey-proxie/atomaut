@@ -12,7 +12,7 @@ import { boxAsksOf, judgedForFilled, keptForPeople, withFleetKept } from "./box-
 
 const entryOf = (key: string, working: Record<string, unknown> | undefined, more: Record<string, unknown> = {}): Entry => ({ ticket: { key }, phase: "running", working, ...more }) as unknown as Entry;
 const job = { kind: "fleetJob", id: "fj-1" };
-const asksOf = (entries: readonly Entry[], over = false) => boxAsksOf(entries, (entry) => entry.ticket.key.startsWith("F-"), () => over);
+const asksOf = (entries: readonly Entry[], { over = false } = {}) => boxAsksOf(entries, (entry) => entry.ticket.key.startsWith("F-"), () => over);
 
 testEach("HEY-572: what a person's waiting run keeps", [
   { name: "a fleet job keeps any box", waits: [job], boxes: null },
@@ -42,7 +42,7 @@ test("HEY-572: a wait declared again is asking before its first reading, though 
 
 test("HEY-572: a fleet job read as ended asks no more, and a box wait still does", () => {
   const entry = entryOf("P-1", { waits: [job, { kind: "fleetFree", boxes: ["w7"] }] });
-  assert.deepEqual(asksOf([entry], true), [{ who: "P-1", boxes: ["w7"] }]);
+  assert.deepEqual(asksOf([entry], { over: true }), [{ who: "P-1", boxes: ["w7"] }]);
 });
 
 test("HEY-572: a batch is named by its batch", () => {

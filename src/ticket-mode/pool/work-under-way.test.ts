@@ -17,7 +17,6 @@ import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import type { WatchAction } from "../wait-on/wait-watch.types.ts";
 import { herdrName } from "./pool.ts";
 import { newPoolContext } from "./pool-context.ts";
-import type { PoolContext } from "./pool-context.types.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { PoolDependencies } from "./pool-seams.types.ts";
 import { contextWorkNames, contextWorkSettled, underWay, underWayStillReported, workNames, workSettled } from "./work-under-way.ts";

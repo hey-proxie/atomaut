@@ -5,6 +5,7 @@
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
+import type { IsFilled, Question } from "./give-way.types.ts";
 
 /** The reasons of a board's queueing that bring new work: an `unblocked` ticket is usually part of a chain a person filed. */
 const FILL_REASONS: ReadonlySet<string> = new Set(["idle-fill", "operator"]);
@@ -22,7 +23,7 @@ export function isFilledRun(queue: Queue, entry: Entry): boolean {
  * {@link isFilledRun} for many runs of one `queue`: the queue is grouped by run once, and each ticket's log is read at most once.
  * @param queue the queue, as it is when the answers are wanted
  */
-export function filledRunsOf(queue: Queue): (entry: Entry) => boolean {
+export function filledRunsOf(queue: Queue): IsFilled {
   let members: ReadonlyMap<string, readonly Entry[]> | null = null;
   const tickets = new Map<string, boolean>();
   const runs = new Map<string, boolean>();
@@ -33,13 +34,13 @@ export function filledRunsOf(queue: Queue): (entry: Entry) => boolean {
   });
 }
 
-/** What `answers` keeps under `key`, asked of `ask` the first time. */
-export function remembered(answers: Map<string, boolean>, key: string, ask: () => boolean): boolean {
+/** What `answers` keeps under `key`, asked of `question` the first time. */
+export function remembered(answers: Map<string, boolean>, key: string, question: Question): boolean {
   const known = answers.get(key);
   if (known !== undefined) return known;
-  const answer = ask();
-  answers.set(key, answer);
-  return answer;
+  const isSo = question();
+  answers.set(key, isSo);
+  return isSo;
 }
 
 /**

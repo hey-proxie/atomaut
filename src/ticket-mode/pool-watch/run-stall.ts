@@ -15,11 +15,11 @@ import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
 import { watchWorking } from "../queue/queue-transitions.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
 import { keptByOthers } from "../wait-on/box-wait.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
 import { isReadingFleetClient, subjectOf, waitKey } from "../wait-on/wait-types.ts";
-import type { Wait } from "../wait-on/index.types.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import { judgedWait, judgedWithKept, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { HERDR_READ_MS } from "./herdr-listing.ts";
@@ -82,7 +82,7 @@ function judgedForRun(context: PoolContext, { name, note, members, at }: JudgedF
   return judgedForFilled(judged, { given, asks, at });
 }
 
-/** Whether the latest read of `entry`'s wait found the item `job` ended, well or not. */
+/** Whether the latest read of `entry`'s wait, as `context` holds it, found the item `job` ended, well or not. */
 function isReadAsOver(context: PoolContext, entry: Entry, job: Wait): boolean {
   if (entry.working === undefined) return false;
   const readings = judgedWait(context.waitPolls, runPlace(context, entry).name, entry.working)?.readings ?? [];

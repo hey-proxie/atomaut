@@ -1,5 +1,6 @@
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
+import type { IsFilled, LineOf } from "../filled-tickets/give-way.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Claim } from "./admission.types.ts";
 
@@ -13,7 +14,7 @@ export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn; givesWay
 export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief>; readonly starting: Set<string> };
 
 /** What a pass keeps for its filled starts: whether a run is filled, and the one answer to them, once one has been asked about. */
-export type FilledStarts = { readonly isFilled: (entry: Entry) => boolean; readonly asked: Map<string, Wait | null>; answer: ((entry: Entry) => string | null) | null };
+export type FilledStarts = Readonly<{ isFilled: IsFilled; asked: Map<string, Wait | null>; lineOf: LineOf }>;
 
 /** What a test sets on a host: its time and whether it is under pressure. */
 export type HostOptions = { at?: number; state?: "calm" | "pressure" };

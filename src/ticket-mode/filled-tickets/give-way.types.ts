@@ -2,6 +2,7 @@ import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import type { Ledger, WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { KeptBox } from "../wait-on/box-wait.types.ts";
+import type { Wait as DeclaredWait } from "../wait-on/index.types.ts";
 
 /** What the host is short of for a start. */
 export type Short = "cores" | "memory";
@@ -23,3 +24,18 @@ export type BoxAsk = Readonly<{ who: string; boxes: readonly string[] | null }>;
 
 /** What a filled run's wait is judged with: the boxes other runs were given, what the people's runs ask, and the time. */
 export type FilledJudging = Readonly<{ given: readonly KeptBox[]; asks: readonly BoxAsk[]; at: number }>;
+
+/** Whether the run of an entry is filled. */
+export type IsFilled = (entry: Entry) => boolean;
+
+/** Whether the board's last read of a run's fleet job found it ended. */
+export type IsJobOver = (entry: Entry, job: DeclaredWait) => boolean;
+
+/** Works out an answer not yet remembered. */
+export type Question = () => boolean;
+
+/** The line a filled start gets for an entry, or null when it gets none. */
+export type LineOf = (entry: Entry) => string | null;
+
+/** Whether a queued ticket could take a place now. */
+export type HasPlace = (entry: Entry) => boolean;
