@@ -1,7 +1,8 @@
 /** What break-check prints: Markdown that can be pasted into a pull request body. PURE. */
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
+import type { Choice } from "./choice.types.ts";
 import type { RunWait } from "./copy-watch.types.ts";
-import type { Broken, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, TrialResults, Tried } from "./index.types.ts";
+import type { Broken, Fault, Outcome, ResultOf, ResultWords, Skipping, StoppedAt, TrialResults, Tried } from "./index.types.ts";
 
 /** The runs with the longest waits that the line names. */
 const NAMED_WAITS = 3;
@@ -32,7 +33,7 @@ export function reportOf(results: TrialResults, memoryBytes: number, notes: read
   const failing = results.alreadyFailing.length === 0 ? [] : [`Left out, failing with no fault: ${results.alreadyFailing.join("; ")}`];
   const problems = results.problems.map((problem) => `${problem[0].toUpperCase()}${problem.slice(1)}${problem.endsWith("\n```") ? "" : "."}`);
   const unknown = results.tried.some(({ outcome }) => outcome.kind === "caught" && outcome.isUnknownRunner) ? [UNKNOWN_RUNNER] : [];
-  return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...tableOf(results, memoryBytes), countWords(results.tried)].join("\n");
+  return [...notes, ...unknown, ...failing, ...problems, ...waitLineOf(results.waits ?? []), ...choiceLineOf(results.choice), ...tableOf(results, memoryBytes), countWords(results.tried, results.choice)].join("\n");
 }
 
 /** One line when the runs of `waits`, those looked at, waited for at least half of their time together (HEY-533): the test files of those that waited longest. */
@@ -49,14 +50,39 @@ function waitLineOf(waits: readonly RunWait[]): string[] {
 /** The `files` of a run, which a command given whole names `the test command`, with how long of `overMs` it waited, `waitedMs`. */
 const waitWords = ({ files, waitedMs, overMs }: RunWait): string => `${files.join(", ")} (${Math.round(waitedMs / 1000)} s of ${Math.round(overMs / 1000)} s)`;
 
+/** Where not all faults are tried (HEY-575), which `choice` says: how many there were, how many were chosen and how, and that the choice is the whole of what is asked. */
+function choiceLineOf(choice: Choice | undefined): string[] {
+  if (choice === undefined) return [];
+  const { total, files, isByLines, notChosen } = choice;
+  const there = isByLines ? `can be made in ${counted(files, "changed file")}` : `are in the faults file, in ${counted(files, "file")}`;
+  const chosen = total - notChosen.length;
+  const were = chosen === 1 ? "was" : "were";
+  const others = notChosen.length === 1 ? "the other 1" : `the other ${notChosen.length}`;
+  const complete = isByLines
+    ? `The choice is the same for the same change, and it is complete: ${others} ${notChosen.length === 1 ? "needs" : "need"} no run.`
+    : `The choice is the same for the same faults file, and it is complete: ${others} ${notChosen.length === 1 ? "is" : "are"} in the table as \`not chosen\`, and a second file can try ${notChosen.length === 1 ? "it" : "them"}.`;
+  return [`${total} faults ${there}. ${chosen} ${were} chosen, the most a run tries here: ${howChosen(choice, chosen)}. ${complete}`, ""];
+}
+
+/** How the `chosen` faults are shared among the files: `filesLeft` got none, and `isByLines` says their parts follow their changed lines. */
+function howChosen({ filesLeft, isByLines }: Choice, chosen: number): string {
+  if (filesLeft === 0) return `one for each file, the rest by how many ${isByLines ? "lines of it changed" : "faults it has"}`;
+  const most = isByLines ? "changed lines" : "faults";
+  const which = chosen === 1 ? `the file with the most ${most}` : `each of the ${chosen} files with the most ${most}`;
+  return `one for ${which}, so ${counted(filesLeft, "file")} got none`;
+}
+
+const counted = (count: number, what: string): string => `${count} ${what}${count === 1 ? "" : "s"}`;
+
 const brokenWords = ({ why, tail }: Broken): string[] => [
   `break-check: no fault was tried: ${why}.`,
   ...(tail === "" ? ["It printed nothing."] : ["The last lines it printed:", "", "```", tail, "```"]),
 ];
 
-function tableOf({ tried, isEveryRow }: TrialResults, memoryBytes: number): string[] {
+function tableOf({ tried, isEveryRow, choice }: TrialResults, memoryBytes: number): string[] {
   const words: ResultOf = isEveryRow ? (outcome, bytes) => resultWords(outcome, bytes) ?? caughtWords(outcome) : resultWords;
-  const rows = tried.map((each) => rowOf(each, words(each.outcome, memoryBytes))).filter((row) => row !== null);
+  const left = isEveryRow ? (choice?.notChosen ?? []) : [];
+  const rows = [...tried.map((each) => rowOf(each.fault, words(each.outcome, memoryBytes))), ...left.map((fault) => rowOf(fault, "not chosen"))].filter((row) => row !== null);
   return rows.length === 0 ? [] : ["| Where | Fault | Result |", "|---|---|---|", ...rows, ""];
 }
 
@@ -65,7 +91,7 @@ const caughtWords = (outcome: Outcome): string | null => {
   return outcome.exit === undefined ? "caught" : `caught (exit ${outcome.exit})`;
 };
 
-function rowOf({ fault }: Tried, result: string | null): string | null {
+function rowOf(fault: Fault, result: string | null): string | null {
   return result === null ? null : `| ${fault.file}:${fault.line} | ${cell(fault.words)} | ${cell(result)} |`;
 }
 
@@ -87,8 +113,9 @@ export function resultWords(outcome: Outcome, memoryBytes: number): string | nul
   return words(outcome, memoryBytes);
 }
 
-function countWords(tried: readonly Tried[]): string {
+function countWords(tried: readonly Tried[], choice: Choice | undefined): string {
   const of = (...kinds: Outcome["kind"][]): number => tried.filter(({ outcome }) => kinds.includes(outcome.kind)).length;
   const unreached = of("not-run");
-  return `break-check: ${tried.length} faults, ${tried.length - unreached} tried, ${of("caught", "limit")} caught, ${of("not-caught", "partial", "no-test")} not caught, ${unreached} not reached.`;
+  const faults = choice === undefined ? `${tried.length} faults` : `${choice.total} faults, ${choice.total - choice.notChosen.length} chosen`;
+  return `break-check: ${faults}, ${tried.length - unreached} tried, ${of("caught", "limit")} caught, ${of("not-caught", "partial", "no-test")} not caught, ${unreached} not reached.`;
 }

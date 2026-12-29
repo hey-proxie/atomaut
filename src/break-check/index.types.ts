@@ -1,6 +1,7 @@
 import type ts from "typescript";
 
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import type { Choice } from "./choice.types.ts";
 import type { ReadCopy } from "./copy-use.types.ts";
 import type { RunWait, ScopeWatch } from "./copy-watch.types.ts";
 import type { CopyKind, CopyPart, Held, Shares, TakePart } from "./held-cores.types.ts";
@@ -184,6 +185,8 @@ export type TrialResults = Readonly<{
   problems: readonly string[];
   /** Whether a fault a failing test caught gets a row too, as with the worker's own faults. */
   isEveryRow?: boolean;
+  /** What was chosen of the faults, where not all of them are tried. */
+  choice?: Choice | undefined;
   /** The command given after `--` cannot be used without a fault: none was tried or settled. */
   broken?: Broken;
   /** How long the runs that were looked at waited, where the copies were looked at. */
@@ -270,6 +273,8 @@ export type Found = Readonly<{
   selector: string | null;
   options: Options;
   faults: readonly Fault[];
+  /** What was chosen of the faults there are, where `faults` are not all of them. */
+  choice?: Choice | undefined;
   /** The files the change adds or changes, which a selector's test files are ordered by; none with a command. */
   changed: readonly string[];
   /** The folder the command runs in, from the root; "" for the root. */
@@ -281,6 +286,9 @@ export type Found = Readonly<{
   /** What the reader has to know beside the table. */
   notes: readonly string[];
 }>;
+
+/** The faults of a change, and how many lines of each of its files changed: null for the worker's own faults. */
+export type Listing = Readonly<{ faults: readonly Fault[]; changedLines: ReadonlyMap<string, number> | null }>;
 
 /** The paths of a checkout, from its root, that a copy links to: the `node_modules` directories, and whatever `--link` named. */
 export type Linked = Readonly<{ packages: readonly string[]; paths: readonly string[] }>;

@@ -3,10 +3,13 @@ import { access, readFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 
 import { attemptAsync } from "../lib/attempt.ts";
+import { chosenOf } from "./choice.ts";
+import type { Chosen } from "./choice.types.ts";
 import { packageDirectoriesOf } from "./copies.ts";
 import { gitIn } from "./git.ts";
-import type { BreakCheckDependencies, Changed, Fault, Found, Listed, Refused } from "./index.types.ts";
+import type { BreakCheckDependencies, Changed, Fault, Found, Listed, Listing, Refused } from "./index.types.ts";
 import { changedPathsOf, listFaults, mergeBaseOf, otherSourcesOf } from "./listing.ts";
+import { mostFaultsOf } from "./most-faults.ts";
 import { isOwnForm } from "./options.ts";
 import { checkoutFacts, ownFaultsOf } from "./own-faults.ts";
 import { sourceHashOf } from "./source-hash.ts";
@@ -17,14 +20,23 @@ const ROOT_PACKAGES = "node_modules";
 /** The faults of `checkout`, the worker's own or the change's, and what tries them; `dependencies` says where break-check was started. */
 export async function foundOf(dependencies: BreakCheckDependencies, checkout: Changed): Promise<Found | string> {
   const { root, options } = checkout;
-  const faults = options.faultsFile === null ? await listFaults(root, checkout.since) : await ownFaults(dependencies.cwd, root, options.faultsFile);
-  if (typeof faults === "string") return faults;
+  const chosen = await chosenFaults(dependencies.cwd, checkout);
+  if (typeof chosen === "string") return chosen;
+  const { faults, choice } = chosen;
   const links = await linkedPaths(dependencies, root, options.links);
   if (typeof links === "string") return links;
-  const found = await unselected(dependencies.cwd, checkout, { faults: await stamped(root, faults), links });
+  const found = { ...(await unselected(dependencies.cwd, checkout, { faults: await stamped(root, faults), links })), choice };
   if (faults.length === 0 || options.command !== null) return { ...found, selector: null, changed: [] };
   const selected = await withSelector(dependencies.cwd, found);
   return typeof selected === "string" ? selected : { ...selected, changed: await changedBy(checkout) };
+}
+
+/** The faults that a run tries of the checkout at `root`, changed since `since`, as its `options` ask: chosen before a selector is asked for them, or why there are none to choose from. `cwd` is where break-check was started. */
+async function chosenFaults(cwd: string, { root, since, options }: Changed): Promise<Chosen | string> {
+  const most = await mostFaultsOf(root);
+  if (typeof most === "string") return most;
+  const listed = options.faultsFile === null ? await listFaults(root, since) : await ownFaults(cwd, root, options.faultsFile);
+  return typeof listed === "string" ? listed : chosenOf(listed.faults, { most, changedLines: listed.changedLines });
 }
 
 /** The files the change in the checkout at `root` adds or changes since `since`, which its selector's tests are ordered by. With the worker's own faults, which `options` name and which ask for no merge base, it is looked for here, and where there is none no file counts as changed. */
@@ -53,9 +65,11 @@ async function stamped(root: string, faults: readonly Fault[]): Promise<Fault[]>
   return faults.map((fault) => ({ ...fault, sourceHash: hashes.get(fault.file) }));
 }
 
-async function ownFaults(cwd: string, root: string, file: string): ReturnType<typeof ownFaultsOf> {
+async function ownFaults(cwd: string, root: string, file: string): Promise<Listing | string> {
   const read = await attemptAsync(() => readFile(resolve(cwd, file), "utf8"));
-  return read.ok ? ownFaultsOf(read.value, checkoutFacts(root)) : `the faults file ${file} cannot be read`;
+  if (!read.ok) return `the faults file ${file} cannot be read`;
+  const faults = await ownFaultsOf(read.value, checkoutFacts(root));
+  return typeof faults === "string" ? faults : { faults, changedLines: null };
 }
 
 /** `path` from `root`, or null when it is not inside it. */

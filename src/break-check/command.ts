@@ -134,7 +134,7 @@ function sayBusy(dependencies: BreakCheckDependencies, { found, before }: Asked)
   const settled = new Map(before.map((each) => [each.fault, each]));
   const tried = found.faults.map((fault): Tried => settled.get(fault) ?? { fault, outcome: { kind: "not-run", why: "the host was busy" } });
   const problem = `the host was busy: it gave no share and suite slot within ${WAIT_MS / 60_000} minutes`;
-  const results = { tried, alreadyFailing: [], problems: [problem], isEveryRow: found.options.faultsFile !== null };
+  const results = { tried, alreadyFailing: [], problems: [problem], isEveryRow: found.options.faultsFile !== null, choice: found.choice };
   dependencies.print(reportOf(results, found.options.memoryBytes, found.notes));
   return 0;
 }

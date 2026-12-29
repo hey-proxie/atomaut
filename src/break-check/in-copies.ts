@@ -54,9 +54,9 @@ export async function trialsOf(dependencies: BreakCheckDependencies, plan: Plan)
   return isBroken ? BROKEN_COMMAND_EXIT : 0;
 }
 
-/** The report of `tried`, faults that are all settled, with the `options` and `notes` of the checkout they are of. */
-export const settledReport = ({ options, notes }: Found, tried: readonly Tried[]): string =>
-  reportOf({ tried, alreadyFailing: [], problems: [], isEveryRow: options.faultsFile !== null }, options.memoryBytes, notes);
+/** The report of `tried`, faults that are all settled, with the `options`, `notes` and `choice` of the checkout they are of. */
+export const settledReport = ({ options, notes, choice }: Found, tried: readonly Tried[]): string =>
+  reportOf({ tried, alreadyFailing: [], problems: [], isEveryRow: options.faultsFile !== null, choice }, options.memoryBytes, notes);
 
 /** The faults of `found` that an earlier run settled, with what each came to. It copies the checkout to tell, by `dependencies`, whether anything changed since, and runs nothing. */
 export async function settledBefore(dependencies: BreakCheckDependencies, found: Found): Promise<Tried[]> {
@@ -98,7 +98,7 @@ async function tryInCopies(dependencies: BreakCheckDependencies, plan: Plan, sto
   const results = await triedIn({ ...prepared, plan: { ...prepared.plan, faults: within }, isSandboxed }, stop);
   const notes = [...plan.notes, ...unsandboxedNotes(unsafe), ...notesOf(prepared.scopeName, within, prepared.selection)];
   const stopped = stop.aborted && isOwnForm(plan.options) ? [stoppedWords({ done: results.tried.length, total: faults.length, isFresh: plan.options.isFresh })] : [];
-  const report = reportOf({ ...results, isEveryRow: plan.options.faultsFile !== null }, plan.options.memoryBytes, [...notes, ...stopped]);
+  const report = reportOf({ ...results, isEveryRow: plan.options.faultsFile !== null, choice: plan.choice }, plan.options.memoryBytes, [...notes, ...stopped]);
   return { report, isBroken: results.broken !== undefined };
 }
 

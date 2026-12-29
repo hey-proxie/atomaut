@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { changedFilesOf, wholeFileHunk } from "./diff.ts";
 import { emittedOf, faultsOf } from "./faults.ts";
 import { gitIn, pathsOf } from "./git.ts";
-import type { ChangedFile, Fault } from "./index.types.ts";
+import type { ChangedFile, Fault, Listing } from "./index.types.ts";
 
 /** The sources a fault can be made in: TypeScript, not its declarations. */
 const SOURCE = /(?<!\.d)\.tsx?$/;
@@ -32,11 +32,12 @@ export async function mergeBaseOf(root: string, base: string): Promise<string> {
   return found.trim();
 }
 
-/** The faults of every TypeScript file of the checkout at `root` that changed since the commit `since`. */
-export async function listFaults(root: string, since: string): Promise<Fault[]> {
+/** The faults of every TypeScript file of the checkout at `root` that changed since the commit `since`, and how many lines of each file changed. */
+export async function listFaults(root: string, since: string): Promise<Listing> {
   const diff = await gitIn(root, ["diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=AMR", since, "--"]);
   const changed = [...changedFilesOf(diff).filter(({ path }) => SOURCE.test(path)), ...(await untrackedFiles(root))];
-  return ordered(await Promise.all(changed.map((file) => faultsIn(root, since, file))));
+  const faults = ordered(await Promise.all(changed.map((file) => faultsIn(root, since, file))));
+  return { faults, changedLines: new Map(changed.map(({ path, hunks }) => [path, hunks.reduce((sum, { from, to }) => sum + to - from + 1, 0)])) };
 }
 
 async function untrackedFiles(root: string): Promise<ChangedFile[]> {
