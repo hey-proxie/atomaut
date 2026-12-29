@@ -55,22 +55,23 @@ function writersWaiting(queue: Queue, now: number): Waiting[] {
   });
 }
 
-/** Whether a person asked for `run`: a Grill, or a quick request that no agent, no team sweep and no retry of the board's made. PURE. */
+/** Whether a person asked for `run`: a Grill, a `check_here`, or a quick request that no agent, no team sweep and no retry of the board's made. PURE. */
 function isPersons(run: WriterRun): boolean {
-  if (run.mode === "grill") return true;
+  if (run.mode === "grill" || run.mode === "here") return true;
   return run.mode === "quick" && run.agent === undefined && run.team === undefined && run.retryOf === undefined;
 }
 
-/** The ticket a run is for: the `ticket` it grills, the one whose check of `checks` its `mode` verifies, or the `agent` that is the ticket whose run asked for it. PURE. */
-function ticketOf({ ticket, mode, checks, agent }: WriterRun): string | undefined {
+/** The ticket a run is for: the `ticket` it grills, the one whose check of `checks` its `mode` verifies, the `from` of a `check_here`, or the `agent` that is the ticket whose run asked for it. PURE. */
+function ticketOf({ ticket, mode, checks, agent, from }: WriterRun): string | undefined {
   if (ticket !== undefined) return ticket;
+  if (mode === "here") return from;
   if (mode === "verify") return checks?.[0]?.split("#", 1)[0];
   return agent !== undefined && TICKET_KEY.test(agent) ? agent : undefined;
 }
 
 /** What holds `run` on `queue` at `now`, asked of {@link writerToStart} about that run alone, with no limit on slots; null when nothing does. PURE. */
 function writerHold(queue: Queue, run: WriterRun, now: number): string | null {
-  return writerToStart({ ...queue, writers: [run], max: Infinity }, now) === undefined ? boardHold(queue, now) : null;
+  return writerToStart({ ...queue, writers: [run], max: Infinity }, now) === undefined ? boardHold(run.mode === "here" ? { ...queue, paused: false } : queue, now) : null;
 }
 
 /** What holds starts across the board of `queue` at `now`: its pause, the spent Claude allowance or the host's expired login; null when none does. PURE. */

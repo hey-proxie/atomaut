@@ -21,6 +21,8 @@ import { recordPublishPin } from "../queue/queue-pins.ts";
 import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
+import { runEnvironmentOf } from "../run-environment/run-environment.ts";
+import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
 import { labelNamesSection } from "../run-filing/label-names.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, workerFlags, WRITER_FILE, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
@@ -76,7 +78,19 @@ export function writerLaunch(context: PoolContext, run: WriterRun): WriterLaunch
   const { model, effort } = checkRun ? { model: VERIFIER_MODEL, effort: VERIFIER_EFFORT } : writerAgentOf(context, run);
   const place = writerPlace(context, run);
   const flags = (session?: string) => workerFlags({ name: `${checkRun ? run.mode : "writer"}-${run.id}`, model, effort, addDirs: [place.dir], hostFile: context.hostFile, resume: session });
-  return { place, model, launch: { env: checkRun ? checkRunEnvironment(context) : {}, what: checkRun ? "the After-merge check run" : "the new-ticket run", flags } };
+  return { place, model, launch: { ...kindOf(context, run.mode, place.name), flags } };
+}
+
+/**
+ * What a run of `mode` is called in a failure, and the environment it starts with.
+ * @param context the pool
+ * @param mode the run's mode
+ * @param name the run's name, which its private temporary directory takes
+ */
+function kindOf(context: PoolContext, mode: WriterRun["mode"], name: string): Pick<WriterLaunch["launch"], "env" | "what"> {
+  if (mode === "here") return { env: hereRunEnvironment(context, name), what: "the check run for another ticket" };
+  if (isCheckRun(mode)) return { env: checkRunEnvironment(context), what: "the After-merge check run" };
+  return { env: {}, what: "the new-ticket run" };
 }
 
 /**
@@ -134,6 +148,13 @@ function writeWriterTexts({ ctx: context, queued, place, filing, boardFiles, gri
 
 /** The variables a check run's shell carries: the host file of the board `context` belongs to, so `ticket:card` there reads this board's queue whatever the shell's profile names (HEY-15). PURE. */
 const checkRunEnvironment = (context: PoolContext): Record<string, string> => (context.hostFile === undefined ? {} : { [TICKET_ENV.host]: context.hostFile });
+
+/**
+ * The variables the shell of a `here` run carries (HEY-580): those of an ordinary worker run with no one ticket, its private `TMPDIR` made under the name `name` herdr lists it by, so the sweep keeps it while it runs.
+ * @param context the pool
+ * @param name the run's herdr name
+ */
+const hereRunEnvironment = (context: PoolContext, name: string): Record<string, string> => withRunTemporaryMade(context, runEnvironmentOf(context, { batch: name }), name);
 
 /**
  * The new-ticket run `id` of the pool `context` failed to start on `error`: it ends failed, saying why, and is queued again once when it was still starting (A11-494).

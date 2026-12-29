@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 import { migrationOf, verifyOutcomeOf } from "../after-merge/verify.ts";
+import { hereOutcomeOf } from "../check-here/outcome.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import { writtenTicketsOf } from "./tickets.ts";
 import type { CreatedTicket, FileRead, JsonValueBox, WriterOutcome } from "./writer.types.ts";
@@ -59,8 +60,8 @@ function jsonOf(text: string): JsonValueBox | null {
  * @param mode the run's mode
  */
 function outcomeOf(outcome: Record<string, unknown>, mode: WriterMode): WriterOutcome | string {
-  if (mode === "verify" && outcome.kind !== "needs-human") return verifiedOutcomeOf(outcome);
-  if (mode === "migrate" && outcome.kind !== "needs-human") return migratedOutcomeOf(outcome);
+  if (mode === "here") return checkedHereOutcomeOf(outcome);
+  if (isDecidedByCheckRun(outcome, mode)) return mode === "verify" ? verifiedOutcomeOf(outcome) : migratedOutcomeOf(outcome);
   if (outcome.kind === "tickets") return ticketsOutcomeOf(outcome);
   const keys = keysIn(outcome.created);
   if (typeof keys === "string") return keys;
@@ -69,6 +70,20 @@ function outcomeOf(outcome: Record<string, unknown>, mode: WriterMode): WriterOu
   if (outcome.kind === "decided") return decidedOutcomeOf(outcome, keys);
   if (outcome.kind === "nothing-to-file") return nothingOutcomeOf(outcome, keys);
   return `it wrote the outcome ${JSON.stringify(outcome.kind)}, which a new-ticket run cannot end on`;
+}
+
+/** Whether the `outcome` of a run of `mode` is a check run's own verdict, which is every one but its `needs-human`. PURE. */
+function isDecidedByCheckRun(outcome: Record<string, unknown>, mode: WriterMode): boolean {
+  return (mode === "verify" || mode === "migrate") && outcome.kind !== "needs-human";
+}
+
+/**
+ * The outcome of a run of a check for another ticket, or the reason it is not one. PURE.
+ * @param outcome the outcome file's parsed text
+ */
+function checkedHereOutcomeOf(outcome: Record<string, unknown>): WriterOutcome | string {
+  const read = hereOutcomeOf(outcome);
+  return typeof read === "string" ? read : { kind: "here", outcome: read, created: [] };
 }
 
 /**

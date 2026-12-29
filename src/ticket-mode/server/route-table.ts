@@ -8,6 +8,7 @@ import { budgetRoute } from "../board-routes/budget-route.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { boardSignalsRoute } from "../board-signals/route.ts";
+import { checkHereRoute } from "../check-here/routes.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
 import { onceSaved } from "../queue-store/store.ts";
@@ -67,7 +68,7 @@ const PLUGIN_PATHS: ReadonlySet<string> = new Set(["/api/plugins/action", "/api/
 export async function routeApi(request: BoardRequest): Promise<[number, unknown]> {
   const { board, method, path, body, query } = request;
   return (await readRoute(board, { method, path, query })) ?? (await postRoute({ board, method, path, body }))
-    ?? (await writerRoute({ board, method, path, body })) ?? (await settingsEditRoute({ board, method, path, body }))
+    ?? (await writerRoute({ board, method, path, body })) ?? (await checkHereRoute(board, { method, path, body })) ?? (await settingsEditRoute({ board, method, path, body }))
     ?? (await pluginActionRoute({ board, method, path, body })) ?? (await queueActionRoute({ board, method, path, body }))
     ?? (await heldRepositoryRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDependenciesOf(board), { method, path, body, query }))
     ?? budgetRoute(board.deps.budget, method, path) ?? readinessAnswer(board, { method, path, body })

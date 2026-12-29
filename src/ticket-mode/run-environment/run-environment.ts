@@ -1,6 +1,7 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 
+import { present } from "../../lib/present.ts";
 import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 import { MEMORY_FOLDER_ENV, NODE_OPTIONS_ENV, SESSION_TMPDIR_ENV } from "../memory-folder/environment.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
@@ -20,12 +21,12 @@ export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
  * @param given.runTmpBase the base directory of each run's private TMPDIR, when the pool gives runs one
  * @param given.memory the memory folders' place, when a run gets a memory folder for its browser profiles (HEY-487)
  * @param given.nodeOptions the `NODE_OPTIONS` the run's pane has without the preload, the board's own unless given
- * @param entry the queue entry of the run: its ticket, and its batch when it is one
+ * @param entry the queue entry of the run: its ticket, and its batch when it is one; a `check_here` run (HEY-580) has a batch name and no ticket
  */
-export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = process.env[NODE_OPTIONS_ENV] }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
-  const runId = entry.batch ?? entry.ticket.key;
+export function runEnvironmentOf({ hostFile, runTmpBase, memory, nodeOptions = process.env[NODE_OPTIONS_ENV] }: RunEnvironmentOptions, entry: Pick<Entry, "batch"> & Partial<Pick<Entry, "ticket">>): Record<string, string> {
+  const runId = entry.batch ?? present(entry.ticket, "the ticket of a run that is no batch").key;
   return {
-    ...(entry.batch === undefined && { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch }),
+    ...(entry.batch === undefined && { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket?.branch ?? "" }),
     ...(hostFile && { [TICKET_ENV.host]: hostFile }),
     ...(runTmpBase !== undefined && sessionEnvironment(runTemporaryDirectory(runTmpBase, runId), runId, memory === undefined ? undefined : { place: memory, nodeOptions })),
   };

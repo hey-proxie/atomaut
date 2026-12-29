@@ -12,8 +12,8 @@ export type WriterTicket = Readonly<{ key: string; url: string | null; inPick: b
   /** What the tracker held for the ticket when the board read it back, shown on the request's Done row (A11-199). None for a ticket that could not be read, and no `project` for a ticket in none. */
   title?: string; priority?: number; project?: string }>;
 
-/** The ticket-writing run's mode: `quick` runs unattended, `grill` asks the person in its terminal first. `verify` and `migrate` (A11-302) are runs the board starts for After-merge checks, which file no ticket (`after-merge/verify.ts`). */
-export type WriterMode = "quick" | "grill" | "verify" | "migrate";
+/** The ticket-writing run's mode: `quick` runs unattended, `grill` asks the person in its terminal first. `verify` and `migrate` (A11-302) are runs the board starts for After-merge checks, which file no ticket (`after-merge/verify.ts`). `here` (HEY-580) runs a check for another ticket (`check-here/`). */
+export type WriterMode = "quick" | "grill" | "verify" | "migrate" | "here";
 
 /** The choices the form made, each a requirement in the writer's brief. */
 export type WriterForm = Readonly<{ project?: string; repo?: string; goal?: string; priority?: Priority; parent?: string }>;
@@ -66,6 +66,11 @@ export type WriterRun = Readonly<{
   toolVersion?: string;
   /** The After-merge checks a `verify` run (one) or a `migrate` pass (up to ten) is for, by id (A11-302). */
   checks?: readonly string[];
+  /** The ticket that asked for the check a `here` run runs (HEY-580): a label, which nothing reads or writes. */
+  from?: string;
+  /** The text of that check, and the minutes its run has from its start. */
+  check?: string;
+  minutes?: number;
   /** The request asked for its tickets to be queued once the run ends cleanly (A11-420), on the queue defaults stamped when it was made. Absent: they stay in the backlog. */
   queueAfter?: QueueAfter;
   /** How the queueing went once a run with `queueAfter` ended (A11-420). Absent on a run without it, and on one still under way. */
