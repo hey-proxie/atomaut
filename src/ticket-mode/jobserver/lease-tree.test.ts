@@ -7,6 +7,7 @@ import { budgetSamples } from "../board-figures/budget-figures.ts";
 import { madeHost } from "../host-pressure/lease-trees.test.support.ts";
 import type { MadeHost } from "../host-pressure/lease-trees.test.types.ts";
 import { loadPeaks, savePeaks } from "../host-pressure/peaks.ts";
+import { liveSampleSeams } from "../host-pressure/sample.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import { GB } from "../host-pressure/samples.test.support.ts";
 import { connectJobserver } from "./client.ts";
@@ -127,6 +128,21 @@ async function unreadRun({ jobserver, client, made, scopes, acquire, startPass, 
   await client.release(lease.id);
   await jobserver.tick();
 }
+
+test("HEY-584: a lease whose own scope is never seen is learnt at what its tree holds", async () => {
+  const { jobserver, client, stateDirectory, acquire, startPass, endPass } = await rig({ unit: UNIT_A });
+  const lease = await acquire({ scope: SCOPE });
+  startPass(GB);
+  await jobserver.tick();
+  endPass();
+  await client.release(lease.id);
+  await jobserver.tick();
+  assertLearnt(stateDirectory);
+});
+
+test("HEY-584: the reads of the live host take in /proc, for each lease's process tree", () => {
+  assert.equal(liveSampleSeams({}).procs?.procRoot, "/proc");
+});
 
 test("HEY-584: a command one look could not read records no peak, and is then booked at what it named", async () => {
   const made = await rig({ unit: UNIT_A });

@@ -35,6 +35,11 @@ test("HEY-584: where the ask and the peak say their jobs, the figures for one jo
   assert.deepEqual(withoutShellPeaks(manyJobs, ask).dropped, []);
 });
 
+test("HEY-584: a peak that says no jobs is compared as a whole, though the ask says its jobs", () => {
+  const { dropped } = withoutShellPeaks({ "cmd:n": [peak(GB / 2)] }, { ...ask, jobs: 10 });
+  assert.deepEqual(dropped.map(({ isPerJob, namedBytes }) => [isPerJob, namedBytes]), [[false, 10 * GB]]);
+});
+
 test("HEY-584: an ask that names no memory drops nothing", () => {
   const peaks = { "cmd:n": [peak(1)] };
   assert.deepEqual(withoutShellPeaks(peaks, { pid: 1, name: "n" }), { peaks, dropped: [] });

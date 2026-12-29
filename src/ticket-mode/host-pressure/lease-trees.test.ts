@@ -145,6 +145,18 @@ test("HEY-584: a stranger's refused stat costs nothing, and a fork after /proc w
   assert.equal(outsideOf(await read(host)), 800 * MB);
 });
 
+/** What is read outside of a pass of 800 MB in whose cgroup a process runs that `/proc` did not list, and whose `stat` fails with `code`. */
+async function besideUnlisted(code: string): Promise<number> {
+  const host = withPass(800 * MB);
+  host.process(97, { ppid: 1, cgroup: PASS, anon: MB, isListed: false });
+  host.fail("/proc/97/stat", code);
+  return outsideOf(await read(host));
+}
+
+test("HEY-584: an unlisted process that has ended leaves the cgroup whole, and one that is refused does not", async () => {
+  assert.deepEqual(await Promise.all(["ENOENT", "EPERM"].map(besideUnlisted)), [800 * MB, MB]);
+});
+
 const figureOf = (uses: LeaseUses, id: string, where: "holder" | "outside"): number => {
   const use = uses[id];
   assert.ok(use === undefined || !("unread" in use));
