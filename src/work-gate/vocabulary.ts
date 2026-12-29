@@ -1,3 +1,5 @@
+import type { LabelledItem } from "./vocabulary.types.ts";
+
 export { CHAIRMAN_LOGINS } from "../review/review-trust.ts";
 export { scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/repository-scopes.types.ts";
@@ -37,7 +39,7 @@ export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.t
  */
 export const ROUTED_TO = Object.freeze({ "fleet-gated": Object.freeze(["orchestrator"]) });
 
-export const labelsOf = (x: any): string[] => (x?.labels ?? []).map((label: any) => String(label?.name ?? label));
+export const labelsOf = (x: LabelledItem): string[] => (x?.labels ?? []).map((label) => String((typeof label === "string" ? undefined : label?.name) ?? label));
 
 /** The label the chairman puts on a row he wants picked up NEXT. Nothing but a label by `CHAIRMAN_LOGINS` makes a row one (#4524). */
 export const CHAIRMAN_PRIORITY_LABEL = "priority:chairman";
