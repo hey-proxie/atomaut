@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { liveBackgroundWork } from "../background-work/background-work.ts";
-import { transcriptOf } from "../claude-account/allowance.ts";
+import { transcriptOf } from "../claude-account/allowance/transcript.ts";
 import { entryOfUnit } from "../host-pressure/pool-fit.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

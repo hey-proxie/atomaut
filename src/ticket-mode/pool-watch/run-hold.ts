@@ -1,7 +1,9 @@
 /** The holds a running run takes before its dialogs: Claude allowance, which waits for the reset, and a login prompt. */
 // @ts-check
 
-import { holdAllowance, isHoldChanging, readAllowance, releaseAllowance, reportUntoldReset, resumeAfterReset } from "../claude-account/allowance.ts";
+import { readAllowance } from "../claude-account/allowance.ts";
+import { holdAllowance, isHoldChanging, releaseAllowance, reportUntoldReset } from "../claude-account/allowance/hold.ts";
+import { resumeAfterReset } from "../claude-account/allowance/resume.ts";
 import { watchLogin } from "../claude-account/claude-login-hold.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
