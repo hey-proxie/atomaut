@@ -1,3 +1,8 @@
+import type { LedgerLine } from "../ledger/ledger.types.ts";
+
+/** A run that was sent and waits for the seat: its release, the queued entry and its taker, when it was queued, its update and whether `ceo` took it. */
+export type PendingRun = { version: string; handoff: LedgerLine["handoff"]; taker: LedgerLine["taker"]; queuedAt: number; updateId: number; degraded: boolean };
+
 /** What the state file holds between ticks. */
 export interface SelftestState {
   lastPassed: string | null;
@@ -5,7 +10,7 @@ export interface SelftestState {
   lastAttemptAt: number | null;
   lastRed: string | null;
   lastReported: string | null;
-  pending: Record<string, any> | null;
+  pending: PendingRun | null;
 }
 
 /** Whether to spawn the self-test, and the line to print when not spawning says something. */
