@@ -6,7 +6,9 @@ import { readFileSync } from "node:fs";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ConfidenceReading, ConfidenceRow, ErrorWithCode } from "./provider-confidence.types.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow } from "./provider-confidence-program.ts";
+import { confidenceReading } from "./provider-confidence-program/confidence-reading.ts";
+import { formatConfidenceReading } from "./provider-confidence-program/reading-table.ts";
+import { DEFAULT_WINDOW_MS, parseWindow } from "./provider-confidence-program/window.ts";
 import type { CandidatePlan, ErrorWithMessage, ErrorWithStderr, FilingIo, Gh, LiveTracker, LowConfidenceOptions, Outcome, Tracked, TrackedListing, VerdictOfQuestion } from "./provider-low-confidence.types.ts";
 
 /** The least decisions a question must have been asked in the window before its share means anything. */

@@ -4,7 +4,7 @@
  */
 import { dirname, join } from "node:path";
 
-import { parseWindow } from "../decisions/provider-confidence-program.ts";
+import { parseWindow } from "../decisions/provider-confidence-program/window.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import type { RecordResult } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";

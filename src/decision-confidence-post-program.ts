@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 
 import type { Delivery, ErrnoLike, MessengerDeliveryInput, PostInput, PostResult, PostThroughMessengerInput, PostToTrackerInput } from "./decision-confidence-post.types.ts";
 import type { ConfidenceReading } from "./decisions/provider-confidence.types.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS } from "./decisions/provider-confidence-program.ts";
+import { confidenceReading } from "./decisions/provider-confidence-program/confidence-reading.ts";
+import { DEFAULT_WINDOW_MS } from "./decisions/provider-confidence-program/window.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import type * as configModule from "./messaging/config.ts";
 import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
