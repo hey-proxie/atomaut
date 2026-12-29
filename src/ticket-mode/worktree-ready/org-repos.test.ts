@@ -7,8 +7,9 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Git } from "./index.types.ts";
-import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, isRateLimited, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf } from "./org-repos.ts";
+import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf } from "./org-repos.ts";
 import type { HostFileRecord, OwnerLogin, StallHandle, Unreadable } from "./org-repos.types.ts";
+import { isRateLimited } from "./org-repos/organisation-answers.ts";
 
 /** A machine with clones of acme/web (held as `main-app`) and acme/tools, and an organisation that also holds acme/corpus, acme/.github and an archived repository the listing leaves out. */
 function machine() {
