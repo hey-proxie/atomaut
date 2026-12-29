@@ -112,6 +112,7 @@ const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/merge-guard/reconciliation.ts", call: '"--git-common-dir"', kind: "param", reason: "the checkout is the spawner's `cwd`: CI, the pre-push hook, or `row-claim` run by an author in their own" },
   { file: "src/pr-open/git-and-row-reads.ts", call: '"git"', kind: "session", reason: "`pr:open`/`pr:edit` read the diff of the branch tree the author stands in; no importer" },
   { file: "src/queue/queue-stalled-program.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`)" },
+  { file: "src/queue/queue-stalled-program/pr-examination.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`)" },
   { file: "src/queue/ready-label-audit.ts", call: '"git"', kind: "session", reason: "`ready:audit`, run nightly by CI in the project checkout; `row-claim` imports only its label constants" },
   { file: "src/readings/reconstitution-drill.ts", call: '"clone"', kind: "param", reason: "clones an explicit URL into an explicit temp directory and reads no cwd repository" },
   { file: "src/readings/reconstitution-drill.ts", call: '"remote", "get-url"', kind: "session", reason: "`--clone` with no `--repo-url` DELIBERATELY means this checkout (its documented default); no importer, no unit" },

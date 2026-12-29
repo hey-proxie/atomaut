@@ -18,7 +18,7 @@ const SELF = "pulls/red-pr.ts";
 const EXEMPT: Record<string, string> = {
   "pulls/merge-queue.ts": "decides whether ONE queued PR may merge from its required checks; counts and ages nothing",
   "ticket-mode/hook/ci-wait.ts": "names `statusCheckRollup` among the `gh pr view --json` fields that make a command a read of CI, so the Bash hook can refuse a pause before it (HEY-46); it judges a command's text, reads no rollup and counts no red PR",
-  "queue/queue-stalled-program.ts": "reads the gate verdict of an ARMED PR to tell a stalled queue from a slow one",
+  "queue/queue-stalled-program/pr-examination.ts": "reads the gate verdict of an ARMED PR to tell a stalled queue from a slow one",
   "ticket-mode/reviewer-gate/verdict-orders.ts": "the settled-green and blocking-checks readings the reviewer's gate takes, moved out of the work gate (HEY-91): they ask whether checks have SETTLED and word a reviewer's order, and count and age no red PR",
   "plugins/fakes/messages/code-host-messaging.ts": "the fake code host hands the messaging reads of the open pull requests the rollup a test seeded (`statusCheckRollup: pull.rollup`); it reads no verdict and counts no red PR (A11-160, step 8)",
   "plugins/fakes/pulls/code-host-merge.ts": "the fake code host hands the dispatcher the rollup a test seeded on a pull request (`QueuePull.statusCheckRollup`); it reads no verdict and counts no red PR (A11-160)",
