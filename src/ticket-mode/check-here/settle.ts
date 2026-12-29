@@ -23,6 +23,8 @@ import { judgementOf } from "./verdict.ts";
 /** The minutes a run has when none are given. */
 export const HERE_DEFAULT_MINUTES = 10;
 
+const readOnce = new WeakSet<PoolContext>();
+
 /**
  * Finish a run that wrote its outcome at `outcomePath`: one the contract refuses ends it failed, and {@link settleHereRuns} then says it did not run. Its caller does not wait.
  * @param context the pool
@@ -73,13 +75,20 @@ function closeHereRun(context: PoolContext, run: WriterRun): void {
  * @param context the pool
  */
 export function settleHereRuns(context: PoolContext): void {
+  if (hasNothingToSettle(context)) return;
   void underWayStillReported(context, "the settling of the checks run here", settle(context));
+}
+
+/** Whether the pool `context` holds no run of `check_here`, and has read once that no kept call lacks a result: a call lost in an update or a restart is found by that first read. */
+function hasNothingToSettle(context: PoolContext): boolean {
+  return readOnce.has(context) && (context.store.get().writers ?? []).every((run) => run.mode !== "here");
 }
 
 /** Settle the lost calls of the pool `context`, and say in its log that they could not be. */
 async function settle(context: PoolContext): Promise<void> {
   const settled = await attemptAsync(() => settleLost(context));
-  if (!settled.ok) log(`the checks run here could not be settled: ${messageOf(settled.error).split("\n", 1)[0]}`);
+  if (settled.ok) readOnce.add(context);
+  else log(`the checks run here could not be settled: ${messageOf(settled.error).split("\n", 1)[0]}`);
 }
 
 /** Settle each call of the pool `context` whose run ended without giving it a result. */

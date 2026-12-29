@@ -238,6 +238,18 @@ test("HEY-580: a whole call leaves the After-merge checks file as it was, and as
   assert.deepEqual(reads, []);
 });
 
+test("HEY-580: a call whose run a restarted board no longer holds is `not run`", async () => {
+  const board = world();
+  const path = checksHerePath(board.settings.stateDir);
+  await changeHereCalls(path, () => ({ calls: [{ id: "lost", check: "c", from: "HEY-568", minutes: 10, askedAt: 0 }] }));
+  const pool = board.restart({});
+  await pool.tick();
+  await poolWorkSettled();
+  const { verdict, text } = board.resultOf("lost");
+  assert.equal(verdict, "not run");
+  assert.match(text, /it is no longer on the board/);
+});
+
 test("HEY-580: the hook's refusal of the board's queue actions covers the start", () => {
   assert.ok(BOARD_ROUTE_REFUSAL.pattern.test(`curl -X POST http://localhost:4747${startPath("HEY-568")}`));
 });
