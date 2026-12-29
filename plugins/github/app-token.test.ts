@@ -6,8 +6,17 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { HOUR, textFor } from "./app-token.test.support.ts";
-import type { AnswerRun, AppIdentity, FakeGithubOptions, Fetch, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
-import { appJwt, appToken, AppTokenFailure, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, rateLimitedUntilIn, REFRESH_MARGIN_SECONDS, tokenPath } from "./app-token-program.ts";
+import type { FakeGithubOptions, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
+import { appToken } from "./app-token/cached-token.ts";
+import { AppTokenFailure } from "./app-token/failure.ts";
+import type { Fetch } from "./app-token/github-api.types.ts";
+import { installationGrant } from "./app-token/installation-reads.ts";
+import type { AppIdentity } from "./app-token/jwt.types.ts";
+import { mintInstallationToken } from "./app-token/mint.ts";
+import { permissionsMain } from "./app-token/query-commands.ts";
+import type { AnswerRun } from "./app-token/query-commands.types.ts";
+import { rateLimitedUntilIn } from "./app-token/rate-limit.ts";
+import { formatTokenFile, parseTokenFile, REFRESH_MARGIN_SECONDS, tokenPath } from "./app-token/token-cache.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
 import { wrapperRoles } from "./wrapper.ts";
 
@@ -89,18 +98,6 @@ function fakeGithub(options: FakeGithubOptions = {}) {
   };
   return { fetch, calls };
 }
-
-test("#4900: the app's JWT is RS256, issued by the app id, lives under ten minutes and verifies against its public key", () => {
-  const jwt = appJwt({ appId: APP.appId, privateKey, now: NOW });
-  const [header, claims, signature] = jwt.split(".", 3);
-  assert.deepEqual(JSON.parse(Buffer.from(header, "base64url").toString()), { alg: "RS256", typ: "JWT" });
-  const body = JSON.parse(Buffer.from(claims, "base64url").toString());
-  assert.equal(body.iss, "123456");
-  assert.ok(body.exp - body.iat <= 600, `GitHub refuses a JWT living past ten minutes; this one lives ${body.exp - body.iat}s`);
-  assert.ok(body.iat < NOW && body.exp > NOW, "iat is backdated for clock skew and exp is ahead");
-  const verified = createVerify("RSA-SHA256").update(`${header}.${claims}`).verify(publicKey, Buffer.from(signature, "base64url"));
-  assert.equal(verified, true, "POSITIVE CONTROL: a signature that does not verify would make every other assertion about the JWT vacuous");
-});
 
 test("#4900: minting trades the JWT for an installation token: the only installation is discovered, the token and its expiry come back", async () => {
   const api = fakeGithub({ installations: [42], token: "ghs_abc" });

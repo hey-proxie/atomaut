@@ -1,7 +1,7 @@
 import type { RoleIdentity } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { DeclaredProject, PluginRepairs, PluginSettings } from "../../../src/plugins/manifest.types.ts";
-import type { OwnerInstallation } from "../app-token.types.ts";
+import type { OwnerInstallation } from "../app-token/installation-reads.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 
 /** A GitHub App the host declares for a role. */

@@ -6,7 +6,7 @@
 import type { CodeHostRepositories, HostRepository, RepositoryListing, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { Offering } from "../../../src/plugins/has-features.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import { rateLimitedUntilIn } from "../app-token-program.ts";
+import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { guardedExec } from "../checks/doctor-gh.ts";
 import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";

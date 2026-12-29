@@ -1,4 +1,4 @@
-/** Imports Node's modules, core's types (ADR 0001) and `app-token.ts` beside it, and nothing else. */
+/** Imports Node's modules, core's types (ADR 0001) and `app-token.ts` beside it with its modules in `app-token/`, and nothing else. */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperFile, WrapperInputs, WrapperWrite } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
-import { GITHUB_ROLES } from "./app-token-program.ts";
+import { GITHUB_ROLES } from "./app-token/roles.ts";
 import type { DivergentRolesInput, FoundWrapper, InstallationPermissions, MintFailureInput, PermissionFailure, PermissionsReading, ProbeRole, RoleApp } from "./wrapper.types.ts";
 
 /** The wrapper's template, shipped beside this file. */

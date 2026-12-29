@@ -19,7 +19,6 @@
     "plugins/atomic-reviewer/port/verdict-posting.ts": 2,
     "plugins/github-issues/settings.ts": 1,
     "plugins/github-issues/source.ts": 1,
-    "plugins/github/app-token-program.ts": 6,
     "plugins/github/calls/call-counter.ts": 1,
     "plugins/github/checks/checks.ts": 1,
     "plugins/github/checks/doctor-gh.ts": 4,

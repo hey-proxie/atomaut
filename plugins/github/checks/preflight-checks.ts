@@ -24,7 +24,7 @@ import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { PluginCheck, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
 import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.types.ts";
-import type { OwnerInstallation, RepositoryInstallations } from "../app-token.types.ts";
+import type { OwnerInstallation, RepositoryInstallations } from "../app-token/installation-reads.types.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
