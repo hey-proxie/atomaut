@@ -1,5 +1,5 @@
 import type { TraceEvent } from "../store.ts";
-import type { HeldWindow, Move } from "./index.types.ts";
+import type { aggregate } from "./report.ts";
 
 /** The fields of a fixture turn: the ones `turn` reads, and the rest of the store's turn fields. */
 export type TurnFields = Omit<Partial<TraceEvent>, "row" | "tokens" | "model" | "cost" | "costUsd"> & { when: string; session: string; cost: number | null; row: number | null; tokens?: number[]; model?: string; };
@@ -16,11 +16,8 @@ export type RepositoryPullFields = { repo: string; number: number; row: number; 
 /** The fields of a fixture row reading. */
 export type ReadingFields = { row: number; measured: boolean; wakes?: number; unmeasured?: string; };
 
-/** A row of a week that is open, or outside the week, as a report lists it. */
-export type WeekRow = { row: number; status: "open" | "outside"; turns: number; tokens: number; dollars: number | null; floor: boolean; };
-
-/** A week's start, as a report gives it. */
-export type WeekStart = { start: number; };
+/** One week of a report. */
+export type ReportWeek = ReturnType<typeof aggregate>["weeks"][number];
 
 /** The part of a report that `weekOf` reads. */
-export type ReportForWeek = { held?: HeldWindow; since?: number; now?: number; moves?: Move[]; open?: WeekRow[]; outside?: WeekRow[]; openKnown?: boolean; weeks: any; };
+export type ReportForWeek = Pick<ReturnType<typeof aggregate>, "weeks">;

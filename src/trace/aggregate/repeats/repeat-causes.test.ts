@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { TraceEvent } from "../../store.ts";
 import { assertNear, EVENTS, github, present, report, turn, wake, WEEK_B, WEEK_B_TURNS, weekOf } from "../aggregate-fixture.ts";
 import { NOT_DERIVABLE } from "../constants.ts";
-import type { RedeliveredCause, Share, Split } from "../index.types.ts";
+import type { RedeliveredCause, RepeatClass, Share, Split } from "../index.types.ts";
 import { renderAggregate } from "../render.ts";
-import type { CauseDollars, CauseMedianGap, CauseRepeatCount, ClassCauses, ClassIdentity } from "./repeat-causes.types.ts";
 
 const causeEvents = (extra: never[]) => [
   turn({ row: null, when: "2026-09-29T08:05:00Z", session: "worker-9", cost: 1, wakeId: "wake:c:2" }), turn({ row: null, when: "2026-09-29T08:25:00Z", session: "worker-9", cost: 2, wakeId: "wake:c:3" }),
@@ -18,14 +18,14 @@ const causeEvents = (extra: never[]) => [
   wake({ id: "wake:c:5", when: "2026-09-29T10:00:00Z", session: "worker-9", causeKey: "worker-9/answer-owed/row-9", extra: { cause: "answer-owed" } }),
   ...extra,
 ];
-const causesOf = (events: any[]) => weekOf(report({ events }), WEEK_B).repeats.classes.find((entry: ClassIdentity) => entry.id === "redelivered");
+const causesOf = (events: TraceEvent[]) => present(weekOf(report({ events }), WEEK_B).repeats.classes.find((entry) => entry.id === "redelivered"));
 
 test("BY GATE CAUSE: repeats, distinct keys, median gap and dollars per cause, the DEAREST first (not the most repeats), and a deferral retry its own row", () => {
   const redelivered = causesOf(causeEvents([]));
-  assert.deepEqual(redelivered.causes.map(({ cause, deferred, count, keys }: RedeliveredCause) => [cause, deferred, count, keys]), [["pr-checks-failing", true, 1, 1], ["pr-checks-failing", false, 2, 1], ["answer-owed", false, 1, 1]]);
-  assert.deepEqual(redelivered.causes.map((own: CauseMedianGap) => own.medianGapMs), [20 * 60 * 1000, 20 * 60 * 1000, (7 * 24 + 2) * 60 * 60 * 1000]);
-  assert.deepEqual(redelivered.causes.map((own: CauseDollars) => [own.dollars, own.floor]), [[4, false], [3, false], [NOT_DERIVABLE, true]]);
-  assert.equal(redelivered.count, redelivered.causes.reduce((sum: any, own: CauseRepeatCount) => sum + own.count, 0), "the rows add up to the class");
+  assert.deepEqual(present(redelivered.causes).map(({ cause, deferred, count, keys }: RedeliveredCause) => [cause, deferred, count, keys]), [["pr-checks-failing", true, 1, 1], ["pr-checks-failing", false, 2, 1], ["answer-owed", false, 1, 1]]);
+  assert.deepEqual(present(redelivered.causes).map((own) => own.medianGapMs), [20 * 60 * 1000, 20 * 60 * 1000, (7 * 24 + 2) * 60 * 60 * 1000]);
+  assert.deepEqual(present(redelivered.causes).map((own) => [own.dollars, own.floor]), [[4, false], [3, false], [NOT_DERIVABLE, true]]);
+  assert.equal(redelivered.count, present(redelivered.causes).reduce((sum, own) => sum + own.count, 0), "the rows add up to the class");
   assertNear((redelivered.dollars), 7);
 });
 
@@ -40,13 +40,13 @@ test("BY GATE CAUSE: the report prints the table under the re-delivered line, th
   const quiet = renderAggregate(report({ events: EVENTS.filter((event) => event.kind !== "wake") }));
   assert.equal(quiet.includes("by gate cause"), false, "no repeats, no table");
   const withoutWakes = EVENTS.filter((event) => event.kind !== "wake");
-  assert.equal(weekOf(report({ events: withoutWakes }), WEEK_B).repeats.classes[0].causes.length, 0);
+  assert.equal(weekOf(report({ events: withoutWakes }), WEEK_B).repeats.classes[0].causes?.length, 0);
 });
 
 test("BY GATE CAUSE: a fixture whose repeats are all one cause prints that cause first and alone", () => {
   const only = weekOf(report({ events: [...WEEK_B_TURNS, wake({ id: "a", when: "2026-09-29T08:00:00Z", session: "ceo", causeKey: "ceo/answer-owed/row-1", extra: { cause: "answer-owed" } }), wake({ id: "b", when: "2026-09-29T09:00:00Z", session: "ceo", causeKey: "ceo/answer-owed/row-1", extra: { cause: "answer-owed" } })] }), WEEK_B)
     .repeats.classes[0];
-  assert.deepEqual(only.causes.map(({ cause, count }: RedeliveredCause) => [cause, count]), [["answer-owed", 1]]);
+  assert.deepEqual(present(only.causes).map(({ cause, count }: RedeliveredCause) => [cause, count]), [["answer-owed", 1]]);
 });
 
 
@@ -62,7 +62,7 @@ const SPLIT_ROW = [
   wake({ id: "wake:s:3", when: "2026-09-29T10:00:00Z", session: "worker-11", causeKey: ROW_KEY, extra: { cause: "ready-row-unclaimed" } }),
   turn({ row: null, when: "2026-09-29T09:05:00Z", session: "worker-11", cost: 3, wakeId: "wake:s:2" }), turn({ row: null, when: "2026-09-29T10:05:00Z", session: "worker-11", cost: 5, wakeId: "wake:s:3" }),
 ];
-const causeOf = (entry: ClassCauses, name: string) => present(entry.causes.find((own) => own.cause === name));
+const causeOf = (entry: RepeatClass, name: string) => present(present(entry.causes).find((own) => own.cause === name));
 const figures = (share: Share) => [share.count, share.dollars];
 const headWakes = (session: string, causeKey: string, cause: string) => [0, 20, 40].map((minute, index) => wake({ id: `wake:h:${session}:${index}`, when: `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session: session, causeKey: causeKey, extra: { cause } }));
 const checksWakes = (session: string, causeKey: string) => [0, 20, 40].map((minute, index) => wake({ id: `wake:c:${session}:${index}`, when: `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session: session, causeKey: causeKey, extra: { cause: "pr-checks-failing" } }));
@@ -70,7 +70,7 @@ const movedOnPull = (pr: number) => [
   github("opened", "2026-09-29T07:00:00Z", { pr }), github("head_moved", "2026-09-29T08:10:00Z", { pr, headSha: "ffffffff00112233" }),
   github("head_moved", "2026-09-29T08:30:00Z", { pr, headSha: "abcdef1234567890" }),
 ];
-const priced = (value: any) => (typeof value === "number" ? value : 0);
+const priced = (value: Share["dollars"]) => (typeof value === "number" ? value : 0);
 /**
  * The three parts of a cause add up to its repeats and its dollars: a breakdown that does not is RED.
  * @param own the cause, with its split of repeats
@@ -139,11 +139,11 @@ test("SPLIT: a label going on or off the row is a change, and the class's split 
     wake({ id: "wake:l:1", when: "2026-09-29T08:00:00Z", session: "worker-14", causeKey: key, extra: { cause: "answer-owed" } }), wake({ id: "wake:l:2", when: "2026-09-29T09:00:00Z", session: "worker-14", causeKey: key, extra: { cause: "answer-owed" } }),
     turn({ row: null, when: "2026-09-29T09:05:00Z", session: "worker-14", cost: 2, wakeId: "wake:l:2" })];
   const entry = causesOf(events);
-  assert.deepEqual(causeOf(entry, "answer-owed").split.afterChange.count, 1);
-  for (const own of entry.causes) assertAddsUp(own);
+  assert.deepEqual(present(causeOf(entry, "answer-owed").split).afterChange.count, 1);
+  for (const own of present(entry.causes)) assertAddsUp(own);
   const split: Split = present(entry.split);
   assert.equal(Object.values(split).reduce((sum, share) => sum + share.count, 0), entry.count, "the class's three parts are its repeats");
-  assertNear(Object.values(split).reduce((sum, share) => sum + (typeof share.dollars === "number" ? share.dollars : NaN), 0), entry.dollars);
+  assertNear(Object.values(split).reduce((sum, share) => sum + (typeof share.dollars === "number" ? share.dollars : NaN), 0), Number(entry.dollars));
   assertNear(entry.dollars, 10);
 });
 
