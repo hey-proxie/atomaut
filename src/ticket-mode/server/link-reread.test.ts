@@ -20,6 +20,7 @@ import type { createPool } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { noteLinkWritten, watchLinkWrites } from "../pool-start/link-watch.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { recordLinkWritten } from "../queue/queue-start-reads.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
@@ -286,6 +287,25 @@ test("HEY-588: a run that left the queue while its blockers were read is answere
     return failing();
   };
   assert.equal(await pool.rereadBlockers({ blocker: "A11-1", waiter: "A11-2", made: true }), null);
+});
+
+test("HEY-588: a removal marks only a queued run, and leaves blockers that were never read unread", () => {
+  const queued = enqueue(emptyQueue(1), [fakeTicket("A11-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  const removal = { blocker: "A11-1", waiter: "A11-2", made: false };
+  const atWork: Queue = { ...queued, entries: queued.entries.map((each) => ({ ...each, phase: "running", blockersReadAt: 1 })) };
+  assert.deepEqual(recordLinkWritten(atWork, removal), atWork);
+  assert.equal(recordLinkWritten(queued, removal).entries[0].blockers, undefined);
+});
+
+test("HEY-588: a failed read the board could not record is answered all the same, with no time it asks again", async () => {
+  const { pool, board, state } = await heldBoard();
+  const set = board.store.set.bind(board.store);
+  state.read = failing;
+  Object.assign(board.store, { set: (next: Queue) => {
+    if (next.entries.some((each) => each.blockersFailure !== undefined)) throw new Error("no space left");
+    set(next);
+  } });
+  assert.deepEqual(await pool.rereadBlockers({ blocker: "A11-1", waiter: "A11-2", made: true }), { error: "the board's log says why", isHeld: true });
 });
 
 test("HEY-588: whatever fails as the board reads again is answered and not thrown", async () => {
