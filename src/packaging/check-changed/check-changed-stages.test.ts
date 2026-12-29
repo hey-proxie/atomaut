@@ -183,3 +183,21 @@ test("a run whose selection fell back is recorded as `fallback`", async () => {
   await capture(() => main([], repository(), { acts, record: { dir: slotDirectory, label: "l" } }));
   assert.equal(readFileSync(join(slotDirectory, CHECK_LOG), "utf8").trimEnd().split("\t").at(-2), "fallback");
 });
+
+test("HEY-577: a run told to end starts no further stage, prints what the ones it ran said, and is recorded as failed", async () => {
+  const slotDirectory = temporaryDirectory("check-stages-slots-");
+  const ran: string[] = [];
+  const toldToEnd = inline("lint", () => { ran.push("lint"); console.log("said by lint"); process.emit("SIGTERM"); return 0; });
+  const acts: RunActs = { ...standIns(), execute: () => runStages([toldToEnd, inline("tests", () => { ran.push("tests"); return 0; })]) };
+  const { printed, answer } = await capture(() => main([], repository(), { acts, record: { dir: slotDirectory, label: "l" } }));
+  assert.deepEqual([ran, answer], [["lint"], 1]);
+  assert.match(printed, /said by lint[\s\S]*== tests == \(0\.0 s\)\nnot run: this run was told to end \(SIGTERM\)[\s\S]*check:changed: FAILED: tests, ended by SIGTERM in /);
+  assert.equal(readFileSync(join(slotDirectory, CHECK_LOG), "utf8").trimEnd().split("\t").at(-1), "failed");
+});
+
+test("HEY-577: a run told to end after its last stage passed is not passed either, and no listener stays behind", async () => {
+  const listeners = process.listenerCount("SIGTERM");
+  const run = await runStages([inline("tests", () => { process.emit("SIGTERM"); return 0; })]);
+  assert.deepEqual([failedStages(run), process.listenerCount("SIGTERM")], [["ended by SIGTERM"], listeners]);
+});
+

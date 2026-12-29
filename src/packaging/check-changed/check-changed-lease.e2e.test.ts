@@ -40,7 +40,8 @@ const { ATOMAUT_BUDGET_JOBS: jobs, ATOMAUT_BUDGET_RUN: run, STUB_SEEN, STUB_GO }
 const group = Number(fs.readFileSync("/proc/self/stat", "utf8").split(") ")[1].split(" ")[2]);
 fs.writeFileSync(STUB_SEEN + ".part", JSON.stringify({ argv: process.argv.slice(2), jobs, run, group }));
 fs.renameSync(STUB_SEEN + ".part", STUB_SEEN);
-setInterval(() => fs.existsSync(STUB_GO) && process.exit(0), 20);
+const passed = () => { fs.writeFileSync(process.env.A11Y_RSTEST_SUMMARY_FILE, JSON.stringify({ files: [] })); process.exit(0); };
+setInterval(() => fs.existsSync(STUB_GO) && passed(), 20);
 setTimeout(() => process.exit(1), 30000);
 `;
 
