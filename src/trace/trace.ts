@@ -29,14 +29,16 @@ export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
 export { parseMergePaths, readMergePaths } from "./ingest/trace-merged-paths.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { budgetLine, ghApi, githubSummary, isSpent } from "./github-reads/github-budget.ts";
+import type { IssueReply } from "./github-reads/github-events.types.ts";
 import { LIST_MAX_PAGES, pagedList } from "./github-reads/github-merged-reads.ts";
+import { isReply, repliesOf } from "./github-reads/github-reply.ts";
 import { ingest, ingestDeferrals } from "./ingest/store-ingest.ts";
 import type { IngestReport } from "./ingest/store-ingest.types.ts";
 import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settling.ts";
 import { swimlane } from "./reports/swimlane.ts";
 import { ingestLines, NOT_HELD, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
 import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
-import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowIngestRead, RowSubjects, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
+import type { CrossReference, GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowIngestRead, RowSubjects, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
 import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
 
@@ -203,8 +205,18 @@ export function resolveSubject(number: number, rowRepository: string, gh: GhApiR
 function pullsClosing({ row, rowRepo, gh }: PullsClosingRead): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues/${row}/timeline` });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues/${row}/timeline: more than ${LIST_MAX_PAGES} pages; refusing to name the pull requests of a row on part of its timeline`);
-  const sources = items.filter((event) => event.event === "cross-referenced" && event.source?.issue?.pull_request && String(event.source.issue.repository_url).endsWith(`/repos/${rowRepo}`)).map((event) => event.source.issue);
+  const sources = repliesOf<CrossReference>(items).flatMap((event) => closingSourceOf(event, rowRepo));
   return sources.filter((issue) => rowsClosedBy(issue.body ?? "", rowRepo).includes(row)).map((issue) => issue.number);
+}
+
+/**
+ * The pull request of `rowRepo` a timeline event names, in an array of one, or none when the event names none.
+ * @param event one event of the row's timeline
+ * @param rowRepository the repository of the row, as owner/name
+ */
+function closingSourceOf(event: CrossReference, rowRepository: string) {
+  const issue = event.event === "cross-referenced" ? event.source?.issue : undefined;
+  return issue?.pull_request && String(issue.repository_url).endsWith(`/repos/${rowRepository}`) ? [issue] : [];
 }
 
 /**
@@ -215,7 +227,8 @@ function pullsClosing({ row, rowRepo, gh }: PullsClosingRead): number[] {
  */
 function askPull(number: number, rowRepository: string, gh: GhApiReader) {
   try {
-    return gh([`repos/${rowRepository}/pulls/${number}`]);
+    const reply = gh([`repos/${rowRepository}/pulls/${number}`]);
+    return isReply<IssueReply>(reply) ? reply : null;
   } catch (error) {
     if (!/404|Not Found/.test(String((error as GhFailure).stderr ?? error))) throw error;
     return null;

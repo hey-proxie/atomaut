@@ -1,7 +1,8 @@
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import type { TraceEvent } from "../store.ts";
-import type { CheckRunsInput, CountedGh, DraftInput, Gh, GithubEventsInput, GithubKind, MadeRecord, MergeContext, PageItems, RecordInput, SubjectRead, TimelineInput } from "./github-events.types.ts";
+import type { CheckRun, CheckRunsInput, CheckRunsReply, CountedGh, DraftInput, Gh, GithubEventsInput, GithubKind, IssueReply, MadeRecord, MergeContext, PageItems, RecordInput, SubjectRead, TimelineEvent, TimelineInput } from "./github-events.types.ts";
+import { isReply, repliesOf } from "./github-reply.ts";
 
 const PAGE = 100;
 const MAX_PAGES = 30;
@@ -30,7 +31,7 @@ export function countingGh(gh: Gh): CountedGh {
 }
 
 /** The timeline events that need nothing read from them but their time and actor. */
-const PLAIN = new Set(["ready_for_review", "added_to_merge_queue", "closed"]);
+const PLAIN: GithubKind[] = ["ready_for_review", "added_to_merge_queue", "closed"];
 
 /**
  * What GitHub saw of these rows and pull requests, as trace events. It reads only through `gh`, so a test can hand it fixtures.
@@ -55,17 +56,23 @@ export function readGithubEvents({ rows, prs, repo, gh }: GithubEventsInput): Tr
  * @param input.gh the `gh api` reader
  */
 function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
-  const issue = gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]);
-  const timeline = readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply);
-  const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue?.created_at, `#${subject.number}`), actor: issue?.user?.login ?? undefined,
+  const issue = issueOf(gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]));
+  const timeline = repliesOf<TimelineEvent>(readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply));
+  const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue.created_at, `#${subject.number}`), actor: issue.user?.login ?? undefined,
     ...(subject.isPull && { draft: openedAsDraft({ pull: issue, timeline }) ?? undefined }) } });
   const events = [born, ...eventsOfTimeline({ subject, repo, timeline })];
   if (!subject.isPull) return events;
   for (const sha of headsOf(timeline)) {
-    events.push(...eventsOfCheckRuns({ subject, repo, checkRuns: readPages(gh, `repos/${repo}/commits/${sha}/check-runs`, (reply) => reply.check_runs) }));
+    events.push(...eventsOfCheckRuns({ subject, repo, checkRuns: checkRunsAt(gh, repo, sha) }));
   }
   return events;
 }
+
+const checkRunsAt = (gh: Gh, repository: string, sha: string) => repliesOf<CheckRun>(readPages(gh, `repos/${repository}/commits/${sha}/check-runs`, checkRunsOf));
+
+const issueOf = (reply: unknown): Partial<IssueReply> => (isReply<IssueReply>(reply) ? reply : {});
+
+const checkRunsOf: PageItems = (reply) => (isReply<CheckRunsReply>(reply) ? reply.check_runs : undefined);
 
 /**
  * Every item of a paged list. `items` picks the list out of one reply.
@@ -74,8 +81,8 @@ function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
  * @param path the API path, without its paging query
  * @param items picks the list out of one reply
  */
-function readPages(gh: Gh, path: string, items: PageItems): any[] {
-  const all: any[] = [];
+function readPages(gh: Gh, path: string, items: PageItems): unknown[] {
+  const all: unknown[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const got = appendPage(all, items(gh([`${path}?per_page=${PAGE}&page=${page}`])), path);
     if (got.length < PAGE) return all;
@@ -83,7 +90,7 @@ function readPages(gh: Gh, path: string, items: PageItems): any[] {
   throw new Error(`gh api ${path}: more than ${MAX_PAGES} pages; refusing to print a trace that stops part way`);
 }
 
-function appendPage(all: any[], got: unknown, path: string): any[] {
+function appendPage(all: unknown[], got: unknown, path: string): unknown[] {
   if (!Array.isArray(got)) throw new TypeError(`gh api ${path}: the reply carried no list where one was expected`);
   all.push(...got);
   return got;
@@ -133,9 +140,10 @@ export function eventsOfTimeline({ subject, repo, timeline }: TimelineInput) {
  * @param input the merge time, when the pull request has merged
  * @param input.mergedAt when the pull request merged, or `null`
  */
-function fromTimeline(raw: any, { mergedAt }: MergeContext): MadeRecord | null {
+function fromTimeline(raw: TimelineEvent, { mergedAt }: MergeContext): MadeRecord | null {
   const actor: string | undefined = raw.actor?.login ?? undefined;
-  if (PLAIN.has(raw.event)) return { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor } };
+  const plain = PLAIN.find((kind) => kind === raw.event);
+  if (plain) return { kind: plain, key: String(raw.id), fields: { at: timeOf(raw.created_at, plain), actor } };
   return fromChangeEvent(raw, actor) ?? fromMergeEvent(raw, actor, mergedAt);
 }
 
@@ -144,7 +152,7 @@ function fromTimeline(raw: any, { mergedAt }: MergeContext): MadeRecord | null {
  * @param raw the timeline event
  * @param actor the login that did it, left out when there is none
  */
-function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string): MadeRecord | null {
+function fromChangeEvent(raw: TimelineEvent, actor?: string): MadeRecord | null {
   switch (raw.event) {
     case "reviewed": { return reviewedRecord(raw); }
     case "committed": { return committedRecord(raw); }
@@ -161,7 +169,7 @@ function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor?: string)
  * @param actor the login that did it, left out when there is none
  * @param mergedAt when the pull request merged, or `null`
  */
-function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | undefined, mergedAt: number | null): MadeRecord | null {
+function fromMergeEvent(raw: TimelineEvent, actor: string | undefined, mergedAt: number | null): MadeRecord | null {
   switch (raw.event) {
     case "merged": { return mergedRecord(raw, actor); }
     case "removed_from_merge_queue": { return removedRecord(raw, mergedAt, actor); }
@@ -173,8 +181,8 @@ function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | 
  * A review is at a head: the same review id at another head is another fact, so the head is in the key.
  * @param raw the timeline event of the review
  */
-function reviewedRecord(raw: any) {
-  return { kind: "reviewed" as GithubKind, key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? undefined,
+function reviewedRecord(raw: TimelineEvent): MadeRecord {
+  return { kind: "reviewed", key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? undefined,
     state: String(raw.state).toUpperCase(), headSha: raw.commit_id ?? undefined } };
 }
 
@@ -182,16 +190,16 @@ function reviewedRecord(raw: any) {
  * A head moved at its commit's date, because the timeline carries no push event.
  * @param raw the timeline event of the commit
  */
-function committedRecord(raw: any) {
-  return { kind: "head_moved" as GithubKind, key: raw.sha, fields: { at: timeOf(raw.committer?.date ?? raw.author?.date, `commit ${raw.sha}`), headSha: raw.sha } };
+function committedRecord(raw: TimelineEvent): MadeRecord {
+  return { kind: "head_moved", key: String(raw.sha), fields: { at: timeOf(raw.committer?.date ?? raw.author?.date, `commit ${raw.sha}`), headSha: raw.sha } };
 }
 
-function forcePushRecord(raw: any, actor?: string) {
-  return { kind: "head_moved" as GithubKind, key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, raw.event), actor, headSha: raw.commit_id ?? undefined } };
+function forcePushRecord(raw: TimelineEvent, actor?: string): MadeRecord {
+  return { kind: "head_moved", key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, "head_ref_force_pushed"), actor, headSha: raw.commit_id ?? undefined } };
 }
 
-function mergedRecord(raw: any, actor?: string) {
-  return { kind: "merged" as GithubKind, key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id } };
+function mergedRecord(raw: TimelineEvent, actor?: string): MadeRecord {
+  return { kind: "merged", key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id ?? undefined } };
 }
 
 /**
@@ -201,26 +209,27 @@ function mergedRecord(raw: any, actor?: string) {
  * @param mergedAt when the pull request merged, or `null`
  * @param actor the login that took it out, left out when there is none
  */
-function removedRecord(raw: any, mergedAt: number | null, actor?: string) {
-  const at = timeOf(raw.created_at, raw.event);
+function removedRecord(raw: TimelineEvent, mergedAt: number | null, actor?: string): MadeRecord {
+  const at = timeOf(raw.created_at, "removed_from_merge_queue");
   const outcome = mergedAt !== null && Math.abs(at - mergedAt) <= MERGE_REMOVAL_WINDOW_MS ? "merged" : "unmerged";
-  return { kind: raw.event, key: String(raw.id), fields: { at, actor, outcome } };
+  return { kind: "removed_from_merge_queue", key: String(raw.id), fields: { at, actor, outcome } };
 }
 
-function waitLabelRecord(raw: any, actor?: string) {
-  return isWaitLabel(raw.label?.name ?? "")
-    ? { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor, name: raw.label.name } } : null;
+function waitLabelRecord(raw: TimelineEvent, actor?: string): MadeRecord | null {
+  const kind = raw.event === "unlabeled" ? "unlabeled" : "labeled";
+  const name = raw.label?.name ?? "";
+  return isWaitLabel(name) ? { kind, key: String(raw.id), fields: { at: timeOf(raw.created_at, kind), actor, name } } : null;
 }
 
 /**
  * A claim-record comment is a claim or a release; any other comment is not this store's.
  * @param raw the timeline event of the comment
  */
-function fromComment(raw: any) {
+function fromComment(raw: TimelineEvent): MadeRecord | null {
   const body = String(raw.body ?? "");
   const claim = body.includes(CLAIM_RECORD_MARKER) ? CLAIM_RECORD.exec(body) : null;
   if (!claim) return null;
-  return { kind: (claim[1] === "claimed" ? "claimed" : "released") as GithubKind, key: String(raw.id),
+  return { kind: claim[1] === "claimed" ? "claimed" : "released", key: String(raw.id),
     fields: { at: timeOf(raw.created_at, "a claim record"), actor: raw.user?.login ?? raw.actor?.login ?? undefined, claimant: claim[2] } };
 }
 
@@ -244,9 +253,18 @@ export function eventsOfCheckRuns({ subject, repo, checkRuns }: CheckRunsInput) 
  * Every head the timeline names, first seen first: where a CI run could have happened.
  * @param timeline the timeline events of the pull request
  */
-function headsOf(timeline: any[]): string[] {
-  const named = timeline.map((raw) => ({ committed: raw.sha, head_ref_force_pushed: raw.commit_id, reviewed: raw.commit_id } as Record<string, string | undefined>)[raw.event]);
-  return [...new Set(named.filter(Boolean) as string[])];
+function headsOf(timeline: TimelineEvent[]): string[] {
+  const named = timeline.flatMap((raw) => headOf(raw) || []);
+  return [...new Set(named)];
+}
+
+/**
+ * The head a timeline event names, when its kind names one.
+ * @param raw the timeline event
+ */
+function headOf(raw: TimelineEvent) {
+  if (raw.event === "committed") return raw.sha;
+  return raw.event === "head_ref_force_pushed" || raw.event === "reviewed" ? raw.commit_id : undefined;
 }
 
 /**
@@ -260,5 +278,5 @@ function headsOf(timeline: any[]): string[] {
 export function openedAsDraft({ pull, timeline }: DraftInput): boolean | null {
   const firstSwitch = timeline.find((raw) => raw.event === "ready_for_review" || raw.event === "convert_to_draft")?.event;
   if (firstSwitch) return firstSwitch === "ready_for_review";
-  return typeof pull?.draft === "boolean" ? pull.draft : null;
+  return typeof pull.draft === "boolean" ? pull.draft : null;
 }
