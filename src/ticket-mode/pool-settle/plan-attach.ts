@@ -17,7 +17,7 @@ import { noteWorking } from "../queue/queue-transitions.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import type { AttachFailure, CheckedAttach, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";
-import { ATTACH_FAILED, NO_PLANS } from "./plan-attach-words.ts";
+import { ATTACH_FAILED, NO_PLANS, RETRY_ATTACHES } from "./plan-attach-words.ts";
 import { checksFor, planFiles, sentBackRefusal } from "./plan-file-checks.ts";
 import type { Refused } from "./plan-file-checks.types.ts";
 import { attachMoved, attachTaken, canTakePlans } from "./plan-writes.ts";
@@ -123,7 +123,7 @@ function retryAttachLater(context: PoolContext, entry: Entry, { err, name, failu
  * @param found the refusal of the plan
  */
 async function settleRefusedPlan(context: PoolContext, entry: Entry, found: Refused): Promise<void> {
-  if (found.contradicts === true) return end(context, entry, contradictsOutcome(found.refusal));
+  if (found.contradicts === true) return end(context, entry, contradictsOutcome(entry.talk === true ? found.refusal : `${found.refusal} ${RETRY_ATTACHES}`));
   const own = canSendBack(entry) ? sentBackRefusal(entry, found) : null;
   const back = own === null ? [] : toSendBack(context, entry, [own]);
   if (back.length === 0) return parkOrReplan(context, entry, refusedFor(own === null ? found.refusal : pastSendBacks(found.refusal)));
@@ -163,7 +163,7 @@ export const replanThen = (reason: string): HandBack => ({ outcome: { kind: "nee
  * @param key the ticket's key
  * @param directory the plan folder of the ticket
  */
-export const attachFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: narrowingStop });
+export const attachFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: narrowingStop, isHeldWhenRefused: true });
 
 /**
  * {@link attachFiles} for a plan amended after the building started, which may add no narrowing.
@@ -171,16 +171,16 @@ export const attachFiles = (context: PoolContext, key: string, directory: string
  * @param key the ticket's key
  * @param directory the plan folder of the ticket
  */
-export const attachAmendedPlanFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: addedNarrowingStop });
+export const attachAmendedPlanFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: addedNarrowingStop, isHeldWhenRefused: false });
 
-/** Attach the plan of ticket `key` in `directory` for the pool `context` once `check` lets its narrowings pass; nothing is written for a run that stopped while they were judged. */
-async function attachChecked(context: PoolContext, key: string, { directory, check }: CheckedAttach): Promise<HandBack | null> {
+/** Attach the plan of ticket `key` in `directory` for the pool `context` once `check` lets its narrowings pass; nothing is written for a run that stopped while they were judged. `isHeldWhenRefused` says a retry can attach a plan refused here. */
+async function attachChecked(context: PoolContext, key: string, { directory, check, isHeldWhenRefused }: CheckedAttach): Promise<HandBack | null> {
   const member = entryOf(context, key);
   const read = member === undefined ? undefined : planReadOf(member);
   const checks = member === undefined ? { key } : checksFor(runPlace(context, member).dir, key, { given: member.findingsGiven, read, ticket: member.ticket, closed: closedWorkOf(ticketDirectory(context.settings, key)) });
   const found = planFiles(directory, checks);
 
-  if ("refusal" in found) return found.contradicts === true ? { outcome: contradictsOutcome(found.refusal) } : replanThen(found.refusal);
+  if ("refusal" in found) return found.contradicts === true ? { outcome: contradictsOutcome(isHeldWhenRefused ? `${found.refusal} ${RETRY_ATTACHES}` : found.refusal) } : replanThen(found.refusal);
   if (!canTakePlans(context)) return { outcome: { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${directory} by hand` } };
   const stop = found.narrowings.length === 0 ? null : await check(context, key, found.narrowings);
   if (stop !== null) return { outcome: stop };

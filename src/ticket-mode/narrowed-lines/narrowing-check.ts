@@ -64,5 +64,5 @@ const unjudged = (why: string): HandedBackOutcome => ({ kind: "needs-human", rea
 /** The words for those of `narrowings` that `judged` says give up what the ticket is for, or null when each keeps it. PURE. */
 function givenUp(narrowings: readonly Narrowing[], judged: readonly Judgement[]): string | null {
   const lost = narrowings.flatMap(({ line, reads }, at) => (judged[at].verdict === "gives-up" ? `"${line}" read as "${reads}" (${judged[at].why})` : []));
-  return lost.length === 0 ? null : `the plan narrows a line so that the ticket gives up what it is for: ${lost.join("; ")}. A Decision on the ticket that accepts it lets the plan through`;
+  return lost.length === 0 ? null : `the plan narrows a line so that the ticket gives up what it is for: ${lost.join("; ")}. Once a Decision on the ticket accepts it, \`retry\` attaches this plan`;
 }
