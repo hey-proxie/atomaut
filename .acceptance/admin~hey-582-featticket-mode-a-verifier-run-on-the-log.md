@@ -2,6 +2,5 @@
 
 Acceptance:
 ```bash
-set -euo pipefail
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/mcp/logs/journal.test.ts src/ticket-mode/pool/checks/pool-check-journal.test.ts src/ticket-mode/after-merge/verify.test.ts src/ticket-mode/board-route-hooks/hook-board-log-routes.test.ts
 ```
