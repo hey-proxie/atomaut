@@ -9,7 +9,7 @@ import { takeTurn } from "../change-hints/watch-turns.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
 import { lookAtReviewers } from "../pool-resume/owed-look.ts";
 import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
-import { readoptCrashed } from "../pool-start/pool-readopt.ts";
+import { readoptCrashed } from "../pool-start/pool-readopt/crashed-readopt.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
 import { claimTicket } from "../pool-start/tracker-start-writes.ts";
 import { finishCheckRun } from "../pool-tracker/pool-check-runs/check-verdicts.ts";

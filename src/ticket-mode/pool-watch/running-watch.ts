@@ -17,7 +17,7 @@ import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
 import { isOutcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { end, isRoundBeingChecked, recordWrittenStep, resettleRefusedPlans, settle } from "../pool-settle/pool-settle.ts";
-import { readoptCrashed } from "../pool-start/pool-readopt.ts";
+import { readoptCrashed } from "../pool-start/pool-readopt/crashed-readopt.ts";
 import { currentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { refreshPlannedSteps } from "../queue/queue-run-detail.ts";

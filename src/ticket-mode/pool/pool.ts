@@ -32,7 +32,8 @@ import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startG
 import { close } from "../pool-settle/pool-settle.ts";
 import { rereadBlockers } from "../pool-start/link-reread.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
-import { keepRunsCapped, reconcile } from "../pool-start/pool-readopt.ts";
+import { reconcile } from "../pool-start/pool-readopt.ts";
+import { keepRunsCapped } from "../pool-start/pool-readopt/run-caps.ts";
 import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
 import { startReadsSettled } from "../pool-start/pool-start-reads.ts";
 import { refreshAfterMergedEnd, serialRefresh } from "../pool-tracker/merged-end-refresh.ts";
