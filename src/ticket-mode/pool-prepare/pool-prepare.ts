@@ -112,7 +112,7 @@ export async function gatherRun(context: PoolContext, entry: Entry) {
   return { ticket, read, findings, dir: directory, folder, closed: isClosed, attachments, parent, notes, connectors: context.settings.connectors, replaced, resume };
 }
 
-/** The folders of a round of `ticket`, cleared of the earlier run's files, and the work pull requests it closed. A stacked base is kept while `context` still holds its worktree (HEY-567). */
+/** The folders of a round of `ticket`, cleared of the earlier run's files, and the work pull requests it closed. A stacked base is kept while the ticket's folder, as `context` names it, holds its worktree (HEY-567). */
 export async function clearedRunFolder(context: PoolContext, ticket: Ticket) {
   const { settings } = context;
   const directory = ticketDirectory(settings, ticket.key);

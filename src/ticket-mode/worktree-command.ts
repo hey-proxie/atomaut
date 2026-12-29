@@ -70,7 +70,7 @@ async function makeInstallReport({ settings, install, git, repository, key, opti
   const { from } = options;
   const current = settings();
   const made = await makeWorktree(repository, { settings: current, key, branch, git, ...(from && { from }) });
-  if (from !== undefined) await recordStackBase({ path: stackBaseFile(current, key), repository, from, made, git });
+  if (from !== undefined) await writeWorktreeBase({ path: stackBaseFile(current, key), repository, from, made, git });
   const installed = await install(made.path);
   return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
 }
@@ -79,7 +79,7 @@ async function makeInstallReport({ settings, install, git, repository, key, opti
  * Record at `path` that the worktree `made` of `repository` is built on `from` (HEY-567). A new branch records the commit it was made at. A reused or reattached one is where the worker merges `from` in, so
  * it records the commit `from` is pushed at, read through `git`, unless it already has this record: that one says what the tree already holds, which the board merges a moved base against.
  */
-async function recordStackBase({ path, repository, from, made, git }: StackRecordInputs): Promise<void> {
+async function writeWorktreeBase({ path, repository, from, made, git }: StackRecordInputs): Promise<void> {
   if (made.sha !== undefined) return writeStackBase(path, { repo: repository, branch: from, sha: made.sha });
   const recorded = await readStackBase(path);
   if (recorded?.repo === repository && recorded.branch === from) return;

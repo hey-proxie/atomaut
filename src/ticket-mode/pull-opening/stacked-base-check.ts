@@ -8,7 +8,7 @@ import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { BRING_IN_MERGED_WORK } from "../brief-text/stacked-step-text.ts";
 import { defaultBranchOf } from "./pr-base-rule.ts";
 import type { StepVerdict } from "./pr-open-ticket.types.ts";
-import type { BaseAsked, ReadInputs, StackedBaseInputs } from "./stacked-base-check.types.ts";
+import type { BaseAsked, RecordedBaseInputs, StackedBaseInputs } from "./stacked-base-check.types.ts";
 
 /**
  * The verdict of the stacked base check. Only a `create` of a tree with a recorded base is checked: an `edit` opens nothing, so a stack that is already open can still be edited.
@@ -24,7 +24,7 @@ export function stackedBaseCheck({ mode, rest, base, git }: StackedBaseInputs): 
 }
 
 /** The verdict on the recorded base of `given`, or the refusal of one whose repository or pull requests cannot be read. */
-function verdictOrUnread(given: ReadInputs): StepVerdict {
+function verdictOrUnread(given: RecordedBaseInputs): StepVerdict {
   try {
     return verdictOf({ base: given.base, repository: repositoryOf(given), git: given.git });
   } catch (error) {
@@ -33,7 +33,7 @@ function verdictOrUnread(given: ReadInputs): StepVerdict {
 }
 
 /** The repository the pull request opens in: the one `--repo` in `rest` names, else the one `origin` is, as `git` reads it. Throws when neither names one. */
-function repositoryOf({ rest, git }: ReadInputs): string {
+function repositoryOf({ rest, git }: RecordedBaseInputs): string {
   const repository = flagAfter(rest, "--repo") ?? flagAfter(rest, "-R") ?? repositoryOfRemoteUrl(git(["remote", "get-url", "origin"]));
   if (repository === undefined) throw new Error("`origin` names no GitHub repository");
   return repository;

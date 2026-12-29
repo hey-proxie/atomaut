@@ -15,7 +15,7 @@ export type StackedBase = Readonly<Pick<StackBaseFile, "branch" | "sha"> & { pul
 export type StackedBaseInputs = { mode: string; rest: string[]; base: StackedBase | undefined; git: GitSync };
 
 /** What a recorded base is read with: the args of the create, the base and `git`. */
-export type ReadInputs = { rest: string[]; base: StackedBase; git: GitSync };
+export type RecordedBaseInputs = { rest: string[]; base: StackedBase; git: GitSync };
 
 /** The recorded base with what its refusals and notes name: the repository it was asked of, and `git`. */
 export type BaseAsked = { base: StackedBase; repository: string; git: GitSync };
