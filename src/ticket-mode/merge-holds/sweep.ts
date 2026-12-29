@@ -17,6 +17,7 @@ import { askAtHead, withAsks } from "./ask.ts";
 import type { AskHold } from "./ask.types.ts";
 import { holdChanges } from "./decide.ts";
 import type { HoldChanges, Holds } from "./decide.types.ts";
+import { recordHoldEnd } from "./ends.ts";
 import { recordPurposeEnded, takeInHeldPulls } from "./on-purpose.ts";
 import type { Watched } from "./person.types.ts";
 import { readPersonHold } from "./person-read.ts";
@@ -225,6 +226,7 @@ function leftToPerson(context: PoolContext, url: string, hold: PersonHold): void
 async function released(context: HoldingContext, url: string, before: string): Promise<void> {
   const key = recordedHolds(context.settings.stateDir)?.[url]?.key;
   if ((await refusalOfAsk(context, url, RELEASE)) !== null) return;
+  await recordHoldEnd(context.settings.stateDir, { url, at: context.now() });
   log(`${key}: the hold on ${url} is lifted`);
   const since = recordedPersonOf(context, url);
   const isHeldMeanwhile = isHeldBeyondRounds(context, url) && MERGED.get(context)?.has(url) !== true;

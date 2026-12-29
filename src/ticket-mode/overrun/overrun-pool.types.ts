@@ -20,3 +20,6 @@ export type World = ReturnType<typeof world>;
 
 /** The known head, standing feedback and past durations a pool test starts from. */
 export type OverrunSetup = { known?: CheckHead; standing?: Partial<PullFeedback>; past?: readonly number[] };
+
+/** How the board that judges a check after a hold came to be: restarted since the hold went, or not. */
+export type AfterHold = Readonly<{ isRestarted: boolean }>;

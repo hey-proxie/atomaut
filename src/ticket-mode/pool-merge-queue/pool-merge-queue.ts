@@ -14,6 +14,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
 import { generatedOf } from "../generated-files/read.ts";
+import { recordHoldEnd } from "../merge-holds/ends.ts";
 import { holdNoteOf } from "../merge-holds/person.ts";
 import { boardHoldOn } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -281,7 +282,10 @@ function flakesWritten(context: PoolContext, entry: Entry, { url, step }: Flakes
 async function releaseUnlessHeld(context: PoolContext, url: string): Promise<string | null> {
   const held = boardHoldOn(context.settings.stateDir, url);
   if (isUnreadable(held)) return held.unreadable;
-  return held ? null : releaseRefusal(context, url);
+  if (held) return null;
+  const why = await releaseRefusal(context, url);
+  if (why === null) await recordHoldEnd(context.settings.stateDir, { url, at: context.now() });
+  return why;
 }
 
 /**

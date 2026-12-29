@@ -32,6 +32,7 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { askHoldLine, withAsks } from "../merge-holds/ask.ts";
 import { holdChanges, purposeHoldLine } from "../merge-holds/decide.ts";
 import type { Holds } from "../merge-holds/decide.types.ts";
+import { recordHoldEnd } from "../merge-holds/ends.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../merge-holds/store.ts";
 import { REFUSAL_JOB } from "../pool-reviewers/held-review-checks.ts";
@@ -110,11 +111,11 @@ function askRefusalOf({ stateDir, queue, codeHost }: PullArmDependencies, url: s
   const held = recordedHolds(stateDir);
   if (held === null) return null;
   const purpose = held[url]?.onPurpose;
-  return purpose === undefined ? askLineOf({ stateDir, queue, held, codeHost }, url) : purposeHoldLine(purpose);
+  return purpose === undefined ? askLineOf({ stateDir, queue, held }, url) : purposeHoldLine(purpose);
 }
 
 /** {@link askRefusalOf} of `url` over the record `held` of `stateDir` and `queue`: the ask's line, or that the session's answers cannot be read. */
-function askLineOf({ stateDir, queue, held }: HandHeld, url: string): string | null {
+function askLineOf({ stateDir, queue, held }: Pick<HandHeld, "stateDir" | "queue" | "held">, url: string): string | null {
   const answersPath = sessionAnswersPath(stateDir);
   try {
     const hold = withAsks(held, queue(), loadAnswers(answersPath))[url];
@@ -124,11 +125,11 @@ function askLineOf({ stateDir, queue, held }: HandHeld, url: string): string | n
   }
 }
 
-/** The hand hold on the pull request at `url` that can be ended: null when there is none, or the board has no `stateDir`, `queue` or `codeHost` operation to end one with. */
-function handHeldOf({ stateDir, queue, codeHost }: PullArmDependencies, url: string): HandHeld | null {
+/** The hand hold on the pull request at `url` that can be ended: null when there is none, or the board has no `stateDir`, `queue` or `codeHost` operation to end one with. `now` dates the end. */
+function handHeldOf({ stateDir, queue, codeHost, now }: PullArmDependencies, url: string): HandHeld | null {
   if (stateDir === undefined || queue === undefined || !hasFeatures(codeHost, "holdFromQueue")) return null;
   const held = recordedHolds(stateDir);
-  return held?.[url]?.byHand === undefined ? null : { stateDir, queue, held, codeHost };
+  return held?.[url]?.byHand === undefined ? null : { stateDir, queue, held, codeHost, now };
 }
 
 /** The answer for the pull request `found` that there is nothing to ask for, its hand hold ended first unless it merged. */
@@ -187,8 +188,10 @@ async function endHandHold(byHand: HandHeld, { url, head }: UrlHead): Promise<st
     return null;
   }
   const failure = await liftRefusalOf(byHand, url);
-  if (failure === null) amendHolds(stateDir, (holds) => lifted(holds, url, byHand.held));
-  return failure;
+  if (failure !== null) return failure;
+  await recordHoldEnd(stateDir, { url, at: byHand.now() });
+  amendHolds(stateDir, (holds) => lifted(holds, url, byHand.held));
+  return null;
 }
 
 /**

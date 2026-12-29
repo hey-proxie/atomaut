@@ -12,6 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { holdEndOf } from "./ends.ts";
 import { boardHoldOn, mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
 
@@ -173,4 +174,16 @@ test("HEY-368: a round's hold on a pull request that closed is lifted once the r
   board.set(finished("reviewed", { pullStates: { [URL]: "closed" } }));
   assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
   assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-585: a lift records when the hold ended, and a refused one records none", async () => {
+  const board = world();
+  await board.pass();
+  board.set(finished("reviewed"));
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  assert.equal(await holdEndOf(board.stateDir, URL), undefined);
+  board.host.queues.holdRefusal = null;
+  await board.pass();
+  assert.equal(await holdEndOf(board.stateDir, URL), 5);
 });

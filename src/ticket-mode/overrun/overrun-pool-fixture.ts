@@ -9,6 +9,8 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { checkNote } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { sweepMergeHolds } from "../merge-holds/sweep.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { flakesPath, readFlakes } from "../pull-reading/flakes.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
@@ -44,7 +46,7 @@ export function world({ known, standing = {}, past = PAST }: OverrunSetup = {}) 
   const board = seededBoard(standing, past);
   if (known !== undefined) board.change({ checkHeads: { [URL]: known } });
   const { clock, host, fixture } = board;
-  return { clock, host, checks: host.checksAndClaims, entry: () => fixture.entry(KEY), change: board.change, ...drivingOf(board, standing), ...readingOf(board) };
+  return { clock, host, checks: host.checksAndClaims, entry: () => fixture.entry(KEY), change: board.change, ...drivingOf(board, standing), ...readingOf(board), ...holdingOf(board) };
 }
 
 /** The clock, the code host of pull request #2572 and the pool of a board whose ticket finished on it; `standing` and `past` are as in {@link world}. */
@@ -81,6 +83,12 @@ function drivingOf(board: SeededBoard, standing: Partial<PullFeedback>) {
     hint: () => running.pool.hintedReads().readPulls([URL]),
     restart: () => { running.pool = restarted(); },
   };
+}
+
+/** The board's state directory, and `sweep`: one pass of its merge holds over the `host`, `fixture` and `clock` of the board, which lifts what nothing wants now. */
+function holdingOf({ host, fixture, clock }: SeededBoard) {
+  const context = { codeHost: host, store: fixture.store, settings: fixture.settings, ownLogin: { value: null }, now: () => clock.ms } as unknown as PoolContext;
+  return { stateDir: fixture.settings.stateDir, sweep: async () => { await sweepMergeHolds(context); } };
 }
 
 /** What is read of `board`. */

@@ -11,6 +11,7 @@ import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.t
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
+import { holdEndOf } from "../merge-holds/ends.ts";
 import type { PersonHoldRead } from "../merge-holds/person-read.types.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
@@ -106,6 +107,7 @@ test("HEY-561: release records, marks ready, ends the hold, comments, asks the a
   assert.deepEqual([stillHeld, comment, arm, review], [null, "posted", "asked", "started"]);
   assert.equal(readHolds(world.stateDir)[URL], undefined);
   assert.equal(world.file()?.held, false);
+  assert.equal(await holdEndOf(world.stateDir, URL), NOW, "HEY-585: when the hold ended");
   assert.match(await world.decisions(), /Release https:\/\/github\.com\/a11ign\/lab\/pull\/7 at 2222222 from its hold on purpose: it ran/);
 });
 
@@ -128,6 +130,7 @@ test("HEY-561: what else holds it keeps the label, and the answer names it", asy
   assert.deepEqual(readHolds(world.stateDir)[URL]?.byHand, byHand);
   assert.equal(readHolds(world.stateDir)[URL]?.onPurpose, undefined);
   assert.equal(world.reviewed.length, 1, "disarm holds the merge, not the review");
+  assert.equal(await holdEndOf(world.stateDir, URL), undefined, "HEY-585: the label stays on");
 });
 
 test("HEY-561: a release of a pull request not held on purpose lifts no label and drops no record, and says what holds it", async () => {
@@ -180,4 +183,11 @@ test("HEY-561: a board or a host that cannot hold says so", async () => {
   assert.match(errorOf(await board({ over: { codeHost: older } }).release())[1], /cannot setDraft/);
   const [unconfirmed] = await board().release({ confirm: false });
   assert.equal(unconfirmed, 400);
+});
+
+test("HEY-585: a release whose lift the host refuses records no end", async () => {
+  const world = board({ record: APPROVED, holds: { [URL]: HELD } });
+  world.host.queues.holdRefusal = "HTTP 403";
+  await world.release();
+  assert.equal(await holdEndOf(world.stateDir, URL), undefined);
 });

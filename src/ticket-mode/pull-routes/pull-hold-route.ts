@@ -16,6 +16,7 @@ import { hasFeatures } from "../../plugins/has-features.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
+import { recordHoldEnd } from "../merge-holds/ends.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, readHolds, recordedHolds, without } from "../merge-holds/store.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
@@ -182,7 +183,10 @@ async function endPurpose(target: HoldTarget): Promise<EndedHold> {
 async function endedHold(target: HoldTarget): Promise<EndedHold> {
   if (recordedHolds(target.dependencies.stateDir)?.[target.pull.url]?.onPurpose === undefined) return leftAsItIs(target);
   const stillHeld = otherHoldOn(target);
-  if (stillHeld === null && !(await target.dependencies.codeHost.holdFromQueue(target.pull.url, false))) return { failure: "hold:board is still on it on the read back" };
+  if (stillHeld === null) {
+    if (!(await target.dependencies.codeHost.holdFromQueue(target.pull.url, false))) return { failure: "hold:board is still on it on the read back" };
+    await recordHoldEnd(target.dependencies.stateDir, { url: target.pull.url, at: target.dependencies.now() });
+  }
   dropHold(target, stillHeld);
   return { stillHeld };
 }
@@ -199,9 +203,9 @@ function leftAsItIs(target: HoldTarget): EndedHold {
 
 /** What else wants `hold:board` on the pull request of `target` than its hold on purpose, or null when nothing does. THROWS when the record of holds cannot be read. */
 function otherHoldOn(target: HoldTarget): string | null {
-  const { dependencies: { stateDir, queue, codeHost }, pull, record } = target;
+  const { dependencies: { stateDir, queue, codeHost, now }, pull, record } = target;
   const held = readHolds(stateDir);
-  return held[pull.url] === undefined ? null : otherHolderOf({ stateDir, queue, held, codeHost }, { url: pull.url, head: record.head }, "onPurpose");
+  return held[pull.url] === undefined ? null : otherHolderOf({ stateDir, queue, held, codeHost, now }, { url: pull.url, head: record.head }, "onPurpose");
 }
 
 /**

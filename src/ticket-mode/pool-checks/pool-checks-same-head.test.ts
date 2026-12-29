@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { feedbackWith, URL } from "../../../plugins/github/pulls/pull-feedback-fixture.ts";
 import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -60,7 +61,7 @@ function world(known?: CheckHead) {
   host.seedPull("netboxlabs/nbl-ui-netbox", 806, { head: HEAD });
   for (const job of [3, 4, 7, 8]) host.checksAndClaims.logs.set(jobUrl(OLDER_RUN, job), "FAIL  test/a.test.ts > a test\nError: Test timed out in 5000ms.");
   const clock = { at: at("12:43:06") };
-  const context = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: BOARD } } as unknown as PoolContext;
+  const context = { codeHost: host, settings: { stateDir: temporaryDirectory("same-head-") }, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: BOARD } } as unknown as PoolContext;
   let heads: Readonly<Record<string, CheckHead>> = known === undefined ? {} : { [URL]: known };
   let rounds = 0;
   const watch = async (time: string, checks: unknown[]) => {
@@ -201,7 +202,7 @@ test("HEY-583: a head held as red elsewhere after a rerun keeps the rerun count,
   const known: CheckHead = { head: HEAD, step: "rerun", note: "Reran gate", reruns: 2, redAgain: ["gate"] };
   const onMain = async () => ({ names: new Set(["browser-tests", "gate"]), onMain: new Set(["browser-tests"]), mainPassing: null, mainPending: null, mainBranch: "main" });
   const entry = { ticket: { key: "A11-1120", description: "" }, paths: [], phase: "finished", pullStates: { [URL]: "open" }, checkHeads: { [URL]: known } } as unknown as Entry;
-  const context = { codeHost: createFakeCodeHost(), now: () => at("12:46:40"), repliesRead: new Set<string>() } as unknown as PoolContext;
+  const context = { codeHost: createFakeCodeHost(), settings: { stateDir: temporaryDirectory("same-head-") }, now: () => at("12:46:40"), repliesRead: new Set<string>() } as unknown as PoolContext;
   const first = await answerChecks(context, entry, { open: [{ url: URL, read: await read(RERUN_FAILED) }], foreign: onMain });
   assert.deepEqual([first.heads[URL]?.step, first.heads[URL]?.reruns], ["not-ours", 2]);
   const said = await captureStderr(async () => { await answerChecks(context, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: URL, read: await read(RERUN_FAILED) }], foreign: onMain }); });
