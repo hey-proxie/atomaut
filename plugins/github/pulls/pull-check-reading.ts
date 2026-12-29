@@ -75,7 +75,7 @@ export function cancelledRequired(contexts: readonly Check[]): FailingCheck[] {
  * Each check on the head commit, newest per name, that failed, as `red-pr.ts` decides it. `counted` says whether the board answers it: a pull request with required checks counts only
  * those (in a merge-bot repository with none, `gate` alone), and one with none counts every check, because then nothing tells a gate from the rest, and the worker is told to leave every check passing. A check that is not counted
  * is still listed, so a round can name the job behind a roll-up that failed. A commit status is read as a check run: its context is its name, its failure its conclusion, and
- * its time its completion. A cancelled run of a name that has another, uncancelled run on the head is left out (HEY-583): a run a newer one replaced must not hide the failure of an older one that finishes after it.
+ * its time its completion. A cancelled run is never red, so it is left out before the newest of a name is chosen (HEY-583): a run a newer one replaced must not hide the failure of an older one that finishes after it.
  * Which checks are red is core's to decide, so this asks the policy it is given, since a plugin imports only core's types.
  * @param contexts the checks and commit statuses of a head commit
  * @param policy the core policy that decides which checks are red
@@ -83,18 +83,9 @@ export function cancelledRequired(contexts: readonly Check[]): FailingCheck[] {
  */
 export function failingChecks(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[] = []): RedCheck[] {
   const required = requiredNames(contexts, flowRequires);
-  const asRuns = withoutSupersededRuns(asCheckRuns(contexts));
+  const asRuns = asCheckRuns(contexts).filter(({ conclusion }) => conclusion !== "CANCELLED");
   return policy.redChecksOf({ rollup: asRuns, labels: [] }).map(({ name, failedAt }) =>
     ({ name, at: Number.isNaN(failedAt) ? null : failedAt, detailsUrl: detailsUrlOf(asRuns, name, policy), counted: required === null || required.has(name) }));
-}
-
-/**
- * `runs` without the cancelled runs a name has another run for: core's `withoutSupersededRuns` (`src/ci/newest-check-run.ts`), copied since a plugin imports only core's types. PURE.
- * @param runs the check runs of one head, a commit status read as a run
- */
-function withoutSupersededRuns(runs: readonly Check[]): Check[] {
-  const uncancelled = new Set(runs.filter(({ conclusion }) => conclusion !== "CANCELLED").map(({ name }) => name));
-  return runs.filter(({ conclusion, name }) => conclusion !== "CANCELLED" || !uncancelled.has(name));
 }
 
 /**

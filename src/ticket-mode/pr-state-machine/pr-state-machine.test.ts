@@ -354,6 +354,13 @@ test("HEY-583: a record names the failure it answered, or when it was decided wh
   assert.deepEqual([recordOf(refused)?.answeredTo, recordOf(ownLogs(rerun.record, null))?.answeredTo], [LATER, LATER + MINUTE]);
 });
 
+test("HEY-583: a reply's rerun the host refuses names a person in its own words", () => {
+  const reply = checkStep(ROUND_ANSWERED, { on: "unrelated-reply", head: HEAD, checks: [checkRead()], failedAt: ANSWERED, now: LATER });
+  assert.ok(reply.do === "rerun");
+  const refused = checkStep(ROUND_ANSWERED, { on: "refused", head: HEAD, rerun: reply, why: "HTTP 403", failedAt: ANSWERED, now: LATER });
+  assert.match(recordOf(refused)?.note ?? "", /the worker's reply says the failure is not from the change, but it could not be rerun \(HTTP 403\): a person decides$/u);
+});
+
 test("HEY-583: while a newer run of the workflow is going, a red check waits, for at most 45 minutes after it failed", () => {
   const busyAt = (known: CheckHead | undefined, failedAt: number | null, now: number): string =>
     checkStep(known, { on: "watch", read: { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt, pendingRequired: [] }, now, busy: true }).do;

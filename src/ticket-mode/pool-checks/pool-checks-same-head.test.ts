@@ -100,7 +100,8 @@ test("HEY-583: at 12:43:06 the newer run is going, so the older failure is neith
   await watch("12:43:06", NEWER_GOING);
   await watch("12:46:00", NEWER_GOING);
   assert.deepEqual([made(), record()], [{ reruns: 0, rounds: 0, logReads: 0 }, undefined]);
-  assert.deepEqual(host.checksAndClaims.inProgressAsked.length, 2, "the host is asked about the failing run");
+  const asked = { detailsUrls: [jobUrl(OLDER_RUN, 4)], head: HEAD };
+  assert.deepEqual(host.checksAndClaims.inProgressAsked, [asked, asked], "the host is asked about the failing runs at the head");
 });
 
 test("HEY-583: the failure held for a newer run is rerun once the head is quiet", async () => {
@@ -139,6 +140,21 @@ test("HEY-583: a commit status names no workflow run, so a newer run never holds
   host.checksAndClaims.runsInProgress = true;
   await watch("12:43:00", [{ __typename: "StatusContext", context: "gate", state: "FAILURE", createdAt: "2026-12-29T12:42:00Z", isRequired: true }]);
   assert.deepEqual([host.checksAndClaims.inProgressAsked, made().rounds], [[], 1]);
+});
+
+test("HEY-583: a red check the board does not count is not asked about", async () => {
+  const { host, watch } = world();
+  host.checksAndClaims.runsInProgress = true;
+  const status = { __typename: "StatusContext", context: "gate", state: "FAILURE", createdAt: "2026-12-29T12:42:00Z", isRequired: true };
+  await watch("12:43:00", [status, failed("browser-tests", [OLDER_RUN, 3], "12:42:14")]);
+  assert.deepEqual(host.checksAndClaims.inProgressAsked, []);
+});
+
+test("HEY-583: a named overrun that went green keeps its overrun", async () => {
+  const rerun = { for: "code", at: at("12:30:00"), candidates: [], overrun: { stage: "reran", checks: [] } } as const;
+  const { watch, record } = world({ head: HEAD, step: "named", note: "a person decides", rerun });
+  await watch("12:44:00", []);
+  assert.deepEqual(record(), { head: HEAD, step: "named", rerun });
 });
 
 test("HEY-583: a pull request held as red on main keeps its record while a newer run is going", async () => {
@@ -182,7 +198,7 @@ test("HEY-583: a named failure that went green keeps what it answered, so a late
 });
 
 test("HEY-583: a head held as red elsewhere after a rerun keeps the rerun count, and says its note once", async () => {
-  const known: CheckHead = { head: HEAD, step: "rerun", note: "Reran gate", reruns: 2 };
+  const known: CheckHead = { head: HEAD, step: "rerun", note: "Reran gate", reruns: 2, redAgain: ["gate"] };
   const onMain = async () => ({ names: new Set(["browser-tests", "gate"]), onMain: new Set(["browser-tests"]), mainPassing: null, mainPending: null, mainBranch: "main" });
   const entry = { ticket: { key: "A11-1120", description: "" }, paths: [], phase: "finished", pullStates: { [URL]: "open" }, checkHeads: { [URL]: known } } as unknown as Entry;
   const context = { codeHost: createFakeCodeHost(), now: () => at("12:46:40"), repliesRead: new Set<string>() } as unknown as PoolContext;
