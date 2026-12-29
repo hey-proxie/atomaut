@@ -45,7 +45,7 @@ function teamReadsOf(teams: readonly StubTeam[]): Readonly<Record<string, Answer
     "teams(first: 2)": () => ({ teams: { nodes: teams.map(named) } }),
     "teams(first: 1": ({ key }) => ({ teams: { nodes: teams.filter((team) => team.key === key).map(named) } }),
     "workflowStates(": ({ id }) => ({ workflowStates: { nodes: teamById(teams, id).states } }),
-    "issueLabels(first: 250": ({ id }) => ({ issueLabels: { nodes: teamById(teams, id).labels } }),
+    "issueLabels(first: 250": ({ id }) => ({ issueLabels: { nodes: teamById(teams, id).labels, pageInfo: { hasNextPage: false, endCursor: null } } }),
   };
 }
 

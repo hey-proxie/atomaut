@@ -11,7 +11,7 @@ import { trackerWritingOf } from "../../plugins/registry.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
+import { log, messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { clearRunDirectory, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
 import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
@@ -21,6 +21,7 @@ import { recordPublishPin } from "../queue/queue-pins.ts";
 import { markPublishRunning, markPublishStarting } from "../queue/queue-transitions.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, writerOf } from "../queue-store/queue.ts";
+import { labelNamesSection } from "../run-filing/label-names.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, workerFlags, WRITER_FILE, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
@@ -101,7 +102,8 @@ async function writeWriterFiles(context: PoolContext, { queued, place, model }: 
   const filing = isCheckRun(queued.mode) ? null : filingOf(context);
   const isBoardFiles = context.source.runFiling !== undefined;
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(context.source, queued.ticket);
-  writeWriterTexts({ ctx: context, queued, place, filing, boardFiles: isBoardFiles, grilled });
+  const labels = filing !== null && isBoardFiles && grilled === undefined ? await labelSectionFor(context, queued) : "";
+  writeWriterTexts({ ctx: context, queued, place, filing, boardFiles: isBoardFiles, grilled, labels });
   writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: filing?.writing });
 }
 
@@ -114,10 +116,18 @@ function filingOf(context: PoolContext): WriterFiling {
   return { writer: present(writer, "the writer settings the run was launched with"), writing: trackerWritingOf(providers) };
 }
 
-function writeWriterTexts({ ctx: context, queued, place, filing, boardFiles, grilled }: WriterTexts): void {
+/**
+ * The brief's section of the labels of the team the run `queued` files in.
+ * @param context the pool
+ * @param queued the queued run
+ */
+const labelSectionFor = (context: PoolContext, queued: WriterRun): Promise<string> =>
+  labelNamesSection({ source: context.source, team: queued.team ?? undefined, parent: queued.form.parent, pickTeam: pickTeamOf(context.settings.pick), log });
+
+function writeWriterTexts({ ctx: context, queued, place, filing, boardFiles, grilled, labels }: WriterTexts): void {
   clearRunDirectory(context, place.folder, place.dir);
-  const brief = filing === null ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: filing.writer.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
-    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: filing.writing, boardFiles, ...(grilled !== undefined && { ticket: grilled }) });
+  const brief = filing === null ? checkRunBrief(context, queued, place.dir) : `${writerBriefText({ run: filing.writer.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
+    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: filing.writing, boardFiles, ...(grilled !== undefined && { ticket: grilled }) })}${labels}`;
   writeFileSync(join(place.dir, BRIEF_FILE), brief);
   writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && filing !== null ? writerTools(filing.writing) : [] })}\n`);
 }

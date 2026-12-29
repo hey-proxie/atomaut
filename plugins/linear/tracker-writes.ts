@@ -9,7 +9,8 @@ import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts"
 import type { LinkKind, Priority } from "../../src/plugins/contracts/tracker-records.ts";
 import type { FiledTicket, NewTicket, StateMove } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
-import type { Filed, Filing, IssueCreated, IssueCreation, IssueLabelsLookup, IssueRead, IssueRef, LinearCalls, ParentIssue, Placement, Related, RelationAddition, RelationCreated, RelationDeleted, RelationRef, RelationRemoval, RelationTarget, Stateful, Team, TeamsLookup } from "./tracker-writes.types.ts";
+import { teamLabelId } from "./team-label.ts";
+import type { Filed, Filing, IssueCreated, IssueCreation, IssueRead, IssueRef, LinearCalls, ParentIssue, Placement, Related, RelationAddition, RelationCreated, RelationDeleted, RelationRef, RelationRemoval, RelationTarget, Stateful, Team, TeamsLookup } from "./tracker-writes.types.ts";
 
 
 
@@ -120,10 +121,28 @@ export async function createTicketIn(calls: LinearCalls, input: NewTicket, filin
   const label = filing.ticketLabel;
   if (label === null) throw new Error(`${LABEL_SETTING} is not set, so the ticket would have no ticket label: set it to the label tickets are filed with, such as Ticket mode`);
   const { team, parentId } = await teamFor(calls, input.parent, filing.pick);
-  const issue = await createIssue(calls, input, { teamId: team.id, labelIds: [await labelFor(calls, label, team)], ...(parentId !== null && { parentId }) });
+  const issue = await createIssue(calls, input, { teamId: team.id, labelIds: [await ticketLabelId(calls, label, team)], ...(parentId !== null && { parentId }) });
   return { key: issue.identifier, url: issue.url, team: team.key, label };
 }
 
+/**
+ * The id of the ticket label `label` for `team`; THROWS {@link missingTicketLabel} when the team has none.
+ * @param calls the calls to Linear
+ * @param label the label the setting names
+ * @param team the team the ticket is filed in
+ */
+async function ticketLabelId(calls: LinearCalls, label: string, team: Team): Promise<string> {
+  const id = await teamLabelId(calls, { text: label, team });
+  if (id === null) throw missingTicketLabel(team, label);
+  return id;
+}
+
+/**
+ * The refusal of a ticket whose ticket label the team lacks, naming the setting it is read from.
+ * @param team the team that lacks it
+ * @param label the label the setting names
+ */
+export const missingTicketLabel = (team: Team, label: string): Error => new Error(`team ${team.key} has no label named ${label} (${LABEL_SETTING}): nothing was filed`);
 
 /** Create, through `calls`, the ticket `input` describes, `placed` in its team with its label and parent. */
 async function createIssue(calls: LinearCalls, input: NewTicket, placed: Readonly<Record<string, unknown>>): Promise<Filed> {
@@ -207,18 +226,4 @@ export async function teamKeyed(calls: Pick<LinearCalls, "query">, key: string):
   const { teams }: TeamsLookup = await calls.query("query($key: String!) { teams(first: 1, filter: { key: { eq: $key } }) { nodes { id key } } }", { key });
   if (teams.nodes.length === 0) throw new Error(`Linear has no team with the key ${key} (tickets.pick.team): nothing was filed`);
   return teams.nodes[0];
-}
-
-/**
- * The id of the label named `name` that `team` can use: the team's own, else the workspace's. THROWS a sentence naming the setting when there is none.
- * @param calls the calls to Linear
- * @param name the label's name
- * @param team the team that must be able to use it
- */
-async function labelFor(calls: LinearCalls, name: string, team: Team): Promise<string> {
-  const { issueLabels }: IssueLabelsLookup = await calls.query(
-    "query($name: String!) { issueLabels(first: 50, filter: { name: { eq: $name } }) { nodes { id team { id } } } }", { name });
-  const usable = issueLabels.nodes.find((label) => label.team?.id === team.id) ?? issueLabels.nodes.find((label) => label.team === null);
-  if (usable === undefined) throw new Error(`team ${team.key} has no label named ${name} (${LABEL_SETTING}): nothing was filed`);
-  return usable.id;
 }

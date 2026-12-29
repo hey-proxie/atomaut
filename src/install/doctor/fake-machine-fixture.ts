@@ -79,7 +79,7 @@ writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_
 /** Linear as the tracker's rows ask it (A11-500, HEY-8): the workspace's one team, FAKE, whose labels are `labels`, and the ticket FAKE-1, which {@link HOST} names as the dependency epic. Nothing reaches the network. */
 const linearLabels = (labels: readonly string[] = ["Ticket mode"]): typeof fetch => async (_url, init) => {
   const { query } = JSON.parse(String(init?.body)) as GraphqlBody;
-  const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })) } }
+  const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })), pageInfo: { hasNextPage: false, endCursor: null } } }
     : (query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } });
   return Response.json({ data }, { status: 200 });
 };

@@ -128,6 +128,6 @@ ${OUTCOME_EXAMPLE}
 { "kind": "needs-human", "reason": "<why the run cannot finish, which the board shows as its failure>" }
 \`\`\`
 ${NOTHING_TO_FILE_RULE}
-\`ref\` is your own short name for a ticket. \`parent\`, \`blockedBy\` and \`relatedTo\` each take an existing ticket's key or another ticket's \`ref\`. \`project\`, \`labels\`, \`parent\`, \`blockedBy\`, \`relatedTo\` and \`attach\` are optional. Projects and labels are by their exact name: one the tracker does not have files nothing.
+\`ref\` is your own short name for a ticket. \`parent\`, \`blockedBy\` and \`relatedTo\` each take an existing ticket's key or another ticket's \`ref\`. \`project\`, \`labels\`, \`parent\`, \`blockedBy\`, \`relatedTo\` and \`attach\` are optional. Projects and labels are by their exact name. A project the tracker does not have files nothing; a label the team does not have is left out of its ticket, which says so.
 `;
 }

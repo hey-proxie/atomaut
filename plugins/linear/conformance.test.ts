@@ -41,7 +41,7 @@ function workspace(...identifiers: string[]) {
     if (text.includes("searchIssues(")) return { searchIssues: { nodes: open().map(node) } };
     const setupRead = setupReadOf({ text, title: variables.title }, made, held.values().toArray());
     if (setupRead !== undefined) return setupRead;
-    if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
+    if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", name: "Ticket mode", isGroup: false, team: null, parent: null }] } };
     const kept = () => held.values().filter((entry) => entry.archivedAt === undefined).toArray();
     if (text.includes("updatedAt: { gte: $since }")) return { issues: page(kept().filter((entry) => node(entry).updatedAt >= String(variables.since))) };
     if (text.includes("nodes { id } pageInfo")) return { issues: page(kept()) };
@@ -131,7 +131,7 @@ function setupReadOf({ text, title }: SetupQuery, made: MadeSetup, held: readonl
   if (text.includes("title: { eq: $title }")) return { issues: { nodes: held.filter((entry) => entry.title === title).map(({ identifier }) => ({ identifier })) } };
   if (text.includes("teams(first:")) return { teams: { nodes: [{ id: "team-TST", key: "TST" }] } };
   if (text.includes("workflowStates(")) return { workflowStates: { nodes: [...STATES, ...made.states] } };
-  if (text.includes("issueLabels(first: 250")) return { issueLabels: { nodes: made.labels.map((name) => ({ name, isGroup: false })) } };
+  if (text.includes("issueLabels(first: 250")) return { issueLabels: { nodes: made.labels.map((name) => ({ name, isGroup: false })), pageInfo: { hasNextPage: false, endCursor: null } } };
   return undefined;
 }
 
