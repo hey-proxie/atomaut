@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { releasingAfter } from "../../pool-settle/pool-settled-fixture.ts";
 import type { QueueAfter } from "../../queue/queue-after-writing.types.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
@@ -136,6 +137,14 @@ test("HEY-285: a create the tracker refused fails the run with the reason, and t
   const fixture = await writesOneTicket("f2", filingTracker(async () => { throw new Error("Linear refused"); }));
   assert.equal(fixture.run().failure, "the board could not file its tickets: Linear refused");
   assert.equal(writerOf(fixture.store.get(), "f2-retry"), undefined);
+});
+
+test("HEY-579: a new-ticket run the board files for starts with a brief that lists its team's labels", async () => {
+  const tracker = filingTracker();
+  const setup = { ...createFakeTracker([]).setup, labels: async (team: string) => [`${team} label`] };
+  const fixture = writing({ request: { id: "f4", team: "NBF" }, tickets: WRITER, tracker: { ...tracker, setup } });
+  await fixture.pool.tick();
+  assert.match(readFileSync(join(fixture.dir, "brief.md"), "utf8"), /## The labels\n\nTeam `NBF` has these labels\..*`NBF label`\./);
 });
 
 const doNothing = (): void => {};

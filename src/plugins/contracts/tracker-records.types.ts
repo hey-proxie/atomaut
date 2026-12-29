@@ -149,7 +149,10 @@ export type ResolvedRunTicket = Readonly<{ team: string; input: Readonly<Record<
  * fill starts work on a ticket with that label, and a writer's ticket must not start by itself, so `create` gives only the labels the ticket names.
  */
 export type RunFiling = Readonly<{
-  /** Find every name `ticket` uses, creating nothing. THROWS a sentence naming the team, project, label or parent the tracker has none of. */
+  /**
+   * Find every name `ticket` uses, creating nothing. THROWS a sentence naming the team, project or parent the tracker has none of. A label it has none of is left out and named in the ticket's description, except
+   * the configured ticket label, which throws.
+   */
   resolve(ticket: RunTicket): Promise<ResolvedRunTicket>;
   /**
    * File `ticket` under the UUID `at.id`, as a child of the ticket whose UUID is `at.parentId` when the run filed its parent. A ticket already filed under that id is answered and not filed again, so a board that restarted

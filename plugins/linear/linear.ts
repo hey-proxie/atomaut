@@ -84,10 +84,11 @@ export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: RowCallsOptions)
  */
 export function linearSource({ key, fetch: request = fetch, outside = once, pick = "assigned", stateDir: stateDirectory = "", log = () => undefined, now = Date.now, ticketLabel }: LinearSourceOptions): Required<TicketSource> {
   const client: Client = { key, endpoint: LINEAR_API, request, outside, log, calls: callLog({ stateDir: stateDirectory, now }) };
+  const filing = { ticketLabel: ticketLabel ?? null, pick };
   return {
-    keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel: ticketLabel ?? null, pick }), ...upkeepOf(callsOf(client)),
+    keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), filing), ...upkeepOf(callsOf(client)),
     setup: linearSetup(callsOf(client), pick),
-    runFiling: linearRunFiling(callsOf(client), pick),
+    runFiling: linearRunFiling(callsOf(client), filing),
   ...listReads(client, pick), ...ticketReads(client), ...relatedReads(client), ...stateWrites(client), ...fileWrites(client),
   };
 }

@@ -45,11 +45,14 @@ async function statesOf(calls: Query, id: string): Promise<StateSummary[]> {
   return workflowStates.nodes;
 }
 
-/** The labels of the team `id` and of the workspace, read through `calls`: one name per label, without a group, which no ticket is given. */
-async function labelsOf(calls: Query, id: string): Promise<string[]> {
+/** The labels of the team `id` and of the workspace, read through `calls` from the page `after` to the last: one name per label, without a group, which no ticket is given. */
+async function labelsOf(calls: Query, id: string, after: string | null = null): Promise<string[]> {
   const { issueLabels }: LabelsLookup = await calls.query(
-    "query($id: ID!) { issueLabels(first: 250, filter: { or: [{ team: { id: { eq: $id } } }, { team: { null: true } }] }) { nodes { name isGroup } } }", { id });
-  return issueLabels.nodes.filter(({ isGroup }) => !isGroup).map(({ name }) => name);
+    "query($id: ID!, $after: String) { issueLabels(first: 250, after: $after, filter: { or: [{ team: { id: { eq: $id } } }, { team: { null: true } }] }) { nodes { name isGroup } pageInfo { hasNextPage endCursor } } }",
+    { id, after });
+  const names = issueLabels.nodes.filter(({ isGroup }) => !isGroup).map(({ name }) => name);
+  const { hasNextPage, endCursor } = issueLabels.pageInfo;
+  return hasNextPage ? [...names, ...(await labelsOf(calls, id, endCursor))] : names;
 }
 
 /** The issue filter's clause for a ticket that is still open: not completed, canceled or a duplicate. */
