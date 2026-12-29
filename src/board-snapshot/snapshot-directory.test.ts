@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commonGitDirectoryOf, snapshotDirectoryFor } from "../../board/board-snapshot-scope.ts";
-import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
+import { fakeGitFs, REPO_WITH_WORKTREES } from "../packaging/board-snapshot/board-snapshot-fixture.ts";
+import { commonGitDirectoryOf, snapshotDirectoryFor } from "./snapshot-directory.ts";
 
 test("#1352 DONE-WHEN 2: the snapshot directory is IDENTICAL from two different worktrees, and it is the primary's", () => {
   const fromA = snapshotDirectoryFor("/wts/wt-a", REPO_WITH_WORKTREES);

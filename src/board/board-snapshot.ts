@@ -8,13 +8,13 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fetchBoardItems } from "../board-snapshot/board-items-read.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
 import { defaultRun } from "../board-snapshot/default-run.ts";
+import { readUnlessProjectUnreadable } from "../board-snapshot/project-refusal.ts";
 import { fetchReadyIssueNumbers } from "../board-snapshot/ready-issue-numbers.ts";
+import { SNAPSHOT_DIR } from "../board-snapshot/snapshot-directory.ts";
+import { persistSnapshot, snapshotStamp } from "../board-snapshot/snapshot-file.ts";
 import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
 import type { HeldSnapshotReuse, PathCheck, ProcessSnapshot, ProcessSnapshotState, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
-import {
-  forgetScopedSnapshots, persistSnapshot, readUnlessProjectUnreadable, scopedStatusOf, SNAPSHOT_DIR,
-  snapshotRoute, snapshotStamp, touchedIssues, withScopedSnapshot,
-} from "./board-snapshot-scope.ts";
+import { forgetScopedSnapshots, scopedStatusOf, snapshotRoute, touchedIssues, withScopedSnapshot } from "./board-snapshot-scope.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
 
 /**

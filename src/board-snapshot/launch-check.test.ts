@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
-import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
+import { fakeGitFs, REPO_WITH_WORKTREES } from "../packaging/board-snapshot/board-snapshot-fixture.ts";
+import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "./launch-check.ts";
 
 test("#1352: the refusal fires in a checkout whose .git is a directory, and names the mark only when it is set", () => {
   const unmarked = fakeGitFs({ dirs: ["/clone/.git", "/clone/sub"], files: { "/clone/.git/config": "[core]\n\tbare = false\n" } });

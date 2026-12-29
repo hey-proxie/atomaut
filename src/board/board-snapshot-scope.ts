@@ -1,179 +1,19 @@
 // @ts-check
 /**
+ * The scoped half of a board snapshot: only the items one mutation touches, and the choice between that and the whole board.
  * Nothing here may import `board-snapshot.ts`, not even a constant: that file runs `gh`, and CI's acceptance job has no token for it.
- * The constants both halves need live here, and `board-snapshot.ts` re-exports them.
- * `settle-closed-status.ts` imports nothing, which keeps this file free of `gh`.
+ * What both halves need lives in `board-snapshot/`, and `settle-closed-status.ts` imports nothing, which keeps this file free of `gh`.
  */
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+
+import { mkdirSync, writeFileSync } from "node:fs";
 
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
+import { forgetProjectRefusal, readUnlessProjectUnreadable } from "../board-snapshot/project-refusal.ts";
+import { SNAPSHOT_DIR } from "../board-snapshot/snapshot-directory.ts";
+import { persistSnapshot, snapshotStamp } from "../board-snapshot/snapshot-file.ts";
 import { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { PROJECT_UNREADABLE, refusalCause } from "../settle-closed-status.ts";
-import type { GitFs, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ProjectRefusalState, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
-export { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
-export { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "../board-snapshot/graphql-error-reading.ts";
-export type { GraphqlError } from "../board-snapshot/graphql-error-reading.types.ts";
-export { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
-export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
-
-/**
- * #1352: the filesystem reads `commonGitDirectoryOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
- */
-const LIVE_FS: GitFs = {
-  exists: existsSync,
-  isDirectory: (path) => lstatSync(path).isDirectory(),
-  read: (path) => readFileSync(path, "utf8"),
-};
-
-/**
- * Snapshots go in the common checkout's directory, not each worktree's, so removing a worktree takes none of them; a plain clone, such as CI's, uses its own root.
- * With no `.git` found, the checkout root itself.
- * @param root the checkout's directory
- * @param fs the filesystem reads, live unless a test passes its own
- */
-export function snapshotDirectoryFor(root: string, fs: GitFs = LIVE_FS): string {
-  const common = commonGitDirectoryOf(root, fs);
-  return join(common === null ? root : dirname(common), "runs", "board-snapshots");
-}
-
-/**
- * The common git directory, read from the `.git` directory or from a linked worktree's `gitdir` file, so no command runs.
- * It is the same answer from every worktree of one repository, as `git rev-parse --git-common-dir` gives.
- * @param root the checkout's directory
- * @param fs the filesystem reads, live unless a test passes its own
- */
-export function commonGitDirectoryOf(root: string, fs: GitFs = LIVE_FS): string | null {
-  const dotGit = join(root, ".git");
-  if (!fs.exists(dotGit)) return null;
-  if (fs.isDirectory(dotGit)) return dotGit;
-  const match = /^gitdir:\s*(.+)$/m.exec(fs.read(dotGit));
-  if (!match) return null;
-  const gitDirectory = resolve(root, match[1].trim());
-  const commondir = join(gitDirectory, "commondir");
-  return fs.exists(commondir) ? resolve(gitDirectory, fs.read(commondir).trim()) : gitDirectory;
-}
-
-/** Resolved once, from the PROJECT's checkout (`HOME_CHECKOUT`) -- never from the directory a caller happened to launch in. */
-export const SNAPSHOT_DIR = snapshotDirectoryFor(HOME_CHECKOUT);
-
-/** #1352: the local git config key `pnpm run primary:mark` sets on the fleet-driving checkout. */
-export const PRIMARY_MARK_KEY = "a11y.primaryCheckout";
-
-/**
- * #1352: A POLICY SCRIPT REFUSES WHEN LAUNCHED OUTSIDE A LINKED WORKTREE -- ceo's ruling, detection (i). The launch
- * directory's checkout has a `.git` DIRECTORY: the primary checkout, or a plain clone. Both are shared or not a
- * session's own, and the 2026-09-11 rule says policy scripts run from a worktree; three sessions had been told it and
- * the primary still held 77 snapshots. When the checkout also carries the `a11y.primaryCheckout` mark, the refusal
- * says so as a second reason, so the mark's ABSENCE (this host's primary is unmarked) never weakens it.
- * @param command the entry point's name, for the message
- * @param [deps]
- * @param deps.cwd the string
- * @param deps.fs the GitFs
- * @returns the refusal, or null to go ahead
- */
-export function primaryLaunchRefusal(command: string, { cwd = process.cwd(), fs = LIVE_FS }: LaunchCheckOptions = {}): string | null {
-  return launchCheckRefusal(command, { cwd, fs });
-}
-
-/** #1352: the printed override, named the way this repository names every other one (`A11Y_*_REASON`). */
-export const POLICY_LAUNCH_REASON_ENV = "A11Y_POLICY_LAUNCH_REASON";
-
-/**
- * One call, so an entry point pays one branch for it, since row-claim's `main` sits at the complexity limit.
- * @param command the entry point's name, for the message
- * @param given the object of options, all of them optional
- * @param given.write the function that writes the override notice or the refusal
- * @param given.cwd the directory the launch is from
- * @param given.fs the filesystem reads
- * @param given.env the environment the override reason is read from
- * @returns true when the launch was refused and the caller must exit
- */
-export function launchGate(command: string, { write = (text) => { process.stderr.write(text); }, ...dependencies }: LaunchGateOptions = {}): boolean {
-  const { refusal, notice } = primaryLaunchDecision(command, dependencies);
-  if (notice) write(`${notice}\n`);
-  if (refusal) write(`${refusal}\n`);
-  return refusal !== null;
-}
-
-/**
- * #1352: THE REFUSAL OR ITS PRINTED OVERRIDE. A non-empty `A11Y_POLICY_LAUNCH_REASON` lets a launch outside a linked
- * worktree proceed. The reason is PRINTED rather than merely allowed, so a deliberate exception shows in the log.
- * @param command the entry point's name, for the message
- * @param deps the launch's directory and the filesystem reads
- * @param deps.cwd the directory the launch is from
- * @param deps.fs the filesystem reads, live unless a test passes its own
- * @param deps.env the environment the override reason is read from
- */
-export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs = LIVE_FS, env: environment = process.env }: LaunchDecisionOptions = {}): LaunchDecision {
-  const refusal = launchCheckRefusal(command, { cwd, fs });
-  const reason = (environment[POLICY_LAUNCH_REASON_ENV] ?? "").trim();
-  if (refusal === null || reason === "") return { refusal, notice: null };
-  return { refusal: null, notice: `${command}: launched outside a linked worktree, proceeding anyway -- `
-    + `${POLICY_LAUNCH_REASON_ENV}="${reason}"` };
-}
-
-/**
- * The refusal itself, before any override is considered.
- * @param command the entry point's name, for the message
- * @param deps the launch's directory and the filesystem reads
- * @param deps.cwd the directory the launch is from
- * @param deps.fs the filesystem reads, live unless a test passes its own
- */
-function launchCheckRefusal(command: string, { cwd, fs }: LaunchCheckTarget): string | null {
-  const top = launchCheckoutOf(cwd, fs);
-  if (top === null) return null;
-  const dotGit = join(top, ".git");
-  if (!fs.isDirectory(dotGit)) return null;
-  const config = join(dotGit, "config");
-  const markClause = fs.exists(config) && isPrimaryMarkSet(fs.read(config))
-    ? `, and it carries ${PRIMARY_MARK_KEY}=true, the fleet-driving primary checkout` : "";
-  return refusedLaunchText(command, top, markClause);
-}
-
-function refusedLaunchText(command: string, top: string, markClause: string): string {
-  return `${command}: REFUSED -- launched from ${top}, which is not a linked worktree: its .git is a directory`
-    + markClause
-    + ". Policy scripts run from your own worktree, never the primary checkout or a plain clone (the 2026-09-11 "
-    + "rule, #1352): what they write -- a board snapshot, an Acceptance run -- would land in a tree other sessions "
-    + "share. Nothing was read or written. Run it from a worktree (`git worktree list` names them).";
-}
-
-/**
- * Pure: whether git config text sets `a11y.primaryCheckout` true -- section and key case-insensitive, as git reads them.
- * @param configText the text of a git config file
- */
-function isPrimaryMarkSet(configText: string): boolean {
-  let isInA11y = false;
-  for (const line of configText.split("\n")) {
-    const section = sectionNameOf(line);
-    if (section !== null) {
-      isInA11y = section.toLowerCase() === "a11y";
-    } else if (isInA11y && /^\s*primarycheckout\s*=\s*true\s*$/i.test(line)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function sectionNameOf(line: string): string | null {
-  const section = /^\s*\[\s*([^\]\s]+)\s*\]\s*$/.exec(line);
-  return section === null ? null : section[1];
-}
-
-/**
- * The nearest directory at or above `cwd` holding a `.git`, or null outside any checkout.
- * @param cwd the directory the search starts from
- * @param fs the filesystem reads, live unless a test passes its own
- */
-export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | null {
-  for (let directory = resolve(cwd); ; directory = dirname(directory)) {
-    if (fs.exists(join(directory, ".git"))) return directory;
-    if (dirname(directory) === directory) return null;
-  }
-}
+import type { HeldScopedSnapshot, Mutation, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
 
 /**
  * #1275: the SCOPED snapshots this process has taken, by the issue each one covers. Kept apart from
@@ -183,17 +23,6 @@ export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | nul
  * @type {Map<number, { path: string, takenAt: Date, status: string | null }>}
  */
 const scopedSnapshots: Map<number, HeldScopedSnapshot> = new Map();
-
-/**
- * #1425: THE ONE READ FAILURE THAT ANSWERS EVERY LATER READ IN THIS PROCESS, or `null`. A read refused because the
- * token cannot read the Project (#546) is a fact about the token and the Project, not about the item or page asked
- * for, so asking again for the next item spends a request to learn the same thing. Measured on main before this: 7
- * rows settled against an unreadable Project made 7 requests on the scoped route, and 7 full-route mutations made 7.
- * ONLY THAT REFUSAL IS RECORDED. Any other failure, a transient exit or a bad answer about one item, is read again,
- * because it says nothing about the next read. Both routes share it: `board-snapshot.ts` reads through
- * `readUnlessProjectUnreadable` too.
- */
-const projectRefusal: ProjectRefusalState = { unreadable: null };
 
 /**
  * #1275: the items `issueNumbers` name, written to `runs/board-snapshots/<stamp>-issue-<n>.json` -- the issue in the
@@ -253,61 +82,6 @@ function takenBeforeText(issueNumbers: number[], maxAgeMs: number): string {
   return `the board mutation of #${issueNumbers.join(", #")} -- SCOPED to the item(s) that mutation `
     + "touches, not the whole board (#1275). A later mutation of the same item(s) in this process within "
     + `${maxAgeMs / 1000}s reuses it; a mutation of any other item takes its own`;
-}
-
-
-/**
- * Runs `read` unless this process was already refused the Project, quoting the first refusal so `refusalCause` still
- * classifies it. The classification is imported, never copied, so it cannot drift.
- * @template T
- * @param read the read to run when the Project is not known to be unreadable
- * @param subject what the read was for, in the refusal's words
- */
-export function readUnlessProjectUnreadable<T>(read: ReadAction<T>, subject: string): T {
-  if (projectRefusal.unreadable !== null) {
-    throw new Error(`board-snapshot: not reading Project ${PROJECT_NUMBER} again for ${subject} -- an earlier read in `
-      + "this process was refused because this token cannot read the Project, so no request was made (#1425). "
-      + `The earlier refusal: ${projectRefusal.unreadable.message}`, { cause: projectRefusal.unreadable });
-  }
-  return readRecordingProjectRefusal(read);
-}
-
-function readRecordingProjectRefusal<T>(read: ReadAction<T>): T {
-  try {
-    return read();
-  } catch (error) {
-    if (refusalCause((error as Error).message) === PROJECT_UNREADABLE) {
-      projectRefusal.unreadable = (error as Error);
-    }
-    throw error;
-  }
-}
-
-/**
- * Writes a snapshot, or THROWS the refusal every caller relies on: no snapshot on disk, no mutation (#399).
- * @param path the snapshot file's path
- * @param snapshot the snapshot to write
- * @param io the filesystem writes this makes
- * @param io.writeFile the write of the snapshot file
- * @param io.mkdir the make of the snapshot directory
- */
-export function persistSnapshot(path: string, snapshot: object, { writeFile, mkdir }: SnapshotWriters) {
-  try {
-    mkdir(SNAPSHOT_DIR);
-    writeFile(path, JSON.stringify(snapshot, null, 2));
-  } catch (error) {
-    throw new Error(`board-snapshot: could not write the snapshot to ${path} -- refusing to proceed with `
-      + `an unsnapshotted board mutation. ${(error as Error).message}`, { cause: error });
-  }
-}
-
-/**
- * A filesystem-safe stamp for a snapshot filename, derived from a real timestamp so two snapshots taken
- * seconds apart never collide and a reader can sort them by name.
- * @param date the instant to stamp
- */
-export function snapshotStamp(date: Date): string {
-  return date.toISOString().replaceAll(/[:.]/g, "-");
 }
 
 /**
@@ -432,5 +206,5 @@ function defaultMkdir(path: string) { mkdirSync(path, { recursive: true }); }
  */
 export function forgetScopedSnapshots() {
   scopedSnapshots.clear();
-  projectRefusal.unreadable = null;
+  forgetProjectRefusal();
 }

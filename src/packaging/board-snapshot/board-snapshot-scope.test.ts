@@ -20,9 +20,10 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { closureRequirementMessage, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import {
-  forgetScopedSnapshots, PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems, scopedStatusOf, SNAPSHOT_DIR, snapshotRoute, touchedIssues, withScopedSnapshot, writeScopedSnapshot,
-} from "../../board/board-snapshot-scope.ts";
+import { forgetScopedSnapshots, scopedStatusOf, snapshotRoute, touchedIssues, withScopedSnapshot, writeScopedSnapshot } from "../../board/board-snapshot-scope.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../../board-snapshot/board-project.ts";
+import { SNAPSHOT_DIR } from "../../board-snapshot/snapshot-directory.ts";
+import { readTouchedItems } from "../../board-snapshot/touched-item-reading.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetSlot, substituteHost } from "../../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
