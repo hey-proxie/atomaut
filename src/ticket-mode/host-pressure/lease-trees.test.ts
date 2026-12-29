@@ -104,6 +104,15 @@ test("HEY-584: a parked or a detached lease has no tree", async () => {
   assert.deepEqual(await read(host, [lease({ parked: { jobs: 1, memoryBytes: 1 } }), lease({ id: "l2", detached: true })]), {});
 });
 
+test("HEY-584: the processes under a parked lease's holder are not counted to the lease above it", async () => {
+  const host = shell();
+  host.process(20, { ppid: 11, cgroup: SHELL, anon: 7 * MB });
+  host.process(21, { ppid: 20, cgroup: PASS, anon: MB });
+  host.cgroup(PASS, { current: 300 * MB });
+  const uses = await read(host, [lease(), lease({ id: "l2", pid: 20, parked: { jobs: 1, memoryBytes: 1 } })]);
+  assert.deepEqual([holderOf(uses), outsideOf(uses), uses.l2], [42 * MB, 0, undefined]);
+});
+
 /** What is read of a pass of 800 MB whose `path` fails with `code`. */
 async function readFailing(path: string, code: string): Promise<LeaseUses> {
   const host = withPass(800 * MB);

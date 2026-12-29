@@ -138,6 +138,17 @@ test("HEY-584: a command one look could not read records no peak, and is then bo
   assert.equal(next.memoryBytes, 10 * GB);
 });
 
+test("HEY-584: a run's lease with no scope records no peak of the part of it that is seen", async () => {
+  const { jobserver, client, stateDirectory, acquire, startPass, endPass } = await rig({ unit: UNIT_A });
+  const lease = await acquire();
+  startPass(GB);
+  await jobserver.tick();
+  endPass();
+  await client.release(lease.id);
+  await jobserver.tick();
+  assert.deepEqual(loadPeaks(stateDirectory), {});
+});
+
 test("HEY-584: an ask that names 10.7 GB drops three old 0.1 GB peaks before it is sized, once", async () => {
   const stateDirectory = socketStateDirectory();
   const small = [1, 2, 3].map((at) => ({ memoryBytes: GB / 10, cores: 0, at, jobs: 12 }));

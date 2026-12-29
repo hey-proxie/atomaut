@@ -41,7 +41,8 @@ async function readTrees(reader: Reader, leases: readonly TreeLease[]): Promise<
   if (live.length === 0) return {};
   const listed = await attemptAsync(() => processesOf(reader.procs, new Set(live.map((lease) => lease.pid))));
   if (!listed.ok) return Object.fromEntries(live.map((lease) => [lease.id, UNREAD]));
-  const trees = treesOf(listed.value, live);
+  const holders = new Set(leases.filter((lease) => lease.detached !== true).map((lease) => lease.pid));
+  const trees = treesOf(listed.value, live, holders);
   const uses = await Promise.all(trees.map(async (tree) => [tree.lease.id, await useOfTree({ procs: reader.procs, processes: listed.value, tree, leases, seen: seenOf(reader, tree.lease.id) })] as const));
   return Object.fromEntries(uses.flatMap(([id, use]) => (use === null ? [] : [[id, use] as const])));
 }
@@ -102,10 +103,9 @@ async function readOrGone(procs: ProcSeams, path: string): Promise<string | null
 /** The code of the system `error`, or "". PURE. */
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "";
 
-/** The tree of each of the `leases` whose holder is in `processes`: a process under two holders is the nearer one's. PURE. */
-function treesOf(processes: Processes, leases: readonly TreeLease[]): Tree[] {
+/** The tree of each of the `leases` whose holder is in `processes`: a process under two of the `holders`, a parked lease's among them, is the nearer one's. PURE. */
+function treesOf(processes: Processes, leases: readonly TreeLease[], holders: ReadonlySet<number>): Tree[] {
   const childrenOf = Map.groupBy(processes, ([, { ppid }]) => ppid);
-  const holders = new Set(leases.map((lease) => lease.pid));
   const living = leases.filter((lease) => processes.has(lease.pid));
   const firstOfEach = new Map(living.toReversed().map((lease) => [lease.pid, lease]));
   return firstOfEach.values().map((lease) => ({ lease, members: descendantsOf(lease.pid, childrenOf, holders) })).toArray();
