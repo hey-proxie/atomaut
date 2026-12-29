@@ -71,20 +71,20 @@ export function forgetMissing(guard: Guard, key: string): void {
 /** Count one more refusal of `key` in `guard`'s record, for the tracker's `error`, answering whether the ticket now counts as gone. */
 function didCountRefusal(guard: Guard, key: string, error: Error): boolean {
   const file = read(guard);
-  if (file === null || file.tickets[key]?.goneAt !== undefined) return file !== null;
+  if (file === null) return false;
   const was = file.tickets[key];
+  if (was?.goneAt !== undefined) return true;
   const refusals = (was?.refusals ?? 0) + 1;
-  const isArchived = isTicketArchived(error);
-  const isNowGone = isArchived || refusals >= GONE_AFTER;
+  const isNowGone = isTicketArchived(error) || refusals >= GONE_AFTER;
   const ticket = isNowGone ? { refusals, goneAt: new Date(guard.now()).toISOString(), said: error.message } : { refusals };
   save(guard, { tickets: { ...file.tickets, [key]: ticket } });
-  if (isNowGone) guard.log(goneLine(key, { refusals, error, isArchived }));
+  if (isNowGone) guard.log(goneLine(key, { refusals, error }));
   return isNowGone;
 }
 
-/** The line that says the ticket `key` is posted on no more, after `refusals` refusals, the last of them `error`; `isArchived` for a ticket that is archived. PURE. */
-function goneLine(key: string, { refusals, error, isArchived }: Gone): string {
-  if (isArchived) return levelLine(`${key}: the ticket is archived and takes no post (${error.message}), so the board posts on it no more`, "info");
+/** The line that says the ticket `key` is posted on no more, after `refusals` refusals, the last of them `error`, which says whether the ticket is archived. PURE. */
+function goneLine(key: string, { refusals, error }: Gone): string {
+  if (isTicketArchived(error)) return levelLine(`${key}: the ticket is archived and takes no post (${error.message}), so the board posts on it no more`, "info");
   return `${key}: the tracker refused ${refusals} times with no such ticket (${error.message}), so the board posts on it no more`;
 }
 
