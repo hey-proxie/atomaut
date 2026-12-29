@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { toolEntryOf, toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
+import { toolBinOf, toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { PluginCopy, ToolPin } from "../queue/queue-pins.types.ts";
 import type { PinRecord } from "./pool-pin.types.ts";
@@ -15,7 +15,7 @@ import type { PinRecord } from "./pool-pin.types.ts";
  * @param context the pool context whose `hook.bin` is the path of the running tool's `src/bin.ts`
  */
 export function toolPinOf(context: Pick<PoolContext, "hook">): ToolPin {
-  const toolRoot = dirname(dirname(context.hook.bin));
+  const toolRoot = toolRootOf(context.hook.bin);
   const toolVersion = toolVersionAt(toolRoot);
   return { toolRoot, ...(toolVersion !== null && { toolVersion }) };
 }
@@ -26,8 +26,10 @@ export function toolPinOf(context: Pick<PoolContext, "hook">): ToolPin {
  * @param context the pool context whose `hook` names node and the running tool's `src/bin.ts`
  */
 export function toolCommandOf(context: Pick<PoolContext, "hook">): string {
-  return `${context.hook.node} ${toolEntryOf(dirname(dirname(context.hook.bin)))}/src/bin.ts`;
+  return `${context.hook.node} ${toolBinOf(toolRootOf(context.hook.bin))}`;
 }
+
+const toolRootOf = (bin: string): string => dirname(dirname(bin));
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

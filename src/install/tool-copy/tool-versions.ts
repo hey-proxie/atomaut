@@ -49,3 +49,9 @@ export const runningToolVersion = (): string | null => toolVersionAt(TOOL_ROOT);
 export function toolEntryOf(root: string): string {
   return versionNameOf(root) === null ? root : currentLink(dirname(dirname(root)));
 }
+
+/**
+ * The `src/bin.ts` to name to something that runs it after this process's version folder may be gone: a run's brief, or a hook of a session that nothing holds a folder for.
+ * @param root the tool's version folder, or a checkout install
+ */
+export const toolBinOf = (root: string): string => join(toolEntryOf(root), "src", "bin.ts");

@@ -98,7 +98,8 @@ function copiedIntoVersionFolder(): string {
   mkdirSync(root, { recursive: true });
   for (const part of ["src", "plugins", "package.json"]) cpSync(join(checkout, part), join(root, part), { recursive: true, filter: (source) => !source.includes("node_modules") });
   symlinkSync(realpathSync(join(checkout, "node_modules")), join(root, "node_modules"));
-  symlinkSync(join("versions", "v0.1.0"), currentLink(dirname(dirname(root))));
+  const tool = dirname(dirname(root));
+  symlinkSync(join("versions", "v0.1.0"), currentLink(tool));
   return root;
 }
 

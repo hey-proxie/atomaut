@@ -4,17 +4,17 @@
  *
  * @module
  */
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { toolEntryOf } from "../../install/tool-copy/tool-versions.ts";
+import { toolBinOf } from "../../install/tool-copy/tool-versions.ts";
 import { SEARCH_TOOLS, wideSearchRefusal } from "../wide-search/wide-search.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import type { ClaudeHooks, HookAnswer, HookPayload } from "./search-hook.types.ts";
 import { wholeCheckRefusal } from "./whole-check.ts";
 
 /** Through `current` on an installed tool: a session runs this at each tool call, and nothing holds the version folder of the process that started it (HEY-597). */
-const TOOL_ENTRY = join(toolEntryOf(TOOL_ROOT), "src", "bin.ts");
+const TOOL_ENTRY = toolBinOf(TOOL_ROOT);
 const HOOK_SECONDS = 30;
 
 /** The guarded folders of a reviewer in `checkout`: the host's `roots`, and the folder that holds the review checkouts. */
