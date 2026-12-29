@@ -88,3 +88,8 @@ test("a name of many words on a long line is judged in the time of a log line", 
 test("a secret named on one line does not take the next line's first word", () => {
   assert.equal(replaced("missing env MY_SECRET\n1234567890 tests ran"), "missing env MY_SECRET\n1234567890 tests ran");
 });
+
+test("two secrets that only touch are replaced one by one", () => {
+  const [begin, end] = [KEY_BLOCKS[0]?.[0] ?? "", KEY_BLOCKS[0]?.at(-1) ?? ""];
+  assert.equal(replaced(`${end}${begin}`), "<hidden><hidden>");
+});

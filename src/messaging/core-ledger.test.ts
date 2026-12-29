@@ -93,6 +93,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
       assert.equal(out.includes(secret.replace(/^password=/, "").replace(/^\/bot/, "")), false, `${name} survived: ${out}`);
     }
     assert.equal(redact("ECONNRESET talking to api.example.test"), "ECONNRESET talking to api.example.test");
+    assert.equal(redact(["call failed: DB_PW", "D=made-up-value"].join("")), "call failed: DB_PWD=<redacted>");
   });
 
   test("a malformed event is recorded and does not stop the well-formed ones behind it", async () => {
