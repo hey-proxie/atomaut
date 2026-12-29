@@ -10,6 +10,7 @@ import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { IDLE_ENDS_LOG, NAMED_RUN, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
 import { runUnderSlot } from "../../suite-slots/suite-slots-program.ts";
@@ -17,9 +18,11 @@ import { connectJobserver } from "../../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import type { JobserverClient } from "../../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
-import { environment, freshIn, killAll, logRows, overruns, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { environment, freshIn, killAll, logRows, overruns, until, waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import type { Asked, Board, End, NamedEnd, Running, Suite } from "./suite-admission.e2e.types.ts";
 import { noBoard, pressureOn } from "./suite-board.test.support.ts";
+
+const SKIP = { skip: needsProc() };
 
 const GB = 1024 ** 3;
 const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold-program.ts", import.meta.url));
@@ -89,7 +92,7 @@ test("suites are served first asked, first served", async () => {
   assert.deepEqual(host.order, ["a", "b", "c"]);
 });
 
-test("a run of a few named test files never waits for a suite: it starts and takes no slot while suites wait", async () => {
+test("a run of a few named test files never waits for a suite: it starts and takes no slot while suites wait", SKIP, async () => {
   const host = await board();
   host.block();
   const waiting = suite(host, "a", 1);
@@ -152,7 +155,7 @@ async function run(host: Board, asking: Asked): Promise<JobserverClient> {
   const answer = await client.acquire({ pid, name, jobs: 3, memoryBytes: gigabytes * GB, suite: true, wide: true, wait: true }, (reason) => { waits.push(reason); });
   assert.ok(answer.ok, JSON.stringify(answer));
   const environment_ = { ...environment(host.slots), ATOMAUT_HOST: host.hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: `${pid}:${name}` };
-  running.status = runUnderSlot({ command: "sh", args: ["-c", 'touch "$1"; until [ -e "$0" ]; do sleep 0.02; done', release, ran], dir: host.slots, env: environment_, label: name, pollMs: 20, write: () => {}, output: "ignore" });
+  running.status = runUnderSlot({ command: "sh", args: ["-c", `touch "$1"; ${waitsFor("$0")}`, release, ran], dir: host.slots, env: environment_, label: name, pollMs: 20, write: () => {}, output: "ignore" });
   await until(`${name} to start`, () => existsSync(ran));
   host.order.push(name);
   return client;
@@ -182,14 +185,14 @@ const endMessage = ({ code, signal, stderr }: NamedEnd): string => `the run ende
 /** The process and the slot of each line of the end log `rows`. */
 const endedRuns = (rows: string[][]): string[][] => rows.map((fields) => [fields[1], fields[3]]);
 
-test("a run of named files is still ended at the ceiling", { timeout: 30_000 }, async () => {
+test("a run of named files is still ended at the ceiling", { timeout: 30_000, skip: needsProc() }, async () => {
   const directory = fresh("ceiling");
   const end = await namedRun(directory, { maxHoldMs: 2000, graceMs: 500 });
   assert.notEqual(end.signal, null, endMessage(end));
   assert.deepEqual(endedRuns(overruns(directory)), [[String(end.pid), NAMED_RUN]], endMessage(end));
 });
 
-test("a run of named files that does nothing is still ended", { timeout: 30_000 }, async () => {
+test("a run of named files that does nothing is still ended", { timeout: 30_000, skip: needsProc() }, async () => {
   const directory = fresh("idle");
   const end = await namedRun(directory, { idleMs: 2000, graceMs: 500 });
   assert.notEqual(end.signal, null, endMessage(end));
