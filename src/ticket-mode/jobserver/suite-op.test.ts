@@ -152,19 +152,18 @@ test("HEY-552: a suite that was asked for first passes no ask of another kind th
   void Promise.allSettled([suite]);
 });
 
-test("HEY-552: a fixed lease is booked again with all the cores it had, never cut to the free ones", async () => {
+test("HEY-576: a fixed lease is booked again with the 5 cores that are free, its memory whole", async () => {
   const made = await served();
   leaseOf(await acquireOf(made, { pid: 1, name: "script", jobs: 8 }));
+  const { memoryBytes } = onlyLease(made);
   press(made);
   const pending = suiteOf(made, () => {});
   await until(() => onlyLease(made).jobs === 0);
   made.world.units[3] = "agent-org-run-HEY_3";
   made.desk.hold({ pid: 3, name: "other", jobs: 7, memoryBytes: 1, at: 0 });
   calm(made);
-  assert.equal(onlyLease(made).jobs, 0, "5 cores are free, and the command runs 8");
-  made.world.dead.add(3);
-  made.desk.sweep();
-  assert.equal(leaseOf(await pending).jobs, 8);
+  const lease = leaseOf(await pending);
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [5, memoryBytes]);
 });
 
 test("HEY-552: a lease a resume books while its suite waits is marked a suite's", async () => {

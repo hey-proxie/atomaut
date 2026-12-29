@@ -4,7 +4,7 @@ import type { WideElastic } from "./ledger.types.ts";
 
 /**
  * What the running rule knows of the cores a lease's scope uses (HEY-541). `jobs` is the lease's size when last looked at, and `resizedAt` when that last changed. The window under way began at `since` and has seen at most `most`; `last` is
- * the most of the last whole window. `gaveBack` says the lease held `of` cores when it first gave some back, and `used` at most that when it last did. `wasFixed` marks a lease that was fixed before it did, and `hasParts` one whose command made scopes of its own.
+ * the most of the last whole window. `gaveBack` says the lease held `of` cores when it first gave some back, and `used` at most that when it last did. `wasFixed` marks a lease that was fixed before it did, or before it came back on fewer cores than it had (`resumed-lease.ts`), and `hasParts` one whose command made scopes of its own.
  */
 export type CoresUsed = Readonly<{ jobs: number; resizedAt?: number; since?: number; most?: number; last?: number; gaveBack?: Readonly<{ of: number; used: number }>; wasFixed?: true; hasParts?: true }>;
 

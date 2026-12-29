@@ -224,3 +224,12 @@ test("HEY-541: a wide lease that gave nothing back keeps its size once its comma
   const left = look(wide, host({ over: { scopes: [...host().scopes, part] } }), 0);
   assert.deepEqual([left.jobs, left.elastic?.most], [12, 14]);
 });
+
+test("HEY-576: a lease that came back on fewer cores, and whose command then made a scope of its own, has all it had again, and keeps it at the next look", () => {
+  const part = scopeSample({ unit: UNIT_A, scope: "agent-org-run-HEY_1-cmd-12-break-check.scope", bytes: GB, cores: 4 });
+  const withPart = host({ over: { scopes: [...host().scopes, part] } });
+  const resumed = fixed({ jobs: 6, suite: 3, elastic: { startedJobs: 3, perJobBytes: GB, workers: 12, most: 12, least: 3 }, coresUsed: { jobs: 6, wasFixed: true } });
+  const restored = look(resumed, withPart, 0);
+  assert.deepEqual([restored.jobs, restored.elastic?.startedJobs, restored.elastic?.most], [12, 12, 12]);
+  assert.equal(look(restored, withPart, 1000).jobs, 12);
+});
