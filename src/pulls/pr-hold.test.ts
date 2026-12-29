@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { holdOverFake } from "../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 import type { HoldPull } from "../plugins/fakes/pulls/pr-hold-cli.types.ts";
+import { WAIT_MARKER } from "../wait-condition/declared-waits.ts";
 import type { CycleShape } from "./pr-hold.types.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "hold-holders-"));

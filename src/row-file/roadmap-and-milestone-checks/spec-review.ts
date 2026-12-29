@@ -1,7 +1,9 @@
 /**
  * Jev's reading of a promoted row's spec: the reading itself, the decision seams it asks through, and the warning it raises on the row when the spec scores low.
  */
-import { decide, decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
+import { decisionLogPathFrom } from "../../decision-provider/decision-log-writing.ts";
+import { decisionSwitchesPath } from "../../decision-provider/project-files.ts";
+import { decide } from "../../decisions/decision-provider.ts";
 import type { DecisionDependencies } from "../../decisions/decision-provider.types.ts";
 import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../../host/host-config.ts";
 import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";

@@ -1,4 +1,4 @@
-import type { fetchClosingPullRequest } from "../claims/claim-provenance.ts";
+import type { fetchClosingPullRequest } from "../claims/claim-provenance/closing-pull-request.ts";
 
 /** Writes one piece of text to an output stream. */
 export type TextWriter = (text: string) => void;

@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 
 import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
 import { doesNameDifferRepos, similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
+import { decisionLogPathFrom, recordOutcome } from "./decision-provider/decision-log-writing.ts";
+import { decisionSwitchesPath, readSwitches } from "./decision-provider/project-files.ts";
+import { decide } from "./decisions/decision-provider.ts";
 import type { Question } from "./decisions/decision-provider.types.ts";
 import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";

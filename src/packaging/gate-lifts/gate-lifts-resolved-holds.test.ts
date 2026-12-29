@@ -12,10 +12,10 @@
 import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 
-import { WAIT_FIELDS } from "../../holds/wait-condition.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { byText } from "../../lib/text/by-text.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import { WAIT_FIELDS } from "../../wait-condition/wait-fields.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());
