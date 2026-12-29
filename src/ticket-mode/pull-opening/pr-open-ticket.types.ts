@@ -40,6 +40,10 @@ export type TicketContext = Readonly<{
    * Absent is off, and nothing is checked.
    */
   localReview?: Readonly<{ record: LocalReviewRecord | null }>;
+  /** The run's own directory on the board (`<stateDir>/tickets/<key>`), where `pr:open --hold` records a hold (HEY-561). */
+  runDirectory: string;
+  /** This invocation holds the pull request (`--hold`, HEY-561), so it is opened as a draft whatever the machine's draft policy. */
+  isHolding?: true;
   /** The ticket's After-merge lines and who runs each, which the body must name (HEY-343). Absent is none. */
   afterMerge?: readonly AfterMergeRun[];
 }>;

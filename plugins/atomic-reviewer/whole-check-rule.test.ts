@@ -18,3 +18,7 @@ test("HEY-559: the rule asks for the acceptance command, the changed files' test
 test("HEY-559: a whole-check acceptance line counts as met on a head whose checks wait only for the review", () => {
   assert.match(WHOLE_CHECK_RULE, /counts as met when the pull request's checks are green at the head, one that waits only for your review or for a hold on merging aside/);
 });
+
+test("HEY-577: the rule says a run passed only with exit code 0 and a VERDICT pass line, and that no verdict or an ended run is red", () => {
+  assert.match(WHOLE_CHECK_RULE, /A test run under the toolchain's rstest config passed only with exit code 0 and a `VERDICT pass` line: a run with no verdict, or one that was ended by a signal, is red/);
+});

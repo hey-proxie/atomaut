@@ -4,6 +4,7 @@ import type { BoardLogAsk, BoardLogRead } from "../board-log/board-log.types.ts"
 import type { FollowRouteDependencies } from "../followed-pulls/route.types.ts";
 import type { PaneTail } from "../pane-screen/pool-pane-read.types.ts";
 import type { PullRouteDependencies } from "../pull-routes/index.types.ts";
+import type { PullHoldDependencies } from "../pull-routes/pull-hold-route.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { SettingsKeyDependencies } from "../settings-view/settings-key-route.types.ts";
 import type { DoctorRead } from "./doctor-route.types.ts";
@@ -29,7 +30,7 @@ export type McpRouteDependencies = Readonly<{
   monitoringLogs?: string;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
   stateDir?: string;
-} & Pick<TrackerWriteDependencies, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "moved" | "recentlyArchived"> & Pick<PullRouteDependencies, "review" | "recorded"> & Pick<RunChangesDependencies, "queue"> & Pick<FollowRouteDependencies, "following">>;
+} & Pick<TrackerWriteDependencies, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "moved" | "recentlyArchived"> & Pick<PullRouteDependencies, "review" | "recorded"> & Pick<RunChangesDependencies, "queue"> & Pick<FollowRouteDependencies, "following"> & Pick<PullHoldDependencies, "personHold">>;
 
 /** The request an MCP route is asked: its method, its path, its parsed body and its query. */
 export type McpRequest = Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>;

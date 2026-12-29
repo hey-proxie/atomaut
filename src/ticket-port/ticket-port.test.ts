@@ -181,7 +181,7 @@ const KEPT_FOR_THE_CONTRACT = [
   "closedPullsPage", "tagExistsOn", "ensureLabel", "addLabelToRowByApi", "markPullReady", "releaseRunsOf",
   "releaseJobsOf", "changesetNamesOf", "trunkRunsOf", "annotationsOfCheckRun", "originPullOfCommit", "graphqlPoolProbeArgs",
   "boardFiledRow", "conditionalGetArgs", "pullViewArgs", "openIncidentsOf", "outsideArmListArgs", "jobLogOf", "closedIncidentsOf",
-  "createIncident", "closeIncident", "readyPullRequest", "unlabeledEventsOf", "labeledEventTimesOf", "newestCommentsOf", "removeLabelFromRow",
+  "createIncident", "closeIncident", "unlabeledEventsOf", "labeledEventTimesOf", "newestCommentsOf", "removeLabelFromRow",
   "setRowBody", "fileLabelledRow", "mainTipOf", "pullsOfBranch", "newestMergedPulls", "pullFileNamesOf", "commitShasOf", "failingCheckNamesAt",
   "checkRunSummariesAt", "mergeGroupRunsOf", "jobsOfMergeGroupRun", "actionsJobOf", "labelNamesWithPrefix", "closedClaimedRowsOf",
   "recentlyClosedRowsOf", "closedRowsCarryingLabels", "labelEventsOf", "teamRepositoriesTextOf", "lastMergeTextOf", "pullsListedIn",

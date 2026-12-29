@@ -25,6 +25,7 @@ import type { Tool } from "./protocol.types.ts";
 import { armTools } from "./pull-requests/arm-tool.ts";
 import { disarmTools } from "./pull-requests/disarm-tool.ts";
 import { followTools } from "./pull-requests/follow-tool.ts";
+import { holdTools } from "./pull-requests/hold-tools.ts";
 import { pullRerunTools } from "./pull-requests/pull-rerun-tools.ts";
 import { pullTools } from "./pull-requests/pull-tools.ts";
 import { readTools } from "./read-tools.ts";
@@ -51,7 +52,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  */
 export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: BoardToolOptions = {}): Tool[] =>
   [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...retroTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...maxTools({ board }), ...trackerTools({ board }), ...writerTools({ board }), ...checkNowTools({ board }), ...recordCheckTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
+    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...maxTools({ board }), ...trackerTools({ board }), ...writerTools({ board }), ...checkNowTools({ board }), ...recordCheckTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...holdTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
 
 /**
  * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.

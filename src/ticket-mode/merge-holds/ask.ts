@@ -130,8 +130,8 @@ export function askHoldLine(key: string, { text, answered, dropped }: AskHold): 
   return `Kept out of the merge queue until ${key}'s ask is answered: ${askCut(text)}`;
 }
 
-/** `read` of a pull request the board holds by `hold`, without the checks that are red because of an ask's hold: they are no trouble of the worker's. */
+/** `read` of a pull request the board holds by `hold`, without the checks that are red because of an ask's hold or a hold on purpose: they are no trouble of the worker's. */
 export function withoutHeldJobs(hold: Hold | undefined, read: PullFeedback): PullFeedback {
-  if (hold?.ask === undefined) return read;
+  if (hold?.ask === undefined && hold?.onPurpose === undefined) return read;
   return { ...read, failing: read.failing.filter((name) => !HOLD_OWN_JOBS.includes(name)), failures: read.failures.filter(({ name }) => !HOLD_OWN_JOBS.includes(name)) };
 }

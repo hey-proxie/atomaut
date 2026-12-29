@@ -14,9 +14,9 @@ test("states and labels are read of the team named, with the workspace's labels 
   const states = await setup.states("OPS");
   assert.deepEqual(states.map(({ name }) => name), ["Backlog", "Todo", "In Progress", "Done", "Canceled", "Duplicate"]);
   assert.deepEqual(await setup.labels("OPS"), ["Ticket mode"]);
-  assert.deepEqual(world.requests.map(({ variables }) => variables), [{ key: "OPS" }, { id: "team-OPS" }, { id: "team-OPS" }], "the team's id is read once");
+  assert.deepEqual(world.requests.map(({ variables }) => variables), [{ key: "OPS" }, { id: "team-OPS" }, { id: "team-OPS", after: null }], "the team's id is read once");
   assert.match(world.requests[1].query, /workflowStates\(first: 250, filter: \{ team: \{ id: \{ eq: \$id \} \} \}\)/);
-  assert.match(world.requests[2].query, /issueLabels\(first: 250, filter: \{ or: \[\{ team: \{ id: \{ eq: \$id \} \} \}, \{ team: \{ null: true \} \}\] \}\)/);
+  assert.match(world.requests[2].query, /issueLabels\(first: 250, after: \$after, filter: \{ or: \[\{ team: \{ id: \{ eq: \$id \} \} \}, \{ team: \{ null: true \} \}\] \}\)/);
 });
 
 test("a state is made with the type asked and the colour Linear requires, a label by its name, and an epic with no label", async () => {
@@ -50,4 +50,19 @@ test("HEY-8: an epic is sought by its exact title among the team's open tickets"
   const [asked] = world.requests.slice(-1);
   assert.deepEqual(asked.variables, { id: "team-NEW", title: "Dependency updates" });
   assert.match(asked.query, /filter: \{ team: \{ id: \{ eq: \$id \} \}, title: \{ eq: \$title \}, state: \{ type: \{ nin: \["completed", "canceled", "duplicate"\] \} \} \}/);
+});
+
+test("HEY-579: the labels are read to the last page, without the groups", async () => {
+  const sent: unknown[] = [];
+  const pages = [
+    { teams: { nodes: [{ id: "team-OPS", key: "OPS" }] } },
+    { issueLabels: { nodes: [{ name: "Goal", isGroup: true }, { name: "Speed", isGroup: false }], pageInfo: { hasNextPage: true, endCursor: "next" } } },
+    { issueLabels: { nodes: [{ name: "Bug", isGroup: false }], pageInfo: { hasNextPage: false, endCursor: "end" } } },
+  ];
+  const fetch = (async (_url: string, init: RequestInit = {}) => {
+    sent.push(JSON.parse(String(init.body)).variables);
+    return Response.json({ data: pages.shift() });
+  }) as typeof globalThis.fetch;
+  assert.deepEqual(await linearSource({ key: "k", fetch }).setup.labels("OPS"), ["Speed", "Bug"]);
+  assert.deepEqual(sent.slice(1), [{ id: "team-OPS", after: null }, { id: "team-OPS", after: "next" }]);
 });

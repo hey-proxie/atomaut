@@ -85,6 +85,11 @@ export const READY_FILE = "ready-run";
  */
 export const OPENED_FILE = "opened-pulls.jsonl";
 /**
+ * The holds on purpose of a run's pull requests (HEY-561), one JSON line a change, beside the outcome file: `pr:open --hold` appends one, and the board appends one when the owner holds or releases. The newest line for an address counts. The hook reads
+ * it to refuse the run marking a held pull request ready, and the board takes it into its own record of holds, so no worker may write it.
+ */
+export const HELD_PULLS_FILE = "held-pulls.jsonl";
+/**
  * The skill the host file's `tickets.prReview` names, beside the outcome file as a JSON string, where the PreToolUse hook reads it. Absent when the
  * machine names none, and then the hook gates no push or pull request on a review (A11-86).
  */

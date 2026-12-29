@@ -12,5 +12,6 @@ The trace ingest read all of `events.ndjson` on every run and rewrote it once an
 
 - The index is derived. When it is missing, of another version or does not match the file, it is deleted and rebuilt from the file. It is never migrated or backed up.
 - The index takes about 45% of the store's size on disk.
+- The reports read through it too (HEY-565): it also holds the rows and pull requests each event names, an index by kind and time that leaves out `gh_call` and `api_request`, and each turn's session, so it is larger than it was. An index may select more than a report wants, never less: the report's own filter decides.
 - Blanked lines take space until a person runs `compact-store`.
 - Every write to the store goes through the index's write transaction, except the OTLP receiver's appends, which the next ingest indexes.

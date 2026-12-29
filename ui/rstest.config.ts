@@ -22,6 +22,9 @@ await holdSuiteSlot({ label: `rstest (${root})` });
 
 const shared = defineToolchainConfig({ root, include: ["src/**/*.test.{ts,tsx}", "dev/**/*.test.ts", "test/**/*.test.ts"] });
 
+/** rstest does not hand a root config's plugins to its `projects`, and without the toolchain's the verdict of an ended run names only the unfinished files that had started (HEY-577). */
+const inProject = { ...hosted, plugins: shared.plugins };
+
 const workers = budgetWorkers();
 const pool = typeof shared.pool === "string" ? { type: shared.pool } : shared.pool;
 
@@ -30,8 +33,8 @@ export default {
   ...(workers !== null && { pool: { ...pool, maxWorkers: workers } }),
   reporters: [...[shared.reporters ?? []].flat(), ...runLimitReporters(process.env)],
   projects: [
-    { name: "components", ...hosted, include: ["src/**/*.test.{ts,tsx}"], setupFiles: [hostSetup, "./test/clear-tab-storage.ts"], testEnvironment: "happy-dom", tools: { swc: { jsc: { transform: { react: { runtime: "automatic" } } } } } },
-    { name: "node", ...hosted, include: ["dev/**/*.test.ts", "test/**/*.test.ts"], exclude: ["test/**/*.page.test.ts"], testEnvironment: "node" },
-    { name: "pages", ...hosted, include: ["test/**/*.page.test.ts"], testEnvironment: "node" },
+    { name: "components", ...inProject, include: ["src/**/*.test.{ts,tsx}"], setupFiles: [hostSetup, "./test/clear-tab-storage.ts"], testEnvironment: "happy-dom", tools: { swc: { jsc: { transform: { react: { runtime: "automatic" } } } } } },
+    { name: "node", ...inProject, include: ["dev/**/*.test.ts", "test/**/*.test.ts"], exclude: ["test/**/*.page.test.ts"], testEnvironment: "node" },
+    { name: "pages", ...inProject, include: ["test/**/*.page.test.ts"], testEnvironment: "node" },
   ],
 };

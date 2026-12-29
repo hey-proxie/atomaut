@@ -49,4 +49,7 @@ test("(1503 c2) with the project's rstest config the guards run under THE PROJEC
   assert.equal(short.run.ok, false, "one of two guard files ran: that is not a pass");
   assert.match(short.run.lines.join("\n"), /1 of 2 guard file/);
   assert.equal(through("VERDICT pass: 0 tests in 2 files\n").run.ok, false, "zero tests is not a pass");
+  const unfinished = through("VERDICT fail: 1 of 2 files has no result: packages/guards/b.test.ts\n");
+  assert.equal(unfinished.run.ok, false, "HEY-577: a run with a file that has no result is not a pass");
+  assert.deepEqual([unfinished.run.ran, unfinished.run.lines], [0, ["VERDICT fail: 1 of 2 files has no result: packages/guards/b.test.ts"]], "its count is not read as tests that ran, and the line is passed on");
 });

@@ -7,17 +7,18 @@
  */
 import type { ResolvedRunTicket, RunFiling, RunTicket } from "../../src/plugins/contracts/tracker-records.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
-import type { FiledReader, ProjectsLookup } from "./run-filing.types.ts";
-import { createIssueUnder, LINEAR_PRIORITIES, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
-import type { Filed, IssueLabelsLookup, IssueRead, LinearCalls, ParentIssue, Placement, Team } from "./tracker-writes.types.ts";
+import type { FiledReader, FoundLabels, LabelsSearch, ProjectsLookup } from "./run-filing.types.ts";
+import { groupedName, teamLabelId } from "./team-label.ts";
+import { createIssueUnder, LINEAR_PRIORITIES, missingTicketLabel, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
+import type { Filed, Filing, IssueRead, LinearCalls, ParentIssue, Placement, Team } from "./tracker-writes.types.ts";
 
 /**
  * Linear's {@link RunFiling}.
  * @param calls the calls to Linear
- * @param pick the board's `tickets.pick` scope
+ * @param filing the instance's ticket label and the board's `tickets.pick` scope
  */
-export const linearRunFiling = (calls: LinearCalls, pick: PickScope): RunFiling => ({
-  resolve: (ticket) => resolveIn(calls, ticket, pick),
+export const linearRunFiling = (calls: LinearCalls, filing: Filing): RunFiling => ({
+  resolve: (ticket) => resolveIn(calls, ticket, filing),
   create: (resolved, at) => createIn(calls, resolved, at),
 });
 
@@ -25,14 +26,14 @@ export const linearRunFiling = (calls: LinearCalls, pick: PickScope): RunFiling 
  * Every name `ticket` uses, found, as the input that creates it.
  * @param calls the calls to Linear
  * @param ticket the ticket as the run wrote it
- * @param pick the board's `tickets.pick` scope
+ * @param filing the instance's ticket label and the board's team scope
  */
-async function resolveIn(calls: LinearCalls, ticket: RunTicket, pick: PickScope): Promise<ResolvedRunTicket> {
-  const { team, parentId } = await placeOf(calls, ticket, pick);
+async function resolveIn(calls: LinearCalls, ticket: RunTicket, filing: Filing): Promise<ResolvedRunTicket> {
+  const { team, parentId } = await placeOf(calls, ticket, filing.pick);
   const projectId = ticket.project === null ? null : await projectIdOf(calls, ticket.project);
-  const labelIds = await Promise.all(ticket.labels.map((name) => labelIdOf(calls, name, team)));
+  const { ids: labelIds, leftOut } = await labelsFor(calls, filing, { names: ticket.labels, team });
   const placed = { ...(projectId !== null && { projectId }), ...(labelIds.length > 0 && { labelIds }), ...(parentId !== null && { parentId }) };
-  return { team: team.key, input: { title: ticket.title, description: ticket.description, priority: LINEAR_PRIORITIES[ticket.priority], teamId: team.id, ...placed } };
+  return { team: team.key, input: { title: ticket.title, description: describedWithout(ticket.description, leftOut, team), priority: LINEAR_PRIORITIES[ticket.priority], teamId: team.id, ...placed } };
 }
 
 /**
@@ -92,15 +93,32 @@ async function projectIdOf(calls: LinearCalls, name: string): Promise<string> {
 }
 
 /**
- * The id of the label named `name` that `team` can use: the team's own, else the workspace's. THROWS when there is none.
+ * The labels of `names` that `team` can use, and those it cannot, each as written. THROWS when the one it cannot use is the instance's ticket label, plainly or by its group.
  * @param calls the calls to Linear
- * @param name the label's name
+ * @param filing the board's filing settings
+ * @param filing.ticketLabel the instance's ticket label
+ * @param search what the ticket asks
+ * @param search.names the labels it names
+ * @param search.team the team it is filed in
+ */
+async function labelsFor(calls: LinearCalls, { ticketLabel }: Filing, { names, team }: LabelsSearch): Promise<FoundLabels> {
+  const found = await Promise.all(names.map(async (text) => ({ text, id: await teamLabelId(calls, { text, team }) })));
+  const leftOut = [...new Set(found.filter(({ id }) => id === null).map(({ text }) => text))];
+  if (ticketLabel !== null && leftOut.some((text) => isSameLabel(text, ticketLabel))) throw missingTicketLabel(team, ticketLabel);
+  return { ids: [...new Set(found.flatMap(({ id }) => id ?? []))], leftOut };
+}
+
+/** Whether `written` names the label the setting `set` names: the same text, or either is the other's name without its group. PURE. */
+const isSameLabel = (written: string, set: string): boolean => written === set || groupedName(written)?.name === set || groupedName(set)?.name === written;
+
+/**
+ * `description`, ending with the section that names the labels left out, or as it is when none was. A section of its own, so that nothing reads it as part of the Done-when or an After-merge list. PURE.
+ * @param description the ticket's description
+ * @param leftOut the labels the team lacks
  * @param team the team the ticket is filed in
  */
-async function labelIdOf(calls: LinearCalls, name: string, team: Team): Promise<string> {
-  const { issueLabels }: IssueLabelsLookup = await calls.query(
-    "query($name: String!) { issueLabels(first: 50, filter: { name: { eq: $name } }) { nodes { id team { id } } } }", { name });
-  const usable = issueLabels.nodes.find((label) => label.team?.id === team.id) ?? issueLabels.nodes.find((label) => label.team === null);
-  if (usable === undefined) throw new Error(`team ${team.key} has no label named ${name}`);
-  return usable.id;
+function describedWithout(description: string, leftOut: readonly string[], team: Team): string {
+  if (leftOut.length === 0) return description;
+  const names = leftOut.map((name) => `\`${name}\``).join(", ");
+  return `${description.trimEnd()}\n\n## Labels left out\n\nThe board filed this ticket without these labels, which team ${team.key} does not have: ${names}.`;
 }

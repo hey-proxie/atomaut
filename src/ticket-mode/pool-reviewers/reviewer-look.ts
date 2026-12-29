@@ -7,6 +7,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import { isReviewHeld } from "../merge-holds/on-purpose.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { isHeld } from "../paperwork/holds.ts";
@@ -83,7 +84,7 @@ async function lookStartsOf(on: ReviewedHead, given: EarlyGiven): Promise<LookSt
 
 async function isStartableOf({ ctx: context, url, state }: ReviewedHead, { posted }: PostedPart): Promise<boolean> {
   const key = `${url}@${state.head}`;
-  return !posted && !context.reviewerStarted.has(key) && !isStillBlockedAt(context, url, state) && (state.settled || await isWaitingOnlyForReview(context, url, state));
+  return !posted && !context.reviewerStarted.has(key) && !isReviewHeld(context, url) && !isStillBlockedAt(context, url, state) && (state.settled || await isWaitingOnlyForReview(context, url, state));
 }
 
 async function closeOwedOf(on: ReviewedHead): Promise<void> {

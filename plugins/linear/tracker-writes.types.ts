@@ -64,9 +64,6 @@ export type IssueCreation = Readonly<{ id: string; input: Readonly<Record<string
 /** Linear's answer to a read of teams: the teams it holds. */
 export type TeamsLookup = { teams: { nodes: Team[] } };
 
-/** Linear's answer to a read of labels by name: each label with the team it belongs to, or null when it belongs to the workspace. */
-export type IssueLabelsLookup = { issueLabels: { nodes: { id: string; team: { id: string } | null }[] } };
-
 /** Where a ticket is filed: its team, and the id of its parent, or null when it has none. */
 export type Placement = Readonly<{ team: Team; parentId: string | null }>;
 

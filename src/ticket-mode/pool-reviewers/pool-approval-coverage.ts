@@ -212,14 +212,14 @@ export async function isHeldForReviewOnly(context: PoolContext, url: string, sta
 }
 
 /**
- * Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review, a parked run's ask or `disarm`, and no person holds it on the code host. A record that cannot be read is a no.
+ * Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review, a parked run's ask, `disarm` or on purpose, and no person holds it on the code host. A record that cannot be read is a no.
  * @param context The pool context.
  */
 function isBoardOwnHold(context: PoolContext, url: string, state: ReviewState): boolean {
   if (holdLabelsOf(state).join(',') !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
   const hold = recordedHolds(context.settings.stateDir)?.[url];
   if (hold === undefined || hold.person !== undefined) return false;
-  return hold.review !== undefined || hold.ask !== undefined || hold.byHand !== undefined;
+  return hold.review !== undefined || hold.ask !== undefined || hold.byHand !== undefined || hold.onPurpose !== undefined;
 }
 
 /**

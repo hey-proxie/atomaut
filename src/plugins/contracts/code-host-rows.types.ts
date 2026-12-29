@@ -219,7 +219,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   isIssueOnBoard(issueNumber: number, options: { read: ReadGh; tracker?: RowsTracker }): boolean;
   boardItemOf(issueNumber: number, read: ReadGh, tracker: RowsTracker): any | undefined;
 
-  pullRequestFieldsOf(request: { repo: string; number: number; fields: string; run: RowsRun }): Record<string, any> | null;
+  pullRequestFieldsOf(request: { repo: string; number: number | string; fields: string; run: RowsRun }): Record<string, any> | null;
 
   queueEntriesOf(request: { repo: string; branch: string; run: RowsRun }): QueueEntry[];
   mergeGroupRunCountOf(request: { repo: string; sha: string; run: RowsRun }): number;

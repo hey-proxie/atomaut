@@ -9,7 +9,7 @@ import type { PullRequestFieldsRequest } from "./pull-request-fields.types.ts";
  * proof, so the caller notes it and reads no further edge from that pull request.
  * @param read the pull request to read
  * @param read.repo the repository, as `owner/name`
- * @param read.number the pull request's number in that repository
+ * @param read.number the pull request's number in that repository, or its head branch
  * @param read.fields the `--json` list of fields to read
  * @param read.run the executor that runs `gh`
  */

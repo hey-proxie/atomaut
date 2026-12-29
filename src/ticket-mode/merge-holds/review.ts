@@ -107,10 +107,14 @@ export async function didSettleClosedReviewHold(context: PoolContext, url: strin
   return true;
 }
 
+/** What a pull request held on purpose (HEY-561) reads in place of `awaiting review`: no review of it starts. */
+const HELD_REVIEW_LINE = "held on purpose, not reviewed until it is released";
+
 /** The review `lines` of the pull requests, by address, with a review's or an ask's hold said after the line of each one whose run on `context` is not finished: a finished run's card says it by its queue note, and one a round is due for does not show that. */
 export function withBoardHolds(context: PoolContext, lines: readonly (readonly [string, string])[]): (readonly [string, string])[] {
   const holds = recordedHolds(context.settings.stateDir) ?? {};
   return lines.map(([url, line]) => {
+    if (holds[url]?.onPurpose !== undefined && line.startsWith("awaiting review")) return [url, HELD_REVIEW_LINE];
     const note = heldBy(context, url)?.phase === "finished" ? null : boardNoteOf(holds[url]);
     return [url, note === null ? line : `${line}; ${note}`];
   });

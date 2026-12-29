@@ -181,7 +181,7 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
 
-/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, the leases that hold too little, those their CPU quota holds back, those that use far fewer cores than they have or had, those that give cores back and the asks that wait when there are any. */
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, what each lease has booked and uses, the leases that hold too little, those their CPU quota holds back, those that use far fewer cores than they have or had, those that give cores back and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
   const waiting = desk.waiting();
@@ -189,7 +189,8 @@ function budget({ desk, socket, message }: Call): void {
   const parked = parkedIn(desk.leases());
   const givingBack = desk.givingBack();
   const idleCores = idleLeases(desk.leases());
-  sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }) });
+  const leases = desk.leaseMemory();
+  sendLine(socket, { ok: true, ...(givingBack.length > 0 && { givingBack }), budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length > 0 && { small }), ...(heldBack.length > 0 && { heldBack }), ...(waiting.length > 0 && { waiting }), ...(parked.length > 0 && { parked }), ...(idleCores.length > 0 && { idleCores }), ...(leases.length > 0 && { leases }) });
 }
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */

@@ -22,27 +22,51 @@ import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
 import { checkCacheDirectory } from "../src/lib/test-runs/check-stamp.ts";
 import { isRunRefused, markPathOf } from "../src/test-host/run-refusal.ts";
 import type { TestSelection } from "./rstest/index.types.ts";
-import type { ReportEntry, ReportFile, ReportSummary, ReusePlan, ReuseRecord, ReuseRunInput, RunWork, SaveRunInput, SelectedTests } from "./test-reuse.types.ts";
+import type { HeldRun, ReportEntry, ReportFile, ReportSummary, ReusePlan, ReuseRecord, ReuseRunInput, RunWork, SaveRunInput, SelectedTests } from "./test-reuse.types.ts";
 
 /** The version of the record's shape: a record of another version is not read. */
 export const RECORD_FORMAT = 2;
 export { SUMMARY_REPORT_ENV } from "../src/test-host/run-refusal.ts";
 const UNREADABLE = "unreadable";
+/** The most files without a result one line names, as the toolchain's verdict line does. */
+const NAMED_FILES_CAP = 20;
 /** The permission bits a test can tell apart: a file that is executable is not the same file as one that is not. */
 const EXECUTABLE_BITS = 0o111;
 
 /**
  * Run the tests of `arguments_` (its `selection`) that are not reused (all of the suite when it fell back and nothing is reused) through its `run`, in the checkout at its `root`. A run that finished leaves the record the
- * next run reuses from; one that was killed, or left no report, leaves the old record as it was. Answers the exit status.
+ * next run reuses from; one that was killed, or left no report, leaves the old record as it was. A run that exits 0 and has no result for a file it was asked to run is not a pass (HEY-577): it answers 1 and `say`s why. Answers the exit status.
  */
 export function runWithReuse(arguments_: ReuseRunInput): number {
   const { root, reuse } = arguments_;
   const work = workOf(arguments_.selection, reuse);
   if (work.kind === "nothing") return skipRun(root, reuse);
-  const summaryPath = reuse?.writes === true ? reserveSummaryPath(root) : null;
-  const status = arguments_.run(work.kind === "suite" ? [] : work.files, summaryPath);
-  if (reuse !== undefined && summaryPath !== null) didSaveRun({ root, reuse, exitStatus: status, summaryPath });
-  return status ?? 1;
+  const summaryPath = reserveSummaryPath(root);
+  const files = work.kind === "suite" ? [] : work.files;
+  const exitStatus = heldToItsFiles({ status: arguments_.run(files, summaryPath), files, summaryPath, say: arguments_.say });
+  if (reuse?.writes === true) didSaveRun({ root, reuse, exitStatus, summaryPath });
+  else removeReport(summaryPath);
+  return exitStatus ?? 1;
+}
+
+/** The exit status of a run that ended with `status` and was asked for `files` (the whole suite when there are none): 1 in place of a 0 that the report at `summaryPath` does not bear out, after `say`ing why. */
+function heldToItsFiles({ status, files, summaryPath, say }: HeldRun): number | null {
+  if (status !== 0) return status;
+  const verdict = unfinishedVerdict(textOf(summaryPath), files);
+  if (verdict === null) return status;
+  say(verdict);
+  return 1;
+}
+
+/** The red line for a run that exited 0 with the report `text` and was asked for `files`, or null when the report has a result for each. A whole-suite run names no file, so it needs only a report. */
+export function unfinishedVerdict(text: string, files: readonly string[]): string | null {
+  const reported = readReport(text)?.reported;
+  if (reported === undefined) return "VERDICT fail: the run exited 0 and left no report of its test files, so it is not a pass";
+  const missing = files.filter((file) => !reported.includes(file));
+  if (missing.length === 0) return null;
+  const more = missing.length - NAMED_FILES_CAP;
+  const named = `${missing.slice(0, NAMED_FILES_CAP).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `VERDICT fail: ${missing.length} of ${files.length} file${files.length === 1 ? "" : "s"} ${missing.length === 1 ? "has" : "have"} no result: ${named}`;
 }
 
 /** What `selection` leaves to run once `reuse` has skipped what it may. */
@@ -151,7 +175,7 @@ const summarise = (files: unknown): ReportSummary | null => {
   if (!Array.isArray(files)) return null;
   const entries = files.filter((file): file is ReportEntry => typeof file?.testPath === "string");
   const passed = entries.filter((file) => NOTHING_FAILED.has(String(file.status))).map((file) => file.testPath);
-  return { passed, failed: entries.length - passed.length };
+  return { passed, failed: entries.length - passed.length, reported: entries.map((file) => file.testPath) };
 };
 
 /** The record in the checkout at `root`, or null when there is none, it cannot be read, or it is of another format. */

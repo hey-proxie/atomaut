@@ -224,3 +224,15 @@ test("HEY-403: an index another process has locked while making it is waited for
   opened(path, (index) => assert.equal(index.has("a"), true));
   await holder.terminate();
 });
+
+test("HEY-565: an index of version 1 is built again, the run says why, and a correction its last run died in is finished", () => {
+  const path = killedAt("append");
+  const database = openIndexDatabase(path);
+  database.db.exec("DROP TABLE about; PRAGMA user_version = 1");
+  database.db.close();
+  using index = openTraceIndex(path);
+  assert.equal(index.rebuilt(), "the index is of version 1, not 2");
+  assert.deepEqual(idsOf(path), ["a", "b", "c"]);
+  assert.equal(linesOf(path).length, 3, "the superseded line is blanked, not left as a duplicate");
+  assert.equal(index.duplicates().extra, 0);
+});

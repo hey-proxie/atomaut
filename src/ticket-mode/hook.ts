@@ -17,7 +17,7 @@ import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./
 import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { GH_OPEN, reviewedVerdict } from "./hook/pre-pr-review.ts";
-import { ownReadyRefusal, readyRefusal } from "./hook/ready-refusals.ts";
+import { heldReadyRefusal, ownReadyRefusal, readyRefusal } from "./hook/ready-refusals.ts";
 import { ALLOW, errorLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
 import type { HookResult, Refusal } from "./hook/refusal.types.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
@@ -28,6 +28,7 @@ import type { ToolVerdictOptions } from "./hook/tool-verdicts.types.ts";
 import { PAPERWORK_COMMAND, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
 import type { PaperworkAnswer } from "./paperwork/command-read.types.ts";
 import type { PullNow } from "./pull-now-command.types.ts";
+import { heldUrls, readHeldPulls } from "./pull-opening/held-pulls.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
 import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./pull-reading/opened-record.ts";
 import type { OpenedPull } from "./pull-reading/opened-record.types.ts";
@@ -165,7 +166,8 @@ function readFolderSettings(ticketDirectory: string): FolderSettings {
   const record = readOpenedRecord(ticketDirectory);
   const unreadable = record.problem === null ? undefined : `ticket:hook: ${record.problem}, so only the pull requests it did read may be marked ready by URL.`;
   const search = searchRootsIn(ticketDirectory);
-  return { refusals: machine.refusals, connectors: allowed.connectors, hostPrograms: guarded.paths, searchRoots: search.roots, opened: record.pulls.map(({ url }) => url), notes: [machine.note, allowed.note, guarded.note, unreadable, search.note] };
+  const heldPulls = readHeldPulls(ticketDirectory);
+  return { held: { urls: heldUrls(heldPulls), problem: heldPulls.problem }, refusals: machine.refusals, connectors: allowed.connectors, hostPrograms: guarded.paths, searchRoots: search.roots, opened: record.pulls.map(({ url }) => url), notes: [machine.note, allowed.note, guarded.note, unreadable, search.note] };
 }
 
 function resolvedInput(input: Record<string, unknown>): Record<string, unknown> {
@@ -175,7 +177,7 @@ function resolvedInput(input: Record<string, unknown>): Record<string, unknown> 
 function toolOptions(ticketDirectory: string, payload: ToolPayload, folder: FolderSettings): ToolVerdictOptions {
   return {
     machine: folder.refusals, connectors: folder.connectors, approved: approvedPulls(ticketDirectory), publish: publishConnectors(ticketDirectory) ?? undefined,
-    searchRoots: folder.searchRoots, ready: existsSync(join(ticketDirectory, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDirectory, WRITER_FILE)),
+    searchRoots: folder.searchRoots, held: folder.held, ready: existsSync(join(ticketDirectory, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDirectory, WRITER_FILE)),
     grants: writerGrants(ticketDirectory), ...createdRecord(ticketDirectory), ticketDir: ticketDirectory, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
     defaultBranch: () => defaultBranchOf((commandArguments) => gitIn(payload.cwd, commandArguments)),
   };
@@ -332,11 +334,11 @@ function mcpToolVerdict(toolName: string, input: Record<string, unknown>, option
 
 /** The verdict on the Bash tool called with `input`: the command's early refusals first, then the machine's refusal list, `options`' own refusals among them. */
 function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
-  const { machine = [], approved = [], ready = false, opened = [], hostPrograms = [], ticketDir: ticketDirectory, cwd } = options;
+  const { machine = [], approved = [], ready = false, opened = [], held = { urls: [], problem: null }, hostPrograms = [], ticketDir: ticketDirectory, cwd } = options;
   const command = String(input.command ?? "");
   const early = bashEarlyRefusal(command, options);
   if (early !== null) return early;
-  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), boardFileWriteRefusal({ ticketDir: ticketDirectory, cwd }), BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
+  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), heldReadyRefusal(held.urls, held.problem), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), boardFileWriteRefusal({ ticketDir: ticketDirectory, cwd }), BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
     .find(refuses(command));
   return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n", 1)[0].slice(0, 120)}`) : ALLOW;
 }

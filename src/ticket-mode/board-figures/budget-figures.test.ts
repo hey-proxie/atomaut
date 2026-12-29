@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import type { ServiceSample } from "../host-pressure/sample.types.ts";
-import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { keptWords } from "../jobserver/waiting.ts";
 import { ask, lease } from "./budget-figures.test.support.ts";
 import { budgetSamples, cleanedName, MAX_NAMES, sentNames } from "./budget-figures.ts";
@@ -126,4 +126,41 @@ test("HEY-553: the memory held for each service no lease covers is sent by its n
   assert.deepEqual(valuesOf(next, "atomaut_memory_services_bytes"), { "atomaut-herdr": 0, "atomaut-ticket-dev": 0 });
   const unread = view([], { sample: { at: 0, unavailable: "no /proc", cores: 16, freeBytes: GB } });
   assert.deepEqual(valuesOf(figures({ host: unread }), "atomaut_memory_services_bytes"), {});
+});
+
+test("HEY-560: what the leases of a name hold in their scopes is sent beside what they booked, and nothing where it cannot be seen", () => {
+  const ledger = [lease({ scope: "one.scope" }), lease({ id: "l2", scope: "two.scope" }), lease({ id: "l3" }), lease({ id: "l4", name: "lint" })];
+  const scopes = [scopeSample({ unit: "u", scope: "one.scope", bytes: GB }), scopeSample({ unit: "u", scope: "two.scope", bytes: 2 * GB })];
+  const seen = figures({ host: view(ledger, { sample: hostSample({ scopes }) }) });
+  assert.deepEqual(valuesOf(seen, "atomaut_memory_lease_used_bytes"), { build: 3 * GB });
+  const unread = view(ledger, { sample: { at: 0, unavailable: "no /proc", cores: 16, freeBytes: GB } });
+  assert.deepEqual(valuesOf(figures({ host: unread }), "atomaut_memory_lease_used_bytes"), {});
+});
+
+test("HEY-560: a use that is not seen is owed no 0 while its lease is held, and one that has gone is", () => {
+  const scopes = [scopeSample({ unit: "u", scope: "one.scope", bytes: GB })];
+  const held = lease({ scope: "one.scope" });
+  const seen = view([held], { sample: hostSample({ scopes }) });
+  const earlier = sentNames(figures({ host: seen }));
+  const unseen = view([held]);
+  assert.deepEqual(valuesOf(figures({ host: unseen, earlier }), "atomaut_memory_lease_used_bytes"), {});
+  assert.deepEqual(valuesOf(figures({ earlier }), "atomaut_memory_lease_used_bytes"), { build: 0 });
+});
+
+test("HEY-560: the commands that wait for memory are counted, and one short of cores is not", () => {
+  const waits = [ask({}), ask({ reason: "waits for memory: the host has 1 GB available" }), ask({ freeJobs: 0, reason: "waits for CPU: asks for 2 jobs, 0 free" })];
+  assert.deepEqual(valuesOf(figures({ waits }), "atomaut_memory_waits"), { "": 2 });
+  assert.deepEqual(valuesOf(figures({}), "atomaut_memory_waits"), { "": 0 });
+});
+
+test("HEY-560: a name whose used bytes move under other is sent a 0 of its own", () => {
+  const letters = "abcdefghijklmnopqrstu".split("");
+  const ledger = letters.map((name) => lease({ id: name, name, scope: `${name}.scope` }));
+  const scopes = letters.map((name, index) => scopeSample({ unit: "u", scope: `${name}.scope`, bytes: index + 1 }));
+  const sample = hostSample({ scopes });
+  const host = view(ledger, { sample });
+  const first = view(ledger.slice(0, 1), { sample });
+  const earlier = sentNames(figures({ host: first }));
+  const used = valuesOf(figures({ host, earlier }), "atomaut_memory_lease_used_bytes");
+  assert.deepEqual([used.a, used.other], [0, 3]);
 });

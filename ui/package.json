@@ -22,7 +22,7 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@emnapi/runtime": "1.11.3",
-    "@hey-proxie/toolchain": "0.19.5",
+    "@hey-proxie/toolchain": "0.21.0",
     "@rstest/core": "0.12.6",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

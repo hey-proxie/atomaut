@@ -15,7 +15,7 @@ export type { Start } from "./hold-ceiling.types.ts";
 const MS_PER_SECOND = 1000;
 
 /**
- * As `sh`, until the process `caller` is gone: and when it has held its slot for `ceiling` seconds, or has stood idle ({@link IDLE_FUNCTIONS}, HEY-506), record it, say why, send it `SIGTERM`, and after `grace` seconds, or as
+ * As `sh`, until the process `caller` is gone: and when it has held its slot for `ceiling` seconds, or has stood idle ({@link IDLE_FUNCTIONS}, HEY-506), record it, say why, send it and everything it started `SIGTERM` (so that an rstest under it names the files that had not finished, HEY-577), and after `grace` seconds, or as
  * soon as it is gone, `SIGKILL` it and everything it started. A caller that has died and has not been reaped (state `Z`) is gone too, though `kill -0` still finds it.
  *
  * The ending runs in a subshell, which keeps fd 9 (the lock of `HOLD_SCRIPT`): a caller that exits on `SIGTERM` kills its holder from its exit handler, and the subshell still
@@ -45,7 +45,7 @@ end_caller() {
   printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$caller" "$held" "$slot" "$label" >> "$log"
   (printf '%s\\n' "$message" >&2) 9>&- &
   tree=$(descendants "$caller")
-  kill -TERM "$caller" 2>/dev/null
+  kill -TERM "$caller" $tree 2>/dev/null
   now; stop=$((up + grace))
   while alive "$caller"; do
     now; [ "$up" -gt "$stop" ] && break

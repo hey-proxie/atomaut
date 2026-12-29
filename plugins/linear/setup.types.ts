@@ -17,7 +17,7 @@ export type StateSummary = Readonly<{ name: string; type: string }>;
 export type WorkflowStatesLookup = { workflowStates: { nodes: StateSummary[] } };
 
 /** Linear's answer to a read of the labels a team and the workspace hold. */
-export type LabelsLookup = { issueLabels: { nodes: { name: string; isGroup: boolean }[] } };
+export type LabelsLookup = { issueLabels: { nodes: { name: string; isGroup: boolean }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } };
 
 /** The team and title an epic is looked up by. */
 export type EpicSearch = Readonly<{ id: string; title: string }>;

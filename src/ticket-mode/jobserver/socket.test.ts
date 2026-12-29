@@ -202,3 +202,14 @@ test("HEY-528: wide goes with an acquire and workers with a hold, so a restarted
   await client.hold({ ...hold, elastic: { ...elastic, workers: 6 } });
   assert.equal(desk.leases()[1].elastic?.workers, 6);
 });
+
+test("HEY-560: the budget answer says what each lease booked and uses, and has no leases when there are none", async () => {
+  const { path } = await served();
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  const before = await client.budget(1);
+  assert.equal(before.leases, undefined);
+  leaseOf(await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 10 }, () => {}));
+  const after = await client.budget(1);
+  assert.deepEqual(after.leases, [{ name: "suite", unit: UNIT_A, bookedBytes: 10 }]);
+});

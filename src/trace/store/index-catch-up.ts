@@ -6,7 +6,7 @@ import { fstatSync, fsyncSync, readSync, statSync, writeSync } from "node:fs";
 
 import { NO_USAGE_RECORD, type TraceEvent } from "./event-types.ts";
 import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
-import type { CorrectionIntent, IndexedLocation, IndexedRange, Keys, KeysReader, Line, MetaRow, Target } from "./index-catch-up.types.ts";
+import type { CorrectionIntent, HeldLine, IndexedLocation, IndexedRange, Keys, KeysReader, Line, MetaRow, NamedSubject, Numbered, Target } from "./index-catch-up.types.ts";
 import { eachLine, idOfLine, NEWLINE_BYTE } from "./store-reading.ts";
 import { eventOfStoredText } from "./stored-form.ts";
 import { hourOf, isTold } from "./wake-outcomes.ts";
@@ -16,7 +16,7 @@ import { hourOf, isTold } from "./wake-outcomes.ts";
  * looked up by session, and a session has one of them per compaction and thousands of others.
  */
 const KEYS: Record<string, KeysReader> = {
-  turn: (event) => ({ owner: event.transcript ?? null, wake: event.wakeId ?? null }),
+  turn: (event) => ({ owner: event.transcript ?? null, wake: event.wakeId ?? null, session: event.session ?? null }),
   gh_call: (event) => ({ owner: event.sessionId ?? null, waiting: Number(event.keyedBy === "none" && Boolean(event.sessionId || event.unkeyed !== "script")) }),
   wake: (event) => ({ owner: event.session ?? null, waiting: Number(!isTold(event.outcome)) }),
   compaction: (event) => ({ owner: event.transcript ?? null, waiting: Number(event.unmeasured === NO_USAGE_RECORD) }),
@@ -66,15 +66,31 @@ function indexText(target: Target, line: Buffer, location: Location): string {
 /** Adds a `line` to the index of `target`, or moves the entry of its id to it. */
 function indexLine(target: Target, line: Line): void {
   const { event, offset, length } = line;
-  const { kind, at, owner, wake, waiting } = keysOf(event);
-  const added = target.index.statement("INSERT OR IGNORE INTO events (id, kind, at, owner, wake, waiting, offset, length) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(event.id, kind, at, owner, wake, waiting, offset, length);
-  if (Number(added.changes) === 1) countCall(target.index, event);
-  else replaceEntry(target, line);
+  const { kind, at, owner, wake, session, waiting } = keysOf(event);
+  const added = target.index.statement("INSERT OR IGNORE INTO events (id, kind, at, owner, wake, session, waiting, offset, length) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(event.id, kind, at, owner, wake, session, waiting, offset, length);
+  if (Number(added.changes) !== 1) return replaceEntry(target, line);
+  countCall(target.index, event);
+  nameSubjects(target.index, { rowid: added.lastInsertRowid, event });
+}
+
+/**
+ * Keeps in `index` which rows and pull requests the `event` at `rowid` names, whatever the repository: more than a report wants, which its own filter then narrows. An entry a correction made wrong is left, for the same reason.
+ */
+function nameSubjects(index: IndexDatabase, { rowid, event }: Numbered): void {
+  nameSubject(index, { rowid, subject: "row", numbers: [event.row, ...(event.rows ?? []), ...(event.touchedRows ?? [])] });
+  nameSubject(index, { rowid, subject: "pr", numbers: [event.pr, ...(event.prs ?? []), ...(event.touchedPrs ?? [])] });
+}
+
+function nameSubject(index: IndexDatabase, { rowid, subject, numbers }: NamedSubject): void {
+  for (const number of numbers) {
+    if (typeof number === "number") index.statement("INSERT OR IGNORE INTO about (subject, number, event) VALUES (?, ?, ?)").run(subject, number, rowid);
+  }
 }
 
 function keysOf(event: TraceEvent): Keys {
   const kind = event.kind ?? null;
-  return { kind, at: event.at ?? null, owner: null, wake: null, waiting: 0, ...KEYS[kind as string]?.(event) };
+  return { kind, at: event.at ?? null, owner: null, wake: null, session: null, waiting: 0, ...KEYS[kind as string]?.(event) };
 }
 
 function countCall(index: IndexDatabase, event: TraceEvent): void {
@@ -84,13 +100,14 @@ function countCall(index: IndexDatabase, event: TraceEvent): void {
 
 /** A second line of a held id: the entry in `index` moves to it (`event` at `offset`, of `length` bytes), and the first line of `store` is blanked (a correction) or recorded (a duplicate). */
 function replaceEntry({ index, store }: Target, { event, offset, length }: Line): void {
-  const held = index.statement("SELECT offset, length FROM events WHERE id = ?").get(event.id) as Location;
+  const held = index.statement("SELECT rowid, offset, length FROM events WHERE id = ?").get(event.id) as HeldLine;
   const intent = index.statement("SELECT offset FROM corrections WHERE id = ?").get(event.id) as CorrectionIntent | undefined;
   if (intent?.offset === held.offset) blank(store, event.id, held);
   else index.statement("INSERT OR IGNORE INTO duplicates (id, offset) VALUES (?, ?)").run(event.id, held.offset);
   index.statement("DELETE FROM corrections WHERE id = ?").run(event.id);
-  const { kind, at, owner, wake, waiting } = keysOf(event);
-  index.statement("UPDATE events SET kind = ?, at = ?, owner = ?, wake = ?, waiting = ?, offset = ?, length = ? WHERE id = ?").run(kind, at, owner, wake, waiting, offset, length, event.id);
+  const { kind, at, owner, wake, session, waiting } = keysOf(event);
+  index.statement("UPDATE events SET kind = ?, at = ?, owner = ?, wake = ?, session = ?, waiting = ?, offset = ?, length = ? WHERE id = ?").run(kind, at, owner, wake, session, waiting, offset, length, event.id);
+  nameSubjects(index, { rowid: held.rowid, event });
 }
 
 /** Overwrites the superseded line of `id` with newlines, only in the file of `store` that was opened and only where the bytes at `location` are still a line of it, or what a killed run left of blanking one. */

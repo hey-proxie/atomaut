@@ -11,7 +11,7 @@ import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { AnswersFile } from "../session-asks/session-answers.types.ts";
 import { LIFTING_OUTCOMES, parksClearOfMerge, withAsks } from "./ask.ts";
-import type { Hold, HoldChanges, Holds, ReviewHold } from "./decide.types.ts";
+import type { Hold, HoldChanges, Holds, PurposeHold, ReviewHold } from "./decide.types.ts";
 
 /** The difference between the holds the `queue`, the people and the asks the session has not answered by `answers` want and those the board has `recorded`. */
 export function holdChanges(queue: Queue, recorded: Holds, answers: AnswersFile): HoldChanges {
@@ -35,8 +35,11 @@ function wantedByRecord(held: Holds): [string, string][] {
   return Object.entries(held).flatMap(([url, hold]) => (isForSomeone(hold) || hold.review !== undefined || hold.ask !== undefined ? [[url, hold.key]] : []));
 }
 
-/** Whether a hold is a person's: `person` on the code host, or `byHand` by `disarm`. PURE. */
-export const isForSomeone = ({ person, byHand }: Hold): boolean => person !== undefined || byHand !== undefined;
+/** Whether a hold is a person's or a purpose's, which no round ends: `person` on the code host, `byHand` by `disarm`, or `onPurpose`. PURE. */
+export const isForSomeone = ({ person, byHand, onPurpose }: Hold): boolean => person !== undefined || byHand !== undefined || onPurpose !== undefined;
+
+/** The line of a hold on purpose, on a card and in a refusal: its `reason`, and `who` asked for it. PURE. */
+export const purposeHoldLine = ({ reason, who }: PurposeHold): string => `Held on purpose: waiting for ${reason} (held by ${who ?? "the run"}). release_pr ends it`;
 
 /** The card's line for a review's hold: `by` asked for changes at `head`, or `by` is null while `head` is reviewed again. PURE. */
 export function reviewHoldLine({ head, by }: ReviewHold): string {

@@ -163,8 +163,21 @@ function stackRequestOf(state: FakeStackMerges, calls: string[]): Required<Pick<
  * @param pulls every pull request the fake holds, by address
  * @param calls where each read is recorded
  */
-export function queuesOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure" | "holdFromQueue">> {
-  return { ...queueFailureOf(state, pulls, calls), ...holdOf(state, pulls, calls) };
+export function queuesOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure" | "holdFromQueue" | "setDraft">> {
+  return { ...queueFailureOf(state, pulls, calls), ...holdOf(state, pulls, calls), ...draftOf(pulls, calls) };
+}
+
+/** `setDraft` over `pulls`, noted in `calls`. A pull request whose full record the fake cannot read keeps no draft state. */
+function draftOf(pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "setDraft">> {
+  return {
+    async setDraft(url, isDraft) {
+      calls.push(`setDraft ${url} ${isDraft}`);
+      const pull = pulls.get(url);
+      if (pull === undefined) throw new Error(`fake code host: no pull request ${url}`);
+      if (pull.record !== null) pull.record = { ...pull.record, draft: isDraft };
+      return true;
+    },
+  };
 }
 
 function queueFailureOf(state: FakeQueues, pulls: Pulls, calls: string[]): Required<Pick<CodeHost, "readQueueFailure">> {

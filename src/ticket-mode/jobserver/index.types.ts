@@ -6,6 +6,7 @@ import type { GivingBack } from "./called-back.types.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { CoresUsed, IdleCores } from "./idle-cores.types.ts";
+import type { LeaseMemory } from "./lease-memory.types.ts";
 import type { RecentUse } from "./memory-return.types.ts";
 import type { ParkedWords } from "./parking.types.ts";
 
@@ -66,8 +67,8 @@ export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?
 /** The answer to a release: whether it was done, and the reason when it was not. */
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
-/** A budget, with the leases that hold too little (HEY-291), those their CPU quota holds back (HEY-501) and the asks that wait (HEY-306) when there are any. */
-export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[]; givingBack?: readonly GivingBack[]; idleCores?: readonly IdleCores[] }>;
+/** A budget, with what each lease has booked and uses (HEY-560), the leases that hold too little (HEY-291), those their CPU quota holds back (HEY-501) and the asks that wait (HEY-306) when there are any. */
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; heldBack?: readonly HeldBack[]; waiting?: readonly WaitingAsk[]; held?: Held; parked?: readonly ParkedWords[]; givingBack?: readonly GivingBack[]; idleCores?: readonly IdleCores[]; leases?: readonly LeaseMemory[] }>;
 
 /** What the leases hold together, and the live runs with the cores they hold (HEY-446). An older board does not say. */
 export type Held = Readonly<{ jobs: number; memoryBytes: number; runs: number; runCores: number }>;

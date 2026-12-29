@@ -50,7 +50,7 @@ const isOrgHost = (host: object | null): boolean => shellContext({}, "/home/me",
 /** Linear as the tracker's rows ask it: the workspace's one team, FAKE, and the ticket FAKE-1; `init` carries the query. Nothing reaches the network. */
 const linear: typeof fetch = async (_url, init) => {
   const { query } = JSON.parse(String(init?.body)) as QueryBody;
-  const data = query.includes("issueLabels") ? { issueLabels: { nodes: [{ name: "Ticket mode", isGroup: false }] } }
+  const data = query.includes("issueLabels") ? { issueLabels: { nodes: [{ name: "Ticket mode", isGroup: false }], pageInfo: { hasNextPage: false, endCursor: null } } }
     : (query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } });
   return Response.json({ data }, { status: 200 });
 };

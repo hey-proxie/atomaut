@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { briefWith, clones, PR_REVIEW, READ, reviewed, ticket } from "./brief-fixture.ts";
+import { draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { briefText, reviewBriefText } from "./worker-files.ts";
 
 test("a run stacked on its blockers is told to branch from one, to open no pull request until it merged, and say which, and they leave the waited-on list", () => {
@@ -184,4 +186,12 @@ test("HEY-423: step 6 says the pull request is opened only with pr:open, over an
   const options = { ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", notes };
   assertOnlyPrOpen(briefText({ ...options, drafts: true }), notes);
   assertOnlyPrOpen(briefText({ ...options, drafts: false }), notes);
+});
+
+test("HEY-561: the step that opens the pull request says when to hold it, whether pull requests are opened ready or as drafts", () => {
+  const given = { ticket: { key: "NBF-1", url: "https://linear.app/x/issue/NBF-1" }, prOpenCommand: "pr:open", prReview: null, keywords: DEFAULT_KEYWORDS } as unknown as Parameters<typeof readyPullRequestStep>[0];
+  for (const step of [readyPullRequestStep(given), draftPullRequestStep(given)]) {
+    assert.match(step, /must not merge until something else has happened, open it with `--hold "<what it waits for>"`/);
+    assert.match(step, /Never use it for unfinished work/);
+  }
 });

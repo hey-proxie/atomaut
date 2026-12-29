@@ -15,7 +15,7 @@ This replaces the order in ADR 0038. Its parking of a lease stands.
 
 ## Consequences
 
-- A free slot can stand empty while every run that wants it waits for cores. A test run that named a least number of cores comes back with what is free, so this lasts only while the host is full. A lease that must get back all it had can leave some cores unused while they are gathered for it.
+- A free slot can stand empty while every run that wants it waits for cores. A test run that named a least number of cores comes back with what is free, so this lasts only while the host is full. A lease that must get back all it had ([ADR 0043](0043-a-suite-starts-when-the-jobserver-leases-it-its-least-cores.md) says which) can leave some cores unused while they are gathered for it.
 - A run can book its cores and lose the slot to a quicker one. It gives them back at once and tries again.
 - The limit of 5 minutes, after which a run went on without admission, is gone: a run that waits for cores no longer keeps a slot from anybody.
 - With no board, or one of an earlier release that refuses to park, a run waits for its slot as it did before.

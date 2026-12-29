@@ -85,7 +85,7 @@ describe("a holder that does nothing is ended, and one that works or waits is no
       const [[, pid, heldMs, slot, label], ...more] = idleEnds(made.directory);
       assert.deepEqual([more.length, pid, slot, label], [0, String(made.run.pid), "0", `ticket HEY-TEST · ${mode}`]);
       assert.ok(Number(heldMs) >= SHORT_IDLE_MS - 1000, `held ${heldMs} ms`);
-      assert.match(made.said(), new RegExp(String.raw`^suite-slots: this run held slot 0 and used next to no CPU for 0m03s, so it is being ended to let others run \(HEY-506\): ticket HEY-TEST · ${mode}$`, "m"));
+      assert.match(made.said(), new RegExp(String.raw`^suite-slots: this run held slot 0 and used next to no CPU for 0m03s, so it is being ended to let others run \(HEY-506\): ticket HEY-TEST · ${mode}; the test files that had not finished are named in the run's VERDICT line below; no such line means the run is red$`, "m"));
       assert.match(slotReport({ dir: made.directory, hours: 1 }), new RegExp(`runs ended idle: 1\\nended idle: .+, pid ${made.run.pid}, slot 0, \`ticket HEY-TEST · ${mode}\``));
     });
   }

@@ -11,6 +11,7 @@
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { isReviewHeld } from "../merge-holds/on-purpose.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
@@ -39,7 +40,7 @@ const ASKED = new WeakMap<PoolContext, Map<string, Ask>>();
  * @param reads what the host said of each pull request the run watches, by address
  */
 export function startOwedReviews(context: PoolContext, entry: Entry, reads: ReadonlyMap<string, PullFeedback>): void {
-  for (const owed of owedReviews(entry, reads, context.reviewerStarted)) askOnce(context, entry, owed);
+  for (const owed of owedReviews(entry, reads, context.reviewerStarted)) if (!isReviewHeld(context, owed.url)) askOnce(context, entry, owed);
 }
 
 /**

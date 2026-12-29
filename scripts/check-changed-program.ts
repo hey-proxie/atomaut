@@ -39,8 +39,8 @@ const PLAN_MAX_BYTES = 64 * 1024 * 1024;
  */
 const changedFileCount = (count: number): string => `${count} changed file${count === 1 ? "" : "s"}`;
 
-/** The variables `npm run` adds to a script's environment. CI runs rstest outside npm, so the suite is not run with them. */
-const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
+/** The variables `npm run` adds to a script's environment, since CI runs rstest outside npm, and the mark of an rstest worker: the toolchain writes no report for a run made inside one, and this run is held to its report. */
+const OUTER_RUN_ENV_NAME = /^(npm_|INIT_CWD$|RSTEST_WORKER_ID$)/;
 
 /** Run `check:changed` with `argv` in the checkout at `root`: inside one of the host's suite slots when {@link needsSlot} says one is needed, and as it is otherwise. `acts` stand for the real ones in a test. */
 export async function entry(argv: readonly string[], root: string, acts?: RunActs): Promise<number> {
@@ -306,8 +306,8 @@ export function testFilesRun(plan: CheckPlan): number {
  * @returns the exit status
  */
 function runTests(root: string, plan: CheckPlan, out: number): number {
-  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest({ root, files, env: { ...suiteEnvironment(process.env, summaryPath), ...spawnLimitEnvironment(process.platform) }, out });
-  return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run });
+  const run = (files: readonly string[], summaryPath: string): number | null => spawnRstest({ root, files, env: { ...suiteEnvironment(process.env, summaryPath), ...spawnLimitEnvironment(process.platform) }, out });
+  return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run, say: (line) => writeSync(out, `${line}\n`) });
 }
 
 /** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, its output going to the file `out`, and answer its exit status, or null when it was killed. */
@@ -324,7 +324,7 @@ function spawnRstest({ root, files, env, out }: RstestSpawn): number | null {
  * @param summaryPath the file rstest writes its report to, or null for none
  */
 export function suiteEnvironment(environment: NodeJS.ProcessEnv, summaryPath: string | null = null): NodeJS.ProcessEnv {
-  const kept = Object.fromEntries(Object.entries(environment).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
+  const kept = Object.fromEntries(Object.entries(environment).filter(([name]) => !OUTER_RUN_ENV_NAME.test(name)));
   return summaryPath === null ? kept : { ...kept, [SUMMARY_REPORT_ENV]: summaryPath };
 }
 

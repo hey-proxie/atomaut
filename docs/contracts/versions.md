@@ -6,6 +6,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.17** (HEY-561): `setDraft`, OPTIONAL: makes a pull request a draft or marks it ready, and answers whether it is now so. The MCP server's `hold_pr` and `release_pr` use it. A host of 5.16 has none, and both are refused.
 - **5.16** (HEY-556): `WorkflowRunBrief.attempt`, OPTIONAL: the number of the attempt a listed run is on. A host of 5.15 says none, and the board then takes the run as its first attempt.
 - **5.15** (HEY-548): `readCheckProgress`, OPTIONAL: how far a running check has got (`{ finishedAt, step }`, or null for "could not ask"), which the board reads before it stops a check that is over its time. `readUsualDurations` keeps its name and type, and answers from the longest of the newest 100 successful runs, in no promised order; the board takes the largest, which is right with an older answer too. A host of 5.14 has no progress to read, so a check over its time is stopped.
 - **5.14** (HEY-545): `QueueFailureJob.unstarted`, OPTIONAL (`{ cause }`): the job of a failed `merge_group` run ended before its first own step, with the host's own words for why (null when it gives none). Absent for a job that ran a step of its own. A host of 5.13 never says it, and every removal is answered as before.

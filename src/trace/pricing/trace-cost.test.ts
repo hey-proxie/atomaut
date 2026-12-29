@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
+import { heldTotalsOf } from "../reports/trace-row-report.ts";
 import { costOf, eventsForRow, PRICES, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, type TraceEvent } from "../store.ts";
 import { storedFormOf } from "../store/stored-form.ts";
 import { render, waterfallsOf } from "../trace.ts";
@@ -165,7 +166,7 @@ const REPRICED_REPORT = [
 
 testEach("REPRICED: the report prints a turn stored null at its price (per line and per actor), and the Codex turn beside it is still $? and unpriced", REPRICED_REPORT, (testCase) => {
   const events = [storedTurn({ id: "turn:late", model: "claude-sonnet-5", costUsd: null }), storedTurn({ id: "codex-turn:r1", model: "gpt-5.6-terra", costUsd: null, extra: { harness: "codex", at: at("2026-10-04T11:05:00Z") } })];
-  const text = render({ number: 9100, rows: [], prs: [9100], events, held: events });
+  const text = render({ number: 9100, rows: [], prs: [9100], events, held: heldTotalsOf(events) });
   assert.match(text, testCase.pattern, testCase.message);
 });
 

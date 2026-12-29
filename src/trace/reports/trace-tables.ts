@@ -50,7 +50,7 @@ export function duplicatesReport(found: Duplicates, store: string): string[] {
  * @param reading.events the number of events read
  */
 export function costReport({ rows, total }: CostRows, { by, since, store, events }: CostReading): string[] {
-  return [`cost by ${by}: read through readStore, repriced from PRICES (the stored costUsd is not summed)`,
+  return [`cost by ${by}: the last copy of each id, repriced from PRICES (the stored costUsd is not summed)`,
     `store: ${store}; ${events} events, one line per id; ${since === null ? "from the start of the store" : `since ${new Date(since).toISOString()}`}`,
     `"${PRIMARY_COLUMN}" is the primary reading, every turn priced at its model's cache-read rate in PRICES; "${CLIENT_COLUMN}" reprices the same turns with every cache-read token at $${CLIENT_CACHE_READ_RATE.toFixed(2)}/M, `
     + "which is how Claude Code's own cost display reads them, so the two differ by the cache-read tokens times the gap between $0.20 and the model's own rate",

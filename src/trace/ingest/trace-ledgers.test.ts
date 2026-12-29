@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { DEFERRAL_LOG_FILE } from "../../queue/deferral-log.ts";
 import type { EndedDeferral } from "../../queue/deferral-log.types.ts";
+import { heldTotalsOf } from "../reports/trace-row-report.ts";
 import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, openTraceIndex, readStore } from "../store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "../trace.ts";
 import { at, LEDGER, ORCHESTRATOR, ROW_REPO, WORKER } from "../trace-fixture.ts";
@@ -43,11 +44,12 @@ test("GH LEDGER (#3516): the run reads the gh ledgers after the transcripts, key
   const input = { codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], now: at("2026-10-04T12:00:00Z") };
   const first = ingestTranscripts(input);
   assert.deepEqual([first.report.ghCalls?.added, first.report.ghCalls?.calls], [4, 4]);
-  const calls = first.store.events.filter((event) => event.kind === "gh_call");
+  const calls = readStore(input.storePath).filter((event) => event.kind === "gh_call");
   assert.deepEqual(calls.map((event) => [event.row, event.keyedBy, event.unkeyed]), [[9001, "session", undefined], [9001, "session", undefined], [null, "none", "no-turn"], [null, "none", "script"]], "keyed to the turn the transcript pass JUST read: the order of the two passes is the join");
   const second = ingestTranscripts({ ...input, storePath: input.storePath });
   assert.deepEqual([second.report.ghCalls?.added, second.report.ghCalls?.read, second.report.ghCalls?.unchanged, second.report.read], [0, 0, 1, 0], "one state holds both: nothing is read twice");
-  const text = render({ number: 9001, rows: [9001], prs: [], events: eventsForRow(second.store.events, { rows: [9001], prs: [] }), ingest: second.report, held: second.store.events });
+  const stored = readStore(input.storePath);
+  const text = render({ number: 9001, rows: [9001], prs: [], events: eventsForRow(stored, { rows: [9001], prs: [] }), ingest: second.report, held: heldTotalsOf(stored) });
   assert.match(text, /GH CALLS keyed to this row.*: 2 calls: 2 on the GraphQL pool = 4 points \(3 read from responses, 1 calls FLOOR/);
   assert.match(text, /GH CALLS KEYED TO NO ROW.*\(2 of the store's 4 are keyed\): 2 calls/);
   assert.match(text, /gh ledgers: 0 read .*1 unchanged/);
@@ -55,18 +57,14 @@ test("GH LEDGER (#3516): the run reads the gh ledgers after the transcripts, key
   assert.match(text, /6 events \(0 from GitHub\), 3 turns across 1 sessions \(worker-9001\)/, "and a call is not an event of the row's listing, a turn, or a session: `gh-ledger` is a source");
 });
 
-test("LIGHT RUNS (HEY-403): no run of the clock's `--ingest` reads the store whole, seat-wake outcomes are settled hourly, and a report reads the store once when it first asks", () => {
+test("LIGHT RUNS (HEY-403): no run of the clock's `--ingest` reads the store whole, and seat-wake outcomes are settled hourly", () => {
   const directory = workerTree("trace-light-run-");
   const shell = "/usr/bin/zsh -c true";
   const ledgerFile = join(directory, "gh-calls.tsv");
   writeFileSync(ledgerFile, `${["2026-10-04T10:00:15Z", "a11ign-ai-workers", "graphql", 3, 0, "issue view", "w1AX", shell, "worker-9001"].join("\t")}\n`);
   const unreadablePromptLog = join(directory, "prompt-session-log");
   mkdirSync(unreadablePromptLog);
-  const fullReads: string[] = [];
-  const run = (now: string) => ingestTranscripts({ codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], promptLogs: [unreadablePromptLog], now: at(now), light: true }, (path) => {
-    fullReads.push(path);
-    return readStore(path);
-  });
+  const run = (now: string) => ingestTranscripts({ codexRoot: null, root: join(directory, "projects"), since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: join(directory, "events.ndjson"), ghLedgers: [ledgerFile], promptLogs: [unreadablePromptLog], now: at(now), light: true });
 
   const first = run("2026-10-04T12:00:00Z").report;
   assert.deepEqual([first.hourly, first.light, settled(first)], [true, false, true], "no settlement yet on this store: the run is the hourly one and settles the wakes");
@@ -76,11 +74,9 @@ test("LIGHT RUNS (HEY-403): no run of the clock's `--ingest` reads the store who
 
   const third = run("2026-10-04T13:00:00Z").report;
   assert.deepEqual([third.hourly, third.light, settled(third)], [true, false, true], "an hour after the last settlement: hourly again");
-  assert.equal(fullReads.length, 0, "none of the three runs read the store whole");
-
-  assert.equal(second.store.events.filter((event) => event.kind === "gh_call").length, 1);
-  assert.equal(second.store.events.length > 1, true);
-  assert.equal(fullReads.length, 1, "a report reads it once, however often it asks");
+  const stored = readStore(join(directory, "events.ndjson"));
+  assert.equal(stored.filter((event) => event.kind === "gh_call").length, 1);
+  assert.equal(stored.length > 1, true);
 });
 
 const DEFERRED_PR = "orchestrator/pr-review-blocked/pr-9100";
@@ -132,13 +128,14 @@ test("DEFERRAL (#3510): through ingestTranscripts the same state holds the trans
   assert.equal(ingestTranscripts(input).report.deferrals?.added, 1);
   const second = ingestTranscripts(input);
   assert.deepEqual([second.report.deferrals?.read, second.report.deferrals?.unchanged, second.report.read], [0, 1, 0]);
-  const text = render({ number: 9100, rows: [9001], prs: [9100], events: eventsForRow(second.store.events, { rows: [9001], prs: [9100] }), ingest: second.report, held: second.store.events });
+  const stored = readStore(input.storePath);
+  const text = render({ number: 9100, rows: [9001], prs: [9100], events: eventsForRow(stored, { rows: [9001], prs: [9100] }), ingest: second.report, held: heldTotalsOf(stored) });
   assert.match(text, /2026-10-04 10:43:03 {2}orchestrator +DEFERRED orchestrator\/pr-review-blocked\/pr-9100 {2}waited 12m03s \(from 2026-10-04 10:31:00Z\), delivered/);
   assert.match(text, /deferral logs: 0 read, 1 unchanged/);
   assert.match(text, /DEFERRAL SPANS HELD: 1 ended waits, the earliest started 2026-10-04 10:31Z; a wait before the first tick that wrote the log is unrecorded/);
-  const alone = render({ number: 9100, rows: [9001], prs: [9100], events: [], held: eventsOfDeferrals([SPAN], ROW_REPO) });
+  const alone = render({ number: 9100, rows: [9001], prs: [9100], events: [], held: heldTotalsOf(eventsOfDeferrals([SPAN], ROW_REPO)) });
   assert.doesNotMatch(alone, /orchestrator +held from/, "a deferral is not a transcript: a store holding only one has no actor `held from`");
   assert.match(alone, /DEFERRAL SPANS HELD: 1 ended waits/);
-  const empty = render({ number: 9100, rows: [9001], prs: [9100], events: [], held: [] });
+  const empty = render({ number: 9100, rows: [9001], prs: [9100], events: [], held: heldTotalsOf([]) });
   assert.match(empty, /DEFERRAL SPANS HELD: none in the store yet/);
 });

@@ -14,8 +14,9 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { askHoldLine } from "./ask.ts";
-import { isForSomeone, reviewHoldLine } from "./decide.ts";
+import { isForSomeone, purposeHoldLine, reviewHoldLine } from "./decide.ts";
 import type { Hold, Holds } from "./decide.types.ts";
+import { recordPurposeEnded } from "./on-purpose.ts";
 import type { PullAsked, Seen, Watched } from "./person.types.ts";
 import { readPersonHold } from "./person-read.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
@@ -49,6 +50,9 @@ function recordReads(context: PoolContext, watched: readonly Watched[], reads: r
   let after = before;
   for (const [at, pull] of watched.entries()) after = noted(after, { ...pull, now }, reads[at]);
   if (JSON.stringify(after) !== JSON.stringify(before)) amendHolds(context.settings.stateDir, () => after);
+  for (const [url, { key, onPurpose }] of Object.entries(before)) {
+    if (onPurpose !== undefined && after[url]?.onPurpose === undefined) recordPurposeEnded(context, { key, url });
+  }
 }
 
 /** The line a run's card shows of the person's or review's hold on the pull request at `url`, by the record in `stateDirectory`, or null when there is none: who holds it, and that the code host would not. */
@@ -77,18 +81,20 @@ export function askRefusal(stateDirectory: string, url: string): string | null {
   return hold === undefined ? null : wordsOf(hold);
 }
 
-/** The card's line for a hold of the ticket `key`, `byHand` before `person` before `review` before `ask`, or null when the hold is a round's alone. PURE. */
-function lineOf({ byHand, person, review, ask, key }: Hold): string | null {
+/** The card's line for a hold of the ticket `key`, `byHand` before `person` before `onPurpose` before `review` before `ask`, or null when the hold is a round's alone. PURE. */
+function lineOf({ byHand, person, onPurpose, review, ask, key }: Hold): string | null {
   if (byHand !== undefined) return `Held by ${byHand.who ?? "a person"} (taken out of the merge queue with disarm at ${byHand.at.slice(11, 16)} UTC): the board leaves it until it is armed again with arm`;
   if (person !== undefined) return personHoldLine(person);
+  if (onPurpose !== undefined) return purposeHoldLine(onPurpose);
   if (review !== undefined) return reviewHoldLine(review);
   return ask === undefined ? null : askHoldLine(key, ask);
 }
 
-/** A hold of the ticket `key` in words, `byHand` before `person` before `review` before `ask`, for a log line or a refusal, or null when the hold is a round's alone. PURE. */
-export function wordsOf({ byHand, person, review, ask, key }: Hold): string | null {
+/** A hold of the ticket `key` in words, `byHand` before `person` before `onPurpose` before `review` before `ask`, for a log line or a refusal, or null when the hold is a round's alone. PURE. */
+export function wordsOf({ byHand, person, onPurpose, review, ask, key }: Hold): string | null {
   if (byHand !== undefined) return `held by ${byHand.who ?? "a person"} (taken out of the merge queue with disarm at ${byHand.at})`;
   if (person !== undefined) return personHoldWords(person);
+  if (onPurpose !== undefined) return purposeHoldLine(onPurpose);
   if (review !== undefined) return reviewHoldLine(review);
   return ask === undefined ? null : askHoldLine(key, ask);
 }
@@ -98,8 +104,8 @@ export function wordsOf({ byHand, person, review, ask, key }: Hold): string | nu
  * the board updates. One whose hold cannot be read is not pushed to.
  */
 export async function updateRefusal(context: PoolContext, url: string): Promise<string | null> {
-  const byHand = handHoldWords(context.settings.stateDir, url);
-  if (byHand !== null) return byHand;
+  const standing = standingHoldWords(context.settings.stateDir, url);
+  if (standing !== null) return standing;
   context.codeHost.refreshPull?.(url);
   const read = await readPersonHold(context, url);
   if (read === "unread") return "whether a person holds it could not be read";
@@ -107,11 +113,11 @@ export async function updateRefusal(context: PoolContext, url: string): Promise<
   return personHoldWords(read.hold);
 }
 
-/** The hold `disarm` placed on the pull request at `url` in words, by the record in `stateDirectory`, or null when there is none. A record that cannot be read is a hold not known: the words name the file and the error. */
-export function handHoldWords(stateDirectory: string, url: string): string | null {
+/** The hold `disarm` or a purpose placed on the pull request at `url` in words, by the record in `stateDirectory`, or null when there is none. A record that cannot be read is a hold not known: the words name the file and the error. */
+export function standingHoldWords(stateDirectory: string, url: string): string | null {
   try {
     const hold = readHolds(stateDirectory)[url];
-    return hold?.byHand === undefined ? null : wordsOf(hold);
+    return hold?.byHand === undefined && hold?.onPurpose === undefined ? null : wordsOf(hold);
   } catch (error) {
     return `the record of held pull requests, ${mergeHoldsPath(stateDirectory)}, cannot be read (${messageOf(error)})`;
   }
@@ -137,10 +143,10 @@ function noted(holds: Holds, seen: Seen, read: PersonHoldRead): Holds {
   return read.hold === null ? unheld(current, seen.url) : heldBy(current, seen, read.hold);
 }
 
-/** `holds` without the hand hold on `url`, whose pull request merged or closed: the label and the record are the sweep's to clear. */
+/** `holds` without the hand hold and the hold on purpose of `url`, whose pull request merged or closed: the label and the record are the sweep's to clear. */
 function handEnded(holds: Holds, url: string): Holds {
   const known = holds[url];
-  return known?.byHand === undefined ? holds : { ...holds, [url]: withoutKeys(known, "byHand") };
+  return known?.byHand === undefined && known?.onPurpose === undefined ? holds : { ...holds, [url]: withoutKeys(known, "byHand", "onPurpose") };
 }
 
 /** `holds` with the person's `hold` on the pull request at `url` of the ticket `key`, recorded from `now` when no hold was. */

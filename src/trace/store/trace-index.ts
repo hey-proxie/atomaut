@@ -2,7 +2,7 @@
  * The store through its index: what an ingest asks and writes, reading only the lines it needs. Every write is one `BEGIN IMMEDIATE` transaction that first catches the index up with the file, so two runs never
  * blank or append at the same time; the OTLP receiver appends without it, and the next transaction indexes what it wrote.
  */
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { TraceEvent } from "./event-types.ts";
@@ -32,6 +32,34 @@ export function openTraceIndex(path: string): TraceIndex {
     close: () => index.db.close(),
     [Symbol.dispose]: () => index.db.close(),
   };
+}
+
+/**
+ * Whether the store at `path` has an index that can be used as it is: one of this version, of this very file, where both can be written. For a command that only reads, which must not build one again.
+ * @param path the store's path
+ * @returns true when it has
+ */
+export function hasUsableIndex(path: string): boolean {
+  return [dirname(path), path, indexPathOf(path)].every(isWritable) && isIndexOfStore(path);
+}
+
+/** Whether the index beside the store at `path` is of this version and of this file. */
+function isIndexOfStore(path: string): boolean {
+  const index = openIndexDatabase(path);
+  try {
+    return withStoreFile(path, (store) => whyStale(index, store) === null);
+  } finally {
+    index.db.close();
+  }
+}
+
+function isWritable(file: string): boolean {
+  try {
+    accessSync(file, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function indexBeside(path: string): IndexDatabase {
@@ -148,9 +176,9 @@ function rebuild(index: IndexDatabase, store: StoreFile): void {
   setMeta(index, "inode", String(fstatSync(store.fd).ino));
 }
 
-/** The corrections in progress that `index` holds. In the same file, a line one of them was blanking is finished first, so that the whole of `store` reads. */
+/** The corrections in progress that `index` holds, of whatever version: every one so far has had the table, so a correction a run of the last one died in is finished by the rebuild of this one. In the same file, a line one of them was blanking is finished first, so that the whole of `store` reads. */
 function keptIntents(index: IndexDatabase, store: StoreFile): Intent[] {
-  if (versionOf(index) !== INDEX_VERSION) return [];
+  if (versionOf(index) === 0) return [];
   const intents = index.db.prepare("SELECT id, offset, length FROM corrections").all() as Intent[];
   if (metaOf(index, "inode") === String(fstatSync(store.fd).ino)) for (const intent of intents) finishBlanking(store, intent);
   return intents;

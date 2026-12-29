@@ -32,6 +32,7 @@ import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
 import type { Lease, SmallLease, WaitingAsk } from "./index.types.ts";
+import { usedOf } from "./lease-memory.ts";
 import { sizedJobs } from "./ledger.ts";
 import { runCores } from "./run-cores.ts";
 import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
@@ -110,7 +111,10 @@ export class Jobserver {
   /** What `GET /api/budget` answers. */
   view(): BudgetView {
     const small = new Map(this.#desk.small().map((each) => [each.id, each]));
-    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service !== undefined && { service }), ...tooSmall(small.get(id)) }));
+    const leases = this.#desk.leases().map((lease) => {
+      const { id, unit, service, name, jobs, memoryBytes, at } = lease;
+      return { id, unit, name, jobs, memoryBytes, at, ...(service !== undefined && { service }), ...usedOf(lease, this.#sample), ...tooSmall(small.get(id)) };
+    });
     const waiting = this.waiting();
     const runs = this.#runs();
     return { budget: this.#desk.budget(null), runs, runCores: runCores(this.#desk.leases(), this.#sample, runs), leases, ...(waiting.length > 0 && { waiting }) };

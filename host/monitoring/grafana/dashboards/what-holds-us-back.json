@@ -434,6 +434,101 @@
       }
     },
     {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Booked and used memory",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (name) (atomaut_memory_leased_bytes{host=~\"$host\"})",
+          "legendFormat": "{{name}} booked"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum by (name) (atomaut_memory_lease_used_bytes{host=~\"$host\"})",
+          "legendFormat": "{{name}} used"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max by (host) (atomaut_memory_waits{host=~\"$host\"})",
+          "legendFormat": "Commands waiting for memory"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter",
+            "stacking": {
+              "mode": "none"
+            },
+            "fillOpacity": 0
+          },
+          "min": 0,
+          "noValue": "This host's board sends no figures",
+          "unit": "bytes"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": 16,
       "type": "timeseries",
       "title": "Free cores a run could have held",
@@ -444,7 +539,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 29,
         "w": 12,
         "h": 8
       },
@@ -494,7 +589,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 29,
         "w": 12,
         "h": 8
       },
@@ -549,7 +644,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 37,
         "w": 8,
         "h": 8
       },
@@ -596,7 +691,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 29,
+        "y": 37,
         "w": 8,
         "h": 8
       },
@@ -635,7 +730,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 29,
+        "y": 37,
         "w": 8,
         "h": 8
       },
@@ -682,7 +777,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 45,
         "w": 20,
         "h": 8
       },
@@ -821,7 +916,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 37,
+        "y": 45,
         "w": 4,
         "h": 8
       },
@@ -876,7 +971,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 45,
+        "y": 53,
         "w": 12,
         "h": 8
       },
@@ -914,7 +1009,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 45,
+        "y": 53,
         "w": 12,
         "h": 8
       },
@@ -987,7 +1082,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 53,
+        "y": 61,
         "w": 8,
         "h": 8
       },
@@ -1023,7 +1118,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 53,
+        "y": 61,
         "w": 8,
         "h": 8
       },
@@ -1068,7 +1163,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 53,
+        "y": 61,
         "w": 8,
         "h": 8
       },

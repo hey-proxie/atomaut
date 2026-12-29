@@ -7,7 +7,9 @@
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
+import { usedOf } from "../jobserver/lease-memory.ts";
 import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
 import { isWaitingForCores } from "../jobserver/waiting.ts";
@@ -36,6 +38,7 @@ export function budgetSamples(sample: MakeSample, reads: BudgetReads): Sample[] 
   return [
     ...hostSamples(sample, host),
     ...[...namedFigures(reads, forCores), ...serviceFigures(reads)].flatMap((figure) => namedSamples(sample, figure, reads.earlier.get(figure.name) ?? [])),
+    sample("atomaut_memory_waits", waits.filter(({ reason }) => isShortOfMemoryWords(reason)).length),
     sample("atomaut_commands_waiting_otherwise", waits.length - forCores.length),
   ];
 }
@@ -73,14 +76,27 @@ function couldHoldSamples(sample: MakeSample, couldHold: HostView["couldHold"]):
 
 /** The figures with a `name`, each with the values it adds up and how: the leases of the `host`, named by the ticket key prefixes `teams`, and the asks `forCores`. PURE. */
 function namedFigures({ host, teams }: BudgetReads, forCores: readonly WaitingAsk[]): NamedFigure[] {
-  const leases = (host?.ledger ?? []).map((lease) => ({ name: cleanedName(lease.name, teams), jobs: lease.jobs, memoryBytes: lease.memoryBytes }));
-  const asks = forCores.map((ask) => ({ name: cleanedName(ask.name, teams), seconds: ask.waitedMs / MS_PER_SECOND }));
+  const leases = leaseFigures(host, teams);
+  const used = leases.flatMap(({ name, usedBytes }) => (usedBytes === undefined ? [] : { name, value: usedBytes }));
+  const asks = askFigures(forCores, teams);
   return [
     { name: "atomaut_cores_leased", values: leases.map(({ name, jobs }) => ({ name, value: jobs })), add: sum },
     { name: "atomaut_memory_leased_bytes", values: leases.map(({ name, memoryBytes }) => ({ name, value: memoryBytes })), add: sum },
+    { name: "atomaut_memory_lease_used_bytes", values: used, add: sum, held: new Set(leases.filter(({ usedBytes }) => usedBytes === undefined).map(({ name }) => name)) },
     { name: "atomaut_core_waits", values: asks.map(({ name }) => ({ name, value: 1 })), add: sum },
     { name: "atomaut_core_wait_longest_seconds", values: asks.map(({ name, seconds }) => ({ name, value: seconds })), add: longest },
   ];
+}
+
+/** The name, jobs, booked memory and, when seen, used memory of each lease of the `host`, named by the ticket key prefixes `teams`. PURE. */
+function leaseFigures(host: HostView | undefined, teams: ReadonlySet<string>) {
+  if (host === undefined) return [];
+  return host.ledger.map((lease) => ({ name: cleanedName(lease.name, teams), jobs: lease.jobs, memoryBytes: lease.memoryBytes, ...usedOf(lease, host.sample) }));
+}
+
+/** The name, by the ticket key prefixes `teams`, and the seconds waited of each of the asks `forCores`. PURE. */
+function askFigures(forCores: readonly WaitingAsk[], teams: ReadonlySet<string>) {
+  return forCores.map((ask) => ({ name: cleanedName(ask.name, teams), seconds: ask.waitedMs / MS_PER_SECOND }));
 }
 
 /** The memory held for each service that no lease of the `host` covers, over what it uses, named by its unit less the ticket keys of `teams`; no figure for a host that cannot be read. PURE. */
@@ -112,10 +128,10 @@ function isKeyPiece(part: string, teams: ReadonlySet<string>): boolean {
   return teams.values().some((team) => part === team || (part.startsWith(team) && /^\d/.test(part.slice(team.length))));
 }
 
-/** One sample of `figure` for each name, made with `sample`, and a 0 for each of the `earlier` names that is gone. PURE. */
+/** One sample of `figure` for each name, made with `sample`, and a 0 for each of the `earlier` names that is gone: not for one still `held`, whose value is only unseen. PURE. */
 function namedSamples(sample: MakeSample, figure: NamedFigure, earlier: readonly string[]): Sample[] {
   const values = capped(totals(figure.values, figure.add), figure.add);
-  const gone = earlier.filter((name) => !values.has(name)).map((name): [string, number] => [name, 0]);
+  const gone = earlier.filter((name) => !values.has(name) && figure.held?.has(name) !== true).map((name): [string, number] => [name, 0]);
   return [...values, ...gone].map(([name, value]) => sample(figure.name, value, { name }));
 }
 

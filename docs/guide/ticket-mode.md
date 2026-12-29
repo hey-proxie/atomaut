@@ -390,7 +390,10 @@ Ticket mode is two services, both on `127.0.0.1`:
   ends on `{ "kind": "tickets", "tickets": [...] }`, each with a `ref` of its own, a title, a description, a priority and, if it needs them,
   a project and labels by name, `parent`, `blockedBy` and `relatedTo` (a ticket key or a `ref`) and the `.md` files to `attach` from the run's
   `attach/` folder. The board names the team (the request's, else the parent's, else `tickets.pick`'s, else the only one), finds every name
-  before it files the first ticket, so an unknown label files nothing, files parents before children, and records an id for each before creating
+  before it files the first ticket, so an unknown project files nothing. A label may be named plainly or as Linear shows it, `Group › Name` or
+  `Group/Name`. A label the team does not have is left out: the ticket is filed with the others, and its description ends with a "Labels left
+  out" section naming it; only the tracker's `ticketLabel`, when a ticket names it and the team lacks it, still files nothing. The run's brief
+  lists the label names of the request's team (else the parent's, else `tickets.pick`'s), when one of those is known. It files parents before children, and records an id for each before creating
   it, so a board that restarts files each once. A ticket gets only the labels it names, never the tracker's `ticketLabel`, so
   the idle fill does not start it. A failure part way ends the run Failed, naming what was filed and what was not, and it is not asked again.
   With a tracker that cannot file for the run, the run files its own tickets: the tracker's create tool and the two attachment tools are granted to that run alone, and a hook refuses any call that

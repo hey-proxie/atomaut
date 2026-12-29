@@ -27,7 +27,7 @@ export const BODY = `Closes ${KEY}\n\nMutation: none -- these tests drive the ti
  */
 export const ticket = (over: Partial<TicketContext> = {}): TicketContext => ({
   key: KEY, branch: BRANCH, folder: FOLDER, treeKey: "agent-org", regionText: REGION, regionFrom: "the ticket's `## Region`", readyRun: true, prReview: null,
-  hasChangesets: false, keywords: DEFAULT_KEYWORDS, ...over,
+  hasChangesets: false, keywords: DEFAULT_KEYWORDS, runDirectory: FOLDER, ...over,
 });
 
 /**

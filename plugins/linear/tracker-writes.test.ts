@@ -6,6 +6,7 @@ import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
+import { label } from "./fake-labels.test.support.ts";
 import { ticketLabelOf } from "./index.ts";
 import { LINEAR_API, linearSource, searchQuery } from "./linear.ts";
 import { isAlreadyLinked, LINEAR_PRIORITIES, unlinkIssues } from "./tracker-writes.ts";
@@ -50,13 +51,13 @@ const NEW = { title: "chore(mcp): file_ticket check", description: "Cancel me.",
 test("createTicket files under the parent's team, with the ticket label as the team has it, every value a variable", async () => {
   const { fetch, sent } = linear([
     { data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } },
-    LABELS([{ id: "label-workspace", team: null }, { id: "label-team", team: { id: "team-a11" } }]),
+    LABELS([label("label-workspace", "Ticket mode"), label("label-team", "Ticket mode", { team: "team-a11" })]),
     CREATED,
   ]);
   const filed = await linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).createTicket(NEW);
   assert.deepEqual(filed, { key: "A11-482", url: "https://linear.app/a11ign/issue/A11-482", team: "A11", label: "Ticket mode" });
   assert.deepEqual(sent[0].variables, { team: "A11", number: 475 }, "the parent is read by team and number");
-  assert.deepEqual(sent[1].variables, { name: "Ticket mode" });
+  assert.deepEqual(sent[1].variables, { names: ["Ticket mode"], team: "team-a11" });
   assert.equal(sent[2].query, "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier url } } }");
   const { id, ...input } = sent[2].variables.input as IssueRef;
   assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "the create names its own id");
@@ -65,13 +66,13 @@ test("createTicket files under the parent's team, with the ticket label as the t
 });
 
 test("createTicket with no parent files in tickets.pick's team, else the workspace's only team, else refuses naming tickets.pick.team", async () => {
-  const picked = linear([{ data: { teams: { nodes: [{ id: "team-ops", key: "OPS" }] } } }, LABELS([{ id: "label-workspace", team: null }]), CREATED]);
+  const picked = linear([{ data: { teams: { nodes: [{ id: "team-ops", key: "OPS" }] } } }, LABELS([label("label-workspace", "Ticket mode")]), CREATED]);
   const byPick = await linearSource({ key: "k", fetch: picked.fetch, ticketLabel: "Ticket mode", pick: { team: "OPS" } }).createTicket({ ...NEW, parent: null });
   assert.equal(byPick.team, "OPS");
   assert.deepEqual(picked.sent[0].variables, { key: "OPS" });
   assert.deepEqual((picked.sent[2].variables.input as CreatedIssueInput).labelIds, ["label-workspace"], "a workspace label serves when the team has none of its own");
   assert.equal((picked.sent[2].variables.input as IssueParentInput).parentId, undefined);
-  const only = linear([{ data: { teams: { nodes: [TEAM] } } }, LABELS([{ id: "l", team: null }]), CREATED]);
+  const only = linear([{ data: { teams: { nodes: [TEAM] } } }, LABELS([label("l", "Ticket mode")]), CREATED]);
   const onlyFiled = await linearSource({ key: "k", fetch: only.fetch, ticketLabel: "Ticket mode" }).createTicket({ ...NEW, parent: null });
   assert.equal(onlyFiled.team, "A11");
   const two = linear([{ data: { teams: { nodes: [TEAM, { id: "team-ops", key: "OPS" }] } } }]);
@@ -83,7 +84,7 @@ test("createTicket refuses, filing nothing, when the label setting is unset or n
   const unset = linear([]);
   await assert.rejects(linearSource({ key: "k", fetch: unset.fetch }).createTicket(NEW), /^Error: tickets\.providers\.tracker\.ticketLabel is not set/);
   assert.equal(unset.sent.length, 0, "Linear was not asked");
-  const lacking = linear([{ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } }, LABELS([{ id: "label-other-team", team: { id: "team-ops" } }])]);
+  const lacking = linear([{ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } }, LABELS([label("label-other-team", "Ticket mode", { team: "team-ops" })])]);
   await assert.rejects(linearSource({ key: "k", fetch: lacking.fetch, ticketLabel: "Ticket mode" }).createTicket(NEW), /^Error: team A11 has no label named Ticket mode \(tickets\.providers\.tracker\.ticketLabel\): nothing was filed$/);
   assert.ok(lacking.sent.every(({ query }) => !query.startsWith("mutation")), "no ticket was created");
 });
@@ -180,7 +181,7 @@ test("search with closed drops the open filter and asks for archived tickets, an
 
 test("A11-535: a create Linear refuses for the plan's limit throws with Linear's words on the first line, so the board can tell it", async () => {
   const refused = { errors: [{ message: "usage limit exceeded", extensions: { type: "usage limit exceeded", userPresentableMessage: "You've reached the issue limit of your plan." } }] };
-  const { fetch } = linear([{ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } }, LABELS([{ id: "label-team", team: { id: "team-a11" } }]), refused]);
+  const { fetch } = linear([{ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } }, LABELS([label("label-team", "Ticket mode", { team: "team-a11" })]), refused]);
   const thrown = await rejectionOf(linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).createTicket(NEW));
   assert.ok(thrown !== null, "the create throws");
   assert.match(thrown.message.split("\n", 1)[0], /usage limit exceeded/);
@@ -203,7 +204,7 @@ function losingLinear() {
     if (query.startsWith("mutation")) return apply(variables.input?.id ?? present(variables.id, "the issue id in the request"));
     if (query.includes("issue(id: $id)")) return json({ data: { issue: made.get(present(variables.id, "the issue id in the request")) ?? null } });
     if (query.includes("comment(id: $id)")) return json({ data: { comment: made.get(present(variables.id, "the issue id in the request")) ?? null } });
-    if (query.includes("issueLabels")) return json(LABELS([{ id: "label", team: null }]));
+    if (query.includes("issueLabels")) return json(LABELS([label("label", "Ticket mode")]));
     return json({ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } });
   }) as typeof globalThis.fetch;
   return { fetch, made, sent };

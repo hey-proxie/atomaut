@@ -138,7 +138,7 @@ test("A11-504: atomaut mcp's config reads a setting from the board with the key,
 
 test("A11-505: repo_file is offered after the pull request tools and is this server's under any name", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
-  assert.deepEqual(names.slice(names.indexOf("pr"), names.indexOf("pr") + 7), ["pr", "review", "close_pr", "arm", "disarm", "repo_file", "pair_code"]);
+  assert.deepEqual(names.slice(names.indexOf("pr"), names.indexOf("pr") + 9), ["pr", "review", "close_pr", "arm", "disarm", "hold_pr", "release_pr", "repo_file", "pair_code"]);
   assert.ok(OWN_TOOL_NAMES.includes("repo_file"));
 });
 
@@ -159,6 +159,12 @@ test("HEY-368: disarm is offered and listed, and, a generic name, is refused to 
   assert.ok(boardTools(fakeBoard({})).some(({ name }) => name === "disarm"));
   assert.ok(MCP_TOOL_NAMES.includes("disarm"));
   assert.ok(!OWN_TOOL_NAMES.includes("disarm"));
+});
+
+test("HEY-561: hold_pr and release_pr are offered, need confirm, and are this server's under any name, so no run calls them", () => {
+  const offered = boardTools(fakeBoard({})).filter(({ name }) => name === "hold_pr" || name === "release_pr");
+  assert.deepEqual(offered.map(({ inputSchema }) => (inputSchema as InputSchemaRequired).required.includes("confirm")), [true, true]);
+  for (const name of ["hold_pr", "release_pr"] as const) assert.ok(MCP_TOOL_NAMES.includes(name) && OWN_TOOL_NAMES.includes(name), name);
 });
 
 test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic names, are refused to a run only under atomaut", () => {

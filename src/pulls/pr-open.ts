@@ -11,21 +11,24 @@ import { checkBody, runForReal, verifyStampStep } from "../pr-open/body-check-an
 import { sendToGitHub, writeError } from "../pr-open/create-send-and-labels.ts";
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";
 import { defaultBranchHead, defaultGit, defaultLabelExists, defaultPullState, defaultRowBody, defaultRowLabels, defaultVerifyStamp, diffBaseOf, localDiffReading } from "../pr-open/git-and-row-reads.ts";
-import { bodyFromArguments, flagAfter, messageOf, usage } from "../pr-open/invocation-arguments.ts";
+import { bodyFromArguments, flagAfter, messageOf, usage, withBody } from "../pr-open/invocation-arguments.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
 import { ownerOfPr, ownerOfTree } from "../pr-open/pr-owner.ts";
-import { bareClosesStep, claimedRowStep, regionStep } from "../pr-open/region-and-claim-checks.ts";
+import { bareClosesStep, claimedRowStep, regionStep, remoteSlugOf } from "../pr-open/region-and-claim-checks.ts";
 import { authorshipRefusal, draftRefusal, editTreeRefusal, headTreeRefusal, otherRepositoryOf, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
+import { defaultHoldHost } from "../ticket-mode/pull-opening/hold-host.ts";
+import { holdAlone, isHoldAlone, keepingHeldLine, sendHeld, takeHold } from "../ticket-mode/pull-opening/hold-pull.ts";
+import type { Adding, HoldRun } from "../ticket-mode/pull-opening/hold-pull.types.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks } from "../ticket-mode/pull-opening/pr-open-ticket.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
-import type { AcceptanceStepDependencies, BeforeBodyCheckInput, BodyAndRest, CliSeams, CommandRunner, HeadRefusalDependencies, Invocation, InvocationDependencies, InvocationPair, LineWriter, MainOptions, MainSeams, MutationReport, MutationVerdict, PullStateReader, Refusal, Seams, Settlement, TicketBodyCheckInput } from "./pr-open.types.ts";
+import type { AcceptanceStepDependencies, BeforeBodyCheckInput, BodyAndRest, CliSeams, CommandRunner, HeadRefusalDependencies, HoldCall, Invocation, InvocationDependencies, InvocationPair, LineWriter, MainOptions, MainSeams, MutationReport, MutationVerdict, PullStateReader, Refusal, Seams, Settlement, TicketBodyCheckInput } from "./pr-open.types.ts";
 import { isSettledPull } from "./settled-pull.ts";
 export { acceptanceEnvironment as acceptanceEnv, acceptanceEnvironment, checkBody } from "../pr-open/body-check-and-verify-stamp.ts";
 export { armAfterCreate, ciPendingLine, defaultGh, labelAfterCreate, PR_OPEN_ENV, sendFailureLine, sendToGitHub } from "../pr-open/create-send-and-labels.ts";
@@ -107,26 +110,71 @@ async function readTicketOrRefuse(environment: NodeJS.ProcessEnv): Promise<Ticke
  * @param options.dependencies the reads and writes a test gives in place of the real ones
  */
 export function main({ argv = process.argv.slice(2), dependencies = {} }: MainOptions = {}): number {
-  const invocation = invocationOf(argv, dependencies);
+  const taken = takeHold(argv);
   const seams = withDefaults(dependencies);
+  if ("refusal" in taken) {
+    seams.err(`${taken.refusal}\n`);
+    return EXIT_USAGE;
+  }
+  return taken.reason === undefined ? sendAsGiven(taken.argv, dependencies, seams) : sendHolding({ argv: taken.argv, reason: taken.reason }, dependencies, seams);
+}
+
+/** `argv` checked and sent with `seams`, read with `dependencies`, for a call that holds nothing. */
+function sendAsGiven(argv: string[], dependencies: MainSeams, seams: Seams): number {
+  const invocation = invocationOf(argv, dependencies);
   if ("refusal" in invocation) {
     seams.err(invocation.refusal);
     return EXIT_USAGE;
   }
-  return sendNamed(invocation, seams);
+  const run = seams.ticket === undefined ? undefined : holdRunOf(seams, seams.ticket);
+  return sendNamed(invocation, seams, (named) => keepingHeldLine(named, run));
 }
 
+/** `--hold` (HEY-561): the reason it gave, over the rest of the arguments of `call`, with `seams` and `dependencies`. Only a ticket run holds. */
+function sendHolding(call: HoldCall, dependencies: MainSeams, seams: Seams): number {
+  const { ticket } = seams;
+  if (ticket === undefined) {
+    seams.err("pr-open: REFUSED -- `--hold` is a ticket run's: no board would know of a hold made outside one. Say why the pull request is a draft with a `Draft-because:` line. Nothing was sent to GitHub.\n");
+    return EXIT_USAGE;
+  }
+  if (isHoldAlone(call.argv)) return holdAlone(holdRunOf(seams, ticket), { rest: call.argv.slice(1), reason: call.reason, edit: (rest) => editUnchecked(rest, seams) });
+  return sendNamedHeld(call, dependencies, { ...seams, ticket: { ...ticket, isHolding: true } });
+}
+
+/** The invocation of the arguments of `call`, read with `dependencies`, sent as a held draft with the seams `held`. */
+function sendNamedHeld(call: HoldCall, dependencies: MainSeams, held: Seams): number {
+  const invocation = invocationOf(call.argv, dependencies);
+  if ("refusal" in invocation) {
+    held.err(invocation.refusal);
+    return EXIT_USAGE;
+  }
+  return sendHeld(holdRunOf(held, held.ticket as TicketContext), invocation, { reason: call.reason, send: (adding) => sendNamed(invocation, held, adding) });
+}
+
+/** `gh pr edit` of `rest` with no check of the body, through `run`, `git` and `err`: the hold's line alone is added to what GitHub already has. */
+const editUnchecked = (rest: string[], { run, git, err }: Seams): number => sendToGitHub("edit", rest, { run, git, err, owner: () => null, arm: false });
+
+/** What a hold of the run of `ticket` is made over, from `seams`. */
+const holdRunOf = (seams: Seams, ticket: TicketContext): HoldRun => ({ ticket, host: seams.holdHost ?? defaultHoldHost, git: seams.git ?? defaultGit, slug: () => remoteSlugOf(seams.git ?? defaultGit), err: seams.err });
+
 /**
- * The invocation with its After-merge lines named, checked and sent; an After-merge line that cannot be named refuses it before any check.
+ * The invocation with its After-merge lines named and what `adding` adds (a hold's line, HEY-561), checked and sent; an After-merge line that cannot be named refuses it before any check.
  * @param given the invocation as given
  * @param seams the seams `main` runs with
+ * @param adding what is added to the invocation that is sent, beside the body as given
  */
-function sendNamed(given: Invocation, seams: Seams): number {
-  const named = namingAfterMerge(given, seams.ticket);
-  if ("refusal" in named) {
-    seams.err(`${named.refusal}\n`);
+function sendNamed(given: Invocation, seams: Seams, adding: Adding): number {
+  const afterMerge = namingAfterMerge(given, seams.ticket);
+  if ("refusal" in afterMerge) {
+    seams.err(`${afterMerge.refusal}\n`);
     return EXIT_NOTHING_SENT;
   }
+  return sendChecked({ named: adding(afterMerge), given }, seams);
+}
+
+/** What `sent` names, the invocation made from the one given, checked and sent with `seams`. */
+function sendChecked(sent: InvocationPair, seams: Seams): number {
+  const { named, given } = sent;
   const refused = headStep(named, seams);
   if (refused !== null) return refused;
   const settlement = settlementOf(named, seams);
@@ -197,12 +245,6 @@ function unreadStateRefusal(what: string, { err }: Seams): number {
 }
 
 /**
- * Whether an argument is the `--body` or `--body-file` flag.
- * @param argument the argument to test
- */
-const isBodyFlag = (argument: string | undefined) => argument === "--body" || argument === "--body-file";
-
-/**
  * The invocation with every After-merge line of a ticket run's ticket named in its body (HEY-343), before any check, so each reads the body that is sent. A changed body is sent as `--body`, and the
  * worker's file is not rewritten; an unchanged one leaves the args as they were.
  * The verify stamp alone is read against the body as given: it holds the hash of the body the worker verified, and the part added here is in no file the worker could verify.
@@ -214,8 +256,7 @@ function namingAfterMerge<T extends BodyAndRest>(invocation: T, ticket: TicketCo
   const sent = withAfterMergePart(invocation.body, ticket.afterMerge, ticket.keywords);
   if ("refusal" in sent) return sent;
   if (sent.body === invocation.body) return invocation;
-  const kept = invocation.rest.filter((argument, at) => !isBodyFlag(argument) && !isBodyFlag(invocation.rest[at - 1]));
-  return { ...invocation, body: sent.body, rest: [...kept, "--body", sent.body] };
+  return withBody(invocation, sent.body);
 }
 
 function withDefaults(dependencies: MainSeams): Seams {

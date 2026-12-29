@@ -20,6 +20,7 @@ import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { heldForFit, isWaitingOnFleetJob, phaseOfRun, tellRun } from "../host-pressure/pool-fit.ts";
 import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
+import { readPersonHold } from "../merge-holds/person-read.ts";
 import { readAskHeads } from "../merge-holds/sweep.ts";
 import { typeIntoPane } from "../pane-screen/pool-pane-input.ts";
 import type { PaneInput } from "../pane-screen/pool-pane-input.types.ts";
@@ -135,12 +136,12 @@ function reviewActions(context: PoolContext) {
   return {
     review: (url: string, how: ReviewHow) => reviewByHand(context, url, how),
     following: followingOf(context),
+    personHold: (url: string) => readPersonHold(context, url),
     releaseReviewers: () => releaseReviewers(context),
     reviewNewHeads: () => reviewNewHeads(context),
     startGreenReviewers: () => startGreenThenFollowed(context),
     pullReviews: () => pullReviewsOf(context),
-    claimWarning: () => claimWarningOf(context),
-    reviewerState: () => context.reviewerState,
+    claimWarning: () => claimWarningOf(context), reviewerState: () => context.reviewerState,
   };
 }
 

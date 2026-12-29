@@ -22,6 +22,8 @@ export type ToolVerdictOptions = {
   createdIds?: readonly string[];
   /** The renamed tools of the trackers: every tracker plugin of the registry's catalog when absent. */
   renamed?: RenamedTools;
+  /** The pull requests the run's record says are held on purpose (HEY-561), by URL, and why the record cannot be read whole. */
+  held?: Readonly<{ urls: readonly string[]; problem: string | null }>;
   /** The pull requests a review run may mark ready, by URL. */
   approved?: readonly string[];
   /** The connector tool names a publish run may call, or null for a run that is no publish run. */

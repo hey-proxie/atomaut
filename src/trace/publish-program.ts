@@ -330,7 +330,7 @@ ${failed.length > 0 ? `<h2>Not regenerated</h2><ul>${failed.map((line) => `<li>$
 
 /**
  * WHY a run must regenerate, or `null` when it must not. A moved head names the repository, so a log line says which merge started it.
- * A MOVED HEAD WAITS OUT `minGapMs` SINCE THE LAST PUBLICATION (A11-514). A regeneration re-reads the whole trace store (1.6 GB on 2026-12-05), and with nine repositories merging all day
+ * A MOVED HEAD WAITS OUT `minGapMs` SINCE THE LAST PUBLICATION (A11-514). A regeneration then re-read the whole trace store (1.6 GB on 2026-12-05; it reads what a page prints since HEY-565), and with nine repositories merging all day
  * it ran 470 times in one day. The pages are read by a person, so a merge reaches them within the gap rather than within one tick.
  *
  * @param options the head of each repository, the stamp, and the times of the run

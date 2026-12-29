@@ -2,6 +2,7 @@ import type { CodeHostPort } from "../../ticket-port/port.types.ts";
 import type { GithubCallCounts } from "./call-counts.types.ts";
 import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
 import type { BranchCiRun, CiRun, RunArtifact, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";
+import type { CodeHostDrafts } from "./code-host-drafts.types.ts";
 import type { MergedPullsRepository, MergedPullsWindow } from "./code-host-merged-pulls.types.ts";
 import type { CheckProgress, PullFeedback } from "./code-host-pull-feedback.types.ts";
 import type { PullRecord } from "./code-host-pull-record.types.ts";
@@ -25,8 +26,7 @@ export type DependencyPull = Readonly<{ url: string; number: number; title: stri
 export type DefaultBranchRed = Readonly<{ branch: string; head: string; failing: readonly string[]; passing?: readonly string[]; pending?: readonly string[] }>;
 
 /**
- * What {@link CodeHost.updateBranch} did (contract 1.15): the branch was brought up to date (`updated`), it conflicts with its base and was left as it was (`conflict`), it already has its base (`up-to-date`), or the host
- * refused for another reason, in its own first line (`refused`), such as a head that moved since it was read.
+ * What {@link CodeHost.updateBranch} did (contract 1.15): the branch was brought up to date (`updated`), it conflicts with its base and was left as it was (`conflict`), it already has its base (`up-to-date`), or the host refused for another reason, in its own first line (`refused`), such as a head that moved since it was read.
  */
 export type UpdateBranchResult = Readonly<{ kind: "updated" }> | Readonly<{ kind: "conflict" }> | Readonly<{ kind: "up-to-date" }> | Readonly<{ kind: "refused"; reason: string }>;
 
@@ -211,7 +211,7 @@ export type PullListener = Readonly<{ attached(): void; changed(what: "state" | 
 /**
  * A code host plugin. Every read answers `null` for "could not ask", never for "there is none": a caller that acts on `null` acts on a guess.
  */
-export interface CodeHost extends CodeHostPort, CodeHostReleases {
+export interface CodeHost extends CodeHostPort, CodeHostReleases, CodeHostDrafts {
   /** The arguments that ask the host whether the account it acts as can read `repository` (contract 1.7: onboard and the conventions install run them as the person's own login). Not row mode's: every code host has them. */
   repoViewArgs(repository: string): string[];
   /** The arguments that clone `remote` to `path` (contract 1.7; see {@link CodeHost.repoViewArgs}). */
