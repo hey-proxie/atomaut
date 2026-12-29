@@ -56,16 +56,21 @@ function asking(environment: BoardEnvironment): void {
   }
 }
 
+/** A check in a slot folder of this file's own takes a slot there, never the host's, and gives it up. */
+async function assertCheckTakesItsOwnSlot(): Promise<void> {
+  const folder = ownSlotFolder();
+  asking(noBoard());
+  assertLines(await checkedHere(60_000), "1 faults, 1 tried, 1 caught");
+  assert.ok(recordedPids(folder).includes(String(process.pid)), "CONTROL: a slot was taken");
+  assert.equal(recordedPids(HOST_FOLDER).includes(String(process.pid)), false, "the host's folder was touched");
+  await assertSlotsFreed(folder, SLOTS);
+  assert.equal(process.env[SLOT_ENV], undefined);
+}
+
 test("HEY-505: a check takes its slot in the run's own folder, never the host's, and gives it up when it ends", { skip }, async () => {
   const neighbour = await neighbourSuite();
   try {
-    const folder = ownSlotFolder();
-    asking(noBoard());
-    assertLines(await checkedHere(60_000), "1 faults, 1 tried, 1 caught");
-    assert.ok(recordedPids(folder).includes(String(process.pid)), "CONTROL: a slot was taken");
-    assert.equal(recordedPids(HOST_FOLDER).includes(String(process.pid)), false, "the host's folder was touched");
-    await assertSlotsFreed(folder, SLOTS);
-    assert.equal(process.env[SLOT_ENV], undefined);
+    await assertCheckTakesItsOwnSlot();
   } finally {
     await neighbour();
   }
