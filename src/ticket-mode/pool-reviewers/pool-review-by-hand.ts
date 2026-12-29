@@ -29,6 +29,7 @@ import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startedWords, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
+import { retireReviewerAndScopes } from "./end-reviewer.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { Ask, Asked, DecisionsSince, HandReview, LostTurnOption, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
@@ -343,7 +344,8 @@ async function retireReviewer(ask: Ask, head: string): Promise<void> {
   const key = `${ask.url}@${head}`;
   const read = attempt(() => isStalled(stateDirectory, key));
   const stalled = read.ok && read.value;
-  const retired = await ask.reviewer.retire(ask.url, ...(stalled || ask.turnLost === true ? [{ stalled: true as const }] : []));
+  const how = stalled || ask.turnLost === true ? { stalled: true as const } : undefined;
+  const retired = await retireReviewerAndScopes(ask.ctx, ask.reviewer, { pr: ask.url, how });
   const unread = read.ok ? "" : `; whether it is stalled cannot be read: ${messageOf(read.error)}`;
   if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
   if (retired.report !== null) log(retired.report);

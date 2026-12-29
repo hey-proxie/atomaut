@@ -30,9 +30,11 @@ import { isReviewPostedAt, readReviewerMemory, writeReviewerMemory } from "../re
 import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { isStartingOnFallback } from "../reviewer-stall/record.ts";
 import { isAskingNothingOfReviewer } from "../round-limits/standoff-words.ts";
+import { endLeftOf, listReviewerScopes } from "../run-scope/end-reviewer-scopes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
+import { reviewerUnits } from "./end-reviewer.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
-import type { Answers, CleanStartRequest, FreshLook, GreenGapRequest, KeptStart, NextTry, NoRestart, NoRestartQuery, RecordedStart, RecordStartRequest, RefusedStartRequest, ReviewedHead, StartAction, StartAgainRequest, StartAnswer, StartAnswerRequest, StartKind, StartWithRequest, UnclaimedPart } from "./reviewer-start-attempts.types.ts";
+import type { Answers, CleanStartRequest, EndingStart, FreshLook, GreenGapRequest, KeptStart, NextTry, NoRestart, NoRestartQuery, RecordedStart, RecordStartRequest, RefusedStartRequest, ReviewedHead, StartAction, StartAgainRequest, StartAnswer, StartAnswerRequest, StartKind, StartWithRequest, UnclaimedPart } from "./reviewer-start-attempts.types.ts";
 export { bodyOf, briefOf } from "./review-brief.ts";
 
 
@@ -170,8 +172,19 @@ export async function startWith({ ctx: context, reviewer, url, state, kind }: St
   const { recordedBefore, earlierLook } = recordedStartOf(context, { url, head, kind, adopted });
   context.reviewerDropped.delete(dropped);
   rememberReviewers(context);
-  const started = adopted ? null : await holdingClaim(context, reviewLabel(url), () => reviewer.start({ pr: url, head }, kind.brief, ...howOf(context, url, key)));
+  const started = adopted ? null : await startEndingEarlier({ ctx: context, reviewer, url, head, brief: kind.brief });
   return answerOfStart(context, { url, head, kind, started, recordedBefore, earlierLook });
+}
+
+/**
+ * Starts, through `reviewer` on the pool `context`, the reviewer of `url` at `head` with `brief`, and once it went ahead, ends what the reviewer it replaced left running (HEY-559), since the port closes an earlier head's pane
+ * inside the start. The scopes are listed before the start, so the new reviewer's is not among them.
+ */
+async function startEndingEarlier({ ctx: context, reviewer, url, head, brief }: EndingStart): ReturnType<ReviewerPort["start"]> {
+  const earlier = await listReviewerScopes(context, reviewerUnits(context, { reviewer, pr: url }));
+  const started = await holdingClaim(context, reviewLabel(url), () => reviewer.start({ pr: url, head }, brief, ...howOf(context, url, `${url}@${head}`)));
+  if (!("refusal" in started)) await endLeftOf(context, earlier);
+  return started;
 }
 
 /** Why no reviewer is to be started on `context` for the head of `state` of `url`: its paperwork is incomplete, or it does not fit the host yet; null when one is. */

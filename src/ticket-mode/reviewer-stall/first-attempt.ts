@@ -8,8 +8,11 @@ import { statSync } from "node:fs";
 import { attempt } from "../../lib/attempt.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { reviewerUnits } from "../pool-reviewers/end-reviewer.ts";
+import { closeAnsweredReviewer } from "../pool-reviewers/reviewer-look.ts";
 import { attemptFirstPost } from "../pool-reviewers/unposted-verdicts.ts";
-import { startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt, isReviewPostedSince, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { endReviewerScopes } from "../run-scope/end-reviewer-scopes.ts";
 import type { QuietTurn } from "./first-attempt.types.ts";
 import type { Head } from "./sweep.types.ts";
 
@@ -81,14 +84,29 @@ async function verdictWrittenAt({ reviewer, ref }: Head): Promise<number> {
   return written.ok ? written.value : 0;
 }
 
-/** Looks at the pull request of `head` once, afresh, and makes the attempt its reviewer, whose pane showed `output`, is owed. False when the pull request could not be read, so the next look asks again. */
+/** Looks at the pull request of `head` once, afresh: closes its reviewer when the verdict it owed is posted, else makes the attempt that reviewer, whose pane showed `output`, is owed. False when the pull request could not be read, so the next look asks again. */
 async function wasSeenTo(head: Head, output: string): Promise<boolean> {
   const { ctx, reviewer, ref } = head;
   const state = await ctx.codeHost.readReviewState(ref.pr, { fresh: true });
   const pull = state === null ? null : await ctx.codeHost.readPullState(ref.pr);
   if (state === null || pull === null) return false;
-  if (pull === "OPEN" && state.head === ref.head) await attemptFirstPost({ ctx, reviewer, url: ref.pr, state }, { isStillEnded: () => isStillOver(head, output) });
+  if (pull !== "OPEN" || state.head !== ref.head) return true;
+  if (isReviewed(head, state)) await endReview(head, state);
+  else await attemptFirstPost({ ctx, reviewer, url: ref.pr, state }, { isStillEnded: () => isStillOver(head, output) });
   return true;
+}
+
+/** Whether the verdict the reviewer of the head `key` in `ctx` is after is posted by `state`: any review at it, or, for a re-review, one posted since it started, the head carrying the review it answers. */
+export function isReviewed({ ctx, key }: Head, state: ReviewState): boolean {
+  if (!ctx.reviewerRereviewed.has(key)) return isReviewPostedAt(state.reviews, state.head);
+  const look = ctx.reviewerMemory.looks.get(key);
+  return look !== undefined && isReviewPostedSince(state.reviews, state.head, look.at);
+}
+
+/** Ends the review of a head, whose `state` shows its verdict posted (HEY-559): closes the `reviewer` for `ref` on the pool `ctx`, or, when its pane is gone already, ends what it left running. */
+async function endReview({ ctx, reviewer, ref }: Head, state: ReviewState): Promise<void> {
+  if (await reviewer.live(ref)) await closeAnsweredReviewer({ ctx, reviewer, url: ref.pr, state });
+  else await endReviewerScopes(ctx, reviewerUnits(ctx, { reviewer, pr: ref.pr, head: ref.head }));
 }
 
 /** Whether the turn of `head`, which showed `output`, is still over, its pane read again: gone, or idle and showing the same. */
