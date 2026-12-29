@@ -6,7 +6,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OutcomeRound, OutcomeRun, OutcomeSubject, TranscriptRead } from "./index.types.ts";
 import { outcomeRecordOf } from "./outcome-record.ts";
 import type { RoundEnd, RoundEndInput, RoundEndOf, RunOfInput } from "./round-end.types.ts";
-import { batchShare, inputOutputOf, roundTokens } from "./round-tokens.ts";
+import { batchShare, cutSince, inputOutputOf, roundTokens, skippedMark } from "./round-tokens.ts";
 
 /**
  * What the end of this round records for each of `members`, by key (A11-430). The round's tokens are the turns its transcript holds since the run's previous round ended; a batch's are split
@@ -24,8 +24,11 @@ export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session,
   const spent = spentOf(watched, read);
   const batch = members.length > 1 ? watched.batch : undefined;
   const unread = "unreadable" in read ? read.unreadable : null;
-  return new Map(members.map((member, index) => [member.ticket.key, endOf({ member, index, count: members.length, spent, batch, unread, outcomeOf, pulls, session, now })] as const));
+  const cut = "turns" in read ? cutSince(read.skipped, previousEndOf(watched)) : [];
+  return new Map(members.map((member, index) => [member.ticket.key, endOf({ member, index, count: members.length, spent, batch, unread, cut, outcomeOf, pulls, session, now })] as const));
 }
+
+const previousEndOf = (entry: Entry): number | undefined => entry.outcomeRun?.rounds.at(-1)?.endedAt;
 
 /**
  * The tokens the round's turns hold, or null when the transcript cannot be read.
@@ -33,8 +36,7 @@ export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session,
  * @param read the run's transcript
  */
 function spentOf(watched: Entry, read: TranscriptRead): ReturnType<typeof roundTokens> | null {
-  const after = watched.outcomeRun?.rounds.at(-1)?.endedAt;
-  return "turns" in read ? roundTokens(read.turns, after) : null;
+  return "turns" in read ? roundTokens(read.turns, previousEndOf(watched)) : null;
 }
 
 /**
@@ -42,14 +44,14 @@ function spentOf(watched: Entry, read: TranscriptRead): ReturnType<typeof roundT
  * @param input the member and the round's facts
  */
 function endOf(input: RoundEndOf): RoundEnd {
-  const { member, index, count, spent, batch, unread, outcomeOf, pulls, session, now } = input;
+  const { member, index, count, spent, batch, unread, cut, outcomeOf, pulls, session, now } = input;
   const startedAt = startedAtOf(member);
   const tokens = spent === null || batch === undefined ? spent : batchShare(spent, index, count);
-  const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session !== undefined && { session }), ...(unread !== null && { unread }), ...(tokens !== null && { tokens }) };
+  const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session !== undefined && { session }), ...(unread !== null && { unread }), ...skippedMark(cut), ...(tokens !== null && { tokens }) };
   const outcomeRun: OutcomeRun = runOf({ member, round, index, count, batch, now });
   const record = outcomeRecordOf(outcomeSubjectOf(member, pulls), outcomeRun);
   const shown = outcomeRun.rounds.some((each) => each.tokens !== undefined) ? { tokens: inputOutputOf(record.tokens) } : {};
-  return unread === null ? { outcomeRun, ...shown, record } : { outcomeRun, ...shown, unread };
+  return unread === null ? { outcomeRun, ...shown, record, cut } : { outcomeRun, ...shown, unread };
 }
 
 /**
@@ -57,7 +59,7 @@ function endOf(input: RoundEndOf): RoundEnd {
  * @param member the ticket's entry
  */
 function startedAtOf(member: Entry): number | null {
-  const previousEnd = member.outcomeRun?.rounds.at(-1)?.endedAt;
+  const previousEnd = previousEndOf(member);
   const isStartUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
   return isStartUnknown ? null : member.startedAt;
 }

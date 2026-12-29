@@ -106,3 +106,8 @@ test("a feedback round costs the median of every run's rounds after its first wh
   assert.deepEqual(feedbackRoundTokens(evenCount), { tokens: 4, rounds: 2 }, "an even count takes the mean of the middle two, rounded");
   assert.throws(() => feedbackRoundTokens([record("a", [round(9)])]), /holds no round after a run's first/);
 });
+
+test("HEY-562: a round whose tokens are a lower bound is no measure of a feedback round", () => {
+  const rounds = [round(9), round(4), { ...round(1), lowerBound: true as const }];
+  assert.deepEqual(feedbackRoundTokens([record("a", rounds)]), { tokens: 4, rounds: 1 });
+});

@@ -5,8 +5,10 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 import { eventsOfCodexSession } from "./codex-turns.ts";
-import type { TranscriptRead, Turn } from "./index.types.ts";
-import type { FileTurnsInput, FolderReadInput, FoldersReadInput, ReviewerSessions, RolloutMeta, RolloutTurnsInput } from "./reviewer-tokens.types.ts";
+import type { CutLine, TranscriptRead, Turn } from "./index.types.ts";
+import { isMostlyUnreadable } from "./jsonl-records.ts";
+import type { FileTurnsInput, FolderReadInput, FoldersReadInput, ReviewerSessions, RolloutMeta, RolloutRead, RolloutTurnsInput } from "./reviewer-tokens.types.ts";
+import { cutLines } from "./round-tokens.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,62 +34,66 @@ export const codexSessionsDirectory = (environment: Record<string, string | unde
  */
 export async function reviewerTurns({ dir, label, after, now }: ReviewerSessions): Promise<TranscriptRead> {
   const turns: Turn[] = [];
-  const unreadable = await foldersReadOrReason({ dir, label, after, now, turns });
+  const skipped: CutLine[] = [];
+  const unreadable = await foldersReadOrReason({ dir, label, after, now, turns, skipped });
   if (unreadable !== null) return { unreadable };
-  return turns.length === 0 ? { unreadable: `no Codex turn of ${label} was found under ${dir} after ${new Date(after).toISOString()}`, noTurns: true } : { turns };
+  if (turns.length > 0) return { turns, skipped };
+  const none = `no Codex turn of ${label} was found under ${dir} after ${new Date(after).toISOString()}`;
+  return skipped.some(({ canHoldUsage }) => canHoldUsage) ? { unreadable: `${none}, and ${skipped.length} line(s) that are not JSON were skipped` } : { unreadable: none, noTurns: true };
 }
 
-async function foldersReadOrReason({ dir, label, after, now, turns }: FoldersReadInput): Promise<string | null> {
+async function foldersReadOrReason({ dir, label, after, now, turns, skipped }: FoldersReadInput): Promise<string | null> {
   try {
-    return await foldersRead({ dir, label, after, now, turns });
+    return await foldersRead({ dir, label, after, now, turns, skipped });
   } catch (error) {
     return `the reviewer's Codex sessions under ${dir} could not be read (${(error as Error).message})`;
   }
 }
 
-async function foldersRead({ dir, label, after, now, turns }: FoldersReadInput): Promise<string | null> {
+async function foldersRead({ dir, label, after, now, turns, skipped }: FoldersReadInput): Promise<string | null> {
   for (const folder of dayFolders(after, now)) {
-    const reason = await readFolder({ dir, folder, label, after, now, turns });
+    const reason = await readFolder({ dir, folder, label, after, now, turns, skipped });
     if (reason !== null) return reason;
   }
   return null;
 }
 
-async function readFolder({ dir, folder, label, after, now, turns }: FolderReadInput): Promise<string | null> {
+async function readFolder({ dir, folder, label, after, now, turns, skipped }: FolderReadInput): Promise<string | null> {
   const rollouts = await rolloutsIn(join(dir, folder));
   for (const file of rollouts) {
-    const reason = await addRolloutTurns({ file, label, after, now, turns });
+    const reason = await addRolloutTurns({ file, label, after, now, turns, skipped });
     if (reason !== null) return reason;
   }
   return null;
 }
 
-async function addRolloutTurns({ file, label, after, now, turns }: RolloutTurnsInput): Promise<string | null> {
+async function addRolloutTurns({ file, label, after, now, turns, skipped }: RolloutTurnsInput): Promise<string | null> {
   const read = await turnsOfFile({ file, label, after, now });
   if (typeof read === "string") return read;
-  turns.push(...read);
+  turns.push(...read.turns);
+  skipped.push(...read.skipped);
   return null;
 }
 
-async function turnsOfFile({ file, label, after, now }: FileTurnsInput): Promise<readonly Turn[] | string> {
-  if (await sessionFolderOf(file) !== label) return [];
+async function turnsOfFile({ file, label, after, now }: FileTurnsInput): Promise<RolloutRead | string> {
+  if (await sessionFolderOf(file) !== label) return { turns: [], skipped: [] };
   const read = turnsOfRollout(await readFile(file, "utf8"), file);
   if (typeof read === "string") return read;
-  return read.filter(({ at }) => at > after && at <= now);
+  const isInWindow = ({ at }: Pick<Turn, "at">): boolean => at > after && at <= now;
+  return { turns: read.turns.filter(isInWindow), skipped: read.skipped.filter(isInWindow) };
 }
 
 /**
- * The turns of one rollout, or why it cannot be read: a line that is not JSON anywhere but at its end (a live session's last line may be half written) makes it unreadable. It is read with the trace's own Codex reader, so a turn is priced as the trace prices it.
+ * The turns of one rollout and the lines it skipped, or why it cannot be read: it is mostly cut ({@link isMostlyUnreadable}). It is read with the trace's own Codex reader, so a turn is priced as the trace prices it.
  * @param text the text of the rollout
  * @param file the path of the rollout, named when it cannot be read
  */
-function turnsOfRollout(text: string, file: string): readonly Turn[] | string {
+function turnsOfRollout(text: string, file: string): RolloutRead | string {
   const read = eventsOfCodexSession({ text, file, rowRepo: "" });
-  const halfWritten = read.consumed < Buffer.byteLength(text) ? 1 : 0;
-  if (read.unreadable > halfWritten) return `the reviewer's Codex session ${file} has a line that is not JSON`;
+  if (isMostlyUnreadable(read)) return `the reviewer's Codex session ${file} cannot be read: ${read.skipped.length} of its ${read.lines} lines are not JSON`;
   const turns: Turn[] = [];
   for (const { id, at, model = "unknown", tokens } of read.events) if (tokens !== undefined) turns.push({ id, at, model, tokens });
-  return turns;
+  return { turns, skipped: cutLines(read.skipped, file, "token_usage_record") };
 }
 
 /**

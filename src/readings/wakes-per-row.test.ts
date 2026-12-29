@@ -225,6 +225,23 @@ test("an unreadable transcript is reported unreadable and its row UNMEASURED, ne
   assert.equal(reading.unreadableTranscripts.length, 1);
 });
 
+test("HEY-562: a cut line that could not be a wake is skipped and counted; one that is `user`, or of unknown type, or a mostly cut file, is refused", () => {
+  const wake = user("2026-10-04T10:37:49.502Z", FIRST_ORDER);
+  const other = "{\"type\":\"api-request-blob\",\"body\":\"cut";
+  const read = parseTranscript(`${wake}\n${other}\n${wake}`, "a.jsonl") as ParsedTranscript;
+  assert.deepEqual([read.ok, read.wakes.length, read.skippedLines], [true, 2, 1]);
+  assert.equal("skippedLines" in parseTranscript(wake, "b.jsonl"), false);
+  for (const cut of ["{\"type\":\"user\",\"message\":\"cut", "{\"message\":{\"role\":"]) {
+    const refused = parseTranscript(`${wake}\n${cut}\n${wake}`, "c.jsonl");
+    assert.match(refused.ok ? "" : refused.reason, /^line 2 is not JSON \(.*JSON/);
+  }
+  const most = parseTranscript(`${wake}\n${other}\n${other}`, "d.jsonl");
+  assert.match(most.ok ? "" : most.reason, /^line 2 is not JSON \(/);
+  const stampless = JSON.stringify({ type: "user", message: { content: wakeText("worker-1", "x") } });
+  const unstamped = parseTranscript(stampless, "e.jsonl");
+  assert.equal(unstamped.ok ? "" : unstamped.reason, "a wake at line 1 has no readable timestamp");
+});
+
 test("a claimant with no transcript at all is UNMEASURED, and a row nobody is recorded as holding is too", () => {
   assert.match((run({ transcripts: [] }).unmeasured[0].reason as any), /no transcript found/);
   assert.match((run({ instances: [] }).unmeasured[0].reason as any), /no claimant recorded/);

@@ -8,8 +8,9 @@ import { levelLine } from "../../lib/text/level-line.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import type { TranscriptRead } from "../outcomes/index.types.ts";
 import { hasReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter } from "../outcomes/review-end.ts";
-import type { SeenReview } from "../outcomes/review-end.types.ts";
+import type { ReviewEnd, SeenReview } from "../outcomes/review-end.types.ts";
 import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
+import { skippedWarning } from "../outcomes/round-tokens.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -66,7 +67,14 @@ export async function recordReview(context: PoolContext, seen: SeenReview): Prom
   if (entry === undefined || ended === null) return;
   update(context, (queue) => recordOutcomeRun(queue, entry.ticket.key, ended.outcomeRun));
   if ("unreadable" in read) logUnread(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`, read);
-  appendOutcomeSaying(context.settings.stateDir, ended.record);
+  appendReview(context, ended, `${entry.ticket.key}: the review of ${seen.pr}`);
+}
+
+/** Appends the `record` a review made to the log of `context`, warning first of the lines in `cut`, those the review of `who` skipped. */
+function appendReview(context: PoolContext, { record, cut }: ReviewEnd, who: string): void {
+  const warning = skippedWarning(who, cut);
+  if (warning !== null) log(warning);
+  appendOutcomeSaying(context.settings.stateDir, record);
 }
 
 /**

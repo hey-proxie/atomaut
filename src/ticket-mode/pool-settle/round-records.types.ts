@@ -10,3 +10,6 @@ export type RecordedRound = Readonly<{ outcomeRun?: OutcomeRun; tokens?: Entry["
 
 /** The round ends, the ticket and the time of a report that a round's transcript could not be read. */
 export type UnreadReport = { ends: ReadonlyMap<string, RoundEnd>; key: string; at: number };
+
+/** A round end that made an outcome record. */
+export type RecordedEnd = Extract<RoundEnd, { record: unknown }>;

@@ -42,8 +42,8 @@ export type OutcomesView = Readonly<{
   runs: readonly OutcomeRunView[];
 }>;
 
-/** A round or review that may name why its tokens could not be read. */
-export type UnreadMark = Readonly<{ unread?: string }>;
+/** A round or review that may name why its tokens could not be read, or that they are a lower bound. */
+export type FloorMark = Readonly<{ unread?: string; lowerBound?: true }>;
 
 /** The prices a rollup is priced at, and what its dollars are priced at, as text. */
 export type RollupPricing = { prices: readonly PriceRow[]; pricedAt: string };

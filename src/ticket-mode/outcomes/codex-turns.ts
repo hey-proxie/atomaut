@@ -5,7 +5,7 @@ import { basename } from "node:path";
 
 import type { TraceEvent } from "../../trace/store.ts";
 import type { CodexCarry, CodexRecordAt, CodexRequest, CodexRequests, CodexSessionInput, CodexSessionRead, CodexSource, TurnEventsInput } from "./codex-turns.types.ts";
-import { readRecords } from "./jsonl-records.ts";
+import { scanRecords } from "./jsonl-records.ts";
 import type { Rec } from "./jsonl-records.types.ts";
 import { costOf } from "./prices.ts";
 import { subjectOfSession } from "./session-subject.ts";
@@ -28,12 +28,13 @@ export const rolloutId = (file: string) => basename(file).match(/([0-9a-f]{8}(?:
  * @param given.carry what the read before this one left for this one, or left out for a read from byte 0
  */
 export function eventsOfCodexSession({ text, file, rowRepo, carry }: CodexSessionInput): CodexSessionRead {
-  const { records, unreadable, end } = readRecords(text);
+  const records: Rec[] = [];
+  const { unreadable, end, skipped, lines } = scanRecords(text, (record) => { records.push(record); });
   const { carried, requests } = requestsOf(records, carry, { file, rowRepo });
   const named = carried.session ?? `unnamed:${basename(file)}`;
   const subject = subjectOfSession(named, rowRepo);
   const events = turnEventsOf(requests, { file, named, subject });
-  return { session: named, events, unreadable: unreadable.length, consumed: end, carry: carried };
+  return { session: named, events, unreadable: unreadable.length, consumed: end, carry: carried, skipped, lines };
 }
 
 function requestsOf(records: Rec[], carry: CodexCarry | undefined, { file, rowRepo }: CodexSource): CodexRequests {
