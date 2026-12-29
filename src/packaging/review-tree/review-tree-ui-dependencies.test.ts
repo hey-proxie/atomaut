@@ -9,7 +9,7 @@ import { afterEach, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { uiSteps } from "../../ticket-mode/reviewer-gate/review-install.ts";
-import { linkReviewTreeAsync } from "../../ticket-mode/reviewer-gate/reviewer-start-async.ts";
+import { linkReviewTreeAsync } from "../../ticket-mode/reviewer-gate/reviewer-start-async/tree-dependencies.ts";
 import type { Cleanup, PnpmStep } from "./review-tree-ui-dependencies.types.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };

@@ -15,7 +15,7 @@ import { present } from "../../lib/present.ts";
 import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
 import type { CodeHostList, DiffWorld } from "./review-diff.test.types.ts";
 import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
-import { reviewDiffAsync } from "./reviewer-start-async.ts";
+import { reviewDiffAsync } from "./reviewer-start-async/diff.ts";
 import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 
 const PR = 7;

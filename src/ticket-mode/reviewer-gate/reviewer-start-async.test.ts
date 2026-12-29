@@ -18,8 +18,13 @@ import type { TreeInstallAsync } from "./review-install.types.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
 import type { DoorFailure } from "./reviewer-start-async.test.types.ts";
-import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
+import { spawnReviewerAsync } from "./reviewer-start-async.ts";
 import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, ScopePane, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
+import { prepareReviewCheckoutAsync } from "./reviewer-start-async/checkout.ts";
+import { runDoorAsync } from "./reviewer-start-async/real-programs.ts";
+import { removeReviewCheckoutAsync, uncommittedPathsOfAsync } from "./reviewer-start-async/removal.ts";
+import { ensureReviewerTokenAsync } from "./reviewer-start-async/token.ts";
+import { linkKeyedDependenciesAsync } from "./reviewer-start-async/tree-dependencies.ts";
 import { closeReviewer, didCloseReviewerAsync } from "./reviewer-workspaces.ts";
 import type { HerdrRun } from "./reviewer-workspaces.types.ts";
 

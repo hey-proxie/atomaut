@@ -13,7 +13,7 @@ import { emptyWorld, entriesOf, giveDependencies, refuseInstall, SESSION, stateO
 import { hasOwnPackages } from "./own-packages.ts";
 import type { ReadOnlyWork, World } from "./own-packages.types.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";
-import { defaultInstallAsync } from "./reviewer-start-async.ts";
+import { defaultInstallAsync } from "./reviewer-start-async/real-programs.ts";
 
 /** A clone installed at `dep` 1.0.0, and a tree whose lockfile pins `version`. */
 async function installedWorld(version: string): Promise<World> {

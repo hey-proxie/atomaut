@@ -17,7 +17,7 @@ import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import type { CheckoutPair, DeclaredPackages, Form, FormBody, FormSessionBody, Registry, Restore, WorkspaceManifest } from "./review-dependency-shape.types.ts";
-import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
+import { prepareReviewCheckoutAsync } from "./reviewer-start-async/checkout.ts";
 
 const restores: Restore[] = [];
 afterEach(() => { while (restores.length > 0) restores.pop()?.(); });

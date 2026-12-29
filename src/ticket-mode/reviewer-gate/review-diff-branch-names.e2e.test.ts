@@ -11,7 +11,8 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { reviewRef } from "./review-checkout.ts";
-import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
+import { reviewDiffAsync } from "./reviewer-start-async/diff.ts";
+import { defaultGitAsync } from "./reviewer-start-async/real-programs.ts";
 import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 
 const PR = 7;

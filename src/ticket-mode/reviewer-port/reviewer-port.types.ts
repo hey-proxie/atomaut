@@ -8,6 +8,12 @@ import type * as reviewerGateSyncModule from "../../reviewer/reviewer-gate-sync.
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type * as reviewerEnvironmentModule from "../reviewer-gate/reviewer-environment.ts";
 import type * as reviewerStartAsyncModule from "../reviewer-gate/reviewer-start-async.ts";
+import type * as asyncCheckoutModule from "../reviewer-gate/reviewer-start-async/checkout.ts";
+import type * as asyncDiffModule from "../reviewer-gate/reviewer-start-async/diff.ts";
+import type * as asyncProgramsModule from "../reviewer-gate/reviewer-start-async/real-programs.ts";
+import type * as asyncRemovalModule from "../reviewer-gate/reviewer-start-async/removal.ts";
+import type * as asyncTokenModule from "../reviewer-gate/reviewer-start-async/token.ts";
+import type * as asyncDependenciesModule from "../reviewer-gate/reviewer-start-async/tree-dependencies.ts";
 import type * as reviewerWorkspacesModule from "../reviewer-gate/reviewer-workspaces.ts";
 import type * as verdictOrdersModule from "../reviewer-gate/verdict-orders.ts";
 
@@ -17,8 +23,8 @@ import type * as verdictOrdersModule from "../reviewer-gate/verdict-orders.ts";
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 export type ReviewerGate = {
-  wake: typeof reviewerGateSyncModule & typeof reviewerStartAsyncModule & typeof reviewerEnvironmentModule & typeof reviewerWorkspacesModule;
-  trust: typeof reviewTrustModule & Pick<typeof reviewerStartAsyncModule, "runDoorAsync">; config: typeof projectConfigModule;
+  wake: typeof reviewerGateSyncModule & typeof reviewerStartAsyncModule & typeof asyncCheckoutModule & typeof asyncDiffModule & typeof asyncProgramsModule & typeof asyncRemovalModule & typeof asyncTokenModule & typeof asyncDependenciesModule & typeof reviewerEnvironmentModule & typeof reviewerWorkspacesModule;
+  trust: typeof reviewTrustModule & Pick<typeof asyncProgramsModule, "runDoorAsync">; config: typeof projectConfigModule;
   identity: typeof projectIdentityModule; orders: typeof verdictOrdersModule; doorPath: typeof reviewerDoorPathModule; host: typeof hostConfigModule;
 };
 

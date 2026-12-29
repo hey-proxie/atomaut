@@ -61,10 +61,11 @@ async function settleGate(): Promise<NonNullable<GateState>> {
 
 /** The gate's modules, or a throw of why this host cannot have them. */
 async function importReviewerGate(): Promise<ReviewerGate> {
-  const [[sync, startAsync, environment, workspaces, searchHook], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
+  const [[sync, startAsync, environment, workspaces, searchHook], asyncSteps, [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importAsyncSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
   declarations.refuseUnreadableRoles();
   const spawnReviewerAsync = hookedSpawn(startAsync, searchHook.hostSearchHook());
-  return { wake: { ...sync, ...startAsync, spawnReviewerAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
+  const [programs, checkout, dependencies, diff, removal, token] = asyncSteps;
+  return { wake: { ...sync, ...startAsync, ...programs, ...checkout, ...dependencies, ...diff, ...removal, ...token, spawnReviewerAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: programs.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
 }
 
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
@@ -75,6 +76,18 @@ function importSteps() {
     import("../reviewer-gate/reviewer-environment.ts"),
     import("../reviewer-gate/reviewer-workspaces.ts"),
     import("../reviewer-gate/search-hook-start.ts"),
+  ]);
+}
+
+/** The parts of the async start that `reviewer-start-async.ts` calls, which `ReviewerGate.wake` holds too. */
+function importAsyncSteps() {
+  return Promise.all([
+    import("../reviewer-gate/reviewer-start-async/real-programs.ts"),
+    import("../reviewer-gate/reviewer-start-async/checkout.ts"),
+    import("../reviewer-gate/reviewer-start-async/tree-dependencies.ts"),
+    import("../reviewer-gate/reviewer-start-async/diff.ts"),
+    import("../reviewer-gate/reviewer-start-async/removal.ts"),
+    import("../reviewer-gate/reviewer-start-async/token.ts"),
   ]);
 }
 
