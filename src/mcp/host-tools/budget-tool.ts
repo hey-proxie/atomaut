@@ -12,7 +12,7 @@ import { waitingLine } from "../../ticket-mode/jobserver/waiting.ts";
 import { actionTool } from "../action-tools/action-tool.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { READ_ONLY } from "../read-tools.ts";
+import { READ_ONLY } from "../read-tools/read-tool.ts";
 import { DETAIL_SCHEMA, isDetailWanted, objectSchema } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { BudgetDependencies } from "./budget-tool.types.ts";

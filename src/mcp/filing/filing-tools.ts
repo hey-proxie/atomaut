@@ -14,7 +14,7 @@ import { readFilings } from "../board/board-reads.ts";
 import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { readTool } from "../read-tools.ts";
+import { readTool } from "../read-tools/read-tool.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 import type { Clock, FilingDependencies, FilingReference } from "./filing-tools.types.ts";
