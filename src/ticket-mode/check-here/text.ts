@@ -54,7 +54,7 @@ function linesWithout(lines: readonly string[]): string[] {
 /** Whether `line`, indented or not, looks like it holds a key or a token. */
 function isSecret(line: string): boolean {
   const bare = line.trim();
-  return [...SECRETS, ...NAMED_VALUES].some((secret) => secret.test(line) || secret.test(bare));
+  return [...SECRETS, ...NAMED_VALUES].some((secret) => secret.test(bare));
 }
 
 /** The first lines of the text, which are always whole, from the `facts` of the run and `why`. */

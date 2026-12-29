@@ -20,7 +20,7 @@ export const startPath = (from: string): string => ["", "api", "queue", from, "c
 
 /** A command `command` that ran and printed `stdout` and `stderr`. */
 export function ran(command: string, stdout: string, stderr = ""): ReplayedCall {
-  const content = stdout === "" && stderr === "" ? "(Bash completed with no output)" : stdout;
+  const content = stdout || "(Bash completed with no output)";
   return { command, result: { stdout, stderr, interrupted: false }, content };
 }
 

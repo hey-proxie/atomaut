@@ -348,6 +348,31 @@ test("HEY-580: a run stopped while its result is being made keeps no `passed`", 
   assert.equal(board.resultOf(id).verdict, "not run");
 });
 
+testEach("HEY-580: a calls file that is not the board's record is refused, never read as empty", [
+  { name: "null", text: "null" },
+  { name: "a call with no `from`", text: JSON.stringify({ calls: [{ id: "h1", askedAt: 0, minutes: 10 }] }) },
+], async ({ text }) => {
+  const path = checksHerePath(world().settings.stateDir);
+  await changeHereCalls(path, () => ({ calls: [{ id: "h0", check: "c", from: "A-1", minutes: 10, askedAt: 0 }] }));
+  writeFileSync(path, text);
+  await assert.rejects(loadHereCalls(path), /is not a record of the checks run here/);
+});
+
+test("HEY-580: a calls file that could not be read is read again on the next pass", async () => {
+  const board = world();
+  const path = checksHerePath(board.settings.stateDir);
+  await changeHereCalls(path, () => ({ calls: [{ id: "lost", check: "c", from: "HEY-568", minutes: 10, askedAt: 0 }] }));
+  const good = readFileSync(path);
+  writeFileSync(path, "{");
+  const pool = board.restart({});
+  await pool.tick();
+  await poolWorkSettled();
+  writeFileSync(path, good);
+  await pool.tick();
+  await poolWorkSettled();
+  assert.equal(board.resultOf("lost").verdict, "not run");
+});
+
 testEach("HEY-580: the Stop hook sends a malformed outcome back", [
   { name: "needs-human", outcome: { kind: "needs-human", reason: "x" }, asks: /ends on "passed"/ },
   { name: "no reason", outcome: { kind: "passed", commands: ["a"] }, asks: /gives no reason/ },
