@@ -6,6 +6,8 @@ export interface LintRun {
   extraArgs?: readonly string[];
   output?: "terminal" | "captured";
   env?: NodeJS.ProcessEnv;
+  /** Lint in one process, although no limit on the command says to (HEY-573). */
+  isOneProcess?: boolean;
 }
 
 /** How a lint run ended: ESLint's exit status, and what it printed when the run asked for it to be captured instead of shown. */

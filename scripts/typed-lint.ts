@@ -12,8 +12,8 @@ import type { InlineStage, Stage } from "./check-stages.types.ts";
 import { eslintEntryOf } from "./lint-cache.ts";
 import type { TypedLintCommand, TypedLintInput } from "./typed-lint.types.ts";
 
-/** The config of the typed run, as `package.json`'s `lint:types` script names it. */
-const TYPED_LINT_CONFIG = "eslint.types.config.ts";
+/** The config of the typed run, which `lint-types.ts`, `package.json`'s `lint:types` script, names too. */
+export const TYPED_LINT_CONFIG = "eslint.types.config.ts";
 
 /** The files `lint:types` covers: the sources under the folders it names, and `eslint.config.ts`. */
 const TYPED_SOURCE = /^(?:(?:src|plugins|scripts|ui)\/.*\.(?:ts|mts|cts|tsx)|eslint\.config\.ts)$/;

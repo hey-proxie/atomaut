@@ -64,7 +64,7 @@ export function runKeyedEslint(run: LintRun): LintResult {
  */
 export function eslintArguments(run: LintRun, key: string, limit: number | null = memoryLimit()): string[] {
   return [run.eslintEntry, "--cache", "--cache-strategy", "content", "--cache-location", lintCacheFile(run.root, key),
-    "--concurrency", limit === null ? "auto" : "off", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
+    "--concurrency", limit === null && !run.isOneProcess ? "auto" : "off", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
 }
 
 /**

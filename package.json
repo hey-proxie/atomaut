@@ -42,7 +42,7 @@
     "interrupt:session": "node src/sessions/interrupt-session.ts",
     "lint": "node scripts/lint.ts",
     "lint:report": "node scripts/lint-report.ts",
-    "lint:types": "TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint.types.config.ts --concurrency 2 src plugins scripts ui eslint.config.ts",
+    "lint:types": "node scripts/lint-types.ts",
     "messaging:chats": "node src/messaging/chats.ts",
     "messaging:listen": "node src/messaging/listen.ts",
     "messaging:measure": "node src/messaging/selftest/measure.ts",
