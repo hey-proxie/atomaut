@@ -14,22 +14,21 @@ import type { InlineStage } from "../../../scripts/check-stages.types.ts";
 import { SUMMARY_REPORT_ENV, unfinishedVerdict } from "../../../scripts/test-reuse.ts";
 import { present } from "../../lib/present.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
-import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import type { StageSaid } from "./check-changed-unfinished.types.ts";
+import type { StageRstest, StageSaid } from "./check-changed-unfinished.types.ts";
 
 const SELECTED = ["src/a.test.ts", "src/b.test.ts"];
 
 const selected: CheckPlan["tests"] = { kind: "selected", tests: SELECTED.map((file) => ({ file, why: "it changed" })), unreached: [] };
 const wholeSuite: CheckPlan["tests"] = { kind: "fallback", fallbacks: [{ path: "package.json", why: "why" }] };
 
-/** Run the `tests` stage for `tests` with an rstest that exits 0 and reports `reported`, or writes no report when that is undefined. */
-function testStage(tests: CheckPlan["tests"], reported: readonly string[] | undefined): StageSaid {
+/** Run the `tests` stage for `tests` with an rstest that exits with `exit` and reports `reported`, or writes no report when that is undefined. */
+function testStage(tests: CheckPlan["tests"], reported: readonly string[] | undefined, exit = 0): StageSaid {
   const root = temporaryDirectory("check-unfinished-");
   mkdirSync(join(root, "node_modules"));
   const out = join(root, "out");
-  const status = runStage(testsStageOf(root, tests), out, reported);
+  const status = runStage(testsStageOf(root, tests), out, rstestSays(reported, exit));
   return { status, said: readFileSync(out, "utf8") };
 }
 
@@ -40,18 +39,25 @@ function testsStageOf(root: string, tests: CheckPlan["tests"]): InlineStage {
   return stage as InlineStage;
 }
 
-/** What `stage` answers with its output going to the file `out`, over a stand-in rstest that reports `reported`. */
-function runStage(stage: InlineStage, out: string, reported: readonly string[] | undefined): number {
+/** What `stage` answers with its output going to the file `out`, over the stand-in `rstest`. */
+function runStage(stage: InlineStage, out: string, rstest: StageRstest): number {
   const descriptor = openSync(out, "w");
-  const status = answeringProgramsSync(({ file, env: environment }) => (file === "rstest" ? rstestSays(environment, reported) : undefined), () => stage.run(descriptor));
+  const status = answeringProgramsSync(({ file, env: environment }) => (file === "rstest" ? rstest(environment) : undefined), () => stage.run(descriptor));
   closeSync(descriptor);
   return status;
 }
 
-function rstestSays(environment: NodeJS.ProcessEnv, reported: readonly string[] | undefined): Said {
-  if (reported !== undefined) writeFileSync(present(environment[SUMMARY_REPORT_ENV], "the report's path"), JSON.stringify({ files: reported.map((testPath) => ({ testPath, status: "pass" })) }));
-  return { status: 0 };
+/** An rstest that writes a report of `reported`, or none when that is undefined, and exits with `exit`. */
+function rstestSays(reported: readonly string[] | undefined, exit: number): StageRstest {
+  return (environment) => {
+    if (reported !== undefined) writeFileSync(present(environment[SUMMARY_REPORT_ENV], "the report's path"), JSON.stringify({ files: reported.map((testPath) => ({ testPath, status: "pass" })) }));
+    return { status: exit };
+  };
 }
+
+test("HEY-577: the test stage of a run that did not exit 0 keeps that status and adds no line of its own", () => {
+  assert.deepEqual(testStage(selected, undefined, 143), { status: 143, said: "" });
+});
 
 testEach("HEY-577: the test stage of a run that exits 0", [
   { name: "with no report fails", tests: selected, reported: undefined, status: 1, says: /^VERDICT fail: the run exited 0 and left no report of its test files, so it is not a pass$/m },
