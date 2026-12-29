@@ -14,7 +14,7 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import { readJson } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
-import type { AsyncWork, ChecksAnswer, ErrorAnswer, StderrCapture, StderrRestore } from "./secret-route.types.ts";
+import type { AsyncWork, ErrorAnswer, StderrCapture, StderrRestore } from "./secret-route.types.ts";
 
 const TOKEN = "lin_api_feedfacecafeROUTE";
 const LINEAR = present(defaultCatalog().plugins.find(({ name }) => name === "linear"), "the linear plugin of the default catalog");
@@ -62,13 +62,13 @@ function captureStderrInto(written: string[]): StderrRestore {
   };
 }
 
-test("A11-445: POST /api/plugins/secret stores the secret and answers the plugin's check, and neither the answer, the plugins read after it nor the instance's log carries it", async () => {
+test("A11-445, HEY-570: the board's POST /api/plugins/secret stores the secret and answers what was stored, with no check, and neither the answer, the plugins read after it nor the instance's log carries it", async () => {
   const { made, keyFile } = board();
   const { value, log } = await stderrOf(() => made.api("POST", "/api/plugins/secret", { body: { name: "linear", setting: "key.path", value: TOKEN, base: "" } }));
   const [status, answer] = value;
   assert.equal(status, 200);
   assert.equal(readFileSync(keyFile, "utf8"), `${TOKEN}\n`);
-  assert.deepEqual((answer as ChecksAnswer).checks, [{ name: "tracker key", ok: true, detail: "a key is in the file" }]);
+  assert.deepEqual(Object.keys(answer as object).toSorted((one, other) => one.localeCompare(other)), ["backup", "inForce", "said"], "the request thread completes it with the check");
   const [, read] = await made.api("GET", "/api/plugins", { body: {} });
   for (const [what, text] of [["the answer", JSON.stringify(answer)], ["the plugins read", JSON.stringify(read)], ["the log", log]]) assert.equal(text.includes(TOKEN), false, `${what} does not carry it`);
 });
