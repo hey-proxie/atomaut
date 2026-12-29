@@ -110,6 +110,7 @@ test("HEY-575: a file's faults are stepped through by where they start, then whe
   for (const faults of [[at(0, 1, "x"), at(1, 2, "x"), at(2, 3, "x"), at(3, 4, "x")], [at(2, 3, "x"), at(0, 1, "x"), at(3, 4, "x"), at(1, 2, "x")]]) {
     assert.deepEqual(picked(faults, 2), ["1-2 x", "3-4 x"]);
   }
+  for (const faults of [[at(0, 9, "x"), at(1, 2, "x")], [at(1, 2, "x"), at(0, 9, "x")]]) assert.deepEqual(picked(faults, 1), ["1-2 x"]);
   for (const faults of [[at(0, 2, "x"), at(0, 5, "x")], [at(0, 5, "x"), at(0, 2, "x")]]) assert.deepEqual(picked(faults, 1), ["0-5 x"]);
   for (const faults of [[at(0, 1, "a"), at(0, 1, "b")], [at(0, 1, "b"), at(0, 1, "a")]]) assert.deepEqual(picked(faults, 1), ["0-1 b"]);
 });
