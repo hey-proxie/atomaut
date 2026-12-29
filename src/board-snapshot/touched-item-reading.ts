@@ -4,7 +4,7 @@
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { isShaped, shapedItems } from "../trace/shaped.ts";
+import { isShaped, onlyShapedItems } from "../trace/shaped.ts";
 import { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "./graphql-error-reading.ts";
 import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, StatusValue, TouchedAnswer, TouchedIssue, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
 
@@ -55,7 +55,7 @@ function readTouchedItemText(issue: number, request: GhRequest): string {
  */
 function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
   const issue = touchedIssue(raw, issueNumber);
-  const node = shapedItems<ProjectItemNode>(issue.projectItems.nodes).find((n) => n.project?.number === PROJECT_NUMBER);
+  const node = onlyShapedItems<ProjectItemNode>(issue.projectItems.nodes).find((n) => n.project?.number === PROJECT_NUMBER);
   if (node === undefined) return null;
   return {
     itemId: itemIdOf(node, issueNumber),

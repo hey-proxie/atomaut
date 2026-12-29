@@ -10,7 +10,7 @@ import { changedFiles } from "../lib/changed-files.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { presentFields } from "../lib/received.ts";
 import { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
-import { shapedItems } from "../trace/shaped.ts";
+import { everyItemShaped } from "../trace/shaped.ts";
 import type { DatedPull, GhRun, IssuesDependencies, LabelledRow, ListingDependencies, MergedPull, Milestone, MilestonedRow, PullRow, TouchingPull } from "./board-data.types.ts";
 export {OUT_OF_RELEASE_LABEL} from "../project/project-vocabulary.ts";
 import path from "node:path";
@@ -198,7 +198,8 @@ function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: G
   const from = Date.parse(since);
   const read = readRowsSince({ run, ask: { kind: "pullRequests", states: states[qualifier], repo: REPO, select, since,
     orderBy: qualifier === "created" ? "CREATED_AT" : "UPDATED_AT", maxPages: PR_WINDOW_LIMIT / sincePageSize() } });
-  return shapedItems<PullRow>(read.map(asListJson)).map((pr) => presentFields<PullRow>(pr)).filter((pr) => Date.parse(pr[field[qualifier]] ?? "") >= from);
+  const listed = everyItemShaped<PullRow>(read, `the ${qualifier} pull requests of ${REPO}`).map((row) => presentFields<PullRow>(asListJson(row)));
+  return listed.filter((pr) => Date.parse(pr[field[qualifier]] ?? "") >= from);
 }
 
 function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: GhRun | undefined): asserts run is GhRun {

@@ -2,7 +2,7 @@
  * Reads one page of the board's `gh api graphql` answer into its items, the Status option names and the paging state. A response it does not recognise is refused, never read as a short or empty board.
  */
 import { type BoardItem, describeGraphqlErrors, graphqlErrors } from "../board/board-snapshot-scope.ts";
-import { isShaped, shapedItems } from "../trace/shaped.ts";
+import { isShaped, onlyShapedItems } from "../trace/shaped.ts";
 import type { ItemAnswer, ItemContent, ItemsNode, ItemWithId, NamedValue, PageAnswer, PageReading } from "./item-page-parsing.types.ts";
 
 /**
@@ -79,7 +79,7 @@ function itemWithId(node: unknown, index: number): ItemWithId {
 const isItemWithId = (node: unknown): node is ItemWithId => isShaped<ItemAnswer>(node) && typeof node.id === "string";
 
 function statusNameOf(fieldNodes: unknown): string | null {
-  const statusValue = Array.isArray(fieldNodes) ? shapedItems<NamedValue>(fieldNodes).find((v) => v.field?.name === "Status") : undefined;
+  const statusValue = Array.isArray(fieldNodes) ? onlyShapedItems<NamedValue>(fieldNodes).find((v) => v.field?.name === "Status") : undefined;
   return typeof statusValue?.name === "string" ? statusValue.name : null;
 }
 
@@ -93,5 +93,5 @@ function statusNameOf(fieldNodes: unknown): string | null {
 function statusOptionNames(parsed: unknown): string[] | null {
   const options = projectOf(parsed)?.field?.options;
   if (!Array.isArray(options)) return null;
-  return shapedItems<NamedValue>(options).map((o) => o.name).filter((n) => typeof n === "string");
+  return onlyShapedItems<NamedValue>(options).map((o) => o.name).filter((n) => typeof n === "string");
 }

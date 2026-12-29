@@ -9,7 +9,7 @@ import { present } from "../lib/present.ts";
 import { presentFields } from "../lib/received.ts";
 import { rows } from "../plugins/rows.ts";
 import { BACKLOG_LABEL, READY_LABEL } from "../project/project-vocabulary.ts";
-import { shapedItems } from "../trace/shaped.ts";
+import { everyItemShaped } from "../trace/shaped.ts";
 import type { DayCount, FlowIssueRow, FlowListedRow, FlowReadingsInput, MeasureClaimInput, NumberedRow, OpenRowAgeInput, ReadyToClaimWaits } from "./queue-flow-readings.types.ts";
 
 export const FLOW_DAYS = 14;
@@ -64,7 +64,7 @@ export function mergeFlowRows<Row extends NumberedRow>(openRows: Row[], windowRo
 /** @param raw one JSON object per line, as `--paginate` with a `--jq` that emits objects prints them */
 function jsonLines(raw: string) {
   const listed: unknown[] = raw.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
-  return shapedItems<FlowListedRow>(listed).map((row) => presentFields<FlowListedRow>(row));
+  return everyItemShaped<FlowListedRow>(listed, "the issues updated in the window").map((row) => presentFields<FlowListedRow>(row));
 }
 
 /**

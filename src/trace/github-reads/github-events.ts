@@ -1,7 +1,7 @@
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import { presentFields } from "../../lib/received.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
-import { isShaped, shapedItems } from "../shaped.ts";
+import { everyItemShaped, isShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import type { CheckRun, CheckRunsInput, CheckRunsReply, CountedGh, DraftInput, Gh, GithubEventsInput, GithubKind, IssueReply, MadeRecord, MergeContext, PageItems, RecordInput, SubjectRead, TimelineEvent, TimelineInput } from "./github-events.types.ts";
 
@@ -58,7 +58,7 @@ export function readGithubEvents({ rows, prs, repo, gh }: GithubEventsInput): Tr
  */
 function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
   const issue = issueOf(gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]));
-  const timeline = timelineOf(readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply));
+  const timeline = timelineOf(readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply), `the timeline of ${repo}#${subject.number}`);
   const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue.created_at, `#${subject.number}`), actor: issue.user?.login ?? undefined,
     ...(subject.isPull && { draft: openedAsDraft({ pull: issue, timeline }) ?? undefined }) } });
   const events = [born, ...eventsOfTimeline({ subject, repo, timeline })];
@@ -69,11 +69,11 @@ function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
   return events;
 }
 
-const checkRunsAt = (gh: Gh, repository: string, sha: string) => shapedItems<CheckRun>(readPages(gh, `repos/${repository}/commits/${sha}/check-runs`, checkRunsOf)).map((run) => presentFields<CheckRun>(run));
+const checkRunsAt = (gh: Gh, repository: string, sha: string) => everyItemShaped<CheckRun>(readPages(gh, `repos/${repository}/commits/${sha}/check-runs`, checkRunsOf), `the check runs of ${repository}@${sha}`).map((run) => presentFields<CheckRun>(run));
 
 const issueOf = (reply: unknown): IssueReply => (isShaped<IssueReply>(reply) ? presentFields<IssueReply>(reply) : {});
 
-const timelineOf = (items: unknown[]) => shapedItems<TimelineEvent>(items).map((raw) => presentFields<TimelineEvent>(raw));
+const timelineOf = (items: unknown[], path: string) => everyItemShaped<TimelineEvent>(items, path).map((raw) => presentFields<TimelineEvent>(raw));
 
 const checkRunsOf: PageItems = (reply) => (isShaped<CheckRunsReply>(reply) ? reply.check_runs : undefined);
 

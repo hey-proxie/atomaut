@@ -54,6 +54,14 @@ test("the fixture is a repository that releases on every merge: at least 100 tag
   assert.deepEqual(asked, releaseRows(TAGS).map((row) => row.tag_name), "the commit of every tag is asked of the code host, once, in the order the releases are listed");
 });
 
+test("a `null` node in the merged pull requests fails the read by name: the figures are `unknown`, never counted without it", () => {
+  const host = createFakeCodeHost();
+  const listed = [{ number: 1, mergedAt: new Date(FIRST_RELEASE_AT).toISOString() }, null] as Record<string, unknown>[];
+  host.rows.readMergedPullRequests = () => listed;
+  substituteCodeHost(host);
+  assert.throws(() => githubReaders.mergedPrs(REPOSITORY, { since: null }), /^NotAnObjectError: position 1 of the merged pull requests of a11ign\/frequent holds no object/);
+});
+
 const chain = Array.from({ length: TAGS }, (_, index) => (index + 1).toString(16).padStart(40, "0"));
 
 /** The stand-in's clone of the history with a tag `v<i>` at each commit. */

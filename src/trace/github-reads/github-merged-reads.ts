@@ -10,7 +10,7 @@ import { rowTracker } from "../../row-tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Move, TrackerClass } from "../aggregate/index.types.ts";
 import { MOVES } from "../aggregate/moves.ts";
-import { isShaped, shapedItems } from "../shaped.ts";
+import { everyItemShaped, requireShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import { subjectOf, subjectsOf as subjectsOfKey } from "../store.ts";
 import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
@@ -58,7 +58,7 @@ const repositoryOfNamed = ({ subject, rowRepo }: NamedPath) => (subject.repo ===
  */
 const recordPathOf = ({ subject, rowRepo }: NamedPath) => `repos/${repositoryOfNamed({ subject, rowRepo })}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`;
 
-const issueOf = (reply: unknown): IssueReply => (isShaped<IssueReply>(reply) ? presentFields<IssueReply>(reply) : {});
+const issueOf = (reply: unknown, path: string): IssueReply => presentFields<IssueReply>(requireShaped<IssueReply>(reply, `the reply of gh api ${path}`));
 
 /**
  * The time each package's move row closed (#3967), from the row itself: one counted call each, made with `gh`. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
@@ -68,7 +68,7 @@ export function readMoves({ rowRepo, code, gh }: MovesInput): Move[] {
   const declaresBoth = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
   return (declaresBoth ? MOVES : []).map((move) => {
     try {
-      const closedAt = issueOf(gh([`repos/${rowRepo}/issues/${move.row}`])).closed_at;
+      const closedAt = issueOf(gh([`repos/${rowRepo}/issues/${move.row}`]), `repos/${rowRepo}/issues/${move.row}`).closed_at;
       return { ...move, at: closedAt ? Date.parse(closedAt) : null };
     } catch (error) {
       if (isSpent(error)) return { ...move, at: null };
@@ -96,7 +96,7 @@ function fillTrackers(trackerOf: Map<number, TrackerClass>, { rows, rowRepo, dec
   try {
     for (const row of rows) {
       const reply = gh([`repos/${rowRepo}/issues/${row}`]);
-      trackerOf.set(row, trackerClassOf(issueOf(reply).body ?? null, declaration));
+      trackerOf.set(row, trackerClassOf(issueOf(reply, `repos/${rowRepo}/issues/${row}`).body ?? null, declaration));
     }
   } catch (error) {
     if (!isSpent(error)) throw error;
@@ -143,9 +143,9 @@ export function readListings({ repos, rowRepo, window, gh, budget }: ListingsInp
  * @param listing.gh the budgeted gh reader
  */
 export function listMergedPulls({ repo, window, gh }: MergedPullsInput): PullRequest[] {
-  const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, parameters: ["state=closed", "sort=updated", "direction=desc"], done: (page) => shapedItems<ListedPull>(page).some((pull) => Date.parse(pull.updated_at ?? "") < window.from) });
+  const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, parameters: ["state=closed", "sort=updated", "direction=desc"], done: (page) => everyItemShaped<ListedPull>(page, `a page of the closed pull requests of ${repo}`).some((pull) => Date.parse(pull.updated_at ?? "") < window.from) });
   if (!reached) throw new Error(`${repo} has more than ${LIST_MAX_PAGES * LIST_PAGE} closed pull requests updated since ${new Date(window.from).toISOString()}; a list cut short would print smaller weeks, so narrow --since`);
-  const inWindow = shapedItems<ListedPull>(items).flatMap((pull) => mergedIn(pull, { repo, window }));
+  const inWindow = everyItemShaped<ListedPull>(items, `the closed pull requests of ${repo}`).flatMap((pull) => mergedIn(pull, { repo, window }));
   return inWindow.toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
 }
 
@@ -219,7 +219,7 @@ function openRowsWithin({ rowRepo, gh }: OpenRowsInput): number[] | null {
 export function listOpenRows({ rowRepo, gh }: ListedRowsInput): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, parameters: ["state=open"] });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues: more than ${LIST_MAX_PAGES} pages; refusing to call a row open on part of the list`);
-  return shapedItems<OpenIssue>(items).filter((item) => !item.pull_request).map((item) => item.number);
+  return everyItemShaped<OpenIssue>(items, `the open issues of ${rowRepo}`).filter((item) => !item.pull_request).map((item) => item.number);
 }
 
 /**

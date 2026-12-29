@@ -5,7 +5,7 @@ import path from "node:path";
 
 import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { isShaped, shapedItems } from "../trace/shaped.ts";
+import { everyItemShaped, isShaped } from "../trace/shaped.ts";
 import { collect, reported } from "./board-data.ts";
 import { bodyCapRefusal, document } from "./board-document.ts";
 import type { BoardSources, BoardWithRender, Draft,DraftFailure, ExistingRecord, LoadedDraft, OrderedRecord, ParsedDraft, RecordFileRef, RefusalInput, WrittenRecord } from "./board-record.types.ts";
@@ -139,7 +139,7 @@ export function boardWithDraft(draft: Draft, { collectData = collect, reportedDa
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const data = collectData(since);
   const existing = reportedData().achievements ?? [];
-  return { ...data, ...reportedData(), achievements: [...existing, ...shapedItems<RecordedAchievement>([draft])] };
+  return { ...data, ...reportedData(), achievements: [...existing, ...everyItemShaped<RecordedAchievement>([draft], "the board draft")] };
 }
 
 /**

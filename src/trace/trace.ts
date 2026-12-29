@@ -38,7 +38,7 @@ import { SETTLE_AFTER_MS, settleWakeOutcomes } from "./ingest/wake-outcome-settl
 import { swimlane } from "./reports/swimlane.ts";
 import { ingestLines, NOT_HELD, render, subjectsOf, waterfallsOf } from "./reports/trace-row-report.ts";
 import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit } from "./reports/trace-tables.ts";
-import { isShaped, shapedItems } from "./shaped.ts";
+import { everyItemShaped, isShaped } from "./shaped.ts";
 import type { CrossReference, GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowIngestRead, RowSubjects, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
 import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
@@ -206,7 +206,7 @@ export function resolveSubject(number: number, rowRepository: string, gh: GhApiR
 function pullsClosing({ row, rowRepo, gh }: PullsClosingRead): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues/${row}/timeline` });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues/${row}/timeline: more than ${LIST_MAX_PAGES} pages; refusing to name the pull requests of a row on part of its timeline`);
-  const sources = shapedItems<CrossReference>(items).flatMap((event) => closingSourceOf(event, rowRepo));
+  const sources = everyItemShaped<CrossReference>(items, `the timeline of ${rowRepo}#${row}`).flatMap((event) => closingSourceOf(event, rowRepo));
   return sources.filter((issue) => rowsClosedBy(issue.body ?? "", rowRepo).includes(row)).map((issue) => issue.number);
 }
 

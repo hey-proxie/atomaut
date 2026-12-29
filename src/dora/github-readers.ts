@@ -5,7 +5,7 @@ import { presentFields } from "../lib/received.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
-import { isShaped, shapedItems } from "../trace/shaped.ts";
+import { everyItemShaped, isShaped, onlyShapedItems } from "../trace/shaped.ts";
 import type { Attestation, Attestations, ClosingReference, CommitRead, ComparedPage, FixByReferenceOptions, FixedBy, FixOutcome, MergedListing, MergeReader, NpmDocument, NpmReleasesFromOptions, NpmRepository, PromotionRecordsOptions, ProvenanceStatement, RegressionListing, RegressionRow, ReleaseListing, ResolveCommitOptions, ResolvedDependency, TaggedRelease, TagReleasesFromOptions } from "./github-readers.types.ts";
 import type { PromotionRecords, Readers, Regression, Release, ReleaseWindow, Repository } from "./index.types.ts";
 import { attempt, ghText, READ_TIMEOUT_SECONDS, run } from "./read-budget.ts";
@@ -117,13 +117,13 @@ export function commitFromAttestations(document: unknown): string | null {
 
 function provenancePayload(document: unknown): unknown {
   const attestations = isShaped<Attestations>(document) ? document.attestations : undefined;
-  const provenance = Array.isArray(attestations) ? shapedItems<Attestation>(attestations).find((a) => a.predicateType === PROVENANCE_PREDICATE) : undefined;
+  const provenance = Array.isArray(attestations) ? onlyShapedItems<Attestation>(attestations).find((a) => a.predicateType === PROVENANCE_PREDICATE) : undefined;
   return provenance?.bundle?.dsseEnvelope?.payload;
 }
 
 function dependenciesOf(statement: unknown): ResolvedDependency[] {
   const resolved = isShaped<ProvenanceStatement>(statement) ? statement.predicate?.buildDefinition?.resolvedDependencies : undefined;
-  return Array.isArray(resolved) ? shapedItems<ResolvedDependency>(resolved) : [];
+  return Array.isArray(resolved) ? onlyShapedItems<ResolvedDependency>(resolved) : [];
 }
 
 /**
@@ -283,7 +283,7 @@ function regressionRowsOf(repository: string): RegressionRow[] {
   const select = "number createdAt closedAt closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
   const asked = { label: "regression", select, run: ghText, repo: repository };
   const listed = [...readRowsByLabel({ ...asked, state: "OPEN" }), ...readRowsByLabel({ ...asked, state: "CLOSED", newest: REGRESSION_ROWS_LIMIT })];
-  const rows = shapedItems<RegressionListing>(listed).map((row) => presentFields<RegressionListing>(row));
+  const rows = everyItemShaped<RegressionListing>(listed, `the regression rows of ${repository}`).map((row) => presentFields<RegressionListing>(row));
   return rows.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, REGRESSION_ROWS_LIMIT)
     .map((row) => ({ ...row, closedByPullRequestsReferences: row.closedByPullRequestsReferences?.nodes ?? [] }));
 }
@@ -300,7 +300,7 @@ function mergedPullRequestsOf(repository: string, since: string | null): MergedL
   const select = "number mergeCommit{oid} files(first:100){nodes{path}} body";
   const asked = { repo: repository, select, run: ghText };
   const window = since === null ? { newest: MERGED_PRS_LIMIT } : { since, maxPages: MERGED_PRS_LIMIT / sincePageSize() };
-  return shapedItems<MergedListing>(readMergedPullRequests({ ...asked, window })).map((pr) => presentFields<MergedListing>(pr));
+  return everyItemShaped<MergedListing>(readMergedPullRequests({ ...asked, window }), `the merged pull requests of ${repository}`).map((pr) => presentFields<MergedListing>(pr));
 }
 
 const isNpm = (repository: Repository): repository is NpmRepository => repository.release.kind === "npm";
@@ -315,7 +315,7 @@ export const githubReaders: Readers = {
   distTags: (repository) => (repository.release.kind === "npm" ? distributionTagsOf(repository.release.package) : null),
   parentOf: (repository, commit) => parentOf(repository.repo, commit),
   range: (repository, { base, head }) => {
-    const pages = shapedItems<ComparedPage>(rows().compareRangeOf({ repo: repository.repo, base, head, run: ghText }));
+    const pages = everyItemShaped<ComparedPage>(rows().compareRangeOf({ repo: repository.repo, base, head, run: ghText }), `the comparison ${base}...${head} of ${repository.repo}`);
     return { status: pages[0].status, commits: pages.flatMap((page) => page.commits.map((commit) => commit.sha))};
   },
 };

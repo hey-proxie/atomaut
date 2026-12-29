@@ -407,3 +407,10 @@ test("BUDGET LINE (#3644): what a run may spend, on which pool, how paced and wh
   assert.match(stopped, /rows whose GitHub events are not yet read: 7; STOPPED AT THE FLOOR: X-Ratelimit-Remaining is 9, under the floor of 10$/);
   assert.match(stopped, /X-Ratelimit-Remaining unread at the first reply, unread at the last/);
 });
+
+const listsNull = () => [mergedItem(1), null];
+
+test("a `null` node among the merged pull requests fails the reading, and never prints a smaller week", () => {
+  const window = { from: at("2026-09-28T00:00:00Z"), to: at("2026-10-05T00:00:00Z") };
+  assert.throws(() => listMergedPulls({ repo: "a11ign/a11ign", window, gh: listsNull }), /position 1 of the closed pull requests of a11ign\/a11ign holds no object/);
+});
