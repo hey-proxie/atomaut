@@ -270,7 +270,7 @@ function openIssueSetSummary(examined: number[], reported: number[]): OpenIssueS
  * An entry with no `body` string throws: an empty body is a real fact (every section missing), while an absent key means the question was asked wrong, and reading it as empty would report a row unclaimable on a field nobody read.
  */
 export function fetchReadyRowsWithBodies(): ReadyRowWithBody[] {
-  const parsed = readLabelledRows({ what: "open ready rows with bodies", label: READY_LABEL, select: "number title body labels(first:50){nodes{name}}" })
+  const parsed = readLabelledRows<Record<string, unknown>>({ what: "open ready rows with bodies", label: READY_LABEL, select: "number title body labels(first:50){nodes{name}}" })
     .map(asListJson);
   return parsed.map((entry: unknown, index: number) => readyRowWithBodyOf(entry, index));
 }
@@ -318,7 +318,7 @@ function labelNamesOf(number: number, labels: unknown[]): string[] {
  * @param given.label the label the rows carry
  * @param given.select the GraphQL selection of each row
  */
-export function readLabelledRows({ what, label, select }: LabelledRowsRead): any[] {
+export function readLabelledRows<Row = unknown>({ what, label, select }: LabelledRowsRead): Row[] {
   try {
     return readRowsByLabel({ label, state: "OPEN", select, repo: trackerRepository(), run: ghRun() });
   } catch (error) {

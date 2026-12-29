@@ -374,7 +374,7 @@ export function lookupDeliveringPr(issueNumber: number, { run = gh, repo: reposi
     const pr = declaring.at(-1);
     if (pr === undefined) return undefined;
     const number = (pr.number as number);
-    return { number, state: (pr.state as any), changedPaths: rows().changedPathsOfPull({ repo: repository, number, run }) };
+    return { number, state: (pr.state as DeliveringPrRead["state"]), changedPaths: rows().changedPathsOfPull({ repo: repository, number, run }) };
   }), `the pull requests that declare row ${issueNumber}`);
 }
 

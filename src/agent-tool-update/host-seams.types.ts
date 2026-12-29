@@ -37,7 +37,10 @@ export type StartScratchOptions = { herdr: HerdrRunner; name: string; product: s
 export type CloseWorkspaceOptions = { herdr: HerdrRunner; workspace: string };
 
 /** The options of rewriting the daemon's settings: its state directory, its settings file, and the settings as they are now. */
-export type DaemonSettingsOff = { daemonState: string; file: string; settings: Record<string, any> };
+export type DaemonSettingsOff = { daemonState: string; file: string; settings: DaemonSettings };
+
+/** The daemon's settings file: its `updater` block is read and rewritten, every other key is kept. */
+export type DaemonSettings = { updater?: { autoUpdateEnabled?: unknown }; [key: string]: unknown };
 
 /** The failures a smoke road is run with: whether the start fails, and whether the pane cannot be read. */
 export type SmokeFailures = { startFails: boolean; readFails: boolean; };

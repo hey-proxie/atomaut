@@ -112,7 +112,7 @@ function unreadableVerdict(row: number, error: unknown): Verdict {
 function facts(row: number) {
   const issue = rows().rowFactsIn({ repo: REPO, number: row });
   const body = issue.body ?? "";
-  const blockedLabel = (issue.labels ?? []).some((label: any) => label?.name === BLOCKED_LABEL);
+  const blockedLabel = (issue.labels ?? []).some((label) => label?.name === BLOCKED_LABEL);
   const state = typeof issue.state === "string" ? issue.state : undefined;
   const closedAt = typeof issue.closedAt === "string" ? issue.closedAt : undefined;
   return { row, blockedLabel, state, closedAt, ...subjectAndRegionFacts(body) };

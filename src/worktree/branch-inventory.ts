@@ -53,7 +53,7 @@ const isBalanced = (counts: ReconcileCounts): boolean => counts.merged + counts.
  * One markdown table per owner, every branch on its own line with all four facts.
  * @param facts the branch facts to list, one per branch
  */
-export function renderInventory(facts: any) {
+export function renderInventory(facts: ReturnType<typeof branchFacts>[]) {
   const lines = [];
   for (const [owner, rows] of groupByOwner(facts)) {
     lines.push(...ownerSectionLines(owner, rows));
@@ -86,7 +86,7 @@ export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
   const groups = new Map();
   for (const fact of facts) addToOwnerGroup(groups, fact);
   const RANK = { "row-label": 0, "claim-history": 0, "retired-role": 1, unknown: 2 };
-  const rankOf = (rows: any[]) => Math.min(...rows.map((r) => (RANK as Record<string, number>)[r.source] ?? RANK.unknown));
+  const rankOf = (rows: ReturnType<typeof branchFacts>[]) => Math.min(...rows.map((r) => (RANK as Record<string, number>)[r.source] ?? RANK.unknown));
   return [...groups]
     .toSorted((a, b) => rankOf(a[1]) - rankOf(b[1]) || b[1].length - a[1].length);
 }

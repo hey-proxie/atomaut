@@ -12,7 +12,7 @@ import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { Prompts } from "../prompts.types.ts";
 import type { RunResult } from "../service.ts";
 import type { ProfileRepository } from "./onboard-profile.types.ts";
-import type { CallRecord, Fake, HomeOf, Marketplace, ProgramCall, RunOverride, RunProgram, Seen } from "./onboard-world-fixture.types.ts";
+import type { CallRecord, Fake, HomeOf, Marketplace, OnboardedHost,ProgramCall, RunOverride, RunProgram, Seen } from "./onboard-world-fixture.types.ts";
 
 export const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 /** The GitHub CLI as the tests see it by default: the stack extension is listed, and nothing else is asked. */
@@ -108,7 +108,7 @@ export const NO_PROMPTS: Prompts = {
  * The host file as onboard leaves it, parsed.
  * @param home the fake home whose host file is read
  */
-export const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")) as Record<string, any>;
+export const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")) as OnboardedHost;
 
 /** A machine whose `gh` lists the stacking extension once `install` has run, recording each call's environment and command, and whose host file names the workers' account. */
 export function stackDependencies(install: Program) {

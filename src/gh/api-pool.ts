@@ -1,5 +1,5 @@
 // @ts-check
-import type { CommandRunner, FailedRunOutput, GraphqlPoolReading, Pool } from "./api-pool.types.ts";
+import type { CommandRunner, FailedRunOutput, GraphqlPoolReading, Pool, RateLimitAnswer } from "./api-pool.types.ts";
 export type { Pool } from "./api-pool.types.ts";
 /**
  * This module is a leaf that imports nothing but node's own modules: `work-gate.ts` must run before any `pnpm install` or build, and it runs 720 times a day, so it cannot pay the import graph of the module that owns the pool reading.
@@ -73,6 +73,8 @@ export function rawResponse(commandArguments: readonly string[], run: CommandRun
   }
 }
 
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value);
+
 /**
  * The GraphQL pool, read from a query the caller was sending anyway. A query that carries `viewer { login }` and `rateLimit { limit remaining resetAt }`
  * names the account and its budget in the answer it already returns. `rateLimit` is never charged, so this costs nothing, where the probe spends a call and `gh pr list` discards the headers. It is a real call's own answer, and so is not `/rate_limit`, which once reported a full pool during a total outage.
@@ -82,9 +84,9 @@ export function rawResponse(commandArguments: readonly string[], run: CommandRun
  *
  * @param data a parsed GraphQL response's `data`
  */
-export function poolFromRateLimitField(data: any): GraphqlPoolReading | null {
+export function poolFromRateLimitField(data: RateLimitAnswer | null): GraphqlPoolReading | null {
   const field = data?.rateLimit;
-  if (!Number.isSafeInteger(field?.remaining) || !Number.isSafeInteger(field?.limit)) return null;
+  if (!isCount(field?.remaining) || !isCount(field?.limit)) return null;
   return {
     account: typeof data?.viewer?.login === "string" ? data.viewer.login : null,
     resource: "graphql",

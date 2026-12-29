@@ -1,5 +1,5 @@
 // @ts-check
-import type { TrunkSource, VerdictRun, VerdictRunPayload } from "./trunk-red.types.ts";
+import type { RunRow,TrunkSource, VerdictRun, VerdictRunPayload } from "./trunk-red.types.ts";
 
 /** The workflow whose newest run on `main` says whether `main` is red. */
 export const TRUNK_WORKFLOW = "trunk.yml";
@@ -38,6 +38,8 @@ export const RED_TRUNK_POLICY = Object.freeze({
   fixPrJumpsQueue: false,
 });
 
+const isVerdictRun = (run: RunRow): run is RunRow & VerdictRun => run.status === "completed" && (run.conclusion === "success" || run.conclusion === "failure");
+
 /**
  * The newest COMPLETED run that said `success` or `failure` -- or `null` when there is none, and `null`
  * is also what a run that is merely red-then-cancelled returns, deliberately.
@@ -51,7 +53,7 @@ export const RED_TRUNK_POLICY = Object.freeze({
  */
 export function newestVerdictRun(payload: VerdictRunPayload): VerdictRun | null {
   const runs = (payload?.workflow_runs ?? [])
-    .filter((r) => r.status === "completed" && (r.conclusion === "success" || r.conclusion === "failure"))
+    .filter(isVerdictRun)
     .toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-  return runs.length === 0 ? null : (runs[0] as any);
+  return runs.length === 0 ? null : runs[0];
 }

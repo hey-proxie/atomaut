@@ -4,6 +4,7 @@ import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { SweptPull } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
@@ -244,13 +245,13 @@ function uncommentedRemedy(number: number): string {
  * @param pr the open PR as the code host reports it
  * @param now the moment the age is measured from
  */
-export function prForDecision(pr: any, now: Date) {
+export function prForDecision(pr: SweptPull, now: Date) {
   return {
     number: pr.number,
     headRefName: pr.headRefName,
     ageHours: (now.getTime() - new Date(pr.createdAt).getTime()) / 3_600_000,
     isDraft: Boolean(pr.isDraft),
-    labels: (pr.labels ?? []).map((label: any) => String(label.name)),
+    labels: (pr.labels ?? []).map((label) => String(label.name)),
     checksGreen: pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "CLEAN",
     behind: pr.mergeStateStatus === "BEHIND" ? 1 : 0,
   };

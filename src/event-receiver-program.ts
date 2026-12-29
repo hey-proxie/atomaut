@@ -7,7 +7,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { dirname, isAbsolute } from "node:path";
 
-import type { Delivery, Drain, HeartbeatStep, IdLogInput, ListenTarget, LogLine, Ports, QueueLine, ReceiverArguments, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Subject, Verdict } from "./event-receiver.types.ts";
+import type { CheckObject, Delivery, Drain, HeartbeatStep, IdLogInput, ListenTarget, LogLine, Ports, QueueLine, ReceiverArguments, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Subject, Verdict, WebhookPayload } from "./event-receiver.types.ts";
 export type { QueueLine } from "./event-receiver.types.ts";
 
 /** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
@@ -36,7 +36,7 @@ const numberOrNull = (value: unknown) => (typeof value === "number" && Number.is
  * The pull request a check or workflow event names first, else `null`.
  * @param object the check or workflow payload
  */
-const firstPullRequest = (object: any) => numberOrNull(Array.isArray(object?.pull_requests) ? object.pull_requests[0]?.number : null);
+const firstPullRequest = (object: CheckObject | undefined) => numberOrNull(Array.isArray(object?.pull_requests) ? object.pull_requests[0]?.number : null);
 
 export async function main() {
   try {
@@ -294,7 +294,7 @@ function refuse(status: number, error: string): Reply {
  * @param event the event type, from the X-GitHub-Event header
  * @param payload the decoded JSON body
  */
-function subjectOf(event: string, payload: any): Subject {
+function subjectOf(event: string, payload: WebhookPayload): Subject {
   switch (event) {
     case "pull_request":
     case "pull_request_review": { return pullRequestSubject(payload); }
@@ -304,26 +304,24 @@ function subjectOf(event: string, payload: any): Subject {
   }
 }
 
-type Payload = Parameters<typeof subjectOf>[1];
-
-function pullRequestSubject(payload: Payload): Subject {
+function pullRequestSubject(payload: WebhookPayload): Subject {
   return { number: numberOrNull(payload.pull_request?.number ?? payload.number), sha: textOrNull(payload.pull_request?.head?.sha) };
 }
 
-function issueSubject(payload: Payload): Subject {
+function issueSubject(payload: WebhookPayload): Subject {
   return { number: numberOrNull(payload.issue?.number), sha: null };
 }
 
-function checkOrMergeSubject(event: string, payload: Payload): Subject {
+function checkOrMergeSubject(event: string, payload: WebhookPayload): Subject {
   switch (event) {
-    case "check_suite":
-    case "check_run":
-    case "workflow_run": { return checkSubject(payload[event]); }
+    case "check_suite": { return checkSubject(payload.check_suite); }
+    case "check_run": { return checkSubject(payload.check_run); }
+    case "workflow_run": { return checkSubject(payload.workflow_run); }
     default: { return { number: null, sha: textOrNull(payload.merge_group?.head_sha) }; }
   }
 }
 
-function checkSubject(object: Payload): Subject {
+function checkSubject(object: CheckObject | undefined): Subject {
   return { number: firstPullRequest(object), sha: textOrNull(object?.head_sha) };
 }
 
