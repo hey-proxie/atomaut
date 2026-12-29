@@ -8,6 +8,7 @@ import { createOutsideClient } from "../ticket-mode/outside-calls/outside-client
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { isFinalRefusal } from "./final-refusal.ts";
+import { hasFeatures } from "./has-features.ts";
 import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import type { ModuleImporter, Thrower } from "./loader.types.ts";
 import type { PluginDependencies, PluginModule } from "./manifest.types.ts";
@@ -147,11 +148,13 @@ test("A11-436: the tracker and the code host are each given the outside client, 
   const dependencies = fakePluginDependencies();
   assert.equal(dependenciesFor("publisher", dependencies, client), dependencies, "a plugin that calls no service the figure counts is given its deps as they are");
   const codeHost = dependenciesFor("codeHost", dependencies, client);
-  assert.equal(await codeHost.outside!(async () => "answered"), "answered");
+  assert.ok(hasFeatures(codeHost, "outside"));
+  assert.equal(await codeHost.outside(async () => "answered"), "answered");
   assert.deepEqual(ledger.figures().github, { calls: 1, failures: 0, failuresPer100: 0 }, "the code host's calls are the github figure");
   const tracker = dependenciesFor("tracker", dependencies, client);
+  assert.ok(hasFeatures(tracker, "outside"));
   let sent = 0;
-  const answer = await tracker.outside!(async () => new Response("", { status: (sent += 1) === 1 ? 503 : 200 }), { statusOf: (response) => response.status });
+  const answer = await tracker.outside(async () => new Response("", { status: (sent += 1) === 1 ? 503 : 200 }), { statusOf: (response) => response.status });
   assert.deepEqual([answer.status, sent], [200, 2], "the 503 was tried again");
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 0, failuresPer100: 0 }, "A11-345: one call, not failed: its retry was answered");
   assert.deepEqual(ledger.figures().github, { calls: 1, failures: 0, failuresPer100: 0 });

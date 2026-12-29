@@ -6,6 +6,7 @@
 import { writeSync } from "node:fs";
 import { homedir } from "node:os";
 
+import { present } from "../lib/present.ts";
 import { cacheRootOf } from "./cache-root.ts";
 import type { CommandDependencies, Run } from "./command.types.ts";
 import { doesRecordReads, readMountInfo, resolved } from "./mounts.ts";
@@ -99,7 +100,7 @@ function hostOf(run: Run, root: string): Pick<SweepOptions, "uid" | "nodes" | "r
   const { deps, env, home } = run;
   const nodes = deps.nodes ?? (() => nodesInUse({ home, pathEnv: env.PATH ?? "" }));
   const readsRecorded = doesRecordReads((deps.mountInfo ?? readMountInfo)(), resolved(root));
-  return { uid: deps.uid ?? process.getuid!(), nodes, readsRecorded };
+  return { uid: present(deps.uid ?? process.getuid?.(), "the id of the user the program runs as"), nodes, readsRecorded };
 }
 
 /** Replaces the status with what `run`, paced by `pace`, found in its `tally`. A listing is no pass of the limit, so it keeps the last one's. */

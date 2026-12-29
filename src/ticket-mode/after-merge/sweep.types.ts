@@ -1,5 +1,7 @@
 // @ts-check
 import type { BranchCiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { CheckRecord } from "./check-record.types.ts";
 import type { Merge } from "./installed.types.ts";
@@ -7,6 +9,9 @@ import type { DoctorLine, Sighting } from "./observe/watch-model.types.ts";
 import type { ReleaseMemory } from "./release-reading.types.ts";
 import type { KeptSettles } from "./stack-settles-read.types.ts";
 import type { EventFacts } from "./wait-event.types.ts";
+
+/** A board whose tracker can post a comment. */
+export type CommentingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "comment"> }>;
 
 /** A completed run as the sweep read it once: its workflow's name, and the sighting of it when it failed. */
 export type ReadRun = Readonly<{ name: string; failure: Sighting | null }>;

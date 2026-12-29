@@ -1,4 +1,5 @@
 // @ts-check
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
 import { quoted } from "../brief-text/brief-common.ts";
@@ -97,7 +98,7 @@ ${shown.map((comment) => commentText(comment, url)).join("\n\n")}
 function droppedText(dropped: readonly TicketComment[], url: string): string {
   return dropped.length === 0 ? ""
     : (dropped.length === 1 ? `\n\n1 earlier comment, from ${dropped[0].createdAt}, is left out of this brief to keep it short: read it at ${url}.`
-    : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${dropped.at(-1)!.createdAt}, are left out of this brief to keep it short: read them at ${url}.`);
+    : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${present(dropped.at(-1), "the last comment left out").createdAt}, are left out of this brief to keep it short: read them at ${url}.`);
 }
 
 /**

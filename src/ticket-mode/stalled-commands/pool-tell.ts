@@ -47,8 +47,8 @@ async function typeNotice(context: PoolContext, key: string, text: string): Prom
 async function liveShells(context: PoolContext, entry: Entry): Promise<readonly string[] | null> {
   const read = await attemptAsync(async () => {
     const path = transcriptOf(context, entry);
-    if (path === null) return null;
-    const pane = entry.pane ?? rootPaneOf(entry.workspace!);
+    if (path === null || entry.workspace === undefined) return null;
+    const pane = entry.pane ?? rootPaneOf(entry.workspace);
     const startedAt = (await context.paneClaudeStart?.(pane)) ?? undefined;
     return liveBackgroundWork(await readFile(path, "utf8"), startedAt).shells;
   });

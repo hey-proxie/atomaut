@@ -1,5 +1,6 @@
 // @ts-check
 /** module: `atomaut mcp`'s `record_check` (HEY-491): the result of an After-merge check a person ran by hand, sent to the board's own close route. A run never calls it: it is this server's, so the ticket hook refuses it under any server name. */
+import { present } from "../../lib/present.ts";
 import { EVIDENCE_CHARS } from "../../ticket-mode/after-merge/checks.ts";
 import { dayOf, MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
 import type { CheckAnswer } from "../../ticket-mode/after-merge/route.types.ts";
@@ -47,7 +48,7 @@ function resultArgument(arguments_: Arguments): PersonResult {
 
 /** The route's answer in words: the parked or closed `check`, and for a failed one the `followUpText` of the follow-up it still waits for. PURE. */
 function answerWords({ check, followUpText }: CheckAnswer): string {
-  if (check.state === "open") return `${check.id} is parked until ${dayOf(check.dueAt!)}: ${check.readAgain!.why}. It is listed under Watching, and comes back to Needs you on that day.`;
+  if (check.state === "open") return `${check.id} is parked until ${dayOf(present(check.dueAt, "the day the parked check comes back"))}: ${present(check.readAgain, "the reason the parked check waits").why}. It is listed under Watching, and comes back to Needs you on that day.`;
   const closed = `${check.id} is ${check.state}, closed by a person: ${check.result}`;
   return followUpText === null ? closed : `${closed}\nIt stays on the board's page until its follow-up is decided there. The follow-up's text:\n${followUpText}`;
 }

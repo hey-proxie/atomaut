@@ -9,8 +9,11 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
-import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker-records.types.ts";
+import type { RunFiling } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { Filed, FiledKeysByRef, Filing, FilingPlan, IdsByRef, KeyAndName, ReadyTicket, RelationsOf, WithIds } from "./file.types.ts";
 import { ATTACH_DIR, attachmentProblem, isExistingKey } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
@@ -96,12 +99,12 @@ async function checked(filing: Filing): Promise<FilingPlan> {
  * @param team the request's team, or null
  */
 async function resolvedInOrder(filer: RunFiling, ordered: readonly WrittenTicket[], team: string | null): Promise<ReadyTicket[]> {
-  const resolved = new Map<string, ResolvedRunTicket>();
+  const ready = new Map<string, ReadyTicket>();
   for (const ticket of ordered) {
-    const parentTeam = resolved.get(ticket.parent ?? "")?.team;
-    resolved.set(ticket.ref, await filer.resolve(asked(ticket, team ?? parentTeam ?? null)));
+    const parentTeam = ready.get(ticket.parent ?? "")?.resolved.team;
+    ready.set(ticket.ref, { ticket, resolved: await filer.resolve(asked(ticket, team ?? parentTeam ?? null)) });
   }
-  return ordered.map((ticket) => ({ ticket, resolved: resolved.get(ticket.ref)! }));
+  return ready.values().toArray();
 }
 
 /**
@@ -198,7 +201,7 @@ function writeIds(directory: string, ids: IdsByRef): void {
  * @param names ticket keys and refs
  * @param made the keys filed, by ref
  */
-const keysFor = (names: readonly string[], made: FiledKeysByRef): string[] => names.map((name) => (isExistingKey(name) ? name : made.get(name)!));
+const keysFor = (names: readonly string[], made: FiledKeysByRef): string[] => names.map((name) => (isExistingKey(name) ? name : present(made.get(name), "the key filed for the ref")));
 
 /**
  * Record each ticket's blockers and related tickets. Both writes add nothing the tracker already has.
@@ -208,7 +211,7 @@ const keysFor = (names: readonly string[], made: FiledKeysByRef): string[] => na
  * @param made the keys filed, by ref
  */
 async function relate({ source, tickets }: Filing, made: FiledKeysByRef): Promise<void> {
-  for (const ticket of tickets) await relateOne(source, made.get(ticket.ref)!, { blockers: keysFor(ticket.blockedBy, made), related: keysFor(ticket.relatedTo, made) });
+  for (const ticket of tickets) await relateOne(source, present(made.get(ticket.ref), "the key filed for the ticket"), { blockers: keysFor(ticket.blockedBy, made), related: keysFor(ticket.relatedTo, made) });
 }
 
 /**
@@ -220,8 +223,8 @@ async function relate({ source, tickets }: Filing, made: FiledKeysByRef): Promis
  * @param names.related the keys it is related to
  */
 async function relateOne(source: TicketSource, key: string, { blockers, related }: RelationsOf): Promise<void> {
-  if (blockers.length > 0) await source.addBlockers!(key, blockers);
-  for (const other of related) await source.link!(key, other, "related");
+  if (blockers.length > 0) await offering(source, "addBlockers").addBlockers(key, blockers);
+  for (const other of related) await offering(source, "link").link(key, other, "related");
 }
 
 /**
@@ -238,9 +241,20 @@ async function attach({ source, dir, tickets }: Filing, made: FiledKeysByRef): P
   mkdirSync(folder);
   const withAttachments = tickets.filter((ticket) => ticket.attach.length > 0);
   for (const { ref, attach: names } of withAttachments) {
-    const key = made.get(ref)!;
-    await source.attachPlan!(key, names.map((name) => titledCopy(dir, { key, name })), null);
+    const key = present(made.get(ref), "the key filed for the ticket");
+    await offering(source, "attachPlan").attachPlan(key, names.map((name) => titledCopy(dir, { key, name })), null);
   }
+}
+
+/**
+ * The tracker with a feature the tickets need, which {@link lackingOperation} found it to have before the first create.
+ * @param source the tracker
+ * @param feature the name of the feature
+ * @throws when the tracker does not have it
+ */
+function offering<Feature extends keyof TicketSource>(source: TicketSource, feature: Feature): Offering<TicketSource, Feature> {
+  if (!hasFeatures(source, feature)) throw new Error(`this tracker has no ${feature}`);
+  return source;
 }
 
 /**

@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { releasedNote, waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { herdrName } from "../pool.ts";
@@ -35,7 +36,7 @@ function readingsOf(run: Deadlock, source: Source) {
   const waiterStarts = () => run.starts().filter((arguments_) => arguments_.includes(herdrName(WAITER)));
   const passDeadline = async () => { for (let pass = 0; pass < 10; pass += 1) await run.pass(); };
   const blockersInTracker = async () => {
-    const listed = await source.blockers!([WAITER]);
+    const listed = await present(source.blockers, "the tracker's read of blockers")([WAITER]);
     return listed.get(WAITER)?.map(({ key }) => key) ?? [];
   };
   return { source, waiterStarts, passDeadline, blockersInTracker };
@@ -43,7 +44,7 @@ function readingsOf(run: Deadlock, source: Source) {
 
 /** A person relates NBF-2 to NBF-1 in the tracker `source`, and, with `isRead`, the board's last read of NBF-1's blockers lists it. */
 const personRelates = (source: Source, { isRead }: PersonRelation) => async (run: Deadlock): Promise<void> => {
-  await source.link!(BLOCKER, WAITER, "blocks");
+  await present(source.link, "the tracker's link")(BLOCKER, WAITER, "blocks");
   if (!isRead) return;
   const read = [{ key: BLOCKER, state: "started", status: "In Progress", pulls: {} }];
   run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.ticket.key === WAITER ? { ...entry, blockers: read } : entry)) });
@@ -58,7 +59,7 @@ test("HEY-557: a wait whose deadline has passed starts the run at the next look,
   await run.pass();
   await run.pass();
   assert.equal(run.waiterStarts().length, 2);
-  assert.ok(run.waiterStarts().at(-1)!.includes("--resume"), "it resumes its own session");
+  assert.ok(present(run.waiterStarts().at(-1), "a start of the waiting ticket").includes("--resume"), "it resumes its own session");
   assert.equal(run.entry(WAITER).brokenBlockers, undefined, "a relation that was removed needs no mark");
   assert.deepEqual(await run.blockersInTracker(), []);
 });
@@ -132,7 +133,7 @@ test("HEY-557: a live run whose until has passed is not queued behind the ticket
 
 test("HEY-557: a link that throws after it wrote leaves the relation the board's, and the deadline removes it", async () => {
   const fake = tracker();
-  const run = await queuedBehind({ source: { ...fake, link: async (...arguments_) => { await fake.link!(...arguments_); throw new Error("timed out"); } } });
+  const run = await queuedBehind({ source: { ...fake, link: async (...arguments_) => { await present(fake.link, "the fake tracker's link")(...arguments_); throw new Error("timed out"); } } });
   assert.deepEqual(run.entry(WAITER).stoppedForBlocker?.recorded, [BLOCKER]);
   await run.passDeadline();
   assert.deepEqual(await run.blockersInTracker(), []);
@@ -141,7 +142,7 @@ test("HEY-557: a link that throws after it wrote leaves the relation the board's
 test("HEY-557: a link that throws claims nothing that a person had made", async () => {
   const fake = tracker();
   const source = { ...fake, link: async () => { throw new Error("Linear answered 500"); } };
-  const run = await queuedBehind({ source, before: async () => { await fake.link!(BLOCKER, WAITER, "blocks"); } });
+  const run = await queuedBehind({ source, before: async () => { await present(fake.link, "the fake tracker's link")(BLOCKER, WAITER, "blocks"); } });
   assert.deepEqual(run.entry(WAITER).stoppedForBlocker?.recorded, []);
 });
 

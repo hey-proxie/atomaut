@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { OTHER, queueingConfig, standFetch, ticket, VIEWER } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { A11_312, palette, searchFor, searching, standOf } from "../search/search-harness.tsx";
@@ -15,7 +16,7 @@ const AGENT_ORG = [A11_312, ticket({ key: "A11-300", project: "agent-org", assig
 /** An instance with no project picker: it lists its tickets at once, A11-312 among them. */
 const flat = (): InstanceAnswers => searching(() => [A11_312], { more: { config: queueingConfig({ search: true } as never), tickets: [AGENT_ORG[1], A11_312] } }).instance;
 
-const projectsGroup = () => document.querySelector<HTMLElement>(".filter-group-projects")!;
+const projectsGroup = () => present(document.querySelector<HTMLElement>(".filter-group-projects"), "the projects in the sidebar");
 const pressedProject = () => within(projectsGroup()).getAllByRole("button").filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => textOf(button.querySelector(".filter-label")));
 const assignee = () => screen.getByRole("group", { name: "Assignee" });
 const pressedScope = () => within(assignee()).getAllByRole("button").filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => textOf(button).replace(/\d+$/, ""));

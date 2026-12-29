@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { TicketArchived } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
@@ -33,7 +34,7 @@ import { membersOf, severityField } from "./pending.ts";
 import type { Filing, HeldPending, Pending, PendingFinding, PendingGroup, PendingRequest } from "./pending.types.ts";
 import type { ErrorBody } from "./route.types.ts";
 import { commentFoundOnce, coveringOf } from "./same-defect.ts";
-import type { Covered, FiledRecord, FiledTicket, PlacedGroup, Refusal, RelatedFinding, TicketArchivedFlag, TicketGroup } from "./settle-group.types.ts";
+import type { Covered, FiledRecord, FiledTicket, Linking, PlacedGroup, Refusal, RelatedFinding, TicketArchivedFlag, TicketGroup, TicketPair } from "./settle-group.types.ts";
 import { queueAsked } from "./writer-requests.ts";
 import type { AgentQueue } from "./writer-requests.types.ts";
 
@@ -424,20 +425,23 @@ export async function isRelated(state: PassState, finding: RelatedFinding, to: s
  * @param to the other ticket
  */
 async function isLinkedTo(state: PassState, from: string, to: string): Promise<boolean> {
-  if (state.ctx.source.link !== undefined) return isLinkedOrSaid(state, from, to);
+  const { source } = state.ctx;
+  if (hasFeatures(source, "link")) return isLinkedOrSaid(state, source, { from, to });
   state.say(`board filing: this tracker cannot relate tickets, so ${from} is not related to ${to}`);
   return true;
 }
 
 /**
- * Relate `from` to `to` on a tracker that can, answering whether it was done. A refusal is said. One for an archived ticket counts as done (HEY-465): no later try can make the link, so it is said once, as info.
+ * Relate the two tickets of `pair` on a tracker that can, answering whether it was done. A refusal is said. One for an archived ticket counts as done (HEY-465): no later try can make the link, so it is said once, as info.
  * @param state the pass
- * @param from the ticket the relation is made on
- * @param to the other ticket
+ * @param source the pass's tracker, which can relate tickets
+ * @param pair the tickets
+ * @param pair.from the ticket the relation is made on
+ * @param pair.to the other ticket
  */
-async function isLinkedOrSaid(state: PassState, from: string, to: string): Promise<boolean> {
+async function isLinkedOrSaid(state: PassState, source: Linking, { from, to }: TicketPair): Promise<boolean> {
   try {
-    await state.ctx.source.link!(from, to, "related");
+    await source.link(from, to, "related");
     return true;
   } catch (error) {
     return isRefusalOfNoUse(state, { from, to, error });

@@ -1,3 +1,4 @@
+import { present } from "../../../src/lib/present.ts";
 import { clockOf } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/wait-deadline.ts";
@@ -18,6 +19,7 @@ import type { KeyedTicket } from "./runs-model.types.ts";
 const byCodeUnit = (left: string, right: string) => (left < right ? -1 : Number(left > right));
 const queueOf = (runs: readonly RunFields[], more: Parameters<typeof queueWith>[1] = {}): QueueView => queueWith(runs, more);
 const entryOf = (fields: RunFields): RunEntry => fields as unknown as RunEntry;
+const entryFor = (queue: QueueView, key: string) => present(queue.entries.find(({ ticket }) => ticket.key === key), `the entry of ${key}`);
 const MINUTE = 60_000;
 
 describe("the rail", () => {
@@ -317,7 +319,7 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
 
   it("says on the blocked card that its blocker crashed, in the wait line and the top line, never as a plain queued wait", () => {
     const queue = queueOf([crashed(), behind]);
-    const lines = noteLines(queue.entries.find(({ ticket }) => ticket.key === "A11-232")!, { queue, publisher: undefined, now });
+    const lines = noteLines(entryFor(queue, "A11-232"), { queue, publisher: undefined, now });
     expect(lines).toContain("Waits on A11-231 (crashed)");
     expect(lines).toContain("Waits on A11-231, which crashed");
     expect(lines.some((line) => line.startsWith("Waits for A11-231"))).toBe(false);
@@ -325,7 +327,7 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
 
   it("says on the crashed card which ticket waits on it and when the board starts it again", () => {
     const queue = queueOf([crashed(), behind]);
-    const lines = noteLines(queue.entries.find(({ ticket }) => ticket.key === "A11-231")!, { queue, publisher: undefined, now });
+    const lines = noteLines(entryFor(queue, "A11-231"), { queue, publisher: undefined, now });
     expect(lines).toContain("A11-232 waits on A11-231, which crashed; the board starts it again once its network calls succeed, not before 12:30Z");
   });
 
@@ -333,7 +335,7 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
     const canceled = queuedRun("A11-240", "t", { queuedAgo: MINUTE, blockers: [{ key: "A11-231", state: "canceled", status: "Canceled" }] });
     const stopped = queuedRun("A11-241", "t", { queuedAgo: MINUTE, blockers: [{ key: "A11-231", state: "started", status: "In Progress" }], stoppedForBlocker: { at: now, keys: ["A11-231"] } });
     const queue = queueOf([crashed(), behind, canceled, stopped]);
-    const lines = noteLines(queue.entries.find(({ ticket }) => ticket.key === "A11-231")!, { queue, publisher: undefined, now });
+    const lines = noteLines(entryFor(queue, "A11-231"), { queue, publisher: undefined, now });
     expect(lines).toContain("A11-232 waits on A11-231, which crashed; the board starts it again once its network calls succeed, not before 12:30Z");
     const none = queueOf([crashed(), canceled, stopped]);
     expect(noteLines(none.entries[0], { queue: none, publisher: undefined, now }).some((line) => line.includes("which crashed"))).toBe(false);
@@ -343,7 +345,7 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
     const alone = queueOf([crashed()]);
     expect(noteLines(alone.entries[0], { queue: alone, publisher: undefined, now }).some((line) => line.includes("which crashed"))).toBe(false);
     const queue = queueOf([crashed(), behind, queuedRun("A11-231", "step 2 again")]);
-    const lines = noteLines(queue.entries.find(({ ticket }) => ticket.key === "A11-232")!, { queue, publisher: undefined, now });
+    const lines = noteLines(entryFor(queue, "A11-232"), { queue, publisher: undefined, now });
     expect(lines.some((line) => line.includes("crashed"))).toBe(false);
   });
 });

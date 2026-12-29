@@ -59,7 +59,7 @@ test("HEY-557: the refusal of a run that waits on a ticket reaches the caller wi
   const waiting = requeueBehindBlocker(live, "HEY-2", { keys: ["HEY-9"], others: [], now: 4 });
   await assert.rejects(startAnywayRoute({ source: tracker, now: () => NOW, queue: () => waiting, start: async () => {} }, "HEY-2", { reason: "idle" }),
     /its worker waits on HEY-9, until it is done\. To end the wait now: unlink\(key: "HEY-9", other: "HEY-2", kind: "blocks"/);
-  assert.equal((await tracker.read("HEY-2"))!.description, "Body.\n");
+  assert.equal(present(await tracker.read("HEY-2"), "the tracker ticket").description, "Body.\n");
 });
 
 testEach("HEY-297: a reason that says nothing writes and starts nothing", [{ name: "empty", reason: "  " }, { name: "not text", reason: 3 }, { name: "too long", reason: "x".repeat(4001) }], async ({ reason }) => {

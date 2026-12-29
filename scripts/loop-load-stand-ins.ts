@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseHostConfig } from "../src/host/host-config.ts";
 import { MEMINFO_ENV } from "../src/host/spawn-memory-floor.ts";
+import { present } from "../src/lib/present.ts";
 import { loadActive, realPluginDependencies } from "../src/plugins/active.ts";
 import { wrapperInputsOf } from "../src/plugins/host-place.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
@@ -131,9 +132,9 @@ async function installGhWrapper(hostFile: string): Promise<void> {
   const host = parseHostConfig(hostFile, "the throwaway host.json");
   const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: "", pick: "assigned" });
   const active = await loadActive(providersOfText(hostFile), defaultCatalog(), { deps: dependencies, blocks: ["codeHost"] });
-  const { target, mode, expected } = active.codeHost().wrapper!.file(wrapperInputsOf(host));
+  const { target, mode, expected } = present(active.codeHost().wrapper, "the code host's gh wrapper").file(wrapperInputsOf(host));
   mkdirSync(host.binDir, { recursive: true });
-  writeFileSync(target, expected!, { mode });
+  writeFileSync(target, present(expected, "the text of the gh wrapper"), { mode });
 }
 
 function writeStandIns({ dir, stub, hold }: StandInsInput): void {

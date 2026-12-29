@@ -28,6 +28,9 @@ export function testsReaching(root: string, files: readonly string[]) {
 /** The test files among `testFiles` that reach `file` through `graph`, which is over `sources`, each with how many imports lie between. */
 function reachingOf(graph: Tree["importers"], { sources, testFiles }: Tree, file: string): ReachingTest[] {
   const reached = filesReaching(graph, sources, { changed: [file] });
-  const reaching = testFiles.filter((test) => test === file || reached.has(test));
-  return reaching.map((test) => ({ test, distance: test === file ? 0 : reached.get(test)!.via.length }));
+  return testFiles.flatMap((test) => {
+    if (test === file) return { test, distance: 0 };
+    const reach = reached.get(test);
+    return reach === undefined ? [] : { test, distance: reach.via.length };
+  });
 }

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { ticket } from "../../test/fixtures.ts";
 import { answers, keysShown, openPage, standOf, textOf } from "./tickets-harness.tsx";
 
@@ -10,7 +11,7 @@ const TICKETS = [
 
 const chips = () => within(screen.getByRole("group", { name: "Scope" }));
 const dialog = () => screen.getByRole("dialog", { name: "Project and goal" });
-const sidebarProject = (name: string) => within(document.querySelector<HTMLElement>(".filter-group-projects")!).getByRole("button", { name: new RegExp(`^${name}`) });
+const sidebarProject = (name: string) => within(present(document.querySelector<HTMLElement>(".filter-group-projects"), "the projects in the sidebar")).getByRole("button", { name: new RegExp(`^${name}`) });
 
 async function openScope() {
   await openPage(standOf(answers({ tickets: TICKETS })));
@@ -56,7 +57,7 @@ describe("the Project and Goal chips", () => {
   it("closes on Escape and keeps Tab inside the dialog", async () => {
     const inDialog = await openScope();
     const done = inDialog.getByRole("button", { name: "Done" });
-    const last = within(inDialog.getByRole("group", { name: "Goals" })).getAllByRole("button").at(-1)!;
+    const last = present(within(inDialog.getByRole("group", { name: "Goals" })).getAllByRole("button").at(-1), "the last goal in the dialog");
     last.focus();
     fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(done);

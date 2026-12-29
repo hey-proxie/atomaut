@@ -42,8 +42,11 @@ export type PassAnswers = { lines: string[]; heads: Record<string, CheckHead>; w
 /** What a watch of one open pull request's red checks reads from: the pool, the run, the pull request, its record at this head and the foreign reds. */
 export type RedsWatch = { ctx: PoolContext; entry: Entry; pull: OpenPull; known: CheckHead | undefined; foreign: ForeignReds };
 
+/** A watch of a pull request whose head the host says, which is what a red check is answered at. */
+export type HeadedWatch = RedsWatch & { head: string };
+
 /** A watch of the red logs, with the foreign reds read and the held record it is answered from. */
-export type LogsRead = RedsWatch & { reds: ForeignRedsRead; heldRecord: CheckHead | undefined; why?: string };
+export type LogsRead = HeadedWatch & { reds: ForeignRedsRead; heldRecord: CheckHead | undefined; why?: string };
 
 /** The run, the pull request and the step whose flakes are written, for the flake log. */
 export type FlakeWrite = { ctx: PoolContext; entry: Entry; url: string; step: Extract<CheckStep, { do: "record-pass" }> };

@@ -320,10 +320,19 @@ export function planUninstall(name: string, context: PlanContext): Plan {
   if (only !== null) refuse(`${only}: it cannot be uninstalled, since its default would put ${name} back`);
   refuseUnlessInstalled(target);
   const { place, plugin } = target;
-  const fallback = plugin.concern === "messaging" ? "none" : DEFAULT_PROVIDER[blockOf(plugin.concern)!];
+  const fallback = fallbackOf(plugin.concern);
   const kept = concernSettingsKept(target);
   const changes: Change[] = [{ key: keyOf(place), remove: true }, ...(kept.length === 0 ? [] : [{ key: keyOf(place, "provider"), value: fallback }, ...kept.map(([setting, value]): Change => ({ key: keyOf(place, setting), value }))])];
   return { changes, file: place.file, leaves: leavingOf(target, context.catalog), said: uninstalledSaid({ name, target, fallback, kept }) };
+}
+
+/**
+ * The provider a concern takes with no block: none for messaging, which has no block.
+ * @param concern the concern whose plugin goes
+ */
+function fallbackOf(concern: Concern): string {
+  const block = blockOf(concern);
+  return block === null ? "none" : DEFAULT_PROVIDER[block];
 }
 
 function uninstalledSaid({ name, target, fallback, kept }: UninstalledSaid): string {

@@ -1,3 +1,4 @@
+import { present } from "../../lib/present.ts";
 import { stalledAfterMerge } from "../board-view/plan-steps.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import type { Entry, Queue, RunChoice } from "./queue-entries-and-outcomes.ts";
@@ -41,7 +42,7 @@ function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): Finishe
   const changed = rechosen.result?.outcome === "next-round" ? rechosen.result : undefined;
   const from = changed === undefined ? {} : { from: changed.from };
   const stored = changed === undefined ? undefined : choice;
-  const entry = find(rechosen.queue, key)!;
+  const entry = present(find(rechosen.queue, key), "the finished run queued again");
   const next = continuationOf(entry);
   if (next === null || "refused" in next) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, stored, next?.refused) } };
   if ("step" in next) return { queue: queueNextStep(rechosen.queue, key, { step: next.step, now }), result: { outcome: "next-step", ...from } };
@@ -56,7 +57,7 @@ function notQueuedWhy(entry: Entry, stored: RunChoice | undefined, refused: stri
 
 /** `queue` as it is, and the `unchanged` result for `key`, which is on it. PURE. */
 function kept(queue: Queue, key: string): RechooseAnswer {
-  const { model, effort } = find(queue, key)!;
+  const { model, effort } = present(find(queue, key), "the run already on the queue");
   return { queue, result: { outcome: "unchanged", from: { model, effort } } };
 }
 

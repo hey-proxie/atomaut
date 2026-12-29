@@ -28,24 +28,31 @@ export const parentIn = (description: string): string | null => description.matc
  * @param runKey the run's ticket key
  */
 export async function lineOf(reads: LineReads, runKey: string): Promise<string[]> {
-  const line = [runKey];
-  while (line.length < LINE_STEPS && reads.descent[line.at(-1)!] === undefined) {
-    if (!(await isClimbed(reads, line))) break;
-  }
-  return [...new Set([...line, ...(reads.descent[line.at(-1)!]?.line ?? [])])].slice(0, LINE_STEPS);
+  return [...new Set(await climbedFrom(reads, [], runKey))].slice(0, LINE_STEPS);
 }
 
 /**
- * Add to `line` the parent its last ticket's description names, unless it names none or one already in it; answers whether one was added.
- * @param reads the tracker
- * @param line the line so far, which is added to
+ * The tickets `below`, then `key` and the ones above it: as the ledger holds the line of `key`, else one parent at a time, until a ticket names none or one already in the line.
+ * @param reads the ledger's lines and the tracker
+ * @param below the line so far, nearest first
+ * @param key the ticket the walk is at
  */
-async function isClimbed(reads: LineReads, line: string[]): Promise<boolean> {
-  const ticket = await reads.read(line.at(-1)!);
-  const parent = parentIn(ticket?.description ?? "");
-  if (parent === null || line.includes(parent)) return false;
-  line.push(parent);
-  return true;
+async function climbedFrom(reads: LineReads, below: readonly string[], key: string): Promise<string[]> {
+  const line = [...below, key];
+  const recorded = reads.descent[key];
+  if (recorded !== undefined) return [...line, ...recorded.line];
+  const parent = line.length < LINE_STEPS ? await parentOf(reads, key) : null;
+  return parent === null || line.includes(parent) ? line : climbedFrom(reads, line, parent);
+}
+
+/**
+ * The parent the description of the ticket `key` names, or null when it names none.
+ * @param reads the tracker
+ * @param key the ticket's key
+ */
+async function parentOf(reads: LineReads, key: string): Promise<string | null> {
+  const ticket = await reads.read(key);
+  return parentIn(ticket?.description ?? "");
 }
 
 /**

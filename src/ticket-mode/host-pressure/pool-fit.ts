@@ -120,12 +120,16 @@ export function recordFitWaits(context: PoolContext, waiting: ReadonlyMap<string
   const reasonOf = waitingRuns(entries, waiting);
   const changed = entries.filter((entry) => entry.fitWait?.wait !== reasonOf(entry)?.wait || entry.fitWait?.on !== reasonOf(entry)?.on);
   if (changed.length === 0) return;
-  updateEach(context, changed, (queue, key) => withFitWait(queue, key, reasonOf(changed.find((entry) => entry.ticket.key === key)!)));
+  const reasons = new Map(changed.map((entry) => [entry.ticket.key, reasonOf(entry)]));
+  updateEach(context, changed, (queue, key) => withFitWait(queue, key, reasons.get(key)));
 }
 
 /** The wait of each queued entry of `entries`, by `waiting`: every member of a batch waits as its one run does. PURE. */
 function waitingRuns(entries: readonly Entry[], waiting: ReadonlyMap<string, Wait>): WaitOf {
-  const byRun = new Map(entries.flatMap((entry) => (waiting.has(entry.ticket.key) ? [[runOf(entry), waiting.get(entry.ticket.key)!] as const] : [])));
+  const byRun = new Map(entries.flatMap((entry) => {
+    const wait = waiting.get(entry.ticket.key);
+    return wait === undefined ? [] : [[runOf(entry), wait] as const];
+  }));
   return (entry) => (entry.phase === "queued" ? byRun.get(runOf(entry)) : undefined);
 }
 
@@ -147,7 +151,7 @@ function withoutFitWait(entry: Entry): Entry {
 
 /** Every start that waits to fit on the board of `context`, by what it is called. A run that gives way says nothing about the host, so it is left out. */
 export function heldForFit(context: PoolContext): Readonly<RunWait & Wait>[] {
-  const entries = context.store.get().entries.filter(({ fitWait }) => fitWait !== undefined && fitWait.givesWay !== true).map(({ ticket, fitWait }) => ({ run: ticket.key, ...fitWait! }));
+  const entries = context.store.get().entries.flatMap(({ ticket, fitWait }) => (fitWait === undefined || fitWait.givesWay === true ? [] : { run: ticket.key, ...fitWait }));
   return [...entries, ...[...context.fit.waits].map(([run, wait]) => ({ run, ...wait }))];
 }
 

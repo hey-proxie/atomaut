@@ -145,7 +145,7 @@ const actOnProblem = (problem: FollowedProblem | null): string | undefined => (p
 function withSpent(context: PoolContext, pull: FollowedPull, { problem, records, head }: SpentInput): FollowedProblem | null {
   const spent = waitSentences(records.filter(({ view }) => view?.state === "spent"));
   if (spent === null) return problem;
-  const words = joined(spent, problem?.words ?? null)!;
+  const words = problem === null ? spent : `${spent}; ${problem.words}`;
   return { words, since: sinceOf(pull, { head, words }) ?? context.now(), act: actOnProblem(problem) ?? `rerun_checks(pull: "${pull.url}")` };
 }
 

@@ -7,6 +7,7 @@
  *
  * A RUN MOSTLY WAITS FOR THE MODEL, so it holds what it uses and not a core for being live (`jobserver/run-cores.ts`). One reading of `cpu.stat` counts CPU time since the scope began, so a scope has no figure until it has been seen twice.
  */
+import { present } from "../../lib/present.ts";
 import type { HostSample, ScopeSample } from "./sample.types.ts";
 import type { CpuAt, LatestCpu, Periods, WatchScopes } from "./scope-use.types.ts";
 
@@ -28,7 +29,7 @@ export function scopeWatch(): WatchScopes {
     const born = bornSince(sample, lookedAt, history);
     lookedAt = sample.at;
     history = new Map(sample.scopes.map((each) => [each.scope, recentWith(history.get(each.scope) ?? [], { at: sample.at, ...countersOf(each) })]));
-    return { ...sample, scopes: sample.scopes.map((each) => figured(each, history.get(each.scope)!, born)) };
+    return { ...sample, scopes: sample.scopes.map((each) => figured(each, present(history.get(each.scope), "the readings of a sampled scope"), born)) };
   };
 }
 

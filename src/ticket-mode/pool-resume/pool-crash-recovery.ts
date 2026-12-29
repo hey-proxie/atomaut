@@ -29,7 +29,7 @@ const isRecoveryDue = ({ phase, outcome, crashRetry, trackerState = "" }: Entry,
 export function recoverCrashed(context: PoolContext): void {
   const { now, store, calls } = context;
   const canStart = (entry: Entry): boolean => isRecoveryDue(entry, now()) && retryRefusal(entry) === null && isNetworkUpSince(calls, entry.finishedAt ?? Infinity);
-  const due = store.get().entries.filter((entry) => canStart(entry)).map((entry) => ({ key: entry.ticket.key, retries: entry.crashRetry! }));
+  const due = store.get().entries.flatMap((entry) => (entry.crashRetry !== undefined && canStart(entry) ? { key: entry.ticket.key, retries: entry.crashRetry } : []));
   for (const { key, retries } of due) queueRecoveredRun(context, key, retries);
 }
 

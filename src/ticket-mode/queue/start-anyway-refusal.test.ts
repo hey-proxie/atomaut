@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { requeueBehindBlocker } from "./queue-blocker-wait.ts";
@@ -29,7 +30,7 @@ function board(path = "app:src/b.ts"): Queue {
   return markRunning(markStarting(read, "HEY-552", { now: 2 }), "HEY-552", { workspace: "w1", pane: "w1:p1" });
 }
 
-const waiter = (queue: Queue): Entry => queue.entries.find(({ ticket: { key } }) => key === "HEY-551")!;
+const waiter = (queue: Queue): Entry => present(queue.entries.find(({ ticket: { key } }) => key === "HEY-551"), "the waiting entry");
 const said = (queue: Queue, facts: Partial<RefusalFacts> = {}): string => startAnywayRefusal(waiter(queue), queue.entries, { isOverlapped: false, canUnlink: true, ...facts });
 const unlink = (blocker: string): string => `To end the wait now: unlink(key: "${blocker}", other: "HEY-551", kind: "blocks", reason: "<why>", confirm: true)`;
 

@@ -3,6 +3,7 @@
  * The board's side of a change hint: what it holds open, and the reads it makes for it (HEY-287).
  */
 import { attempt } from "../../lib/attempt.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { isSamePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
@@ -34,8 +35,8 @@ export function hintedReadsOf(context: PoolContext): PoolReads {
  */
 function listeningOf(context: PoolContext): PoolReads["listening"] {
   const { codeHost } = context;
-  if (codeHost.listenToPull === undefined) return undefined;
-  return { listen: (url, listener) => codeHost.listenToPull!(url, listener), pulls: () => newestPullsOf(context) };
+  if (!hasFeatures(codeHost, "listenToPull")) return undefined;
+  return { listen: (url, listener) => codeHost.listenToPull(url, listener), pulls: () => newestPullsOf(context) };
 }
 
 /**

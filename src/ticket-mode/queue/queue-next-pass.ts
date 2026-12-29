@@ -24,9 +24,9 @@ export const passesDue = (queue: Queue): PassDue[] => queue.entries.flatMap((ent
 
 /** The next pass of `entry`, a merged pass whose bodies were read and whose run is live, or null for any other run. PURE. */
 function mergedPassDue(entry: Entry): PassDue | null {
-  if (entry.declared === undefined || !isAwaitingNextPass(entry)) return null;
-  const { pass, step } = passOfRun(entry)!;
-  return { entry, pass: true, said: `pass ${pass} of step ${step} merged; pass ${pass + 1} queued` };
+  const pass = passOfRun(entry);
+  if (pass === null || entry.declared === undefined || !isAwaitingNextPass(entry)) return null;
+  return { entry, pass, said: `pass ${pass.pass} of step ${pass.step} merged; pass ${pass.pass + 1} queued` };
 }
 
 /** What follows `entry` as a pass of `queue` that merged nothing, or null when the board leaves the run: it is no such pass, or a person, a planner or a review holds it. PURE. */
@@ -37,7 +37,7 @@ function idlePassDue(queue: Queue, entry: Entry): PassDue | null {
   if (next !== null) return { entry, step: mergedStepOf(entry, next), said: `the loop of step ${pass.step} is done; step ${next.step} of ${next.of} queued` };
   const idle = idlePasses(logOf(queue, entry.ticket.key));
   if (idle >= MAX_IDLE_PASSES) return { entry, handedBack: limitWords(entry, pass, idle), said: `${idle} passes in a row of step ${pass.step} merged nothing; handed to a person` };
-  return { entry, pass: true, said: `pass ${pass.pass} of step ${pass.step} merged nothing; pass ${pass.pass + 1} queued` };
+  return { entry, pass, said: `pass ${pass.pass} of step ${pass.step} merged nothing; pass ${pass.pass + 1} queued` };
 }
 
 /** Whether the board leaves the finished run `entry` alone: it holds its workspace, is a review, talk or planning run, was handed to a person, or its ticket is settled. PURE. */
@@ -68,7 +68,7 @@ export function queueNextPass(queue: Queue, due: PassDue, now: number): Queue {
   const { key } = entry.ticket;
   if ("step" in due) return queueNextStep(queue, key, { step: due.step, now });
   if ("handedBack" in due) return handBack(queue, key, { handedBack: due.handedBack, now });
-  return queueContinuation(queue, { key, continues: { remains: nextPassWords(entry), prs: loopPullsOf(entry) }, now, why: "next-pass" });
+  return queueContinuation(queue, { key, continues: { remains: nextPassWords(entry, due.pass), prs: loopPullsOf(entry) }, now, why: "next-pass" });
 }
 
 /** `queue` with the run of `key` handed to a person with `handedBack`, which logs at `now` that it needs them. PURE. */

@@ -8,13 +8,15 @@
  */
 import { firstErrorLine } from "../../lib/text/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
-import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout } from "./sweep.types.ts";
+import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout, StandingContext } from "./sweep.types.ts";
 
 /** How often each repository's release runs are read. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -41,17 +43,20 @@ const running = new WeakSet<PoolContext>();
  * @param reads what the sweep reads beside the code host
  */
 export async function syncReleaseRuns(context: PoolContext, reads: ReleaseReads = defaultReads): Promise<void> {
-  if (context.codeHost.readWorkflowStanding === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
+  if (!canReadStandings(context) || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
   running.add(context);
   await readAllWhileRunning(context, reads);
 }
+
+/** Whether the code host of `context`'s board can read how a workflow stands. */
+const canReadStandings = (context: PoolContext): context is StandingContext => hasFeatures(context.codeHost, "readWorkflowStanding");
 
 /**
  * One read of `ctx`'s board, with the board marked as running for as long as it takes, even when the read fails.
  * @param context the board whose release runs are read
  * @param reads what the sweep reads beside the code host
  */
-async function readAllWhileRunning(context: PoolContext, reads: ReleaseReads): Promise<void> {
+async function readAllWhileRunning(context: StandingContext, reads: ReleaseReads): Promise<void> {
   try {
     await readAll(context, reads);
   } finally {
@@ -67,7 +72,7 @@ const isDue = (last: number | undefined, now: number): boolean => last === undef
  * @param context the board whose release runs are read
  * @param reads what the sweep reads beside the code host
  */
-async function readAll(context: PoolContext, reads: ReleaseReads): Promise<void> {
+async function readAll(context: StandingContext, reads: ReleaseReads): Promise<void> {
   const { settings: { stateDir: stateDirectory }, now } = context;
   const at = now();
   const before = loadSignals(stateDirectory).filter(({ kind }) => kind === KIND);
@@ -97,9 +102,9 @@ function noteStandingRead(context: PoolContext, repository: string, standing: Wo
 }
 
 /** How the release of `repository` stands as `codeHost` reads it, or null when it could not be read: a read that rejects must not stop the sweep of every repository. */
-async function standingOf(codeHost: CodeHost, repository: string): Promise<WorkflowStanding | null> {
+async function standingOf(codeHost: Offering<CodeHost, "readWorkflowStanding">, repository: string): Promise<WorkflowStanding | null> {
   try {
-    return await codeHost.readWorkflowStanding!(repository, RELEASE_WORKFLOW);
+    return await codeHost.readWorkflowStanding(repository, RELEASE_WORKFLOW);
   } catch {
     return null;
   }

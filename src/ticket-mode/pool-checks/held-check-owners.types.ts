@@ -16,11 +16,11 @@ export type HeldOwners = Readonly<{ owners: Record<string, string | null>; unown
 /** What the held owners read runs over: the pool, the ticket's key, the pull request's body, the outside checks, the record at this head that answers a check again, and the board's fix tickets. */
 export type HeldOwnersPr = Readonly<{ ctx: PoolContext; key: string; body: string; outside: readonly FailingCheck[]; previous: CheckHead | undefined; reads: FixReads | undefined; }>;
 
-/** What the not-ours record runs over: the pull request, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets. */
-export type NotOursHeadPr = Readonly<{ url: string; read: PullFeedback; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; owners: Record<string, string | null>; unowned: Record<string, readonly string[]>; reads: FixReads | undefined; sameHead: boolean; }>;
+/** What the not-ours record runs over: the pull request and its head, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets. */
+export type NotOursHeadPr = Readonly<{ url: string; head: string; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; owners: Record<string, string | null>; unowned: Record<string, readonly string[]>; reads: FixReads | undefined; sameHead: boolean; }>;
 
 /** What the answer for a pull request whose checks are not ours is read with. */
-export type NotOursAnswerInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; };
+export type NotOursAnswerInput = { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; head: string; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; };
 
 /** What the held checks of a pull request are read with. */
 export type HeldReadsInput = { ctx: PoolContext; key: string; body: string; outside: readonly FailingCheck[]; previous: CheckHead | undefined; };

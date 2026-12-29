@@ -88,16 +88,17 @@ const sayUnwritten = (url: string, error: unknown): void => log(`the board's rec
  */
 export async function returnToQueue(ask: ReturnAsk): Promise<ReturnOutcome> {
   const { read, entry } = ask;
-  const words = unstartedWords(entry.unstarted!);
+  const words = unstartedWords(entry.unstarted);
   if (read.queue?.queued === true || read.armed === true) return { kind: "queued", words };
-  if (entry.returned !== undefined) return alreadyReturned(ask, words);
-  if (isWaitingToRetry(ask)) return { kind: "waiting", words, why: entry.why! };
+  if (entry.returned !== undefined) return alreadyReturned(ask, words, entry.returned);
+  const refused = whyWaiting(ask);
+  if (refused !== null) return { kind: "waiting", words, why: refused };
   const why = await refusalOf(ask);
   return why === null ? askIfOwed(ask, words) : notReturned(ask, words, { why });
 }
 
-/** Whether the ask refused in `entry` is not yet due again on `context`'s clock. PURE. */
-const isWaitingToRetry = ({ context, entry }: ReturnAsk): boolean => entry.why !== undefined && context.now() < (entry.retryAt ?? 0);
+/** Why the last ask was refused, as `entry` keeps it, while it is not yet due again on `context`'s clock; else null. PURE. */
+const whyWaiting = ({ context, entry }: ReturnAsk): string | null => (entry.why !== undefined && context.now() < (entry.retryAt ?? 0) ? entry.why : null);
 
 /** Why the pull request at `url`, as `read`, is not to be asked for: what bars it (`barred`), a standing rule, or a hold, which is read fresh through `context`; else null. */
 async function refusalOf({ context, url, read, barred }: ReturnAsk): Promise<string | null> {
@@ -110,10 +111,10 @@ async function askIfOwed(ask: ReturnAsk, words: string): Promise<ReturnOutcome> 
   return askArmBot(ask, words);
 }
 
-/** The outcome for a head already put back, by `ask`: for the removal it was put back after, or for a later one, which is said once, with its `words`. */
-async function alreadyReturned(ask: ReturnAsk, words: string): Promise<ReturnOutcome> {
+/** The outcome for a head already put back (`returned`), by `ask`: for the removal it was put back after, or for a later one, which is said once, with its `words`. */
+async function alreadyReturned(ask: ReturnAsk, words: string, returned: NonNullable<QueueReturn["returned"]>): Promise<ReturnOutcome> {
   const { context, url, entry } = ask;
-  if (entry.returned!.after === entry.at) return { kind: "asked", words, at: entry.returned!.at };
+  if (returned.after === entry.at) return { kind: "asked", words, at: returned.at };
   if (entry.why !== undefined) return { kind: "again", words };
   if (await keep(context, url, (current = entry) => ({ ...current, why: againWords(words) })) !== undefined) say(ask, againWords(words));
   return { kind: "again", words };

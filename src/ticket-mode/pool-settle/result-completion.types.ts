@@ -1,5 +1,13 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+
+/** A pool whose tracker can complete a ticket. */
+export type CompletingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "complete"> }>;
+
+/** A pool whose tracker can post a comment. */
+export type CommentingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "comment"> }>;
 
 /** The worker's `done` outcome, which the board completes a ticket on. */
 export type DoneOutcome = Extract<Outcome, { kind: "done" }>;

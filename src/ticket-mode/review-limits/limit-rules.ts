@@ -2,7 +2,7 @@
  * When a limit of the ChatGPT plan counts as spent, and when the last hours' pace runs one out (HEY-397). PURE.
  */
 import type { CodexLimits, LimitReading, LimitWindow } from "./codex-limits.types.ts";
-import type { Pace, PaceGiven, SpentWindow, TimedWindow, WindowKey } from "./limit-rules.types.ts";
+import type { KeyedWindow, Pace, PaceGiven, SpentWindow, TimedWindow, WindowKey } from "./limit-rules.types.ts";
 
 /** A window used above this has under 3% left, and counts as spent. */
 const SPENT_ABOVE_PERCENT = 97;
@@ -40,8 +40,18 @@ export function spentWindows(limits: CodexLimits, now: number): readonly SpentWi
  * @param now the time asked about
  */
 export function spentOf(windows: Readonly<Partial<Record<WindowKey, LimitWindow>>>, now: number): readonly SpentWindow[] {
-  const read = WINDOW_KEYS.filter((key) => windows[key] !== undefined).map((key) => ({ name: WINDOW_NAMES[key], window: windows[key]! }));
-  return read.filter(({ window }) => isSpent(window, now));
+  return windowsRead(windows).filter(({ window }) => isSpent(window, now)).map(({ key, window }) => ({ name: WINDOW_NAMES[key], window }));
+}
+
+/**
+ * The windows of `windows` that were read, the shorter first; either can be missing.
+ * @param windows the windows, by which one each is
+ */
+export function windowsRead<Window extends LimitWindow>(windows: Readonly<Partial<Record<WindowKey, Window>>>): KeyedWindow<Window>[] {
+  return WINDOW_KEYS.flatMap((key) => {
+    const window = windows[key];
+    return window === undefined ? [] : { key, window };
+  });
 }
 
 const isSpent = ({ usedPercent, resetsAt }: LimitWindow, now: number): boolean => usedPercent > SPENT_ABOVE_PERCENT && resetsAt > now;

@@ -4,6 +4,9 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 /** The line a run's card shows for its commands that wait, in the order they asked, and since when the first has. */
 export type Line = Readonly<{ text: string; since: number }>;
 
+/** An ask of a run that waits: it names the unit of the run. */
+export type RunAsk = WaitingAsk & Readonly<{ unit: string }>;
+
 /** Reads the asks that wait on a budget. */
 export type AskWaits = () => readonly WaitingAsk[];
 
