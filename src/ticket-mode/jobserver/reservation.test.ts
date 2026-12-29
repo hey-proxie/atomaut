@@ -157,20 +157,13 @@ test("HEY-306: an ask its own run's lease blocks gets no reservation, and others
   assert.equal(leaseIn(blocked), undefined);
 });
 
-test("HEY-306: an ask short of memory gives the cores up after 10 minutes, and has them again 3 minutes later", () => {
+test("HEY-552: no cores are kept for an ask that is short of memory", () => {
   const { desk, world } = madeUpDesk();
   world.sample = hostSample({ availableBytes: 14 * GB + FLOOR });
   granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 8 * GB }));
   asked(desk, { pid: 1, name: "replay", jobs: 8, minJobs: 8, wait: true });
   after(desk, world, PASSED_OVER_MS);
-  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
-  after(desk, world, MEMORY_KEPT_MS - 1);
-  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
-  after(desk, world, 1);
-  const freed = granted(asked(desk, { pid: 3, jobs: 2 }));
-  desk.release(freed.id);
-  after(desk, world, PASSED_OVER_MS);
-  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
+  assert.ok(granted(asked(desk, { pid: 3, jobs: 2 })));
 });
 
 test("HEY-306: an ask short of cores keeps them for longer than 10 minutes", () => {

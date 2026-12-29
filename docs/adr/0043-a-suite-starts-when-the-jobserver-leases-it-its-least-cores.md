@@ -18,3 +18,5 @@ This replaces the wait for a slot in ADR 0038 and ADR 0042. That a run which wai
 - ADR 0042 kept slots apart from the jobserver because they had to work while the board is away. A run now decides from the host's own figures then, and is less exact: it counts every running suite as 3 cores.
 - A run of 1 to 4 named test files takes no slot, so many of them at once are limited only by the cores of their own runs.
 - Tests now run beside more suites than one, so a test with a tight time limit may fail where it passed before.
+- A suite books the whole total its command was measured to take, plus at most 100 MB for each worker above those that made that peak, and never that total times its cores: memory hardly follows the cores (974 tests took 513 MiB with 1 worker and 1032 MiB with 8), and booking it per core made every suite ask for 13 GB, so they ran one at a time. Its hard cap (`MemoryMax`) is what it was.
+- No cores are kept for an ask that is short of memory, and no running lease gives cores back for it. Among suites the turn still holds: one passed over for 5 minutes is not passed again while its memory is coming free.

@@ -6,7 +6,7 @@
  * its memory, booked for all the workers from the start, never follows them.
  */
 import type { Peaks } from "../host-pressure/peaks.types.ts";
-import { allowedPerJob, cutTo, isTakingLearntTotal, totalFor } from "./booking.ts";
+import { allowedPerJob, cutTo, isTakingLearntTotal, SUITE_WORKER_BYTES,totalFor } from "./booking.ts";
 import { budgetFor, BYTES_PER_GB, memoryRoom } from "./budget.ts";
 import { WIDE_LEAST_WORKERS } from "./budget-arguments.ts";
 import type { Waiter } from "./desk.types.ts";
@@ -34,13 +34,14 @@ export function wideSized(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
   return withLeastWorkers(sizedByMemory(waiter, look, peaks), { ask: waiter.ask, room, least: Math.min(uncut, WIDE_LEAST_WORKERS) });
 }
 
-/** `wanted`, the size of a wide ask, with the `least` workers it is to have where the `room` holds those `added`. An ask that `named` its memory, which is the whole command's, is left as it is. PURE. */
-function withLeastWorkers(wanted: WideWanted, { ask: { memoryBytes: named }, room, least }: Sizable): Wanted {
+/** `wanted`, the size of a wide ask, with the `least` workers it is to have where the `room` holds those `added`. A `suite` is booked {@link SUITE_WORKER_BYTES} for each. An ask that `named` its memory, which is the whole command's, is left as it is. PURE. */
+function withLeastWorkers(wanted: WideWanted, { ask: { memoryBytes: named, suite }, room, least }: Sizable): Wanted {
   if (named !== undefined) return wanted;
-  const held = Math.floor((room - wanted.memoryBytes) / ADDED_WORKER_BYTES);
+  const each = suite === true ? SUITE_WORKER_BYTES : ADDED_WORKER_BYTES;
+  const held = Math.floor((room - wanted.memoryBytes) / each);
   const added = Math.min(least - wanted.workers, held);
   if (added <= 0) return wanted;
-  const extra = added * ADDED_WORKER_BYTES;
+  const extra = added * each;
   const { allowedBytes = wanted.memoryBytes } = wanted;
   return { ...wanted, added, workers: wanted.workers + added, memoryBytes: wanted.memoryBytes + extra, allowedBytes: allowedBytes + extra };
 }

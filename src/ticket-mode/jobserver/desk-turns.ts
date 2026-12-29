@@ -9,7 +9,7 @@ import type { Bounds, InTurn, Judging, Reservation, Waiter } from "./desk.types.
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { behindWords, heldBehind, inServingOrder } from "./gives-way.ts";
 import { holderOf, scopeBytes } from "./ledger.ts";
-import { capacityOf, countShortage, isOneJob, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
+import { capacityOf, isOneJob, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
 import { isPassedEnough, isWaitingSuite, suiteAhead, turnWords } from "./suite-asks.ts";
 import { keptWords, namedAsk } from "./waiting.ts";
 
@@ -90,11 +90,11 @@ export function reservationOf(judging: Judging, asking?: Waiter): Reservation | 
   return null;
 }
 
-/** The reservation `waiter` would have by `judging`, or null when it has waited too little or could not be satisfied by leases that end. A suite has none before it has been passed over for all it may be. */
+/** The reservation `waiter` would have by `judging`, or null when it has waited too little, could not be satisfied by leases that end, or is short of memory: no core is kept for such a run (HEY-552). A suite has none before it has been passed over for all it may be. */
 function reservationFor(judging: Judging, waiter: Waiter): Reservation | null {
   if (!isOverdue(judging, waiter)) return null;
   const { least, capacity } = boundsOf(judging, waiter);
-  if (least > capacity || !isMemoryComing(judging, waiter)) return null;
+  if (least > capacity || isShortOfMemoryFor(judging, waiter)) return null;
   return { waiter, room: roomPast(capacity, least) };
 }
 
@@ -109,18 +109,4 @@ function isLetBy(judging: Judging, waiter: Waiter, { asks, inOrder }: InTurn): b
   const isUnableSuite = isWaitingSuite(waiter) && !asks.canStart(waiter);
   if (isUnableSuite || waiter.below === true) return true;
   return heldBehind(waiter, asks) !== undefined || suiteAhead(waiter, inOrder, (each) => isKeptFor(judging, each)) !== undefined;
-}
-
-/** Take the reservation from an ask that has been short of memory for {@link MEMORY_KEPT_MS} in all while it had it, by `judging`: it is passed over anew from now. */
-export function lapseForMemory(judging: Judging): void {
-  const kept = reservationOf(judging)?.waiter;
-  forgetShortages(judging.waiters(), kept);
-  if (kept === undefined) return;
-  if (!isShortOfMemoryFor(judging, kept)) return void delete kept.patience.shortAt;
-  countShortage(kept.patience, judging.now());
-}
-
-/** Forget when each of `waiters` but the `kept` one was last seen short of memory. */
-function forgetShortages(waiters: readonly Waiter[], kept: Waiter | undefined): void {
-  for (const waiter of waiters) if (waiter !== kept) delete waiter.patience.shortAt;
 }

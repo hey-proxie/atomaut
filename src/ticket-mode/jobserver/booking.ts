@@ -26,6 +26,9 @@ export const BOOKED_FROM = 3;
 /** What a measured peak is booked with over it. */
 export const MARGIN = 1.2;
 
+/** What a suite is booked for each of its workers above those that made a measured peak: of 974 tests of this repository, 1, 4 and 8 workers peaked at 513, 715 and 1032 MiB (HEY-552). */
+export const SUITE_WORKER_BYTES = 100 * 1024 * 1024;
+
 /** What a heavy command with no history is taken to need for each of its jobs. */
 const BYTES_PER_JOB = BYTES_PER_GB;
 
@@ -104,6 +107,8 @@ export function allowedPerJob(peaks: Peaks, ask: Ask, basis: number): number {
 export function bookedBytes(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number {
   const allowed = allowedPerJob(peaks, ask, basis);
   if (isElasticAsk(ask)) return jobs * bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? basis });
+  const whole = isBookedByPeak(ask) && ask.suite === true ? worstOfSuite(peaks, ask, jobs) : null;
+  if (whole !== null) return Math.min(jobs * allowed, whole);
   const seen = isBookedByPeak(ask) ? worstSeenWithAsMany(peaks, ask, jobs) : null;
   if (seen !== null) return Math.min(jobs * allowed, seen);
   const worst = isBookedByPeak(ask) ? worstWithMargin(peaks, ask, jobs) : null;
@@ -157,6 +162,13 @@ function worstSeenWithAsMany(peaks: Peaks, ask: Ask, jobs: number): number | nul
   const kept = judged(peaks, ask);
   if (kept.every((peak) => peak.jobs < jobs)) return null;
   return Math.ceil(Math.max(...kept.map((peak) => peak.memoryBytes)) * MARGIN);
+}
+
+/** The most memory the suite of `ask`, with `jobs` workers, was measured to take by `peaks`: a peak's whole total, plus {@link SUITE_WORKER_BYTES} for each worker above those that made it; null with no history. A suite's memory hardly follows its cores, so it is never a figure for each (HEY-552). PURE. */
+function worstOfSuite(peaks: Peaks, ask: Ask, jobs: number): number | null {
+  const kept = peaks[historyKey(peaks, ask)] ?? [];
+  if (kept.length === 0) return null;
+  return Math.max(...kept.map((peak) => peak.memoryBytes + Math.max(0, jobs - (peak.jobs ?? jobs)) * SUITE_WORKER_BYTES));
 }
 
 /** The `peaks` kept of `ask`'s command that say how many jobs made them: none when there are too few to lower a booking. PURE. */

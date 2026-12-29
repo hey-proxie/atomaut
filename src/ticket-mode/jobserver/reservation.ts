@@ -8,7 +8,6 @@
  */
 import { unleasedServices } from "../host-pressure/services.ts";
 import { ownToken, reserveOf } from "./budget.ts";
-import type { Patience } from "./desk.types.ts";
 import type { Asker, Look } from "./index.types.ts";
 import { holderOf, tokensLeft } from "./ledger.ts";
 import type { LeastOf } from "./reservation.types.ts";
@@ -18,12 +17,6 @@ export const PASSED_OVER_MS = 180_000;
 
 /** How long cores are kept for an ask that is short of memory: no lease's end promises memory, so it must not hold the host. */
 export const MEMORY_KEPT_MS = 600_000;
-
-/** Add to `patience` the time to `now` since its ask was last seen short of memory, and start its wait anew once that makes {@link MEMORY_KEPT_MS}. */
-export function countShortage(patience: Patience, now: number): void {
-  const shortMs = patience.shortMs + now - (patience.shortAt ?? now);
-  Object.assign(patience, shortMs < MEMORY_KEPT_MS ? { shortMs, shortAt: now } : { from: now, shortMs: 0, shortAt: undefined });
-}
 
 /** The most leases of one job that pass a reservation at a time. */
 const MOST_PASSING = 2;

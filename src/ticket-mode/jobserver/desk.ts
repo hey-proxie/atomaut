@@ -33,7 +33,7 @@ import type { Maker } from "./desk-leases.types.ts";
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { noteStop } from "./desk-stop.ts";
 import { answered, answerOf, asStarted, isStartingAtOnce, markedResumed, RunningSuites } from "./desk-suites.ts";
-import { canStart, heldBackFor, lapseForMemory, reservationOf } from "./desk-turns.ts";
+import { canStart, heldBackFor, isShortOfMemoryFor, reservationOf } from "./desk-turns.ts";
 import { asOneProcess, narrowest } from "./desk-whole.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
 import type { ElasticLease, ShareNow } from "./elastic.types.ts";
@@ -94,7 +94,7 @@ export class Desk {
     const ask = asSuite(asOneProcess(request), this.#look().sample);
     const unit = this.#seams.unitOf(ask.pid);
     const since = askedSince(ask, this.#seams.now());
-    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...((ask.single === true) && { single: true as const }) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
+    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...((ask.single === true) && { single: true as const }) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since } };
     this.#answer(waiter);
     return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
   }
@@ -416,7 +416,7 @@ export class Desk {
       ...namedAsk(waiter, this.#seams.now()), ...(!(least === null || least === waiter.ask.jobs) && { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
       ...(free !== null && { freeJobs: free }), ...((waiter === kept) && { reserved: true as const }),
       ...(!(words === null || words.stuck === null) && { cannotStart: words.sentence }),
-      ...unusedWhenShort(short, this.#ledger),
+      ...unusedWhenShort(short, this.#ledger), ...(isShortOfMemoryFor(this.#judging, waiter) && { shortOfMemory: true as const }),
     };
   }
 
@@ -469,7 +469,6 @@ export class Desk {
 
   /** Give each waiter whose request now fits its lease, in serving order. One that does not fit is passed over, until cores are kept for it. Also called after requests are withdrawn, since cores may have been kept for one of them. */
   serve(): void {
-    lapseForMemory(this.#judging);
     for (const waiter of inServingOrder(this.#asks())) this.#serveOne(waiter);
   }
 
