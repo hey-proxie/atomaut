@@ -3,7 +3,8 @@
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
 import type { BodyReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { CI_BODY_REPORTS, extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { CI_BODY_REPORTS } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
 import { gh as ghRead } from "../board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check-program.ts";
 import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";

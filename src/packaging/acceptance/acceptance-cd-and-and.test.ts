@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
