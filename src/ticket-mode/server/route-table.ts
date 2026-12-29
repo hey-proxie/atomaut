@@ -131,8 +131,7 @@ async function queueActionAnswer({ board, action, body }: QueueActionCall): Prom
 /**
  * The Plugins section's actions (A11-163): install, enable, disable and uninstall a plugin, written as `atomaut plugin` writes them, through the one writer. A refusal is the CLI's sentence and
  * nothing is written. The change takes effect when the board restarts, which the answer says. `/api/plugins/secret` stores a secret typed on the page (A11-445): its answer and its refusals never
- * carry the value, and nothing on this route logs the body. It runs no check of the plugins:
- * the request thread completes a secret's answer with one (`request-thread.ts`).
+ * carry the value, and nothing on this route logs the body. It runs no check of the plugins: the request thread completes a secret's answer with one (`request-thread.ts`).
  *
  * @param request the request, with the fields named below
  * @param request.board the board whose plugins act

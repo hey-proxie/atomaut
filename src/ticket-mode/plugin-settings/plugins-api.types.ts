@@ -49,7 +49,7 @@ export type PluginsAnswer = PluginHealth & Readonly<{
   claude: ClaudePlugins; attention: number; note: string | null; bases: Readonly<Partial<Record<EditFile, string>>>; checkedAt: string | null; checking: boolean;
 }>;
 
-/** The plugin's own check rows run on a stored secret (null when none ran: the plugin is not enabled, or is not read yet), with when they finished, and why they are not read when `unread` says. */
+/** The plugin's own check rows run on a stored secret (null when none ran: the plugin is not enabled, or is not read yet), with when they finished. `unread` says why, when they are not read. */
 export type SecretChecked = Readonly<{ checks: readonly PluginCheck[] | null; checkedAt: string | null; unread: string | null }>;
 
 /** What `POST /api/plugins/secret` answers: what was stored where, and its check. */

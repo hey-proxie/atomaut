@@ -133,12 +133,12 @@ function checkStateOf() {
   let held: Held | null = null;
   let running: Promise<void> | null = null;
   let asks = 0;
-  let claims = 0;
+  let waitingSecrets = 0;
   return {
     held: () => held, hold: (next: Held) => { held = next; },
     running: () => running, setRunning: (next: Promise<void> | null) => { running = next; },
     asks: () => asks, ask: () => { asks += 1; },
-    isClaimed: () => claims > 0, claim: () => { claims += 1; }, unclaim: () => { claims -= 1; },
+    isSecretWaiting: () => waitingSecrets > 0, startWaiting: () => { waitingSecrets += 1; }, stopWaiting: () => { waitingSecrets -= 1; },
   };
 }
 
@@ -256,7 +256,7 @@ async function checksOn(page: Page, text: string | null): Promise<Checked> {
  */
 function askAgain(page: Page): void {
   page.state.ask();
-  void Promise.resolve(page.state.running()).then(() => (!page.state.isClaimed() && isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
+  void Promise.resolve(page.state.running()).then(() => (!page.state.isSecretWaiting() && isStale(page, readText(page.hostPath)) ? startChecks(page) : undefined));
 }
 
 /** The listener switch a test names in `seam`, or this machine's. */
@@ -316,9 +316,9 @@ async function checkedSecretOf(page: Page, plugin: string): Promise<SecretChecke
  * @param page the plugins page that runs the checks
  */
 async function heldOfOwnRun(page: Page): Promise<Held | null> {
-  page.state.claim();
+  page.state.startWaiting();
   while (page.state.running() !== null) await page.state.running();
-  page.state.unclaim();
+  page.state.stopWaiting();
   const before = page.state.held();
   await startChecks(page);
   const after = page.state.held();
