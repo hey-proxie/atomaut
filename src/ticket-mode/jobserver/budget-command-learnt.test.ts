@@ -19,13 +19,14 @@ async function killed(peak: number) {
 
 const SUITE = ["run", "--name=sw-full-test", "--", "pnpm", "test"];
 
-test("HEY-467: a command stopped at its 3 GB cap is told 3.6 GB and 5.6 GB, and the next run is given exactly 3.6 GB", async () => {
+test("HEY-467: a command stopped at its 3 GB cap is told its next try is given 3.6 GB and stopped past it, and that run is", async () => {
   const { deps, err, ran, world } = await killed(3 * GB);
   assert.equal(await main(SUITE, deps), 137);
-  assert.match(present(err.at(-1), "the last error line of the run"), /grew past 3\.0 GB \(2\.0 GB leased and 1\.0 GB of headroom\)\. Run it again without --memory: the next try is given 3\.6 GB and stopped past 5\.6 GB\./);
+  assert.match(present(err.at(-1), "the last error line of the run"), /grew past 3\.0 GB \(2\.0 GB leased and 1\.0 GB of headroom\)\. Run it again without --memory: the next try is given 3\.6 GB and stopped past 3\.6 GB\./);
   assert.equal(world.stopped.length, 1);
   await main(["run", "--name=another", "--", "pnpm", "test"], deps);
   assert.equal(ran[1].env[MEMORY_ENV], String(Math.ceil(3 * GB * 1.2)));
+  assert.ok(ran[1].argv.includes(`MemoryMax=${Math.ceil(3 * GB * 1.2)}`), ran[1].argv.join(" "));
 });
 
 test("HEY-467: a kill below the cap raises nothing and logs nothing", async () => {

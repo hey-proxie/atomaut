@@ -105,3 +105,27 @@ test("HEY-285: an answer of another shape is read for its shallowest ticket, nev
   assert.equal(createdTicketOf({ error: "duplicate", existing: { identifier: "A11-7" } }, shape), null, "an error made nothing");
   assert.equal(createdTicketOf({ issues: [{ identifier: "A11-2" }, { identifier: "A11-3" }] }, shape), null);
 });
+
+test("HEY-555: a nothing-to-file outcome gives its reason, cut, and the existing tickets it names once each", () => {
+  assert.deepEqual(parseWriterOutcome('{ "kind": "nothing-to-file", "reason": "fixed by HEY-416" }'), { kind: "nothing-to-file", reason: "fixed by HEY-416", tickets: [], created: [] });
+  assert.deepEqual(parseWriterOutcome('{ "kind": "nothing-to-file", "reason": "r", "tickets": ["HEY-416", "HEY-416"] }', "grill"), { kind: "nothing-to-file", reason: "r", tickets: ["HEY-416"], created: [] });
+  const long = JSON.stringify({ kind: "nothing-to-file", reason: "x".repeat(2001) });
+  assert.deepEqual(parseWriterOutcome(long), { kind: "nothing-to-file", reason: "x".repeat(2000), tickets: [], created: [] });
+});
+
+/** Why a nothing-to-file outcome with `outcome` over a good one is refused, in `mode`. */
+function refusedNothing(outcome: Record<string, unknown>, mode?: "verify" | "migrate"): string {
+  const text = JSON.stringify({ kind: "nothing-to-file", reason: "r", ...outcome });
+  return parseWriterOutcome(text, mode) as string;
+}
+
+test("HEY-555: a nothing-to-file outcome is read strictly", () => {
+  assert.match(refusedNothing({ reason: " " }), /gives no reason/);
+  assert.match(refusedNothing({ reason: undefined }), /gives no reason/);
+  assert.match(refusedNothing({ tickets: ["nope"] }), /tickets are not a list of ticket keys/);
+  assert.match(refusedNothing({ tickets: "HEY-416" }), /tickets are not a list of ticket keys/);
+  assert.match(refusedNothing({ tickets: [416] }), /tickets are not a list of ticket keys/);
+  assert.match(refusedNothing({ created: ["HEY-1"] }), /names tickets it created/);
+  assert.match(refusedNothing({}, "verify"), /a verifier run ends on/);
+  assert.match(refusedNothing({}, "migrate"), /a migration pass ends on "migrated"/);
+});

@@ -2,7 +2,7 @@
 /** What a command is given as a whole, whatever jobs it could have (HEY-434, HEY-467): a `single` process takes its whole peak, and a command whose total was learnt is given it on any number of free cores. PURE. */
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { unleasedServices } from "../host-pressure/services.ts";
-import { allowedPerJob, bookedAt, bookedBytes, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, mostThatFit, totalBooking, totalFor } from "./booking.ts";
+import { allowedTogether, bookedAt, bookedBytes, bytesByWorkers, cutTo, isElasticAsk, isTakingLearntTotal, learntTotal, limitedAt, mostThatFit, totalBooking, totalFor } from "./booking.ts";
 import { budgetFor, BYTES_PER_GB, heldToHost, memoryRoom, memoryWait, singleBytes } from "./budget.ts";
 import type { Sizing, Waiter } from "./desk.types.ts";
 import type { Ask, Budget, Look, Wanted } from "./index.types.ts";
@@ -64,12 +64,16 @@ export function narrowest(ask: Ask): Wanted {
   return { jobs: isElasticAsk(ask) ? (minJobs ?? 0) : (minJobs ?? jobs), memoryBytes: (memoryBytes / jobs) * (minJobs ?? 1) };
 }
 
-/** The one job of `ask` that the room does not hold, by what `sizing` says: on an empty ledger it is given no more than the budget has, so that it waits rather than start in none. PURE. */
+/** The one job of `ask` that the room does not hold, by what `sizing` says: on an empty ledger it is given no more than the budget has, so that it waits rather than start in none. A test run's booking is its limit, so it is never cut to what is free and it waits: it is held only to what the host could ever give. PURE. */
 export function oneThatDoesNotFit(ask: Ask, sizing: Sizing): Wanted {
   const { peaks, budget, look } = sizing;
-  const cap = (bytes: number): number => (look.ledger.length === 0 ? loneBytes(bytes, budget) : bytes);
   const basis = Math.max(1, budget.jobs);
-  return { jobs: 1, ...bookedAt(cap(allowedPerJob(peaks, ask, basis)), cap(bookedBytes(peaks, ask, { jobs: 1, basis }))) };
+  const isByWorkers = bytesByWorkers(peaks, ask, 1) !== null;
+  const cap = (bytes: number): number => {
+    if (isByWorkers) return heldToHost(bytes, look.sample);
+    return look.ledger.length === 0 ? loneBytes(bytes, budget) : bytes;
+  };
+  return { jobs: 1, ...bookedAt(cap(allowedTogether(peaks, ask, { jobs: 1, basis })), cap(bookedBytes(peaks, ask, { jobs: 1, basis }))), ...limitedAt(peaks, ask) };
 }
 
 /** Why `waiter` is short of memory on `look` for the `--min-jobs` it named, which bounds the cut made by memory, by `peaks`, or null. One job of an elastic ask is given as one of any other is, so a `--min-jobs` of 1 bounds nothing there. PURE. */

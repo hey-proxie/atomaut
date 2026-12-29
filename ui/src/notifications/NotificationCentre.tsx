@@ -192,6 +192,7 @@ function NotificationItem({ item, now, busy, onClear }: ItemProps) {
     <li className={`notification${item.fresh ? " notification-new" : ""}`}>
       <NotificationHead item={item} now={now} busy={busy} onClear={onClear} />
       <div className="notification-text">{item.text}</div>
+      {item.note === null ? null : <div className="notification-text">{item.note}</div>}
       {item.failure === null ? null : <div className="notification-failure">{item.failure}</div>}
       <FiledTickets item={item} />
       {item.queueing === null ? null : <QueueingNote queueing={item.queueing} busy={busy} />}

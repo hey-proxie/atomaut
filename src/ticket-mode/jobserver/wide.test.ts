@@ -186,8 +186,7 @@ test("HEY-541: a wide lease is not raised to what it started with past the most 
 });
 
 test("HEY-552: a wide run that memory holds one job of still starts 4 workers, with their memory booked, or its --jobs", () => {
-  const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
-  const asked = (ask: Partial<Ask>) => wideSized({ ask: { pid: 9, name: "sw", wide: true, ...ask }, asker: { pid: 9, unit: null }, since: 0 } as never, lookOf([], FLOOR + 7 * GB), peaks);
+  const asked = (ask: Partial<Ask>) => wideSized({ ask: { pid: 9, name: "sw", wide: true, ...ask }, asker: { pid: 9, unit: null }, since: 0 } as never, lookOf([], FLOOR + 7 * GB), threeForEach(ask.jobs));
   const one = asked({ jobs: 1 });
   const eight = asked({ jobs: 8, minJobs: 1 });
   assert.deepEqual([one.workers, eight.jobs, eight.workers, Math.round((eight.memoryBytes - one.memoryBytes) / (GB / 4))], [1, 1, 4, 3]);
@@ -223,9 +222,12 @@ test("HEY-552: no worker is added to a wide run that names its memory", () => {
 });
 
 
+/** A history that says no jobs, of a total that is 3 GB for each of `jobs`: one a test run is not sized by its workers with (HEY-560). */
+const threeForEach = (jobs = 8): Peaks => withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB * jobs, cores: 1, at: 0 });
+
 /** The wide ask of 8 jobs that may start on 1, for a command measured at 3 GB a job, with `over`, sized with `room` GB above the floor. */
 const shortOfMemory = (room: number, over: Partial<Ask> = {}) => {
-  const peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
+  const peaks = threeForEach(over.jobs);
   return wideSized({ ask: { pid: 9, name: "sw", wide: true, jobs: 8, minJobs: 1, ...over }, asker: { pid: 9, unit: null }, since: 0 } as never, lookOf([], FLOOR + room * GB), peaks);
 };
 
@@ -257,7 +259,7 @@ test("HEY-552: the jobs a lease's memory was sized for leave out the workers add
 
 test("HEY-552: the lease the desk makes for a run short of memory keeps how many workers were added", () => {
   const { desk, world } = madeUpDesk();
-  world.peaks = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
+  world.peaks = threeForEach();
   world.sample = hostSample({ availableBytes: FLOOR + 7 * GB });
   const suite = asked(desk, { pid: 1, name: "sw", wide: true, jobs: 8, minJobs: 1 });
   const answer = present(suite.answers[0], "the desk's answer to the suite");

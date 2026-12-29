@@ -90,6 +90,7 @@ function sweepOptions(over: Overrides, dependencies: Dependencies): DependencySw
     ...choicesOf(over, dependencies),
     ...releaseOf(over, dependencies.world),
     ...requestsOf(over.requests),
+    ...(over.foundNothing !== undefined && { foundNothing: over.foundNothing }),
     queueTickets: queueTicketsOf(over, dependencies),
   };
 }

@@ -41,6 +41,7 @@ export function isDue(entry: Entry | undefined, now: number, release: string | n
   if (entry === undefined) return true;
   if (entry.state === "filed") return !entry.queue && entry.refusal !== undefined && entry.reasked !== true;
   if (entry.state !== "failed") return false;
+  if (entry.declined === true) return now - entry.at >= SLOW_RETRY_MS;
   if (entry.attempts < MAX_ATTEMPTS) return now - entry.at >= RETRY_MS;
   return (release !== null && release !== entry.release) || now - entry.at >= SLOW_RETRY_MS;
 }

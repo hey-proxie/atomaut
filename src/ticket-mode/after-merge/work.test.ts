@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { EVIDENCE_CHARS } from "./checks.ts";
-import { awaitingWork, forgetWorkRequests, openWorkTitles, recordWorkRequest, recordWorkTickets, sendToWork, settleWork, shareWork, unfiledWork, WORK_TITLE_CHARS, workRequest, workTitleOf } from "./work.ts";
+import { awaitingWork, endWorkWithNothingToFile, forgetWorkRequests, openWorkTitles, recordWorkRequest, recordWorkTickets, sendToWork, settleWork, shareWork, unfiledWork, WORK_TITLE_CHARS, workRequest, workTitleOf } from "./work.ts";
 import type { WaitingGiven } from "./work.types.ts";
 
 const TITLE = "Record the start page twice";
@@ -113,4 +113,14 @@ test("HEY-470: a check with no ticket yet is not settled, and one that filed its
   assert.equal(settleWork(unfiled, new Map(), 9), unfiled);
   const own = fileOf(waiting("A-1#1", { work: { request: "f1" } }), waiting("B-1#1", { listedAt: 2, work: { request: "f2" } }));
   assert.equal(shareWork(own), own);
+});
+
+test("HEY-555: a check follows the tickets a request with nothing to file named, and goes back to a verifier when it named none", () => {
+  const file = fileOf(waiting("A-1#1", { work: { request: "w1" } }), waiting("B-1#1", { work: { request: "w2" } }), waiting("C-1#1", { work: { request: "w3" } }), waiting("D-1#1", { work: { request: "w1", tickets: ["N-0"] } }));
+  const after = endWorkWithNothingToFile(file, new Map([["w1", { reason: "r", tickets: ["N-1"] }], ["w2", { reason: "nothing to do", tickets: [] }]])).checks;
+  assert.deepEqual([after["A-1#1"].runner, after["A-1#1"].work?.tickets], ["ticket", ["N-1"]]);
+  assert.deepEqual([after["B-1#1"].runner, after["B-1#1"].work?.nothingToFile, after["B-1#1"].verifier], ["agent", "nothing to do", { run: null, tries: 0 }]);
+  assert.deepEqual([after["C-1#1"], after["D-1#1"]], [file.checks["C-1#1"], file.checks["D-1#1"]]);
+  const again = sendToWork({ checks: after }, "B-1#1", { title: "Other", why: "still none", now: 9 }).checks["B-1#1"];
+  assert.deepEqual([again.state, again.result], ["failed", "still needs work after a request that found nothing to file: still none"]);
 });
