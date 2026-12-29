@@ -33,10 +33,13 @@ function fakeBoard() {
 
 const listening = async (server: Server, path: string): Promise<void> => new Promise((done) => void server.listen(path, done));
 
+/** A state directory under `/tmp`: a socket path holds 107 bytes, and a test's own temporary directory is longer than that. */
+const shortStateDirectory = (): string => temporaryDirectory("bc-board-", "/tmp");
+
 test("HEY-575: a long ask of the board is given the lease, which is booked again on the connection that parked it", { skip, timeout: 60_000 }, async () => {
   delete process.env.CI;
   Reflect.deleteProperty(process.env, SLOT_ENV);
-  const state = temporaryDirectory("bc-board-");
+  const state = shortStateDirectory();
   const host = join(state, "host.json");
   writeFileSync(host, JSON.stringify({ stateDir: state }));
   const { asked, server } = fakeBoard();
