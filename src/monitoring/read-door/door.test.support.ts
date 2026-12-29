@@ -26,16 +26,16 @@ export const jsonLines = (rows: readonly object[]): string => rows.map((row) => 
 export const matrix = (result: readonly object[]): string => JSON.stringify({ status: "success", data: { resultType: "matrix", result } });
 
 /**
- * A door over a log store that answers as `logs`, a figure store as `metrics`, and a collector, with a floor long past unless `floor` says otherwise (empty for none), and the `limits` given.
+ * A door over a log store that answers as `logs`, a figure store as `metrics`, and a collector, with a floor long past unless `floor` says otherwise (empty for none), the `limits` given, and `write` for the collector's address when given.
  */
-export async function rig({ logs = logStore([]), metrics = () => ({ text: matrix([]) }), floor = ago(30 * 86_400_000), limits }: RigOptions = {}): Promise<Rig> {
+export async function rig({ logs = logStore([]), metrics = () => ({ text: matrix([]) }), floor = ago(30 * 86_400_000), limits, write }: RigOptions = {}): Promise<Rig> {
   const directory = temporaryDirectory("read-door-");
   if (floor !== "") writeFileSync(join(directory, FLOOR_FILE), `${floor}\n`);
   const stores = await Promise.all([standIn(logs), standIn(metrics), standIn(() => ({ status: 204, text: "" }))]);
   const [logStandIn, metricStandIn, collector] = stores;
   const said: string[] = [];
   const say = (line: string): void => void said.push(line);
-  const door = createReadDoor({ directory, stores: { logs: logStandIn.url, metrics: metricStandIn.url, write: collector.url }, now: () => NOW, say, limits });
+  const door = createReadDoor({ directory, stores: { logs: logStandIn.url, metrics: metricStandIn.url, write: write ?? collector.url }, now: () => NOW, say, limits });
   const url = await listening(door);
   const read = (path: string, parameters: Record<string, string> = {}) => answerOf(`${url}${path}?${new URLSearchParams(parameters).toString()}`);
   return { url, read, said, directory, logs: logStandIn.asked, metrics: metricStandIn.asked, collector: collector.asked };

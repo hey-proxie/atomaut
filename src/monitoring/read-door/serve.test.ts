@@ -4,6 +4,7 @@ import { existsSync, statSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { awaitDoor } from "./probe.ts";
@@ -26,6 +27,14 @@ test("a leftover socket is replaced, the new one is mode 600 and answers, and a 
   await new Promise((resolve) => server.close(resolve));
   assert.ok(!existsSync(socket));
   await assert.rejects(awaitDoor(socket, 300), /did not answer/);
+});
+
+test("the probe asks on until a door that is still starting, with no socket left over, answers", async () => {
+  const directory = temporaryDirectory("rd-", "/tmp");
+  const waiting = awaitDoor(join(directory, SOCKET_FILE), 5000);
+  await sleep(300);
+  opened.push(await serveReadDoor({ directory, stores: HOST_STORES }));
+  await assert.doesNotReject(waiting);
 });
 
 test("it asks this host's stores, and passes figures to the collector's write-only port", () => {

@@ -17,8 +17,8 @@ export type StandIn = { url: string; asked: Asked[] };
 /** One line of the stand-in log store: when, and its words. */
 export type StoredLine = { time: string; text: string };
 
-/** What a test's door is made with: what its stores answer, its floor (empty for none) and its limits. */
-export type RigOptions = { logs?: Reply; metrics?: Reply; floor?: string; limits?: Partial<DoorLimits> };
+/** What a test's door is made with: what its stores answer, its floor (empty for none) its limits, and another address for its collector. */
+export type RigOptions = { logs?: Reply; metrics?: Reply; floor?: string; limits?: Partial<DoorLimits>; write?: string };
 
 /** The requests a test makes: each method on each path. */
 export type Asking = { paths: readonly string[]; methods: readonly string[] };
@@ -33,7 +33,7 @@ export type AnswerBody = {
   step?: number;
   hidden?: number;
   cut?: string[];
-  lines?: { text: string }[];
+  lines?: { time: string; host: string; unit: string; level: string; text: string }[];
   errors?: { example: string }[];
   failedUnits?: { unit: string }[];
   series?: { labels: Record<string, string>; points: [number, string][] }[];

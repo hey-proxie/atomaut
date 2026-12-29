@@ -38,7 +38,7 @@ function store({ tunnel = true, refused = NONE }: StoreOptions = {}) {
   const refresh = () => refreshDoor({ place, seams, tool: TOOL });
   const read = (name: string, folder = place.dir) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
   const refuse = (isNext: Refusal) => { isRefusing = isNext; };
-  return { place, ran, said, refresh, read, refuse, unit: () => read(DOOR, place.unitDir) };
+  return { place, seams, ran, said, refresh, read, refuse, unit: () => read(DOOR, place.unitDir) };
 }
 
 const FIRST_RUN = [`is-active ${TUNNEL}`, "daemon-reload", `enable ${DOOR}`, `restart ${DOOR}`, "probe DIR/read-door.sock", `try-restart ${TUNNEL}`, "settle", `is-active ${TUNNEL}`, `is-active ${DOOR}`];
@@ -159,6 +159,13 @@ function rewritten(directory: string, broken: string): (number | null)[] {
   writeFloor(directory, AT);
   return [before, floorOf(directory)];
 }
+
+test("the update's step brings the door to the store it is given", () => {
+  const { place, seams, read } = store();
+  const step = upkeepSteps({ monitoring: { place, seams } }).find(({ name }) => name === "the read door");
+  step?.run();
+  assert.ok(read(FLOOR_FILE) !== null);
+});
 
 test("an update takes the door as a step of its own, right after the collector's rules", () => {
   const names = upkeepSteps().map(({ name }) => name);

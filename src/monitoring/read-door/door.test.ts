@@ -64,6 +64,18 @@ describe("what the door refuses", () => {
     assert.equal(door.logs.length + door.metrics.length, 0);
   });
 
+  test("a shipper is told when the collector cannot be reached, so that it sends its figures again", async () => {
+    const door = await rig({ write: "http://127.0.0.1:9" });
+    const response = await fetch(`${door.url}/api/v1/write`, { method: "POST", body: "figures" });
+    assert.equal(response.status, 502);
+  });
+
+  test("a line is answered with its time, host, unit, level and text", async () => {
+    const door = await rig({ logs: logStore([{ time: ago(1000), text: "one" }]) });
+    const { body } = await door.read(LINES);
+    assert.deepEqual(body.lines, [{ time: ago(1000), host: "agents", unit: "a.service", level: "error", text: "one" }]);
+  });
+
   test("a field that tries to add to the query is refused or stays literal", async () => {
     const door = await rig();
     const bad: Record<string, string>[] = [{ host: "a\" or *" }, { unit: "a | delete" }, { level: "error) or (*" }, { limit: "1 | stats" }, { since: "yesterday" }, { until: "1" }];
