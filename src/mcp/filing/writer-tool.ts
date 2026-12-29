@@ -9,7 +9,7 @@
  * A RUN NEVER CALLS IT: it is this server's, so the ticket hook refuses it under any server name (`tool-names.ts`). A run writes `writer-request.json` in its ticket's folder, and the board hands the request over.
  */
 import { WRITER_REQUEST_CHARS } from "../../ticket-mode/run-filing/writer-limits.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";

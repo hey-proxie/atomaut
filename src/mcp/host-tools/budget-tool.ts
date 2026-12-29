@@ -9,7 +9,7 @@ import { gigabytes } from "../../ticket-mode/jobserver/budget.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import { useWords } from "../../ticket-mode/jobserver/lease-memory.ts";
 import { waitingLine } from "../../ticket-mode/jobserver/waiting.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { READ_ONLY } from "../read-tools.ts";

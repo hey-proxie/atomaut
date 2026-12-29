@@ -9,7 +9,7 @@
 import { foundByWords, moreLikeIt, whyWords } from "../../ticket-mode/board-filing/held-words.ts";
 import type { FilingState } from "../../ticket-mode/board-filing/route.ts";
 import type { FilingActionView, FilingGroupView } from "../../ticket-mode/board-filing/route.types.ts";
-import { actionTool, CHANGES } from "../action-tools.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
 import { readFilings } from "../board/board-reads.ts";
 import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";

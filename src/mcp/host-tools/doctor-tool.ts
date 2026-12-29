@@ -2,7 +2,7 @@
 import { DOCTOR_MS } from "../../ticket-mode/after-merge/host-doctor.ts";
 import type { DoctorLine } from "../../ticket-mode/after-merge/observe/watch-model.types.ts";
 import type { DoctorAnswer } from "../../ticket-mode/board-routes/doctor-route.types.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { READ_ONLY } from "../read-tools.ts";
