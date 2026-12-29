@@ -7,14 +7,16 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
+import { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { PROJECT_UNREADABLE, refusalCause } from "../settle-closed-status.ts";
 import type { GitFs, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ProjectRefusalState, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
+export { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
 export { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "../board-snapshot/graphql-error-reading.ts";
 export type { GraphqlError } from "../board-snapshot/graphql-error-reading.types.ts";
-export { PROJECT_NUMBER, PROJECT_OWNER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
+export { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
 
 /**

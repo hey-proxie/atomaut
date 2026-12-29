@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { fetchReadyIssueNumbers } from "../../board/board-snapshot.ts";
-import { forgetActivation } from "../../plugins/active.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { board, onBoard, readyOffBoard } from "./board-snapshot-fixture.ts";
+import { board, onBoard, readyOffBoard } from "../packaging/board-snapshot/board-snapshot-fixture.ts";
+import { forgetActivation } from "../plugins/active.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { fetchReadyIssueNumbers } from "./ready-issue-numbers.ts";
 
 afterEach(() => forgetActivation());
 

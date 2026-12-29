@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyAbsentReadyRows, missingStatusRefusal, readyRowsMissingStatus } from "../../board/board-snapshot.ts";
+import { missingStatusRefusal } from "./missing-status-refusal.ts";
+import { classifyAbsentReadyRows, readyRowsMissingStatus } from "./ready-row-floor.ts";
 
 test("readyRowsMissingStatus: a ready row with a Status is reported under NEITHER cause", () => {
   const items = [{ itemId: "PVTI_1", number: 725, title: "row", status: "Ready", state: "OPEN" }];
