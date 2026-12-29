@@ -10,7 +10,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { freshIn, killAll, pause, waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { freshIn, killAll, killIfThere, pause, waitsFor } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import type { ProcessRow, Report } from "./suite-slot-idle-leftovers.e2e.types.ts";
 
 const SETUP = new URL("../../test-host/test-host-setup.ts", import.meta.url).href;
@@ -28,7 +28,12 @@ const LOOK_MS = 1000;
 const scratch = temporaryDirectoryForFile("idle-leftovers-");
 const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
-after(() => killAll(started, scratch));
+/** The process groups of the fixtures' runs, ended here too: a case that fails must leave none either. */
+const groups: number[] = [];
+after(() => {
+  killAll(started, scratch);
+  for (const group of groups) killIfThere(-group);
+});
 
 const membersOf = (group: number): number[] => processes().filter((row) => row.group === group).map((row) => row.pid);
 
@@ -61,6 +66,7 @@ async function fixture(how: string, variables: NodeJS.ProcessEnv = {}) {
   const exit = new Promise<number | null>((done) => test_.once("close", done));
   for (const stop = Date.now() + 30_000; !existsSync(report); await pause(50)) assert.ok(Date.now() < stop && test_.exitCode === null, `the fixture did not report:\n${said}`);
   const who = JSON.parse(readFileSync(report, "utf8")) as Report;
+  groups.push(who.run);
   const alive = membersOf(who.run);
   assert.ok(alive.includes(who.run) && alive.includes(who.child), `CONTROL: the run ${who.run} and its child ${who.child} run in one group, not ${alive.join(", ")}`);
   return { ...who, exit, goOn: () => writeFileSync(`${report}.go`, ""), said: () => said };
@@ -111,7 +117,7 @@ describe("the cleanup and the waits of the slot tests", () => {
 
   test("a wait for a file that never comes gives up with a status that is not 0, and one for a file that is there is 0", () => {
     const file = join(fresh("waits"), "file");
-    const wait = () => spawnSync("sh", ["-c", waitsFor("$0", 3), file]).status;
+    const wait = () => spawnSync("sh", ["-c", waitsFor("$0", 3), file], { timeout: SLACK_MS }).status;
     assert.equal(wait(), 1);
     assert.equal(existsSync(file), false);
     writeFileSync(file, "");

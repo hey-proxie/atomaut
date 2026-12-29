@@ -56,7 +56,7 @@ function readFileText(path: string): string {
 }
 
 /** Send `SIGKILL` to `pid`, or to the group of a negative one, which may have ended on its own since it was listed. */
-function killIfThere(pid: number): void {
+export function killIfThere(pid: number): void {
   try {
     process.kill(pid, "SIGKILL");
   } catch {
