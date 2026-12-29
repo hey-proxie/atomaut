@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { readGithubEvents } from "../github-reads/github-events.ts";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
-import type { ClaimFlags, FixtureItem, NumberedFixture } from "./clock-feed.types.ts";
+import type { ClaimFlags, FixtureItem } from "./clock-feed.types.ts";
 
 /**
  * The tool reads its project from the host file when it loads, so the host file is set first and the tool is imported after it, as the org-health test does.
@@ -71,14 +71,14 @@ const bodyOf = ({ session, released }) => claimRecordComment({ session, branch: 
  * The REST answers the store's reader asks for, one item at a time. A pull request's issue record reads a second after its own, so the store must ask `pulls/{n}`, which is what `pr list` reads.
  * @param items the fixture items, each with its kind, number, creation and close times, and claims
  */
-function ghFor(items: any[]) {
+function ghFor(items: FixtureItem[]) {
   return (commandArguments: (string|string[])[]) => {
     const [, number, rest] = /^repos\/[^/]+\/[^/]+\/(?:issues|pulls)\/(\d+)(\/timeline)?/.exec(commandArguments[0]) ?? [];
-    const item = items.find((candidate: NumberedFixture) => String(candidate.number) === number);
+    const item = items.find((candidate) => String(candidate.number) === number);
     assert.ok(item, `a fixture read for an item this test does not hold: ${commandArguments[0]}`);
     const lateIssueRecord = item.kind === "pr" && commandArguments[0].includes("/issues/") ? 1000 : 0;
     if (!rest) return { created_at: iso(item.createdAt + lateIssueRecord), user: { login: WORKER } };
-    const comments = (item.claims ?? []).map((record: string|any[], index: number) => ({ id: item.number * 100 + index, event: "commented", created_at: iso(record.at), body: bodyOf(record),
+    const comments = (item.claims ?? []).map((record, index) => ({ id: item.number * 100 + index, event: "commented", created_at: iso(record.at), body: bodyOf(record),
       user: { login: WORKER } }));
     const closing = item.closedAt === undefined ? [] : [{ id: item.number * 100 + 50, event: item.kind === "pr" ? "merged" : "closed", created_at: iso(item.closedAt),
       actor: { login: WORKER } }];

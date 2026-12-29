@@ -1,5 +1,6 @@
 import type { NOT_DERIVABLE } from "../aggregate/constants.ts";
 import type { TraceEvent } from "../store.ts";
+import type { wakeCache } from "./wake-cache.ts";
 
 export type WakeTurns = { first: TraceEvent; previous: TraceEvent | null; turns: TraceEvent[] };
 export type FirstTurn = { session: string; wakeId: string; at: number; action: string; gap: string; gapMs: number | null; input: number; write: number; read: number; cold: boolean; costUsd: number | null; wakeDollars: number | null };
@@ -39,3 +40,6 @@ export type WindowActionOptions = { previous: TraceEvent | null; first: TraceEve
 
 /** The extra footer lines of the rendered report. */
 export type RenderExtra = { footer?: string[]; };
+
+/** One action's figures of one seat, as the report returns them. */
+export type ActionFigures = ReturnType<typeof wakeCache>["seats"][number]["actions"][number];

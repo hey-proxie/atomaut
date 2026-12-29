@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { ACTION, DEFINITIONS, GAP, isCold, NOT_DERIVABLE, renderWakeCache, wakeCache } from "./wake-cache.ts";
+import type { ActionFigures } from "./wake-cache.types.ts";
 
 const T0 = Date.parse("2026-10-05T00:00:00Z");
 const minute = (n: number) => T0 + n * 60_000;
@@ -99,16 +100,16 @@ test("the first turn after each wake is counted once per wake, never every turn 
 });
 
 const FIGURES = [
-  { name: "kept: three wakes, w2, w3, w5", which: ACTION.KEPT, read: (a: any) => a.wakes, expected: 3 },
-  { name: "kept: the median write is 2,000, nearest rank of [1,000 2,000 31,000]", which: ACTION.KEPT, read: (a: any) => a.write.p50, expected: 2000 },
-  { name: "kept: the writes total 34,000", which: ACTION.KEPT, read: (a: any) => a.write.total, expected: 34_000 },
-  { name: "compacted: one wake, w6, by the compaction at minute 209", which: ACTION.COMPACTED, read: (a: any) => a.wakes, expected: 1 },
-  { name: "compacted: the median write is 33,000", which: ACTION.COMPACTED, read: (a: any) => a.write.p50, expected: 33_000 },
-  { name: "cleared: three wakes, w1 (transcript Z to A), w4 (A to B), w8 (B to C)", which: ACTION.CLEARED, read: (a: any) => a.wakes, expected: 3 },
-  { name: "cleared: the median write is 29,000, nearest rank of [500 29,000 30,000]", which: ACTION.CLEARED, read: (a: any) => a.write.p50, expected: 29_000 },
-  { name: "cleared: the p90 write is 30,000", which: ACTION.CLEARED, read: (a: any) => a.write.p90, expected: 30_000 },
-  { name: "cleared: the writes total 59,500", which: ACTION.CLEARED, read: (a: any) => a.write.total, expected: 59_500 },
-  { name: "unknown: no wakes, since every ceo wake had a previous turn, w0's, which lies BEFORE the window", which: ACTION.UNKNOWN, read: (a: any) => a.wakes, expected: 0 },
+  { name: "kept: three wakes, w2, w3, w5", which: ACTION.KEPT, read: (a: ActionFigures) => a.wakes, expected: 3 },
+  { name: "kept: the median write is 2,000, nearest rank of [1,000 2,000 31,000]", which: ACTION.KEPT, read: (a: ActionFigures) => a.write.p50, expected: 2000 },
+  { name: "kept: the writes total 34,000", which: ACTION.KEPT, read: (a: ActionFigures) => a.write.total, expected: 34_000 },
+  { name: "compacted: one wake, w6, by the compaction at minute 209", which: ACTION.COMPACTED, read: (a: ActionFigures) => a.wakes, expected: 1 },
+  { name: "compacted: the median write is 33,000", which: ACTION.COMPACTED, read: (a: ActionFigures) => a.write.p50, expected: 33_000 },
+  { name: "cleared: three wakes, w1 (transcript Z to A), w4 (A to B), w8 (B to C)", which: ACTION.CLEARED, read: (a: ActionFigures) => a.wakes, expected: 3 },
+  { name: "cleared: the median write is 29,000, nearest rank of [500 29,000 30,000]", which: ACTION.CLEARED, read: (a: ActionFigures) => a.write.p50, expected: 29_000 },
+  { name: "cleared: the p90 write is 30,000", which: ACTION.CLEARED, read: (a: ActionFigures) => a.write.p90, expected: 30_000 },
+  { name: "cleared: the writes total 59,500", which: ACTION.CLEARED, read: (a: ActionFigures) => a.write.total, expected: 59_500 },
+  { name: "unknown: no wakes, since every ceo wake had a previous turn, w0's, which lies BEFORE the window", which: ACTION.UNKNOWN, read: (a: ActionFigures) => a.wakes, expected: 0 },
 ];
 
 testEach("kept, compacted and cleared wakes are three figures, never one (positive control: pooling them is RED)", FIGURES, (c) => {

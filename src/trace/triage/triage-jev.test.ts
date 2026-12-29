@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { freshState, JEV_MODEL, JEV_URL } from "../../routes/triage-provider.ts";
-import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say } from "./triage-jev.test.types.ts";
+import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say, SentBody, SentInit } from "./triage-jev.test.types.ts";
 import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
 import { main, MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, scoreSheet, thresholdFor } from "./triage-jev-program.ts";
 import { LABELS, loadLabels, main as scoreMain, scoreTriage } from "./triage-sample-program.ts";
@@ -53,12 +53,12 @@ function fakeFetch(answer: AnswerFunction, { delayMs = 0 }: FakeFetchOptions = {
       flight.now -= 1;
     }
   };
-  const fetchStub = (async (url: string, init: any) => {
-    const body = JSON.parse(init.body);
+  const fetchStub = (async (url: string, init: SentInit) => {
+    const body: SentBody = JSON.parse(String(init.body));
     calls.push({ url, init, body });
     flight.now += 1;
     flight.max = Math.max(flight.max, flight.now);
-    return replyInFlight(body.state.causeKey);
+    return replyInFlight(String(body.state.causeKey));
   }) as unknown as typeof fetch;
   return { fn: fetchStub, calls, flight };
 }

@@ -10,6 +10,7 @@ import { heldTotalsOf } from "../reports/trace-row-report.ts";
 import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, openTraceIndex, readStore } from "../store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "../trace.ts";
 import { at, LEDGER, ORCHESTRATOR, ROW_REPO, WORKER } from "../trace-fixture.ts";
+import type { IngestState } from "./ingest-state.types.ts";
 import type { GhCallOptions, OutcomesOfReport } from "./trace-ledgers.types.ts";
 
 /**
@@ -98,7 +99,7 @@ test("DEFERRAL (#3510): the log is ingested INCREMENTALLY through the ingest sta
   const logFile = join(directory, DEFERRAL_LOG_FILE);
   const index = openTraceIndex(join(directory, "events.ndjson"));
   const state = { version: 2, firstRunAt: 0, firstRunSince: 0, storeBytes: 0, files: {} };
-  const run = (from: any) => ingestDeferrals({ logs: [logFile], rowRepo: ROW_REPO, index, state: from, now: at("2026-10-04T12:00:00Z") });
+  const run = (from: IngestState) => ingestDeferrals({ logs: [logFile], rowRepo: ROW_REPO, index, state: from, now: at("2026-10-04T12:00:00Z") });
   assert.deepEqual(run(state).report.absent, [logFile], "no log is ABSENT, never an empty one");
   writeFileSync(logFile, deferralLogText([SPAN]));
   const first = run(state);

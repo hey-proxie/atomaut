@@ -64,17 +64,5 @@ export type PageItems = (reply: unknown) => unknown;
 /** The fields of one fixture check run: its status, its conclusion, when it started and completed, and its head. */
 export type RunFields = { status: string; conclusion: string | null; started: string; completed: string | null; sha?: string };
 
-/** A fixture event that is kept by its pull request. */
-export type PullEvent = { pr: number; };
-
-/** A fixture event that is kept by its row. */
-export type RowEvent = { row: number; };
-
-/** A fixture event with its time and its id. */
-export type TimedEvent = { at: number; id: string; };
-
-/** A fixture event with its kind. */
-export type KindedEvent = { kind: TraceEvent["kind"]; };
-
 /** The options of a fixture read of an opened pull request or row: its check runs at each head, and its pull request's timeline. */
 export type OpenedOptions = { runs?: Record<string, CheckRun[]>; pull?: TimelineEvent[]; draft?: boolean; };

@@ -157,7 +157,7 @@ test("BUDGET (#3644): the merged list reads newest update first and STOPS at the
   const shuffled = [mergedItem(7, { mergedAt: "2026-09-30T00:00:00Z" }), mergedItem(9, { mergedAt: "2026-09-29T00:00:00Z" }), mergedItem(8, { mergedAt: "2026-09-29T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" })];
   assert.deepEqual(listMergedPulls({ repo: "a11ign/a11ign", window, gh: listingGh({ merged: shuffled }) }).map((pull) => pull.number), [8, 9, 7], "in order of merge, then number, whatever order of update the list came in");
   assert.equal(world.seen.length, 2, "the second page reaches the first pull request updated before the window and the list stops there: 422 closed pull requests, three pages never read");
-  const endless = (arguments_: any[]) => (arguments_.some((argument: string) => /per_page/.test(argument)) ? Array.from({ length: 100 }, (_, index) => mergedItem(index + 1)) : []);
+  const endless = (arguments_: string[]) => (arguments_.some((argument) => /per_page/.test(argument)) ? Array.from({ length: 100 }, (_, index) => mergedItem(index + 1)) : []);
   assert.throws(() => listMergedPulls({ repo: "a11ign/a11ign", window, gh: endless }), /more than 3000 closed pull requests updated since 2026-09-14T00:00:00.000Z.*narrow --since/);
   const one = listingGh({ open: [{ number: 3 }] });
   assert.deepEqual(listOpenRows({ rowRepo: "a11ign/a11ign", gh: one }), [3]);
