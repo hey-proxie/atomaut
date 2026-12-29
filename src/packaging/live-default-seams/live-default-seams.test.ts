@@ -63,7 +63,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { toolSources, toolTests } from "../tool-copy/tool-source.ts";
-import { GH, liveSeamFindings } from "./seam-analysis.ts";
+import { GH } from "./gh-spending.ts";
+import { liveSeamFindings } from "./seam-analysis.ts";
 
 export { liveSeamFindings } from "./seam-analysis.ts";
 
