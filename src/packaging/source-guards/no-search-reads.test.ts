@@ -24,7 +24,7 @@ import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** A module's text, and for a module that a move left beside its folder (`src/dora/` stayed at `src/` when `dora.ts` moved), that folder's text too. */
-const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program" };
+const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit", "readings/sweep-window.ts": "readings/sweep-window", "decisions/provider-low-confidence.ts": "decisions/provider-low-confidence-program" };
 const sourceOf = (file: string): string => {
   const folder = SIBLING_FOLDERS[file];
   if (folder === undefined) return moduleSource(file);

@@ -36,7 +36,10 @@ const { standInTrackedListing } = await import("../specs/region-paths.ts");
 const TRACKED = readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(PROJECT, join(entry.parentPath, entry.name))).join("\n");
 standInTrackedListing(() => TRACKED);
 
-const { OVERRUN_MARKER, SWEEP_OVERRUN_KIND, readSweepWindows, recordOverrunRefusal, reportSweepWindows } = await import("./sweep-window.ts");
+const { OVERRUN_MARKER } = await import("./sweep-window/window-state.ts");
+const { SWEEP_OVERRUN_KIND, recordOverrunRefusal } = await import("./sweep-window.ts");
+const { readSweepWindows } = await import("./sweep-window/claimed-sweeps.ts");
+const { reportSweepWindows } = await import("./sweep-window/window-reports.ts");
 const { claimRow, sessionEligibilityReason } = await import("../row-claim-program.ts");
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
