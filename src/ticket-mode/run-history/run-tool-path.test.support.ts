@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { pruneVersions, swapCurrent } from "../../install/tool-copy/tool-install.ts";
 import { currentLink, versionFolder } from "../../install/tool-copy/tool-versions.ts";
-import { versionsInUse } from "../../install/update/wiring.ts";
+import { versionsInUse } from "../../install/update/wiring/services-and-queue.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { herdrName, ticketDirectory } from "../pool/pool.ts";
 import { BRIEF_FILE, OUTCOME_FILE } from "../worker-files/worker-files.ts";
