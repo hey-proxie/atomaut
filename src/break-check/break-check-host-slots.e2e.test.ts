@@ -56,8 +56,8 @@ function asking(environment: BoardEnvironment): void {
   }
 }
 
-test("HEY-505: a check takes its slot in the run's own folder, never the host's, and gives it up when it ends", { skip }, async () => {
-  const neighbour = await neighbourSuite();
+test("HEY-505: a check takes its slot in the run's own folder, never the host's, and gives it up when it ends", { skip }, async (context) => {
+  context.after(await neighbourSuite());
   const folder = ownSlotFolder();
   asking(noBoard());
   assertLines(await checkedHere(60_000), "1 faults, 1 tried, 1 caught");
@@ -65,7 +65,6 @@ test("HEY-505: a check takes its slot in the run's own folder, never the host's,
   assert.equal(recordedPids(HOST_FOLDER).includes(String(process.pid)), false, "the host's folder was touched");
   await assertSlotsFreed(folder, SLOTS);
   assert.equal(process.env[SLOT_ENV], undefined);
-  await neighbour();
 });
 
 test("HEY-505: a check that found the host busy stops waiting, and takes no slot once one is free", { skip }, async () => {
