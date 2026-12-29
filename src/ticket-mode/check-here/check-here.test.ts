@@ -10,6 +10,7 @@ import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import { BOARD_ROUTE_REFUSAL } from "../hook/bash-refusals.ts";
 import { stopJudgment } from "../hook/stop-judgment.ts";
+import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, queueWriter } from "../queue-store/queue.ts";
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
