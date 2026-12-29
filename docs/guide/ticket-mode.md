@@ -577,7 +577,9 @@ the ticket spans repositories; a path with a space, an accent or any character b
 line beside a `Closes` (the words are the tracker's, `Closes` and `Refs` for Linear); the owner, which is the run and must sit in its own worktree on its
 own branch; the draft policy, from `tickets.drafts` (`--draft` is required when it is true, and refused when it is false, so the pull request
 opens ready); and a changeset in the diff, or a `no-release:` line, in a repository that has `.changeset/config.json`. The acceptance file, the
-body reports and the leak check are the same as for a row. Nothing is armed or labelled, because a ticket worker never merges. A ticket that
+body reports and the leak check are the same as for a row. Nothing is armed or labelled, because a ticket worker never merges. An `edit` without `--repo` (or `-R`) is of the repository
+the checkout's `origin` names, and is refused in a directory whose `origin` names no GitHub repository; a number that is another branch's pull
+request is refused, naming this branch's own open one (HEY-593). A ticket that
 cannot be read refuses the create, and so does a path outside the Region that no `Outside-Region: <path> — <reason>` line clears; a path with a space goes in backticks there, `` Outside-Region: `docs/My File.md` — <reason> ``, and needs no repository key.
 A plan step's pull request is checked against less, as its reviewer judges it: when its `Partial:` line names a step (or its `Part-of:` line beside
 that one does) and the plan's section for that step lists paths, those paths alone are the Region. The board's paperwork check reads it the same way.
