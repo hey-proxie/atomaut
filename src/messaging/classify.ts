@@ -26,7 +26,7 @@ const DASHES = /[\u{2010}-\u{2015}\u{2212}\u{2E3A}\u{2E3B}\u{FE58}]/gu;
 
 /**
  * A DEFINITE secret is dropped and no phrase releases it, while an UNSURE token is withheld like a drop and only the phrase `not a secret` releases that tier.
- * The ledger's `redact` holds the other token shapes, so a shape added there protects the chat the same day and the two cannot drift.
+ * The ledger's `redact` reads the one list of secret patterns, so a shape added there protects the chat the same day and the two cannot drift.
  */
 /**
  * A git object name or a branch or file slug is a run of 32 or more token characters that a chairman types all day, so it is set aside before `redact` looks.

@@ -4,16 +4,29 @@
  * @module
  */
 import { secretPatterns } from "./journal.ts";
-import type { SecretFree, SecretSpan, SecretWords } from "./secret-text.types.ts";
-
-const PATTERNS = secretPatterns().map(({ name, regex, ignoreCase }) => ({ name, regex: new RegExp(regex, ignoreCase ? "im" : "m") }));
+import type { Compiled, Held, SecretFree, SecretSpan, SecretWords } from "./secret-text.types.ts";
 
 /** The pattern whose group `edge` says where a private key block starts and ends. */
 const BLOCK = "private-key";
-const EDGES = new RegExp(PATTERNS.find(({ name }) => name === BLOCK)?.regex.source ?? "", "g");
+
+const held: Held = {};
 
 /** Whether `line`, judged alone, holds a secret. */
-export const hasSecret = (line: string): boolean => PATTERNS.some(({ regex }) => regex.test(line));
+export const hasSecret = (line: string): boolean => list().patterns.some(({ regex }) => regex.test(line));
+
+/** The list, read on the first call and not at import: a module that only may hide a secret, such as the ledger, must load where no file of the list is read. */
+function list(): Compiled {
+  held.list ??= compile();
+  return held.list;
+}
+
+/** The shapes of the list, and the markers of a key block. THROWS for a list with no `private-key`. */
+function compile(): Compiled {
+  const patterns = secretPatterns().map(({ name, regex, ignoreCase }) => ({ name, regex: new RegExp(regex, ignoreCase ? "im" : "m") }));
+  const block = patterns.find(({ name }) => name === BLOCK);
+  if (block === undefined) throw new Error(`the list of secret patterns has no ${BLOCK}`);
+  return { patterns, shapes: patterns.filter((pattern) => pattern !== block), edges: new RegExp(block.regex.source, "g") };
+}
 
 /** `text` without its secret lines, and how many were left out. */
 export function withoutSecretLines(text: string): SecretFree {
@@ -28,7 +41,7 @@ export function secretLines(lines: readonly string[]): boolean[] {
   let isInKey = false;
   return lines.map((line) => {
     const isHidden = isInKey || hasSecret(line);
-    const edge = line.matchAll(EDGES).toArray().at(-1)?.groups?.edge;
+    const edge = line.matchAll(list().edges).toArray().at(-1)?.groups?.edge;
     if (edge !== undefined) isInKey = edge === "BEGIN";
     return isHidden;
   });
@@ -37,7 +50,7 @@ export function secretLines(lines: readonly string[]): boolean[] {
 /**
  * `text` with each secret replaced by what `words` says of it. All are found in `text` as it came, so no pattern reads another's replacement, and those that overlap are one.
  * @param text the text to read
- * @param words what stands for one secret, its name included
+ * @param words what stands for one secret's span, its name and all
  */
 export function withSecretsReplaced(text: string, words: SecretWords): string {
   let replaced = "";
@@ -58,7 +71,7 @@ export function firstSecretStart(text: string): number | null {
 
 /** Every secret of `text`: each match of each pattern, and each private key block. */
 function spansOf(text: string): SecretSpan[] {
-  const shapes = PATTERNS.filter(({ name }) => name !== BLOCK).flatMap(({ name, regex }) => text.matchAll(new RegExp(regex.source, `${regex.flags}g`)).map((match) => spanOf(name, match)).toArray());
+  const shapes = list().shapes.flatMap(({ name, regex }) => text.matchAll(new RegExp(regex.source, `${regex.flags}g`)).map((match) => spanOf(name, match)).toArray());
   return [...blocksOf(text), ...shapes];
 }
 
@@ -72,7 +85,7 @@ function spanOf(pattern: string, match: RegExpExecArray): SecretSpan {
 
 /** The private key blocks of `text`: from a BEGIN marker to its END marker or the end of the text, and an END marker that no BEGIN opened by itself. */
 function blocksOf(text: string): SecretSpan[] {
-  const blocks: SecretSpan[] = [], markers = text.matchAll(EDGES);
+  const blocks: SecretSpan[] = [], markers = text.matchAll(list().edges);
   let opened: number | null = null;
   for (const marker of markers) {
     if (marker.groups?.edge === "BEGIN") opened ??= marker.index;
