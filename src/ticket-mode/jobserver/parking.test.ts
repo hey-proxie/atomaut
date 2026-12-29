@@ -107,7 +107,7 @@ test("a parked lease is not listed as held back by its quota", () => {
 });
 
 test("HEY-575: a resume of an old lease has waited since it was asked, not since the lease began", () => {
-  const waiter = resumingWaiter(present(parkedLease(OLD_LEASE) as ParkedLease, "a parked lease"), () => {}, 1_200_000);
+  const waiter = resumingWaiter(present(parkedLease(OLD_LEASE) as ParkedLease, "a parked lease"), () => {}, { now: 1_200_000, least: 1 });
   const { since, waitedMs } = namedAsk(waiter, 1_201_000);
   assert.deepEqual({ since, waitedMs }, { since: 1_200_000, waitedMs: 1000 });
 });
