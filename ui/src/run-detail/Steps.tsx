@@ -1,5 +1,5 @@
 import { StepMarkIcon } from "./icons.tsx";
-import type { StepRow } from "./run-detail-model.types.ts";
+import type { StepRow } from "./run-detail-model/steps.types.ts";
 import type { StepsProps } from "./Steps.types.ts";
 /**
  * "What it will do": the worker's own steps, the one it is on highlighted. Drawn only while the run has steps.
