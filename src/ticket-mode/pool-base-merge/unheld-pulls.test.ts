@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
 import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 
@@ -35,7 +36,7 @@ test("HEY-31: a new head is told again", async () => {
   const { sweep, host, asked } = await loneWorld({ pull: { conflicting: true } });
   host.branchUpdates.answers.set(LONE, { kind: "conflict" });
   await sweep();
-  host.pullAt(LONE)!.head = "another-commit";
+  present(host.pullAt(LONE), "the pull request at the url").head = "another-commit";
   assert.deepEqual([await sweep(), asked()], [[CONFLICT_LINE], 2]);
 });
 

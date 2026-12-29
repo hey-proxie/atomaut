@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const url = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
@@ -21,5 +22,6 @@ function boardReplyScript(): string {
 test("HEY-256: with no readable host declaration the board's own login still counts, and answering the checks does not throw", () => {
   const environment = { ...process.env, ATOMAUT_HOST: join(temporaryDirectory("no-host-"), "absent.json") };
   const printed = execFileSync(process.execPath, ["--input-type=module", "-e", boardReplyScript()], { env: environment, encoding: "utf8" });
-  assert.deepEqual(JSON.parse(printed.trim().split("\n").at(-1)!), { threw: true, reruns: 1 });
+  const lastLinePrinted = present(printed.trim().split("\n").at(-1), "the last line printed by the reply script");
+  assert.deepEqual(JSON.parse(lastLinePrinted), { threw: true, reruns: 1 });
 });

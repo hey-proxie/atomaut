@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
@@ -88,7 +89,7 @@ async function endedRun({ settled: green = true, feedback = {}, withRun = true }
   await reviewer.load();
   if (withRun) finishRunAt(fixture, url, clock.ms);
   const pool = fixture.restart({ codeHost: host, reviewer });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   const entry = () => fixture.store.get().entries[0];
   const advance = (ms: number): void => { clock.ms += ms; };
   return { clock, advance, fixture, host, reviewer, pool, pull, url, entry };
@@ -175,7 +176,7 @@ async function assertReviewerStartsWithinLimit(greenAfter: number): Promise<void
     if (run.reviewer.started.length > 0) startedAt = run.clock.ms;
   }
   assert.notEqual(startedAt, null, `green after ${greenAfter} ms: the reviewer started`);
-  assert.ok(startedAt! - greenAfter <= REVIEW_START_LIMIT_MS, `green after ${greenAfter} ms: started at ${startedAt}, ${startedAt! - greenAfter} ms after the green`);
+  assert.ok(present(startedAt, "the time the reviewer started") - greenAfter <= REVIEW_START_LIMIT_MS, `green after ${greenAfter} ms: started at ${startedAt}, ${present(startedAt, "the time the reviewer started") - greenAfter} ms after the green`);
   assert.equal(run.reviewer.started.length, 1, "once");
   await run.pool.reviewNewHeads();
   await run.pool.startGreenReviewers();

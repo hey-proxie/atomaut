@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
@@ -77,7 +78,7 @@ async function world({ rollup = RUNNING, log = HELD_LOG, labels = ["hold:board"]
   const { stateDir: stateDirectory } = fixture.settings;
   writeHolds(stateDirectory, hold === "none" ? {} : { [url]: hold });
   if (record !== undefined) writeFileSync(mergeHoldsPath(stateDirectory), record);
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   const approve = (): void => {
     pull.reviews = APPROVED;
     pull.view = { ...pull.view, labels: [] };

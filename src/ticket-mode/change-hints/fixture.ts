@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { QueueLine } from "../../event-receiver.types.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -25,7 +26,7 @@ export const settled = async (): Promise<void> => poolWorkSettled();
 /** NBF-1 finished with pull request 1 open at {@link HEAD}, its checks green unless `green` is false, and the source that reads the queue, its cursor at the end. */
 export async function hintedBoard({ green = true }: HintedBoardOptions = {}) {
   const run = await endedRun();
-  run.host.pullAt(run.url)!.settled = green;
+  present(run.host.pullAt(run.url), "the pull request of the ended run").settled = green;
   const heard = listening(run);
   await heard.look();
   const reads = (call: string): number => run.host.calls.filter((made) => made.startsWith(`${call} `)).length;

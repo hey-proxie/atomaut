@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -100,7 +101,7 @@ async function replacedDuringLook(run: Board, restart: Release) {
  */
 function underRereview(run: Board, context: PoolContext, url: string): void {
   const { host } = run;
-  host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
   context.reviewerStarted.add(`${url}@${HEAD}`);
   context.reviewerRereviewed.add(`${url}@${HEAD}`);
   context.reviewerMemory.looks.set(`${url}@${HEAD}`, { at: 2000, body: "", rereview: ANSWERED });
@@ -187,7 +188,7 @@ test("HEY-382: a re-review whose start was recorded and never answered is starte
 test("HEY-382: a re-review that posted its review since its recorded start is left alone", async () => {
   const run = await board();
   await replacedDuringStart(run, (url) => {
-    const pull = run.host.pullAt(url)!;
+    const pull = present(run.host.pullAt(url), "the pull request at the url");
     pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 100_001 }];
   });
   assert.deepEqual(run.reviewer.started, []);
@@ -261,7 +262,7 @@ test("HEY-382: a look herdr gave no listing to keeps the debt, and the next inst
     return run.fixture.herdr.run(arguments_);
   } });
   first.reviewerStarted.add(`${url}@${HEAD}`);
-  run.host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 1000 }];
+  present(run.host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 1000 }];
   rememberReviewers(first);
   run.restartHerdr();
   await wholePass(first);

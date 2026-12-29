@@ -6,6 +6,7 @@ import { withoutNulls } from "../lib/received.ts";
 import type { Method } from "./code-host-answers.types.ts";
 import type { CiRun, CodeHost, PullFeedback } from "./contracts/code-host.ts";
 import type { PullRecord } from "./contracts/code-host-pull-record.types.ts";
+import { hasFeatures } from "./has-features.ts";
 
 /** The words 5.12 gives a `null` of 5.11 that is not the same as a field left out. */
 const NAMED_NONE: Readonly<Partial<PullFeedback>> = { verdictAtHead: "none", bodyEditedAt: "never" };
@@ -50,19 +51,19 @@ const feedbackReadOf = (host: CodeHost): Partial<CodeHost> => (host.readPullFeed
   },
 });
 
-const recordReadOf = (host: CodeHost): Partial<CodeHost> => (host.readPullRecord === undefined ? {} : {
+const recordReadOf = (host: CodeHost): Partial<CodeHost> => (hasFeatures(host, "readPullRecord") ? {
   readPullRecord: async (url) => {
-    const record = await host.readPullRecord!(url);
+    const record = await host.readPullRecord(url);
     return record === null ? null : currentRecord(record);
   },
-});
+} : {});
 
-const runReadOf = (host: CodeHost): Partial<CodeHost> => (host.readCiRun === undefined ? {} : {
+const runReadOf = (host: CodeHost): Partial<CodeHost> => (hasFeatures(host, "readCiRun") ? {
   readCiRun: async (repository, runId) => {
-    const run = await host.readCiRun!(repository, runId);
+    const run = await host.readCiRun(repository, runId);
     return run === null ? null : currentRun(run);
   },
-});
+} : {});
 
 /**
  * `feedback` as 5.12 words it.

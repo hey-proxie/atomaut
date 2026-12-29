@@ -4,21 +4,25 @@
  *
  * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again: all of it, but for a wide one that named a least number of jobs, which comes back with the cores that are free (HEY-546). Only {@link Parking} keeps anything: who has each lease parked.
  */
+import { present } from "../../lib/present.ts";
 import type { Reply, Resumption, Waiter } from "./desk.types.ts";
 import type { Lease, Ledger, ShareAnswer, Wanted } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
-import type { ParkedWords } from "./parking.types.ts";
+import type { ParkedLease, ParkedWords } from "./parking.types.ts";
 import { PASSED_OVER_MS } from "./reservation.ts";
+
+/** Whether `lease` is parked: it has given back what it had. PURE. */
+export const isParked = (lease: Lease): lease is ParkedLease => lease.parked !== undefined;
 
 /** `lease` with nothing booked; one already parked is itself. A wide one that has grown remembers what it started with, so it does not wait for all it had (HEY-528). PURE. */
 export function parkedLease(lease: Lease): Lease {
   if (lease.parked !== undefined) return lease;
-  const kept = isWide(lease) ? Math.min(lease.jobs, lease.elastic!.startedJobs) : lease.jobs;
+  const kept = isWide(lease) ? Math.min(lease.jobs, lease.elastic.startedJobs) : lease.jobs;
   return { ...lease, jobs: 0, memoryBytes: 0, parked: { jobs: kept, memoryBytes: lease.memoryBytes } };
 }
 
 /** Each parked lease of `ledger`, by its name and the cores it gave back. PURE. */
-export const parkedIn = (ledger: Ledger): ParkedWords[] => ledger.filter((lease) => lease.parked !== undefined).map((lease) => ({ name: lease.name, jobs: lease.parked!.jobs }));
+export const parkedIn = (ledger: Ledger): ParkedWords[] => ledger.filter(isParked).map(({ name, parked }) => ({ name, jobs: parked.jobs }));
 
 /** The line `atomaut budget` prints for the parked lease `name`, which gave back `jobs` cores. PURE. */
 export const parkedWords = ({ name, jobs }: ParkedWords): string => `parked: ${name} gave back ${jobs} core${jobs === 1 ? "" : "s"} while it waits for a suite slot`;
@@ -29,7 +33,7 @@ export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer =
 /**
  * The ask that books the parked `lease` again, asked at `now`, which `reply` is told of. It counts as passed over for long since the lease began, so cores are kept for it at once (ADR 0029). PURE.
  */
-export function resumingWaiter(lease: Lease, reply: Reply, now: number): Waiter {
+export function resumingWaiter(lease: ParkedLease, reply: Reply, now: number): Waiter {
   const { pid, name, unit, at, service = null } = lease;
   const patience = { from: Math.min(at, now - PASSED_OVER_MS), shortMs: 0 };
   const resumes = resumptionOf(lease);
@@ -38,13 +42,15 @@ export function resumingWaiter(lease: Lease, reply: Reply, now: number): Waiter 
 }
 
 /**
- * What booking the lease `id`, `parked`, again asks for, its `elastic` record saying which kind it is: exactly what it had, since its command was told those numbers. A wide one that named a least was told the workers to start and not its cores, so it asks for the cores
+ * What booking the parked `lease` again asks for, its elastic record saying which kind it is: exactly what it had, since its command was told those numbers. A wide one that named a least was told the workers to start and not its cores, so it asks for the cores
  * it began with and takes no fewer than that least (HEY-546). Its memory is whole either way. PURE.
  */
-function resumptionOf({ id, parked, elastic }: Lease): Resumption {
-  if (!isWide({ elastic }) || elastic!.least === undefined) return { id, wanted: { ...parked! } };
-  const jobs = elastic!.startedJobs;
-  return { id, wanted: { jobs, memoryBytes: parked!.memoryBytes }, least: Math.min(elastic!.least, jobs) };
+function resumptionOf(lease: ParkedLease): Resumption {
+  const { id, parked } = lease;
+  const whole = { id, wanted: { ...parked } };
+  if (!isWide(lease)) return whole;
+  const { startedJobs: jobs, least } = lease.elastic;
+  return least === undefined ? whole : { id, wanted: { jobs, memoryBytes: parked.memoryBytes }, least: Math.min(least, jobs) };
 }
 
 /** Who has each lease parked. */
@@ -81,7 +87,8 @@ export function answeredAsSettled(waiter: Waiter, ledger: Ledger): boolean {
 
 /** Book the lease of `ledger` that the resuming `waiter` asks for again, with the `jobs` it is given now, tell it, and answer the lease. */
 export function bookResumed(waiter: Waiter, ledger: Ledger, { jobs }: Pick<Wanted, "jobs">): Lease {
-  const lease = { ...bookedAgain(ledger.find((each) => each.id === waiter.resumes?.id)!), jobs };
+  const parked = present(ledger.find((each) => each.id === waiter.resumes?.id), "the parked lease that is booked again");
+  const lease = { ...bookedAgain(parked), jobs };
   waiter.reply({ ok: true, lease });
   return lease;
 }

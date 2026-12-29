@@ -60,10 +60,12 @@ export function couldHoldOf({ jobs, memoryBytes, allowedBytes = memoryBytes, giv
 
 /** The jobs the lease of `state` may have under way now: never under 1, and never over the most it can use. PURE. */
 export function shareNow(state: ShareState): ShareNow {
+  const { lease, called } = state;
   const { jobs, reason } = unbounded(state);
-  const own = Math.max(1, Math.min(jobs, mostOf(state.lease)));
-  const most = state.called?.most.get(state.lease.id) ?? Infinity;
-  return most < own ? { jobs: Math.max(1, most), reason: `cores are called back: ${state.called!.waiting[0]} waits` } : { jobs: own, reason };
+  const own = Math.max(1, Math.min(jobs, mostOf(lease)));
+  const most = called?.most.get(lease.id);
+  if (called !== undefined && most !== undefined && most < own) return { jobs: Math.max(1, most), reason: `cores are called back: ${called.waiting[0]} waits` };
+  return { jobs: own, reason };
 }
 
 /** The most jobs a lease can use, by its `elastic` record. PURE. */
@@ -132,13 +134,12 @@ const isKeptWhole = (lease: ElasticLease, { lease: asking, isShortOfMemory }: Sh
 /** `pool` cores shared among `leases`, oldest first, each to the most it can use. PURE. */
 function evenParts(leases: readonly ElasticLease[], pool: number): ReadonlyMap<string, number> {
   const smallestFirst = leases.toSorted((a, b) => mostOf(a) - mostOf(b));
-  const parts = new Map<string, number>();
   let left = pool;
-  for (const [index, each] of smallestFirst.entries()) {
-    parts.set(each.id, Math.min(mostOf(each), Math.ceil(left / (smallestFirst.length - index))));
-    left -= parts.get(each.id)!;
-  }
-  return parts;
+  return new Map(smallestFirst.map((each, index) => {
+    const part = Math.min(mostOf(each), Math.ceil(left / (smallestFirst.length - index)));
+    left -= part;
+    return [each.id, part];
+  }));
 }
 
 /**

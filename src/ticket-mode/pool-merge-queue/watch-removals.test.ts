@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { type QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { queueNote } from "../board-view/run-reason.ts";
@@ -62,7 +63,8 @@ test("A11-264: the hold lifts when the head changes, and the record goes with it
   });
   await watching(run.pool);
   assert.deepEqual(run.host.queues.holds, [{ url: URL, on: false }]);
-  assert.equal(run.entry().queueHeads === undefined || Object.keys(run.entry().queueHeads!).length === 0, true, "the record is dropped");
+  const queueHeadsRecord = present(run.entry().queueHeads, "the queue heads record of the run");
+  assert.equal(run.entry().queueHeads === undefined || Object.keys(queueHeadsRecord).length === 0, true, "the record is dropped");
   assert.equal(queueNote(run.entry() as never), null);
 });
 
@@ -77,7 +79,7 @@ test("A11-264: another reason is named on the card and starts no round", async (
 });
 
 test("A11-264: a code host that reads no queue leaves the watch as it was", async () => {
-  const run = finishedRun({ outcome: readyPr, over: {}, seed: (host) => { Object.assign(host.pullAt(URL)!, { queue: undefined }); } });
+  const run = finishedRun({ outcome: readyPr, over: {}, seed: (host) => { Object.assign(present(host.pullAt(URL), "the pull request at the url"), { queue: undefined }); } });
   await watching(run.pool);
   assert.deepEqual([run.entry().phase, run.entry().queueHeads, run.host.calls.filter((call) => call.startsWith("readQueueFailure"))], ["finished", undefined, []]);
 });

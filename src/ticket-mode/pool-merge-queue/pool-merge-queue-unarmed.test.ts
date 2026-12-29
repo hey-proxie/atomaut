@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -82,7 +83,7 @@ test("HEY-56: a new head gets its own ask, 15 minutes after it is first read stu
   const run = stuckRun();
   await run.watchAt(0);
   await run.watchAt(16);
-  Object.assign(run.host.pullAt(URL)!, { head: PUSHED });
+  Object.assign(present(run.host.pullAt(URL), "the pull request at the url"), { head: PUSHED });
   await run.watchAt(20);
   assert.deepEqual(run.requests(), [ARMED], "the new head has only just been read");
   await run.watchAt(36);
@@ -123,7 +124,7 @@ test("HEY-56: the time a pull request was armed does not count: after auto-merge
   const run = stuckRun({ feedback: { armed: true } });
   await run.watchAt(0);
   await run.watchAt(60);
-  Object.assign(run.host.pullAt(URL)!, { feedback: APPROVED });
+  Object.assign(present(run.host.pullAt(URL), "the pull request at the url"), { feedback: APPROVED });
   await run.watchAt(61);
   await run.watchAt(76);
   assert.deepEqual(run.requests(), [], "unarmed for 15 minutes or less");

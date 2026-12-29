@@ -1,13 +1,20 @@
-import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
+import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 
 /** The request the pull request routes are given: its path, its body, and its query string. */
 export type PullRouteRequest = { path: string; body: Body; query: URLSearchParams };
 
+/** A code host that can close a pull request: it reads the pull request and what its branch holds, and closes it. */
+export type ClosingHost = Offering<CodeHost, "readPullRecord" | "readOpenWork" | "closePull">;
+
+/** {@link PullRouteDependencies} whose code host can close a pull request. */
+export type ClosingDependencies = PullRouteDependencies & Readonly<{ codeHost: ClosingHost }>;
+
 /** A close as it goes through its steps: the routes' dependencies, the request's body and ticket key, the pull request, and its successor when there is one. */
-export type CloseInput = Readonly<{ deps: PullRouteDependencies; body: Body; key: string; pull: PullRef; successor: PullRef | null }>;
+export type CloseInput = Readonly<{ deps: ClosingDependencies; body: Body; key: string; pull: PullRef; successor: PullRef | null }>;
 
 /** What the carry-over was recorded under: its heading in the ticket's Decisions, and the work only the branch held. */
 export type CarryOverResult = Readonly<{ work: ClosedWork; heading: string }>;

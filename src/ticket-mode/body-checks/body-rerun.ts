@@ -7,7 +7,7 @@
  */
 import type { CiJob, FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
-import type { BodyFacts, BodyJob, BodyRed } from "./body-rerun.types.ts";
+import type { BodyFacts, BodyJob, BodyRed, EndedCheck } from "./body-rerun.types.ts";
 import type { BodyCheck, BodyChecks } from "./list.types.ts";
 
 /** How long after the run's end, or a later edit, a rerun has to start. `pr-body-edit.yml` looks every 30 seconds; this leaves room for a slow runner. */
@@ -87,15 +87,18 @@ function isRerunUnderWay({ list, feedback, run }: BodyFacts): boolean {
 
 /** How the failed body `jobs` of the `run` stand against the last edit, made at `editedAt`, at the time `now`. */
 function editedRedOf({ run, now }: BodyFacts, jobs: readonly BodyJob[], editedAt: number | "never"): BodyRed {
-  const ends = jobs.map(({ job }) => timeOf(job.completedAt));
-  if (ends.includes(null)) return OTHER_RED;
-  const since = jobs.filter((_, at) => editedAt === "never" || editedAt <= ends[at]!);
+  const ended = jobs.flatMap(({ job, check }) => endedCheck(check, timeOf(job.completedAt)));
+  if (ended.length < jobs.length) return OTHER_RED;
+  const since = ended.filter(({ endedAt }) => editedAt === "never" || editedAt <= endedAt);
   if (editedAt === "never" || since.length > 0) return { state: "unedited", checks: since.map(({ check }) => check) };
   const checks = jobs.map(({ check }) => check);
   if (run.status !== "completed") return { state: "waiting", checks };
   const runEnd = Math.max(...(run.jobList ?? []).map((job) => timeOf(job.completedAt) ?? 0));
   return { state: now - Math.max(runEnd, editedAt) < BODY_RERUN_START_MS ? "waiting" : "not-rerun", checks };
 }
+
+/** The `check` whose job ended at `endedAt`, or nothing when that is not known. */
+const endedCheck = (check: BodyCheck, endedAt: number | null): EndedCheck[] => (endedAt === null ? [] : [{ check, endedAt }]);
 
 /** The time in the ISO `text`, in milliseconds, or null for none. */
 function timeOf(text: string | null = ""): number | null {

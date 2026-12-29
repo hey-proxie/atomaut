@@ -9,19 +9,26 @@ import { workerArguments } from "../../../scripts/test-workers.ts";
 const GIB = 1024 ** 3;
 
 test("a command under a memory limit starts as many workers as fit in it, and never more than the toolchain would", () => {
-  assert.deepEqual(workerArguments(4 * GIB, 16, null), ["--pool.maxWorkers=2"]);
-  assert.deepEqual(workerArguments(6_115_295_232, 16, null), ["--pool.maxWorkers=4"]);
-  assert.deepEqual(workerArguments(1 * GIB, 16, null), ["--pool.maxWorkers=1"]);
-  assert.deepEqual(workerArguments(32 * GIB, 16, null), []);
-  assert.deepEqual(workerArguments(4 * GIB, 4, null), []);
-  assert.deepEqual(workerArguments(null, 16, null), []);
+  assert.deepEqual(workerArguments(4 * GIB, 16, { jobs: null, held: null }), ["--pool.maxWorkers=2"]);
+  assert.deepEqual(workerArguments(6_115_295_232, 16, { jobs: null, held: null }), ["--pool.maxWorkers=4"]);
+  assert.deepEqual(workerArguments(1 * GIB, 16, { jobs: null, held: null }), ["--pool.maxWorkers=1"]);
+  assert.deepEqual(workerArguments(32 * GIB, 16, { jobs: null, held: null }), []);
+  assert.deepEqual(workerArguments(4 * GIB, 4, { jobs: null, held: null }), []);
+  assert.deepEqual(workerArguments(null, 16, { jobs: null, held: null }), []);
 });
 
 test("under budget run the workers are half the jobs of the share, and fewer where the memory holds fewer", () => {
-  assert.deepEqual(workerArguments(32 * GIB, 16, "6"), ["--pool.maxWorkers=3"]);
-  assert.deepEqual(workerArguments(null, 16, "16"), ["--pool.maxWorkers=8"]);
-  assert.deepEqual(workerArguments(4 * GIB, 16, "16"), ["--pool.maxWorkers=2"]);
-  assert.deepEqual(workerArguments(null, 16, "1"), ["--pool.maxWorkers=1"]);
+  assert.deepEqual(workerArguments(32 * GIB, 16, { jobs: "6", held: null }), ["--pool.maxWorkers=3"]);
+  assert.deepEqual(workerArguments(null, 16, { jobs: "16", held: null }), ["--pool.maxWorkers=8"]);
+  assert.deepEqual(workerArguments(4 * GIB, 16, { jobs: "16", held: null }), ["--pool.maxWorkers=2"]);
+  assert.deepEqual(workerArguments(null, 16, { jobs: "1", held: null }), ["--pool.maxWorkers=1"]);
+});
+
+test("HEY-552: a wide run starts 4 workers or its jobs, though its memory holds one heavy one and it holds one core", () => {
+  assert.deepEqual(workerArguments(3.4 * GIB, 16, { jobs: "4", held: "1" }), ["--pool.maxWorkers=4"]);
+  assert.deepEqual(workerArguments(3 * GIB, 16, { jobs: "8", held: "1" }), ["--pool.maxWorkers=4"]);
+  assert.deepEqual(workerArguments(3 * GIB, 16, { jobs: "2", held: "1" }), ["--pool.maxWorkers=2"]);
+  assert.deepEqual(workerArguments(32 * GIB, 16, { jobs: "16", held: "1" }), ["--pool.maxWorkers=8"]);
 });
 
 test("the limit is the smallest memory.max of the command's control group and the groups above it", () => {
@@ -56,9 +63,14 @@ function underBudgetOf(jobs: string): string[] {
     process.env.ATOMAUT_BUDGET_JOBS = jobs;
     return workerArguments(null, 16);
   } finally {
-    if (before === undefined) delete process.env.ATOMAUT_BUDGET_JOBS;
-    else process.env.ATOMAUT_BUDGET_JOBS = before;
+    restore(before);
   }
+}
+
+/** Put `ATOMAUT_BUDGET_JOBS` back as it was `before`. */
+function restore(before: string | undefined): void {
+  if (before === undefined) delete process.env.ATOMAUT_BUDGET_JOBS;
+  else process.env.ATOMAUT_BUDGET_JOBS = before;
 }
 
 test("HEY-546: inside a budget run both rstest configs start half its jobs", async () => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
@@ -57,7 +58,8 @@ test("HEY-31: a ticket that comes to hold a pull request whose conflict was said
   await sweep();
   fixture.store.set(nextStepQueued(KEY, LONE, { now: NOW }));
   await sweep();
-  assert.deepEqual(find(fixture.store.get(), KEY)!.review, [{ repo: "auth-capture-check", url: LONE }]);
+  const queueEntry = present(find(fixture.store.get(), KEY), "the queue entry of the ticket");
+  assert.deepEqual(queueEntry.review, [{ repo: "auth-capture-check", url: LONE }]);
   await poolWorkSettled();
 });
 
@@ -65,7 +67,7 @@ test("HEY-31: a pull request a ticket holds under the repository's name before a
   const moved = fakePullUrl("hey-proxie/auth-capture-check", 1);
   const { host, sweep, asked, over } = await loneWorld({ queue: nextStepQueued(KEY, LONE, { now: NOW }) });
   host.seedPull("hey-proxie/auth-capture-check", 1, { feedback: { behind: true } });
-  host.pullAt(LONE)!.feedback = {};
+  present(host.pullAt(LONE), "the pull request at the url").feedback = {};
   over({ ...host, openPullUrlsOf: async (repository) => (repository === LONE_REPOSITORY ? [moved] : null) });
   await sweep();
   assert.equal(asked(), 0);

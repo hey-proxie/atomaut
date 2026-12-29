@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { copiedRepository } from "../../../lib/test-runs/copied-repository-fixture.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
@@ -155,7 +156,7 @@ function finishFirstRun(context: ReturnType<typeof setup>) {
 }
 
 function startTail(context: ReturnType<typeof setup>) {
-  const start = context.fakeHerdr.calls.find((arguments_) => arguments_.includes("start"))!;
+  const start = present(context.fakeHerdr.calls.find((arguments_) => arguments_.includes("start")), "the herdr call that starts the run");
   return start.slice(start.indexOf("--") + 1);
 }
 
@@ -264,7 +265,7 @@ export async function publishing() {
   store.set(pauseQueue(queuePublish(readyQueue, ["NBF-1"], { now: 300 })));
   context.fakeHerdr.calls.length = 0;
   await pool.tick();
-  const publish = store.get().publish!;
+  const publish = present(store.get().publish, "the publish run in the store");
   return { ...context, publish, name: herdrName(`publish-${publish.id}`), pdir: publishDirectory(settings, publish.id) };
 }
 /**
@@ -321,7 +322,7 @@ function seededPullOf(pull: Described, feedback: Partial<PullFeedback>) {
   return {
     ...(pull.body !== undefined && { body: pull.body }), head: pull.headRefOid, base: pull.baseRefName, state: pull.state.toLowerCase() as "open" | "merged" | "closed", settled: rollup.every((check) => check.conclusion === "SUCCESS"), feedback,
     reviews: pull.reviews.nodes.map((r) => ({ author: r.author?.login ?? "", state: String(r.state), commit: r.commit?.oid ?? "", at: Date.parse(r.submittedAt ?? "") || 0 })),
-    replies: pull.comments.nodes.filter((c) => typeof c.body === "string" && c.body !== "").map((c) => ({ author: c.author?.login ?? "", at: Date.parse(c.createdAt ?? "") || 0, url: c.url ?? "", text: c.body! })),
+    replies: pull.comments.nodes.filter((c) => typeof c.body === "string" && c.body !== "").map((c) => ({ author: c.author?.login ?? "", at: Date.parse(c.createdAt ?? "") || 0, url: c.url ?? "", text: present(c.body, "the body of the pull comment") })),
   };
 }
 

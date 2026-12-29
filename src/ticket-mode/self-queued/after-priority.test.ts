@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
@@ -30,7 +31,7 @@ test("HEY-324: a finding the operator queued, 5 days waiting, starts after a low
   assert.deepEqual(starts(queueOfTwo()), ["P-1"]);
   const places = startPlaces(queueOfTwo(), NOW);
   assert.equal(places.get("P-1")?.place, 1);
-  assert.match(places.get("F-1")!.reason, /^a finding the board queued, after every ticket with a priority, queued /);
+  assert.match(present(places.get("F-1"), "the start place of finding F-1").reason, /^a finding the board queued, after every ticket with a priority, queued /);
 });
 
 test("HEY-324: the same finding queued by the managing agent keeps today's order, and so does one somebody gave a priority", () => {

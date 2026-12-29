@@ -32,10 +32,12 @@ import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
 import type { Lease, SmallLease, WaitingAsk } from "./index.types.ts";
+import { sizedJobs } from "./ledger.ts";
 import { runCores } from "./run-cores.ts";
 import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 import type { JobserverSocket, Serving } from "./socket.types.ts";
+import { isHelpedByCores } from "./waiting.ts";
 import { waitingStarts } from "./waiting-starts.ts";
 
 /** A holder tries again every 2 s, so each has at least two chances in this long. */
@@ -151,7 +153,7 @@ export class Jobserver {
   async #limit(): Promise<void> {
     const sample = this.#sample;
     if ("unavailable" in sample || this.#settledAt === null || this.#seams.now() < this.#settledAt) return;
-    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().length + this.#desk.calledRounds(), sample, now: this.#seams.now() });
+    await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().filter(isHelpedByCores).length + this.#desk.calledRounds(), sample, now: this.#seams.now() });
   }
 
   /** `sample` with what the watches over the looks know of it. */
@@ -219,7 +221,7 @@ export class Jobserver {
 }
 
 /** The jobs the `lease` holds at most, or what it holds now, or null for none. PURE. */
-const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
+const mostHeld = (lease: Lease | undefined): number | null => (lease === undefined ? null : sizedJobs(lease));
 
 /** What the view adds to a lease that is `small`. PURE. */
 const tooSmall = (small: SmallLease | undefined): SmallView => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });

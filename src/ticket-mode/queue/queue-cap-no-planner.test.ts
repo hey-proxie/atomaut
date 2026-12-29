@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 import { rereviewAtCap } from "./queue-rereview.ts";
@@ -20,7 +21,7 @@ const READY_PR_OUTCOME: Parameters<typeof finishedWith>[1] = { kind: "ready-pr",
 const capped = (outcome: Parameters<typeof finishedWith>[1] = READY_PR_OUTCOME): Queue =>
   replace(finishedWith(KEY, outcome, { at: ENDED }), KEY, (entry) => ({ ...entry, review: PRS, rounds: MAX_FEEDBACK_ROUNDS, pullStates: { [URL]: "open" } }));
 
-const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
+const entryOf = (queue: Queue): Entry => present(find(queue, KEY), "the queue entry of the test ticket");
 
 /** What the log of the run in `queue` says of its rounds and its hand-backs: each round's cause, and `needs-you` for a hand-back. */
 const said = (queue: Queue): string[] => logOf(queue, KEY).filter((event) => event.kind === "round" || event.kind === "needs-you").map((event) => (event.kind === "round" ? event.cause : "needs-you"));

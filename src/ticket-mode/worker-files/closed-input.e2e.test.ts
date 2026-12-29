@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ClosingSettings, HeldRun, HeldRunOptions } from "./closed-input.e2e.types.ts";
@@ -16,7 +17,7 @@ const ENDS_WITHIN_MS = 30_000;
 const HANGS_AFTER_MS = 1000;
 
 const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
-const SCRIPT = SETTINGS.hooks.SessionStart[0].hooks[0].args.at(-1)!;
+const SCRIPT = present(SETTINGS.hooks.SessionStart[0].hooks[0].args.at(-1), "the script path of the closing hook");
 
 /**
  * `command` run by `shell` through `eval`, after `environmentFile` when one is given, with a standard input that is never closed. A command still running at the limit is killed with its whole
@@ -35,7 +36,7 @@ function runHeld(shell: string, command: string, { cwd, environmentFile = "/dev/
     child.stdout.on("data", (chunk) => { output.stdout += String(chunk); });
     child.stderr.on("data", (chunk) => { output.stderr += String(chunk); });
     let hasEnded = true;
-    const limit = setTimeout(() => { hasEnded = false; process.kill(-child.pid!, "SIGKILL"); }, limitMs);
+    const limit = setTimeout(() => { hasEnded = false; process.kill(-present(child.pid, "the process id of the child"), "SIGKILL"); }, limitMs);
     child.on("error", reject);
     child.on("close", (code) => { clearTimeout(limit); resolve({ hasEnded, code, ...output }); });
   });

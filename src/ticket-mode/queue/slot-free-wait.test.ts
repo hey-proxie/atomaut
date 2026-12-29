@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
@@ -40,7 +41,7 @@ testEach("HEY-447: each condition alone keeps the slot held", [
   { name: "an agent with no idle clock", entry: withNote({ idleSince: undefined }) },
 ], ({ entry }) => {
   assert.equal(markOf(entry), undefined);
-  assert.equal(markOf({ ...entry, working: { ...entry.working!, slotFreedAt: 1 } }), undefined, "and drops a mark it had");
+  assert.equal(markOf({ ...entry, working: { ...present(entry.working, "the working record of the entry"), slotFreedAt: 1 } }), undefined, "and drops a mark it had");
 });
 
 test("HEY-447: the pass that watches an idle run marks it, so it counts to no slot, and drops the mark as it wakes it", () => {

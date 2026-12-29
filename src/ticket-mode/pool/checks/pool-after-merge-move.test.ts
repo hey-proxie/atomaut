@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
@@ -56,7 +57,7 @@ async function planned(plan: string, { batch = false, ...tracking }: PlannedOpti
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const { tracker, source, writes, attached, reads } = trackerOf(tracking);
   const keys = batch ? [KEY, OTHER] : [KEY];
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of a queued key")), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
@@ -74,12 +75,12 @@ async function planned(plan: string, { batch = false, ...tracking }: PlannedOpti
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(batch ? "b0-0" : KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
-  const entry = (key = KEY) => queue.entries.find((item) => item.ticket.key === key)!;
+  const entry = (key = KEY) => present(queue.entries.find((item) => item.ticket.key === key), "the queue entry of a ticket key");
   const recordEntry = async (text: string): Promise<void> => {
-    await tracker.updateTicketText(KEY, { description: `${tracker.ticketOf(KEY)!.description}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** ${text}\n` });
+    await tracker.updateTicketText(KEY, { description: `${present(tracker.ticketOf(KEY), "the tracker ticket of the main key").description}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** ${text}\n` });
     queue = withBoardRecord(queue, KEY, text);
   };
-  return { tick, entry, recordEntry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))) };
+  return { tick, entry, recordEntry, writes, attached, reads, planFile: planOf(KEY), held: () => present(tracker.ticketOf(KEY), "the tracker ticket of the main key").description, prompts: () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))) };
 }
 
 /**

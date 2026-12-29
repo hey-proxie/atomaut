@@ -1,9 +1,16 @@
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import type { WaitKind } from "./detect.ts";
 import type { FiringWait } from "./detect.types.ts";
 import type { KindRecord } from "./state.types.ts";
 import type { WaitSweepDependencies } from "./sweep.types.ts";
+
+/** The sweep's dependencies whose tracker can post a comment. */
+export type CommentingSweep = WaitSweepDependencies & Readonly<{ source: Offering<WaitSweepDependencies["source"], "comment"> }>;
+
+/** The sweep's tracker, when it can list the pull requests of a ticket. */
+export type PullsLister = Offering<WaitSweepDependencies["source"], "pullStates">;
 
 /** What settling a kind needs: the sweep's dependencies, where it puts the requests due, and how it says a line once. */
 export type Settling = Readonly<{ dependencies: WaitSweepDependencies; ask: (request: TicketRequest) => void; sayOnce: (line: string) => void }>;

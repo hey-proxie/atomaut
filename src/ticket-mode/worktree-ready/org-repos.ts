@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, w
 import { basename, dirname, join } from "node:path";
 
 import type { CodeHost, HostRepository, RepositoryListing } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { spliceJson } from "../settings-view/json-edit.ts";
 import type { CloneKeyLookup, CloneRun, Clones, CloneSeams, CloneSlot, CloneStart, CloneWait, NamedInOptions, OrganisationListing, OrgReading, StagingPlan } from "./org-repos.types.ts";
 
@@ -48,8 +49,8 @@ export function readOrganisation(clones: Clones, codeHost: CodeHost): OrgReading
   const found = listingOf(clones, codeHost);
   if ("unreadable" in found) return found;
   const { listing, owners } = found;
-  if (listing.listRepositories === undefined) return organisationFrom(owners, owners.map((login) => listing.readRepositories({ login, kind: "organisation" })));
-  return organisationListed(owners, owners.map((login) => listing.listRepositories!({ login, kind: "organisation" })));
+  if (!hasFeatures(listing, "listRepositories")) return organisationFrom(owners, owners.map((login) => listing.readRepositories({ login, kind: "organisation" })));
+  return organisationListed(owners, owners.map((login) => listing.listRepositories({ login, kind: "organisation" })));
 }
 
 /** How a reading that a rate limit stopped starts, so the doctor's row tells it from one a person has to mend. */

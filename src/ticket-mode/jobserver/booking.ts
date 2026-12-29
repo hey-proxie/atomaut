@@ -3,7 +3,8 @@
  * What a lease is booked at, beside what it is allowed (HEY-446, `docs/adr/0035-a-lease-is-booked-at-its-peak-and-capped-by-its-name.md`). PURE.
  *
  * ALLOWED is the memory a command named, else what it was measured to take (HEY-467): its cap follows that. BOOKED is what the host holds back for it: with {@link BOOKED_FROM} measured peaks or more, the worst of all kept ones with
- * a margin, when that is less. For a lease of a fixed size a peak made with more jobs is never scaled down, since part of a command's memory does not depend on its jobs; an elastic one keeps a figure for each job.
+ * a margin, when that is less. For a lease of a fixed size a peak made with more jobs is never scaled down, since part of a command's memory does not depend on its jobs, and no figure for a job is multiplied past the
+ * worst peak seen when as many jobs or more were measured (HEY-552); an elastic one keeps a figure for each job.
  *
  * A COMMAND NOTHING IS KNOWN OF, that names no memory, is booked at half a gigabyte a job and at least a gigabyte, and still allowed a gigabyte a job (HEY-525). Its jobs are what fit at a gigabyte each.
  *
@@ -11,6 +12,7 @@
  *
  * A HISTORY OF TOTALS ONLY is shared over the `basis`, the jobs the ask declared or the cores free to it, and not over the jobs tried: each would then be booked at the whole total.
  */
+import { present } from "../../lib/present.ts";
 import { commandKey, expectedPeak, expectedPerJob, learntKey } from "../host-pressure/peaks.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
@@ -70,18 +72,18 @@ export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memo
 export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAllowed {
   const { pid, name, command, single, asked } = lease;
   const { elastic, jobs: started } = beforeGivingBack(lease);
-  const declared = elastic?.workers ?? asked;
+  const declared = elastic?.workers === undefined ? asked : elastic.workers - (elastic.added ?? 0);
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
   const again: Ask = { pid, name, ...(command !== undefined && { command }), ...(single === true && { single }), ...(declared !== undefined && { jobs: declared }), ...(isAskedElastic && { elastic: true }) };
   const jobs = declared ?? started;
   const isTotal = single === true || isTakingLearntTotal(peaks, again);
-  const wanted = isTotal ? learntTotal(peaks, again)! : jobs * allowedPerJob(peaks, again, jobs);
+  const wanted = isTotal ? present(learntTotal(peaks, again), "the peak learnt as the command was stopped") : jobs * allowedPerJob(peaks, again, jobs);
   const nextBytes = heldToHost(wanted, sample);
   return { nextBytes: Math.round(nextBytes), isMost: nextBytes < wanted };
 }
 
 /** What a lease of `jobs`, with its `elastic` record and its `coresUsed`, is sized from: one that was fixed until it gave cores back is the fixed one of the jobs it started with (HEY-541). PURE. */
-const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "jobs" | "elastic"> => (coresUsed?.wasFixed === true ? { jobs: elastic!.startedJobs } : { jobs, ...(elastic !== undefined && { elastic }) });
+const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "jobs" | "elastic"> => (coresUsed?.wasFixed === true ? { jobs: present(elastic, "the elastic record of a lease that gave cores back").startedJobs } : { jobs, ...(elastic !== undefined && { elastic }) });
 
 /** `jobs` of the `ask`: what they are booked at and allowed, by `peaks`, a learnt total shared over `basis` jobs. PURE. */
 export function cutTo(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): Wanted {
@@ -102,6 +104,8 @@ export function allowedPerJob(peaks: Peaks, ask: Ask, basis: number): number {
 export function bookedBytes(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number {
   const allowed = allowedPerJob(peaks, ask, basis);
   if (isElasticAsk(ask)) return jobs * bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? basis });
+  const seen = isBookedByPeak(ask) ? worstSeenWithAsMany(peaks, ask, jobs) : null;
+  if (seen !== null) return Math.min(jobs * allowed, seen);
   const worst = isBookedByPeak(ask) ? worstWithMargin(peaks, ask, jobs) : null;
   if (worst === null) return jobs * allowed;
   return Math.min(jobs * allowed, Math.max(jobs * (measured(peaks, ask, ask.jobs ?? basis) ?? 0), worst));
@@ -146,6 +150,13 @@ function worstWithMargin(peaks: Peaks, ask: Ask, jobs: number): number | null {
   const kept = judged(peaks, ask);
   if (kept.length === 0) return null;
   return Math.ceil(Math.max(...kept.map((peak) => peak.memoryBytes * Math.max(1, jobs / peak.jobs))) * MARGIN);
+}
+
+/** The worst memory the command of `ask` was measured to take at all, with the margin, when one of its `peaks` was made with `jobs` jobs or more, which fewer then take no more than; else null, and with too little history. A figure for each job of a run of few jobs is mostly what does not grow with them, so multiplying it books memory no run took (HEY-552). PURE. */
+function worstSeenWithAsMany(peaks: Peaks, ask: Ask, jobs: number): number | null {
+  const kept = judged(peaks, ask);
+  if (kept.every((peak) => peak.jobs < jobs)) return null;
+  return Math.ceil(Math.max(...kept.map((peak) => peak.memoryBytes)) * MARGIN);
 }
 
 /** The `peaks` kept of `ask`'s command that say how many jobs made them: none when there are too few to lower a booking. PURE. */

@@ -28,6 +28,7 @@
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
@@ -101,7 +102,7 @@ async function passOver(context: PoolContext, seams: ScopeSeams, listScopes: Lis
  */
 async function clearFailedAndListRest(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<SliceScope[]> {
   const listed = await listScopes();
-  const failed = listed.filter((scope) => scope.failed !== undefined).map((scope) => ({ name: scope.name, ...scope.failed! }));
+  const failed = listed.flatMap(({ name, failed: failure }) => (failure === undefined ? [] : { name, ...failure }));
   await forgetFailedScopes(context, seams, { failed, units: boardOf(context).units, say: (subject, line) => sayOnce(context, subject, line) });
   return listed.filter((scope) => scope.failed === undefined);
 }
@@ -124,7 +125,7 @@ function seenNow(before: ReadonlySet<string>, scopes: readonly SliceScope[], pan
 
 /** The scopes of `left` to stop now: those of a run `board` has a folder for, and those the previous completed pass found left too (`leftLast`). PURE. */
 function dueOf(left: readonly SliceScope[], board: Board, leftLast: ReadonlySet<string>): SliceScope[] {
-  return left.filter(({ name }) => board.units.has(nameOf(name)!.unit) || leftLast.has(name));
+  return left.filter(({ name }) => board.units.has(present(nameOf(name), "the unit of a left scope").unit) || leftLast.has(name));
 }
 
 /**

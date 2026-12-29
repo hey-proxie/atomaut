@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { carryOverrun, isOverlong, overrunAt, overrunFound, stopStep, usualOf, withoutHold } from "./overrun-step.ts";
 import { logEnd, stoppedNote } from "./overrun-words.ts";
@@ -21,7 +22,7 @@ test("HEY-278: the usual duration is the median, and fewer than five say nothing
 test("HEY-278: an overrun is final at a head that had its rerun, whatever that was for, and not at a new head or one only held as red elsewhere", () => {
   const isFinal = (known?: CheckHead) => overrunAt(found(known), HEAD)?.final === true;
   assert.deepEqual((["rerun", "round", "named", "not-ours", "updated"] as const).map((step) => isFinal({ head: HEAD, step })), [true, true, true, false, false]);
-  const carried = carryOverrun({ head: HEAD, step: "not-ours" }, found(), 0)!;
+  const carried = present(carryOverrun({ head: HEAD, step: "not-ours" }, found(), 0), "the check head carried from a not-ours step");
   assert.deepEqual([isFinal(), isFinal({ head: "old", step: "rerun" }), isFinal(carried)], [false, false, true]);
 });
 
@@ -33,7 +34,7 @@ test("HEY-278: a green head is believed only when the stopped check itself was n
 
 test("HEY-278: a hold that comes after a rerun of the head keeps that it was made, and is the same record at every watch", () => {
   const hold: CheckHead = { head: HEAD, step: "not-ours", note: "lint is red on main" };
-  const carried = carryOverrun(hold, { head: HEAD, step: "rerun", note: "Reran ui: a runner was lost" }, 5)!;
+  const carried = present(carryOverrun(hold, { head: HEAD, step: "rerun", note: "Reran ui: a runner was lost" }, 5), "the hold carried over the head's rerun");
   assert.equal(overrunAt(found(carried), HEAD)?.final, true);
   assert.deepEqual(carryOverrun(hold, carried, 9), carried);
   assert.equal(carryOverrun(hold, { head: "old", step: "rerun" }, 5), hold);

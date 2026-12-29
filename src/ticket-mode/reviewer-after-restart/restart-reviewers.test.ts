@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -89,7 +90,7 @@ function recorded() {
 async function startedPull(run: Awaited<ReturnType<typeof world>>, started: Started = {}) {
   const number = run.memory.heads.size + 1;
   const { url } = run.host.seedPull(REPO, number, { head: HEAD.replace("c0", () => `c${number}`), trust: "inside", settled: true });
-  const head = run.host.pullAt(url)!.head;
+  const head = present(run.host.pullAt(url), "the pull request at the url").head;
   const ref = { pr: url, head };
   remember(run, ref, started);
   await startAs(run, ref, started.turn ?? "working");
@@ -101,7 +102,7 @@ function remember(run: Awaited<ReturnType<typeof world>>, pull: ReviewerRef, sta
   const { at = BEFORE, listed, reviews = [] } = started;
   const seat = `reviewer-${run.memory.heads.size + 1}`;
   const key = `${pull.pr}@${pull.head}`;
-  Object.assign(run.host.pullAt(pull.pr)!, { reviews: reviews.map((review) => ({ ...review, commit: pull.head })) });
+  Object.assign(present(run.host.pullAt(pull.pr), "the pull request at the pull's url"), { reviews: reviews.map((review) => ({ ...review, commit: pull.head })) });
   run.memory.started.add(key);
   run.memory.looks.set(key, { at, body: "" });
   run.memory.heads.set(seat, pull.head);
@@ -226,7 +227,7 @@ test("HEY-550: a re-review whose restored pane reads working is started again as
 test("HEY-145: a re-review whose look keeps the first one's time, long before herdr, is judged by when it was started, so one herdr's restart cut short is started again", async () => {
   const run = await world();
   const { url, key } = await startedPull(run, { turn: "gone", reviews: [{ ...BLOCK, at: 0 }] });
-  const look = run.memory.looks.get(key)!;
+  const look = present(run.memory.looks.get(key), "the reviewer look recorded for the pull");
   run.memory.looks.set(key, { ...look, at: 1, startedAt: look.at });
   run.memory.rereviewed.add(key);
   await run.pass(HERDR);
@@ -313,7 +314,7 @@ test("HEY-141: a second restart is looked at after the first has ended, never be
     order.push("start");
     await released;
     order.push("end");
-    await run.reviewer.start({ pr: url, head: run.host.pullAt(url)!.head });
+    await run.reviewer.start({ pr: url, head: present(run.host.pullAt(url), "the pull request at the url").head });
     return { said: "restarted: started another" };
   };
   const first = run.pass(HERDR);
@@ -356,7 +357,7 @@ test("HEY-141: a fresh reviewer is started where the door refuses the written ve
   const run = await world();
   const refused = await endedWithVerdict(run, BEFORE + 1000);
   const earlier = await endedWithVerdict(run, BEFORE - 1000);
-  Object.assign(run.ctx.reviewer!, { repostVerdict: async () => ({ refusal: "the head moved", final: true }) });
+  Object.assign(present(run.ctx.reviewer, "the context's reviewer for the run"), { repostVerdict: async () => ({ refusal: "the head moved", final: true }) });
   await run.pass(HERDR);
   assert.deepEqual(run.reviewed, [refused.url, earlier.url]);
 });

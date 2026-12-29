@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
@@ -93,7 +94,8 @@ test("A11-290: the planner AMENDS the decision: the amended plan is attached, th
   const brief = reviewer.briefs.at(-1);
   assert.ok(brief?.planDecisions?.includes("400 KB"), "bound by the amended decision");
   assert.deepEqual(brief?.rereview?.planDecisions?.filter(({ kind }) => kind === "added").map(({ text }) => text).some((text) => text.includes("400 KB")), true, "and told which lines of the plan's decisions changed");
-  assert.equal(host.pullAt(entry().standoff!.url)!.head, entry().standoff!.head, "no commit was needed");
+  const standoffRecord = present(entry().standoff, "the standoff record of the run");
+  assert.equal(present(host.pullAt(standoffRecord.url), "the pull request of the standoff").head, standoffRecord.head, "no commit was needed");
   await settled();
 });
 

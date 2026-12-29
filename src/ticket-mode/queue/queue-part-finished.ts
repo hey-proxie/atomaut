@@ -23,9 +23,10 @@ const NOT_THE_STEP = /\b(?:of|once|when|until|if|unless|whether)\s+(?:the\s+)?$/
  */
 export function finishedByOutcome(declared: PullDeclared, entry: Entry): OutcomeFinished {
   const part = declared.kind === "partial" ? declared.partOf : undefined;
-  const words = part === undefined || part.step === part.of ? null : finishingWords(entry, part);
+  if (part === undefined || part.step === part.of) return { declared, words: null };
+  const words = finishingWords(entry, part);
   if (words === null) return { declared, words };
-  return { declared: { kind: "partial", remains: `step ${part!.step} of ${part!.of} finished: the run's outcome says so`, urls: declared.urls }, words };
+  return { declared: { kind: "partial", remains: `step ${part.step} of ${part.of} finished: the run's outcome says so`, urls: declared.urls }, words };
 }
 
 /** The words of the outcome of `entry` that say the step `part` is finished, or null: its `partial` when that names that step, else what a `checked` outcome with work left says ({@link wordsLeftSaying}). PURE. */
@@ -36,14 +37,14 @@ function finishingWords(entry: Entry, part: PlanStep): string | null {
     return named?.step === part.step && named.of === part.of ? partial : null;
   }
   const isWorkLeft = outcome?.kind === "checked" && outcome.finished === false;
-  return isWorkLeft ? wordsLeftSaying([outcome.left, outcome.who], part) : null;
+  return isWorkLeft ? wordsLeftSaying([outcome.left, outcome.who].filter((text) => text !== undefined), part) : null;
 }
 
 /** The first of `texts` that names a step, when it says the step `part` is finished, or null. PURE. */
-function wordsLeftSaying(texts: readonly (string | undefined)[], part: PlanStep): string | null {
+function wordsLeftSaying(texts: readonly string[], part: PlanStep): string | null {
   for (const words of texts) {
-    const said = words === undefined ? null : doesSayFinished(words, part);
-    if (said !== null) return said ? words! : null;
+    const said = doesSayFinished(words, part);
+    if (said !== null) return said ? words : null;
   }
   return null;
 }

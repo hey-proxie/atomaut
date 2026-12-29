@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -54,7 +55,7 @@ function world(options: WorldOptions = {}) {
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { status: "In Progress", statusType: "started", ...over })));
   const clock = { at: 1_000_000 };
   const served: ServedHolder = { figures: figures(0) };
-  let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of the given key")), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const context = { settings: { stateDir: stateDirectory, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
     deps: { healthFigures: () => served.figures, runChoice: () => ({ model: "opus", effort: "max" }) } } as never;

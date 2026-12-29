@@ -67,22 +67,39 @@ export function ticketCommentsText({ comments, ticket, audience, heading }: Tick
 export const replacedText = (why: string | undefined): string => (why === undefined ? "" : `${replacedLine(why)}\n\n`);
 
 /** How an ended wait reads in a brief (HEY-248). */
-const RELEASED_BY: Readonly<Record<ReleasedWait["by"], string>> = { unlink: "a person removed the relation that made it block this ticket", decision: "a person added a decision to this ticket after you declared the wait" };
+const RELEASED_BY: Readonly<Record<ReleasedWait["by"], string>> = {
+  unlink: "a person removed the relation that made it block this ticket", decision: "a person added a decision to this ticket after you declared the wait", deadline: "the deadline you gave has passed",
+};
 
 /**
- * The section a brief opens with when the board let the run go from a wait its worker declared on other tickets (HEY-248), given `released`, the waits it let go: which ticket it no longer waits on, what ended the wait, and what to do now. It asks for the ticket's Decisions to be read,
- * and for the same wait not to be declared again unless they still require the ticket to be done. Empty when no wait was released. PURE.
+ * The section a brief opens with when the board let the run go from a wait its worker declared on other tickets (HEY-248), given `released`, the waits it let go: which ticket it no longer waits on, what ended the wait, and what to do now. For a wait a person ended it asks for the ticket's Decisions to be read,
+ * and for the same wait not to be declared again unless they still require the ticket to be done. For one the deadline ended (HEY-557), which the Decisions say nothing of, it asks the worker to check what it needed. Empty when no wait was released. PURE.
  */
 export function releasedWaitText(released: readonly ReleasedWait[]): string {
   if (released.length === 0) return "";
   const lines = released.map(({ key, by }) => `- ${key}: ${RELEASED_BY[by]}.`).join("\n");
+  const advice = [decidedAdvice(released.filter(({ by }) => by !== "deadline")), expiredAdvice(released.filter(({ by }) => by === "deadline"))].filter((each) => each !== "").join("\n\n");
   return `## A wait you declared has ended
 
 You declared a wait on another ticket, and the board no longer holds this run for it:
 
 ${lines}
 
-Read the ticket's Decisions before you go on: they say why. Do not declare a wait on ${released.map(({ key }) => key).join(", ")} again unless the Decisions still require that ticket to be done. If you only need part of what it holds, such as a fleet lease, say so in your plan rather than waiting on the whole ticket.
+${advice}
 
 `;
+}
+
+/** The keys of `released`, as one list. PURE. */
+const keysOf = (released: readonly ReleasedWait[]): string => released.map(({ key }) => key).join(", ");
+
+/** What to do about the waits of `released`, which a person ended; empty with none. PURE. */
+function decidedAdvice(released: readonly ReleasedWait[]): string {
+  if (released.length === 0) return "";
+  return `Read the ticket's Decisions before you go on: they say why. Do not declare a wait on ${keysOf(released)} again unless the Decisions still require that ticket to be done. If you only need part of what it holds, such as a fleet lease, say so in your plan rather than waiting on the whole ticket.`;
+}
+
+/** What to do about the waits of `released`, which the deadline ended; empty with none. PURE. */
+function expiredAdvice(released: readonly ReleasedWait[]): string {
+  return released.length === 0 ? "" : `Check whether what you needed from ${keysOf(released)} is there now. Then go on, or declare a new wait with a new \`until\`.`;
 }

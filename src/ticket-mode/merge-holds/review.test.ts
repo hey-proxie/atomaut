@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { CHAIRMAN_LOGINS } from "../../review/review-trust.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { queueNote } from "../board-view/run-reason.ts";
@@ -281,7 +282,7 @@ const noGit = async (): Promise<string> => { throw new Error("this test runs no 
 /** Pull request 11 of the finished run NBF-1, queued, with the reviewer's block at its head, after the passes that take it out and start the round; `card` passes again and reads the run's queue note. */
 async function ownPullSentBack() {
   const run = await followBoard({ record: IDLE, dependencies: { git: noGit } });
-  const own = run.host.pullAt(run.ref.pr)!;
+  const own = present(run.host.pullAt(run.ref.pr), "the pull request the run refers to");
   Object.assign(own, { reviews: [block("h1")], record: QUEUED });
   const entry = () => run.fixture.store.get().entries[0];
   run.fixture.store.set({ ...run.fixture.store.get(), paused: true });

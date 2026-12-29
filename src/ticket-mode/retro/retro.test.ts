@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
@@ -27,7 +28,7 @@ function runOf(runNumber: number, daysAgo: number, repos: readonly string[] = ["
 }
 
 /** A round the reviewer's feedback started, `minutesIn` after run `run` began, with `reason`. */
-const feedback = (run: OutcomeRecord, reason: string): RunEvent => ({ kind: "round", cause: "feedback", reason, at: run.rounds[0].startedAt! + 10 * 60_000 });
+const feedback = (run: OutcomeRecord, reason: string): RunEvent => ({ kind: "round", cause: "feedback", reason, at: present(run.rounds[0].startedAt, "the start time of the run's first round") + 10 * 60_000 });
 
 /** The headless run's JSON result answering `reply`. */
 const answered = (reply: unknown): ExecResult => ({ status: 0, stdout: JSON.stringify({ type: "result", is_error: false, result: typeof reply === "string" ? reply : JSON.stringify(reply) }), stderr: "" });
@@ -157,15 +158,15 @@ test("A11-432: an event is the run's of its ticket that started last before it, 
     "A11-1": [
       { kind: "needs-you", reason: "an old cause", at: NOW - 9 * DAY },
       feedback(first, "first run's finding"),
-      { kind: "finished", outcome: "ready-pr", reason: "Opened the pull request", at: second.rounds[0].startedAt! + 1 },
-      { kind: "cap", step: "planner", detail: null, at: second.rounds[0].startedAt! + 2 },
+      { kind: "finished", outcome: "ready-pr", reason: "Opened the pull request", at: present(second.rounds[0].startedAt, "the first round start of the second run") + 1 },
+      { kind: "cap", step: "planner", detail: null, at: present(second.rounds[0].startedAt, "the first round start of the second run") + 2 },
     ],
     "A11-2": [feedback(gone, "outside the window")],
   };
   const evidence = retroEvidence({ records: [first, second, gone], runLog, since: NOW - 7 * DAY });
   assert.deepEqual(evidence.keys().toArray().toSorted(compareCodeUnits), ["agent-org", "control"]);
-  assert.deepEqual(evidence.get("agent-org")!.map(({ run, source }) => [run, source]), [[first.run, "round:feedback"], [second.run, "cap"]]);
-  assert.deepEqual(evidence.get("control")!.map(({ run }) => run), [second.run]);
+  assert.deepEqual(present(evidence.get("agent-org"), "the retro evidence for agent-org").map(({ run, source }) => [run, source]), [[first.run, "round:feedback"], [second.run, "cap"]]);
+  assert.deepEqual(present(evidence.get("control"), "the retro evidence for control").map(({ run }) => run), [second.run]);
 });
 
 test("A11-432: the retro's model run reads its prompt on stdin, has no tools, no MCP server or connector, keeps no session and is bounded", async () => {
@@ -180,26 +181,26 @@ test("A11-432: an event after a run's latest recorded round is not given to that
   const earlier = runOf(1, 5);
   const retryStart = NOW - 1 * DAY;
   const runLog: Record<string, RunEvent[]> = { "A11-1": [feedback(earlier, "the earlier run's finding"), { kind: "needs-you", reason: "the retry's own cause", at: retryStart + 60_000 }] };
-  assert.deepEqual(retroEvidence({ records: [earlier], runLog, since: NOW - 7 * DAY }).get("agent-org")!.map(({ text }) => text), ["the earlier run's finding"]);
+  assert.deepEqual(present(retroEvidence({ records: [earlier], runLog, since: NOW - 7 * DAY }).get("agent-org"), "the agent-org evidence of the earlier run").map(({ text }) => text), ["the earlier run's finding"]);
   const retry = outcomeRecordOf({ ticket: "A11-1", model: "sonnet", effort: "high", repos: ["agent-org"], labels: [], prs: [] }, { since: retryStart, rounds: [{ startedAt: retryStart, endedAt: retryStart + 120_000, outcome: "needs-human", tokens: {} }] });
-  assert.deepEqual(retroEvidence({ records: [earlier, retry], runLog, since: NOW - 7 * DAY }).get("agent-org")!.map(({ run }) => run), [earlier.run, retry.run], "once the retry's round is recorded, its event is its own");
+  assert.deepEqual(present(retroEvidence({ records: [earlier, retry], runLog, since: NOW - 7 * DAY }).get("agent-org"), "the agent-org evidence after the retry's record").map(({ run }) => run), [earlier.run, retry.run], "once the retry's round is recorded, its event is its own");
 });
 
 test("A11-432: a hand-back is read once, from its Needs-you event, and a cap is read when it is reached or decided, not while it waits or resumes", () => {
   const run = runOf(1, 1);
-  const at = (minutes: number): number => run.rounds[0].startedAt! + minutes * 60_000;
+  const at = (minutes: number): number => present(run.rounds[0].startedAt, "the start time of the run's first round") + minutes * 60_000;
   const runLog: Record<string, RunEvent[]> = { "A11-1": [
     { kind: "finished", outcome: "needs-human", reason: "the plan contradicts a decision", at: at(1) }, { kind: "needs-you", reason: "the plan contradicts a decision", at: at(1) },
     { kind: "cap", step: "planner", detail: null, at: at(2) }, { kind: "cap", step: "decided", detail: "one more round", at: at(3) },
     { kind: "cap", step: "waiting", detail: "A11-2", at: at(4) }, { kind: "cap", step: "resumed", detail: null, at: at(5) },
     { kind: "finished", outcome: "crashed", reason: "the agent exited", at: at(6) },
   ] };
-  assert.deepEqual(retroEvidence({ records: [run], runLog, since: NOW - 7 * DAY }).get("agent-org")!.map(({ source }) => source), ["needs-you", "cap", "cap", "finished:crashed"]);
+  assert.deepEqual(present(retroEvidence({ records: [run], runLog, since: NOW - 7 * DAY }).get("agent-org"), "the agent-org evidence of that run").map(({ source }) => source), ["needs-you", "cap", "cap", "finished:crashed"]);
 });
 
 test("A11-432: a question the answerer settled is read as a Needs-you cause, since the question was still asked (A11-438 logs only its answer)", () => {
   const run = runOf(1, 1);
-  const at = run.rounds[0].startedAt! + 60_000;
+  const at = present(run.rounds[0].startedAt, "the start time of the run's first round") + 60_000;
   const runLog: Record<string, RunEvent[]> = { "A11-1": [{ kind: "auto-answered", answer: "add a changeset for every published package", confidence: 0.95, sources: ["AGENTS.md"], at }] };
   assert.deepEqual(retroEvidence({ records: [run], runLog, since: NOW - 7 * DAY }).get("agent-org"), [
     { run: run.run, at, source: "needs-you:answered", text: "a question the answerer settled from what is written down: add a changeset for every published package" },

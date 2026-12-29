@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
@@ -172,7 +173,7 @@ test("HEY-394: a store that cannot be read reruns nothing and hides nothing", as
 test("HEY-394: a pull request's read loses the unacquired job and its gate, and is pending, not green", async () => {
   const board = boardOver();
   const { url } = board.host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: redFeedback(REPOSITORY) });
-  const read = (await board.host.readPullFeedback(url, ""))!;
+  const read = present(await board.host.readPullFeedback(url, ""), "the pull request feedback at the url");
   const masked = await withoutUnacquired(board.context(), url, read);
   assert.deepEqual([masked.failing, masked.failures, masked.cancelled, masked.pendingRequired], [[], [], [], ["demo (macos)", "gate"]]);
   await withoutUnacquired(board.context(), url, { ...read, state: "merged" });
@@ -181,9 +182,9 @@ test("HEY-394: a pull request's read loses the unacquired job and its gate, and 
 
 test("HEY-394: a red that is not the run's is left as it is, and the run is not read a second time", async () => {
   const board = boardOver(ciRun([ranTests(REPOSITORY)]));
-  const failures = [{ name: "tests", detailsUrl: ranTests(REPOSITORY).detailsUrl! }];
+  const failures = [{ name: "tests", detailsUrl: present(ranTests(REPOSITORY).detailsUrl, "the details link of the tests check run") }];
   const { url } = board.host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: { failing: ["tests"], failures } });
-  const read = (await board.host.readPullFeedback(url, ""))!;
+  const read = present(await board.host.readPullFeedback(url, ""), "the pull request feedback at the url");
   const context = board.context();
   assert.deepEqual(await withoutUnacquired(context, url, read), read);
   await withoutUnacquired(context, url, read);
@@ -219,7 +220,7 @@ test("HEY-394: a held required check is pending beside another red, so it never 
   const board = boardOver();
   const feedback = redFeedback(REPOSITORY);
   const lint = { name: "lint", detailsUrl: null };
-  const { url } = board.host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: { ...feedback, failing: ["gate", "lint"], failures: [...feedback.failures!, lint], pendingRequired: [] } });
-  const masked = await withoutUnacquired(board.context(), url, (await board.host.readPullFeedback(url, ""))!);
+  const { url } = board.host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: { ...feedback, failing: ["gate", "lint"], failures: [...present(feedback.failures, "the list of failed checks in the feedback"), lint], pendingRequired: [] } });
+  const masked = await withoutUnacquired(board.context(), url, present(await board.host.readPullFeedback(url, ""), "the pull request feedback at the url"));
   assert.deepEqual([masked.failing, masked.pendingRequired], [["lint"], ["gate"]]);
 });

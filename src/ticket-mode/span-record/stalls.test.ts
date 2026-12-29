@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
 import type { HealthFigures, RunFigures } from "../instance-health/health-figures.types.ts";
@@ -22,7 +23,7 @@ import type { FiguresAt } from "./stalls.types.ts";
 
 const MIN = 60_000;
 const NINE = Date.parse("2026-12-15T09:00:00Z");
-const CHECK = SPAN_CHECKS.find(({ check }) => check === "A11-364#1")!;
+const CHECK = present(SPAN_CHECKS.find(({ check }) => check === "A11-364#1"), "the span check named A11-364 first part");
 
 /** Run figures of a board with one startable run and 4 free slots, with whatever `over` changes. */
 const runs = (over: Partial<RunFigures> = {}): RunFigures => ({ sinceLastStartMs: 0, startable: 1, freeSlots: 4, starting: 0, oldestStartingMs: null, holding: null, startableForMs: 0, queued: 1, ...over });
@@ -107,10 +108,10 @@ test("HEY-50: the board and the watchdog agree: 1 startable run, 9 free slots an
   const verdict = decide(watched);
   assert.equal(verdict.act === "restart" ? verdict.reason : null, "no-start");
   const [span] = stallNow({ at: NINE, runs: () => runsOf });
-  assert.equal(NINE - span.since!, stall);
+  assert.equal(NINE - present(span.since, "the start of the stall span"), stall);
   const quiet = decide({ ...watched, probe: { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: { ...health, runs: { ...runsOf, startableForMs: 30_000 } } } } });
   assert.equal(quiet.act, "none");
-  assert.equal(NINE - stallNow({ at: NINE, runs: () => ({ ...runsOf, startableForMs: 30_000 }) })[0].since!, 30_000, "a run startable for 30 s is a stall of 30 s on both sides: the watchdog leaves it, and the record does not keep it");
+  assert.equal(NINE - present(stallNow({ at: NINE, runs: () => ({ ...runsOf, startableForMs: 30_000 }) })[0].since, "the start of the first stall"), 30_000, "a run startable for 30 s is a stall of 30 s on both sides: the watchdog leaves it, and the record does not keep it");
 });
 
 test("HEY-50: the pass reads the figures at its own time: a pool whose clock is ahead of the pass opens the span at the stall's own start", async () => {

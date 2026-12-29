@@ -153,7 +153,7 @@ export class PressureWatch {
     this.#kill = { processes: [process, ...choice.below], at: now + this.#options.killAfterMs };
     this.#tellOfStop(process.unit, stoppedOf(hold, choice.command, now - hold.since));
     this.#writeSignals([stoppedSignal(hold, now, this.#options.stopAfterMs)]);
-    hold.markStopped();
+    hold.markStopped(choice);
     hold.restartClocks(now);
   }
 

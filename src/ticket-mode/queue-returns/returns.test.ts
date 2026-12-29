@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
@@ -14,10 +15,10 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readRemovalFailure } from "./asks.ts";
 import { ARMED_EVENTS, CAUSE, ejection, logOf, REAL, recordedFailure, RUN_URL, WORDS } from "./fixture.ts";
 import type { Looked } from "./fixture.types.ts";
-import type { QueueReturn, ReturnAsk, ReturnOutcome } from "./queue-returns.types.ts";
+import type { QueueReturn, ReturnAsk, ReturnOutcome, UnstartedReturn } from "./queue-returns.types.ts";
 import { judgeRemoval, keptReturn, RETURN_RETRY_MS, returnToQueue } from "./returns.ts";
 import { changeQueueReturn, KEEP_MS, loadQueueReturns, queueReturnsPath } from "./store.ts";
-import { ownEjection, returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
+import { isForUnstartedJobs, ownEjection, returnBlockedBy, toldOfReturn, unstartedCauseOf, unstartedWords, wasArmedAtEntry } from "./unstarted.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/3070";
 const HEAD = "b".repeat(40);
@@ -60,13 +61,19 @@ async function judgeAt(on: Board, { failure, index, head }: Looked) {
 
 async function answer(on: Board, over: Partial<ReturnAsk> = {}) {
   const entry = await kept(on);
-  return returnToQueue({ context: on.context, url: URL, read: approved(), entry: entry!, lead: "ticketless:", ...over });
+  return returnToQueue({ context: on.context, url: URL, read: approved(), entry: unstartedReturn(entry), lead: "ticketless:", ...over });
+}
+
+/** The kept `entry`, which is of a removal for jobs GitHub could not start. */
+function unstartedReturn(entry: QueueReturn | undefined): UnstartedReturn {
+  assert.ok(isForUnstartedJobs(entry));
+  return entry;
 }
 
 /** What the board `on` keeps of the pull request at its head. */
 async function kept(on: Board): Promise<QueueReturn | undefined> {
   const read = await keptReturn(on.context, URL, HEAD);
-  return read!.entry;
+  return present(read, "the kept return read from the queue").entry;
 }
 
 /** Why `outcome` says the pull request is not put back. */
@@ -75,7 +82,8 @@ const whyOf = (outcome: ReturnOutcome): string => (outcome.kind === "waiting" ? 
 test("HEY-545: run 52299569802 is one GitHub could not start, though gate failed too; a step of ours failing is not", async () => {
   const recorded = await recordedFailure();
   assert.deepEqual(unstartedCauseOf(recorded), { jobs: ["suite (3)"], cause: CAUSE, runUrl: RUN_URL });
-  assert.equal(unstartedWords(unstartedCauseOf(recorded)!), WORDS);
+  const unstartedCause = present(unstartedCauseOf(recorded), "the unstarted cause of the recorded failure");
+  assert.equal(unstartedWords(unstartedCause), WORDS);
   assert.equal(unstartedCauseOf(REAL), null, "a job whose own step failed");
   assert.equal(unstartedCauseOf({ ...recorded, jobs: [...recorded.jobs, ...REAL.jobs] }), null, "one such job beside an unstarted one");
   assert.equal(unstartedCauseOf({ ...recorded, jobs: recorded.jobs.filter(({ name }) => name === "gate") }), null, "gate alone, with its own step failed");
@@ -90,17 +98,17 @@ test("HEY-545: a removal is judged once and kept, also across a restart, and an 
   const on = board();
   const failure = await recordedFailure();
   const unread = await judge(on, null);
-  assert.equal(unread.entry!.unread, true);
+  assert.equal(present(unread.entry, "the return entry of the unread judgment").unread, true);
   const early = await judge(on, failure);
   assert.equal(early.reads, 0, "not within the wait");
   on.state.now += RETURN_RETRY_MS;
   const second = await judge(on, failure);
-  assert.deepEqual([second.reads, second.entry!.unstarted!.jobs], [1, ["suite (3)"]]);
+  assert.deepEqual([second.reads, present(present(second.entry, "the return entry of the second judgment").unstarted, "the unstarted record of the second judgment").jobs], [1, ["suite (3)"]]);
   on.state.now += RETURN_RETRY_MS;
   const restarted = await judge({ ...on, context: { ...on.context } }, REAL);
   assert.equal(restarted.reads, 0, "a judged removal is not read again");
   const later = await judge(on, REAL, 1);
-  assert.equal(later.entry!.real, true, "a later removal is judged");
+  assert.equal(present(later.entry, "the return entry of the later judgment").real, true, "a later removal is judged");
 });
 
 test("HEY-545: the put-back stays with its head through later removals, and a new head starts over", async () => {
@@ -110,9 +118,9 @@ test("HEY-545: the put-back stays with its head through later removals, and a ne
   const asked = await answer(on);
   assert.equal(asked.kind, "asked");
   const later = await judge(on, REAL, 1);
-  assert.deepEqual(later.entry!.returned, { at: NOW, after: ejection(0).at });
+  assert.deepEqual(present(later.entry, "the return entry of the later judgment").returned, { at: NOW, after: ejection(0).at });
   const moved = await judgeAt(on, { failure, index: 2, head: "c".repeat(40) });
-  assert.equal(moved.entry!.returned, undefined);
+  assert.equal(present(moved.entry, "the return entry after the head moved").returned, undefined);
 });
 
 test("HEY-545: it is asked once; a later removal is said once and asks nothing", async () => {
@@ -139,7 +147,7 @@ test("HEY-545: a refused ask is taken back, kept and made again after 15 minutes
   const log = await logOf(() => answer(on));
   assert.match(log, /not queued again: the arm bot could not be asked \(HTTP 502\)/);
   const refused = await kept(on);
-  assert.equal(refused!.returned, undefined);
+  assert.equal(present(refused, "the kept return after the refused ask").returned, undefined);
   on.state.refusal = null;
   const early = await answer(on);
   assert.equal(early.kind, "waiting");
@@ -263,7 +271,7 @@ test("HEY-545: a put-back claimed while another look reads the run, or decides n
   };
   await judgeRemoval(on.context, { url: URL, head: HEAD, removal: ejection(1) }, readRun);
   const judged = await kept(on);
-  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: stale!, lead: "followed:", barred: "it is held" });
+  await returnToQueue({ context: on.context, url: URL, read: approved(), entry: unstartedReturn(stale), lead: "followed:", barred: "it is held" });
   const barred = await kept(on);
   assert.deepEqual([judged?.returned?.at, barred?.returned?.at, on.state.asked], [NOW, NOW, 1]);
 });
@@ -281,12 +289,12 @@ test("HEY-545: two looks at once ask once, and a new head is asked for although 
   const failure = await recordedFailure();
   await judge(on, failure);
   const [entry, other] = [await kept(on), await kept(on)];
-  const ask = (of: QueueReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, lead: "ticketless:" });
-  const both = await Promise.all([ask(entry!), ask(other!)]);
+  const ask = (of: UnstartedReturn) => returnToQueue({ context: on.context, url: URL, read: approved(), entry: of, lead: "ticketless:" });
+  const both = await Promise.all([ask(unstartedReturn(entry)), ask(unstartedReturn(other))]);
   assert.deepEqual([both.map(({ kind }) => kind), on.state.asked], [["asked", "waiting"], 1]);
   const moved = "c".repeat(40);
   const next = await judgeAt(on, { failure, index: 2, head: moved });
-  const asked = await ask(next.entry!);
+  const asked = await ask(unstartedReturn(next.entry));
   assert.deepEqual([asked.kind, on.state.asked], ["asked", 2]);
 });
 

@@ -4,14 +4,14 @@ import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { poolWorkSettled, releasingAfter } from "./pool-settled-fixture.ts";
-import type { Gate, GateState, Held, Left, WhileHeld } from "./pool-settled-fixture.types.ts";
+import type { Gate, GateState, Held, Left, SettlingSource, WhileHeld } from "./pool-settled-fixture.types.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/244";
 const NAME = herdrName("NBF-1");
@@ -58,7 +58,7 @@ async function atWork(over: Held = () => ({})) {
   return { made, pool, source, codeHost, tracker, end };
 }
 
-function sourceOf(tracker: ReturnType<typeof createFakeTracker>): TicketSource {
+function sourceOf(tracker: ReturnType<typeof createFakeTracker>): SettlingSource {
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState, restoreState } = tracker;
   return { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState, restoreState };
 }
@@ -88,7 +88,7 @@ function releaseAfterTheTest(gate: Gate, stateDirectory: string): void {
 }
 
 async function assertRemovedAfterItsWork(): Promise<void> {
-  const { root, finished, names } = left.pop()!;
+  const { root, finished, names } = present(left.pop(), "the last pending fixture cleanup");
   await finished;
   assert.deepEqual([names(), existsSync(root)], [[], false]);
 }
@@ -112,7 +112,7 @@ test("HEY-537: the woken pass had ended before its folder was removed, and the f
 
 test("HEY-537: the refresh of a merged end is held open past the end of its test", async () => {
   const gate = hold();
-  const run = await atWork((_made, source) => ({ source: { ...source, stateTypes: (...given: Parameters<NonNullable<TicketSource["stateTypes"]>>) => gate.through(() => source.stateTypes!(...given)) } }));
+  const run = await atWork((_made, source) => ({ source: { ...source, stateTypes: (...given: Parameters<SettlingSource["stateTypes"]>) => gate.through(() => source.stateTypes(...given)) } }));
   run.codeHost.seedPull("a11ign/agent-org", 244, { state: "merged", findings: { title: "t", number: 244, body: "Closes NBF-1\n", sections: [] } });
   Object.assign(gate.state, { isShut: true });
   await run.end({ kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: PR }], reason: "merged" });
@@ -165,8 +165,8 @@ for (const { work, name, held, outcome } of HELD_AT_A_RUNS_END) {
       herdrAsync: (arguments_) => (arguments_.includes(held) ? gate.through(() => made.herdr.run(arguments_)) : Promise.resolve(made.herdr.run(arguments_))),
       source: {
         ...source,
-        ...(held === "complete" && { complete: (...given: Parameters<NonNullable<TicketSource["complete"]>>) => gate.through(() => source.complete!(...given)) }),
-        ...(held === "restoreState" && { restoreState: (...given: Parameters<NonNullable<TicketSource["restoreState"]>>) => gate.through(() => source.restoreState!(...given)) }),
+        ...(held === "complete" && { complete: (...given: Parameters<SettlingSource["complete"]>) => gate.through(() => source.complete(...given)) }),
+        ...(held === "restoreState" && { restoreState: (...given: Parameters<SettlingSource["restoreState"]>) => gate.through(() => source.restoreState(...given)) }),
       },
     }));
     Object.assign(gate.state, { isShut: true });
@@ -195,7 +195,7 @@ test("HEY-537: the move of a ticket to its working state is named until it ends"
   Object.assign(gate.state, { isShut: true });
   const source = sourceOf(createFakeTracker([fakeTicket("NBF-1", { status: "Todo", statusType: "unstarted" })]));
   const made = poolFixture({ keys: ["NBF-1"], tickets: { workingState: "In Progress" } });
-  const moveToWorkingState = (...given: Parameters<NonNullable<TicketSource["moveToWorkingState"]>>) => gate.through(() => source.moveToWorkingState!(...given));
+  const moveToWorkingState = (...given: Parameters<SettlingSource["moveToWorkingState"]>) => gate.through(() => source.moveToWorkingState(...given));
   const pool = made.restart({ source: { ...source, moveToWorkingState } });
   await pool.tick();
   await releasingAfter(gate.open, () => assert.ok(pool.workNames().includes("the move of NBF-1 to its working state"), pool.workNames().join("; ")));

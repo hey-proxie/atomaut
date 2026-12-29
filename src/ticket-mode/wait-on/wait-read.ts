@@ -150,9 +150,11 @@ async function attempt<T>(read: ReadOf<T>): Promise<Attempt<T>> {
  */
 function jobFactsOf(text: string): JobFacts | null {
   const answer = parsedStatus(text);
-  if (!isObject(answer) || textOf(answer.state) === null) return null;
+  if (!isObject(answer)) return null;
+  const state = textOf(answer.state);
+  if (state === null) return null;
   const finish = typeof answer.estimatedFinish === "string" ? Date.parse(answer.estimatedFinish) : NaN;
-  return { state: textOf(answer.state)!, reason: textOf(answer.reason), results: textOf(answer.results) ?? textOf(answer.resultsPath), progress: progressOf(answer), estimatedFinish: Number.isFinite(finish) ? finish : null };
+  return { state, reason: textOf(answer.reason), results: textOf(answer.results) ?? textOf(answer.resultsPath), progress: progressOf(answer), estimatedFinish: Number.isFinite(finish) ? finish : null };
 }
 
 const parseOrUndefined = (text: string): unknown => {

@@ -12,6 +12,7 @@ import type { BoardLoadView } from "../board-load/board-load.types.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
 import type { Answerer } from "../decisions/auto-answer.types.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
+import type { FleetTrial } from "../fleet-trial-waits/index.types.ts";
 import type { LookTiming } from "../herdr-events/looks.types.ts";
 import type { HerdrEvents } from "../herdr-events/subscription.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
@@ -92,6 +93,8 @@ export type PoolDependencies = Readonly<{
   originRun: OriginRun;
   /** The fleet client's `status --json` (HEY-209), which the board lists boxes from. No default: it is a program. */
   fleetStatus: FleetBoxReads["fleetStatus"];
+  /** The fleet client's `trial ...` (HEY-558), which registers who waits for a box and records who was told. No default: it is a program. */
+  fleetTrial: FleetTrial;
   /**
    * The enabled publisher plugin (A11-161): what the publish run is told, which connectors it may call, what it runs on and how its outcome reads. Absent when the machine has none, which is
    * "none": the board starts no publish run.

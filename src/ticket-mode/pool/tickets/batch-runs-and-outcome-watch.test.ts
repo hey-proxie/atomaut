@@ -15,12 +15,14 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, ut
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { moduleSource } from "../../../lib/source-reading/source-text-reads.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import { hasFeatures } from "../../../plugins/has-features.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { stopVerdict } from "../../hook.ts";
 import { enqueue, retry } from "../../queue/queue-entries-and-outcomes.ts";
@@ -183,7 +185,7 @@ test("stopping any ticket of a batch stops its whole run, and a retried ticket i
   store.set(retry(store.get(), "NBF-2", { now: 200 }));
   await pool.tick();
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-2").batch, entry("NBF-2").workspace], ["running", undefined, "w2"]);
-  assert.ok(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start"))!.includes(herdrName("NBF-2")), "its own run, named after it");
+  assert.ok(present(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start")), "the last herdr call that starts a run").includes(herdrName("NBF-2")), "its own run, named after it");
   const nbf2BriefPath = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.match(readFileSync(nbf2BriefPath, "utf8"), /^# Plan NBF-2: NBF-2\n/);
 });
@@ -227,16 +229,17 @@ test("a batch's run is answered at its own folder's trust dialog, and a QUESTION
 
 test("a batch's ticket queued again while a pass reads blockers waits for the next pass's read, so it never starts before the order it was just given", async () => {
   const { tracker, relations } = batchTracker();
+  assert.ok(hasFeatures(tracker, "addBlockers", "blockers"));
   const { promise: orderRecorded, resolve: recorded }: PromiseWithResolvers<void> = Promise.withResolvers();
   const racing: TicketSource = {
     ...tracker,
-    addBlockers: async (key, keys) => { await tracker.addBlockers!(key, keys); recorded(); },
+    addBlockers: async (key, keys) => { await tracker.addBlockers(key, keys); recorded(); },
     blockers: async (keys) => {
       if (keys.includes("NBF-3")) {
         await orderRecorded;
         for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
       }
-      return tracker.blockers!(keys);
+      return tracker.blockers(keys);
     },
   };
   const { pool, status, entry, settings, store } = setup({ max: 3, keys: ["NBF-1", "NBF-2"], tickets: BATCH_PLANNER, source: racing, planFirst: ["NBF-1", "NBF-2"], batch: true, now: Date.now });

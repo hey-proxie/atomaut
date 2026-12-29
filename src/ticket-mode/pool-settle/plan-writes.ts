@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { heldNarrowings, withNarrowings } from "../narrowed-lines/narrowing-entry.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";
@@ -23,7 +24,7 @@ import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import { planDone } from "../queue/queue-transitions.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import type { AttachedRecord, Moving, PlanFilesRequest, PlanWrite, QueueChange, Stamping, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
+import type { AttachedRecord, Moving, PlanFilesRequest, PlanTakingContext, PlanWrite, QueueChange, Stamping, TakenPlanOptions, TextEditingContext, TicketWrite } from "./plan-writes.types.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { appendOutcomes, reportedUnread } from "./round-records.ts";
 
@@ -38,6 +39,12 @@ import { appendOutcomes, reportedUnread } from "./round-records.ts";
  */
 const movedOn = (queue: Queue, { key, briefed }: Pick<Moving, "key" | "briefed">, stamped: TicketRead | undefined): Queue =>
   (stamped === undefined || stamped === briefed ? queue : recordAnswer(queue, key, stamped));
+
+/** Whether the tracker of `context` takes plans, which every attach needs. */
+export const canTakePlans = (context: PoolContext): context is PlanTakingContext => hasFeatures(context.source, "attachPlan");
+
+/** Whether the tracker of `context` can edit a ticket's text. */
+const canEditText = (context: PoolContext): context is TextEditingContext => hasFeatures(context.source, "updateTicketText");
 
 /**
  * Attach the plan `found` the board takes for the single-ticket planning run `entry`, close its workspace, and queue the ticket again to be worked: the Before-merge lines it moves are written into the ticket first, and the
@@ -54,7 +61,7 @@ const movedOn = (queue: Queue, { key, briefed }: Pick<Moving, "key" | "briefed">
  * @param options.taking.current whether the run is still the one whose plan this is
  * @param options.taking.ends the record of the round that ends with the attach
  */
-export async function attachTaken(context: PoolContext, entry: Entry, options: TakenPlanOptions): Promise<void> {
+export async function attachTaken(context: PlanTakingContext, entry: Entry, options: TakenPlanOptions): Promise<void> {
   const { found, taking: { current, ends: endsOf } } = options;
   if (!current()) return;
   const moving = { key: entry.ticket.key, moves: found.moves, narrowings: found.narrowings, briefed: entry.briefedAgainst };
@@ -80,9 +87,9 @@ function finishAttached(context: PoolContext, entry: Entry, { moving, stamped, s
   context.wake.run();
 }
 
-async function attachFilesTo(context: PoolContext, { moving, files, stamped }: PlanFilesRequest): Promise<PlannedAgainst | null> {
+async function attachFilesTo(context: PlanTakingContext, { moving, files, stamped }: PlanFilesRequest): Promise<PlannedAgainst | null> {
   const stamp = stampPlan(context, files, { read: stamped, moving });
-  const note = await context.source.attachPlan!(moving.key, files, context.settings.planner?.state ?? null);
+  const note = await context.source.attachPlan(moving.key, files, context.settings.planner?.state ?? null);
   if (note !== null) log(note);
   return stamp;
 }
@@ -116,9 +123,9 @@ function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: Plan
  */
 async function writePlanText(context: PoolContext, moving: Moving): Promise<TicketRead | undefined> {
   const { key, moves, narrowings, briefed } = moving;
-  const { now, source } = context;
+  const { now } = context;
   if (isWithoutTextChange(moving)) return briefed;
-  if (source.updateTicketText === undefined) return leftUnwritten(key, briefed, "this tracker cannot edit a ticket's text");
+  if (!canEditText(context)) return leftUnwritten(key, briefed, "this tracker cannot edit a ticket's text");
   const date = dateOf(briefed?.readAt ?? now());
   const written = await tryWritePlanText(context, { key, moves, narrowings, date });
   if ("why" in written) return leftUnwritten(key, briefed, written.why);
@@ -132,7 +139,7 @@ function leftUnwritten(key: string, briefed: TicketRead | undefined, why: string
   return briefed;
 }
 
-async function tryWritePlanText(context: PoolContext, write: PlanWrite): Promise<TicketWrite> {
+async function tryWritePlanText(context: TextEditingContext, write: PlanWrite): Promise<TicketWrite> {
   try {
     const written = await rewriteTicket(context, write);
     return written;
@@ -142,7 +149,7 @@ async function tryWritePlanText(context: PoolContext, write: PlanWrite): Promise
   }
 }
 
-async function rewriteTicket(context: PoolContext, write: PlanWrite): Promise<TicketWrite> {
+async function rewriteTicket(context: TextEditingContext, write: PlanWrite): Promise<TicketWrite> {
   const { key, narrowings } = write;
   const { source } = context;
   const fresh = await source.read(key);
@@ -150,7 +157,7 @@ async function rewriteTicket(context: PoolContext, write: PlanWrite): Promise<Ti
   const gone = narrowings.length - heldNarrowings(fresh.description, narrowings).length;
   if (gone > 0) log(`${key}: ${gone} of the lines its plan narrows are no longer in the ticket, so they are not written`);
   const rewritten = rewrittenFrom(fresh.description, write);
-  if (rewritten !== fresh.description) await source.updateTicketText!(key, { description: rewritten });
+  if (rewritten !== fresh.description) await source.updateTicketText(key, { description: rewritten });
   return { fresh, rewritten };
 }
 
@@ -202,7 +209,7 @@ export function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, re
  * @param files the plan's files
  * @param moving what the plan writes: its key, moves and narrowings, and the text it was briefed with
  */
-export async function attachMoved(context: PoolContext, files: readonly string[], moving: Moving): Promise<QueueChange | null> {
+export async function attachMoved(context: PlanTakingContext, files: readonly string[], moving: Moving): Promise<QueueChange | null> {
   const stamped = await writePlanText(context, moving);
   const stamp = await attachFilesTo(context, { moving, files, stamped });
   return recordedOf(moving, stamped, stamp);

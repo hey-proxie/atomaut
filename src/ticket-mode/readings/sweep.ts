@@ -12,6 +12,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -20,7 +22,7 @@ import { announceReadings, readingKey } from "./announce.ts";
 import { parseReadingText, periodStart, type Reading, READING_ARTIFACT, READING_FILE, READINGS_DIRECTORY } from "./reading.ts";
 import { loadReadings, recordReading, repeatedMisses, saveReadings } from "./state.ts";
 import type { ReadingsRecord } from "./state.types.ts";
-import type { CheckoutLoader, QueuedFile, ReadingFromOptions, ReadingReads, SayLine } from "./sweep.types.ts";
+import type { ArtifactHost, CheckoutLoader, QueuedFile, ReadingFromOptions, ReadingReads, SayLine } from "./sweep.types.ts";
 
 /** How often the readings are read: a week's reading is told within the hour it is published, and the code host is asked once for each repository each time. */
 export const READ_EVERY_MS = 60 * 60 * 1000;
@@ -175,25 +177,29 @@ function oneForEach(readings: readonly Reading[]): Reading[] {
  * @param reads what the sweep reads beside the code host, and where it says a line
  */
 async function artifactsOf(context: PoolContext, reads: ReadingReads): Promise<QueuedFile[]> {
-  if (context.codeHost.readArtifactFiles === undefined && context.codeHost.readArtifactFile === undefined) return [];
+  const { codeHost } = context;
+  if (!canReadArtifacts(codeHost)) return [];
   const found: QueuedFile[] = [];
   const repositories = await reads.repositories(context);
-  for (const repository of repositories) found.push(...(await artifactsIn(context, repository)));
+  for (const repository of repositories) found.push(...(await artifactsIn(codeHost, repository)));
   return found;
 }
 
+/** Whether `codeHost` reads artifacts at all: every recent one, or the newest alone. PURE. */
+const canReadArtifacts = (codeHost: CodeHost): codeHost is ArtifactHost => hasFeatures(codeHost, "readArtifactFiles") || hasFeatures(codeHost, "readArtifactFile");
+
 /**
- * The `board-reading` artifacts of `repository`, each as a source named for a log line: every recent one, or the newest alone for a code host of `ctx` that reads no more; none when there is none or the host could not be asked.
- * @param context the board whose artifacts are read
+ * The `board-reading` artifacts of `repository`, each as a source named for a log line: every recent one, or the newest alone for a `codeHost` that reads no more; none when there is none or the host could not be asked.
+ * @param codeHost the code host the artifacts are read from
  * @param repository the repository whose artifacts are read, as `owner/name`
  */
-async function artifactsIn(context: PoolContext, repository: string): Promise<QueuedFile[]> {
+async function artifactsIn(codeHost: ArtifactHost, repository: string): Promise<QueuedFile[]> {
   const named = `${repository}'s ${READING_ARTIFACT} artifact`;
-  if (context.codeHost.readArtifactFiles === undefined) {
-    const file = await orNull(context.codeHost.readArtifactFile!(repository, READING_ARTIFACT, READING_FILE));
+  if (!hasFeatures(codeHost, "readArtifactFiles")) {
+    const file = await orNull(codeHost.readArtifactFile(repository, READING_ARTIFACT, READING_FILE));
     return file === null ? [] : [{ source: named, text: file.text }];
   }
-  const files = await orNull(context.codeHost.readArtifactFiles(repository, READING_ARTIFACT, READING_FILE));
+  const files = await orNull(codeHost.readArtifactFiles(repository, READING_ARTIFACT, READING_FILE));
   return (files ?? []).map(({ text, createdAt }) => ({ source: `${named} of ${createdAt}`, text }));
 }
 

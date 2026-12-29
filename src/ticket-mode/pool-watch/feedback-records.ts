@@ -15,7 +15,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { keepQueueHeads, recordQueueHeads } from "../queue/queue-merge-queue.ts";
 import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../queue/queue-pull-heads.ts";
 import { keepCheckHeads, recordCheckHeads, recordPullFiles } from "../queue/queue-transitions.ts";
-import type { FollowUpdateInput, HasUrl, KeepPassInput, RecordWithoutRoundInput } from "./feedback-records.types.ts";
+import type { FollowUpdateInput, HasUrl, HeadRead, KeepPassInput, RecordWithoutRoundInput } from "./feedback-records.types.ts";
 import type { UrlRead } from "./index.types.ts";
 import { mergeFlowOf } from "./merge-flow.ts";
 import { finishedNow } from "./run-state.ts";
@@ -141,7 +141,7 @@ function withMergeableForBlocked(heads: Readonly<Record<string, PullHead>>, entr
  * @param head the head it is compared with
  * @param read what the watch read of the pull request
  */
-const didMoveFrom = (head: string, read: PullFeedback): boolean => read.state === "open" && read.head !== null && read.head !== head;
+const didMoveFrom = (head: string, read: PullFeedback): read is HeadRead => read.state === "open" && read.head !== null && read.head !== head;
 
 /**
  * The board brought a pull request up to date with main (A11-215, the `updated` check record; A11-286, its merge of the base into a conflicting or behind one), and the watch now reads it at the head that push made: the run's outcome head moves with it, as it does for atomaut's own merge of a blocker's
@@ -159,7 +159,7 @@ function followUpdatesFromMain(context: PoolContext, entry: Entry, readable: rea
 function followUpdate(context: PoolContext, { entry, url, read }: FollowUpdateInput): void {
   const from = headUpdatedFromMain(context, entry, url);
   if (from === undefined || !didMoveFrom(from, read) || entry.outcomeHeads?.[url] !== from) return;
-  const to = read.head!;
+  const { head: to } = read;
   update(context, (queue) => moveOutcomeHeads(queue, entry.ticket.key, { from, to }));
 }
 

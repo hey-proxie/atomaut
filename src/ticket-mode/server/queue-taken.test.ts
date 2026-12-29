@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
@@ -60,7 +61,7 @@ test("A11-144: a ticket this instance holds a run for is not marked taken, thoug
   await served.api("GET", "/api/tickets", { body: {} });
   const [queued] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } }) as [number, any];
   assert.equal(queued, 200);
-  tracker.seed({ ...tracker.ticketOf("NBF-1")!, status: "In Progress", statusType: "started" });
+  tracker.seed({ ...present(tracker.ticketOf("NBF-1"), "the tracker ticket of NBF-1"), status: "In Progress", statusType: "started" });
   tracker.setClaimant("NBF-1", "desk.99999999");
   const [, listed] = await served.api("GET", "/api/tickets", { body: {} }) as [number, any];
   assert.equal(listed[0].taken, undefined, "this instance's own run holds it");

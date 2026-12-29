@@ -3,6 +3,7 @@
  * conflicts where both sides changed a file. It answers the commands the pool gives a stack and throws by name for any other. `stacked-repo-stand-in.e2e.test.ts` holds it to real git.
  */
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import type { Git } from "../../worktree-ready/index.types.ts";
 import type { Branches, Command, Commit, Files, MergedFiles, Write } from "./stacked-repository-stand-in.test.support.types.ts";
 
@@ -78,11 +79,20 @@ class StackedRepository {
 
   private commandNamed(name: string): Command | undefined {
     const commands: Readonly<Record<string, Command>> = {
-      "ls-remote": (arguments_) => this.listRemote(arguments_.at(-1)!), "update-ref": () => "", "rev-parse": (arguments_) => `${this.resolve(arguments_.at(-1)!)}\n`,
-      log: () => "t\nt@example.invalid\n", "merge-base": (arguments_) => this.ancestry(arguments_), merge: (arguments_) => this.merge(arguments_), fetch: (arguments_) => this.fetchBranch(arguments_.at(-1)!),
-      diff: () => this.listed(""), status: () => this.listed("UU "), push: (arguments_) => this.push(arguments_), reset: (arguments_) => this.moveTo(this.resolve(arguments_.at(-1)!)),
+      "ls-remote": (arguments_) => this.listRemote(present(arguments_.at(-1), "the last argument of the command")), "update-ref": () => "", "rev-parse": (arguments_) => `${this.resolve(present(arguments_.at(-1), "the last argument of the command"))}\n`,
+      log: () => "t\nt@example.invalid\n", "merge-base": (arguments_) => this.ancestry(arguments_), merge: (arguments_) => this.merge(arguments_), fetch: (arguments_) => this.fetchBranch(present(arguments_.at(-1), "the last argument of the command")),
+      diff: () => this.listed(""), status: () => this.listed("UU "), push: (arguments_) => this.push(arguments_), reset: (arguments_) => this.moveTo(this.resolveLast(arguments_)),
     };
     return commands[name];
+  }
+
+  /**
+   * The commit that the command's last argument names.
+   * @param arguments_ the arguments of the command
+   */
+  private resolveLast(arguments_: readonly string[]): string {
+    const last = present(arguments_.at(-1), "the last argument of the command");
+    return this.resolve(last);
   }
 
   private addCommit(parents: readonly string[], files: Files): string {
@@ -96,7 +106,7 @@ class StackedRepository {
   }
 
   private commitOf(sha: string): Commit {
-    return this.commits.get(sha)!;
+    return present(this.commits.get(sha), "the commit with that sha");
   }
 
   private publish(branch: string, sha: string): void {
@@ -150,7 +160,7 @@ class StackedRepository {
   }
 
   private push(arguments_: readonly string[]): string {
-    const [from, to] = arguments_.at(-1)!.split(":") as [string, string | undefined];
+    const [from, to] = present(arguments_.at(-1), "the last argument of the command").split(":") as [string, string | undefined];
     if (arguments_.includes("--delete")) return this.drop(from);
     if (!arguments_.includes("--dry-run")) this.publish(to ?? from, this.resolve(to === undefined ? "HEAD" : from));
     return "";
@@ -169,7 +179,7 @@ class StackedRepository {
 
   private merge(arguments_: readonly string[]): string {
     if (arguments_.includes("--abort")) return this.abort();
-    const theirs = this.resolve(arguments_.at(-1)!);
+    const theirs = this.resolve(present(arguments_.at(-1), "the last argument of the command"));
     return arguments_.includes("--ff-only") ? this.fastForward(theirs) : this.mergeCommit(theirs);
   }
 
@@ -185,7 +195,7 @@ class StackedRepository {
 
   /** The merge of `theirs` into the head, from the newest commit both descend from. */
   private mergeOf(theirs: string): ReturnType<typeof mergeFiles> {
-    const base = this.historyOf(this.checkedOut).find((sha) => this.isAncestor(sha, theirs))!;
+    const base = present(this.historyOf(this.checkedOut).find((sha) => this.isAncestor(sha, theirs)), "the merge base commit of the two heads");
     return mergeFiles(this.commitOf(base).files, this.commitOf(this.checkedOut).files, this.commitOf(theirs).files);
   }
 

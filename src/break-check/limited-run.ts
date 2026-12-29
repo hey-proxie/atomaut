@@ -6,10 +6,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attemptAsync } from "../lib/attempt.ts";
+import { present } from "../lib/present.ts";
 import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
-import type { Ended, LimitedEnd, LimitedRun, Limits, ScopedEnd, Stop } from "./index.types.ts";
+import type { Ended, LimitedEnd, LimitedRun, Limits, OnAbort, ScopedEnd, Stop } from "./index.types.ts";
 import { keptOutput } from "./kept-output.ts";
 import { killIfRunning, killTree, treeBytes } from "./process-tree.ts";
 
@@ -31,21 +32,22 @@ async function runWatched(run: LimitedRun): Promise<LimitedEnd> {
   const child = started(run.command, run);
   const output = keptOutput(child);
   const [ended, stopped] = await Promise.all([exitOf(child), watched(run, child, Date.now())]);
-  killIfRunning(-child.pid!);
+  killIfRunning(-present(child.pid, "the process id of the ended command"));
   return { stopped, code: ended.code, output: await output() };
 }
 
-/** Look at `child`, started `since`, until it ends or passes a limit of `run`, and then kill it. */
+/** Look at `child`, started `since`, until it ends or passes a limit of `run`, and then kill it. A command that could not start has no process to look at: `exitOf` rejects for it. */
 async function watched(run: LimitedRun, child: ChildProcess, since: number): Promise<Stop | null> {
-  while (child.exitCode === null && child.signalCode === null) {
-    const stopped = await overLimit(run, child.pid!, since);
-    if (stopped !== null) return killed(child, stopped);
+  const { pid } = child;
+  while (pid !== undefined && child.exitCode === null && child.signalCode === null) {
+    const stopped = await overLimit(run, pid, since);
+    if (stopped !== null) return killed(pid, stopped);
   }
   return null;
 }
 
-async function killed(child: ChildProcess, why: Stop): Promise<Stop> {
-  await killTree(child.pid!);
+async function killed(pid: number, why: Stop): Promise<Stop> {
+  await killTree(pid);
   return why;
 }
 
@@ -70,14 +72,24 @@ async function runScoped(run: LimitedRun, name: string): Promise<LimitedEnd> {
 async function endOfScoped(run: LimitedRun, name: string): Promise<ScopedEnd> {
   const child = started(scopedCommand(run, name), run);
   const output = keptOutput(child);
-  const abort = (): void => {
-    killIfRunning(-child.pid!);
-    void killScope(run.control, name);
-  };
+  const abort = (): void => killScoped(run, name, child);
   run.signal.addEventListener("abort", abort, { once: true });
-  const ended = await exitOf(child);
-  run.signal.removeEventListener("abort", abort);
-  return { ended, output };
+  return { ended: await exitUnder(run.signal, child, abort), output };
+}
+
+/** How `child` ended. The `abort` that waits on `signal` is taken off it then, and also when the command could not start: there is nothing to kill. */
+async function exitUnder(signal: AbortSignal, child: ChildProcess, abort: OnAbort): Promise<Ended> {
+  try {
+    return await exitOf(child);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/** Kill `child`, which started the command of a run, and its scope `name`, through the run's `control`. */
+function killScoped({ control }: LimitedRun, name: string, child: ChildProcess): void {
+  if (child.pid !== undefined) killIfRunning(-child.pid);
+  void killScope(control, name);
 }
 
 const scopedCommand = ({ command, memoryBytes, timeLimitMs, quotaPercent, scopeOptions = [] }: LimitedRun, name: string): string[] => {

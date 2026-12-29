@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { clearedRow, groupTags, isMeetingLabels, labelChoice, labelRows, UNGROUPED, withLabels } from "./label-filters.ts";
 import type { LabelledTicket } from "./label-filters.types.ts";
 
@@ -109,7 +110,7 @@ test("A11-123: a chosen label the wider list holds but the listed tickets do not
 test("A11-123: a chosen (no <group>) the wider list holds but the listed tickets do not is kept at 0 beside their own chips", () => {
   const listed = TICKETS.slice(1, 2);
   const rows = labelRows(listed, new Set([labelChoice("Goal", null)]), TICKETS);
-  const goal = rows.find((r) => r.group === "Goal")!;
+  const goal = present(rows.find((r) => r.group === "Goal"), "the label row of the Goal group");
   assert.deepEqual(goal.chips.map((c) => [c.text, c.count, c.pressed]), [["Ticket mode", 1, false], ["(no Goal)", 0, true]]);
   assert.deepEqual(keysWith(listed, choosing(["Goal", null]), { listed, universe: TICKETS }), []);
 });

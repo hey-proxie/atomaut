@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
@@ -18,7 +19,8 @@ test("A11-82: runs that share a path in one repository start in turn: the earlie
   assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A", "C", "D"], "B shares src/pool.ts with A, and waits for it in this pass");
   const running = markRunning(markStarting(queue, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(nextStarts(running, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["C", "D"], "with A live, B is held, and the rest start");
-  assert.equal(runStatus(running.entries.find((entry) => entry.ticket.key === "B")!, running.entries), "blocked", "B shows Blocked");
+  const runningQueueEntry = present(running.entries.find((entry) => entry.ticket.key === "B"), "the running queue entry of ticket B");
+  assert.equal(runStatus(runningQueueEntry, running.entries), "blocked", "B shows Blocked");
   const reviewed = finish(running, "A", { outcome: { kind: "draft-pr", prs: [pr] }, now: 3 });
   const open = { ...reviewed, entries: reviewed.entries.map((entry) => (entry.ticket.key === "A" ? { ...entry, pullStates: { [pr.url]: "open" as const }, pullFiles: { [pr.url]: ["src/pool.ts", "src/queue.ts"] } } : entry)) };
   assert.deepEqual(nextStarts(open, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["C", "D"], "a finished run with a pull request open still holds its path");
@@ -32,8 +34,10 @@ test("A11-125: a finished run with a pull request whose files are not read yet h
   const ended = finish(markRunning(markStarting(queue, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "draft-pr", prs: [pr] }, now: 3 });
   const open = (fields: Record<string, unknown>) => ({ ...ended, entries: ended.entries.map((entry) => (entry.ticket.key === "A" ? { ...entry, pullStates: { [pr.url]: "open" as const }, ...fields } : entry)) });
   assert.deepEqual(nextStarts(open({}), { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["C"], "unread: B and D share its repository, and wait for the watch");
-  assert.equal(runStatus(open({}).entries.find((entry) => entry.ticket.key === "D")!, open({}).entries), "blocked", "D shows Blocked");
-  assert.equal(waitNote(open({}).entries.find((entry) => entry.ticket.key === "B")!, open({}).entries), "Waits on A #1: its changed files are not read yet");
+  const entryOfTicketD = present(open({}).entries.find((entry) => entry.ticket.key === "D"), "the open-pull queue entry of ticket D");
+  assert.equal(runStatus(entryOfTicketD, open({}).entries), "blocked", "D shows Blocked");
+  const entryOfTicketB = present(open({}).entries.find((entry) => entry.ticket.key === "B"), "the open-pull queue entry of ticket B");
+  assert.equal(waitNote(entryOfTicketB, open({}).entries), "Waits on A #1: its changed files are not read yet");
   assert.deepEqual(nextStarts(open({ pullFiles: { [pr.url]: ["README.md"] } }), { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["B", "C", "D"], "read: only what it changes holds, and B and D start");
 });
 
@@ -52,7 +56,7 @@ test("A11-125: Start anyway passes a run's overlap and the record survives a sta
   const enqueued = enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1 });
   const queued = recordPaths(resumeQueue(enqueued), new Map([["A", ["app:src/pool.ts"]], ["B", ["app:src/"]]]));
   const running = markRunning(markStarting(queued, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
-  const entryB = () => running.entries.find((entry) => entry.ticket.key === "B")!;
+  const entryB = () => present(running.entries.find((entry) => entry.ticket.key === "B"), "the running queue entry of ticket B");
   assert.deepEqual(runActions(entryB(), undefined, running.entries), ["start-anyway", "remove"], "Blocked on the overlap, it is offered Start anyway beside Remove");
   assert.throws(() => startAnyway(running, "A", 5), /A is not queued/, "a run that is not queued has no overlap to start past");
   const passed = startAnyway(running, "B", 5);
@@ -77,8 +81,9 @@ test("A11-125: Start anyway is refused for a run that is not queued, that overla
   const running = markRunning(markStarting(queued, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   assert.throws(() => startAnyway(running, "B", 5), /nothing overlaps B now, so there is no overlap to start past/, "B shares no path with A");
   const blocked = recordBlockers(running, new Map([["C", [{ key: "Z", state: "started", status: "In Progress", pulls: {} }]]]));
-  assert.throws(() => startAnyway(blocked, "C", 5), /C waits on a ticket or its plan/, "C also waits on Z as a ticket, which Start anyway does not pass");
-  assert.deepEqual(runActions(blocked.entries.find((entry) => entry.ticket.key === "C")!, undefined, blocked.entries), ["remove"], "so it is not offered");
+  assert.throws(() => startAnyway(blocked, "C", 5), /C is not held by an overlap alone: Z blocks it in the tracker\. To end the wait now: unlink\(key: "Z", other: "C"/, "C also waits on Z as a ticket, which Start anyway does not pass");
+  const blockedQueueEntry = present(blocked.entries.find((entry) => entry.ticket.key === "C"), "the blocked queue entry of ticket C");
+  assert.deepEqual(runActions(blockedQueueEntry, undefined, blocked.entries), ["remove"], "so it is not offered");
 });
 
 test("A11-117: two queued runs in one repository start together up to the queue's limit when their source files differ, and a run that shares eslint.config.ts waits", () => {

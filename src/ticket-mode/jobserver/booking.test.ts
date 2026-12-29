@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { cutTo, isTakingLearntTotal, nextAllowed } from "./booking.ts";
@@ -127,7 +128,7 @@ function grown(ask: Partial<Ask>) {
   made.world.peaks = { "cmd:suite": SMALL };
   const answer = asked(made.desk, { pid: 1, elastic: true, jobs: 8, memoryBytes: 16 * GB, ...ask }).answers[0];
   assert.ok(answer.ok);
-  const told = { pid: 1, name: "suite", at: 0, startedJobs: 8, most: 8, perJobBytes: answer.lease.elastic!.perJobBytes, ...(answer.lease.elastic!.allowedPerJobBytes !== undefined && { allowedPerJobBytes: answer.lease.elastic!.allowedPerJobBytes }) };
+  const told = { pid: 1, name: "suite", at: 0, startedJobs: 8, most: 8, perJobBytes: present(answer.lease.elastic, "the elastic terms of the granted lease").perJobBytes, ...(present(answer.lease.elastic, "the elastic terms of the granted lease").allowedPerJobBytes !== undefined && { allowedPerJobBytes: present(answer.lease.elastic, "the elastic terms of the granted lease").allowedPerJobBytes }) };
   made.desk.share({ ...told, running: 0, jobs: 2 });
   const shrunk = made.desk.leases()[0];
   made.world.now += 120_000;
@@ -208,4 +209,12 @@ test("HEY-541: a fixed lease that gave cores back is told the same next figure a
   for (const kept of learnt) {
     assert.deepEqual(nextAllowed(kept, gave, hostSample(ROOMY)), nextAllowed(kept, fixed, hostSample(ROOMY)));
   }
+});
+
+test("HEY-552: a figure for each job is not multiplied past the worst peak seen when as many jobs were measured", () => {
+  const kept = peaks([2.8, 6], [3.98, 6], [2.86, 1]);
+  const two = leaseFor(kept, { jobs: 2, ...APART });
+  assert.equal(two.memoryBytes, Math.ceil(3.98 * GB * 1.2));
+  assert.equal(allowed(two), allowed(leaseFor(kept, { jobs: 2 })), "the cap is what it was");
+  assert.ok(leaseFor(kept, { jobs: 8, ...APART }).memoryBytes > 8 * 2.8 * GB, "no run with 8 jobs was measured");
 });

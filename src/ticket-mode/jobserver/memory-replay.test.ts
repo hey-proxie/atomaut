@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Desk } from "./desk.ts";
@@ -49,7 +50,7 @@ function startTrace({ desk, growing, look }: Replay, trace: (typeof TRACES)[numb
 test("HEY-249: the reading is cut to what the floor leaves, a trace that does not fit is put off, and free memory never goes under 3 GB", () => {
   const replay = host();
   const { desk, growing, seen, look } = replay;
-  const reading = asked(desk, READING).answers.at(-1)!;
+  const reading = present(asked(desk, READING).answers.at(-1), "the last answer to the reading ask");
   assert.ok(reading.ok);
   growing.set(1, reading.lease.jobs * READER * OVERSHOOT);
   look();

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Answer, Ask } from "./index.types.ts";
 import { parkedIn, parkedWords } from "./parking.ts";
@@ -33,7 +34,7 @@ test("resume waits for all its jobs, goes ahead of an ask that came before it, a
   assert.deepEqual(answers, [false]);
   made.desk.release(other.answers[0].ok ? other.answers[0].lease.id : "");
   assert.deepEqual(answers, [false, true]);
-  assert.equal(made.desk.leases().find((lease) => lease.pid === 1)!.jobs, 8);
+  assert.equal(present(made.desk.leases().find((lease) => lease.pid === 1), "the lease of process id 1").jobs, 8);
   assert.equal(parkedIn(made.desk.leases()).length, 0);
   later.withdraw();
 });
@@ -81,7 +82,7 @@ test("a command stopped while its lease is parked is learnt with the jobs it gav
   asked(made.desk, { pid: 1, jobs: 8, name: "check", scope: "s" });
   made.desk.park(1, {});
   made.desk.stopped({ pid: 1, scope: "s", peakBytes: 1, capBytes: 1024 ** 3 });
-  assert.equal(Object.values(made.world.peaks)[0].at(-1)!.jobs, 8);
+  assert.equal(present(Object.values(made.world.peaks)[0].at(-1), "the last peak record of the first command").jobs, 8);
 });
 
 test("a parked elastic lease takes no part of what the other elastic leases share", () => {

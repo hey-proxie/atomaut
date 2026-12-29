@@ -2,6 +2,7 @@
 
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
@@ -18,8 +19,14 @@ import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { TrackerWriteStep } from "../queue/run-log.types.ts";
 import type { EditOutcome } from "./index.types.ts";
 import { doneComment, resultComment } from "./pool-outcome.ts";
-import type { DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";
+import type { CommentingContext, CompletingContext, DoneOutcome, HeldDone, ResultWriteFailure, WriteAttempt } from "./result-completion.types.ts";
 import { end, refuseOnce } from "./run-end.ts";
+
+/** Whether the tracker of `context` can complete a ticket. */
+const canComplete = (context: PoolContext): context is CompletingContext => hasFeatures(context.source, "complete");
+
+/** Whether the tracker of `context` can post a comment. */
+const canComment = (context: PoolContext): context is CommentingContext => hasFeatures(context.source, "comment");
 
 /**
  * The board's completion of a worker's `done` (A11-91): the ticket moves to its team's completed state and the reason and evidence are posted on it,
@@ -55,11 +62,10 @@ async function completeHeld(context: PoolContext, entry: Entry, { outcome, name 
 }
 
 async function completeWorkerDone(context: PoolContext, entry: Entry, outcome: DoneOutcome): Promise<void> {
-  const { source } = context;
   const key = entry.ticket.key;
   const mergedStates = entry.review === undefined ? {} : await settleReviewDone(context, entry, outcome);
   if (mergedStates === null) return;
-  const endedDone = source.complete === undefined ? await didRecordDoneWithoutCompletion(context, entry, outcome) : await didCompleteInTracker(context, entry, outcome);
+  const endedDone = canComplete(context) ? await didCompleteInTracker(context, entry, outcome) : await didRecordDoneWithoutCompletion(context, entry, outcome);
   if (!endedDone) return;
   if (Object.keys(mergedStates).length > 0) update(context, (queue) => recordPullStates(queue, new Map([[key, mergedStates]]), context.now()));
 }
@@ -72,7 +78,7 @@ async function completeWorkerDone(context: PoolContext, entry: Entry, outcome: D
  * @param entry the run whose worker wrote `done`
  * @param outcome the worker's `done` outcome
  */
-async function didCompleteInTracker(context: PoolContext, entry: Entry, outcome: DoneOutcome): Promise<boolean> {
+async function didCompleteInTracker(context: CompletingContext, entry: Entry, outcome: DoneOutcome): Promise<boolean> {
   const key = entry.ticket.key;
   const note = await completeOrComment(context, entry, outcome);
   if (!isSameRun(context, entry)) return false;
@@ -98,10 +104,9 @@ export const NOT_COMPLETED_NOTE = "Recorded as done by the ticket board on the w
  * @param outcome the worker's `done` outcome
  */
 async function didRecordDoneWithoutCompletion(context: PoolContext, entry: Entry, outcome: DoneOutcome): Promise<boolean> {
-  const { source } = context;
   const key = entry.ticket.key;
-  if (source.comment === undefined) log(`${key}: this tracker can neither complete a ticket nor comment on one, so the worker's done is recorded in the board's record only, and no comment was posted`);
-  else await commentOnce(context, entry, resultComment(outcome, NOT_COMPLETED_NOTE));
+  if (canComment(context)) {await commentOnce(context, entry, resultComment(outcome, NOT_COMPLETED_NOTE));}
+  else {log(`${key}: this tracker can neither complete a ticket nor comment on one, so the worker's done is recorded in the board's record only, and no comment was posted`);}
   if (!isSameRun(context, entry)) return false;
   end(context, entry, outcome);
   return true;
@@ -114,14 +119,14 @@ async function didRecordDoneWithoutCompletion(context: PoolContext, entry: Entry
  * @param entry the run whose ticket gets the comment
  * @param text the comment to post on the ticket
  */
-async function commentOnce(context: PoolContext, entry: Entry, text: string): Promise<void> {
+async function commentOnce(context: CommentingContext, entry: Entry, text: string): Promise<void> {
   const { source, writeRetries } = context;
   const key = entry.ticket.key;
   if (writeRetries.has(runPlace(context, entry).name) && source.readComments !== undefined) {
     const read = await source.readComments(key);
     if (read.complete && read.comments.some(({ body }) => body === text)) return;
   }
-  await source.comment!(key, text);
+  await source.comment(key, text);
 }
 
 /**
@@ -131,7 +136,7 @@ async function commentOnce(context: PoolContext, entry: Entry, text: string): Pr
  * @param entry the run whose worker wrote `done`
  * @param outcome the worker's `done` outcome
  */
-async function completeOrComment(context: PoolContext, entry: Entry, outcome: DoneOutcome): Promise<string | null> {
+async function completeOrComment(context: CompletingContext, entry: Entry, outcome: DoneOutcome): Promise<string | null> {
   const { source, writeRetries } = context;
   const key = entry.ticket.key;
   const comment = doneComment(outcome);
@@ -141,7 +146,7 @@ async function completeOrComment(context: PoolContext, entry: Entry, outcome: Do
     await source.comment(key, comment);
     return null;
   }
-  return source.complete!(key, comment);
+  return source.complete(key, comment);
 }
 
 /**

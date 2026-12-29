@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -130,7 +131,7 @@ const peakOfGb = (gb: number) => [{ memoryBytes: gb * GB, cores: 1, at: 0 }];
 async function reviewersOfALostRereview(rereview: NonNullable<Look["rereview"]> | undefined): Promise<number[]> {
   const run = await reviewable(0.5);
   const context = run.context();
-  run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
+  present(run.codeHost.pullAt(run.url), "the pull request at the run url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
   if (rereview !== undefined) context.reviewerMemory.looks.set(`${run.url}@h1`, { at: 2000, body: "", rereview });
   await restartLostRereview(context, run.url);
   const counts = [run.reviewer.started.length];
@@ -221,7 +222,7 @@ test("HEY-143: a re-review that replaces a lost reviewer waits to fit, and is st
 test("HEY-143: an owed re-review whose start is refused is not tried on every pass after", async () => {
   const run = await reviewable(0.5);
   const context = run.context();
-  run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
+  present(run.codeHost.pullAt(run.url), "the pull request at the run url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
   await restartLostRereview(context, run.url);
   run.reviewer.refuseWith("claimed by another instance");
   run.host.view = hostWith(8, { at: 200 });
@@ -250,7 +251,7 @@ async function workerWaitBesideALiveReviewer({ state, rereviewed = false }: Read
   const context = run.context();
   context.reviewerStarted.clear();
   await startGreenReviewers(context);
-  if (state !== undefined) run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state, commit: "h1", at: 1000 }];
+  if (state !== undefined) present(run.codeHost.pullAt(run.url), "the pull request at the run url").reviews = [{ author: REVIEWER_LOGIN, state, commit: "h1", at: 1000 }];
   if (rereviewed) context.reviewerRereviewed.add(`${run.url}@h1`);
   await reviewerWordOn(context, run.entry("NBF-1"), [run.url]);
   assert.equal(await run.reviewer.live({ pr: run.url, head: "h1" }), true);

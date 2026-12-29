@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -45,7 +46,7 @@ async function startedPlanning(keys: readonly string[]) {
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), worktreeRoot: join(root, "worktrees"),
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: keys.length > 1 ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { description: `## Done-when\n\n* ${LINE}\n` })));
-  const queued = enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: PLAN, batch: keys.length > 1 } });
+  const queued = enqueue(emptyQueue(2), keys.map((key) => present(tracker.ticketOf(key), "the tracker ticket of each key")), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: PLAN, batch: keys.length > 1 } });
   let queue: Queue = resumeQueue(queued);
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
@@ -61,8 +62,9 @@ async function startedPlanning(keys: readonly string[]) {
 test("HEY-499: a batch planning run's worktrees are recorded on each of its tickets, since each one's act reads them", async () => {
   const made = await startedPlanning([KEY, "HEY-2"]);
   const [lead] = made.entries();
-  mkdirSync(join(batchFolder(made.settings, lead.batch!), "agent-org", ".git"), { recursive: true });
-  made.status.set(herdrName(lead.batch!), "working");
+  const leadBatch = present(lead.batch, "the batch of the lead run");
+  mkdirSync(join(batchFolder(made.settings, leadBatch), "agent-org", ".git"), { recursive: true });
+  made.status.set(herdrName(present(lead.batch, "the batch of the lead run")), "working");
   await made.pool.tick();
   assert.deepEqual(made.entries().map((entry) => entry.repos), [["agent-org"], ["agent-org"]]);
 });
@@ -72,7 +74,7 @@ test("HEY-499: after a decision, one retry closes the workspace of a run stopped
   const stopped = made.entry();
   assert.equal(stopped.outcome?.kind === "needs-human" ? stopped.outcome.escalation : undefined, "contradicts");
   assert.ok(stopped.workspace !== undefined, "the planning run is parked");
-  await made.tracker.updateTicketText(KEY, { description: `${made.tracker.ticketOf(KEY)!.description}\n## Decisions\n\n* **Decision:** accept it\n` });
+  await made.tracker.updateTicketText(KEY, { description: `${present(made.tracker.ticketOf(KEY), "the tracker ticket of the test key").description}\n## Decisions\n\n* **Decision:** accept it\n` });
   await made.pool.retry(KEY);
   const retried = made.entry();
   assert.deepEqual([retried.phase, retried.workspace, retried.plan, retried.outcome], ["queued", undefined, PLAN, undefined]);

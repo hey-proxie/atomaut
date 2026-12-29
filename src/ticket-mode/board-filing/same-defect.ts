@@ -5,6 +5,7 @@
  * ({@link commentFoundOnce}), so a wrong match costs a misplaced comment and not a lost defect.
  */
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { coveredBy } from "./covering.ts";
 import type { Covering, SayLine, Tracker } from "./covering.types.ts";
 import type { Text } from "./descent/subject.types.ts";
@@ -53,5 +54,7 @@ export const foundTooComment = (filing: Text): string =>
 export async function commentFoundOnce(source: Commenting, key: string, found: Found): Promise<void> {
   const read = await source.readComments?.(key);
   const isSaid = read?.comments.some(({ body }) => body.includes(found.title) && body.includes(found.who)) ?? false;
-  if (!isSaid) await source.comment!(key, foundTooComment(found));
+  if (isSaid) return;
+  if (!hasFeatures(source, "comment")) throw new Error("this tracker takes no comments");
+  await source.comment(key, foundTooComment(found));
 }

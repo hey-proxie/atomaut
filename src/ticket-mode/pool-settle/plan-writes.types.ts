@@ -1,11 +1,20 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { MovedFiles } from "./plan-attach.types.ts";
+
+/** A pool whose tracker takes plans. */
+export type PlanTakingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "attachPlan"> }>;
+
+/** A pool whose tracker can edit a ticket's text. */
+export type TextEditingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "updateTicketText"> }>;
 
 /** What a plan writes on its ticket `key`: the moves to After merge and the narrowings its plan names, and the text the planner read (`briefed`), when the run recorded one. */
 export type Moving = Readonly<{ key: string; moves: readonly Move[]; narrowings: readonly Narrowing[]; briefed: TicketRead | undefined }>;

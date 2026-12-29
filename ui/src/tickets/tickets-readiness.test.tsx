@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import { queueingConfig, ticket } from "../../test/fixtures.ts";
 import { answers, BACKLOG, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
@@ -63,7 +64,7 @@ describe("a ticket's readiness score", () => {
   it("does not score a parent, which is never queued itself", async () => {
     const parent = ticket({ key: "A11-9", title: "An epic", children: ["A11-1"] });
     const { stand, asked } = scoring({ "A11-1": LOW });
-    const withParent = { ...stand, instances: { here: { ...stand.instances!.here!, tickets: [...BACKLOG, parent] } } };
+    const withParent = { ...stand, instances: { here: { ...present(stand.instances, "the instances of the stand").here, tickets: [...BACKLOG, parent] } } };
     await openPage(withParent);
     await waitFor(() => expect(asked.length).toBeGreaterThan(0));
     expect(asked[0]).not.toContain("A11-9");

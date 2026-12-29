@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
 import { closeCheck, emptyChecks, seedChecks } from "../after-merge/checks.ts";
@@ -61,9 +62,11 @@ const merged = {
 } as unknown as Entry;
 
 test("every comment the board posts itself reads as bookkeeping, as each producer words it", () => {
+  const mergedChecks = seedChecks(emptyChecks(), [merged], { now: 1 });
+  const mergedRunComment = present(afterMergeComment(merged, mergedChecks), "the after-merge comment for the merged run");
   const posted = {
     done: doneComment({ reason: "Verified.", evidence: ["ran the check: it passed"] }),
-    afterMerge: afterMergeComment(merged, seedChecks(emptyChecks(), [merged], { now: 1 }))!,
+    afterMerge: mergedRunComment,
     closedWork: commentOf({ kind: "none", number: 4, url: "https://github.com/acme/web/pull/4", base: "main", branch: "abc-7", head: "f".repeat(40) }),
     closedUnique: commentOf({ kind: "unique", number: 5, url: "https://github.com/acme/web/pull/5", base: "main", branch: "abc-7", head: "e".repeat(40), commits: [{ sha: "d".repeat(40), subject: "wip" }], files: ["a.ts"], filesComplete: true }),
     putBack: earlyCompletionComment(merged),
@@ -124,7 +127,8 @@ test("the read asks the tracker once, and a refusal or a tracker without comment
 
 test("HEY-385: the list of a run with no pull request says so, and reads as bookkeeping", () => {
   const unmerged = { ...merged, prs: [], pullStates: {} } as unknown as Entry;
-  const comment = afterMergeComment(unmerged, seedChecks(emptyChecks(), [unmerged], { now: 1 }))!;
+  const unmergedChecks = seedChecks(emptyChecks(), [unmerged], { now: 1 });
+  const comment = present(afterMergeComment(unmerged, unmergedChecks), "the after-merge comment for the unmerged run");
   assert.equal(comment.split("\n", 1)[0], "After-merge checks for ABC-7, which has no pull request:");
   assert.equal(isBoardComment(comment), true);
 });
@@ -139,7 +143,7 @@ test("HEY-25: a line that names no owner is listed with who runs it, read from i
   const checks = seedChecks(emptyChecks(), [run], { now: 9, planned: new Map([["A11-275", [
     { line: NO_OWNER, runner: "board" as const, evidence: "x" }, { line: "A third line.", runner: "person" as const, escalation: "legal", evidence: "x" },
   ]]]) });
-  const comment = afterMergeComment(run, checks)!;
+  const comment = present(afterMergeComment(run, checks), "the after-merge comment of the run");
   assert.deepEqual(comment.split("\n").slice(1), [`- ${NO_OWNER} (run by the board)`, "- A second line. (run by an agent)", "- A third line. (run by the person)"]);
   assert.equal(comment.includes("owner not named"), false);
 });
@@ -149,7 +153,7 @@ test("HEY-121: a line stored with owner Runner says the recorded runner, whether
   const run = { ...listedRun(line), afterMerge: [{ line, owner: "Runner" }] } as unknown as Entry;
   const checks = seedChecks(emptyChecks(), [run], { now: 9, planned: new Map([["A11-275", [{ line, runner: "agent" as const, evidence: "x" }]]]) });
   const stored = { checks: { ...checks.checks, "A11-275#1": { ...checks.checks["A11-275#1"], owner: "Runner" } } };
-  assert.deepEqual(afterMergeComment(run, stored)!.split("\n").slice(1), [`- ${line} (run by an agent)`]);
+  assert.deepEqual(present(afterMergeComment(run, stored), "the after-merge comment with the stored runner").split("\n").slice(1), [`- ${line} (run by an agent)`]);
 });
 
 test("HEY-25: no comment is written while a line has no record of this run's, so no runner is guessed", () => {

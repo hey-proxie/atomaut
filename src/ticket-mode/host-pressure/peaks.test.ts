@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { bookedBytes } from "../jobserver/booking.ts";
 import { COMMANDS_KEPT, expectedPeak, expectedPerJob, isUnknownKind, learntKey, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
@@ -199,7 +200,7 @@ test("HEY-450: with two labels a round key with too few peaks is passed over, an
 });
 
 test("HEY-450: the five peaks that held HEY-439's round at 10.3 GB ask for 5.9 GB", () => {
-  const figure = expectedPeak(keyed(ROUNDS, [4.9, 9.4, 4.7, 0.2, 8.6]), [ROUNDS])!.memoryBytes;
+  const figure = present(expectedPeak(keyed(ROUNDS, [4.9, 9.4, 4.7, 0.2, 8.6]), [ROUNDS]), "the peak expected from the five rounds").memoryBytes;
   assert.equal(figure, Math.ceil(4900 * 1.2));
 });
 

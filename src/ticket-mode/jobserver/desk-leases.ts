@@ -13,7 +13,7 @@ export function heldLease(maker: Maker, ask: HoldAsk): Lease {
   const asker = { pid, unit: maker.seams.unitOf(pid) };
   const has = { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), ...(asked !== undefined && { jobs: asked }), ...(single === true && { single }) };
   const made = leaseOf(maker, { asker, ask: has }, { jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }) });
-  return { ...made, at, ...(ask.givesBack === true && { givesBack: true as const }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
+  return { ...made, at, ...(ask.givesBack === true && { givesBack: true as const }), ...(ask.suite !== undefined && { suite: ask.suite }), ...(baselineBytes !== undefined && { baselineBytes }), ...elasticHeld(elastic) };
 }
 
 /** What a lease put back keeps of its `elastic` record. An elastic one is marked `recalled`, for its holder's next `share` to correct; a wide one is not, since no `share` comes, and it keeps the most its workers held (HEY-528). */
@@ -34,12 +34,12 @@ export function madeAgain(maker: Maker, ask: ShareAsk): Lease {
   return { ...made, at: ask.at, elastic: { startedJobs, perJobBytes, ...allowed, ...(most !== undefined && { most }), ...(least !== undefined && { least }) } };
 }
 
-/** The lease, made from the `seams` and the `ledger` of a maker, that gives the `ask` of its `asker` what is `wanted`: a wide one when it names `workers`. */
-export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, ...wanted }: Wanted): Lease {
+/** The lease, made from the `seams` and the `ledger` of a maker, that gives the `ask` of its `asker` what is `wanted`: a wide one when it names `workers`, some of them `added` to what its memory was sized for. */
+export function leaseOf({ seams, ledger }: Maker, { ask, asker }: Pick<Waiter, "ask" | "asker">, { workers, added, ...wanted }: Wanted): Lease {
   const service = asker.unit === null ? seams.serviceOf(ask.pid) : null;
   const lease = { id: seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: seams.now(), baselineBytes: usedNow(ledger, seams.look().sample, { unit: asker.unit, service }), ...(service !== null && { service }) };
   const named = { ...lease, ...(ask.command !== undefined && { command: ask.command }), ...(ask.jobs !== undefined && { asked: ask.jobs }), ...(ask.single === true && { single: true as const }) };
-  const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers }) };
+  const widened = workers === undefined ? named : { ...named, mostJobs: workers, elastic: wideElastic(seams.peaks(), ask, { ...wanted, workers, added }) };
   const scoped = ask.scope === undefined ? widened : { ...widened, scope: ask.scope };
   return ask.detached === true ? { ...scoped, detached: true } : scoped;
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { movedFieldsOf } from "../pool-settle/plan-writes.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
@@ -189,7 +190,7 @@ test("HEY-444: a move the plan was told of counts again only for a path its plan
   const pool = await stampedAfterSplit();
   const told = [`${REPO}:${PREDICT}@${"1".repeat(40)}`];
   const movedWith = async (paths: string[]) => {
-    const stamp = pool.entry("A11-999").plannedAgainst!;
+    const stamp = present(pool.entry("A11-999").plannedAgainst, "the plan stamp of ticket A11-999");
     pool.store.set({ ...pool.store.get(), entries: pool.store.get().entries.map((entry) => ({ ...entry, paths, regionPaths: [`:${PREDICT}`], plannedAgainst: { ...stamp, told } })) });
     followOverlaps(pool.context);
     return pool.entry("A11-999").movedPaths?.length;
@@ -210,7 +211,7 @@ test("HEY-444: a start whose read fails goes by what the run already holds", asy
 
 test("HEY-444: a re-plan is told of every move the plan before was told of, and of the new ones", () => {
   const { entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
-  const stamp = { ...entry("A11-999").plannedAgainst!, told: ["r:a@1"] };
+  const stamp = { ...present(entry("A11-999").plannedAgainst, "the plan stamp of ticket A11-999"), told: ["r:a@1"] };
   const moved = [{ from: "r:b", to: null, pull: 1, commit: "2", at: "2026-12-26T16:00:00Z", added: [] }];
   const queue = { ...emptyQueue(1), entries: [{ ...entry("A11-999"), plannedAgainst: stamp }] };
   const again = replan(queue, "A11-999", { plan: { model: "opus", effort: "max" }, previous: [], change: undefined, moved }).entries[0];
@@ -232,7 +233,7 @@ test("HEY-444: a removal no pull request made is read without failing and moves 
 test("HEY-444: a removal before one run's plan was written does not count for that run, though another run's read reaches it", async () => {
   const pool = movedPool(after([PREDICT], commit("1", [{ status: "D", path: PREDICT }])), { "A11-1004": [PREDICT], "A11-999": [PREDICT] });
   const later = "2026-12-26T18:00:00.000Z";
-  const entries = pool.store.get().entries.map((entry) => (entry.ticket.key === "A11-999" ? { ...entry, plannedAgainst: { ...entry.plannedAgainst!, ticketRead: later } } : entry));
+  const entries = pool.store.get().entries.map((entry) => (entry.ticket.key === "A11-999" ? { ...entry, plannedAgainst: { ...present(entry.plannedAgainst, "the plan stamp of the queue entry"), ticketRead: later } } : entry));
   pool.store.set({ ...pool.store.get(), entries });
   await readMoved(pool.context, takeMovedToRead(pool.context));
   followOverlaps(pool.context);
@@ -248,14 +249,14 @@ test("HEY-444: a run with no plan's read kept is not planned again, and its plan
 test("HEY-444: a plan's new stamp takes the moved records off the run", () => {
   const { entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
   const queue = { ...emptyQueue(1), entries: [{ ...entry("A11-999"), movedFor: [], movedTold: ["a@1"] }] };
-  const [stamped] = recordStampedPlan(queue, "A11-999", { ...entry("A11-999").plannedAgainst! }).entries;
+  const [stamped] = recordStampedPlan(queue, "A11-999", { ...present(entry("A11-999").plannedAgainst, "the plan stamp of ticket A11-999") }).entries;
   assert.deepEqual([stamped.movedFor, stamped.movedTold], [undefined, undefined]);
 });
 
 test("HEY-444: a planner's round that amends a plan keeps the moves that plan was told of", () => {
   const { context, store, entry } = movedPool(branchWith(), { "A11-999": [PREDICT] });
   const read = { updatedAt: null, hash: "h", description: "", readAt: 0 };
-  const stamp = { ...entry("A11-999").plannedAgainst!, told: ["a@1"] };
+  const stamp = { ...present(entry("A11-999").plannedAgainst, "the plan stamp of ticket A11-999"), told: ["a@1"] };
   store.set({ ...store.get(), entries: [{ ...entry("A11-999"), plannedAgainst: stamp }] });
   assert.deepEqual(movedFieldsOf(context, { key: "A11-999", moves: [], narrowings: [], briefed: undefined }, read).told, ["a@1"]);
 });

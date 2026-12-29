@@ -1,11 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
+import { present } from "../../../src/lib/present.ts";
 import { answerOf, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { card, head, pageOn, posts } from "./plugins-harness.tsx";
 
 /** A plugin's secret is typed in a write-only field, sent once, and never drawn again. */
 const TOKEN = "lin_api_typedonceSECRET";
 const field = () => within(card("Tracker")).getByLabelText("Set key.path:") as HTMLInputElement;
+const around = (element: HTMLElement): HTMLElement => present(element.parentElement, "the element around the text");
 const secrets = (fetchWith: Parameters<typeof posts>[0]) => posts(fetchWith).filter(({ path }) => path.endsWith("/api/plugins/secret")).map(({ body }) => body);
 
 describe("a secret typed on the page", () => {
@@ -40,7 +42,7 @@ describe("a secret typed on the page", () => {
     fireEvent.change(field(), { target: { value: "two words" } });
     fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
     const alert = await screen.findByText(/Nothing was changed\./);
-    expect(alert.parentElement!.textContent).toContain("the secret must be one line with no space");
+    expect(around(alert).textContent).toContain("the secret must be one line with no space");
   });
 
   it("says when no check ran because the plugin is not enabled", async () => {
@@ -48,7 +50,7 @@ describe("a secret typed on the page", () => {
     fireEvent.change(field(), { target: { value: TOKEN } });
     fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
     const stored = await screen.findByText(/Stored key\.path of linear/);
-    expect(stored.parentElement!.textContent).toContain("No check of linear ran: it runs once linear is enabled.");
+    expect(around(stored).textContent).toContain("No check of linear ran: it runs once linear is enabled.");
   });
 
   it("offers Install for a plugin whose secrets the page takes, and draws its field only once it is installed, with the command alone before", async () => {
@@ -75,7 +77,7 @@ describe("a secret typed on the page", () => {
     fireEvent.change(field(), { target: { value: TOKEN } });
     fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
     const heading = await screen.findByText("Stored key.path of linear.");
-    const banner = heading.closest("[role=status]")!;
+    const banner = present(heading.closest("[role=status]"), "the status banner around the heading");
     expect(banner.textContent).toContain(unread);
     expect(banner.textContent).not.toContain("No check of linear ran");
   });

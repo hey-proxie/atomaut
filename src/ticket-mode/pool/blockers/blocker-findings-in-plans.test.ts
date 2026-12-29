@@ -15,6 +15,7 @@ import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { learnsLine } from "../../board-view/ticket-change.ts";
@@ -76,7 +77,7 @@ test("A11-207: a plan that misses a blocker pull request is sent back once in it
   await end();
   assert.equal(made.entry("NBF-1").phase, "queued", "and attached");
   assert.equal(made.entry("NBF-1").outcome, undefined, "with no Needs you");
-  assert.equal(world.files.get("NBF-1")!.size, 1);
+  assert.equal(present(world.files.get("NBF-1"), "the files of ticket NBF-1").size, 1);
 });
 
 test("A11-207: a second miss is sent back to the planner by the board (A11-484), naming the pull request and that one automatic retry was made", async () => {
@@ -89,7 +90,7 @@ test("A11-207: a second miss is sent back to the planner by the board (A11-484),
   const reason = sentBackWords(directory);
   assert.ok(reason.includes(`has no "## What the blockers found" section, though it was given what its blockers' pull requests found (${ANNOUNCEMENT_PULL})`), reason);
   assert.ok(reason.includes(`One automatic retry was made, naming ${ANNOUNCEMENT_PULL}, and the plan still misses ${ANNOUNCEMENT_PULL}`), reason);
-  assert.equal(world.files.get("NBF-1")!.size, 0, "nothing is attached");
+  assert.equal(present(world.files.get("NBF-1"), "the files of ticket NBF-1").size, 0, "nothing is attached");
   const other = await plannedWithFindings("## What the blockers found\n\n- https://github.com/a11ign/announcement-emulator/pull/33: not it.\n\n");
   assert.equal(stopVerdict(other.dir).code, 2);
   plannerWritesAgain(other.dir);
@@ -132,7 +133,7 @@ test("A11-207: a blocker with no pull requests needs no line: its plan with no s
   assert.equal(existsSync(join(directory, FINDINGS_RETRIED_FILE)), false);
   await end();
   assert.equal(made.entry("NBF-1").phase, "queued", "and not refused by the board either");
-  assert.equal(world.files.get("NBF-1")!.size, 1);
+  assert.equal(present(world.files.get("NBF-1"), "the files of ticket NBF-1").size, 1);
 });
 
 test("A11-207: a batch's run writes one list entry per ticket with its own plan folder, is sent back for the ticket that missed, and the board sends the run back to its planner naming it (A11-484)", async () => {
@@ -164,7 +165,7 @@ test("A11-207: a batch's run writes one list entry per ticket with its own plan 
   const words = sentBackWords(run);
   assert.match(words, new RegExp(`One automatic retry was made, naming ${ANNOUNCEMENT_PULL}, and the plan still misses ${ANNOUNCEMENT_PULL}`));
   assert.ok(!words.includes("NBF-1"), "only the ticket that missed is sent back");
-  assert.deepEqual([world.files.get("NBF-1")!.size, world.files.get("NBF-2")!.size], [0, 0], "no plan of the run is attached until the planner writes planned again (A11-288)");
+  assert.deepEqual([present(world.files.get("NBF-1"), "the files of ticket NBF-1").size, present(world.files.get("NBF-2"), "the files of ticket NBF-2").size], [0, 0], "no plan of the run is attached until the planner writes planned again (A11-288)");
 });
 
 test("a dependent planned before its blocker merged is re-planned with the findings, and its run says learns from the blocker", async () => {
@@ -202,7 +203,7 @@ test("a plan stamped and attached by another instance, that names the pull reque
   world.text.set("NBF-1", { description: FIT, updatedAt: T09 });
   world.files.set("NBF-1", new Map());
   const section = `## What the blockers found\n\n- ${ANNOUNCEMENT_PULL}: cookie dialogs drop pages, so the replay clears them first.\n\n`;
-  world.files.get("NBF-2")!.set(PLAN_NAME("NBF-2"), stampedPlan(PLAN_BODY.replace("## Paths", () => `${section}## Paths`), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2")], description: FIT }));
+  present(world.files.get("NBF-2"), "the files of ticket NBF-2").set(PLAN_NAME("NBF-2"), stampedPlan(PLAN_BODY.replace("## Paths", () => `${section}## Paths`), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2")], description: FIT }));
   const made = await queuedBehind(world, { gh });
   assert.deepEqual(made.entry("NBF-2").plannedAgainst?.named, [ANNOUNCEMENT_PULL], "the stamp is read with the pull requests the plan's section names");
   await made.pool.refreshTracker();
@@ -224,7 +225,7 @@ test("a re-plan that cannot detach the stale plan ends the run crashed, saying s
   const outcome = made.entry("NBF-2").outcome;
   assert.deepEqual([made.entry("NBF-2").phase, outcome?.kind], ["finished", "crashed"]);
   assert.equal(outcome?.kind === "crashed" ? outcome.reason : "", "its stale plan could not be written again: Linear answered 500");
-  assert.ok(world.files.get("NBF-2")!.has(PLAN_NAME("NBF-2")), "the plan is still attached");
+  assert.ok(present(world.files.get("NBF-2"), "the files of ticket NBF-2").has(PLAN_NAME("NBF-2")), "the plan is still attached");
 });
 
 test("a re-plan that fails because the network did has the transient retry, and one the tracker refused has its one retry", async () => {

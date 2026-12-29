@@ -16,7 +16,7 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
-import type { Closing, FailingOn, HeldQueue, StaysOpenCase } from "./sweep.types.ts";
+import type { Closing, CompletingSource, FailingOn, HeldQueue, StaysOpenCase } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
@@ -49,7 +49,7 @@ test("HEY-273: a checked and finished run's ticket is completed once, with the r
 test("HEY-273: a completion the tracker refuses is said and tried again at the next refresh, and does not stop another ticket's", async () => {
   const { tracker, source } = trackerOf("A-1", "A-2");
   const refusing = { on: true };
-  const board = boardOver({ ...source, complete: (key, comment) => (key === "A-1" && refusing.on ? Promise.reject(new Error("fetch failed")) : source.complete!(key, comment)) }, [runOf("A-1"), runOf("A-2")]);
+  const board = boardOver({ ...source, complete: (key, comment) => (key === "A-1" && refusing.on ? Promise.reject(new Error("fetch failed")) : source.complete(key, comment)) }, [runOf("A-1"), runOf("A-2")]);
   await board.sweep();
   assert.deepEqual(await statesOf(tracker, "A-1", "A-2"), ["unstarted", "completed"]);
   assert.ok(board.said.includes("A-1: the board could not close it, and tries again at the next refresh: fetch failed"), board.said.join("\n"));
@@ -173,7 +173,7 @@ test("HEY-273: a tracker that cannot be asked keeps the last items and says why"
   const failing: FailingOn = { on: "nothing" };
   const board = boardOver({ ...source,
     read: (key) => (failing.on === "read" ? Promise.reject(new Error("fetch failed")) : source.read(key)),
-    stateTypes: (keys) => (failing.on === "stateTypes" ? Promise.reject(new Error("fetch failed")) : source.stateTypes!(keys)) }, [runOf("A-1")]);
+    stateTypes: (keys) => (failing.on === "stateTypes" ? Promise.reject(new Error("fetch failed")) : source.stateTypes(keys)) }, [runOf("A-1")]);
   await board.sweep();
   const before = board.items();
   assert.equal(before.length, 1);
@@ -331,7 +331,7 @@ test("HEY-385: a ticket whose checks are not listed yet, or whose run did not sa
 function trackerOf(...keys: string[]) {
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
   const completed: [string, string][] = [];
-  const source: TicketSource = { ...tracker, complete: (key, comment) => {
+  const source: CompletingSource = { ...tracker, complete: (key, comment) => {
     completed.push([key, comment]);
     return tracker.complete(key, comment);
   } };

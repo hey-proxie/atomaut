@@ -25,7 +25,7 @@ export const isUnknown = (process: RunProcess, resource: HoldResource): boolean 
 export function unreadAtWork(resource: HoldResource, processes: readonly RunProcess[], tallyOf: TallyOf): RunProcess[] {
   const hasRisen = (process: RunProcess): boolean => {
     const { ticks, ticksFrom } = tallyOf(process);
-    return ticks! > ticksFrom!;
+    return ticks !== null && ticksFrom !== null && ticks > ticksFrom;
   };
   return processes.filter((process) => isUnknown(process, resource) && (!hasStat(process) || hasRisen(process)));
 }

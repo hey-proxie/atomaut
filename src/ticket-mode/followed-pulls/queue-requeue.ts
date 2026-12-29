@@ -14,11 +14,12 @@ import { readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import type { ReadJob } from "../pr-state-machine/merge-queue-types.types.ts";
 import { armBotRefusal, holdRefusal, readRemovalFailure } from "../queue-returns/asks.ts";
-import type { QueueReturn, ReturnOutcome } from "../queue-returns/queue-returns.types.ts";
+import type { ReturnOutcome, UnstartedReturn } from "../queue-returns/queue-returns.types.ts";
 import { judgeRemoval, returnToQueue } from "../queue-returns/returns.ts";
-import { unstartedWords } from "../queue-returns/unstarted.ts";
+import { isForUnstartedJobs, unstartedWords } from "../queue-returns/unstarted.ts";
+import type { FollowedRead } from "./problem.types.ts";
 import { ejectionOf, ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
-import type { QueueLook, QueueWatch } from "./queue-removal.types.ts";
+import type { QueuedRead, QueueLook, QueueWatch } from "./queue-removal.types.ts";
 import type { RemovalRead, Watch, WatchQueueInput } from "./queue-requeue.types.ts";
 import { isFollowedPull, JOBS_UNREAD, keepQueue } from "./store.ts";
 
@@ -32,32 +33,39 @@ import { isFollowedPull, JOBS_UNREAD, keepQueue } from "./store.ts";
  * @param found.retryMs how long a failed read of the run, or a refused ask, waits
  */
 export async function watchQueue(context: PoolContext, url: string, { read, kept, retryMs }: WatchQueueInput): Promise<QueueWatch | undefined> {
-  const { queue } = read.feedback;
-  if (queue === undefined) return kept === undefined ? undefined : watchAt(kept, read.state.head);
+  if (!hasQueue(read)) return kept === undefined ? undefined : watchAt(kept, read.state.head);
   const watch: Watch = { context, url, retryMs, look: { read, canAsk: context.codeHost.requestStackMerge !== undefined, now: context.now() } };
   const removal = notedRemoval(watchAt(kept, read.state.head), read.feedback);
   return withTold(await answered(watch, removal), watch.look);
 }
 
+/** Whether the host said, in `read`, what the merge queue did to the pull request. */
+const hasQueue = (read: FollowedRead): read is QueuedRead => read.feedback.queue !== undefined;
+
 /** The record after the reads and the ask that `watch` owes, from the `record` at this head. */
 async function answered(watch: Watch, record: QueueWatch): Promise<QueueWatch> {
-  const ejection = ejectionOf(watch.look.read.feedback.queue!);
-  const judged = ejection === null ? undefined : await judge(watch, record.head, ejection);
-  if (judged?.entry?.unstarted !== undefined) return returned(watch, record, judged.entry);
-  const known = ejection === null ? record : await withFailure(watch, record, { removal: ejection, read: judged!.read });
-  const owed = requeueOwed(known, watch.look);
-  return owed === null ? known : requeue(watch, known, owed.after);
+  const ejection = ejectionOf(watch.look.read.feedback.queue);
+  if (ejection === null) return askedIfOwed(watch, record);
+  const { entry, read } = await judge(watch, record.head, ejection);
+  if (isForUnstartedJobs(entry)) return returned(watch, record, entry);
+  return askedIfOwed(watch, await withFailure(watch, record, { removal: ejection, read }));
+}
+
+/** The `record` after the ask that `watch` owes on it, or as it is when none is owed. */
+async function askedIfOwed(watch: Watch, record: QueueWatch): Promise<QueueWatch> {
+  const owed = requeueOwed(record, watch.look);
+  return owed === null ? record : requeue(watch, record, owed.after);
 }
 
 /** Judge the `removal` of the pull request (`url`) watched on `context` at `head`: whether GitHub could not start its jobs (HEY-545). */
 const judge = ({ context, url }: Watch, head: string, removal: QueueRemoval) => judgeRemoval(context, { url, head, removal }, () => readRemovalFailure(context, url, removal));
 
 /** On this `watch`, the `record` of a removal for jobs GitHub could not start, after the pull request was put back once for its head, or not (`entry`, what is kept of it). */
-async function returned(watch: Watch, record: QueueWatch, entry: QueueReturn): Promise<QueueWatch> {
+async function returned(watch: Watch, record: QueueWatch, entry: UnstartedReturn): Promise<QueueWatch> {
   const { context, url, look } = watch;
   const isStillOwed = () => isFollowedPull(context.settings.stateDir, url);
   const outcome = await returnToQueue({ context, url, read: look.read.feedback, entry, lead: "followed:", isStillOwed });
-  return { ...withoutKeys(record, "refused", "readRetryAt"), removedAt: entry.at, failed: unstartedWords(entry.unstarted!), ...saidOf(outcome, entry.at) };
+  return { ...withoutKeys(record, "refused", "readRetryAt"), removedAt: entry.at, failed: unstartedWords(entry.unstarted), ...saidOf(outcome, entry.at) };
 }
 
 /** What the record keeps of the `outcome` for the removal at `after`. PURE. */
@@ -78,7 +86,7 @@ function withTold(record: QueueWatch, look: QueueLook): QueueWatch {
 async function withFailure(watch: Watch, record: QueueWatch, { removal, read }: RemovalRead): Promise<QueueWatch> {
   const { context, url, look, retryMs } = watch;
   if (hasFailure(record, removal, look.now)) return record;
-  const { failure, jobs } = await readFailed(context, url, { removal, count: ejections(look.read.feedback.queue!), prior: undefined, ...(read !== undefined && { read }) });
+  const { failure, jobs } = await readFailed(context, url, { removal, count: ejections(look.read.feedback.queue), prior: undefined, ...(read !== undefined && { read }) });
   const rest = withoutKeys(record, "readRetryAt");
   if (failure === null) return { ...rest, removedAt: removal.at, failed: { unreadable: JOBS_UNREAD }, readRetryAt: look.now + retryMs };
   return { ...rest, removedAt: removal.at, failed: jobs.length === 0 ? "its run names no failed job" : jobs.map(failedWords).join("; ") };

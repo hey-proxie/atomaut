@@ -2,10 +2,11 @@
  * Whether a release holds each merge that open After-merge checks wait on (HEY-469), read through the code host's optional `readReleasesHolding`. A repository is asked at most once every {@link RELEASES_EVERY_MS}, with all its waiting commits at once, and a commit read as held is never asked about again.
  * The reading says nothing, and the hour decides, for a repository with no releases, a read that failed, a commit that could not be compared or was not named, and a host without the operation. A repository that publishes releases holds a merge only once a release does.
  */
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { isPastGrace, otherRepositoryOf } from "./installed.ts";
 import type { Merge } from "./installed.types.ts";
-import type { AskedAgain, AskedReleases, DueMerges, Released, ReleaseMemory, ReleaseReads } from "./release-reading.types.ts";
+import type { AskedAgain, AskedReleases, DueMerges, Released, ReleaseMemory, ReleaseReads, ReleasesOffered } from "./release-reading.types.ts";
 
 /** A repository's releases, and a pull request's merge commit, are asked for at most this often. */
 export const RELEASES_EVERY_MS = 60_000;
@@ -29,7 +30,7 @@ async function readAfter(before: Promise<unknown>, context: ReleaseReads, due: D
 
 /** Ask `context` what `merges` and `awaited` still need and answer for any merge. Merges into the tool's own repository, any of `merges` that already counts as installed and any of `awaited` that a release holds are not asked about. */
 async function readDue(context: ReleaseReads, { merges, awaited }: DueMerges): Promise<Released> {
-  if (context.codeHost.readReleasesHolding === undefined) return () => undefined;
+  if (!canReadReleases(context)) return () => undefined;
   const unsettled = [...merges.filter((merge) => !isSettled(context, merge)), ...awaited.filter((merge) => verdictOf(context, merge) !== true)];
   const waiting = unsettled.filter((merge) => otherRepositoryOf(merge, context.own) !== null);
   await Promise.all(waiting.map((merge) => readCommit(context, merge)));
@@ -37,6 +38,9 @@ async function readDue(context: ReleaseReads, { merges, awaited }: DueMerges): P
   await Promise.all(asks.map(([repository, commits]) => askReleases(context, repository, commits)));
   return (merge) => verdictOf(context, merge);
 }
+
+/** Whether the code host of `context` can say which commits a release holds. */
+const canReadReleases = (context: ReleaseReads): context is ReleasesOffered => hasFeatures(context.codeHost, "readReleasesHolding");
 
 /** The merge commit of the merge at `url`: the run log's `commit`, or the one `memory` holds from the code host. */
 const commitOf = ({ memory }: ReleaseReads, { url, commit }: Merge): string | null => commit ?? memory.commits.get(url)?.commit ?? null;
@@ -68,10 +72,10 @@ function wasAsked(context: ReleaseReads, merge: Merge): boolean {
 /** Ask the code host of `context` for the merge commit of `merge` when the run log has none, unless it was asked less than a minute ago. */
 async function readCommit(context: ReleaseReads, merge: Merge): Promise<void> {
   const { codeHost, memory, now } = context;
-  if (commitOf(context, merge) !== null || codeHost.readPullMerge === undefined || isRecent(context, memory.commits.get(merge.url)?.at)) return;
+  if (commitOf(context, merge) !== null || !hasFeatures(codeHost, "readPullMerge") || isRecent(context, memory.commits.get(merge.url)?.at)) return;
   memory.commits.set(merge.url, { at: now(), commit: null });
   const words = `the merge commit of ${merge.url} could not be read for the After-merge checks that wait for its release`;
-  const answer = await saidOrMissed(context, { key: `release-merge ${merge.url}`, words, read: () => codeHost.readPullMerge!(merge.url) });
+  const answer = await saidOrMissed(context, { key: `release-merge ${merge.url}`, words, read: () => codeHost.readPullMerge(merge.url) });
   if (answer !== null) memory.commits.set(merge.url, { at: now(), commit: answer.mergeCommit });
 }
 
@@ -88,13 +92,13 @@ function addCommit(byRepository: Map<string, Set<string>>, repository: string | 
 }
 
 /** Ask through `context` which of `commits` a release of `repository` holds, unless the repository was asked less than a minute ago. */
-async function askReleases(context: ReleaseReads, repository: string, commits: ReadonlySet<string>): Promise<void> {
+async function askReleases(context: ReleasesOffered, repository: string, commits: ReadonlySet<string>): Promise<void> {
   const { codeHost, memory, now } = context;
   const before = memory.asked.get(repository);
   if (isRecent(context, before?.at)) return;
   const asked = [...commits];
   const words = `the releases of ${repository} could not be read for the After-merge checks that wait for one`;
-  const answer = await saidOrMissed(context, { key: `releases ${repository}`, words, read: () => codeHost.readReleasesHolding!(repository, asked) });
+  const answer = await saidOrMissed(context, { key: `releases ${repository}`, words, read: () => codeHost.readReleasesHolding(repository, asked) });
   memory.asked.set(repository, withSilentKept({ at: now(), commits: asked, answer }, before));
   const held = answer?.held ?? [];
   for (const commit of held) memory.held.add(`${repository} ${commit}`);

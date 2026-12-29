@@ -10,6 +10,8 @@ const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G:
 export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
 /** The cores a wide run held as it started, beside `$ATOMAUT_BUDGET_JOBS`, which for one is its workers: what a command that shares those cores out reads (HEY-528). */
 export const CORES_ENV = "ATOMAUT_BUDGET_CORES";
+/** The fewest workers a wide run starts, though it holds one core as it starts: its pool is fixed for the whole run, and the cores it is given later need workers (HEY-552). */
+export const WIDE_LEAST_WORKERS = 4;
 /** The memory of the share a command run under one has. */
 export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
 /** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
@@ -28,7 +30,7 @@ export function requestOf(argv: readonly string[]): BudgetRequest | string {
   const wrong = wrongLeast(commandArguments, amounts);
   if (wrong !== null) return wrong;
   const words = commandArguments.filter((each) => !each.startsWith("--"));
-  return { ...amounts, name: flag(commandArguments, "name"), wait: commandArguments.includes("--wait"), single: commandArguments.includes("--single"), elastic: commandArguments.includes("--elastic"), ...(commandArguments.includes("--wide") && { wide: true }), json: commandArguments.includes("--json"), words, command: argv.slice(commandArguments.length + 1) };
+  return { ...amounts, name: flag(commandArguments, "name"), wait: commandArguments.includes("--wait"), single: commandArguments.includes("--single"), elastic: commandArguments.includes("--elastic"), ...(commandArguments.includes("--wide") && { wide: true }), ...(commandArguments.includes("--suite") && { wide: true, suite: true }), json: commandArguments.includes("--json"), words, command: argv.slice(commandArguments.length + 1) };
 }
 
 /** Why the `--min-jobs` of `commandArguments`, read as `minJobs` beside `jobs`, cannot stand with the rest, or null. PURE. */

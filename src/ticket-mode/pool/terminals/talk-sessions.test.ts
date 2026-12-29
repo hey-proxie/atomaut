@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { PullState } from "../../../plugins/contracts/tracker-records.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
@@ -41,7 +42,7 @@ test("a person who talks to a finished draft's run resumes its own session, told
   pool.talk("NBF-1");
   assert.equal(entry("NBF-1").talk, true);
   await pool.tick();
-  const start = fakeHerdr.calls.find((arguments_) => arguments_.includes("start"))!;
+  const start = present(fakeHerdr.calls.find((arguments_) => arguments_.includes("start")), "the herdr call starting the talk run");
   const tail = start.slice(start.indexOf("--") + 1);
   assert.match(tail[0], /^A person has opened this session to talk to you\./);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);

@@ -15,6 +15,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import type { CodeHost } from "../../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
@@ -77,7 +78,7 @@ test("preflight: a failing command holds every start, the runs stay Queued, and 
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((k) => entry(k).phase), ["queued", "queued"]);
   assert.ok(fakeHerdr.calls.every((arguments_) => !arguments_.includes("start")), "no worker was started");
-  assert.deepEqual({ ...pool.held()!, since: 0 }, { name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 0 });
+  assert.deepEqual({ ...present(pool.held(), "the hold the pool placed on starts"), since: 0 }, { name: "fontawesome login", reason: "EXPIRED: run assume repo-resources", since: 0 });
 });
 
 test("preflight: a command that passes starts the runs, and a pass stands, so the command is not run at every tick", async () => {
@@ -264,7 +265,7 @@ test("HEY-406: a Grill writes its answers when all that changed while it ran is 
   fixture.store.set(withBoardRecord(fixture.store.get(), "NBF-1", "Arm it."));
   await grillEnds(fixture, { kind: "decided", ticket: "NBF-1" }, "## Decisions\n\n**Sort?** Yes.\n");
   assert.deepEqual([fixture.run().failure, fixture.written.length], [undefined, 1]);
-  assert.match(fixture.written[0].text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
+  assert.match(present(fixture.written[0].text.description, "the ticket description the board wrote"), /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
   assert.equal("boardRecords" in shownWriter(fixture.run()), false, "the page is not sent the record");
 });
 

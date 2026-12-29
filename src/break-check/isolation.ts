@@ -50,7 +50,7 @@ export async function isolationOf({ directory, root, job, isSandboxed, folder, l
 
 /** The environment changes, as `env` takes them, that close the ways out of `environment` and give a run `home` and `temporary`. PURE. */
 export function closedEnvironment(environment: NodeJS.ProcessEnv, home: string, temporary: string): string[] {
-  const named = Object.keys(environment).filter((name) => TOOL_PREFIX.test(name) && NAMES_A_PATH.test(environment[name]!));
+  const named = Object.entries(environment).filter(([name, value]) => value !== undefined && TOOL_PREFIX.test(name) && NAMES_A_PATH.test(value)).map(([name]) => name);
   const unset = [...WAYS_OUT, ...named].flatMap((name) => ["-u", name]);
   return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`, `COREPACK_HOME=${corepackFolderOf(environment)}`, ...pnpmHomesOf(environment).map((folder) => `PNPM_HOME=${folder}`), NO_FETCH, ...NO_INSTALL_CHECK];
 }

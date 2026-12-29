@@ -1,4 +1,5 @@
 /** What the tests of a parked needs-human run share (A11-258, HEY-108): a pool over the in-memory tracker and code host, and the run NBF-1 parked on a question. */
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -43,7 +44,7 @@ export function seedMerged(codeHost: World["codeHost"], url: string, body: strin
 
 /** The pull request at `url`, as `codeHost` holds it in the `state` of `held`, with the `body` of `held`. */
 export function seedPullAt(codeHost: World["codeHost"], url: string, held: SeededPull): void {
-  const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
+  const [, repository, number] = present(/github\.com\/(.+)\/pull\/(\d+)$/.exec(url), "the repository and number in the url");
   const { body, state } = held;
   codeHost.seedPull(repository, Number(number), { state, body, findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
 }

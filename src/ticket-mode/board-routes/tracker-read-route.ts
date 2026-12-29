@@ -12,6 +12,8 @@
  */
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket, TicketComment } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import type { Answer } from "./index.types.ts";
 import type { TicketTextRead, TrackerReadDependencies, TrackerReadRequest } from "./tracker-read-route.types.ts";
@@ -45,12 +47,12 @@ async function answerOf(source: TicketSource, key: string, ticket: Ticket | null
 
 /** `key`'s comments through `source`, oldest first; null when the source reads none. */
 const commentsOf = (source: TicketSource, key: string): Promise<Pick<TicketTextRead, "comments" | "commentsFailure">> =>
-  source.readComments === undefined ? Promise.resolve({ comments: null }) : readCommentsOf(source, key);
+  hasFeatures(source, "readComments") ? readCommentsOf(source, key) : Promise.resolve({ comments: null });
 
 /** `key`'s comments through `source`'s `readComments`, oldest first; null with the tracker's first line when it refused them. */
-async function readCommentsOf(source: TicketSource, key: string): Promise<Pick<TicketTextRead, "comments" | "commentsFailure">> {
+async function readCommentsOf(source: Offering<TicketSource, "readComments">, key: string): Promise<Pick<TicketTextRead, "comments" | "commentsFailure">> {
   try {
-    const { comments, complete } = await source.readComments!(key);
+    const { comments, complete } = await source.readComments(key);
     return { comments: { items: oldestFirst(comments), complete } };
   } catch (error) {
     return { comments: null, commentsFailure: firstLine(error) };

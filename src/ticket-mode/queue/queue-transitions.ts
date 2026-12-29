@@ -5,6 +5,7 @@ import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { conflictingPulls } from "../board-view/pull-conflict.ts";
 import { runActions } from "../board-view/pull-status-and-notes/run-actions.ts";
+import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
@@ -13,10 +14,11 @@ import { BACKGROUND_GONE, BACKGROUND_GONE_MS, find, isLive, isReviewable, isWrit
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
-import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
+import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartAnywayOptions, StartingOptions, WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import { isSlotFree, restartSlotClock, withoutSlotMark, withSlotMark } from "./slot-free-wait.ts";
+import { startAnywayRefusal } from "./start-anyway-refusal.ts";
 export { hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 export { markPublishRunning, markPublishStarting, observePublish, publishDone, publishFailed, queuePublish } from "./queue-transitions/publish-runs.ts";
@@ -84,18 +86,32 @@ function conflictToCarry(entry: Entry): string | null {
 
 /**
  * A person started a queued run anyway, past the overlap it is Blocked on: it starts beside the run that holds a path it shares, as a live
- * run would, and the overlap is recorded as overridden on the run. Refused, naming why, when the run is not queued or nothing overlaps it now, since it
- * starts on its own; and when it waits on a ticket or its plan, which this does not pass.
+ * run would, and the overlap is recorded as overridden on the run. Refused, naming why, when the run is not queued or nothing overlaps it now; and when
+ * it waits on a ticket or its plan, which this does not pass. A refusal says what holds the run, and for a ticket the call that ends the wait ({@link startAnywayRefusal}).
  * @param queue the board's queue
  * @param key the ticket of the queued run
  * @param now the time it is started past the overlap
  */
 export function startAnyway(queue: Queue, key: string, now: number): Queue {
+  return startAnywayWith(queue, key, { now, canUnlink: true });
+}
+
+/**
+ * {@link startAnyway}, with a refusal worded for the tracker in use: one that cannot remove a relation is not offered `unlink`.
+ * @param queue the board's queue
+ * @param key the ticket of the queued run
+ * @param options the time it is started, and what the tracker can do
+ * @param options.now the time it is started past the overlap
+ * @param options.canUnlink whether the tracker can remove a relation
+ */
+export function startAnywayWith(queue: Queue, key: string, { now, canUnlink }: StartAnywayOptions): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "queued") throw new Error(`${key} is not queued, so there is no overlap to start past`);
   const held = heldOverlap(entry, queue.entries);
-  if (held === null) throw new Error(`nothing overlaps ${key} now, so there is no overlap to start past`);
-  if (!runActions(entry, undefined, queue.entries).includes("start-anyway")) throw new Error(`${key} waits on a ticket or its plan, which Start anyway does not pass`);
+  if (held === null) throw new Error(startAnywayRefusal(entry, queue.entries, { isOverlapped: false, canUnlink }));
+  if (!runActions(entry, undefined, queue.entries).includes("start-anyway")) {
+    throw new Error(waitsOn(entry, queue.entries).length > 0 ? startAnywayRefusal(entry, queue.entries, { isOverlapped: true, canUnlink }) : `${key} waits on a ticket or its plan, which Start anyway does not pass`);
+  }
   return replace(queue, key, (each) => ({ ...each, overlapOverride: { ...held, at: now } }));
 }
 

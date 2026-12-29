@@ -1,4 +1,5 @@
 /** Made CPU profiles for the naming and watcher tests. */
+import { present } from "../../lib/present.ts";
 import type { CpuProfile } from "./loop-holds.types.ts";
 import type { MadeNode, MadeSample } from "./profile-fixture.test.support.types.ts";
 
@@ -40,7 +41,7 @@ export function profileOf(samples: readonly MadeSample[]): CpuProfile {
 /** A `stack` written leaf first, as the path of its functions from the root. */
 function pathOf(stack: string): string[] {
   const frames = stack.split(" > ");
-  return [...frames, ...(CALLERS[frames.at(-1)!] ?? [])].toReversed();
+  return [...frames, ...(CALLERS[present(frames.at(-1), "the last frame of the stack")] ?? [])].toReversed();
 }
 
 /** The nodes of a made profile, made as their paths are asked for. */
@@ -51,12 +52,12 @@ class MadeTree {
   nodeOf(path: readonly string[]): number {
     if (path.length === 0) return 1;
     const key = path.join(">");
-    return this.#made.get(key) ?? this.#made.set(key, this.#make(path)).get(key)!;
+    return this.#made.get(key) ?? present(this.#made.set(key, this.#make(path)).get(key), "the node made for the path");
   }
 
   #make(path: readonly string[]): number {
     const parent = this.nodeOf(path.slice(0, -1));
-    const [functionName, url, lineNumber] = FUNCTIONS[path.at(-1)!];
+    const [functionName, url, lineNumber] = FUNCTIONS[present(path.at(-1), "the last function of the call path")];
     const id = this.nodes.length + 1;
     this.nodes.push({ id, callFrame: { functionName, url, lineNumber }, children: [] });
     this.nodes[parent - 1].children.push(id);

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
@@ -79,7 +80,7 @@ function assertNoSessionWait(run: Planning, keys: readonly string[] = [KEY]): vo
  * @param run the planning run whose prompts are read
  */
 function assertConversionPrompt(run: Planning): void {
-  const prompt = run.prompts().at(-1)!;
+  const prompt = present(run.prompts().at(-1), "the last prompt of the planning run");
   assert.match(prompt, /send-back 2 of 2\)/);
   assert.ok(prompt.includes(CONVERT_TO_AGENT), "the prompt asks the planner to convert the refused checks to agent checks");
   assert.ok(!prompt.includes("\n"), "on one line, as every board prompt is");
@@ -218,8 +219,8 @@ test("A11-484, A11-493: other send-backs before it never cost an After-merge che
   for (let n = 1; n <= MAX_SEND_BACKS; n += 1) await run.writes({ [KEY]: UNHELD_MOVE });
   await run.writes({ [KEY]: TOO_LONG });
   assert.equal(run.prompts().length, MAX_SEND_BACKS + 1, "the planner is prompted with it");
-  assert.match(run.prompts().at(-1)!, /send-back 1 of 2\): NBF-1: .*gives evidence of 250 characters/);
-  assert.ok(!run.prompts().at(-1)!.includes(CONVERT_TO_AGENT), "the first of its rounds only fixes the format");
+  assert.match(present(run.prompts().at(-1), "the last prompt of the planning run"), /send-back 1 of 2\): NBF-1: .*gives evidence of 250 characters/);
+  assert.ok(!present(run.prompts().at(-1), "the last prompt of the planning run").includes(CONVERT_TO_AGENT), "the first of its rounds only fixes the format");
   assert.deepEqual([waitingRuns(run.store.get()).length, run.entry().outcome], [0, undefined], "no session wait, and no Needs you");
   assert.deepEqual([run.sent().count, run.sent().afterMerge], [MAX_SEND_BACKS + 1, 1]);
   await run.writes({ [KEY]: TOO_LONG });
@@ -302,7 +303,7 @@ test("A11-493: a batch whose section is refused three times ends the refused mem
   const run = await planning({ batch: true, spent: true });
   for (let n = 1; n <= MAX_SEND_BACKS; n += 1) await run.writes({ [KEY]: GOOD, [OTHER]: TOO_LONG });
   assertConversionPrompt(run);
-  assert.match(run.prompts().at(-1)!, /NBF-2: .*gives evidence of 250 characters/);
+  assert.match(present(run.prompts().at(-1), "the last prompt of the planning run"), /NBF-2: .*gives evidence of 250 characters/);
   await run.writes({ [KEY]: GOOD, [OTHER]: TOO_LONG });
   assert.equal(run.prompts().length, MAX_SEND_BACKS);
   assert.deepEqual(run.attached, [KEY], "the good plan is attached");

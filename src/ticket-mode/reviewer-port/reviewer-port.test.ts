@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
@@ -130,7 +131,7 @@ function setup(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets: Re
   const fakeHerdr = herdr(status);
   const pool = createSettledPool(store, { settings, source, codeHost: github.codeHost, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {},
     pluginRecord: join(root, "no-plugin-record.json"), reviewer: reviewerOver(port) });
-  const entry = (key: string) => queue.entries.find((queued) => queued.ticket.key === key)!;
+  const entry = (key: string) => present(queue.entries.find((queued) => queued.ticket.key === key), "the queue entry of the given ticket");
   return { settings, pool, status, fakeHerdr, entry, root };
 }
 
@@ -164,7 +165,7 @@ function assertResumedRound(made: Made): void {
   const run = made.entry("NBF-1");
   assert.deepEqual([run.phase, run.rounds], ["running", 1]);
   assert.equal(run.feedback, `${REVIEWER_LOGIN} requested changes on ${PR_URL} at h1: fix what its review found, then push.`);
-  const start = made.fakeHerdr.calls.find((arguments_) => arguments_.includes("start"))!;
+  const start = present(made.fakeHerdr.calls.find((arguments_) => arguments_.includes("start")), "the herdr start call of the board");
   const tail = start.slice(start.indexOf("--") + 1);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"], "the same worker's session");
   const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");

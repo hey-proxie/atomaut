@@ -130,7 +130,7 @@ function nameOfCommand({ root, tree }: Command): string {
 export const shownCommand = (line: string): string => clip(oneLine(askedOf(line)));
 
 /** What the shell whose command line is `line` was asked to run, with the quoting of its `eval` undone, else the whole `line`. */
-const askedOf = (line: string): string => ASKED.exec(line)?.[1]!.replaceAll(`'"'"'`, "'") ?? line;
+const askedOf = (line: string): string => ASKED.exec(line)?.[1].replaceAll(`'"'"'`, "'") ?? line;
 
 /** The open children of `command`, grouped by program. */
 function openChildren(command: Command): string {

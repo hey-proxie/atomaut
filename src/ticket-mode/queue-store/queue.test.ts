@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
@@ -12,7 +13,7 @@ import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
 import { batchPlanDone, finish, markResumed, markRunning, markStarting, observe, park, pauseQueue, planDone, publishDone, queuePublish, recordBlockers, recordPullStates, recordRepos, recordTrackerStates, resumeQueue, setMax, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue } from "./queue.ts";
 
-const at = (q: Queue, key: string) => q.entries.find((entry) => entry.ticket.key === key)!;
+const at = (q: Queue, key: string) => present(q.entries.find((entry) => entry.ticket.key === key), "the queue entry at the given key");
 
 const replaceEntry = (queue: Queue, fields: Partial<Queue["entries"][number]>): Queue => ({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ...fields })) });
 
@@ -63,7 +64,7 @@ test("the tickets one press of Queue plans first are one batch, of 8 at most in 
   const tickets = Array.from({ length: 10 }, (_, i) => ticket(`T${i + 1}`));
   let queue = enqueue(emptyQueue(3), [ticket("OLD")], { choice, now: 1, planFirst: { keys: new Set(["OLD"]), ...batched } });
   queue = enqueue(queue, [ticket("OLD"), ...tickets, ticket("WORK")], { choice, now: 2, planFirst: { keys: new Set(["OLD", ...tickets.map((t) => t.key)]), ...batched } });
-  const batchOf = (key: string) => queue.entries.find((entry) => entry.ticket.key === key)!.batch;
+  const batchOf = (key: string) => present(queue.entries.find((entry) => entry.ticket.key === key), "the queue entry of the batch key").batch;
   assert.equal(PLAN_BATCH_MAX, 8);
   assert.deepEqual(tickets.slice(0, 8).map((t) => batchOf(t.key)), Array.from({ length: 8 }, () => "b2-0"), "the first 8, in queue order");
   assert.deepEqual(tickets.slice(8).map((t) => batchOf(t.key)), ["b2-1", "b2-1"], "the rest are the next run");
@@ -131,7 +132,7 @@ test("a ticket of a batch leaves it when it starts alone, when its plan is attac
     { phase: "queued", batch: undefined, plan: undefined, planned: true, plannedRepo: "nbl-ui-netbox", blockers: undefined });
   assert.deepEqual(unreadBlockerKeys(done), ["A"], "its blockers are read again, since its batch's order was just recorded");
   assert.equal(batchPlanDone(queue, "B", { repo: null }).entries[1].plannedRepo, undefined, "a ticket the planner named no repository for records none");
-  const retried = retry(finish(queue, "B", { outcome: { kind: "crashed", reason: "gone" }, now: 3 }), "B", { now: 4 }).entries.find((entry) => entry.ticket.key === "B")!;
+  const retried = present(retry(finish(queue, "B", { outcome: { kind: "crashed", reason: "gone" }, now: 3 }), "B", { now: 4 }).entries.find((entry) => entry.ticket.key === "B"), "the retried queue entry of ticket B");
   assert.deepEqual([retried.batch, retried.plan], [undefined, planChoice], "a retried ticket of a batch is planned again, alone");
 });
 
@@ -229,8 +230,8 @@ test("finished runs are read from the tracker until it settles their ticket, and
   queue = finish(queue, "NBF-2", { outcome: { kind: "needs-human", reason: "r" }, now: 5 });
   assert.deepEqual(unsettledKeys(queue), ["NBF-1", "NBF-2"], "NBF-3 is still queued");
   queue = recordTrackerStates(queue, new Map([["NBF-1", "completed"], ["NBF-2", "started"], ["NBF-3", "completed"]]));
-  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-1")!.trackerState, "completed");
-  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-3")!.trackerState, undefined, "a queued run takes no tracker state");
+  assert.equal(present(queue.entries.find((entry) => entry.ticket.key === "NBF-1"), "the queue entry of NBF-1").trackerState, "completed");
+  assert.equal(present(queue.entries.find((entry) => entry.ticket.key === "NBF-3"), "the queue entry of NBF-3").trackerState, undefined, "a queued run takes no tracker state");
   assert.deepEqual(unsettledKeys(queue), ["NBF-2"], "a completed ticket is not asked about again");
 });
 
@@ -239,10 +240,10 @@ test("a finished run records its pull requests' states, and one they settle is n
   let queue: Queue = enqueue(emptyQueue(3), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "opus", effort: "high" }, now: 0 });
   queue = finish(queue, "NBF-1", { outcome: { kind: "draft-pr", prs: [{ repo: "nbl-ui-platform-libs", url }] }, now: 5 });
   queue = recordPullStates(queue, new Map([["NBF-1", { [url]: "open" as const }], ["NBF-2", { [url]: "merged" as const }]]));
-  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-2")!.pullStates, undefined, "a queued run takes no pull request states");
+  assert.equal(present(queue.entries.find((entry) => entry.ticket.key === "NBF-2"), "the queue entry of NBF-2").pullStates, undefined, "a queued run takes no pull request states");
   assert.deepEqual(unsettledKeys(queue), ["NBF-1"], "an open pull request is asked about again");
   queue = recordPullStates(queue, new Map([["NBF-1", { [url]: "merged" as const }]]));
-  assert.deepEqual(queue.entries.find((entry) => entry.ticket.key === "NBF-1")!.pullStates, { [url]: "merged" });
+  assert.deepEqual(present(queue.entries.find((entry) => entry.ticket.key === "NBF-1"), "the queue entry of NBF-1").pullStates, { [url]: "merged" });
   assert.deepEqual(unsettledKeys(queue), [], "a merged one is not");
 });
 
@@ -250,7 +251,7 @@ test("a parked run keeps its workspace and pane, holds no slot, and is not retri
   let queue = resumeQueue(enqueue(emptyQueue(1), [ticket("A"), ticket("B")], { choice, now: 1 }));
   queue = markRunning(markStarting(queue, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   queue = park(queue, "A", { outcome: { kind: "needs-human", reason: "which colour?" }, now: 5 });
-  const entryA = () => queue.entries.find((entry) => entry.ticket.key === "A")!;
+  const entryA = () => present(queue.entries.find((entry) => entry.ticket.key === "A"), "the queue entry of ticket A");
   assert.deepEqual([entryA().phase, entryA().workspace, entryA().pane, isParked(entryA()), isLive(entryA())], ["finished", "w1", "w1:p1", true, false]);
   assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["B"], "a parked run holds no slot");
   assert.equal(retry(queue, "A", { now: 9 }), queue, "a second workspace would take the same herdr name");
@@ -338,7 +339,7 @@ test("the live runs are the starting and running ones, a batch counted once, and
   queue = { ...queue, publish: { id: "p1", keys: [], prs: [], phase: "running", queuedAt: 4 } };
   assert.equal(liveRunCount(queue), 3);
   queue = finish(queue, "B", { outcome: { kind: "stopped" }, now: 5 });
-  assert.equal(liveRunCount({ ...queue, publish: { ...queue.publish!, phase: "finished" } }), 1);
+  assert.equal(liveRunCount({ ...queue, publish: { ...present(queue.publish, "the publish run of the queue"), phase: "finished" } }), 1);
 });
 
 test("A11-257: the queue holds a ticket with an open decision or an ungrilled screen like any other: its planner settles it", () => {

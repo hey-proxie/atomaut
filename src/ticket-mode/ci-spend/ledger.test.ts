@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { attempt } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf } from "./ledger.ts";
@@ -78,7 +79,7 @@ test("the ledger is done with an attempt once it has counted it, and not for an 
 test("a ledger written without attempts loads, and a run it holds is recorded as it is seen and adds nothing", () => inState(async (path) => {
   const old = withoutKeys(recordSettled(begun(), [macAndLinux], NOW), "attempts");
   saveLedger(path, old);
-  const loaded = loadLedger(path)!;
+  const loaded = present(loadLedger(path), "the ledger loaded from the path");
   const seen = recordSettled(loaded, [secondAttempt], NOW);
   assert.deepEqual([seen.days, isDoneWith(seen, secondAttempt, NOW)], [old.days, true]);
   const third = recordSettled(seen, [{ ...secondAttempt, attempt: 3, jobs: [...secondAttempt.jobs, later(2, 4)] }], NOW);
@@ -126,7 +127,7 @@ test("a run older than the ids kept is not counted again once its id is dropped,
   const later = NOW + (RUNS_KEPT_DAYS + 1) * DAY;
   const fresh = run(9, new Date(later).toISOString(), [job("ubuntu-latest", 1)]);
   const after = recordSettled(first, [macAndLinux, fresh], later);
-  assert.deepEqual([Object.keys(after.runs), Object.keys(after.attempts!)], [["9"], ["9"]]);
+  assert.deepEqual([Object.keys(after.runs), Object.keys(present(after.attempts, "the attempts record after the recording"))], [["9"], ["9"]]);
   assert.equal(after.days["2026-10-28"].weighted, 105);
   assert.equal(recordSettled(after, [macAndLinux, fresh], later), after, "the dropped run is still held by the board, and is not added again");
 });

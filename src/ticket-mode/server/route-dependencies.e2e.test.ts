@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HostRead } from "../board-routes/host-route.types.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -16,7 +17,7 @@ const RESET = Date.parse("2026-12-27T14:00:00Z");
 const PRESSURE = { unavailable: "no PSI", held: [], frozen: [] };
 
 async function hostOf(dependencies: ReturnType<typeof dependenciesOf>): Promise<HostRead> {
-  const [, host] = (await mcpRoutes(dependencies, { method: "GET", path: "/api/host", body: {} }))!;
+  const [, host] = present(await mcpRoutes(dependencies, { method: "GET", path: "/api/host", body: {} }), "the reply of the host route");
   return host as HostRead;
 }
 

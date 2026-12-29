@@ -6,6 +6,7 @@
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
@@ -19,7 +20,7 @@ import { attemptFirstVerdict, isReviewed } from "./first-attempt.ts";
 import { readStalls, writeStall } from "./record.ts";
 import type { StallRecord } from "./record.types.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
-import type { Head, Stalled } from "./sweep.types.ts";
+import type { Head, RecoverableReviewer, Stalled } from "./sweep.types.ts";
 
 /**
  * Look at every started reviewer of the pool once, recover the stalled ones, and report those that could not be recovered.
@@ -28,7 +29,7 @@ import type { Head, Stalled } from "./sweep.types.ts";
  */
 export async function recoverStalledReviewers(context: PoolContext): Promise<void> {
   const { reviewer } = context;
-  if (reviewer?.progress === undefined || reviewer.nudge === undefined) return clearSignals(context.settings.stateDir);
+  if (reviewer === undefined || !hasFeatures(reviewer, "progress", "nudge")) return clearSignals(context.settings.stateDir);
   const records = attempt(() => readStalls(context.settings.stateDir));
   if (!records.ok) return reportUnreadable(context.settings.stateDir, messageOf(records.error));
   adoptRememberedReviewers(context);
@@ -56,7 +57,7 @@ async function keysToLookAt(context: PoolContext, reviewer: ReviewerPort): Promi
  * @param reviewer the head's reviewer
  * @param key the `url@head` of the head
  */
-async function lookAtKey(context: PoolContext, reviewer: ReviewerPort, key: string): Promise<void> {
+async function lookAtKey(context: PoolContext, reviewer: RecoverableReviewer, key: string): Promise<void> {
   const { url, head } = splitHeadKey(key);
   const looked = await attemptAsync(() => oneLookAtATime(context, url, () => lookAtHead({ ctx: context, reviewer, ref: { pr: url, head }, key })));
   if (!looked.ok) log(`${url}: its reviewer could not be looked at for a stall: ${messageOf(looked.error)}`);
@@ -65,7 +66,7 @@ async function lookAtKey(context: PoolContext, reviewer: ReviewerPort, key: stri
 async function lookAtHead(head: Head): Promise<void> {
   const { ctx, reviewer, ref, key } = head;
   const before = readStalls(ctx.settings.stateDir)[key] ?? {};
-  const look = await reviewer.progress!(ref);
+  const look = await reviewer.progress(ref);
   const decision = decide(before, look, ctx.now());
   if (isActedOn(decision.record)) await followUp(head, before, decision);
   else writeStall(ctx.settings.stateDir, key, look === null ? null : decision.record);
@@ -100,10 +101,11 @@ async function standingOf(head: Head): Promise<ReviewState | "over" | "unread"> 
 
 /** Interrupts, through `reviewer`, the stalled reviewer for `ref`, whose head is `key` in `ctx` and whose record is `record`, and tells it to continue. A refused continue counts as one of its tries. The try is kept before it is sent, so a board stopped in between does not send it twice. */
 async function continueReviewer({ ctx, reviewer, ref, key }: Head, record: StallRecord): Promise<void> {
-  const counted: StallRecord = { ...record, continuedAt: [...(record.continuedAt ?? []), ctx.now()] };
+  const continuedAt = [...(record.continuedAt ?? []), ctx.now()];
+  const counted: StallRecord = { ...record, continuedAt };
   await writeStall(ctx.settings.stateDir, key, { ...counted, rebase: true });
-  say(ref, `its reviewer is stalled (${showing(record)}), so it is interrupted and told to continue (${counted.continuedAt!.length} of ${MAX_CONTINUES})`);
-  const answer = await reviewer.nudge!(ref);
+  say(ref, `its reviewer is stalled (${showing(record)}), so it is interrupted and told to continue (${continuedAt.length} of ${MAX_CONTINUES})`);
+  const answer = await reviewer.nudge(ref);
   if (!("refusal" in answer)) return;
   say(ref, answer.refusal);
   writeStall(ctx.settings.stateDir, key, counted);

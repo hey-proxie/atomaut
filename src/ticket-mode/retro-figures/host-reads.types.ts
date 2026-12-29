@@ -1,5 +1,6 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { MergedPull, MergedPullsRepository } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { QueueRemoval } from "./figures.types.ts";
 
 /** A clock and a timer, which a test controls. */
@@ -7,6 +8,9 @@ export type Clock = Readonly<{ now: () => number; wait: (ms: number) => Promise<
 
 /** What one reading of the code host is given: the host, the repositories the board names, the state folder, the clock, and the time by which it must have answered. */
 export type HostAsk = Readonly<{ codeHost: CodeHost; repositories: readonly string[]; stateDir: string; clock: Clock; deadline: number }>;
+
+/** A {@link HostAsk} whose code host reads merged pull requests. */
+export type MergedPullsAsk = HostAsk & Readonly<{ codeHost: Offering<CodeHost, "readMergedPulls"> }>;
 
 /** What the code host answered: the merged pull requests (null when it has no such read), the queue's removals, whether the period before was read whole, and what was not read. */
 export type HostRead = Readonly<{ pulls: readonly MergedPullsRepository[] | null; removals: readonly QueueRemoval[]; pullsBeforeRead: boolean; notRead: readonly string[] }>;

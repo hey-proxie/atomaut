@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { connectJobserver } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
@@ -29,7 +30,7 @@ const granted = (ask: Asked): Lease => {
 };
 
 const reasonIn = ({ answers }: Asked): string => {
-  const last = answers.at(-1)!;
+  const last = present(answers.at(-1), "the last answer of the reservation");
   assert.ok(!last.ok, JSON.stringify(answers));
   return last.reason;
 };
@@ -158,7 +159,8 @@ test("HEY-306: an ask its own run's lease blocks gets no reservation, and others
 
 test("HEY-306: an ask short of memory gives the cores up after 10 minutes, and has them again 3 minutes later", () => {
   const { desk, world } = madeUpDesk();
-  world.sample = hostSample({ availableBytes: 6 * GB + FLOOR });
+  world.sample = hostSample({ availableBytes: 14 * GB + FLOOR });
+  granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 8 * GB }));
   asked(desk, { pid: 1, name: "replay", jobs: 8, minJobs: 8, wait: true });
   after(desk, world, PASSED_OVER_MS);
   assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
@@ -241,7 +243,7 @@ function elasticBeside() {
   return { ...made, fixed, elastic };
 }
 
-const shareAsk = ({ pid, name, at, elastic }: Lease): ShareAsk => ({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: 1 });
+const shareAsk = ({ pid, name, at, elastic }: Lease): ShareAsk => ({ pid, name, at, startedJobs: present(elastic, "the elastic settings of the lease").startedJobs, perJobBytes: present(elastic, "the elastic settings of the lease").perJobBytes, running: 1 });
 
 test("HEY-306: an elastic lease does not grow while cores are kept, and gives back what was lent", () => {
   const { desk, world, elastic } = elasticBeside();

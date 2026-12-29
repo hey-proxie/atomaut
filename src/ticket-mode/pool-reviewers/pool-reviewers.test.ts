@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ReviewBrief, Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -164,7 +165,7 @@ async function reviewingPool() {
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer: recordingHeads(reviewer, heads), reviewerHeads: heads });
   const file = reviewerMemoryPath(fixture.settings.stateDir);
-  return { pool, heads, url, pull: host.pullAt(url)!, remembered: () => readReviewerMemory(file).memory };
+  return { pool, heads, url, pull: present(host.pullAt(url), "the pull request at the url"), remembered: () => readReviewerMemory(file).memory };
 }
 
 test("HEY-341: the second head a seat reviews is remembered, in the pool and in its memory file", async () => {

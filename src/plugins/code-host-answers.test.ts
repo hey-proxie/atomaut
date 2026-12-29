@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { receivingCodeHost } from "./code-host-answers.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
+import { hasFeatures } from "./has-features.ts";
 
 const PULL = "https://github.com/o/r/pull/1";
 
@@ -25,8 +26,9 @@ test("5.12: a host that does not say the verdict or the edit time still does not
 
 test("5.12: a 5.11 host's record and CI run are read with the fields it gave as null left out", async () => {
   const host = receivingCodeHost(olderHost());
-  assert.deepEqual(await host.readPullRecord!(PULL), { mergedAt: null, holdEvents: [{ __typename: "ConvertToDraftEvent" }] });
-  assert.deepEqual(await host.readCiRun!("o/r", 1), { conclusion: null, jobList: [{ name: "lint", conclusion: null, queuedAt: null }] });
+  assert.ok(hasFeatures(host, "readPullRecord", "readCiRun"));
+  assert.deepEqual(await host.readPullRecord(PULL), { mergedAt: null, holdEvents: [{ __typename: "ConvertToDraftEvent" }] });
+  assert.deepEqual(await host.readCiRun("o/r", 1), { conclusion: null, jobList: [{ name: "lint", conclusion: null, queuedAt: null }] });
 });
 
 test("5.12: a read that could not ask is null still, an operation a host lacks stays absent, and one host is received as one object", async () => {
@@ -39,7 +41,8 @@ test("5.12: a read that could not ask is null still, an operation a host lacks s
 
 test("5.12: a host built from a class is received with its methods still its own", async () => {
   const host = receivingCodeHost(new ClassHost() as unknown as CodeHost);
-  assert.deepEqual([await host.readPullFeedback(PULL, "me"), await host.readPullMerge!(PULL)], [{ verdictAtHead: "none" }, "kept"]);
+  assert.ok(hasFeatures(host, "readPullMerge"));
+  assert.deepEqual([await host.readPullFeedback(PULL, "me"), await host.readPullMerge(PULL)], [{ verdictAtHead: "none" }, "kept"]);
 });
 
 /** A host whose methods are a class's and reach a private field. */

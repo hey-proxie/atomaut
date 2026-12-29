@@ -9,6 +9,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -163,7 +164,8 @@ test("HEY-490: the board thread's holds go from the view to the figures, and are
   const viewOf = (figures: () => typeof holds | undefined) => healthView({ read: () => READING, readHour: () => hour }, { worst: () => [] }, { sources: { holds: { total: () => 0 }, calls: { figures: () => calls }, loopHolds: { figures } } });
   assert.deepEqual(figuresFrom(viewOf(() => holds))?.loopHolds, holds);
   assert.equal("loopHolds" in viewOf(() => undefined).measured, false);
-  assert.equal("loopHolds" in figuresFrom(viewOf(() => undefined))!, false);
+  const unwatchedFigures = present(figuresFrom(viewOf(() => undefined)), "the figures built from the board view");
+  assert.equal("loopHolds" in unwatchedFigures, false);
 });
 
 function figuresFrom(view: HealthView) {

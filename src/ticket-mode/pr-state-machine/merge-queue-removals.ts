@@ -2,6 +2,7 @@
 /**
  * The answers to a pull request's removals from the merge queue: the record a head keeps, the round, the hold and the arm bot's asks. PURE: it reads no file, network or clock.
  */
+import { present } from "../../lib/present.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
@@ -37,11 +38,16 @@ const ASKED_TO_NO_EFFECT = `it is still out of the merge queue and unarmed ${ARM
 const failedCount = (queue: PullQueue): number => queue.removals.filter(isFailedChecks).length;
 
 /**
- * The head and the queue of a pull request the watch read both of.
+ * The head of a pull request, which the watch answers nothing for without one.
  * @param pull the pull request, as the watch read it
  */
-export const headOf = (pull: QueuePull): string => pull.read.head!;
-const queueOf = (pull: QueuePull): PullQueue => pull.read.queue!;
+export const headOf = (pull: QueuePull): string => present(pull.read.head, "the head of the pull request");
+
+/** The queue of `pull`, which the watch answers nothing for without one. */
+const queueOf = (pull: QueuePull): PullQueue => present(pull.read.queue, "the queue of the pull request");
+
+/** The newest removal of `pull`, which was removed at least once since its head last moved. */
+const newestRemovalOf = (pull: QueuePull): QueueRemoval => present(queueOf(pull).removals.at(-1), "the newest removal of the pull request");
 
 /**
  * The answer that holds `record`, with what the log says. PURE.
@@ -124,7 +130,7 @@ const isShowingNothing = (record: QueueHead): boolean => record.note === undefin
 function repeatedRest(pull: QueuePull, known: QueueHead, record: QueueHead): QueueStep {
   const queue = queueOf(pull);
   const count = failedCount(queue);
-  const newest = queue.removals.at(-1)!;
+  const newest = newestRemovalOf(pull);
   if (!isFailedChecks(newest)) return namedIfSilent(pull, record, newest);
   if (!hasStartedRound(known) || !pull.roundOver) return answer(record);
   const marked: QueueHead = { ...record, roundStarted: true };
@@ -249,7 +255,7 @@ function onNeverRemoved(pull: QueuePull, known: QueueHead | undefined): QueueSte
 
 function onRepeated(pull: QueuePull, recorded: QueueHead): QueueStep {
   const queue = queueOf(pull);
-  const newest = queue.removals.at(-1)!;
+  const newest = newestRemovalOf(pull);
   const count = failedCount(queue);
   const known = count > recorded.removals ? withoutKeys(recorded, "rearmAskedAt") : recorded;
   if (known.step === "rearmed" && !hasStartedRound(known)) return onRearmedWithoutRound({ pull, known, newest, count });
@@ -275,7 +281,7 @@ function confirmStep(pull: QueuePull, record: QueueHead): QueueStep {
   const { rearmAskedAt } = record;
   if (rearmAskedAt === undefined) return answer(record);
   if (pull.read.armed === true) return answer(withoutKeys(record, "rearmAskedAt"));
-  const newest = queueOf(pull).removals.at(-1)!;
+  const newest = newestRemovalOf(pull);
   const isDue = pull.read.armed === false && isFailedChecks(newest) && isByQueue(newest) && pull.now - rearmAskedAt >= ARM_CONFIRM_MS;
   return isDue ? secondAsk(pull, record) : answer(record);
 }
@@ -325,7 +331,7 @@ export function holdStep(options: HoldStepOptions): QueueStep {
 function onRetrying(pull: QueuePull, known: QueueHead): QueueStep {
   const queue = queueOf(pull);
   const { retry } = known;
-  if (retry === undefined || failedCount(queue) > known.removals || !isFailedChecks(queue.removals.at(-1)!)) return toTheRun(pull, known);
+  if (retry === undefined || failedCount(queue) > known.removals || !isFailedChecks(newestRemovalOf(pull))) return toTheRun(pull, known);
   return { do: "read-runs", known: { ...known, retry } };
 }
 
@@ -336,7 +342,7 @@ function onRetrying(pull: QueuePull, known: QueueHead): QueueStep {
  */
 export function toTheRun(pull: QueuePull, known: QueueHead): QueueStep {
   const queue = queueOf(pull);
-  const newest = queue.removals.at(-1)!;
+  const newest = newestRemovalOf(pull);
   const count = failedCount(queue);
   return isFailedChecks(newest) ? { do: "read-failure", removal: newest, count, prior: known } : answerOther({ pull, removal: newest, count, retried: { retried: true } });
 }

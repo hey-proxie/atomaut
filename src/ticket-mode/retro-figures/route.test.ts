@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
@@ -157,11 +158,13 @@ test("HEY-440: the period is the last 7 days when none is given", async () => {
 
 test("HEY-440: before the first working-out is done, the news is empty and what was kept is left as it is", async () => {
   const dependencies = dependenciesOf({ readMergedPulls: never } as unknown as CodeHost, { wait: () => never() });
-  mkdirSync(dirname(newsPath(dependencies.stateDir!)), { recursive: true });
-  writeFileSync(newsPath(dependencies.stateDir!), "{\"queue manual\":1}");
+  const seededStateDirectory = present(dependencies.stateDir, "the state directory for the route test");
+  mkdirSync(dirname(newsPath(seededStateDirectory)), { recursive: true });
+  writeFileSync(newsPath(present(dependencies.stateDir, "the state directory for the route test")), "{\"queue manual\":1}");
   const [, answer] = await ask(dependencies, {}, "/api/retro/news");
   assert.deepEqual(answer.items, []);
-  assert.equal(readFileSync(newsPath(dependencies.stateDir!), "utf8"), "{\"queue manual\":1}");
+  const askedStateDirectory = present(dependencies.stateDir, "the state directory for the route test");
+  assert.equal(readFileSync(newsPath(askedStateDirectory), "utf8"), "{\"queue manual\":1}");
 });
 
 test("HEY-440: a merge group that failed on no test is read once", async () => {
@@ -184,7 +187,7 @@ testEach<RefusedCase>("HEY-440: a period out of reach is refused", [
 ], async ({ query, says }) => {
   const [status, answer] = await ask(dependenciesOf(hostOf().codeHost), query);
   assert.equal(status, 400);
-  assert.match(answer.error!, says);
+  assert.match(present(answer.error, "the error of the refused answer"), says);
 });
 
 testEach("HEY-440: another request, and a board with no state directory, are not the route's", [
@@ -200,8 +203,8 @@ test("HEY-440: the news is worked out in the background when asked, at most once
   const { codeHost, asked } = hostOf();
   let clock = NOW;
   const dependencies = dependenciesOf(codeHost, { now: () => clock });
-  for (const number of [1, 2, 3]) appendSendBack(dependencies.stateDir!, { at: NOW - DAY, url: `https://github.com/${APP}/pull/${number}`, head: "h", kind: "code", reason: "untested" });
-  appendSendBack(dependencies.stateDir!, { at: NOW - 20 * DAY, url: `https://github.com/${APP}/pull/9`, head: "h", kind: "code" });
+  for (const number of [1, 2, 3]) appendSendBack(present(dependencies.stateDir, "the state directory for the route test"), { at: NOW - DAY, url: `https://github.com/${APP}/pull/${number}`, head: "h", kind: "code", reason: "untested" });
+  appendSendBack(present(dependencies.stateDir, "the state directory for the route test"), { at: NOW - 20 * DAY, url: `https://github.com/${APP}/pull/9`, head: "h", kind: "code" });
   const [, first] = await ask(dependencies, {}, "/api/retro/news");
   assert.deepEqual(first.items, []);
   await new Promise((done) => setTimeout(done, 200));
