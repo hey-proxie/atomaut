@@ -150,6 +150,15 @@ test("HEY-560: the watch starts anew after a host that could not be read", () =>
 
 test("HEY-560: a wide run comes down on its recent use too, and owes what it gave up", () => {
   const made = running({ wide: true });
+  looks(made, 1, { gigabytes: 3.3 });
   looks(made, 14, { gigabytes: 0.9 });
   assert.ok(first(made).memoryBytes < (first(made).startBytes ?? 0), JSON.stringify(first(made)));
+});
+
+test("HEY-560: a use of less than 3 minutes ago holds the booking, though longer than that has been watched", () => {
+  const made = running();
+  looks(made, 8, { gigabytes: 0.9 });
+  looks(made, 1, { gigabytes: 3.3 });
+  looks(made, 5, { gigabytes: 0.9 });
+  assert.equal(tenths(first(made).memoryBytes), 4);
 });

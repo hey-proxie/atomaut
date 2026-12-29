@@ -27,3 +27,10 @@ test("HEY-560: a test run stopped at its limit is told it grew past what it book
   assert.equal(await main(["run", "--name=sw", "--wide", "--jobs=1", "--", "make"], deps), 137);
   assert.match(err.at(-1) ?? "", /what it booked/);
 });
+
+test("HEY-560: a stopped run that is no test run is told its next try is stopped past its headroom", async () => {
+  const unit = `ActiveState=failed\nResult=oom-kill\nMemoryPeak=${3 * GB}\nMemoryMax=${3 * GB}\n`;
+  const { deps, err } = await command({ exit: 137, systemctl: async (commandArguments) => (commandArguments[0] === "show" ? unit : "") });
+  assert.equal(await main(["run", "--name=sw-make", "--jobs=1", "--", "make"], deps), 137);
+  assert.match(err.at(-1) ?? "", /given 3\.6 GB and stopped past 5\.6 GB/);
+});

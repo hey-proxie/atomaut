@@ -6,6 +6,7 @@ import { commandKey, withPeak } from "../host-pressure/peaks.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { isTakingLearntTotal, nextAllowed } from "./booking.ts";
 import { shortOfMemory } from "./budget.ts";
+import { oneThatDoesNotFit } from "./desk-whole.ts";
 import type { Lease } from "./index.types.ts";
 import { freeMemory } from "./ledger.ts";
 import { returnKept } from "./memory-return.ts";
@@ -36,11 +37,23 @@ test("HEY-560: a parked run holds nothing back to grow into", () => {
 });
 
 test("HEY-560: while a booking is lowered the whole reserve is kept, on a host too short to leave half", () => {
-  const sample = hostSample({ availableBytes: FLOOR + 4 * GB });
-  const short = (ledger: Lease[]) => shortOfMemory({ jobs: 1, memoryBytes: 2 * GB }, { ledger, sample, state: null, runCores: 0 });
-  assert.equal(short([]), null);
-  const lowered = lease(GB, { startBytes: 1.5 * GB });
-  assert.notEqual(short([lowered]), null);
+  const sample = hostSample({ availableBytes: FLOOR + 3 * GB });
+  const short = (ledger: Lease[], memoryBytes: number) => shortOfMemory({ jobs: 1, memoryBytes }, { ledger, sample, state: null, runCores: 0 });
+  assert.equal(short([], 1.5 * GB), null, "with nothing lowered half of what is free may be leased");
+  const lowered = lease(0, { startBytes: 0 });
+  assert.notEqual(short([lowered], 1.5 * GB), null);
+});
+
+test("HEY-560: only the next try of a wide run is limited to what it books", () => {
+  const next = nextAllowed(PEAKS, lease(4 * GB, { asked: 1 }), hostSample({}));
+  assert.equal(next.isLimitBooked, undefined);
+});
+
+test("HEY-560: a test run given the one job that does not fit is still limited to what it books", () => {
+  const look = { ledger: [], sample: hostSample({}), state: null, runCores: 0 };
+  const budget = { jobs: 1, memoryBytes: GB, state: null, reason: "made up" };
+  const given = oneThatDoesNotFit({ pid: 1, name: "sw", wide: true }, { peaks: PEAKS, budget, look });
+  assert.deepEqual([given.isLimitBooked, given.memoryBytes], [true, Math.ceil(3 * GB * 1.2)]);
 });
 
 test("HEY-560: a lease made again keeps what it booked before it came down", () => {
