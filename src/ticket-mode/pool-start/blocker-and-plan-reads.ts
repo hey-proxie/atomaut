@@ -1,8 +1,7 @@
 /**
  * The reads a start is decided on, each recorded on the queue as it ends: the blockers of the queued runs, the commit their blockers' branches are at, the repository of each project, and the paths their plans declare. The pass waits on none of them (`pool-start-reads.ts`).
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
 
 import { withinTime } from "../../install/time-limit.ts";
 import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -11,8 +10,7 @@ import { parsePaths } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
-import { planFiles, plannedAgainstIn } from "../pool-ticket-text/pool-ticket-text.ts";
+import { currentPlanOf, planFiles, plannedAgainstIn, readPlanFile } from "../pool-ticket-text/pool-ticket-text.ts";
 import { isProjectRepositoryRead } from "../queue/project-repository-read.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
@@ -294,29 +292,13 @@ async function downloadAndRecordPlan(context: PoolContext, ticket: Ticket): Prom
 }
 
 /**
- * What a ticket's plan files declare of the files its work touches: the repository-prefixed paths of their `## Paths` sections, each once, and the paths each step section lists, by step number
- * (A11-175, see `plan-step-sections.ts`). A file that is not a plan, or is too large, declares none. The first plan file to list a step's paths gives them.
+ * What a ticket's current plan declares of the files its work touches: the repository-prefixed paths of its `## Paths` section, each once, and the paths each step section lists, by step number
+ * (A11-175, see `plan-step-sections.ts`). A ticket with no current plan declares none.
  * @param files the files downloaded for the ticket's plan
  * @param plan the pattern naming the plan files, or null when the machine names none
  */
 function pathsIn(files: readonly string[], plan: string | null): PlanPaths {
-  let found: PlanPaths = { paths: [], stepPaths: {} };
-  if (plan === null) return found;
-  const pattern = new RegExp(plan);
-  for (const file of files) {
-    if (!pattern.test(basename(file)) || statSync(file).size > PLAN_FILE_BYTES) continue;
-    found = withPlanPaths(found, readFileSync(file, "utf8"));
-  }
-  return found;
-}
-
-function withPlanPaths(found: PlanPaths, text: string): PlanPaths {
-  const paths = [...found.paths];
-  for (const path of parsePaths(text)) {
-    if (!paths.includes(path)) paths.push(path);
-  }
-  const stepPaths = { ...found.stepPaths };
-  const stepEntries = Object.entries(stepPathsOf(text));
-  for (const [step, stepped] of stepEntries) stepPaths[step] ??= stepped;
-  return { paths, stepPaths };
+  const current = plan === null ? null : currentPlanOf(files, plan);
+  const text = current === null ? null : readPlanFile(current);
+  return text === null ? { paths: [], stepPaths: {} } : { paths: [...new Set(parsePaths(text))], stepPaths: stepPathsOf(text) };
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -97,6 +97,20 @@ test("A11-290: the planner AMENDS the decision: the amended plan is attached, th
   const standoffRecord = present(entry().standoff, "the standoff record of the run");
   assert.equal(present(host.pullAt(standoffRecord.url), "the pull request of the standoff").head, standoffRecord.head, "no commit was needed");
   await settled();
+});
+
+test("HEY-587: when the amended plan cannot be downloaded again, the planner's own plan is the current one and the ticket's other files stay", async () => {
+  const { decide, dir: directory, tracker } = await plannerRound();
+  const paths = join(directory, "paths");
+  writeFileSync(join(paths, "attachment-9-NBF-1-adr-0001-zoom.md"), "# ADR\n");
+  writeFileSync(join(paths, "attachment-8-NBF-1-0001-plan-old.md"), OLD_PLAN);
+  utimesSync(join(paths, "attachment-8-NBF-1-0001-plan-old.md"), 60, 60);
+  tracker.download = async () => { throw new Error("fetch failed"); };
+  await decide("amended", NEW_PLAN);
+  const held = readdirSync(paths);
+  assert.ok(held.includes("NBF-1-0001-plan-first.md") && held.includes("attachment-9-NBF-1-adr-0001-zoom.md"), held.join(", "));
+  assert.equal(held.includes("attachment-8-NBF-1-0001-plan-old.md"), false, held.join(", "));
+  assert.ok(existsSync(join(directory, "previous-plan", "NBF-1-0001-plan-old.md")));
 });
 
 test("HEY-452: an amended plan that adds a narrowing after the building started is refused and attached nowhere", async () => {

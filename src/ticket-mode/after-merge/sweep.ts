@@ -17,7 +17,7 @@ import { GONE, postOnTicket } from "../missing-tickets/post.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";
+import { currentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
 import { syncCheckWork } from "../pool-tracker/pool-check-work.ts";
 import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
@@ -182,7 +182,7 @@ async function closeWhatTheBoardSaw(context: PoolContext, path: string, isChange
 function plansOf(context: PoolContext, keys: ReadonlySet<string>): Map<string, readonly PlannedCheck[]> {
   const planned = new Map<string, readonly PlannedCheck[]>();
   for (const key of keys) {
-    const read = attempt(() => plannedChecksLeniently([...planTexts(context, key)]));
+    const read = attempt(() => plannedChecksLeniently([currentPlanText(context, key)].filter((text) => text !== null)));
     if (read.ok) planned.set(key, read.value);
     else log(`${key}: ${messageOf(read.error)}, so its After-merge checks run as agent checks`);
   }

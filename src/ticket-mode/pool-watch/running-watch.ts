@@ -4,10 +4,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { attempt } from "../../lib/attempt.ts";
 import { settleHereRuns } from "../check-here/settle.ts";
+import { planStepList } from "../plan-claims/plan-step-sections.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
-import { isSameRun as sameRun, missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
+import { isPlanning, isSameRun as sameRun, log, messageOf, missedAgain, missedByLook, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool/waiting/pool-wait-pulls.ts";
 import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
 import { isUntoldDecline, reportLostDecline, retellDeclined } from "../pool-resume/pool-decline.ts";
@@ -16,7 +18,9 @@ import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-
 import { isOutcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { end, isRoundBeingChecked, recordWrittenStep, resettleRefusedPlans, settle } from "../pool-settle/pool-settle.ts";
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
+import { currentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { refreshPlannedSteps } from "../queue/queue-run-detail.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -40,6 +44,7 @@ import { watchWriters } from "./writer-runs.ts";
  * @param context the pool
  */
 export async function watch(context: PoolContext): Promise<void> {
+  refreshRecordedSteps(context);
   const listed = await readListings(context, { quick: false });
   if (listed === null) return;
   const { agents, status } = listed;
@@ -47,6 +52,28 @@ export async function watch(context: PoolContext): Promise<void> {
   reseatMoved(context, agents);
   await watchResumedRuns(context, status);
   await watchAfterRuns(context, status);
+}
+
+/** The pools whose runs' recorded steps have been read again since the board started. */
+const stepsRefreshed = new WeakSet<PoolContext>();
+
+/**
+ * Once per board start, read the recorded steps of each run again from its current plan (HEY-587): a run records them only as it starts, so one that started on a superseded plan would show its titles until its next round.
+ * A planning run is left, as is a run with no plan on disk; an unreadable plan is logged and leaves its run as it is.
+ * @param context the pool
+ */
+function refreshRecordedSteps(context: PoolContext): void {
+  if (stepsRefreshed.has(context)) return;
+  stepsRefreshed.add(context);
+  const recorded = context.store.get().entries.filter((entry) => entry.plannedSteps !== undefined && !isPlanning(context, entry));
+  for (const { ticket } of recorded) refreshStepsOf(context, ticket.key);
+}
+
+function refreshStepsOf(context: PoolContext, key: string): void {
+  const read = attempt(() => currentPlanText(context, key));
+  if (!read.ok) return log(`${key}: ${messageOf(read.error)}, so the steps it recorded are kept`);
+  const text = read.value;
+  if (text !== null) update(context, (queue) => refreshPlannedSteps(queue, key, planStepList(text)));
 }
 
 async function watchResumedRuns(context: PoolContext, status: ReadonlyMap<string, string>): Promise<void> {

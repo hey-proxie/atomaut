@@ -15,6 +15,7 @@ import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { currentPlanOf } from "../pool-ticket-text/plan-file-reading.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
 import { recordAnswer } from "../queue/queue-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -169,7 +170,7 @@ const rewrittenFrom = (description: string, { moves, narrowings, date }: PlanWri
   withNarrowings(withMoves(description, moves, date), heldNarrowings(description, narrowings), date);
 
 /**
- * Stamp the plan a planning run wrote with the text of the ticket it was briefed with (A11-167, ADR 0005): the file that matches the host file's `tickets.plan` gets a `## Planned against` section before its
+ * Stamp the plan a planning run wrote with the text of the ticket it was briefed with (A11-167, ADR 0005): the current plan among the files (`currentPlanOf`) gets a `## Planned against` section before its
  * `## Paths`. The board writes it, so the hash is the planning run's own read and not an agent's copy. Returns the stamp, for the run to keep. A run with no recorded read (one started before this) or a
  * machine with no plan pattern stamps nothing, and such a plan is never read as stale.
  * A plan the stamp would push past the size every reader skips stays unstamped: it is never read as stale, rather than unreadable for its paths.
@@ -182,9 +183,8 @@ const rewrittenFrom = (description: string, { moves, narrowings, date }: PlanWri
 function stampPlan(context: PoolContext, files: readonly string[], { read, moving }: Stamping): PlannedAgainst | null {
   const { settings } = context;
   if (read === undefined || settings.plan === null) return null;
-  const pattern = new RegExp(settings.plan);
-  const plan = files.find((file) => pattern.test(basename(file)));
-  if (plan === undefined) return null;
+  const plan = currentPlanOf(files, settings.plan);
+  if (plan === null) return null;
   const stamp: PlanStamp = { updatedAt: read.updatedAt, hash: read.hash, files: files.map((file) => basename(file)), description: read.description, ...movedFieldsOf(context, moving, read) };
   const text = stampedPlan(readFileSync(plan, "utf8"), stamp);
   if (Buffer.byteLength(text) > PLAN_FILE_BYTES) return null;

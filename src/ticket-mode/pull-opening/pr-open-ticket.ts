@@ -3,9 +3,9 @@
  * A ticket-mode check never arms a pull request: arming is a merge, and a ticket worker never merges. Nothing here imports `pr-open.ts`, which imports this file.
  * `ticketClosesReport` is re-exported from here for the callers that took it from this file; it lives in the leaf `ticket-references.ts`, which CI's own `closes` report reads too.
  */
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type { BodyReport, DiffReading } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
@@ -23,6 +23,7 @@ import type { TicketFacts } from "../paperwork/misses.types.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { stepRegionName, stepRegionOf } from "../plan-claims/step-region.ts";
+import { currentPlanOf, readPlanFile } from "../pool-ticket-text/plan-file-reading.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { readStackBase, stackBaseFile } from "../stacked-pulls/stack-rebase.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
@@ -82,7 +83,7 @@ async function codeHostPulls(): Promise<BranchPullsReader> {
 }
 
 /**
- * What a run's pull request is read against, as `pr:open` reads it: the Region (the plans' `## Paths`, then the ticket's description, then each plan), the After-merge lines and the tracker's words. Throws when the ticket cannot be read.
+ * What a run's pull request is read against, as `pr:open` reads it: the Region (the current plan's `## Paths`, then the ticket's description, then that plan), the After-merge lines and the tracker's words. Throws when the ticket cannot be read.
  * @param key the ticket's key
  * @param host the host settings
  * @param source the tracker, built from the settings
@@ -106,15 +107,21 @@ async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | nu
 
 async function regionFilesOf({ tracker, ticket, plan, directory }: RegionFilesInputs): Promise<TicketRegion> {
   const files = await tracker.download(ticket, directory);
-  const plans = files.filter((file) => plan !== null && new RegExp(plan).test(titleOf(file)));
-  const texts = plans.map((file) => readFileSync(file, "utf8"));
+  const text = currentTextOf(files, plan);
+  const texts = text === null ? [] : [text];
   const derived = texts.map(pathsAsRegion).filter((region) => region !== null);
   return {
     regionText: [...derived, ticket.description, ...texts].join("\n\n"),
     regionFrom: derived.length > 0 ? "the plan's `## Paths`" : "the ticket's `## Region`",
-    stepPaths: Object.assign({}, ...texts.map(stepPathsOf).toReversed()),
+    stepPaths: text === null ? {} : stepPathsOf(text),
     afterMerge: afterMergeRunsOf(ticket.description, texts),
   };
+}
+
+/** The text of the current plan among `files`, or null when this machine names no plan (`plan`) or none is there. */
+function currentTextOf(files: readonly string[], plan: string | null): string | null {
+  const current = plan === null ? null : currentPlanOf(files, plan);
+  return current === null ? null : readPlanFile(current);
 }
 
 function contextOf({ key, branch, host, tracker, region, tree, exists, read }: ContextInputs): TicketContext {
@@ -152,11 +159,7 @@ export const trackerOf = async (host: TicketSettings): Promise<TicketSource> => 
   return active.tracker();
 };
 
-/**
- * A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under.
- * @param file the downloaded file's path
- */
-const titleOf = (file: string): string => basename(file).replace(/^attachment-\d+-/, "");
+
 
 /**
  * The clone name a tree is, when it is a repository's worktree directly under the ticket's folder (`<folder>/<repo>`), or null. The tree is
