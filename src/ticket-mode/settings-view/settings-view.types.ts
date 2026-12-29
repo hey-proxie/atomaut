@@ -62,35 +62,5 @@ export type View = Readonly<{
   words: readonly string[];
 }>;
 
-/** What the rows of a key are built from: the schema entry, the view's input and the parsed root. */
-export type RowsOfKeyRequest = Readonly<{ entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; key: string }>;
-
-/** What one row of a key is built from. */
-export type RowOfKeyRequest = Readonly<{ entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; key: string; path: string[]; value: unknown; set: boolean; aliased: boolean; state: State; read: boolean }>;
-
-/** What whether a key's parent is absent is read from. */
-export type ParentAbsentRequest = Readonly<{ entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; path: string[] }>;
-
-/** What a key's state is read from. */
-export type StateRequest = Readonly<{ entry: SchemaEntry; value: unknown; set: boolean; aliased: boolean; parentAbsent: boolean }>;
-
-/** What a key's source is read from. */
-export type SourceRequest = Readonly<{ entry: SchemaEntry; set: boolean; aliased: boolean }>;
-
-/** What a key's shown value is read from. */
-export type ShownOfRequest = Readonly<{ entry: SchemaEntry; input: ViewInput; key: string; root: Readonly<Record<string, unknown>>; path: string[]; value: unknown; set: boolean; aliased: boolean; state: State }>;
-
-/** What whether a key is read is read from. */
-export type ReadOfRequest = Readonly<{ entry: SchemaEntry; input: ViewInput; set: boolean }>;
-
-/** What whether a key is in use is read from. */
-export type InUseRequest = Readonly<{ entry: SchemaEntry; input: ViewInput; key: string; root: Readonly<Record<string, unknown>>; read: boolean }>;
-
-/** The parent entry of a list's items, with the list's key and items and the state of its parent. */
-export type ElementRowsParent = Readonly<{ parent: SchemaEntry; key: string; items: readonly unknown[]; state: State }>;
-
-/** What one item row of a list is built from. */
-export type ElementRowRequest = Readonly<{ entry: SchemaEntry; key: string; items: readonly unknown[]; state: State; prefix: string }>;
-
 /** The overrides a test gives the view's input: each file's object, or a file that was refused, and the rest of the input. */
 export type Overrides = Omit<Partial<ViewInput>, "host" | "tickets" | "project"> & { host?: Record<string, unknown>; hostRefused?: boolean; tickets?: Record<string, unknown>; ticketsRefused?: boolean; project?: Record<string, unknown> };
