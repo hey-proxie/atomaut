@@ -67,6 +67,7 @@ async function fixture(how: string, variables: NodeJS.ProcessEnv = {}) {
   for (const stop = Date.now() + 30_000; !existsSync(report); await pause(50)) assert.ok(Date.now() < stop && test_.exitCode === null, `the fixture did not report:\n${said}`);
   const who = JSON.parse(readFileSync(report, "utf8")) as Report;
   groups.push(who.run);
+  assert.equal(who.mode, variables.LEFTOVERS_MODE ?? "child-computes", "CONTROL: the run does what the case asks for");
   const alive = membersOf(who.run);
   assert.ok(alive.includes(who.run) && alive.includes(who.child), `CONTROL: the run ${who.run} and its child ${who.child} run in one group, not ${alive.join(", ")}`);
   return { ...who, exit, goOn: () => writeFileSync(`${report}.go`, ""), said: () => said };

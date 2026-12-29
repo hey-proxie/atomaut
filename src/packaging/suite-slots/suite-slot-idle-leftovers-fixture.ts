@@ -23,7 +23,7 @@ after(() => killAll(started, scratch, join(scratch, "no-proc")));
 test("the case of the proof", async () => {
   const made = await idleRun(mode, { directory: freshIn(scratch)(mode), started, lifeSeconds: life === undefined ? undefined : Number(life), env: { CI: "true" } });
   if (how === "stopped") void stoppedFor({ pids: [made.run.pid as number], ms: Number(stopMs), started });
-  writeFileSync(`${report}.part`, JSON.stringify({ worker: process.pid, run: made.run.pid, child: made.child }));
+  writeFileSync(`${report}.part`, JSON.stringify({ worker: process.pid, run: made.run.pid, child: made.child, mode }));
   renameSync(`${report}.part`, report);
   if (how !== "fail") return void (await pause(60_000));
   await until("the proof to have seen both processes", () => existsSync(`${report}.go`));
