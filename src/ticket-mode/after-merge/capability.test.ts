@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CHECK_RUNNERS } from "./capability.ts";
-import { capabilityOf, capabilityRequest, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
+import { capabilityOf, capabilityRequest, endNeedWithNothingToFile, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
@@ -88,4 +88,10 @@ test("HEY-555: a lack that was declined once is routed to a runner that now has 
   const file = fileOf({ ...check("A11-314#1"), declinedNeed: declined });
   const parked = parkCheck(file, "A11-314#1", { capability: "chairman-mac", why: "m", runners: MAC, now: 1 });
   assert.deepEqual([parked.checks["A11-314#1"].state, parked.checks["A11-314#1"].needs?.routedTo], ["open", "mac-runner"]);
+});
+
+test("HEY-555: a closed check is not given back by a capability request with nothing to file", () => {
+  const needs = { capability: "chairman-mac", why: "m", request: "w1" };
+  const file = fileOf(check("A11-314#1", { state: "failed", needs }));
+  assert.equal(endNeedWithNothingToFile(file, new Map([["w1", { reason: "fixed", tickets: [] }]])), file);
 });

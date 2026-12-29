@@ -2,7 +2,7 @@
  * HEY-555: a writer that finds nothing to file ends its request and does not fail it, and the ticket whose run asked is told why.
  */
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
 
@@ -136,7 +136,8 @@ test("HEY-555: a board request about a check tells the check's ticket, and the c
   const check = { id: "NBF-3#1", key: "NBF-3", url: null, line: "It holds.", owner: null, runner: "ticket", listedAt: 1, state: "open", work: { title: "Make it", from: "plan", request: "w1" } } as const;
   const world = await ended({ request: { agent: "board" }, outcome: { ...NOTHING, tickets: [] }, prepare: (fixture) => {
     mkdirSync(dirname(afterMergeChecksPath(fixture.settings.stateDir)), { recursive: true });
-    saveChecks(afterMergeChecksPath(fixture.settings.stateDir), { checks: { [check.id]: check } });
+    const other = { ...check, id: "NBF-5#1", key: "NBF-5", work: { ...check.work, request: "w9" } };
+    saveChecks(afterMergeChecksPath(fixture.settings.stateDir), { checks: { [check.id]: check, [other.id]: other } });
   } });
   assert.deepEqual(world.said.map(({ key }) => key), ["NBF-3"]);
   const after = loadChecks(afterMergeChecksPath(world.settings.stateDir)).checks[check.id];
@@ -153,6 +154,24 @@ test("HEY-555: a refused comment is logged and leaves the run ended", async () =
   const world = await ended({ request: { agent: "NBF-2" }, refusal: "Access denied" });
   assert.equal(writerStatus(world.run()), "done");
   assert.ok(world.lines.some((line) => line.includes("NBF-2: the comment that w1 found nothing to file could not be posted: Access denied")), world.lines.join(""));
+});
+
+test("HEY-555: a tracker that cannot post a comment is said to, and the run log still has the reason", async () => {
+  const world = writing({ request: { agent: "NBF-2" }, tickets: WRITER, tracker: filingTracker() });
+  const lines = await logged(() => runEnds(world, { ...NOTHING, tickets: [] }));
+  assert.ok(lines.some((line) => line.includes("NBF-2: this tracker cannot post a comment, so only the run log says that w1 found nothing to file")), lines.join(""));
+  assert.equal(logOf(world.store.get(), "NBF-2").filter(({ kind }) => kind === "request-ended").length, 1);
+});
+
+test("HEY-555: After-merge checks that cannot be read tell nobody, and the run still ends", async () => {
+  const world = await ended({ request: { agent: "board" }, prepare: (fixture) => {
+    const path = afterMergeChecksPath(fixture.settings.stateDir);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "not a record");
+  } });
+  assert.deepEqual([writerStatus(world.run()), world.said], ["done", []]);
+  assert.ok(world.lines.some((line) => line.includes("the tickets that asked for w1 could not be read")), world.lines.join(""));
+  assert.ok(world.lines.some((line) => line.includes("the end of w1 could not be recorded on the After-merge checks")), world.lines.join(""));
 });
 
 test("HEY-555: a named ticket the tracker does not hold is left out and said; one it cannot be asked about is kept", async () => {
