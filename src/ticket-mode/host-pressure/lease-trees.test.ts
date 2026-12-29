@@ -93,7 +93,8 @@ test("HEY-584: for a run's lease with no scope, the run's scopes are left to the
   const host = madeHost();
   host.process(10, { ppid: 1, cgroup: RUN, anon: 40 * MB });
   const unscoped = lease({ unit: "agent-org-run-HEY_1" });
-  assert.deepEqual(await read(host, [unscoped]), {});
+  const alone = await read(host, [unscoped]);
+  assert.deepEqual(alone.l1, { holder: { bytes: 0, swapBytes: 0 }, outside: { bytes: 0, swapBytes: 0 }, cpu: [], isElsewhere: false, inRun: { bytes: 40 * MB, swapBytes: 0 }, isRunOnly: true });
   host.process(12, { ppid: 10, cgroup: PASS, anon: MB });
   host.cgroup(PASS, { current: 800 * MB });
   assert.deepEqual([holderOf(await read(host, [unscoped])), outsideOf(await read(host, [unscoped]))], [0, 800 * MB]);

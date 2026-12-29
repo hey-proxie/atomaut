@@ -135,7 +135,19 @@ async function useOfTree(look: TreeLook): Promise<LeaseUse | null> {
 async function useOf(look: TreeLook): Promise<LeaseUse | null> {
   const found = await cgroupsOfTree(look);
   const counted = await countedOf(look, found);
-  return counted.length === 0 ? null : useFrom(counted, found.holders);
+  const inRun = await inRunOf(look, found);
+  if (counted.length > 0) return { ...useFrom(counted, found.holders), ...(inRun !== null && { inRun }) };
+  return inRun === null ? null : { ...useFrom(counted, found.holders), inRun, isRunOnly: true };
+}
+
+/**
+ * The private memory and swap, as `procs` read them, of the processes of the `tree`, by `byCgroup`, in the scopes of the run of its lease when that has no scope and they are not one of the `leases`' own, or null where none is. The ledger counts them in the run's growth, so they are no part of what the
+ * lease uses, and they are added to what it is learnt at, which is else a part of it.
+ */
+async function inRunOf({ procs, tree, leases }: TreeLook, { byCgroup }: TreeCgroups): Promise<TreeFigures | null> {
+  const isOfRun = (cgroup: string): boolean => isRunScope(tree.lease, basename(cgroup)) && leases.every((lease) => !isOfLease(basename(cgroup), lease.scope));
+  const pids = [...byCgroup].filter(([cgroup]) => isOfRun(cgroup)).flatMap(([, own]) => own);
+  return pids.length === 0 ? null : privateUse(procs, pids);
 }
 
 /** The cgroup of each living process of the tree of `look`, and the holder's own. THROWS when one cannot be read. */
@@ -184,9 +196,11 @@ function isCountedElsewhere({ tree, leases }: TreeLook, cgroup: string, holders:
   const { scope, unit } = tree.lease;
   const name = basename(cgroup);
   if (leases.some((lease) => isOfLease(name, lease.scope))) return true;
-  if (scope !== undefined) return cgroup === holders;
-  return unit !== null && RUN_SCOPE.exec(name)?.[1] === unit;
+  return scope === undefined ? isRunScope({ scope, unit }, name) : cgroup === holders;
 }
+
+/** Whether the cgroup `name` is a scope of the run of a lease of `unit` with no `scope` of its own. PURE. */
+const isRunScope = ({ scope, unit }: Pick<TreeLease, "scope" | "unit">, name: string): boolean => scope === undefined && unit !== null && RUN_SCOPE.exec(name)?.[1] === unit;
 
 /** Whether `cgroup` lies below one of `whole`, or below a scope that one of the `leases` names, which holds what is under it. PURE. */
 function isBelow({ leases }: TreeLook, cgroup: string, whole: ReadonlySet<string>): boolean {

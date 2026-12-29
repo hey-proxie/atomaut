@@ -88,7 +88,8 @@ export function leaseBytes({ id, scope }: Pick<Lease, "id" | "scope">, sample: P
   const own = scope === undefined ? null : scopeBytes(scope, sample);
   const use = sample.leaseUses?.[id];
   if (use === undefined) return own;
-  return "unread" in use ? null : (own ?? 0) + use.holder.bytes + use.outside.bytes;
+  if ("unread" in use) return null;
+  return use.isRunOnly === true ? own : (own ?? 0) + use.holder.bytes + use.outside.bytes;
 }
 
 /** What `scope`, with its parts, uses among the `scopes` sampled; null when none of it is seen. PURE. */

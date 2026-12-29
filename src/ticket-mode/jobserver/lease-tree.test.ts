@@ -155,15 +155,18 @@ test("HEY-584: a command one look could not read records no peak, and is then bo
   assert.equal(next.memoryBytes, 10 * GB);
 });
 
-test("HEY-584: a run's lease with no scope records no peak of the part of it that is seen", async () => {
-  const { jobserver, client, stateDirectory, acquire, startPass, endPass } = await rig({ unit: UNIT_A });
+test("HEY-584: a run's lease with no scope is learnt at its whole tree, its processes in the run's scope included", async () => {
+  const { jobserver, client, made, scopes, stateDirectory, acquire, startPass, endPass } = await rig({ unit: UNIT_A });
   const lease = await acquire();
   startPass(GB);
+  made.process(11, { ppid: 10, cgroup: `/runs.slice/${SCOPE}`, anon: GB / 4 });
+  scopes[SCOPE] = GB / 4;
   await jobserver.tick();
+  assert.equal(saidOf(jobserver).metric, GB);
   endPass();
   await client.release(lease.id);
   await jobserver.tick();
-  assert.deepEqual(loadPeaks(stateDirectory), {});
+  assert.equal(loadPeaks(stateDirectory)["cmd:foresay-reading"]?.[0]?.memoryBytes, GB + GB / 4);
 });
 
 test("HEY-584: an ask that names 10.7 GB drops three old 0.1 GB peaks before it is sized, once", async () => {

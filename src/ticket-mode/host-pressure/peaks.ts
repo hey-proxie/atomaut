@@ -181,8 +181,8 @@ function withTrees(commands: Map<string, Seen>, leases: readonly LearntLease[], 
 /** `seen` with what `use` says of a tree. PURE. */
 function withTree(seen: Seen, use: LeaseUse): Seen {
   if ("unread" in use) return { ...seen, unread: true };
-  const { holder, outside, cpu, isElsewhere } = use;
-  const memoryBytes = seen.memoryBytes + holder.bytes + holder.swapBytes + outside.bytes + outside.swapBytes;
+  const { holder, outside, inRun, cpu, isElsewhere } = use;
+  const memoryBytes = [holder, outside, ...(inRun === undefined ? [] : [inRun])].reduce((sum, { bytes, swapBytes }) => sum + bytes + swapBytes, seen.memoryBytes);
   return { ...seen, memoryBytes, tree: cpu, ...(isElsewhere && { isElsewhere: true as const }) };
 }
 

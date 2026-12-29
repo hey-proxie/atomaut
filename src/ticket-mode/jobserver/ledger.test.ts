@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Lease } from "./index.types.ts";
-import { freeMemory, freeTokens, holderBytes } from "./ledger.ts";
+import { freeMemory, freeTokens, holderBytes, leaseBytes } from "./ledger.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 
@@ -63,6 +63,12 @@ test("HEY-584: a scoped lease counts its tree beside its scope, and holds back t
   const unheld = freeMemory([], hostSample());
   assert.equal(unheld - freeMemory([scoped], hostSample({ scopes, leaseUses: { a: { holder: { bytes: 0, swapBytes: 0 }, outside: { bytes: 7 * GB, swapBytes: 0 }, cpu: [], isElsewhere: true } } })), 2 * GB);
   assert.equal(unheld - freeMemory([scoped], hostSample({ scopes, leaseUses: { a: { unread: true } } })), 10 * GB);
+});
+
+test("HEY-584: a lease of whose tree only the run's own scope holds anything is not seen to use 0", () => {
+  const none = { bytes: 0, swapBytes: 0 };
+  const use = { holder: none, outside: none, cpu: [], isElsewhere: false, inRun: { bytes: GB, swapBytes: 0 }, isRunOnly: true as const };
+  assert.equal(leaseBytes({ id: "l1", scope: undefined }, { scopes: [], leaseUses: { l1: use } }), null);
 });
 
 test("HEY-584: what a run's or a service's tree holds outside its holder's cgroup counts as used of what it booked", () => {

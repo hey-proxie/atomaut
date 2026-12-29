@@ -9,9 +9,10 @@ export type CgroupCpu = Readonly<{ cgroup: string; usec: number }>;
 
 /**
  * What one look shows a lease's process tree to hold beyond the lease's own scope: what is in the `holder`'s own cgroup, what is in the `outside` ones, their CPU time, and whether any other cgroup was counted (`isElsewhere`).
+ * For a run's lease with no scope, `inRun` is what its processes hold in the run's own scopes, which is learnt and is no use of the lease; `isRunOnly` says nothing but that was found.
  * Or that it could not be read, so the lease's use is not seen.
  */
-export type LeaseUse = Readonly<{ unread: true }> | Readonly<{ holder: TreeFigures; outside: TreeFigures; cpu: readonly CgroupCpu[]; isElsewhere: boolean }>;
+export type LeaseUse = Readonly<{ unread: true }> | Readonly<{ holder: TreeFigures; outside: TreeFigures; cpu: readonly CgroupCpu[]; isElsewhere: boolean; inRun?: TreeFigures; isRunOnly?: true }>;
 
 /** What the tree of each lease holds, by the lease's id. A lease with nothing to add has no entry. */
 export type LeaseUses = Readonly<Record<string, LeaseUse>>;
