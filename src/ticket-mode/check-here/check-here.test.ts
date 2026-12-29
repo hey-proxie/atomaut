@@ -20,9 +20,10 @@ import { PLANNING_DENY } from "../worker-files/worker-files.ts";
 import { ran, startPath, T0, world } from "./check-here.test.support.ts";
 import type { Asking, ReplayedCall, RunSettings } from "./check-here.test.support.types.ts";
 import { changeHereCalls, checksHerePath, HERE_KEPT_MS, loadHereCalls, withCall } from "./store.ts";
-import { redacted } from "./text.ts";
+import { redacted, resultText } from "./text.ts";
 
 const MIN = 60_000;
+const FACTS = { verdict: "passed", reason: "ok", from: "HEY-568", host: "h", release: "v1", runKey: "h1", startedAt: 0, endedAt: 1 } as const;
 
 /** The JSON the file at `path` holds. */
 function readJson(path: string): unknown {
@@ -371,6 +372,18 @@ test("HEY-580: a calls file that could not be read is read again on the next pas
   await pool.tick();
   await poolWorkSettled();
   assert.equal(board.resultOf("lost").verdict, "not run");
+});
+
+test("HEY-580: a reason that is only a secret reads as left out", () => {
+  const text = resultText({ ...FACTS, reason: "MY_PASS=hunter2hunter2", shown: [] });
+  assert.match(text, /\nReason: \(left out\)\n/);
+});
+
+test("HEY-580: a long output is cut between whole lines", () => {
+  const output = Array.from({ length: 1000 }, (_, index) => `line ${index} end`).join("\n");
+  const text = resultText({ ...FACTS, shown: [{ command: "seq", at: 0, output }] });
+  const cut = text.split("\n").filter((line) => line.includes("line "));
+  assert.ok(cut.length > 10 && cut.every((line) => /^ {3}line \d+ end$/.test(line)), text);
 });
 
 testEach("HEY-580: the Stop hook sends a malformed outcome back", [
