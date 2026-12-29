@@ -342,10 +342,11 @@ for (const [first, second] of [["NBF-1", "NBF-2"], ["NBF-2", "NBF-1"]] as const)
 function openingFirst(first: string, second: string) {
   const asked = Promise.withResolvers<null>();
   const tracker = createFakeTracker();
-  const source: TicketSource = { ...tracker, read: async (key) => {
+  const read: TicketSource["read"] = async (key) => {
     if (key === second) await asked.promise;
     return tracker.read(key);
-  } };
+  };
+  const source: TicketSource = { assigned: tracker.assigned, download: tracker.download, keywords: tracker.keywords, read };
   const watch: HerdrSetup = (herdr) => {
     const answer = herdr.run;
     Object.assign(herdr, { run: (arguments_: string[]) => {

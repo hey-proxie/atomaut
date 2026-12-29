@@ -24,6 +24,7 @@ const doNothing = (): void => {};
 test("A11-279: herdr restarts under two live runs and restores both panes without their environment: both are started again with it, resume their sessions with the resume prompt, and carry on, with no person", async () => {
   const run = await liveRuns();
   const before = createdWith(run.herdr.calls).length;
+  const startedBefore = startsOf(run.herdr.calls).length;
   run.held.herdr = "2";
   run.herdr.restoreWithoutEnvironment();
   for (const key of ["NBF-1", "NBF-2"] as const) {
@@ -34,6 +35,7 @@ test("A11-279: herdr restarts under two live runs and restores both panes withou
   const restarted = ["NBF-1", "NBF-2"] as const;
   for (const key of restarted) assertRestoredInNewPane(run, key);
   assert.equal(createdWith(run.herdr.calls).length - before, 2, "one new workspace for each run");
+  assert.equal(startsOf(run.herdr.calls).length - startedBefore, 2, "one new agent for each run");
   const resumed = restarted.map((key) => startsOf(run.herdr.calls).filter(({ pane }) => pane === run.entry(key).pane).map(({ tail }) => tail.slice(0, 3)));
   assert.deepEqual(resumed, [[[RESUME_PROMPT, "--resume", "session-t-nbf-1"]], [[RESUME_PROMPT, "--resume", "session-t-nbf-2"]]], "each resumes its own session in its new pane, its first prompt the resume prompt");
   for (const key of restarted) run.status.set(herdrName(key), "working");
