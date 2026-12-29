@@ -34,7 +34,6 @@ export class TrialMemory {
   /** Calls nothing for {@link OFF_FOR_MS} from `at`, and says `why` the first time since the board started. */
   turnOff(at: number, why: string): void {
     this.offUntil = at + OFF_FOR_MS;
-    this.registered.clear();
     if (!this.offSaid) log(`fleet trial waits: ${why}, so no holder of an idle trial box is asked`);
     this.offSaid = true;
   }

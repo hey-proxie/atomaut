@@ -1,25 +1,11 @@
 /** module: HEY-558 -- the board registers who waits for a fleet box with a stand-in `fleet` script, and tells the holder of an idle trial box */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
-import { herdrName } from "../pool/pool.ts";
-import { poolFixture } from "../pool/pool-fixture.ts";
 import { poolWorkSettled, releasingAfter, until } from "../pool-settle/pool-settled-fixture.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { fleetTrialVia } from "./call.ts";
-import type { Board, BoardOptions, Stub } from "./sync.e2e.types.ts";
-
-const HALF_MINUTE = 30_000;
-const T0 = Date.UTC(2026, 11, 28, 14, 0, 0);
-const HOLDER = "NBF-3";
-const TEXT = `a11y-worker-10, on your trial (${HOLDER}), has been idle (42 min), and NBF-1 waits for a box. To keep it: fleet trial keep a11y-worker-10 --label ${HOLDER} --for 1h --reason "<why you need it>"`;
-const ASK = { id: "ta-1a2b3c4d", holder: HOLDER, box: "a11y-worker-10", toldAt: null, text: TEXT };
-const BOXES = ["a11y-worker-9", "a11y-worker-10"];
+import { ASK, boardOf, HOLDER, TEXT } from "./board.test.support.ts";
+import { BOXES } from "./client.test.support.ts";
 
 test("HEY-558: one waiter is registered once a minute, and the holder is typed the text unchanged before the fleet hears it was told", async () => {
   const board = await boardOf({ waits: { "NBF-1": 1 }, asks: [ASK] });
@@ -129,90 +115,3 @@ test("HEY-558: a board told to stop while the client answers types no question i
   assert.deepEqual(board.told(HOLDER), []);
   assert.equal(board.calls().length, 1);
 });
-
-/**
- * The runs of `waits` wrote `working` declaring a box wait and went idle, and {@link HOLDER} is at work (or parked). One pass has registered the waits.
- * @param options what the test sets up
- * @param options.waits the boxes each run waits for, by key
- * @param options.asks the asks the client answers
- * @param options.parked whether the holder waits on a person
- * @param options.refused whether herdr refuses prompts
- * @param options.broken how the client is broken
- * @param options.settle whether the first pass waits for its sync
- */
-async function boardOf({ waits, asks = [], parked = false, refused = false, broken, settle = true }: BoardOptions): Promise<Board> {
-  let clock = T0;
-  const stub = stubClient();
-  stub.asks(asks);
-  const waiters = Object.keys(waits);
-  const keys = [...new Set([...waiters, "NBF-2", HOLDER])];
-  const made = poolFixture({ keys, now: () => clock });
-  const herdr = { refusing: false };
-  const run = (arguments_: string[]) => {
-    if (herdr.refusing && arguments_.includes("prompt")) throw new Error("the pane is busy");
-    return made.herdr.run(arguments_);
-  };
-  const pool = made.restart({ codeHost: createFakeCodeHost(), herdr: run, fleetTrial: fleetTrialVia({ command: [stub.script] }), waitSeams: { fleetLeases: async () => stub.leases(), fleetJobStatus: async () => "{}" } });
-  const writeOutcome = (key: string, outcome: object) => {
-    const file = join(ticketDirectory(made.settings, key), "outcome.json");
-    writeFileSync(file, JSON.stringify(outcome));
-    utimesSync(file, new Date(clock), new Date(clock));
-  };
-  const waitFor = (key: string, boxes: number | readonly string[]) => writeOutcome(key, { kind: "working", reason: "waiting for boxes", waitingOn: [{ fleetBoxes: boxes }] });
-  const setStatus = (status: string, names: readonly string[]) => {
-    for (const key of names) made.status.set(herdrName(key), status);
-  };
-  await pool.tick();
-  setStatus("working", keys);
-  await pool.tick();
-  if (parked) writeOutcome(HOLDER, { kind: "needs-human", reason: "a key is needed", escalation: "access" });
-  if (parked) setStatus("idle", [HOLDER]);
-  await pool.tick();
-  await poolWorkSettled();
-  herdr.refusing = refused;
-  if (broken !== undefined) stub.set(broken);
-  for (const key of waiters) waitFor(key, waits[key]);
-  setStatus("idle", waiters);
-  await pool.tick();
-  if (settle) await poolWorkSettled();
-  const prompts = (key: string) => made.herdr.calls.filter((call) => call.includes("prompt") && call.includes(made.entry(key).pane ?? "no pane")).map((call) => String(call.at(-1)));
-  const advance = (ms: number) => { clock += ms; };
-  const pass = async () => { advance(HALF_MINUTE); await pool.tick(); await poolWorkSettled(); };
-  const passes = async (count: number) => {
-    for (let index = 0; index < count; index += 1) await pass();
-  };
-  const told = (key: string) => prompts(key).filter((text) => text.includes("on your trial"));
-  const takePrompts = () => { herdr.refusing = false; };
-  return { stub, takePrompts, calls: stub.calls, prompts, told, pass, passes, advance, tick: pool.tick, waitFor };
-}
-
-/** A `fleet` that records its arguments, and answers `trial wait` from a file unless a file says it is broken. It lives in a directory that is not on `PATH`. */
-function stubClient(): Stub {
-  const directory = temporaryDirectory("fleet-trial-stub-");
-  const script = join(directory, "fleet");
-  writeFileSync(script, `#!/bin/sh
-cd "${directory}" || exit 1
-echo "$*" >> calls
-[ -f older ] && { echo "usage: fleet capture|job|lease|status ..." >&2; exit 2; }
-while [ -f hang ]; do sleep 0.05; done
-case "$*" in
-  *--stop*) [ -f break-stop ] && { echo "control plane unreachable" >&2; exit 2; } ;;
-  "trial told"*) [ -f break-told ] && { echo "control plane unreachable" >&2; exit 2; }; exit 0 ;;
-esac
-cat answer.json
-`);
-  chmodSync(script, 0o755);
-  const at = (name: string) => join(directory, name);
-  let isFree = false;
-  const stub: Stub = {
-    script,
-    calls: () => (existsSync(at("calls")) ? readFileSync(at("calls"), "utf8").trim().split("\n") : []),
-    asks: (asks) => writeFileSync(at("answer.json"), `> banner\n${JSON.stringify({ ticket: "NBF-1", waiting: true, free: [], asks, unread: null })}\n`),
-    set: (name) => writeFileSync(at(name), ""),
-    clear: (name) => rmSync(at(name), { force: true }),
-    free: () => { isFree = true; },
-    leases: () => JSON.stringify({ at: "2026-12-28T14:00:00Z", queue: [], leases: isFree ? [] : BOXES.map((box) => ({ holder: `fleet-jobs:${box}`, kind: "capture", label: "NBF-8", boxes: [box] })), boxes: BOXES.map((box) => ({ box, out: null, trial: null })) }),
-  };
-  stub.asks([]);
-  return stub;
-}

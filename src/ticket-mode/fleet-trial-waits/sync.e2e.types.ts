@@ -1,8 +1,12 @@
+import type { poolFixture } from "../pool/pool-fixture.ts";
+import type { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
+
 /** The stand-in `fleet` script of a test, and the files that steer it. */
 export type Stub = {
   script: string;
   calls: () => string[];
   asks: (asks: readonly object[]) => void;
+  unread: (why: string) => void;
   set: (name: Broken) => void;
   clear: (name: Broken) => void;
   free: () => void;
@@ -19,6 +23,7 @@ export type BoardOptions = {
   parked?: boolean;
   refused?: boolean;
   broken?: Broken;
+  client?: string;
   settle?: boolean;
 };
 
@@ -35,3 +40,24 @@ export type Board = {
   tick: () => Promise<void>;
   waitFor: (key: string, boxes: number | readonly string[]) => void;
 };
+
+/** Whether herdr refuses prompts. */
+export type Refusing = { refusing: boolean };
+
+/** What a test board is built over. */
+export type Rig = {
+  stub: Stub;
+  clock: { at: number };
+  herdr: Refusing;
+  made: ReturnType<typeof poolFixture>;
+  pool: ReturnType<typeof createSettledPool>;
+};
+
+/** Whether the stand-in's boxes are free. */
+export type StandInFleet = { isFree: boolean };
+
+/** The path of a file of the stand-in's folder. */
+export type FileAt = (name: string) => string;
+
+/** herdr's synchronous call. */
+export type HerdrRun = (arguments_: string[]) => string;
