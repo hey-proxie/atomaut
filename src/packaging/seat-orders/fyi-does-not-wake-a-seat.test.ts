@@ -20,7 +20,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { directRecordPath, EXIT, promptOrQueue, STANCE } from "../../sessions/prompt-session-program.ts";
-import { foldFyis, holdsAsFyi } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import { foldFyis, holdsAsFyi } from "../../ticket-mode/seat-prompt/handoff-batch/fyi-fold.ts";
 import { FYI_STALE_MS, isLeadSeat, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { StderrCapture } from "../index.types.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
