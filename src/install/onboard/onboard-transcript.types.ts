@@ -26,15 +26,6 @@ export type FlowParts = Readonly<{ onboard: typeof Onboard; clackPrompts: typeof
 /** A running `onboard()`: `ended` says whether it has returned or thrown, and `failure` is what it threw, or undefined. */
 export type Flow = Readonly<{ ended: () => boolean; failure: () => unknown }>;
 
-/** A program a plugin's step runs: its name, its arguments, and what it was given on standard input. */
-export type Program = Readonly<{ file: string; args: readonly string[]; input: string | undefined }>;
-
-/** A wait for a question on the screen: how long it has waited, and what it expects. */
-export type KeepWaiting = { waited: number; expected: string };
-
-/** A question the flow asks and the keys that answer it. */
-export type AskedQuestion = { question: string; keys: readonly string[] };
-
 /** What the bun step of the flow reports: where bun is, and whether this run installed it. */
 export type EnsuredBun = { path: string; installed: boolean };
 
