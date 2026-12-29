@@ -9,7 +9,7 @@ import { createOutsideClient } from "../../src/ticket-mode/outside-calls/outside
 import { ticketLabelOf } from "./index.ts";
 import { LINEAR_API, linearSource, searchQuery } from "./linear.ts";
 import { isAlreadyLinked, LINEAR_PRIORITIES, unlinkIssues } from "./tracker-writes.ts";
-import type { CreatedIssueInput, IdentifiedRequest, IssueParentInput, IssueRef, QueryBody, QueryText, TicketArchivedError } from "./tracker-writes.types.ts";
+import type { CreatedIssueInput, IdentifiedRequest, IssueParentInput, IssueRef, QueryBody, QueryText, SourceWrite, TicketArchivedError } from "./tracker-writes.types.ts";
 
 /**
  * Resolves to the error a promise rejects with, or to null when it resolves.
@@ -250,4 +250,41 @@ test("HEY-465: a relation refused only because an issue is archived is marked, a
   assert.deepEqual(await refusedFor("Issue Archived"), { message: "Linear answered 200: Issue Archived", marked: true });
   const others = [await refusedFor("Access denied"), await refusedFor("issue archived", "Access denied")];
   assert.deepEqual(others.map(({ marked }) => marked), [false, false]);
+});
+
+const BLOCKED = { data: { issues: { nodes: [{ id: "uuid-1", inverseRelations: { nodes: [] } }] } } };
+const BLOCKER = { data: { k0: { nodes: [{ id: "uuid-2" }] } } };
+
+/** The markers of `addBlockers` when Linear refuses its relation with `messages`. */
+const blockedMarks = (...messages: string[]) => markedBy([BLOCKED, BLOCKER, { errors: messages.map((message) => ({ message })) }], (source) => source.addBlockers("A11-1", ["A11-2"]));
+
+/** The markers on what a `write` of the Linear source throws when Linear answers `pages`. */
+async function markedBy(pages: unknown[], write: SourceWrite) {
+  const { fetch } = linear(pages);
+  const source = linearSource({ key: "k", fetch });
+  const error = await rejectionOf(write(source));
+  assert.ok(error);
+  const { ticketArchived, ticketMissing } = error as TicketArchivedError;
+  return { archived: ticketArchived === true, missing: ticketMissing === true };
+}
+
+/** The markers of a comment Linear refuses with `message` on a ticket read as `ticket`. */
+const commentMarks = (ticket: Record<string, unknown>, message = "Entity not found") =>
+  markedBy([{ data: { issues: { nodes: [{ id: "uuid-1", ...ticket }] } } }, { errors: [{ message }] }], (source) => source.comment("A11-1", "body"));
+
+const CLOSED_AND_ARCHIVED = { archivedAt: "2026-01-01T00:00:00.000Z", trashed: null, state: { type: "completed" } };
+
+test("HEY-555: addBlockers refused only because an issue is archived is marked, and no other refusal is", async () => {
+  const marks = [await blockedMarks("issue archived"), await blockedMarks("Access denied"), await blockedMarks("issue archived", "Access denied")];
+  assert.deepEqual(marks.map(({ archived }) => archived), [true, false, false]);
+});
+
+test("HEY-555: a comment refused with Entity not found on a closed, archived ticket is marked archived, and on a deleted or unarchived one missing", async () => {
+  assert.deepEqual(await commentMarks(CLOSED_AND_ARCHIVED), { archived: true, missing: false });
+  assert.deepEqual(await commentMarks({ ...CLOSED_AND_ARCHIVED, trashed: true }), { archived: false, missing: true });
+  assert.deepEqual(await commentMarks({ ...CLOSED_AND_ARCHIVED, archivedAt: null }), { archived: false, missing: true });
+});
+
+test("HEY-555: a comment on a closed, archived ticket refused for another reason carries neither marker", async () => {
+  assert.deepEqual(await commentMarks(CLOSED_AND_ARCHIVED, "Access denied"), { archived: false, missing: false });
 });

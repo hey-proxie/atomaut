@@ -9,11 +9,11 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
-import type { TicketArchived } from "../../plugins/contracts/tracker-records.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { fileWith, LIMIT_REFUSAL } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
+import { isTicketArchived } from "../missing-tickets/archived.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
@@ -34,7 +34,7 @@ import { membersOf, severityField } from "./pending.ts";
 import type { Filing, HeldPending, Pending, PendingFinding, PendingGroup, PendingRequest } from "./pending.types.ts";
 import type { ErrorBody } from "./route.types.ts";
 import { commentFoundOnce, coveringOf } from "./same-defect.ts";
-import type { Covered, FiledRecord, FiledTicket, Linking, PlacedGroup, Refusal, RelatedFinding, TicketArchivedFlag, TicketGroup, TicketPair } from "./settle-group.types.ts";
+import type { Covered, FiledRecord, FiledTicket, Linking, PlacedGroup, Refusal, RelatedFinding, TicketGroup, TicketPair } from "./settle-group.types.ts";
 import { queueAsked } from "./writer-requests.ts";
 import type { AgentQueue } from "./writer-requests.types.ts";
 
@@ -463,6 +463,3 @@ function isRefusalOfNoUse(state: PassState, { from, to, error }: Refusal): boole
     : levelLine(`board filing: ${from} could not be related to ${to}: ${messageOf(error)}`, "error"));
   return isArchived;
 }
-
-/** Whether `error` carries the tracker's marker of an archived ticket (tracker contract, `TicketArchived`). PURE. */
-const isTicketArchived = (error: unknown): error is TicketArchived => Error.isError(error) && (error as TicketArchivedFlag).ticketArchived === true;

@@ -1,9 +1,11 @@
 // @ts-check
-/** The one way the board's unattended posters write on a ticket (HEY-272). A ticket the tracker says it does not have is tried {@link GONE_AFTER} times, recorded as gone, and then left alone by every poster, after a restart too. Only an error with the `ticketMissing` marker counts (tracker contract, `TicketMissing`): every other failure is thrown on and tried again as before, and core never reads the message. */
+/** The one way the board's unattended posters write on a ticket (HEY-272). A ticket the tracker says it does not have is tried {@link GONE_AFTER} times, recorded as gone, and then left alone by every poster, after a restart too. A comment refused because the ticket is archived (HEY-555) records it as gone at once; another write so refused, such as a completion, is thrown like any other failure, so it is tried again once the ticket is out of the archive. Only an error with the `ticketMissing` or `ticketArchived` marker counts (tracker contract): every other failure is thrown on and tried again as before, and core never reads the message. */
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { TicketMissing } from "../../plugins/contracts/tracker-records.types.ts";
-import type { Guard, TicketMissingFlag, Write } from "./post.types.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
+import type { TicketArchived, TicketMissing } from "../../plugins/contracts/tracker-records.types.ts";
+import { isTicketArchived } from "./archived.ts";
+import type { Attempted, Gone, Guard, TicketMissingFlag, Write } from "./post.types.ts";
 import { GONE_AFTER, loadMissing, saveMissing } from "./record.ts";
 import type { MissingFile } from "./record.types.ts";
 
@@ -20,26 +22,34 @@ const isTicketMissing = (error: unknown): error is TicketMissing => Error.isErro
 
 /** {@link writeOnTicket} for a comment, `post`ed on the ticket `key` under `guard`, which answers only whether it was posted. */
 export async function postOnTicket(guard: Guard, key: string, post: Write<unknown>): Promise<"posted" | typeof GONE> {
-  return (await writeOnTicket(guard, key, post)) === GONE ? GONE : "posted";
+  return (await guarded(guard, key, { write: post, counts: isRefusedPost })) === GONE ? GONE : "posted";
 }
 
 /**
  * Run `write` on the ticket `key` under `guard`, and answer what it answered; {@link GONE} with no call once the ticket counts as gone, and in place of the refusal that makes it so. Every other failure is thrown as `write` threw it.
  */
 export async function writeOnTicket<T>(guard: Guard, key: string, write: Write<T>): Promise<Written<T>> {
-  return isGone(guard, key) ? GONE : tryWrite(guard, key, write);
+  return guarded(guard, key, { write, counts: isTicketMissing });
 }
 
-/** {@link writeOnTicket}'s call of `write`, for a ticket `key` that does not count as gone under `guard`: its success clears the record, and its refusal for want of the ticket is counted. */
-async function tryWrite<T>(guard: Guard, key: string, write: Write<T>): Promise<Written<T>> {
+/** `attempted`'s write on the ticket `key`, unless it counts as gone under `guard`. */
+async function guarded<T>(guard: Guard, key: string, attempted: Attempted<T>): Promise<Written<T>> {
+  return isGone(guard, key) ? GONE : tryWrite(guard, key, attempted);
+}
+
+/** {@link writeOnTicket}'s call of `write`, for a ticket `key` that does not count as gone under `guard`: its success clears the record, and a refusal `counts` says the record counts is counted. */
+async function tryWrite<T>(guard: Guard, key: string, { write, counts }: Attempted<T>): Promise<Written<T>> {
   try {
     const answer = await write();
     return written(guard, key, answer);
   } catch (error) {
-    if (isTicketMissing(error) && didCountRefusal(guard, key, error)) return GONE;
+    if (counts(error) && didCountRefusal(guard, key, error)) return GONE;
     throw error;
   }
 }
+
+/** Whether `error` is a refusal of a comment that the record counts: the ticket is missing, or it is archived. PURE. */
+const isRefusedPost = (error: unknown): error is TicketMissing | TicketArchived => isTicketMissing(error) || isTicketArchived(error);
 
 /** The `answer` of a write on `key` that succeeded, with what `guard` has recorded of the ticket dropped. */
 function written<T>(guard: Guard, key: string, answer: T): Written<T> {
@@ -61,15 +71,21 @@ export function forgetMissing(guard: Guard, key: string): void {
 /** Count one more refusal of `key` in `guard`'s record, for the tracker's `error`, answering whether the ticket now counts as gone. */
 function didCountRefusal(guard: Guard, key: string, error: Error): boolean {
   const file = read(guard);
-  if (file === null) return false;
+  if (file === null || file.tickets[key]?.goneAt !== undefined) return file !== null;
   const was = file.tickets[key];
-  if (was?.goneAt !== undefined) return true;
   const refusals = (was?.refusals ?? 0) + 1;
-  const isNowGone = refusals >= GONE_AFTER;
+  const isArchived = isTicketArchived(error);
+  const isNowGone = isArchived || refusals >= GONE_AFTER;
   const ticket = isNowGone ? { refusals, goneAt: new Date(guard.now()).toISOString(), said: error.message } : { refusals };
   save(guard, { tickets: { ...file.tickets, [key]: ticket } });
-  if (isNowGone) guard.log(`${key}: the tracker refused ${refusals} times with no such ticket (${error.message}), so the board posts on it no more`);
+  if (isNowGone) guard.log(goneLine(key, { refusals, error, isArchived }));
   return isNowGone;
+}
+
+/** The line that says the ticket `key` is posted on no more, after `refusals` refusals, the last of them `error`; `isArchived` for a ticket that is archived. PURE. */
+function goneLine(key: string, { refusals, error, isArchived }: Gone): string {
+  if (isArchived) return levelLine(`${key}: the ticket is archived and takes no post (${error.message}), so the board posts on it no more`, "info");
+  return `${key}: the tracker refused ${refusals} times with no such ticket (${error.message}), so the board posts on it no more`;
 }
 
 /** The record at `guard`'s path, or null when it cannot be read: said once, and the board then writes as it would with no record, leaving the file as it is. */

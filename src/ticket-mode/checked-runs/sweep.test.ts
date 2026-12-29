@@ -337,3 +337,16 @@ function trackerOf(...keys: string[]) {
   } };
   return { tracker, source, completed };
 }
+
+test("HEY-555: a checked run whose reason comment is refused as archived is closed as it would have been", async () => {
+  const { tracker, source } = trackerOf("A-1");
+  const board = boardOver({ ...source,
+    complete: async (key) => {
+      tracker.closeAt(key, "completed", NOW);
+      throw new Error("the comment failed");
+    },
+    comment: async () => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); } }, [runOf("A-1")]);
+  await board.sweep();
+  assert.equal(board.held.queue.entries[0]?.closedByBoard, true);
+  assert.deepEqual(board.items(), []);
+});

@@ -216,3 +216,8 @@ test("the board serves the route under its queue actions, with no run of the tic
   assert.equal(read?.description, `Intro.\n\n${ENTRY}`);
   assert.deepEqual(board.store.get().entries, [], "the queue is not touched");
 });
+
+test("HEY-555: a Decision on an archived ticket is refused, saying it is archived and nothing was recorded", async () => {
+  const { post } = overTracker({ source: { updateTicketText: async () => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); } } });
+  assert.deepEqual(await post({ text: "Ship it." }), [502, { error: "A11-1 is archived, so its Decisions cannot be written: nothing was recorded" }]);
+});

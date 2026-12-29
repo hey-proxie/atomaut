@@ -15,6 +15,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { isSameApartFromRecords } from "../decisions/board-records.ts";
+import { postUnlessArchived } from "../missing-tickets/archived.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanning, messageOf, update } from "../pool/pool-state.ts";
 import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";
@@ -24,7 +25,7 @@ import { shortReason } from "../queue/run-log.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 import type { CheckedRun } from "./detect.types.ts";
-import type { ClosingPass, CompletingSource, Pass, Say, Standing } from "./sweep.types.ts";
+import type { ClosingPass, Completer, CompletingSource, Pass, Say, Standing } from "./sweep.types.ts";
 
 /** Who acts on a ticket its worker called finished while the board sees something left of it. */
 const SESSION = "the managing session";
@@ -205,7 +206,7 @@ async function close({ ctx: context, source, say }: ClosingPass, run: CheckedRun
   const { key } = run.ticket;
   const state = await stateOf(source, key);
   if (state === undefined || SETTLED.has(state) || find(context.store.get(), key)?.finishedAt !== run.finishedAt) return null;
-  const refusal = await completeWithReason(source, run);
+  const refusal = await completeWithReason({ source, say }, run);
   if (refusal !== null) return refusal;
   update(context, (queue) => recordClosedByBoard(queue, key));
   say(`${key}: closed, as its run ended as checked with nothing left to do`);
@@ -221,13 +222,14 @@ const stateOf = async (source: CompletingSource, key: string): Promise<string | 
 /**
  * Complete `run`'s ticket on the tracker `source` with the run's reason as the comment; answers the tracker's note when it could not. A tracker may move the ticket and then fail to comment, and `complete` leaves a finished ticket alone, so after
  * a failure that left it completed the reason is posted as a comment here. THROWS when the ticket is not completed, or the reason could not be posted.
+ * A comment refused because the ticket is archived is said through `say`, and the ticket counts as closed (HEY-555).
  */
-async function completeWithReason(source: CompletingSource, run: CheckedRun): Promise<string | null> {
+async function completeWithReason({ source, say }: Completer, run: CheckedRun): Promise<string | null> {
   const { ticket: { key }, outcome: { reason } } = run;
   const completed = await attemptAsync(() => source.complete(key, reason));
   if (completed.ok) return completed.value;
   if (source.comment === undefined || (await stateOf(source, key)) !== "completed") throw completed.error;
-  await source.comment(key, reason);
+  await postUnlessArchived(key, async () => source.comment?.(key, reason), say);
   return null;
 }
 

@@ -137,3 +137,10 @@ test("A11-491: a comment the tracker took whose response was lost is not posted 
   assert.deepEqual([tries, tracker.comments.length], [1, 1], "the retry reads the comment already there and posts none");
   assert.deepEqual(run.entry(KEY).outcome, DONE);
 });
+
+test("HEY-555: a result comment refused because the ticket is archived is said as info, and the run ends done with no person asked", async () => {
+  const { source } = noCompleteTracker();
+  const run = await doneRun({ ...source, comment: async () => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); } });
+  assert.deepEqual(run.entry(KEY).outcome, DONE);
+  assert.match(run.said, new RegExp(`${KEY}: the ticket is archived and takes no comment, so none was posted level=info`));
+});
