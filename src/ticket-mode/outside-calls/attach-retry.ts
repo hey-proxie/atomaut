@@ -12,4 +12,4 @@ export const ATTACH_WAITS_MS: readonly number[] = [5 * MS_PER_SECOND, 30 * MS_PE
  * Whether a plan attach that threw `err` is worth trying again as it is: what the outside client's one rule calls transient (`outside-client.ts`, A11-436): a failure of the network (`fetch failed`, a timeout, a
  * reset or an undici socket error), a 5xx the tracker answered with, or a tracker its breaker holds off. Anything else is a refusal (a 4xx, a validation error, a GraphQL error on a 200) and goes to a person at once.
  */
-export { isTransient, withCause } from "./outside-client.ts";
+export { isTransient, withCause } from "./outside-client/failure-kind.ts";

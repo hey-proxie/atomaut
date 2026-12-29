@@ -5,8 +5,10 @@ import { test } from "node:test";
 import { readCheckLogAsync } from "../../../plugins/github/checks/check-runs.ts";
 import { createCallLedger } from "./call-outcomes.ts";
 import { GitHubOutageLines, quietRefusedRead, readRefusalWords, writeRefusalWords } from "./outage-lines.ts";
-import { BREAKER_FAILURES, BREAKER_OPEN_MS, createOutsideClient, ServiceUnavailable } from "./outside-client.ts";
+import { createOutsideClient } from "./outside-client.ts";
 import type { CallOptions } from "./outside-client.types.ts";
+import { BREAKER_FAILURES, BREAKER_OPEN_MS } from "./outside-client/breaker.ts";
+import { ServiceUnavailable } from "./outside-client/service-unavailable.ts";
 
 const JOB_URL = "https://github.com/owner/repo/actions/runs/1/job/2";
 const SECOND = 1000;

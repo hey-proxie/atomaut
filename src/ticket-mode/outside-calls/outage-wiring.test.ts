@@ -8,7 +8,8 @@ import { readMissed, startOutageLines } from "../repeated-reads/board-reads.ts";
 import { callOutcomes, createCallLedger } from "./call-outcomes.ts";
 import type { CallLedger } from "./call-outcomes.types.ts";
 import { githubOutages } from "./outage-lines.ts";
-import { BREAKER_FAILURES, outsideClient } from "./outside-client.ts";
+import { outsideClient } from "./outside-client.ts";
+import { BREAKER_FAILURES } from "./outside-client/breaker.ts";
 
 const REFUSED = "GitHub is unavailable: 12 calls in a row failed, so it is not asked again until 2026-12-27T18:58:08.000Z";
 
