@@ -154,3 +154,17 @@ test("HEY-581: an ask that waits is booked at the learnt cores once it starts", 
   made.desk.release(first.id);
   assert.equal(granted(waiting).jobs, 4);
 });
+
+test("HEY-581: a suite started inside a lease booked above 3 cores may still use all it booked", () => {
+  const { desk } = started(5);
+  desk.suite({ pid: 1, by: {} }, unread);
+  assert.deepEqual([leaseOf(desk).jobs, leaseOf(desk).elastic?.most], [6, 6]);
+});
+
+test("HEY-581: a waiting suite whose command was seen to use little is given back its 3 cores", () => {
+  const made = deskOf(2.6);
+  asked(made.desk, { pid: 2, name: "other", wide: true, jobs: 13, minJobs: 2 });
+  asked(made.desk, ask({ suite: true, wide: true }));
+  for (let look = 0; look < 30; look++) lookLater(made);
+  assert.deepEqual(made.desk.leases().map((lease) => [lease.pid, lease.jobs]), [[2, 9], [1, 3]]);
+});

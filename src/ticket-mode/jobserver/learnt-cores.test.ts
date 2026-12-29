@@ -74,3 +74,8 @@ test("HEY-581: a lease is said to hold what was learnt only while it holds fewer
   assert.deepEqual(learntLines([lease]).map(learntLineWords), ["check-changed (HEY-1) books 4 of 11 free cores: used at most 2.6 in its last 5 runs"]);
   assert.deepEqual(learntLines([{ ...lease, jobs: 11 }, { ...lease, jobs: 0, parked: { jobs: 4, memoryBytes: 1 } }, { ...lease, learnt: undefined }]), []);
 });
+
+test("HEY-581: a service's lease is named by its service", () => {
+  const lease = { id: "l", unit: null, service: "nightly.service", name: "check-changed", jobs: 4, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, learnt: { had: 11, used: 2.6, runs: 5 } };
+  assert.match(learntLines([lease]).map(learntLineWords).join("\n"), /^check-changed \(nightly\.service\) books 4 of 11 /);
+});

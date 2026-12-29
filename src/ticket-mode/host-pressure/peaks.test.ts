@@ -312,6 +312,7 @@ test("HEY-581: a scope with no quota could use the host's cores, and a stretch i
 
 test("HEY-581: a gap under 4.5 seconds is counted with the next, so it shows no peak that was none", () => {
   assert.deepEqual(busiestOf(commandLook(0, 0), commandLook(1000, 8), commandLook(5000, 10)), { cores: 2, of: 16 });
+  assert.deepEqual(busiestOf(commandLook(0, 0), commandLook(4500, 9)), { cores: 2, of: 16 });
 });
 
 test("HEY-581: a run seen once or for under 4.5 seconds, and a command with parts of its own, have no figure", () => {
@@ -325,6 +326,6 @@ test("HEY-581: a run seen once or for under 4.5 seconds, and a command with part
 test("HEY-581: the busiest stretch is read back from the file, one that is no record is left out, and an earlier file loads", async () => {
   const stateDirectory = temporaryDirectory("peaks-");
   const kept = { ...peak(100), busiest: { cores: 2, of: 4 } };
-  await savePeaks(stateDirectory, { "cmd:suite": [peak(1), kept, { ...peak(2), busiest: { cores: 2, of: 0 } }] });
+  await savePeaks(stateDirectory, { "cmd:suite": [peak(1), kept, { ...peak(2), busiest: { cores: 2, of: 0 } }, { ...peak(3), busiest: { of: 4 } as never }] });
   assert.deepEqual(loadPeaks(stateDirectory)["cmd:suite"], [peak(1), kept]);
 });
