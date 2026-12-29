@@ -34,15 +34,27 @@ export type VerdictRecord = { verdict: string; reason: string | null; hashed?: b
 /** A ledger line for one verdict: the facts of the update with the verdict, and `hashed` always set. */
 export type VerdictLine = Facts & { verdict: string; reason: string | null; hashed: boolean };
 
+/** What every accepted value says: which update it was, and the chairman it is from. `from` is the declared identity, for an event of a provider with no user and chat id. */
+type AcceptedBase = { updateId: number | null; userId: number; chatId: number; messageId: number | null; replyToMessageId: number | null; from?: string };
+
+/** A message the chairman wrote. */
+export type AcceptedMessage = Readonly<AcceptedBase & { kind: "message"; text: string }>;
+
+/** A button the chairman pressed. `callbackQueryId` is null for a provider that has none. */
+export type AcceptedPress = Readonly<AcceptedBase & { kind: "button"; data: string; callbackQueryId: string | null }>;
+
+/** What the chairman said, once the identity check has let it through. */
+export type Accepted = AcceptedMessage | AcceptedPress;
+
 /** What the identity check of an event decides: whether it is accepted, with the value it mints or the reason it is dropped. */
-export type Acceptance = { ok: true; accepted: Readonly<Record<string, any>>; facts: Facts } | { ok: false; reason: string; facts: Facts };
+export type Acceptance = { ok: true; accepted: Accepted; facts: Facts } | { ok: false; reason: string; facts: Facts };
 
 /** What the inbound listener did with one update. */
 export type Handled =
   | { action: "replayed"; updateId: number }
   | { action: "ignore"; reason: string; chatId: number | null; chatType: string | null }
   | { action: "noted"; chatId: number; recorded: boolean }
-  | { action: "forward"; accepted: Readonly<Record<string, any>> }
+  | { action: "forward"; accepted: Accepted }
   | { action: "reply"; reason: string; text: string; chatId: number; deleteMessage: { chatId: number; messageId: number | null } | null };
 
 /** The state an inbound listener keeps: its ledger, the chairman, the declared identity and the update ids seen and heard. */
@@ -68,13 +80,16 @@ export type EventCheck = { declared: string | null; chairman: ChairmanIds };
 export type UpdateCheck = { chairman: ChairmanIds };
 
 /** The parts of a located update that the identity check reads. */
-export type IdentifiedUpdate = { updateId: number | null; chairman: ChairmanIds; facts: Facts; kind: string; payload: Record<string, any> };
+export type IdentifiedUpdate = { updateId: number | null; chairman: ChairmanIds; facts: Facts; kind: Accepted["kind"]; payload: Record<string, any> };
 
 /** The facts an update's sender, chat and content give the ledger. */
 export type LocatedFactsSite = { kind: string; payload: Record<string, any>; sender: unknown; chat: unknown };
 
+/** The event an accepted value is made from, its chairman and the identity its provider declares. */
+export type AcceptedEventSite = { updateId: number; chairman: ChairmanIds; declared: string };
+
 /** The parts of an accepted update that are copied into the accepted value. */
-export type AcceptedUpdateSite = { kind: string; updateId: number | null; chairman: ChairmanIds; message: Record<string, any>; payload: Record<string, any> };
+export type AcceptedUpdateSite = { kind: Accepted["kind"]; updateId: number | null; chairman: ChairmanIds; message: Record<string, any>; payload: Record<string, any> };
 
 /** The parts of an update the identity drop reads, with the chairman they are checked against. */
 export type IdentityDropSite = { sender: unknown; chat: unknown; message: unknown; payload: Record<string, any>; kind: string; chairman: ChairmanIds };

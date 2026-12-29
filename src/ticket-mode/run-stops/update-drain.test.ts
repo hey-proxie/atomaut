@@ -12,10 +12,14 @@ import { reasonOf, updateLines } from "../board-view/run-reason.ts";
 import { updateBanner } from "../board-view/update-banner.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { updateNoteOf } from "../pool-start/pool-drain.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordToolPin, requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
+import type { QueueView } from "../queue-view/queue-view.ts";
+import type { ConfigView } from "../read-routes.ts";
 import { createBoard } from "../server.ts";
+import { ticket } from "../server/board-fixture.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 
 /**
@@ -131,20 +135,20 @@ test("A11-169: /api/config tells the page the instance's version and the drainin
   const drain = memoryDrain();
   const { api } = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool,
     poolDeps: { drain }, version: "v0.273.0", next: () => null, now: () => at(13, 0) });
-  const [, calm] = await api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, calm] = await api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(calm.version, "v0.273.0");
   assert.equal(calm.updateNote, null, "a non-breaking update shows nothing on the board");
   drain.current = { kind: "draining", record: record() };
-  const [, config] = await api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, config] = await api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.deepEqual(config.updateNote, { target: "v0.280.0", deadline: at(14, 30), finishing: 0, forced: false, stopped: 0 });
-  const [, queue] = await api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, queue] = await api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.deepEqual(queue.update, { version: "v0.273.0", note: config.updateNote, next: null });
 });
 
 test("A11-169: requeueForUpdate keeps what a run was doing and drops what its live agent held, and touches only a live run", () => {
-  const entry = { ticket: { key: "NBF-1" }, repos: ["a"], model: "sonnet", effort: "high", plan: { model: "opus", effort: "max" }, review: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], rounds: 2,
-    movedFrom: { from: "Todo", to: "In Progress" }, phase: "running", queuedAt: 1, startedAt: 5, workspace: "w1", pane: "w1:p1", seenWorking: true, working: { reason: "x", at: 1 }, toolVersion: "v0.273.0", toolRoot: "/t/v0.273.0" } as any;
-  const queue = { entries: [entry, { ...entry, ticket: { key: "NBF-2" }, phase: "queued", workspace: undefined }, { ...entry, ticket: { key: "NBF-3" }, phase: "finished", workspace: "w3" }], max: 2, paused: false } as any;
+  const entry: Entry = { ticket: ticket("NBF-1"), repos: ["a"], model: "sonnet", effort: "high", plan: { model: "opus", effort: "max" }, review: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], rounds: 2,
+    movedFrom: { from: "Todo", to: "In Progress" }, phase: "running", queuedAt: 1, startedAt: 5, workspace: "w1", pane: "w1:p1", seenWorking: true, working: { reason: "x", at: 1 }, toolVersion: "v0.273.0", toolRoot: "/t/v0.273.0" };
+  const queue: Queue = { entries: [entry, { ...entry, ticket: ticket("NBF-2"), phase: "queued", workspace: undefined }, { ...entry, ticket: ticket("NBF-3"), phase: "finished", workspace: "w3" }], max: 2, paused: false };
   const next = requeueForUpdate(queue, "NBF-1", { target: "v0.280.0", now: 99, session: "s-1" });
   const [requeued] = next.entries;
   assert.equal(requeued.phase, "queued");
@@ -152,14 +156,14 @@ test("A11-169: requeueForUpdate keeps what a run was doing and drops what its li
   assert.deepEqual(requeued.stoppedForUpdate, { at: 99, target: "v0.280.0" });
   assert.equal(requeued.session, "s-1");
   assert.deepEqual([requeued.plan, requeued.review, requeued.rounds, requeued.movedFrom], [entry.plan, entry.review, 2, entry.movedFrom], "its plan, round, count and the move of its ticket are kept");
-  for (const field of ["workspace", "pane", "startedAt", "seenWorking", "working"]) assert.equal((requeued as any)[field], undefined, `${field} belongs to the live agent`);
+  for (const field of ["workspace", "pane", "startedAt", "seenWorking", "working"] as const) assert.equal(requeued[field], undefined, `${field} belongs to the live agent`);
   assert.deepEqual(requeueForUpdate(queue, "NBF-2", { target: "v0.280.0", now: 99 }), queue, "a queued run is left as it is");
   assert.deepEqual(requeueForUpdate(queue, "NBF-3", { target: "v0.280.0", now: 99 }), queue, "so is a parked one, which has no live agent");
 });
 
 test("A11-169: the pin is recorded on a starting run only, and survives a save and a load of the queue", () => {
-  const base = { ticket: { key: "NBF-1" }, repos: [], model: "sonnet", effort: "high", queuedAt: 1 } as any;
-  const queued = { entries: [{ ...base, phase: "queued" }], max: 1, paused: false } as any;
+  const base: Omit<Entry, "phase"> = { ticket: ticket("NBF-1"), repos: [], model: "sonnet", effort: "high", queuedAt: 1 };
+  const queued: Queue = { entries: [{ ...base, phase: "queued" }], max: 1, paused: false };
   assert.equal(recordToolPin(queued, ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" }).entries[0].toolRoot, undefined, "a run that is not starting records nothing");
   const starting = recordToolPin(markStarting(queued, "NBF-1", { now: 5 }), ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" });
   const path = join(temporaryDirectory("ticket-queue-"), "queue.json");

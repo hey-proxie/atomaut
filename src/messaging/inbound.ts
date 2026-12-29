@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { classifyText, VERDICT } from "./classify.ts";
-import type { Acceptance, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChairmanSite, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import type { Acceptance, Accepted, AcceptedEventSite, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChairmanSite, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, VerdictLine, VerdictRecord } from "./inbound.types.ts";
 import type { InboundEvent } from "./providers/provider-contract.types.ts";
 
 const BRAND = Symbol("chairman-accepted-update");
@@ -74,7 +74,7 @@ const CHAT_SEEN = "chat-seen";
   * @param chairman.userId the chairman's user id
   * @param chairman.chatId the chairman's chat id
  */
-export function isAccepted(value: unknown, chairman: ChairmanIds): boolean {
+export function isAccepted(value: unknown, chairman: ChairmanIds): value is Accepted {
   const { userId, chatId } = checkedChairman({ chairman });
   if (!isObject(value)) return false;
   const minted = MINTED.get(value);
@@ -157,7 +157,7 @@ function handleInbound(book: InboundBook, update: unknown): Handled {
   return dropped(book, acceptance.facts, acceptance.reason);
 }
 
-function classified(book: InboundBook, accepted: Readonly<Record<string, any>>, facts: Facts): Handled {
+function classified(book: InboundBook, accepted: Accepted, facts: Facts): Handled {
   if (accepted.kind === "button" && parseButtonData(accepted.data) === null) return dropped(book, facts, DROP_REASON.unknownCallbackData);
   const result = accepted.kind === "button" ? { verdict: VERDICT.forward } : classifyText(accepted.text);
   if (result.verdict === VERDICT.forward) {
@@ -222,9 +222,23 @@ function acceptEvent(event: unknown, { declared, chairman }: EventCheck): Accept
   if (updateId === null || content === null) return { ok: false, reason: DROP_REASON.malformed, facts };
   if (declared === null) return { ok: false, reason: DROP_REASON.noIdentity, facts };
   if ((event as Record<string, unknown>).from !== declared) return { ok: false, reason: DROP_REASON.wrongIdentity, facts };
-  const { kind, words } = content;
-  const said = kind === "button" ? { messageId: null, data: words, callbackQueryId: null } : { messageId: updateId, text: words };
-  return { ok: true, facts, accepted: Object.freeze({ kind, updateId, userId: chairman.userId, chatId: chairman.chatId, replyToMessageId: null, from: declared, ...said }) };
+  return { ok: true, facts, accepted: acceptedEventOf(content, { updateId, chairman, declared }) };
+}
+
+/**
+ * What an event says, as the chairman's own words.
+ * @param content the event's kind and words
+ * @param content.kind whether a message or a button press
+ * @param content.words a message's text, or a button's data
+ * @param site what the event was checked against
+ * @param site.updateId the event's id
+ * @param site.chairman the ids the chairman is configured with
+ * @param site.declared the identity the provider declares, which the event's sender is
+ */
+function acceptedEventOf({ kind, words }: EventContent, { updateId, chairman, declared }: AcceptedEventSite): Accepted {
+  const base = { updateId, userId: chairman.userId, chatId: chairman.chatId, replyToMessageId: null, from: declared };
+  if (kind === "button") return Object.freeze({ ...base, kind, messageId: null, data: words, callbackQueryId: null });
+  return Object.freeze({ ...base, kind, messageId: updateId, text: words });
 }
 
 /** The kind of `event` and its words (a message's text, a button's data), or null when it is not a well-formed event. */
@@ -276,11 +290,10 @@ function locatedFacts({ kind, payload, sender, chat }: LocatedFactsSite) {
   };
 }
 
-function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: AcceptedUpdateSite) {
-  const content = kind === "button" ? { data: payload.data, callbackQueryId: payload.id } : { text: payload.text };
-  return Object.freeze({
-    kind, updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message), ...content,
-  });
+function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: AcceptedUpdateSite): Accepted {
+  const base = { updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message) };
+  if (kind === "button") return Object.freeze({ ...base, kind, data: payload.data, callbackQueryId: payload.id });
+  return Object.freeze({ ...base, kind, text: payload.text });
 }
 
 /**
@@ -368,7 +381,7 @@ function locatePayload(update: unknown): LocatedPayload {
   * @param target.userId the chairman's user id
   * @param target.chatId the chairman's chat id
  */
-function mint(fields: Record<string, unknown>, { userId, chatId }: ChairmanIds): Readonly<Record<string, any>> {
+function mint(fields: Accepted, { userId, chatId }: ChairmanIds): Accepted {
   const value = { ...fields };
   Object.defineProperty(value, BRAND, { value: true, enumerable: false });
   MINTED.set(value, { userId, chatId });

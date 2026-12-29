@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { present } from "../../lib/present.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { noReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { ReadOutcome } from "./rewrite.test.types.ts";
 import { movedKey, moveQueuePulls, moveReviewerMemory } from "./rewrite.ts";
 import type { PublishedPulls, PullStatesEntry } from "./rewrite.types.ts";
 
@@ -20,23 +22,26 @@ function queueUnderOldName(): Queue {
   return { entries: [entry], max: 1, paused: false, runLog, publish: { id: "p", keys: ["HEY-152"], prs: prs(OLD), phase: "finished", queuedAt: 1 } } as unknown as Queue;
 }
 
+/** The outcome of `entry` of a queue, as far as these tests read it. */
+const outcomeOf = (entry: Entry): ReadOutcome => present(entry.outcome, "the outcome of the moved entry");
+
 test("HEY-152: moveQueuePulls rewrites the address in the outcome's, the review's and the opened pull requests, in the keys of the pull states and heads, and in the run log's events", () => {
   const moved = moveQueuePulls(queueUnderOldName(), MOVES);
-  const entry = moved.entries[0] as unknown as Record<string, any>;
-  assert.deepEqual(entry.outcome.prs, prs(NEW));
+  const entry = moved.entries[0];
+  assert.deepEqual(outcomeOf(entry).prs, prs(NEW));
   assert.deepEqual(entry.review, prs(NEW));
   assert.deepEqual(entry.opened, prs(NEW));
   assert.deepEqual(entry.pullStates, { [NEW]: "open", [OTHER]: "open" }, "the key, and a repository that did not move is untouched");
-  assert.deepEqual(Object.keys(entry.pullHeads), [NEW]);
-  assert.equal(entry.standoff.url, NEW);
+  assert.deepEqual(Object.keys(present(entry.pullHeads, "the pull heads of the moved entry")), [NEW]);
+  assert.equal(entry.standoff?.url, NEW);
   assert.equal(moved.runLog?.["HEY-152"][0].kind === "verdict" && moved.runLog["HEY-152"][0].url, NEW);
   assert.deepEqual((moved.publish as unknown as PublishedPulls).prs, prs(NEW), "and the publish run's");
 });
 
 test("HEY-152: moveQueuePulls leaves free text that quotes the old address as it was written, whether a reason, a description or a log note", () => {
   const moved = moveQueuePulls(queueUnderOldName(), MOVES);
-  const entry = moved.entries[0] as unknown as Record<string, any>;
-  assert.equal(entry.outcome.reason, `waiting on ${OLD}`);
+  const entry = moved.entries[0];
+  assert.equal(outcomeOf(entry).reason, `waiting on ${OLD}`);
   assert.equal(entry.ticket.description, `see ${OLD}`);
   assert.deepEqual(moved.runLog?.["HEY-152"][1], { kind: "note", text: `quoted ${OLD}`, at: 2 });
 });
@@ -55,7 +60,7 @@ test("HEY-152: a rewrite spells the address as GitHub spells the repository now,
   const cased = { "a11ign/agent-org": "Hey-Proxie/AtomAut" };
   assert.equal(movedKey(cased, `${OLD}@abc`), "https://github.com/Hey-Proxie/AtomAut/pull/7@abc");
   const once = moveQueuePulls(queueUnderOldName(), cased);
-  assert.deepEqual((once.entries[0] as unknown as Record<string, any>).opened, prs("https://github.com/Hey-Proxie/AtomAut/pull/7"));
+  assert.deepEqual(once.entries[0].opened, prs("https://github.com/Hey-Proxie/AtomAut/pull/7"));
   assert.equal(moveQueuePulls(once, cased), once, "and a second pass finds it moved already, whatever the case");
 });
 

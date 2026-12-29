@@ -8,7 +8,7 @@ import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { clearRemovals } from "../removals/removals.ts";
 import type { Board } from "./board-types.types.ts";
-import type { ChildTickets, QueueChildrenView } from "./queue-requests.types.ts";
+import type { ChildTickets, QueueChildrenView, QueueRequestView } from "./queue-requests.types.ts";
 import { checkedForQueue, queuedTicket, refuseTaken } from "./queue-taken.ts";
 import { validRunChoice } from "./saved-choice.ts";
 
@@ -28,7 +28,8 @@ export async function queueRoute(board: Board, body: Json): Promise<[number, unk
   const origin: QueuedOrigin | undefined = body.by === "operator" ? { by: "board", reason: "operator" } : undefined;
   const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true, origin });
   if (origin === undefined) clearRemovalsOfQueued(board, taken.tickets);
-  return [200, { ...queueView(board), choices }];
+  const view: QueueRequestView = { ...queueView(board), choices };
+  return [200, view];
 }
 
 /** A person queued `tickets`, so `store` keeps no removal of one of them that is now on the board (HEY-574). */

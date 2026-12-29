@@ -41,8 +41,8 @@ function recordOrderIn(directory: string, now: ClockNow, label: string): void {
   try {
     mkdirSync(directory, { recursive: true });
     writeFileSync(lastOrderFile(directory, label), `${now()}\n`);
-  } catch (error: any) {
+  } catch (error) {
     process.stderr.write(`the order to ${label} WAS delivered, but its time could not be recorded in ${directory} `
-      + `(${String(error?.message ?? error).split("\n", 1)[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
+      + `(${String((error as Partial<Error> | null)?.message ?? error).split("\n", 1)[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
   }
 }

@@ -23,6 +23,7 @@
  */
 import { LOG_TIMESTAMP, withoutColour } from "../../ci/ci-log-lines.ts";
 import { newestPerName, normaliseConclusion, workflowRunIdOf, ZERO_DATE } from "../../ci/newest-check-run.ts";
+import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
@@ -314,7 +315,7 @@ export function refusalCheckOf(state: ReviewState): RefusalCheck | null {
   const refusal = rollup.find((check) => nameOf(check) === REFUSAL_JOB);
   if (refusal === undefined || !isRed(refusal)) return null;
   const excused = new Set([...HOLD_OWN_JOBS, ...(state.unrequiredRed ?? [])]);
-  if (rollup.some((check) => !excused.has(nameOf(check)) && !HOLDS_NOTHING.includes(normaliseConclusion(check.conclusion) ?? ""))) return null;
+  if (rollup.some((check) => !excused.has(nameOf(check)) && !HOLDS_NOTHING.includes(normaliseConclusion(String(check.conclusion ?? "")) ?? ""))) return null;
   const { detailsUrl } = refusal as RefusalDetails;
   return { detailsUrl: typeof detailsUrl === "string" ? detailsUrl : null };
 }
@@ -474,7 +475,7 @@ function firstCheckStart(state: ReviewState): number | null {
 }
 
 /** When `check` started, in epoch milliseconds, or NaN when it says none (a run still queued reports the zero date). PURE. */
-function startOf(check: any): number {
+function startOf(check: RollupEntry): number {
   return typeof check?.startedAt === "string" && check.startedAt !== ZERO_DATE ? Date.parse(check.startedAt) : NaN;
 }
 
@@ -484,16 +485,16 @@ function coverageLead(url: string): string {
 }
 
 /** The checks of the pull request in `state` as the host read it (`state.view.statusCheckRollup`), or none when it names none. PURE. */
-function rollupOf(state: ReviewState): any[] {
+function rollupOf(state: ReviewState): RollupEntry[] {
   return Array.isArray(state.view.statusCheckRollup) ? state.view.statusCheckRollup : [];
 }
 
 /** The name `check` goes by in the rollup. PURE. */
-function nameOf(check: any): string {
+function nameOf(check: RollupEntry): string {
   return String(check?.name ?? "");
 }
 
 /** Whether `check` is red, as the org's one decider reads it (`red-pr.ts`), with no hold excusing any job. PURE. */
-function isRed(check: any): boolean {
+function isRed(check: RollupEntry): boolean {
   return brokenChecks({ statusCheckRollup: [check] }, { holdStands: () => false }).length > 0;
 }

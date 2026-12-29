@@ -1,3 +1,4 @@
+import type { Accepted } from "./inbound.types.ts";
 import type { Readers } from "./placeholders.types.ts";
 import type { Walk } from "./sources/requests.types.ts";
 import type { createWalk } from "./watch/walk.ts";
@@ -50,7 +51,7 @@ export type PressDependencies = {
   walks: Walks | undefined;
 };
 
-export type Press = { accepted: Readonly<Record<string, any>>; request: string; ref: string; name: string; lines: Record<string, any>[]; sent: Record<string, any> };
+export type Press = { accepted: Accepted; request: string; ref: string; name: string; lines: Record<string, any>[]; sent: Record<string, any> };
 
 export type WalkPress = Press & { walk: Walk; row: RowRef; done: Set<string>; };
 
@@ -60,11 +61,11 @@ export type Writing = { row: RowRef; request: string; ref: string; done: Set<str
 
 export type GatedRow = Awaited<ReturnType<GithubWriter["readRow"]>>;
 
-export type GatedPress = { accepted: Readonly<Record<string, any>>; request: string; progress: RequestProgress; parsed: RowRef; name: string; ref: string; lines: Record<string, any>[]; sent: Record<string, any>; };
+export type GatedPress = { accepted: Accepted; request: string; progress: RequestProgress; parsed: RowRef; name: string; ref: string; lines: Record<string, any>[]; sent: Record<string, any>; };
 
 export type RowFacts = { state: string; labels: string[]; };
 
-export type ReplyFields = { accepted: Readonly<Record<string, any>>; reason: string; request: string | null; text: string; clearKeyboard?: string; };
+export type ReplyFields = { accepted: Accepted; reason: string; request: string | null; text: string; clearKeyboard?: string; };
 
 /** One option a button offers, or a recorded choice: its id and the label the chairman reads. */
 export type OptionChoice = { id: string; label: string; };
@@ -79,10 +80,10 @@ export type RequestProgress = { done: Set<string>; option: string | null; };
 export type GatedReading = { current: GatedRow; started: boolean; };
 
 /** The message a press sits under, as the ledger holds it: the accepted press, its request, the ledger's lines and the sent line. */
-export type PressTarget = { accepted: Readonly<Record<string, any>>; isButton: boolean; lines: Record<string, any>[]; ref: string; sent: Record<string, any>; };
+export type PressTarget = { accepted: Accepted; isButton: boolean; lines: Record<string, any>[]; ref: string; sent: Record<string, any>; };
 
 /** A press that carries an answer on: the press, the row as read, and the request's progress so far. */
-export type CarryPress = { accepted: Readonly<Record<string, any>>; isButton: boolean; started: boolean; progress: RequestProgress; current: GatedRow; request: string; ref: string; name: string; parsed: RowRef; lines: Record<string, any>[]; sent: Record<string, any>; };
+export type CarryPress = { accepted: Accepted; isButton: boolean; started: boolean; progress: RequestProgress; current: GatedRow; request: string; ref: string; name: string; parsed: RowRef; lines: Record<string, any>[]; sent: Record<string, any>; };
 
 /** The three writes an answer makes, each a thunk, keyed by the step names. */
 export type StepWrites = { comment: () => ReturnType<GithubWriter["comment"]>; "remove-label": () => ReturnType<GithubWriter["removeLabel"]>; "set-answer": () => ReturnType<GithubWriter["addLabel"]>; };

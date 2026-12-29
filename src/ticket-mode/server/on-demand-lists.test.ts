@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { ConfigView } from "../read-routes.ts";
+import type { TicketsPageView,TicketView } from "../read-routes.types.ts";
 import { board, ticket } from "./board-fixture.ts";
 
 const HOLDS = { people: [{ id: "dan", name: "Dan Beck", count: 1 }, { id: "ana", name: "Ana Ruiz", count: 2 }], unassigned: 3, total: 6 };
@@ -38,11 +41,11 @@ async function statusOf(answer: Promise<[number, unknown]>): Promise<number> {
 }
 
 test("on demand: the config says the scopes are read one at a time, only where the list is the key's own and the source can read them", async () => {
-  const [, own] = await board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() }).api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, own] = await board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() }).api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(own.scopes, true);
-  const [, team] = await board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: onDemand() }).api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, team] = await board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: onDemand() }).api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(team.scopes, false, "a team's list holds every ticket of it already");
-  const [, bare] = await board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand({ people: undefined }) }).api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, bare] = await board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand({ people: undefined }) }).api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(bare.scopes, false, "a source that cannot count who holds the tickets lists what it has");
 });
 
@@ -61,9 +64,9 @@ test("on demand: /api/people answers who holds the tickets, read once and kept f
  * @param list the query string of the scope or project to read, without `after`
  */
 async function twoPages(served: ReturnType<typeof board>, list: string): Promise<unknown[]> {
-  const [status, page] = await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams(list) }) as [number, any];
-  const [, after] = await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams(`${list}&after=c1`) }) as [number, any];
-  return [status, page.tickets.map((t: any) => t.key), page.next, after.tickets.map((t: any) => t.key), after.next];
+  const [status, page] = await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams(list) }) as [number, TicketsPageView];
+  const [, after] = await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams(`${list}&after=c1`) }) as [number, TicketsPageView];
+  return [status, page.tickets.map((t) => t.key), page.next, after.tickets.map((t) => t.key), after.next];
 }
 
 test("on demand: /api/tickets?assignee= answers a page of that scope with the next cursor, and the tickets join those the parents are read for", async () => {
@@ -75,7 +78,7 @@ test("on demand: an instance that lists everything at once answers neither /api/
   const served = board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: onDemand() });
   assert.equal(await statusOf(served.api("GET", "/api/people", { body: {} })), 404);
   assert.equal(await statusOfList(served, "/api/tickets", "assignee=ana"), 404);
-  const [, list] = await served.api("GET", "/api/tickets", { body: {} }) as [number, any[]];
+  const [, list] = await served.api("GET", "/api/tickets", { body: {} }) as [number, TicketView[]];
   assert.deepEqual(list.map((t) => t.key), ["NBF-1"]);
 });
 
@@ -83,7 +86,7 @@ test("on demand: the parents of a scope's tickets are read, as those of the firs
   const read: string[] = [];
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand({ scoped: async () => ({ tickets: [{ ...ticket("NBF-9"), parent: "NBF-8" }], next: null }), read: async (key) => { read.push(key); return ticket(key); } }) });
   await served.api("GET", "/api/tickets", { body: {}, query: new URLSearchParams("assignee=ana") });
-  const [, parents] = await served.api("GET", "/api/parents", { body: {} }) as [number, any[]];
+  const [, parents] = await served.api("GET", "/api/parents", { body: {} }) as [number, Ticket[]];
   assert.deepEqual([read, parents.map((t) => t.key)], [["NBF-8"], ["NBF-8"]]);
 });
 
@@ -100,11 +103,11 @@ const byProject = (over: Partial<TicketSource> = {}): TicketSource => onDemand({
 
 test("A11-378: a source that reads a project at a time is offered no whole-workspace scope: the config says projects and search, and neither /api/people nor a scope is answered", async () => {
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: byProject() });
-  const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.deepEqual([config.projects, config.search, config.scopes], [true, true, false]);
   assert.equal(await statusOf(served.api("GET", "/api/people", { body: {} })), 404);
   assert.equal(await statusOfList(served, "/api/tickets", "assignee=anyone"), 404);
-  const [, team] = await board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: byProject() }).api("GET", "/api/config", { body: {} }) as [number, any];
+  const [, team] = await board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: {}, tracker: byProject() }).api("GET", "/api/config", { body: {} }) as [number, ConfigView];
   assert.equal(team.projects, false, "a team's list holds every ticket of it already");
 });
 
@@ -119,9 +122,9 @@ test("A11-378: /api/projects lists the tracker's projects, and /api/tickets?proj
 
 test("A11-378: /api/search answers the tracker's matches, and a match can be queued as a listed ticket can", async () => {
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: byProject() });
-  const [status, found] = await served.api("GET", "/api/search", { body: {}, query: new URLSearchParams("q=VE-9") }) as [number, any[]];
+  const [status, found] = await served.api("GET", "/api/search", { body: {}, query: new URLSearchParams("q=VE-9") }) as [number, TicketView[]];
   assert.deepEqual([status, found.map((t) => t.key)], [200, ["found-VE-9"]]);
-  const [queued] = await served.api("POST", "/api/queue", { body: { keys: ["found-VE-9"], model: "opus", effort: "high" } }) as [number, any];
+  const [queued] = await served.api("POST", "/api/queue", { body: { keys: ["found-VE-9"], model: "opus", effort: "high" } });
   assert.equal(queued, 200);
   const blind = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: onDemand() });
   assert.equal(await statusOfList(blind, "/api/search", "q=x"), 404, "a tracker that cannot search is not asked");

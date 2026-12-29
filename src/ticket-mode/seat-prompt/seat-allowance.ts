@@ -21,7 +21,7 @@ import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { machineryFlagOn } from "./canary-state.ts";
 import type { CanaryState } from "./canary-state.types.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
-import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDependencies, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
+import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDependencies, ListedSession, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
 
 export type { LimitTickDependencies } from "./seat-allowance.types.ts";
 
@@ -102,7 +102,7 @@ export function sessionAllowance(label: string, { run = defaultRun, home = homed
   try {
     const output = run(["--session", session, "agent", "get", herdrAgentName(label)]);
     return allowanceOf(JSON.parse(output)?.result?.agent, home, now);
-  } catch (error: any) {
+  } catch (error) {
     return { state: "unknown", why: firstLine(error) };
   }
 }
@@ -113,7 +113,7 @@ export function sessionAllowance(label: string, { run = defaultRun, home = homed
  * @param home the home directory whose transcripts are read
  * @param now the time the reset is compared with, in milliseconds
  */
-export function allowanceOf(agent: any, home: string, now: number): ReturnType<typeof sessionAllowance> {
+export function allowanceOf(agent: ListedSession | undefined, home: string, now: number): ReturnType<typeof sessionAllowance> {
   if (agent?.agent !== "claude") return { state: "clear" };
   const id = String(agent?.agent_session?.value ?? "");
   if (!SESSION_ID.test(id)) return { state: "unknown", why: "herdr names no session id" };

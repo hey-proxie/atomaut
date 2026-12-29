@@ -1,3 +1,4 @@
+import type { Accepted } from "../inbound.types.ts";
 import type { INTENT_KINDS } from "./provider-contract.ts";
 
 /**
@@ -30,7 +31,7 @@ export type ListenOptions = Readonly<{
   inbound: { handle: (update: unknown) => any; accept?: (event: InboundEvent) => any };
   offsets: { read: () => number | undefined; write: (offset: number) => void };
   chairman: { userId: number; chatId: number };
-  onForward?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
+  onForward?: (accepted: Accepted) => Promise<void> | void;
   onIntent?: (intent: Intent) => Promise<void> | void;
   sleep: (ms: number) => Promise<void>;
   signal?: AbortSignal;

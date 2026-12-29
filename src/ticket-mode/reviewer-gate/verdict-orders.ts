@@ -7,12 +7,13 @@
 import { join } from "node:path";
 
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
+import type { Named, RollupEntry } from "../../ci/newest-check-run.types.ts";
 import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { equivalentHeads } from "../../review/review-verdict.ts";
-import type { ReviewHeads, VerdictPromptOptions } from "./verdict-orders.types.ts";
+import type { CheckedRollup, OrderedPull, ReviewHeads, VerdictPromptOptions } from "./verdict-orders.types.ts";
 
-export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();
+export const conclusionOf = (c: RollupEntry) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();
 
 /** The reviewer's role file, relative to the project's settings root. */
 const REVIEWER_ROLE_FILE = ".agent-org/roles/reviewer.md";
@@ -24,12 +25,12 @@ export const REVIEW_PULL_FIELDS = "headRefOid,reviews,author,isCrossRepository,i
  * The name a rollup entry goes by: a check run's `name`, a commit status's `context`.
  * @param check the rollup entry
  */
-const checkNameOf = (check: any): string => String(check?.name ?? check?.context ?? "");
+const checkNameOf = (check: RollupEntry): string => String(check?.name ?? check?.context ?? "");
 
 /** The rollup of a pull request narrowed to the newest run per name, which is the only narrowing a question about its checks may ask of (`checksSettledGreen`), after the cancelled duplicates are set aside ({@link withoutSupersededRuns}).
  * @param pr the pull request
  */
-const newestChecksOf = (pr: any): any[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
+const newestChecksOf = (pr: CheckedRollup): Named<RollupEntry>[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
 
 /** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `plugins/github/pulls/pull-feedback.ts` does (A11-175).
  * @param required the names the branch requires, or null when they were not read
@@ -43,7 +44,7 @@ const requiredNames = (required: readonly string[] | null): string[] | null => (
  * @param pr the pull request
  * @param required the names of the checks the branch requires, or null when they were not read
  */
-export function isSettledGreenOf(pr: any, required: readonly string[] | null = null): boolean {
+export function isSettledGreenOf(pr: CheckedRollup, required: readonly string[] | null = null): boolean {
   const names = requiredNames(required);
   const rollup = newestChecksOf(pr);
   if (names === null) return checksSettledGreen(rollup) === true;
@@ -66,13 +67,13 @@ export function isSettledGreenOf(pr: any, required: readonly string[] | null = n
  * plugins/github/merge-flow/merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
  * @param rollup the checks, ALREADY narrowed to the newest run per name
  */
-export function checksSettledGreen(rollup: any[]): boolean | null {
+export function checksSettledGreen(rollup: RollupEntry[]): boolean | null {
   if (!Array.isArray(rollup) || rollup.length === 0 || rollup.some(stillRunning)) return null;
   const bad = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
   return rollup.every((c) => !bad.has(conclusionOf(c)));
 }
 
-export function stillRunning(check: any) {
+export function stillRunning(check: RollupEntry) {
   const status = String(check?.status ?? "").toUpperCase();
   return ["IN_PROGRESS", "QUEUED", "PENDING"].includes(status);
 }
@@ -86,9 +87,9 @@ export function stillRunning(check: any) {
  * @param rollup the rollup entries to narrow
  * @param required the names the branch requires, or null when they were not read
  */
-export function blockingChecks(rollup: any[], required: string[] | null) {
+export function blockingChecks(rollup: RollupEntry[], required: string[] | null) {
   if (required === null) return rollup;
-  return (rollup ?? []).filter((c) => required.includes(c?.name ?? c?.context));
+  return (rollup ?? []).filter((c) => required.includes(checkNameOf(c)));
 }
 
 /**
@@ -97,7 +98,7 @@ export function blockingChecks(rollup: any[], required: string[] | null) {
  * @param pr the pull request
  * @param required the names of the checks the branch requires, or null when they were not read
  */
-export function unrequiredRedOf(pr: any, required: readonly string[] | null = null): string[] {
+export function unrequiredRedOf(pr: CheckedRollup, required: readonly string[] | null = null): string[] {
   const names = requiredNames(required);
   if (names === null) return [];
   const red = newestChecksOf(pr).filter((check) => !names.includes(checkNameOf(check)) && checksSettledGreen([check]) === false);
@@ -111,7 +112,7 @@ export function unrequiredRedOf(pr: any, required: readonly string[] | null = nu
  * @param head the head the reviewer would read
  * @param wait whether the head's checks have settled or are running again
  */
-export function reviewHeadsOf(pr: any, head: string, wait: "settled" | "running"): ReviewHeads {
+export function reviewHeadsOf(pr: OrderedPull, head: string, wait: "settled" | "running"): ReviewHeads {
   const patch = pr?.patchIds?.[head];
   return { head8: head.slice(0, 8), key: typeof patch === "string" ? patch.slice(0, 8) : head.slice(0, 8), all: equivalentHeads(pr), wait };
 }
@@ -129,7 +130,7 @@ export function reviewHeadsOf(pr: any, head: string, wait: "settled" | "running"
  * @param options whether the row-review skill is named in the order
  * @param options.rowReviewSkill whether the order names the row-review skill
  */
-export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: ReviewHeads, { rowReviewSkill = false }: VerdictPromptOptions = {}) {
+export function awaitingVerdictPrompt(pr: OrderedPull, { head8, key, all, wait }: ReviewHeads, { rowReviewSkill = false }: VerdictPromptOptions = {}) {
   const state = pr.isDraft ? "Draft" : "Ready (not a draft)";
   const checks = wait === "settled" ? "has settled green checks and no verdict at that head"
     : "has no verdict at that head, and its checks are re-running on a head that adds no work to the one before it";
@@ -154,7 +155,7 @@ function sameAtHeadsNote(key: string, all: string[]): string {
  * keeps the relative path it always had, unless its settings are kept apart from its checkout (HEY-2), when no review checkout holds them either.
  * @param pr the pull request
  */
-export function reviewerRoleFile(pr: any): string {
+export function reviewerRoleFile(pr: Pick<OrderedPull, "repoKey">): string {
   const isKeyed = pr.repoKey !== undefined && pr.repoKey !== "";
   return isKeyed ? join(HOME_SETTINGS, REVIEWER_ROLE_FILE) : settingsFileFromCheckout(REVIEWER_ROLE_FILE);
 }

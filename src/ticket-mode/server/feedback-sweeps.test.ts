@@ -11,6 +11,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { duringBoardStop } from "../pool/board-stop.ts";
 import { logOf } from "../queue/run-log.ts";
+import type { QueueView } from "../queue-view/queue-view.ts";
 import { type BoardDependencies, FEEDBACK_MS, idleBlockersOf, overrideOf, retroOf, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps } from "../server.ts";
 import { claimantOf } from "../settings/instance-identity.ts";
 import { board, inProgress, KEY, sayingOnStderr, sayingOnStderrSync, ticket } from "./board-fixture.ts";
@@ -177,11 +178,11 @@ test("A11-559: the idle fill is scheduled on the feedback cadence beside the oth
 
 test("A11-559: /api/queue sends the idle fill's count of the day beside its cap, and says it is off when the setting is", async () => {
   const on = board();
-  const [, queue] = await on.api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, queue] = await on.api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.deepEqual(queue.idleFill, { on: true, count: 0, cap: 10 });
   writeFileSync(join(on.dir, "idle-fill.json"), JSON.stringify({ day: new Date().toISOString().slice(0, 10), keys: ["A11-1"] }));
   const off = board({ port: 4747, ticketSettings: { idleFill: { enabled: false, perDay: 3 } } });
-  const [, offQueue] = await off.api("GET", "/api/queue", { body: {} }) as [number, any];
+  const [, offQueue] = await off.api("GET", "/api/queue", { body: {} }) as [number, QueueView];
   assert.deepEqual(offQueue.idleFill, { on: false, count: 0, cap: 3 });
 });
 

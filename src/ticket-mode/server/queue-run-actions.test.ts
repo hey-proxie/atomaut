@@ -10,7 +10,10 @@ import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
+import type { FlakesView } from "../pull-reading/flakes.types.ts";
+import type { InterventionsView } from "../queue/interventions.types.ts";
 import { logEvent } from "../queue/run-log.ts";
+import type { ConfigView } from "../read-routes.ts";
 import { board, queueFinished, ticket } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { CiBudgetView, CiQueueView, CiStateView, DayDate, DayTotal, FlakeCount, IdleView, PhaseView, RecordsView, RecordView, StartedAnswer, TalkView } from "./queue-run-actions.types.ts";
@@ -20,16 +23,16 @@ const job = (labels: string[], minutes: number) => ({ labels, startedAt: "2026-1
 test("A11-257: /api/interventions answers the last 7 days and today's total, from the Needs-you cards and the fixes recorded", async () => {
   const noon = Date.UTC(2026, 9, 26, 12);
   const served = board({ port: 4747, ticketSettings: {}, extra: { now: () => noon } });
-  const [status, empty] = await served.api("GET", "/api/interventions", { body: {} }) as [number, any];
+  const [status, empty] = await served.api("GET", "/api/interventions", { body: {} }) as [number, InterventionsView];
   assert.equal(status, 200);
   assert.equal(empty.today, 0);
   assert.deepEqual(empty.days.map((day: DayDate) => day.date), ["2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26"]);
   assert.deepEqual(empty.days.map((day: DayTotal) => day.total), [0, 0, 0, 0, 0, 0, 0]);
   served.store.set(logEvent(served.store.get(), "NBF-1", { at: noon - 86_400_000, body: { kind: "needs-you", reason: "outward-facing: post the note?" } }));
-  const [fixed, after] = await served.api("POST", "/api/interventions", { body: { what: "restarted the stuck pool by hand", key: "NBF-1" } }) as [number, any];
+  const [fixed, after] = await served.api("POST", "/api/interventions", { body: { what: "restarted the stuck pool by hand", key: "NBF-1" } }) as [number, InterventionsView];
   assert.equal(fixed, 200);
   assert.equal(after.today, 1, "the answer to a record is the view after it");
-  const [, read] = await served.api("GET", "/api/interventions", { body: {} }) as [number, any];
+  const [, read] = await served.api("GET", "/api/interventions", { body: {} }) as [number, InterventionsView];
   assert.deepEqual(read.days.slice(-2), [{ date: "2026-10-25", needsYou: 1, fixes: 0, total: 1, standoffs: 0, autoAnswers: 0, personAnswers: 0 }, { date: "2026-10-26", needsYou: 0, fixes: 1, total: 1, standoffs: 0, autoAnswers: 0, personAnswers: 0 }]);
   const [, queueAnswer] = await served.api("GET", "/api/queue", { body: {} }) as [number, object];
   assert.equal("interventions" in queueAnswer, false, "the queue's own answer does not carry the tally");
@@ -38,11 +41,11 @@ test("A11-257: /api/interventions answers the last 7 days and today's total, fro
 test("A11-300: /api/flakes lists the tests that flaked three times in seven days, from flakes.json in the board's state, and no other", async () => {
   const noon = Date.UTC(2026, 9, 26, 12);
   const served = board({ port: 4747, ticketSettings: {}, extra: { now: () => noon } });
-  const [status, empty] = await served.api("GET", "/api/flakes", { body: {} }) as [number, any];
+  const [status, empty] = await served.api("GET", "/api/flakes", { body: {} }) as [number, FlakesView];
   assert.deepEqual([status, empty], [200, { limit: 3, days: 7, tests: [] }], "no log: nothing to fix");
   const flake = (test: string, days: number) => ({ test, check: "suite (2)", run: `https://github.com/a11ign/agent-org/actions/runs/${days}/job/1`, head: "fc707690".padEnd(40, "0"), pull: "https://github.com/a11ign/agent-org/pull/1946", at: noon - days * 86_400_000 });
   recordFlakes(flakesPath(served.settings.stateDir), [flake("a.test.ts > three", 0), flake("a.test.ts > three", 2), flake("a.test.ts > three", 4), flake("b.test.ts > two", 0), flake("b.test.ts > two", 1)], noon);
-  const [, listed] = await served.api("GET", "/api/flakes", { body: {} }) as [number, any];
+  const [, listed] = await served.api("GET", "/api/flakes", { body: {} }) as [number, FlakesView];
   assert.deepEqual(listed.tests.map(({ test, count }: FlakeCount) => [test, count]), [["a.test.ts > three", 3]]);
 });
 
@@ -50,8 +53,8 @@ test("A11-300: /api/flakes says when flakes.json cannot be read, and does not re
   const served = board({ port: 4747, ticketSettings: {}, extra: { now: () => Date.UTC(2026, 9, 26, 12) } });
   mkdirSync(join(served.settings.stateDir, "tickets"), { recursive: true });
   writeFileSync(flakesPath(served.settings.stateDir), "{ not a list");
-  const [status, view] = await served.api("GET", "/api/flakes", { body: {} }) as [number, any];
-  assert.deepEqual([status, view.tests, /is not JSON/.test(view.unreadable)], [200, [], true]);
+  const [status, view] = await served.api("GET", "/api/flakes", { body: {} }) as [number, FlakesView];
+  assert.deepEqual([status, view.tests, /is not JSON/.test(String(view.unreadable))], [200, [], true]);
 });
 
 test("A11-257: /api/interventions refuses a fix with no `what`, and counts nothing", async () => {
@@ -251,7 +254,7 @@ test("HEY-447: /api/config says where the number of slots comes from, and the ho
   writeFileSync(hostPath, JSON.stringify({ tickets: { max: 4 } }));
   const served = board({ port: 4747, ticketSettings: { max: 4 }, extra: { hostPath } });
   const source = async () => {
-    const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
+    const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, ConfigView];
     return [config.maxSource, config.hostMax];
   };
   assert.deepEqual(await source(), ["host.json", 4]);

@@ -6,7 +6,7 @@
 
 import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import type { LinkFs, LinkResult } from "./index.types.ts";
-import type { InstallNote, LackingFacts, TreeFacts, TreeInstallFacts, UiStep, UnpublishedFacts } from "./review-install.types.ts";
+import type { InstallFailure, InstallNote, LackingFacts, TreeFacts, TreeInstallFacts, UiStep, UnpublishedFacts } from "./review-install.types.ts";
 import { declaredPackages, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
 /**
  * What the clone lacks and how to supply it, the tail of every install refusal.
@@ -155,7 +155,7 @@ export function installFailed({ fs, path, repoRoot, declared, missing }: TreeIns
  * @param declared the packages the tree declares
  */
 export function unpublishedDeclared(error: unknown, declared: string[]): string[] | null {
-  const failure = (error as any);
+  const failure = error as InstallFailure | undefined;
   const text = [failure?.stdout, failure?.stderr, failure?.message].map((part) => (part === undefined || part === null ? "" : String(part))).join("\n");
   const codes = text.match(/ERR_PNPM_[A-Z0-9_]+/g) ?? [];
   if (codes.length === 0 || codes.some((code) => code !== "ERR_PNPM_FETCH_404")) return null;

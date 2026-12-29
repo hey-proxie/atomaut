@@ -24,3 +24,6 @@ export type UnpublishedFacts = { fs: LinkFs; path: string; repoRoot: string; unp
 
 /** A note a reviewer's answer carries. */
 export type InstallNote = { note: string };
+
+/** What a failed install throws, as far as its text is read. */
+export type InstallFailure = { stdout?: unknown; stderr?: unknown; message?: unknown };

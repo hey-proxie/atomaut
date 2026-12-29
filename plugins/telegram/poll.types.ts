@@ -1,4 +1,4 @@
-import type { Handled } from "../../src/messaging/inbound.types.ts";
+import type { Accepted, Handled } from "../../src/messaging/inbound.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
@@ -54,7 +54,7 @@ export type HandlerParts = {
 };
 
 /** A forwarding hook: called with each message the core accepted for the chairman. */
-export type ForwardHook = (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
+export type ForwardHook = (accepted: Accepted) => Promise<void> | void;
 
 /** The options of the parts a listener's loop works with: the provider, the inbound handler, the chairman, the hook and the log. */
 export type PartsOptions = {

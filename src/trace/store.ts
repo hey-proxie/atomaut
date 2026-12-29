@@ -183,10 +183,10 @@ function settledReadOf(text: string, now: number) {
 }
 
 function placeWakes({ settled, file, ledger, rowRepo, carried }: { settled: Rec[]; file: string; ledger: LedgerEntry[]; rowRepo: string; carried: ReturnType<typeof carriedOf>; }) {
-  const wakeRecords = settled.filter(({ record }) => isWake(record) && !Number.isNaN(Date.parse(record.timestamp)));
-  const named = wakeRecords.map(({ record }) => sessionOf(record.message.content)).find(Boolean) ?? null;
+  const wakeRecords = settled.filter(({ record }) => isWake(record) && !Number.isNaN(Date.parse(record.timestamp ?? "")));
+  const named = wakeRecords.map(({ record }) => sessionOf(String(record.message?.content))).find(Boolean) ?? null;
   const session = carried.session ?? named ?? `unnamed:${file.split("/").pop()}`;
-  const wakes = wakeRecords.map(({ record }) => ({ at: Date.parse(record.timestamp), bytes: Buffer.byteLength(record.message.content), session }));
+  const wakes = wakeRecords.map(({ record }) => ({ at: Date.parse(record.timestamp ?? ""), bytes: Buffer.byteLength(String(record.message?.content)), session }));
   const free = ledger.filter((entry) => entry.session === session && carried.used.every((spent) => !(spent.at === entry.at && spent.key === entry.key)));
   const placings = matchLedger(wakes, free).wakes.map((wake) => placedWake(wake, { ledger, session, rowRepo }));
   return { named, session, placings, placed: placings.map(({ owner }) => owner) };
@@ -314,7 +314,7 @@ function messageGroups(records: Rec[]): MessageGroup[] {
   const byMessage: Map<string, MessageGroup> = new Map();
   for (const [position, { record }] of records.entries()) {
     const id = record?.type === "assistant" ? record.message?.id : null;
-    if (id && record.message.usage) byMessage.set(id, { id, first: byMessage.get(id)?.first ?? position, last: position, record });
+    if (id && record.message?.usage) byMessage.set(id, { id, first: byMessage.get(id)?.first ?? position, last: position, record });
   }
   return byMessage.values().toArray();
 }
@@ -331,7 +331,7 @@ function messageGroups(records: Rec[]): MessageGroup[] {
  * @param args.transcript the id of the transcript the compactions were read from
  */
 function compactionsOf({ records, session, owner, transcript }: CompactionsInput): TraceEvent[] {
-  return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp))).map(({ at }) => {
+  return records.filter(({ record }) => record?.isCompactSummary === true && !Number.isNaN(Date.parse(record.timestamp ?? ""))).map(({ at }) => {
     const own = owner(at);
     return { id: `compaction:${session}:${at}`, kind: "compaction", source: "transcript", at, session, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own),
       cause: own.cause, causeKey: own.causeKey, wakeId: own.id, transcript, costUsd: undefined, unmeasured: NO_USAGE_RECORD };

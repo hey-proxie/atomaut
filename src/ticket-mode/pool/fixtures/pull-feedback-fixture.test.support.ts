@@ -23,7 +23,7 @@ function feedbackParts(pull: Described, self: string, ignored: readonly string[]
   const contexts = pull.commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
   const required = new Set(contexts.filter((check) => check.isRequired === true).map((check) => String(check.name)));
   const red = corePolicy().redChecksOf({ rollup: contexts, labels: [] }).map(({ name, failedAt }) => ({ name, at: Number.isNaN(failedAt) ? null : failedAt,
-    detailsUrl: (contexts.findLast((check) => check.name === name)?.detailsUrl ?? null) as string | null, counted: required.size === 0 || required.has(name) }));
+    detailsUrl: contexts.findLast((check) => check.name === name)?.detailsUrl ?? null, counted: required.size === 0 || required.has(name) }));
   return { items, contexts, red };
 }
 

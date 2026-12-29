@@ -14,6 +14,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import { herdrName } from "../pool/pool.ts";
+import type { WritersView } from "../read-routes.ts";
 import { createBoard } from "../server.ts";
 import { readTicketSettings } from "../settings/host-file-reading.ts";
 import { WRITER_HOST } from "./serve-ticket-only-host.test.support.ts";
@@ -64,8 +65,8 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   const board = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath: join(root, "state", "tickets", "queue.json"), choicePath: join(root, "state", "tickets", "choice.json"),
     poolDeps: { ...programStandIns(), herdr: herdrWith(status), wait: async () => {}, now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"),
       pluginRecord: join(root, "no-plugin-record.json"), hostFile: hostPath } });
-  const [, asked] = await board.api("POST", "/api/writer", { body: { request: "Show the requests a person made" } }) as [number, any];
-  const id = asked.runs[0].id as string;
+  const [, asked] = await board.api("POST", "/api/writer", { body: { request: "Show the requests a person made" } }) as [number, WritersView];
+  const id = asked.runs[0].id;
   assert.equal(asked.runs[0].status, "queued");
   await waitFor(() => board.store.get().writers?.[0].phase === "running");
   const label = herdrName(`writer-${id}`);
@@ -78,6 +79,6 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   await board.pool.tick();
   await waitFor(() => board.store.get().writers?.[0].phase === "finished");
   assert.equal(board.store.get().entries.length, 0, "and queued nothing: the person queues it from Pick, if they want it queued");
-  const [, ready] = await board.api("GET", "/api/writer", { body: {} }) as [number, any];
+  const [, ready] = await board.api("GET", "/api/writer", { body: {} }) as [number, WritersView];
   assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: TicketKey) => key)], ["done", ["NBF-101"]]);
 });
