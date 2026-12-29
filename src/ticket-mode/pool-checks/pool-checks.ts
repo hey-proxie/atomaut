@@ -131,8 +131,8 @@ function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
   if (read.failing.length > 0) return known;
   if (known.step === "not-ours") return withoutHold(known);
   if (known.step !== "named") return known;
-  const { head, step, rerun, answeredTo, reruns } = known;
-  return { head, step, ...(rerun?.overrun !== undefined && { rerun }), ...(answeredTo !== undefined && { answeredTo }), ...(reruns !== undefined && { reruns }) };
+  const { head, step, rerun, redAgain, answeredTo, reruns } = known;
+  return { head, step, ...(rerun?.overrun !== undefined && { rerun }), ...(redAgain !== undefined && { redAgain }), ...(answeredTo !== undefined && { answeredTo }), ...(reruns !== undefined && { reruns }) };
 }
 
 /**
@@ -189,11 +189,14 @@ async function watchStep({ ctx: context, pull, known }: RedsWatch, head: string)
   const step = checkStep(known, watched);
   if (step.do === "read-replies" && context.repliesRead.has(repliesMark(pull, known))) return step;
   const held = checkStep(known, { ...watched, busy: true });
-  if (JSON.stringify(held) === JSON.stringify(step)) return step;
+  if (actionOf(held) === actionOf(step)) return step;
   const jobs = failingJobsOf(read);
   const isHeld = jobs.length > 0 && await isHeadBusy(context, jobs, head);
   return isHeld ? held : step;
 }
+
+/** What `step` does once a rerun's pass, if it records one, is written. PURE. */
+const actionOf = (step: CheckStep): CheckStep["do"] => (step.do === "record-pass" ? step.otherwise.do : step.do);
 
 /** The job addresses of the failing checks of `read` that name a workflow run: a commit status names none, and is never held by a newer run. PURE. */
 const failingJobsOf = (read: PullFeedback): string[] =>

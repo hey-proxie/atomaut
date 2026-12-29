@@ -173,10 +173,10 @@ test("HEY-583: once a round's replies are read, the host is not asked again whet
 });
 
 test("HEY-583: a named failure that went green keeps what it answered, so a later one is new", async () => {
-  const named: CheckHead = { head: HEAD, step: "named", note: "a person decides", answeredTo: at("12:42:38"), reruns: 1 };
+  const named: CheckHead = { head: HEAD, step: "named", note: "a person decides", redAgain: ["gate"], answeredTo: at("12:42:38"), reruns: 1 };
   const { watch, record, made } = world(named);
   await watch("12:44:00", [unfinished("gate", [OLDER_RUN, 8], { time: "12:43:30", status: "IN_PROGRESS" })]);
-  assert.deepEqual(record(), { head: HEAD, step: "named", answeredTo: at("12:42:38"), reruns: 1 });
+  assert.deepEqual(record(), { head: HEAD, step: "named", redAgain: ["gate"], answeredTo: at("12:42:38"), reruns: 1 });
   await watch("12:46:40", RERUN_FAILED);
   assert.deepEqual([made().reruns, record()?.step, record()?.reruns], [1, "rerun", 2]);
 });
