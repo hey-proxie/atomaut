@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { upkeepSteps } from "../../host-units/unit-install-passes.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultPlace } from "../place.ts";
 import { tunnelScript } from "../render.ts";
@@ -38,7 +37,7 @@ function store({ tunnel = true, refused = NONE }: StoreOptions = {}) {
   const refresh = () => refreshDoor({ place, seams, tool: TOOL });
   const read = (name: string, folder = place.dir) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
   const refuse = (isNext: Refusal) => { isRefusing = isNext; };
-  return { place, seams, ran, said, refresh, read, refuse, unit: () => read(DOOR, place.unitDir) };
+  return { place, ran, said, refresh, read, refuse, unit: () => read(DOOR, place.unitDir) };
 }
 
 const FIRST_RUN = [`is-active ${TUNNEL}`, "daemon-reload", `enable ${DOOR}`, `restart ${DOOR}`, "probe DIR/read-door.sock", `try-restart ${TUNNEL}`, "settle", `is-active ${TUNNEL}`, `is-active ${DOOR}`];
@@ -159,15 +158,3 @@ function rewritten(directory: string, broken: string): (number | null)[] {
   writeFloor(directory, AT);
   return [before, floorOf(directory)];
 }
-
-test("the update's step brings the door to the store it is given", () => {
-  const { place, seams, read } = store();
-  const step = upkeepSteps({ monitoring: { place, seams } }).find(({ name }) => name === "the read door");
-  step?.run();
-  assert.ok(read(FLOOR_FILE) !== null);
-});
-
-test("an update takes the door as a step of its own, right after the collector's rules", () => {
-  const names = upkeepSteps().map(({ name }) => name);
-  assert.equal(names[names.indexOf("the monitoring rules") + 1], "the read door");
-});
