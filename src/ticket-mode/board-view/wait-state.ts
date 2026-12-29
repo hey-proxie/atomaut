@@ -29,7 +29,7 @@ function parkedRuns(entries: readonly ViewEntry[]): string[] {
     const waits = phase === "running" && batch === undefined && working?.waiting === true ? (working.waits ?? []) : [];
     const lines: string[] = [];
     for (const wait of waits) {
-      if (wait.kind === "ticket" && !isOver(entries, wait.key)) lines.push(`${ticket.key} is running and waits on ticket ${wait.key}: the board should have queued it behind ${wait.key}`);
+      if (wait.kind === "ticket" && !isOver(entries, wait.key)) lines.push(`${ticket.key} is running and waits on ticket ${wait.key}: the board should have queued it behind ${wait.key}${wait.until === "opened" || wait.until === "merged" ? `, and does once the tracker says which pull requests ${wait.key} links` : ""}`);
     }
     return lines;
   });

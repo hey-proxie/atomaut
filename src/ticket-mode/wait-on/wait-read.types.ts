@@ -1,6 +1,7 @@
 import { type CiRun, type CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { TicketWait } from "./index.types.ts";
 
 /**
  * What a read of events is given: the code host's reads, the tracker's, and the text `fleet job status <id> --json` prints (it THROWS when the program fails, cannot start or runs out of time). Every read is handed in through these seams, so a test answers them and the board supplies the real ones. The code host's reads are synchronous (its contract), so they cannot be cut here; its own `gh` timeout bounds them.
@@ -11,7 +12,7 @@ export type WaitSeams = Readonly<{
   now?: () => number;
   /** Whether the worker has been told a run is stuck, by {@link stuckKey}. False when absent. */
   stuckTold?: (key: string) => boolean;
-  source: Pick<TicketSource, "stateTypes">;
+  source: Pick<TicketSource, "stateTypes" | "pullStates">;
   fleetJobStatus: (id: string) => Promise<string>;
   /** The text `lease list --json` prints, for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
   fleetLeases?: () => Promise<string>;
@@ -52,3 +53,12 @@ export type LeaseFacts = { holder: string; kind: string; label: string };
 
 /** A read that gives a value of type `T`, or throws. */
 export type ReadOf<T> = () => Promise<T>;
+
+/** What a read of a wait on a ticket's pull request starts from (HEY-557): the ticket's state, and what had merged at the wait's first read. */
+export type TicketRead = Readonly<{ stateType: string; mergedBefore: readonly string[] | undefined }>;
+
+/** What a test's tracker lists as a ticket's pull requests, asked at each read. */
+export type LinkedPulls = () => Record<string, "open" | "merged" | "closed">;
+
+/** A wait on a pull request of a ticket (HEY-557). */
+export type PullTicketWait = TicketWait & { until: "opened" | "merged" };

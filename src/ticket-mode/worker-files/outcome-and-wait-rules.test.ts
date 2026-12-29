@@ -15,7 +15,7 @@ const briefWithOptions = (options: BriefOptions = {}) => briefText({ ticket, fol
 
 test("A11-272: the worker's brief says a ticket wait ends its turn, that the board records the blocker and queues it behind, and that it never keeps its files while it waits", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  assert.match(brief, /A `ticket` wait ends your turn like the others: the board records that ticket as a blocker of yours, closes your run and queues the ticket behind it, and resumes your own session once that ticket is done, so you never hold the wait in your pane and never keep your files while you wait/);
+  assert.match(brief, /A `ticket` wait ends your turn like the others: the board records that ticket as a blocker of yours, closes your run and queues the ticket behind it, and resumes your own session once that ticket is done, or has opened or merged the pull request you asked for, so you never hold the wait in your pane and never keep your files while you wait/);
 });
 
 test("a worker may end on checked when nothing needs to change, and is told needs-human is only for an item on the escalation list", () => {
@@ -70,7 +70,7 @@ test("A11-236: the brief tells a worker to write the job and the time before a l
 
 test("A11-245: the brief tells a worker to declare a wait on a fleet job, a CI run, a pull request or a ticket, end its turn, and write no wait loop", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  assert.ok(brief.includes("\"waitingOn\": [ { \"fleetJob\": \"<id>\" } | { \"ciRun\": \"<owner/repo>#<runId>\" } | { \"pullRequest\": \"<url>\", \"until\": \"merged|reviewed\" } | { \"ticket\": \"<KEY>\", \"until\": \"done\" } | { \"fleetLease\": \"<holder or label>\" } | { \"fleet\": \"free\" } | { \"fleetBoxes\": 1 } ], \"until\": \"<ISO time>\" }` and END YOUR TURN"), "the shape, then end the turn");
+  assert.ok(brief.includes("\"waitingOn\": [ { \"fleetJob\": \"<id>\" } | { \"ciRun\": \"<owner/repo>#<runId>\" } | { \"pullRequest\": \"<url>\", \"until\": \"merged|reviewed\" } | { \"ticket\": \"<KEY>\", \"until\": \"opened|merged|done\" } | { \"fleetLease\": \"<holder or label>\" } | { \"fleet\": \"free\" } | { \"fleetBoxes\": 1 } ], \"until\": \"<ISO time>\" }` and END YOUR TURN"), "the shape, then end the turn");
   for (const narrower of ["\"job\": \"<job name>\"", "\"artifact\": \"<artifact name>\""]) assert.ok(brief.includes(`{ "ciRun": "<owner/repo>#<runId>", ${narrower} }`), narrower);
   assert.match(brief, /The board reads each event itself and prompts you once, when all of them have finished or any has failed, saying what happened \(a job's state and results path, a run's conclusion\), and once more if `until` passes with some still pending/);
   assert.match(brief, /Never write a loop, a `sleep`, an `until` or `while` poll or a `pgrep -f` to wait for any of these/);
@@ -163,6 +163,13 @@ test("HEY-557: waits ended two ways each get their own advice", () => {
 });
 
 test("HEY-557: the worker's brief says its until ends a ticket wait, and that without one the wait lasts until the ticket is done", () => {
-  assert.match(briefWithOptions(), /`until` is optional here too: the one you write also ends a ticket wait, so your session is resumed once it passes although the ticket is not done, and without one a ticket wait lasts until the ticket is done/);
+  assert.match(briefWithOptions(), /`until` is optional here too: the one you write also ends a ticket wait, so your session is resumed once it passes although what you waited for has not happened, and without one a ticket wait lasts until it does/);
 });
 
+
+test("HEY-557: the worker's brief lists the pull request waits on a ticket and says when to use which", () => {
+  const brief = briefWithOptions();
+  assert.match(brief, /\{ \\?"ticket\\?": \\?"<KEY>\\?", \\?"until\\?": \\?"opened\|merged\|done\\?" \}/);
+  assert.match(brief, /`opened` to build on the branch of its pull request, `merged` to need the change on the default branch, `done` only when you need the whole ticket/);
+  assert.match(brief, /A pull request that had merged before the board first read the wait does not count, so give an `until` with `opened` and `merged`/);
+});
