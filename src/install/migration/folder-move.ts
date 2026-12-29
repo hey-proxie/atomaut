@@ -5,6 +5,9 @@
  * THE LINK IS PREPARED BESIDE THE FOLDER (`<old>.moved-link`) before the rename, and a move that is killed before the link is at the old path leaves the prepared one, by which the next run knows to finish it. The
  * link at the old path is MADE, not renamed there: a rename would replace a file a live run has written in the meantime, where making a link is refused and the file is set aside (HEY-569).
  *
+ * A MOVE TO THE NEW PATH REPLACES NO FILE either: a new release can write there after it was found empty. A file is linked at its new path, which is refused when one is there, and only then taken from the
+ * old one; refused, it is set aside like any other old copy. A folder is renamed, which replaces nothing but an empty folder (HEY-569).
+ *
  * A FOLDER THAT IS NOT MOVED IS STILL FOUND: the release that runs next reads the new path, so a link there points back at the old folder. The next update reads that link as "not moved yet".
  *
  * NOTHING IS DELETED. When both folders stand and the old one holds only what a process with an old path wrote after the move, it is set aside inside the new one. Any other pair is left alone and said, because
@@ -12,7 +15,7 @@
  *
  * A state directory's ENTRIES move the same way, one at a time (HEY-569), and an entry may be a file, so what is set aside of one goes beside it.
  */
-import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { linkSync, lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
@@ -67,14 +70,17 @@ function finishCutShort(folder: FolderPaths): void {
   rmSync(link);
 }
 
-/** Move the whole `folder` to its new path; when it cannot be moved, say so on `warn`, leave it and link the new path to it. */
-function moveWhole(folder: MovableFolder, warn: Warn): string[] {
+/**
+ * Move the whole `folder` to its new path; one that has been written there since, and is a leftover, is set aside instead. When it cannot be moved, say so on `warn`, leave it and link the new path to it.
+ */
+export function moveWhole(folder: MovableFolder, warn: Warn): string[] {
   const { old, next } = folder;
   const moved = attempt(() => {
     if (isLinkTo(next, old)) rmSync(next);
-    renameLeavingLink(folder, next);
+    renameLeavingLink(folder, () => moveWithoutReplacing(folder));
   });
   if (moved.ok) return [`moved ${old} to ${next}`];
+  if (isPresentAtNext(folder) && folder.isLeftover(old)) return setAside(folder, warn);
   warn(`atomaut update: ${old} was not moved to ${next}: ${messageOf(moved.error)}`);
   linkBackToOld(folder);
   return [];
@@ -83,22 +89,43 @@ function moveWhole(folder: MovableFolder, warn: Warn): string[] {
 /** Set what stands at the old path of `folder` aside in the new one, under a name of its own; a refusal is said on `warn`. */
 function setAside(folder: MovableFolder, warn: Warn): string[] {
   const aside = asidePathOf(folder);
-  const moved = attempt(() => renameLeavingLink(folder, aside));
+  const moved = attempt(() => renameLeavingLink(folder, () => renameSync(folder.old, aside)));
   if (moved.ok) return [`set what was left in ${folder.old} aside in ${aside}`];
   warn(`atomaut update: what was left in ${folder.old} was not set aside in ${aside}: ${messageOf(moved.error)}`);
   return [];
 }
 
-/** Rename the old path of `folder` to `to`, with the link to the new one prepared beside it. A rename that is refused takes the prepared link away again. THROWS what the filesystem refuses. */
-function renameLeavingLink(folder: MovableFolder, to: string): void {
+/** Take what is at the old path of `folder` away with `take`, with the link to the new one prepared beside it. A refusal takes the prepared link away again. THROWS what the filesystem refuses. */
+function renameLeavingLink(folder: MovableFolder, take: () => void): void {
   const link = preparedLink(folder.old);
   symlinkSync(folder.next, link, "dir");
-  const renamed = attempt(() => renameSync(folder.old, to));
-  if (!renamed.ok) {
+  const taken = attempt(take);
+  if (!taken.ok) {
     rmSync(link);
-    throw renamed.error;
+    throw taken.error;
   }
   placeLink(folder, link);
+}
+
+/** Move what is at the old path of `folder` to the new one. THROWS what the filesystem refuses, a file already at the new path included. */
+function moveWithoutReplacing(folder: MovableFolder): void {
+  if (lstatSync(folder.old).isDirectory()) {
+    renameSync(folder.old, folder.next);
+    return;
+  }
+  linkSync(folder.old, folder.next);
+  takeLinked(folder);
+}
+
+/**
+ * Take the old name of a file of `folder` that is now linked at its new path. A live run can have replaced it since the link was made, so it is renamed aside first, and removed only when it is the file
+ * the new path holds. THROWS what the filesystem refuses.
+ */
+export function takeLinked(folder: MovableFolder): void {
+  const aside = asidePathOf(folder);
+  renameSync(folder.old, aside);
+  const [taken, moved] = [lstatSync(aside), lstatSync(folder.next)];
+  if (taken.dev === moved.dev && taken.ino === moved.ino) rmSync(aside);
 }
 
 /** Where the link that will stand at `old` is prepared. */

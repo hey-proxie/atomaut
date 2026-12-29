@@ -1,13 +1,13 @@
 /** HEY-280: a folder moves with a link left at its old path, is safe for a run that is live in it, and is finished by the next run when it was cut short. */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { moveFolder, placeLink } from "./folder-move.ts";
+import { moveFolder, moveWhole, placeLink, takeLinked } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
@@ -140,4 +140,38 @@ test("HEY-569: a prepared link beside a folder that stands at both paths is drop
   folder.move();
   assert.equal(existsSync(`${folder.old}.moved-link`), false);
   assert.doesNotMatch(folder.warned.join("\n"), /was not made/);
+});
+
+/** A file `old` to move to `next`, set aside at `aside` when it must be. */
+function oldFile() {
+  const root = temporaryDirectory("folder-move-file-");
+  const [old, next, aside] = [join(root, "old"), join(root, "next"), join(root, "aside")];
+  writeFileSync(old, "old");
+  const folder: MovableFolder = { old, next, what: "file", isLeftover: () => true, isWrittenOutside: () => false, asideIn: () => aside };
+  return { old, next, aside, folder };
+}
+
+test("HEY-569: a file written at the new path after it was found empty is not replaced, and the old one is set aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  writeFileSync(next, "written by the new release");
+  moveWhole(folder, assert.fail);
+  assert.equal(readFileSync(next, "utf8"), "written by the new release");
+  assert.equal(readFileSync(aside, "utf8"), "old");
+  assert.equal(readlinkSync(old), next);
+});
+
+test("HEY-569: a file that replaced the old one after it was linked at the new path is kept aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  writeFileSync(next, "linked");
+  takeLinked(folder);
+  assert.equal(readFileSync(aside, "utf8"), "old");
+  assert.equal(existsSync(old), false);
+});
+
+test("HEY-569: the old name of the file that was linked is taken away, and nothing is set aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  linkSync(old, next);
+  takeLinked(folder);
+  assert.equal(existsSync(old), false);
+  assert.equal(existsSync(aside), false);
 });
