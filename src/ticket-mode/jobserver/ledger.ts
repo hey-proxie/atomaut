@@ -89,8 +89,8 @@ function grownInto(ledger: Ledger, sample: HostSample, { service, unit }: Lease)
   return service === undefined ? holderBytes(ledger, sample, unit) : serviceBytes(sample, service);
 }
 
-/** What the `service` uses, among the `services` sampled: nothing for one that is not shown yet. PURE. */
-export const serviceBytes = ({ services }: Pick<HostSample, "services">, service: string): number => services.find((each) => each.service === service)?.bytes ?? 0;
+/** What the `service` uses, among the `services` sampled, or in `unreadBytes`, what it last used, when this look could not read it (HEY-553): nothing for one that is not shown yet. PURE. */
+export const serviceBytes = ({ services, unreadBytes }: Pick<HostSample, "services" | "unreadBytes">, service: string): number => services.find((each) => each.service === service)?.bytes ?? unreadBytes?.[service] ?? 0;
 
 /** What the `leases` of one holder, which uses `bytes` now, reserve and do not use yet. PURE. */
 function unusedOf(leases: Ledger, bytes: number): number {

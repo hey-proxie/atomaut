@@ -77,10 +77,10 @@ function boardWords({ board }: ReadPressure): string[] {
   return [...shareWords(board.share), ...(own.length === 0 ? [] : [`the board is the main cause of the ${own.join(" and ")} stall, which holds no start`])];
 }
 
-/** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and the most it lately used when that is more. PURE. */
+/** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and what it is held to when that is more. PURE. */
 function heavyServiceWords({ services }: ReadPressure): string[] {
   const words = services.map(({ service, bytes, recentBytes }) => {
-    const lately = gbWords(recentBytes) === gbWords(bytes) ? "" : ` (lately ${gbWords(recentBytes)})`;
+    const lately = gbWords(recentBytes) === gbWords(bytes) ? "" : ` (held to ${gbWords(recentBytes)})`;
     return `${service.replace(/\.service$/, "")} ${gbWords(bytes)}${lately}`;
   });
   return words.length === 0 ? [] : [`services: ${words.join(", ")}`];

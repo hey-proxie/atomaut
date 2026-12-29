@@ -162,3 +162,18 @@ test("HEY-552: a user and a system service of one name are one, with what both h
   assert.ok(!("unavailable" in sample));
   assert.deepEqual(sample.services.map(({ service, bytes, recentBytes }) => [service, bytes, recentBytes]), [["same.service", 3 * GB, 3 * GB]]);
 });
+
+test("HEY-553: a name shared by a user and a system service gives no figure when the memory.stat of one cannot be read", async () => {
+  const root = temporaryDirectory("host-pressure-");
+  const manager = join(root, "user.slice", "user-1000.slice", "user@1000.service");
+  const slice = join(manager, "agent-org-runs.slice");
+  mkdirSync(slice, { recursive: true });
+  writeService(join(manager, "same.service"), 1);
+  writeService(join(root, "system.slice", "same.service"), 2);
+  writeFileSync(join(root, "system.slice", "same.service", "memory.stat"), "");
+  writeFileSync(join(root, "meminfo"), MEMINFO);
+  const live = liveSampleSeams({ [MEMINFO_ENV]: join(root, "meminfo"), [RUNS_CGROUP_ENV]: slice });
+  const sample = await takeSample({ ...live, pressure: async () => PSI });
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual([sample.services, sample.unreadServices], [[], ["same.service"]]);
+});

@@ -11,8 +11,9 @@
 import { present } from "../../lib/present.ts";
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
+import { unleasedServices } from "../host-pressure/services.ts";
 import { bookedBytes, cutTo, isTakingLearntTotal } from "./booking.ts";
-import { budgetFor, gigabytes, reserveOf } from "./budget.ts";
+import { budgetFor, memoryWait, reserveOf } from "./budget.ts";
 import type { Reply, Waiter } from "./desk.types.ts";
 import { roomFor } from "./desk-whole.ts";
 import { holderWords } from "./elastic.ts";
@@ -102,7 +103,7 @@ export function underSuiteLeast(waiter: Waiter, look: Look, { least, peaks }: Om
   const budget = budgetFor(waiter.asker, look);
   const room = roomFor(budget, look);
   const needed = bookedBytes(peaks, ask, { jobs: least, basis: Math.max(least, budget.jobs) });
-  return needed <= room ? null : `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free`;
+  return needed <= room ? null : memoryWait(needed, room, unleasedServices(look.ledger, look.sample.services));
 }
 
 /** The least cores a lease has as a suite on the host of `sample`, by the jobs its command `asked`, its `elastic` least and whether it is `single`. PURE. */

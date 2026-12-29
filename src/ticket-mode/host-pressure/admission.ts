@@ -19,7 +19,7 @@
  * use leaves idle beyond the reserve, and must fit in it whole: one lease that takes everything would else stop the whole line. A reviewer is never the one: it waits until it fits.
  */
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
-import { BYTES_PER_GB, gigabytes, reserveOf, reserveWords } from "../jobserver/budget.ts";
+import { BYTES_PER_GB, gigabytes, reserveOf, reserveWords, servicesNote } from "../jobserver/budget.ts";
 import { floorOf, shortReason } from "../jobserver/floor.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import { freeMemory, freeTokens, heldFirm } from "../jobserver/ledger.ts";
@@ -107,7 +107,7 @@ function shortfall(standing: Standing, { sample, state, ledger }: ReadHost): Adm
   const { need, claim, free, room, short, idle } = standing;
   const notes = (figure: string): string => (short ? noRoom(room, figure, state) : keptNote(sample));
   if (!doesFit(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) {
-    const servicesHeld = servicesNote(serviceMemory(unleasedServices(ledger, sample.services)));
+    const servicesHeld = servicesNote(unleasedServices(ledger, sample.services));
     return shortOfMemory(need, free.memoryBytes, servicesHeld + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
   }
   if (idle || doesFit(claim.tokens, free.tokens, room?.tokens)) return null;
@@ -200,9 +200,6 @@ const keptNote = (sample: HostSample): string => {
   const kept = reserveWords(reserveOf(sample));
   return kept === "" ? "" : `; ${kept}`;
 };
-
-/** What is `kept` back from a start for the services outside runs, in words for its wait; nothing when none is. PURE. */
-const servicesNote = (kept: number): string => (kept > 0 ? ` (${gigabytes(kept)} kept for services outside runs)` : "");
 
 /** The wait of a start that needs `memoryBytes`, a figure from `source`, with `free` bytes left, and `notes` on what is kept back or could not be borrowed. PURE. */
 function shortOfMemory({ memoryBytes, source }: Need, free: number, notes: string): Admission {
