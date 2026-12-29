@@ -10,7 +10,7 @@ import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { guardedExec } from "../checks/doctor-gh.ts";
 import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
-import { readOwnLogin } from "../pulls/pull-feedback.ts";
+import { readOwnLogin } from "../pulls/pull-feedback/own-login.ts";
 import type { GhFactory, ListedRepository } from "./repositories.types.ts";
 import { repositoryCloneArguments } from "./repository-arguments.ts";
 

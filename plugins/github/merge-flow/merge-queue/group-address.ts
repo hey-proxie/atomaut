@@ -1,4 +1,4 @@
-import { pullOf } from "../../pulls/pull-feedback.ts";
+import { pullOf } from "../../pulls/pull-feedback/pull-address.ts";
 
 /**
  * The pull request's repository (`owner/name`) when `url` is a pull request and `groupCommit` a commit, else null: the read is not asked.

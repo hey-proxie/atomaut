@@ -1,58 +1,12 @@
-import type { PullFeedback, PullQueue, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
 import type { ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
-import type { Authored } from "../account-match.types.ts";
-import type { failingChecks } from "./pull-check-reading.ts";
-import type { Check } from "./pull-check-reading.types.ts";
 import type { PullNode, PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
-
-/** The author of a review or comment as GitHub gives it, or null for a deleted account. */
-export type Login = NonNullable<Authored["author"]> | null;
 
 /** What `readPullFeedback` is asked besides the address and the account: the snapshots it is answered from, the policy, and the accounts and matchers it takes. */
 export type PullFeedbackAsk = { snapshots: PullSnapshots; policy: CodeHostPolicy; alsoIgnore?: readonly string[]; reviewComments?: readonly ReviewCommentMatcher[] };
 
-/** What `readPullFeedback` is asked besides the pull request and its snapshots: the account to leave out, the accounts to ignore too, the policy and the review-comment matchers. */
-export type FeedbackAsk = { self: string; policy: CodeHostPolicy; alsoIgnore: readonly string[]; reviewComments: readonly ReviewCommentMatcher[] };
-
-/** A page of changed files as GitHub gives it: its paths, and whether another page follows. Any other shape is not a page. */
-export type FilesPage = { nodes: { path: string }[]; pageInfo: { hasNextPage: boolean; endCursor?: unknown } };
-
-/** The changed files of a pull request: the paths read, and whether every page was read. */
-export type ChangedFiles = { paths: string[]; complete: boolean };
-
 /** What `flowRequiresOf` is asked: the snapshots, the repository, the pull request's node and the repository's flow. */
 export type FlowRequiresReading = { snapshots: PullSnapshots; repository: string; pr: PullNode; flow: RepositoryFlow };
-
-/** Whether an author's review or comment is one that counts. */
-export type AuthorPredicate = (author: Login) => boolean;
-
-/** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
-export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } };
-
-/** The queue's part of the feedback, left out when the host did not say. */
-export type QueueFeedback = { queue?: PullQueue };
-
-/** The checks of a head's rollup as the feedback reads them, and whether the rollup was cut short. */
-export type CheckRollup = { checks: Check[]; cut: boolean };
-
-/** The red checks of a head, as `failingChecks` names them. */
-export type RedChecks = ReturnType<typeof failingChecks>;
-
-/** An item of the feedback: when it was posted, and who posted it. */
-export type FeedbackItem = { at: number | null; author: string };
-
-/** The review decision part of the feedback, present only when the host said what it is. */
-export type ReviewDecisionFeedback = { reviewDecision?: ReviewDecision };
-
-/** The review comment part of the feedback, present only when a matcher was asked for. */
-export type CommentReviewFeedback = Pick<PullFeedback, "commentReviewAtHead">;
-
-/** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
-export type Reading = Readonly<{ pr: PullNode; ask: FeedbackAsk; others: AuthorPredicate; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;
-
-/** The feedback of one pull request as `feedbackOf` gives it, before its files are added. */
-export type FeedbackWithoutFiles = Omit<PullFeedback, "files" | "filesComplete">;
 
 /** What the local read of the feedback test is asked besides the address and the account: the snapshots, and the other logins to ignore. */
 export type WrapperAsk = { snapshots: PullSnapshots; alsoIgnore?: readonly string[] };
@@ -86,7 +40,6 @@ export type RollupPageSpec = { hasNextPage?: boolean };
 
 /** An author as GraphQL answers in a test: a login and the kind of account it is. */
 export type AuthorSpec = { login: string; __typename: string };
-
 
 /** A check run of a test that may carry a name: the minute it completed, and whether the base requires it. */
 export type NamedRunSpec = RunSpec & { name?: string };

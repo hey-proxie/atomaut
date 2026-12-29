@@ -10,7 +10,7 @@ import type { GroupRun } from "./queue-failure.types.ts";
 /**
  * The failing `merge_group` run behind the removal of the pull request at `url` from the merge group at `groupCommit`: the commit is the `head_sha` of that group's runs, so the
  * run is found exactly and not by time. Every run of the group that failed is read, and the failing jobs of them all are listed under the first. Null for "could not ask": an address that is no pull request, a commit that is no commit, no run for it, a refused read and an answer of another shape.
- * The removals are read in `pulls/pull-feedback.ts`; this read is made only when the board is about to answer one, since it takes two REST reads.
+ * The removals are read in `pulls/pull-feedback/queue.ts`; this read is made only when the board is about to answer one, since it takes two REST reads.
  * @param url the address of the pull request that was removed
  * @param groupCommit the commit of the merge group it was removed from
  * @param gh runs a `gh` call and returns its text

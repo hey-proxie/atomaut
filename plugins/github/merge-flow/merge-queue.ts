@@ -1,5 +1,5 @@
 import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
-import { pullOf } from "../pulls/pull-feedback.ts";
+import { pullOf } from "../pulls/pull-feedback/pull-address.ts";
 import type { AsyncHoldChange, ChangeAddress, HoldChange } from "./merge-queue.types.ts";
 import { armStateArguments, armStateIn, disarmCalls, isDisarmed } from "./merge-queue/arm-state.ts";
 import { isHeld, isLifted, labelNamesIn, labelsArguments, labelsOf, labelsOfAsync, liftHold, liftHoldAsync, placeHold, placeHoldAsync } from "./merge-queue/hold-label.ts";

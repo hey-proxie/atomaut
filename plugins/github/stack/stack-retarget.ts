@@ -1,5 +1,5 @@
 import type { AsyncGh, Gh } from "../index.types.ts";
-import { pullOf } from "../pulls/pull-feedback.ts";
+import { pullOf } from "../pulls/pull-feedback/pull-address.ts";
 import type { PullAddress } from "./index.types.ts";
 import type { BaseKind, BaseKindInput, BaseOfRepository, GhAnswer, HeadPull, HeadsAtBranch, Log, MoveOff, MoveWords, PullBaseAndState, PullHeadRow, RetargetSweep, Step, SyncRetargetSweep } from "./stack-retarget.types.ts";
 
