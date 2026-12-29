@@ -1,4 +1,4 @@
-import type { ChangeRef, CiRun, CodeHostEvent, CodeHostEventKind, PullFeedback, PullQueue, RunArtifact } from "../../contracts/code-host.ts";
+import type { ChangeRef, CheckProgress, CiRun, CodeHostEvent, CodeHostEventKind, PullFeedback, PullQueue, RunArtifact } from "../../contracts/code-host.ts";
 import type { ClosedCommit, HostRepository, MergedFindings, QueueFailure, Reply, RepositoryOwner, ReviewClaimEntry, ReviewState, StackMergeFacts, StackMergeRequest, UpdateBranchResult } from "../../contracts/code-host.types.ts";
 import type { PullRecord } from "../../contracts/code-host-pull-record.types.ts";
 
@@ -48,6 +48,8 @@ export type FakeChecksAndClaims = {
   cancelRefusal: string | null;
   /** The past durations `readUsualDurations` answers (contract 4.17), by the check's address; an address with none is one the host cannot ask about. */
   usualDurations: Map<string, readonly number[]>;
+  /** What `readCheckProgress` answers (contract 5.15), by the check's address; an address with none is one the host cannot ask about. */
+  checkProgress: Map<string, CheckProgress>;
   claims: Map<string, ReviewClaimEntry[]>;
   now: () => number;
   claimReadRefusal: string | null;

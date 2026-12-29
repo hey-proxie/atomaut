@@ -133,7 +133,7 @@ function activityWorldOf() {
 }
 
 function checksWorldOf() {
-  const checksAndClaims: FakeChecksAndClaims = { logs: new Map(), reruns: [], runReruns: [], rerunRefusal: null, runsInProgress: false, inProgressAsked: [], cancels: [], cancelRefusal: null, usualDurations: new Map(), claims: new Map(), now: Date.now, claimReadRefusal: null, claimWriteRefusal: null, claimWrites: [] };
+  const checksAndClaims: FakeChecksAndClaims = { logs: new Map(), reruns: [], runReruns: [], rerunRefusal: null, runsInProgress: false, inProgressAsked: [], cancels: [], cancelRefusal: null, usualDurations: new Map(), checkProgress: new Map(), claims: new Map(), now: Date.now, claimReadRefusal: null, claimWriteRefusal: null, claimWrites: [] };
   const branchUpdates: FakeBranchUpdates = { answers: new Map(), asked: [] };
   const closes: FakeCloses = { refusals: new Map(), closed: [] };
   const comments: FakeComments = { refusals: new Map(), posted: [] };

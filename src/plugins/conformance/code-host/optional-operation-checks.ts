@@ -1,4 +1,4 @@
-/** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 5.11), each run only when the host has its operation. */
+/** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 5.15), each run only when the host has its operation. */
 
 import { present } from "../../../lib/present.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../contracts/code-host.ts";
@@ -221,6 +221,8 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
   }),
   "readUsualDurations answers null for an address that names no job": withFeature("readUsualDurations", "the code host has no readUsualDurations, which is optional (contract 4.17)",
     async ({ host }) => expect(await host.readUsualDurations(NO_JOB) === null, "readUsualDurations must answer null for an address that names no job: null is never 'it never ran'")),
+  "readCheckProgress answers null for an address that names no job": withFeature("readCheckProgress", "the code host has no readCheckProgress, which is optional (contract 5.15)",
+    async ({ host }) => expect(await host.readCheckProgress(NO_JOB) === null, "readCheckProgress must answer null for an address that names no job: null is never 'no step has finished'")),
   "cancelRuns of no runs cancels nothing and says so": withFeature("cancelRuns", "the code host has no cancelRuns, which is optional (contract 4.17)",
     async ({ host }) => expect(await host.cancelRuns([]) === null && await host.cancelRuns([NO_JOB]) === null, "cancelRuns must answer null for no addresses, and leave out an address that names no run")),
   "listenToPull answers the function that stops it, and tells nothing once stopped": withFeature("listenToPull", "the code host has no listenToPull, which is optional (contract 4.18)", ({ host, probe }) => {
