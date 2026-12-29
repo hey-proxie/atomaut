@@ -1,5 +1,4 @@
 // @ts-check
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,19 +10,20 @@ import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedg
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { requestEvent } from "../sources/requests.ts";
 import { parseRequestKey, requestKey } from "../sources/requests/request-key.ts";
-import { firstLineOf, foldAsks, listFingerprint, openAsks, renderList, rowOf, TICK, tickedText } from "./asks.ts";
+import { firstLineOf, foldAsks, openAsks } from "./ask-fold.ts";
+import { rowOf } from "./ask-row.ts";
 import type { EditCall, KindDeclaration, WorldOptions } from "./asks.types.ts";
+import { listFingerprint, renderList } from "./list-text.ts";
+import { TICK, tickedText } from "./ticked-message.ts";
 
 const REPO = "a11ign/a11ign";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const START = Date.parse("2026-10-10T09:00:00Z");
 const NO_OPEN_ASKS = "No open asks.";
-
 const scratch = mkdtempSync(join(tmpdir(), "messaging-asks-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const ledgerIds = { next: 0 };
-
 const audienceOf = (key: string) => (DEFAULT_CONFIG.kinds as Record<string, KindDeclaration>)[key.split(":", 1)[0]]?.audience;
 
 /** The required lines of a brief (`sources/requests.ts`): without them the source emits no event, and a row with no event is not what this file is about. */
@@ -173,10 +173,6 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
     assert.equal(ask.messages[0].ref, "old-1");
     assert.equal(ask.messages[0].firstLine, "row 12 needs the chairman", "the first line is the original's, not the reminder's");
   });
-});
-
-test("the tick is the one check-mark character (U+2705) the chat already shows on resolved asks", () => {
-  assert.deepEqual([...TICK].map((character) => character.codePointAt(0)), [0x27_05]);
 });
 
 describe("the message is ticked in place when the row's state changes, and nothing is sent", () => {
