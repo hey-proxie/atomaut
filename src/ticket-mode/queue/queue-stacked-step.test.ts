@@ -174,6 +174,7 @@ test("A11-557: a step 2 recorded as stacked while step 1 is in review starts on 
   assert.match(brief, /## Steps in review: you are stacked on step 1/);
   assert.ok(brief.includes(`ticket:worktree ${REPO} --from ${BRANCH} --step 2`), "it makes its worktree from step 1's branch as step 2");
   assert.ok(!brief.includes(`link ${STEP_ONE_PR}`) && brief.includes("Run no `gh stack` command") && brief.includes("with no `--base`"), "its pull request opens with no base, and no link is asked for (HEY-184)");
+  assert.ok(!brief.includes("gh pr create"), "nothing tells it to open its pull request with gh");
   assert.doesNotMatch(brief, /## Steps already merged/, "it is not told step 1 merged");
   await host.refreshTracker();
   assert.equal(store.get().entries[0].stepBase?.ended, undefined, "step 1 is still open");
