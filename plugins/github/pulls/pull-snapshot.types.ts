@@ -1,5 +1,6 @@
 import type { AsyncGh } from "../index.types.ts";
-import type { AuthoredNode, BaseRefNode, CheckContextNode, CommentEntryNode, CommitNode, LabelNode, NodeConnection, ReviewEntryNode, ThreadNode, TimelineNode } from "./pull-node.types.ts";
+import type { AuthoredNode, BaseRefNode, CommentEntryNode, CommitNode, LabelNode, NodeConnection, ReviewEntryNode, ThreadNode, TimelineNode } from "./pull-node.types.ts";
+import type { RepositoryReads } from "./pull-snapshot/reads.types.ts";
 
 /** One pull request as GitHub's query answers it (`PULL_SELECTION`), with every page of its check list in its rollup, `isRequired` set on each check from the names its base requires, and `rollupCut` saying why when the list could not be read whole. */
 export type PullNode = AuthoredNode & {
@@ -72,9 +73,6 @@ export type PullSnapshots = Readonly<{
 /** `ttlMs` is how long a repository's snapshot is kept (`SNAPSHOT_TTL_MS` when absent; the live check of the stacked retarget keeps none, because it reads what it just changed). */
 export type PullSnapshotDependencies = Readonly<{ gh: AsyncGh; now?: () => number; ttlMs?: number }>;
 
-/** What `flowGateOf` is asked besides the repository's reader and name: the pull request and the repository's flow. */
-export type FlowGateAsk = { node: PullNode; flow: RepositoryFlow };
-
 /** A clock: the time now, in milliseconds. */
 export type Clock = () => number;
 
@@ -102,47 +100,5 @@ export type SnapshotStateOptions = { gh: AsyncGh; now: Clock; ttlMs: number };
 /** A pull request that is not in its repository's snapshot, with the snapshot it was looked for in. */
 export type UnlistedPullRequest = { repository: string; number: number; entry: SnapshotEntry };
 
-/** The head reading of the merge bot: whether the head holds it, and until when the reading is kept. */
-export type HeadBotReading = { holds: boolean; until: number };
-
-/** Starts one read, which answers later. */
-export type ReadStarter<T> = () => Promise<T>;
-
-/** What is read of GitHub for the snapshots: a repository's open pull requests, one pull request, and a page of its changed files. */
-export type RepositoryReads = Readonly<{ repository(repository: string): Promise<RepositorySnapshot | null>; one(repository: string, number: number): Promise<PullRead | null>; files(repository: string, number: number, cursor: string): Promise<unknown> }>;
-
-/** The options the reads of a repository are made with. */
-export type RepositoryReadOptions = { gh: AsyncGh; repository: string; now: Clock };
-
-/** The owner and name of a repository, read from its `owner/name` text. */
-export type ParsedRepository = { owner: string; name: string };
-
-/** The options of one read of a pull request by its number. */
-export type PullReadOptions = { gh: AsyncGh; repository: string; number: number };
-
-/** The options of one read of a page of changed files. */
-export type FilesReadOptions = { gh: AsyncGh; repository: string; number: number; cursor: string };
-
-/** One page of a repository's open list: the flow the repository has, its pull requests, and the cursor of the page after it (null for the last). A page that cannot be read whole is no page: a node dropped or a missing cursor would make the list look complete while pull requests are missing from it. */
-export type OpenPage = { flow: RepositoryFlow; nodes: PullNode[]; next: string | null };
-
-/** Reads the page of a repository's open list that follows the cursor given, or the first page for null. */
-export type OpenPageReader = (after: string | null) => Promise<OpenPage>;
-
-/** The `pageInfo` of a connection as GitHub answers it, each field unchecked. */
-export type PageInfoLike = { hasNextPage?: unknown; endCursor?: unknown };
-
-/** The checks of a head's rollup as far as they were read, and whether more follow. */
-export type RollupSummary = Readonly<{ checks: readonly CheckContextNode[]; cut: boolean }>;
-
 /** The answer a stubbed `gh` gives: its exit status and what it printed. */
 export type ScriptedAnswer = { status: number; stdout: string };
-
-/** The arguments of `settleAndForget`: the reads in flight, the key of the read, the read itself, and the read that is current under the key. */
-export type SettleOptions<T> = { running: Map<string, Promise<T>>; key: string; load: ReadStarter<T>; currentRead: ReadStarter<T> };
-
-/** GraphQL's answer to one page of the open list, or to the read of one pull request, before the pull requests are checked. */
-export type PullsAnswer = { data?: { repository?: { isPrivate?: unknown; bot?: unknown; pullRequest?: unknown; pullRequests?: { nodes?: unknown[]; pageInfo?: PageInfoLike } } } };
-
-/** GraphQL's answer to one page of a pull request's changed files. */
-export type FilesAnswer = { data?: { repository?: { pullRequest?: { files?: unknown } } } };
