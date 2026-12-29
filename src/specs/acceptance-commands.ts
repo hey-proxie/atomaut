@@ -46,7 +46,7 @@ export const ORG_SIDE_BRANCH_PREFIX = "agent/";
 /**
  * agent-org#1579 (the epic "agent-org stands alone", a11ign#928): THE OUTSIDE HOME OF a11ign's `acceptance` JOB, SHIPPED OFF, AND SHADOW WHEN ON.
  *
- * The flag is `outside.acceptance` in the project's `.agent-org/decisions.json`; the caller reads it with `decision-provider.ts`'s `readSwitches` (absent = off) and hands
+ * The flag is `outside.acceptance` in the project's `.agent-org/decisions.json`; the caller reads it with `decision-provider/project-files.ts`'s `readSwitches` (absent = off) and hands
  * the record here, so this file imports no reader that reaches `gh` (the #1502 note on `byDeclaredIdentity` is the same reason). OFF: nothing is checked out, run or read.
  * ON: the verdict {@link orgSideAcceptanceVerdict} gives is RECORDED beside the job's, and `blocks` is the literal `false`: a shadow verdict arms nothing and holds nothing,
  * and the job stays in `gate`'s `needs`. Revert is the flag set `false`.

@@ -28,7 +28,9 @@ export type { LeakPattern } from "../project-config/leak-pattern-reading.types.t
 export type { RouteName } from "../project-config/routing-reading.ts";
 export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
 export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";
-export { toolRepositoryIn as toolRepoIn,toolRepositoryIn } from "../project-config/tool-repository.ts";
+/** The name other projects import {@link toolRepositoryIn} by. */
+export { toolRepositoryIn as toolRepoIn } from "../project-config/tool-repository.ts";
+export { toolRepositoryIn } from "../project-config/tool-repository.ts";
 export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { CodeRepository, HomeProject, HomeWhere, ProjectDeclaration, Tracker } from "./project-config.types.ts";
 

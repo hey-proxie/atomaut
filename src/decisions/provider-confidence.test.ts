@@ -1,5 +1,5 @@
 /**
- * The fixture reads no network, no live log and no `gh`: the lines are written here, in the shape `decision-provider.ts`'s `logged` and `settle` write them. The CLI runs with `HOME` set to the temporary directory, so the host declaration it reads is not the live one's.
+ * The fixture reads no network, no live log and no `gh`: the lines are written here, in the shape `decision-provider/decision-log-writing.ts`'s `logged` and `decision-provider/answers.ts`'s `settle` write them. The CLI runs with `HOME` set to the temporary directory, so the host declaration it reads is not the live one's.
  */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
