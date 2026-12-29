@@ -42,11 +42,10 @@ function closingOf(socket: Socket): Pick<JobserverClient, "closed" | "close" | "
   return { closed, close, unref: () => void socket.unref(), [Symbol.dispose]: close };
 }
 
-/** The calls that park a lease and book it again, as a suite's or as it was, sent with `send`. */
-const parkingOf = (send: Send): Pick<JobserverClient, "park" | "resume" | "suite"> => ({
+/** The calls that park a lease, or book it as a suite's, sent with `send`. */
+const parkingOf = (send: Send): Pick<JobserverClient, "park" | "suite"> => ({
   suite: async (pid, onWaiting, askedAt) => (await send({ op: "suite", pid, askedAt }, onWaiting)) as Answer,
   park: async (pid) => (await send({ op: "park", pid })) as Released,
-  resume: async (pid, onWaiting) => (await send({ op: "resume", pid }, onWaiting)) as Answer,
 });
 
 /** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack`, its `idleCores`, `parked` or `givingBack` and its `waiting` asks when it names any. PURE. */

@@ -79,10 +79,8 @@ export type JobserverClient = Readonly<{
   release: (lease: string) => Promise<Released>;
   hold: (ask: HoldAsk) => Promise<Released>;
   stopped: (ask: StoppedAsk) => Promise<StoppedAnswer>;
-  /** Give back what the lease of the process `pid` has booked, until `resume` or until this connection closes (HEY-506). */
+  /** Give back what the lease of the process `pid` has booked, until this connection closes (HEY-506). This release's runs ask with `suite`; the board still serves `park` and `resume` for those of an earlier one. */
   park: (pid: number) => Promise<Released>;
-  /** Book again what the parked lease of the process `pid` had; answers once it is booked. */
-  resume: (pid: number, onWaiting: (reason: string) => void) => Promise<Answer>;
   /** Answer once a suite may start under the lease of the process `pid`, first asked at `askedAt`; this connection is held open while the suite runs (HEY-552). */
   suite: (pid: number, onWaiting: (reason: string) => void, askedAt?: number) => Promise<Answer>;
   /** Resolves when the connection has closed, from either end. */
