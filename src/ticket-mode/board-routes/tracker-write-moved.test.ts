@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
@@ -24,7 +25,7 @@ async function movedKeys(body: Record<string, unknown>): Promise<[number, string
   const told: string[] = [];
   const source = caseless(createFakeTracker([fakeTicket("A11-1", { team: "A11" })]));
   const answer = await trackerWriteRoute({ source, now: () => 0, moved: (key) => void told.push(key) }, { method: "POST", path: "/api/tracker/a11-1/state", body });
-  return [answer![0], told];
+  return [present(answer, "the answer to the tracker state write")[0], told];
 }
 
 /** `tracker` matching a ticket's key without regard to case, as Linear does: every operation is given the key upper-cased. */

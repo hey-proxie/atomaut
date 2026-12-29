@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { liveMemorySeams, parseMeminfo, RUNS_CGROUP_ENV } from "./reading.ts";
 import { runLabel } from "./words.ts";
@@ -39,7 +40,8 @@ test("HEY-141: the host's figures are read from meminfo, in bytes", () => {
 test("HEY-141: the seams read the files a test names in place of the machine's", async () => {
   const seams = host({ "agent-org-run-HEY_1-1.scope": "1000\n" });
   assert.equal(await seams.meminfo(), MEMINFO);
-  assert.deepEqual(await seams.list((await seams.sliceDir())!), ["agent-org-run-HEY_1-1.scope", "memory.current"]);
+  const sliceDirectory = present(await seams.sliceDir(), "the slice directory of the seams");
+  assert.deepEqual(await seams.list(sliceDirectory), ["agent-org-run-HEY_1-1.scope", "memory.current"]);
 });
 
 test("HEY-141: a run is called by its ticket's key where its unit holds one, else by its unit", () => {

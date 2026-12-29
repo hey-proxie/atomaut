@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -105,7 +106,8 @@ test("HEY-440: a declared wait on a fleet job or a ticket is kept from when its 
   const stateDirectory = temporaryDirectory("retro-");
   const waits = [{ kind: "fleetJob", id: "1" }, { kind: "fleetFree" }, { kind: "ticket", key: "T-2", until: "done" }, { kind: "session", ask: "a" }];
   const working = { reason: "r", at: NOW - 5000, waits } as unknown as Entry["working"];
-  noteRetro(poolOf(stateDirectory), queueOf([entry("T-1", { working }), entry("T-3", { working: { ...working!, woke: {} as never } })]), NOW);
+  const workingRecord = present(working, "the working record of the test entry");
+  noteRetro(poolOf(stateDirectory), queueOf([entry("T-1", { working }), entry("T-3", { working: { ...workingRecord, woke: {} as never } })]), NOW);
   assert.deepEqual(loadRetroRecord(stateDirectory).events.map(({ ticket, on, at: when }) => [ticket, on, when]), [["T-1", "job", NOW - 5000], ["T-1", "ticket", NOW - 5000]]);
 });
 

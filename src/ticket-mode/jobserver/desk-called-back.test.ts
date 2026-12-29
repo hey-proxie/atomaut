@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { admit } from "../host-pressure/admission.ts";
 import type { Admission } from "../host-pressure/admission.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
@@ -24,7 +25,7 @@ const granted = ({ answers }: ReturnType<typeof asked>): Lease => {
 /** What the holder of `lease` asks with `running` copies under way. */
 const askOf = (lease: Lease, running: number): ShareAsk => {
   const { pid, name, at, elastic } = lease;
-  return { pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, least: elastic!.least, running };
+  return { pid, name, at, startedJobs: present(elastic, "the elastic part of the lease").startedJobs, perJobBytes: present(elastic, "the elastic part of the lease").perJobBytes, least: present(elastic, "the elastic part of the lease").least, running };
 };
 
 const share = (desk: Desk, ask: ShareAsk): number => {
@@ -153,7 +154,7 @@ test("HEY-526: an elastic ask with a --min-jobs waits until that many cores are 
   const waiting = asked(made.desk, { pid: 1, name: "break-check", jobs: 8, minJobs: 4, elastic: true, wait: true });
   assert.deepEqual(waiting.answers.map((answer) => answer.ok), [false]);
   made.desk.release(made.desk.leases()[0].id);
-  assert.deepEqual([granted(waiting).jobs, granted(waiting).elastic!.least], [8, 4]);
+  assert.deepEqual([granted(waiting).jobs, present(granted(waiting).elastic, "the elastic part of the granted lease").least], [8, 4]);
 });
 
 test("HEY-526: an elastic ask with a --min-jobs waits until the memory of that many fits", () => {

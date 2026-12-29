@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -20,7 +21,11 @@ function board(answers: readonly RepositoryPathRead[] = [FILE], repositories: re
   const host = createFakeCodeHost();
   for (const answer of answers) host.repoPaths.answers.set(repositoryPathKey(answer.repository, answer.path, answer.ref ?? undefined), answer);
   const dependencies = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => repositories };
-  const read = async (query: Readonly<Record<string, string | undefined>>) => (await mcpRoutes(dependencies, { method: "GET", path: "/api/repo-file", body: {}, query: new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined)) }))!;
+  const read = async (query: Readonly<Record<string, string | undefined>>) => {
+    const given = Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined);
+    const answer = await mcpRoutes(dependencies, { method: "GET", path: "/api/repo-file", body: {}, query: new URLSearchParams(given) });
+    return present(answer, "the answer to the repository file request");
+  };
   return { host, dependencies, read };
 }
 

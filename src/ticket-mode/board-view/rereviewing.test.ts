@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { isPullReadyToMerge } from "./pull-readiness.ts";
 import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
@@ -51,12 +52,12 @@ test("HEY-277: a run handed back for a stale block, or one that asked under cont
   const handedBack = stopped({ outcome: { kind: "reviewed", prs: [{ repo: "y", url: ONE }] }, outcomeBlocks: undefined, handedBack: STALE });
   assert.equal(runStatus(sent(handedBack, { [ONE]: RUNNING })), "awaiting-review");
   assert.equal(reasonOf(sent(handedBack, { [ONE]: RUNNING })).question, STALE);
-  const contradicts = stopped({ outcome: { ...stopped().outcome!, escalation: "contradicts" } });
+  const contradicts = stopped({ outcome: { ...present(stopped().outcome, "the outcome of the stopped run"), escalation: "contradicts" } });
   assert.equal(statusOf(contradicts), "awaiting-review");
 });
 
 test("HEY-277: a run whose question the review cannot answer stays", () => {
-  const base = stopped().outcome!;
+  const base = present(stopped().outcome, "the outcome of the stopped run");
   assert.equal(statusOf(stopped({ outcome: { ...base, escalation: "access" } })), "needs-you");
   assert.equal(statusOf(stopped({ outcome: { ...base, escalation: "access" }, handedBack: STALE })), "needs-you");
   assert.equal(statusOf(stopped({ handedBack: "The board's 3 rounds are used up" })), "needs-you");

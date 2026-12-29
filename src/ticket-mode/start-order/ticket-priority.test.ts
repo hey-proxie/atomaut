@@ -147,7 +147,7 @@ test("HEY-312: a ticket that cannot be read does not stop the watched runs' tick
     wrap: (tracker) => ({ ...tracker, texts: async (keys) => {
       asked.push([...keys]);
       if (keys.includes("NBF-2")) throw new Error("NBF-2 is refused");
-      return tracker.texts!(keys);
+      return tracker.texts(keys);
     } }),
   });
   made.change("NBF-1", { phase: "running", briefedAgainst: ticketReadOf({ description: "" }, 0) });
@@ -171,7 +171,7 @@ test("HEY-312: a finished run is not asked about for its priority", async () => 
   const made = onOneSlot(["NBF-1", "NBF-2"], {
     wrap: (tracker) => ({ ...tracker, texts: (keys) => {
       asked.push([...keys]);
-      return tracker.texts!(keys);
+      return tracker.texts(keys);
     } }),
   });
   made.free("NBF-1");

@@ -2,6 +2,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
 import { BoardRefusal } from "../../mcp/board/board-client.ts";
@@ -37,7 +38,7 @@ export function stoppedBoard({ over, worktree, repositories = [] }: StoppedBoard
   const tool = toolsOver(parts);
   const entry = () => made.store.get().entries.find((each) => each.ticket.key === KEY);
   const closes = () => herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close"));
-  return { tool, entry, closes, herdrCalls: herdr.calls, retry: () => lazy.pool!.retry(KEY), store: made.store };
+  return { tool, entry, closes, herdrCalls: herdr.calls, retry: () => present(lazy.pool, "the pool of the stopped board").retry(KEY), store: made.store };
 }
 
 function boardParts(): BoardParts {
@@ -54,9 +55,9 @@ function boardParts(): BoardParts {
 function boardPool(lazy: LazyPool) {
   return { tick: async () => {}, stopWriterRun: noop, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop,
     retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, reviewNewHeads: noop,
-    remove: (key: string) => lazy.pool!.remove(key), stop: (key: string) => lazy.pool!.stop(key), readPane: (key: string, lines: number) => lazy.pool!.readPane(key, lines),
-    typeIntoPane: (key: string, input: PaneInput) => lazy.pool!.typeIntoPane(key, input),
-    retry: (key: string) => lazy.pool!.retry(key), respond: (key: string) => lazy.pool!.respond(key), close: (key: string) => lazy.pool!.close(key), dismiss: (key: string) => lazy.pool!.dismiss(key) };
+    remove: (key: string) => present(lazy.pool, "the pool of the stopped board").remove(key), stop: (key: string) => present(lazy.pool, "the pool of the stopped board").stop(key), readPane: (key: string, lines: number) => present(lazy.pool, "the pool of the stopped board").readPane(key, lines),
+    typeIntoPane: (key: string, input: PaneInput) => present(lazy.pool, "the pool of the stopped board").typeIntoPane(key, input),
+    retry: (key: string) => present(lazy.pool, "the pool of the stopped board").retry(key), respond: (key: string) => present(lazy.pool, "the pool of the stopped board").respond(key), close: (key: string) => present(lazy.pool, "the pool of the stopped board").close(key), dismiss: (key: string) => present(lazy.pool, "the pool of the stopped board").dismiss(key) };
 }
 
 function poolOf({ directory, settings, source, herdr, made }: BoardParts, worktree?: Worktree) {
@@ -76,7 +77,7 @@ function gitOf(worktree: Worktree = {}) {
 
 /** A paused queue whose one run is a queued entry, for the ticket {@link KEY} that `source` holds, with `over` on it. */
 function queueHolding({ source }: BoardParts, over: StoppedBoardOptions["over"]): Queue {
-  const queued = enqueue(emptyQueue(1), [source.ticketOf(KEY)!], { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  const queued = enqueue(emptyQueue(1), [present(source.ticketOf(KEY), "the ticket the source holds for the key")], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return pauseQueue({ ...queued, entries: [{ ...queued.entries[0], ...over } as Entry] });
 }
 
@@ -91,5 +92,5 @@ function toolsOver({ made }: BoardParts) {
   const board: BoardClient = { read: (path) => call("GET", path), send: (path, body) => call("POST", path, body) };
   const reads = { board, now: () => 7 };
   const tools = [...actionTools({ board }), ...readTools(reads), ...paneTools(reads), ...paneInputTools({ board })];
-  return (name: string, arguments_: Record<string, unknown>) => tools.find((each) => each.name === name)!.call(arguments_);
+  return (name: string, arguments_: Record<string, unknown>) => present(tools.find((each) => each.name === name), "the tool with the given name").call(arguments_);
 }

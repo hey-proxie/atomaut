@@ -40,7 +40,7 @@ export async function coveredBy(tracker: Tracker, say: SayLine, sought: string |
  */
 async function coveringTicket(tracker: Tracker, sought: Sought): Promise<Covering> {
   const { text, alike = () => null } = sought;
-  const open = await tracker.source.search!(text, sought.alike === undefined ? {} : { alike: true });
+  const open = await tracker.source.search(text, sought.alike === undefined ? {} : { alike: true });
   const naming = open.find((ticket) => isNamedIn(ticket, text));
   if (naming !== undefined) return { state: "covered", key: naming.key };
   const like = alike(open);
@@ -56,7 +56,7 @@ async function coveringTicket(tracker: Tracker, sought: Sought): Promise<Coverin
  */
 async function closedCovering(tracker: Tracker, text: string): Promise<string | null> {
   const { source, at, recentlyArchived = (): ClosedAt => ({}) } = tracker;
-  const found = await source.search!(text, { closed: true });
+  const found = await source.search(text, { closed: true });
   const closed = found.filter((ticket) => isNamedIn(ticket, text));
   if (closed.length === 0 || source.closedTickets === undefined) return null;
   const tickets = await source.closedTickets(at);

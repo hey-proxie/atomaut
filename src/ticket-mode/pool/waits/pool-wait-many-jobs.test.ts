@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { until } from "../../pool-settle/pool-settled-fixture.ts";
@@ -57,7 +58,7 @@ async function answerAll(service: ReturnType<typeof jobService>, pool: ReturnTyp
 }
 
 async function answerNext(service: ReturnType<typeof jobService>, pool: ReturnType<typeof poolFixture>["pool"]): Promise<void> {
-  service.open.shift()!();
+  present(service.open.shift(), "the next open job to answer")();
   await nextRead(service, pool);
 }
 

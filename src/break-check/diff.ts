@@ -1,4 +1,5 @@
 /** The changed lines of a `git diff -U0` text. PURE. */
+import { present } from "../lib/present.ts";
 import type { ChangedFile, Hunk } from "./index.types.ts";
 
 const FILE_START = /^diff --git .*$/m;
@@ -27,7 +28,7 @@ function fileOf(section: string): ChangedFile[] {
 /** The hunk of `body`, its header line first. */
 function hunkOf(body: string): Hunk {
   const [header, ...lines] = body.split("\n");
-  const [, start, count] = HUNK_HEADER.exec(header)!;
+  const [, start, count] = present(HUNK_HEADER.exec(header), "the line numbers of the hunk");
   const from = Number(start);
   const removed = lines.filter((line) => line.startsWith("-")).map((line) => `${line.slice(1)}\n`).join("");
   return { from, to: from + Number(count ?? 1) - 1, removed };

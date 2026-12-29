@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import type { RetroAnswer, Tally, TallySection } from "./figures.types.ts";
 import { NOT_SAID, TEST_NOT_READ } from "./marks.ts";
-import type { NewsItem, Since, WorkedOut } from "./news.types.ts";
+import type { ComparedTally, NewsItem, Since, WorkedOut } from "./news.types.ts";
 import { DAY_MS } from "./record.ts";
 
 /** The most items shown. */
@@ -26,11 +26,11 @@ const figureWords = (section: TallySection, value: number): string => (section =
 /** The items of the answer's `tallies` that are news. PURE. */
 export const newsOf = ({ tallies }: RetroAnswer): NewsItem[] => tallies.filter(isNews).map((tally) => ({
   id: `${tally.section} ${tally.name}`, section: tally.section,
-  words: `${tally.name} ${figureWords(tally.section, measureOf(tally))} (was ${figureWords(tally.section, tally.before!)})`,
+  words: `${tally.name} ${figureWords(tally.section, measureOf(tally))} (was ${figureWords(tally.section, tally.before)})`,
 }));
 
 /** Whether `tally` was absent in the period before and stands at {@link NEW_AT} or more, or has at least doubled and stands at {@link DOUBLED_AT}. PURE. */
-export function isNews(tally: Tally): boolean {
+export function isNews(tally: Tally): tally is ComparedTally {
   const { section, name, before } = tally;
   if (before === null || !NEWS_SECTIONS.has(section) || UNNAMED.has(name)) return false;
   const now = measureOf(tally);

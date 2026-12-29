@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hasDecision } from "../decisions/answer-decision.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
@@ -37,7 +38,7 @@ function keeper(run: KeeperDependencies["run"], over: Partial<KeeperDependencies
 
 test("HEY-272: a route slow for another reason than the tracker does not name Linear", async () => {
   const { keeper: writes } = keeper(() => new Promise<Answer>(() => {}));
-  const [status, body] = await writes.answer(COMMENT, { body: "hi" }, 10)!;
+  const [status, body] = await present(writes.answer(COMMENT, { body: "hi" }, 10), "the answer to the comment write");
   assert.equal(status, 202);
   assert.match(notYet([status, body]), /^not yet: comment HEY-1 is accepted, not done\. The board is still working on it after \d+ s\. The board keeps it/);
 });
@@ -47,11 +48,11 @@ test("HEY-272: a write that is only answered goes on, is held in memory, and is 
   let runs = 0;
   const run = () => { runs += 1; return gate.promise; };
   const { keeper: writes, path } = keeper(run);
-  const first = await writes.answer(CLOSE, { pull: "o/r#1" }, 10)!;
+  const first = await present(writes.answer(CLOSE, { pull: "o/r#1" }, 10), "the answer to the close write");
   assert.match(notYet(first), /^not yet: close_pr o\/r#1 is under way, not done\..*does not keep it over a restart/);
   assert.equal(existsSync(path), false);
   gate.resolve([502, { error: "GitHub refused" }]);
-  const [status, body] = await writes.answer(CLOSE, { pull: "o/r#1" }, 10)!;
+  const [status, body] = await present(writes.answer(CLOSE, { pull: "o/r#1" }, 10), "the answer to the close write");
   assert.deepEqual([status, (body as ErrorBody).error, runs], [502, "GitHub refused", 1]);
   createKeeper({ path, run }).resume();
   assert.equal(runs, 1, "a restarted board does not try it again");
@@ -60,7 +61,7 @@ test("HEY-272: a write that is only answered goes on, is held in memory, and is 
 test("HEY-272: a write answered at once is passed on unchanged, and can be made again", async () => {
   let runs = 0;
   const { keeper: writes, path } = keeper(async () => { runs += 1; return [409, { error: "held by another instance" }]; });
-  const call = () => writes.answer(COMMENT, { body: "hi" }, 1000)!;
+  const call = () => present(writes.answer(COMMENT, { body: "hi" }, 1000), "the immediate answer to the comment write");
   assert.deepEqual(await call(), [409, { error: "held by another instance" }]);
   assert.deepEqual(await call(), [409, { error: "held by another instance" }]);
   assert.deepEqual([runs, existsSync(path)], [2, false]);
@@ -74,8 +75,8 @@ test("HEY-272: a second write on a ticket waits for the first, and says which it
     order.push(body.body as string);
     return [200, {}];
   });
-  await writes.answer(COMMENT, { body: "first" }, 5)!;
-  const second = await writes.answer(COMMENT, { body: "second" }, 5)!;
+  await present(writes.answer(COMMENT, { body: "first" }, 5), "the answer to the first comment write");
+  const second = await present(writes.answer(COMMENT, { body: "second" }, 5), "the answer to the second comment write");
   assert.match(notYet(second), /It waits for comment HEY-1, which was asked for first\./);
   gate.resolve();
   await until(() => order.length === 2);
@@ -89,9 +90,10 @@ test("HEY-272: a write the tracker never lets through ends as not done, and a re
     return [502, { error: "the tracker did not post the comment" }];
   };
   const { keeper: writes, lines } = keeper(run, { giveUpMs: 30 });
-  assert.match(notYet(await writes.answer(COMMENT, { body: "hi" }, 1000)!), /Linear has not answered for 0 s \(1 try failed\)/);
+  const immediateAnswer = present(writes.answer(COMMENT, { body: "hi" }, 1000), "the immediate answer to the comment write");
+  assert.match(notYet(await immediateAnswer), /Linear has not answered for 0 s \(1 try failed\)/);
   await until(() => lines.some((line) => line.startsWith("accepted write comment HEY-1 ended: not done:")));
-  const [status, body] = await writes.answer(COMMENT, { body: "hi" }, 10)!;
+  const [status, body] = await present(writes.answer(COMMENT, { body: "hi" }, 10), "the answer to the comment write");
   assert.equal(status, 502);
   assert.match((body as ErrorBody).error, /^not done: comment HEY-1 was tried for 0 h\. The last cause: the tracker did not post the comment$/);
 });
@@ -100,7 +102,7 @@ test("HEY-272: the end of a write is held for a repeat only for its time, then t
   let clock = 0;
   let runs = 0;
   const { keeper: writes, lines } = keeper(async () => { runs += 1; await new Promise((done) => setTimeout(done, 20)); return [200, {}]; }, { now: () => clock, heldMs: 100 });
-  const call = () => writes.answer(COMMENT, { body: "hi" }, 1)!;
+  const call = () => present(writes.answer(COMMENT, { body: "hi" }, 1), "the answer to the repeated comment write");
   await call();
   await until(async () => {
     const [status] = await call();
@@ -144,7 +146,7 @@ test("HEY-272: a write the board cannot keep is not tried again", async () => {
     await failedLinearCall(client);
     return [502, { error: "the tracker did not post the comment" }];
   } });
-  const [status] = await writes.answer(COMMENT, { body: "hi" }, 1000)!;
+  const [status] = await present(writes.answer(COMMENT, { body: "hi" }, 1000), "the immediate answer to the comment write");
   await new Promise((done) => setTimeout(done, 40));
   assert.deepEqual([status, runs], [502, 1]);
 });

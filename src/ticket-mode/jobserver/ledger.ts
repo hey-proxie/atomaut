@@ -12,7 +12,7 @@ import { serviceMemory, serviceTokens, unleasedServices } from "../host-pressure
 import { floorOf } from "./floor.ts";
 import type { Lease, Ledger } from "./index.types.ts";
 import { isOfLease } from "./lease-parts.ts";
-import type { LeaseHolder, Lent } from "./ledger.types.ts";
+import type { LeaseHolder, Lent, WideOf } from "./ledger.types.ts";
 
 /**
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what
@@ -35,8 +35,11 @@ export const freeTokens = (ledger: Ledger, host: Pick<HostSample, "cores" | "ser
 export const tokensLeft = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runCores: number): number =>
   cores - runCores - serviceTokens(unleasedServices(ledger, services)) - ledger.reduce((sum, lease) => sum + lease.jobs, 0);
 
+/** The jobs a lease's memory was sized for: its `mostJobs`, else what it was `parked` with, else its `jobs`. The workers added to a wide one by its `elastic` record are none, or learning would take each to hold a job's memory (HEY-552). PURE. */
+export const sizedJobs = ({ mostJobs, parked, jobs, elastic }: Lease): number => (mostJobs ?? parked?.jobs ?? jobs) - (elastic?.added ?? 0);
+
 /** Whether `lease` is a wide one: its `elastic` record names its `workers` (HEY-528). PURE. */
-export const isWide = (lease: Pick<Lease, "elastic">): boolean => lease.elastic?.workers !== undefined;
+export const isWide = <Holder extends Pick<Lease, "elastic">>(lease: Holder): lease is WideOf<Holder> => lease.elastic?.workers !== undefined;
 
 /** `ledger` with no lease counted past the jobs it started with: what an elastic lease holds above them is lent, and a waiting ask and the start of a run may count on it (HEY-291). PURE. */
 export const heldFirm = (ledger: Ledger): Ledger => ledger.map((lease) => (lease.elastic === undefined ? lease : { ...lease, jobs: Math.min(lease.jobs, lease.elastic.startedJobs) }));

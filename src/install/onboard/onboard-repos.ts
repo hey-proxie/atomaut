@@ -61,7 +61,7 @@ export async function pickRepositories(clones: Held, dependencies: PickerDepende
   const rows = await withHostRows({ shown: found, picked: fromFolder, held, dependencies, surroundings });
   if (rows === null) return null;
   dependencies.out.note(`\n${summaryOf([...rows, ...keptRows(rows, held, surroundings)], surroundings)}\n`);
-  return rows.filter(({ ok, picked, fullName }) => ok && picked && fullName !== null).map(({ name, path, fullName }) => ({ name, path, fullName: fullName! })).toSorted((a, b) => a.name.localeCompare(b.name));
+  return rows.flatMap(({ name, path, fullName, ok, picked }) => (ok && picked && fullName !== null ? { name, path, fullName } : [])).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
@@ -394,9 +394,10 @@ function addableClashOf(options: readonly HostRepository[], picked: HostStep["pi
  * @param heldRepos the host file's clones as repositories
  */
 function heldClash(repositories: readonly HostRepository[], heldRepos: readonly HeldRepository[]): string | null {
+  const holders = heldRepos.flatMap(({ key, repository }) => (repository === null ? [] : { key, fullName: repository.fullName }));
   for (const repository of repositories) {
-    const holder = heldRepos.find((entry) => entry.key === repository.name && entry.repository !== null && !isSame(entry.repository.fullName, repository.fullName));
-    if (holder !== undefined) return `${repository.fullName} and ${holder.repository!.fullName} (in the host file) are both named ${repository.name}, and the host file names a repository once: pick one`;
+    const holder = holders.find(({ key, fullName }) => key === repository.name && !isSame(fullName, repository.fullName));
+    if (holder !== undefined) return `${repository.fullName} and ${holder.fullName} (in the host file) are both named ${repository.name}, and the host file names a repository once: pick one`;
   }
   return null;
 }

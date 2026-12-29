@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { laneOf } from "../../mcp/attention/lanes.ts";
 import { BODY_RERUN_START_MS } from "../body-checks/body-rerun.ts";
 import { failedJob, LIST_TEXT, redFeedback, seedBodyRun } from "../body-checks/fixture.ts";
@@ -12,7 +13,7 @@ import { followBoard } from "./fixture.ts";
 const FAILED = "2026-12-24T20:34:03Z";
 const ENDED = "2026-12-24T20:40:31Z";
 const EDITED = Date.parse("2026-12-24T20:34:21Z");
-const checks = parseBodyChecks(LIST_TEXT)!.checks;
+const checks = present(parseBodyChecks(LIST_TEXT), "the body checks read from the list text").checks;
 
 /** A followed pull request red on `check` and `gate`, its description last edited at `editedAt`. */
 async function redOn(check: BodyCheck, editedAt: number | "never") {
@@ -28,7 +29,7 @@ async function redOn(check: BodyCheck, editedAt: number | "never") {
 
 const only = <T>(all: readonly T[]): T => {
   assert.equal(all.length, 1);
-  return all[0]!;
+  return present(all[0], "the single entry of the list");
 };
 
 for (const check of checks) {

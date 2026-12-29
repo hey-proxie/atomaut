@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { missedAgain, missedByLook, publishPlace, update } from "../pool/pool-state.ts";
 import { publishResult } from "../pool-settle/pool-outcome.ts";
@@ -71,7 +72,7 @@ const bareRunOf = (context: PoolContext, publish: PublishRun, look: Omit<Publish
   launch: () => publishLaunch(context, publish).launch,
   beforeClose: () => recordSeenWorking(context, publish.seenWorking),
   record: ({ workspace, pane }) => update(context, (queue) => markPublishRunning(queue, workspace, pane)),
-  fail: (failure) => endPublish(context, context.store.get().publish!, { failure }),
+  fail: (failure) => endPublish(context, present(context.store.get().publish, "the publish run still under way"), { failure }),
 });
 
 /** Records the publish run of the pool `context` as seen working, and returns what puts back `before`, what its record held. */
@@ -80,7 +81,7 @@ function recordSeenWorking(context: PoolContext, before: boolean | undefined): T
   return () => update(context, (queue) => putBackSeenWorking(queue, before));
 }
 
-const putBackSeenWorking = (queue: Queue, before: boolean | undefined): Queue => ({ ...queue, publish: { ...queue.publish!, seenWorking: before } });
+const putBackSeenWorking = (queue: Queue, before: boolean | undefined): Queue => ({ ...queue, publish: { ...present(queue.publish, "the publish run whose workspace stayed open"), seenWorking: before } });
 
 /**
  * The publish run whose status the listing lacks: herdr finds no agent in its workspace, and a run missed again is ended.

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
@@ -26,7 +27,7 @@ import type { AskedPrompt, ExecOutcome, OperatorDependencies, Setup } from "./sw
 const directories: string[] = [];
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 
-const runsOf = (stateDirectory: string): readonly RunRecord[] => runsAfter({ stateDir: stateDirectory, log: () => {} }, 0)!.runs;
+const runsOf = (stateDirectory: string): readonly RunRecord[] => present(runsAfter({ stateDir: stateDirectory, log: () => {} }, 0), "the run records since time zero").runs;
 
 const ticketOf = (key: string) => ({ key, title: `the ticket ${key}`, url: `https://linear.app/a11ign/issue/${key}/x`, branch: `admin/${key.toLowerCase()}-x` });
 const RED_URL = "https://github.com/a11ign/agent-org/pull/1950";

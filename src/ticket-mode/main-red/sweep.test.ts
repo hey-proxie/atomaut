@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -49,7 +50,7 @@ function board({ fixRedMain }: BoardOptions) {
     wake: () => {}, now: () => clock.at,
   });
   const finish = (index: number, keys: readonly string[]) => {
-    const id = store.get().writers![index].id;
+    const id = present(store.get().writers, "the writer runs in the stored queue")[index].id;
     store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })) }, now: clock.at }));
   };
   return { sweep, store, queued, clock, finish, record: () => loadState(join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };

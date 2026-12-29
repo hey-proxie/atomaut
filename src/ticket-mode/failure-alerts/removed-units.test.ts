@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 
 import { parseHostConfig } from "../../host/host-config.ts";
 import { removeUnaskedUnits } from "../../host-units/unit-removal.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { GONE_START, goneLinesFor } from "../units-down/gone-units.ts";
 import { removalPattern } from "../units-down/store.ts";
@@ -151,7 +152,7 @@ test("names too long for one line are cut into several, and every one of them co
 
   assert.ok(said.length > 1);
   assert.ok(said.every(({ message }) => message.length < 48 * 1024));
-  const ends = [alert(units[0]), alert(units.at(-1)!)];
+  const ends = [alert(units[0]), alert(present(units.at(-1), "the last of the removed units"))];
   assert.deepEqual(await kept(ends, logs.url), []);
   const asked = logs.queries.find((query) => query.includes(GONE_START));
   assert.match(asked ?? "", /\| first 16 by \(_time desc\) partition by \(host\)$/);

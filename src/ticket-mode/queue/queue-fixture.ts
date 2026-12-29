@@ -1,6 +1,7 @@
 /**
  * Ticket, queue and run fixtures that the queue test files share.
  */
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -39,5 +40,5 @@ export function endedWith(outcome: Outcome, fields: Record<string, unknown> = {}
   return { ...ended, entries: ended.entries.map((entry) => (entry.ticket.key === "A" ? { ...entry, ...fields } : entry)) };
 }
 
-export const entryOfA = (queue: Queue) => queue.entries.find((entry) => entry.ticket.key === "A")!;
+export const entryOfA = (queue: Queue) => present(queue.entries.find((entry) => entry.ticket.key === "A"), "the queue entry of ticket A");
 

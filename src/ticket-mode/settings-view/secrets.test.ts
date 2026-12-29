@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { secretPlace } from "../../plugins/secret-place.ts";
@@ -185,12 +186,12 @@ test("A11-445: a value that is not one token is refused by its shape, and the re
 
 test("A11-445: the place is the plugin's: a request never names a path, and the same rule decides the field the page draws", () => {
   const catalog = defaultCatalog();
-  const linear = catalog.plugins.find(({ name }) => name === "linear")!;
+  const linear = present(catalog.plugins.find(({ name }) => name === "linear"), "the linear plugin in the catalog");
   const report = resolveProviders({ tickets: { providers: { tracker: { provider: "linear", key: { keychain: "x" } }, codeHost: GITHUB } } }, catalog).blocks.tracker;
   assert.deepEqual(secretPlace(linear, "key.path", { report, platform: "darwin" }), { why: "linear reads its secret from key.keychain, not key.path" });
   assert.deepEqual(secretPlace(linear, "key.keychain", { report, platform: "darwin" }), { kind: "keychain", place: "x", held: true });
   assert.deepEqual(secretPlace(linear, "workingState", { report, platform: "darwin" }), { why: "linear has no secret named workingState" });
-  const telegram = catalog.plugins.find(({ name }) => name === "telegram")!;
+  const telegram = present(catalog.plugins.find(({ name }) => name === "telegram"), "the telegram plugin in the catalog");
   assert.match((secretPlace(telegram, "chairmanFile", { report, platform: "linux" }) as RefusedPlace).why, /^chairmanFile of telegram is not typed on this page: set it with `atomaut messaging:pair`$/);
 });
 

@@ -1,6 +1,18 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { ActiveCount, ClosedTicket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ArchiveWaits, Split, TrackerUpkeep } from "./index.types.ts";
+/** A board whose tracker can count its active tickets. */
+export type CountingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "activeTicketCount"> }>;
+
+/** A board whose tracker can list its closed tickets and archive one. */
+export type ArchivingContext = PoolContext & Readonly<{ source: Offering<TicketSource, "closedTickets" | "archive"> }>;
+
+/** A board that archives, whose tracker can tell its tickets' pull requests. */
+export type PullTellingContext = ArchivingContext & Readonly<{ source: Offering<TicketSource, "pullStates"> }>;
+
 export /** Where a line of the upkeep is said: the board's log. */
 type Say = (line: string) => void;
 

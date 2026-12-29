@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { queueOf, statusText } from "../claude-limits/reading.test.support.ts";
 import { LIMITS_FILE } from "../claude-limits/status-line.ts";
@@ -118,9 +119,9 @@ test("the board's own stages come from all of its files: runs, outcomes, waits o
   writeOwnFiles(pool.context.settings.stateDir);
   await read(pool);
   const { own, deploy } = flowReadsOf(pool.context);
-  assert.deepEqual(own!.notes.filter((note) => note.includes("not read")), []);
-  assert.deepEqual(own!.time.flatMap(({ figures }) => figures.map(({ name }) => name)).toSorted((one, two) => one.localeCompare(two)), ["building", "queued", "waiting on files"]);
-  assert.deepEqual(own!.tallies.filter(({ section }) => section === "sent-back" || section === "warning").map(({ name }) => name).toSorted((one, two) => one.localeCompare(two)), ["review", "stall"]);
+  assert.deepEqual(present(own, "the board's own flow reads").notes.filter((note) => note.includes("not read")), []);
+  assert.deepEqual(present(own, "the board's own flow reads").time.flatMap(({ figures }) => figures.map(({ name }) => name)).toSorted((one, two) => one.localeCompare(two)), ["building", "queued", "waiting on files"]);
+  assert.deepEqual(present(own, "the board's own flow reads").tallies.filter(({ section }) => section === "sent-back" || section === "warning").map(({ name }) => name).toSorted((one, two) => one.localeCompare(two)), ["review", "stall"]);
   assert.equal(deploy, null);
 });
 

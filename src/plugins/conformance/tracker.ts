@@ -8,9 +8,10 @@ import { createdKeyOf } from "../../ticket-mode/run-filing/writer.ts";
 import type { TicketSource } from "../contracts/tracker.types.ts";
 import { PRIORITIES } from "../contracts/tracker-records.ts";
 import type { Blocker, Ticket, TrackerWriting } from "../contracts/tracker-records.types.ts";
+import type { Offering } from "../has-features.types.ts";
 import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 import type { Conditional, ConformanceResult } from "./suite.types.ts";
-import type { AsyncAttempt, ChangedTicketKey, ScratchUse, SetupCheckRun, Subject, SubjectCheck, TicketTextRead, TrackerProbe, WritingCheck } from "./tracker.types.ts";
+import type { AsyncAttempt, ChangedTicketKey, FeatureCheck, FeaturedSubject, FeatureRun, ScratchUse, SetupCheckRun, Subject, SubjectCheck, TicketTextRead, TrackerProbe, WritingCheck } from "./tracker.types.ts";
 
 const REQUIRED_OPERATIONS = ["assigned", "read", "download"] as const;
 const TICKET_STRINGS = ["key", "title", "description", "url", "branch", "status", "team"] as const;
@@ -31,8 +32,8 @@ function expectLabelledTicket(ticket: Ticket, index: number): void {
  * @param source the tracker under test
  * @param probe the keys the checks use
  */
-async function claimantOf(source: TicketSource, probe: TrackerProbe): Promise<unknown> {
-  const claims = await expectMap(source.claims!([probe.known, probe.missing]), "claims()");
+async function claimantOf(source: Offering<TicketSource, "claims">, probe: TrackerProbe): Promise<unknown> {
+  const claims = await expectMap(source.claims([probe.known, probe.missing]), "claims()");
   return claims.get(probe.known);
 }
 
@@ -49,8 +50,32 @@ function expectTicket(value: unknown, where: string): asserts value is Ticket {
   expect(value.parent === null || isString(value.parent), `${where}.parent must be a ticket key or null`);
 }
 
-const has = (name: keyof TicketSource) => (subject: Subject): boolean => typeof subject.source[name] === "function";
-const optional = (name: keyof TicketSource, run: Conditional<Subject>["run"]): Conditional<Subject> => ({ applies: has(name), reason: `the tracker has no ${name}, which is optional`, run });
+/**
+ * A check of the one optional feature `name`, skipped for a tracker that has none.
+ * @param name the feature the check calls
+ * @param run the check, given a subject whose source has the feature
+ */
+const optional = <Feature extends keyof TicketSource>(name: Feature, run: FeatureRun<Feature>): Conditional<Subject> => needing({ features: [name], reason: `the tracker has no ${name}, which is optional`, run });
+
+/**
+ * A check that applies where the source has every one of the features it calls, and the probe names the seed it needs.
+ * @param check the check with what it needs and why it is skipped
+ */
+const needing = <Feature extends keyof TicketSource>(check: FeatureCheck<Feature>): Conditional<Subject> => ({
+  applies: (subject) => hasOptional(subject, check.features) && (check.seed === undefined || subject.probe[check.seed] !== undefined),
+  reason: check.reason,
+  run: (subject) => {
+    expect(hasOptional(subject, check.features), `the check applies only when the tracker has ${check.features.join(" and ")}`);
+    return check.run(subject);
+  },
+});
+
+/**
+ * Whether the subject's source has every one of `features` as a function, and says so in the subject's type.
+ * @param subject the tracker under test and its probe
+ * @param features the names of the optional features asked for
+ */
+const hasOptional = <Feature extends keyof TicketSource>(subject: Subject, features: readonly Feature[]): subject is FeaturedSubject<Feature> => features.every((name) => typeof subject.source[name] === "function");
 
 async function expectMap(promise: Promise<unknown>, what: string): Promise<Map<unknown, unknown>> {
   const value = await promise;
@@ -132,45 +157,45 @@ const WRITING: Readonly<Record<string, Conditional<Subject>>> = {
 
 const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
   "viewer names the person whose key this is": optional("viewer", async ({ source }) => {
-    const name = await source.viewer?.();
+    const name = await source.viewer();
     expect(isString(name) && name !== "", "viewer() must resolve a name");
   }),
   "me names the person by id and name": optional("me", async ({ source }) => {
-    const me = await source.me?.();
+    const me = await source.me();
     expect(isObject(me) && isString(me.id) && isString(me.name), "me() must resolve { id, name }");
   }),
   "people counts who holds the open tickets": optional("people", async ({ source }) => {
-    const held = await source.people?.();
+    const held = await source.people();
     expect(isObject(held) && Array.isArray(held.people) && typeof held.unassigned === "number" && typeof held.total === "number", "people() must resolve { people, unassigned, total }");
   }),
   "scoped pages a scope's tickets": optional("scoped", async ({ source }) => {
-    const page = await source.scoped?.("anyone", null);
+    const page = await source.scoped("anyone", null);
     expect(isObject(page) && Array.isArray(page.tickets) && (page.next === null || isString(page.next)), "scoped() must resolve { tickets, next }, with next null at the end");
   }),
   "labelled lists tickets that have not started, each as the board reads a ticket": optional("labelled", async ({ source }) => {
-    const found = await source.labelled?.("Ticket mode");
+    const found = await source.labelled("Ticket mode");
     expect(Array.isArray(found), "labelled() must resolve a list");
     for (const [index, ticket] of found.entries()) expectLabelledTicket(ticket, index);
   }),
   "projects lists the open projects by id and name": optional("projects", async ({ source }) => {
-    const listed = await source.projects?.();
+    const listed = await source.projects();
     expect(Array.isArray(listed) && listed.every((project) => isObject(project) && isString(project.id) && isString(project.name)), "projects() must resolve [{ id, name }]");
   }),
   "projectPage pages a project's tickets": optional("projectPage", async ({ source }) => {
-    const page = await source.projectPage?.("no-such-project", null);
+    const page = await source.projectPage("no-such-project", null);
     expect(isObject(page) && Array.isArray(page.tickets) && (page.next === null || isString(page.next)), "projectPage() must resolve { tickets, next }, with next null at the end");
   }),
   "search of no words finds nothing": optional("search", async ({ source }) => {
-    const found = await source.search?.("  ");
+    const found = await source.search("  ");
     expect(Array.isArray(found) && found.length === 0, "search() of no words must resolve [] without asking the tracker for everything");
   }),
   "stateTypes answers a Map of the keys it knows": optional("stateTypes", async ({ source, probe }) => {
-    const types = await expectMap(source.stateTypes!([probe.known, probe.missing]), "stateTypes()");
+    const types = await expectMap(source.stateTypes([probe.known, probe.missing]), "stateTypes()");
     expect(isString(types.get(probe.known)), `stateTypes() must name the state type of ${probe.known}`);
     expect(!types.has(probe.missing), `stateTypes() must leave out ${probe.missing}, which the tracker has none of`);
   }),
   "texts answers each key's description and updatedAt, as read gives the description, and leaves out a key with no ticket": optional("texts", async ({ source, probe }) => {
-    const texts = await expectMap(source.texts!([probe.known, probe.missing]), "texts()");
+    const texts = await expectMap(source.texts([probe.known, probe.missing]), "texts()");
     const text = texts.get(probe.known) as TicketTextRead | undefined;
     expect(isObject(text) && isString(text.description) && isString(text.updatedAt) && !Number.isNaN(Date.parse(text.updatedAt)), `texts() must give ${probe.known} as { description, updatedAt }, the time an ISO time`);
     const held = await source.read(probe.known);
@@ -179,37 +204,37 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     expect(!texts.has(probe.missing), `texts() must leave out ${probe.missing}, which the tracker has none of`);
   }),
   "changedSince answers each ticket updated since a time with its key and ISO updatedAt, and none for a time ahead": optional("changedSince", async ({ source, probe }) => {
-    const changed: unknown = await source.changedSince!(0);
+    const changed: unknown = await source.changedSince(0);
     expect(Array.isArray(changed) && changed.every((ticket) => isObject(ticket) && isString(ticket.key) && isString(ticket.updatedAt) && !Number.isNaN(Date.parse(ticket.updatedAt))), "changedSince() must resolve [{ key, updatedAt }], the time an ISO time");
     expect((changed as ChangedTicketKey[]).some(({ key }) => key === probe.known), `changedSince(0) must name ${probe.known}`);
-    const ahead = await source.changedSince!(Date.now() + 24 * 60 * 60_000);
+    const ahead = await source.changedSince(Date.now() + 24 * 60 * 60_000);
     expect(ahead.length === 0, "changedSince() of a time ahead must resolve []");
   }),
   "readComments answers each comment's author, ISO time and body, and is refused for a key the tracker has none of": optional("readComments", async ({ source, probe }) => {
-    const read: unknown = await source.readComments!(probe.known);
+    const read: unknown = await source.readComments(probe.known);
     expect(isObject(read) && Array.isArray(read.comments) && typeof read.complete === "boolean", "readComments() must resolve { comments, complete }");
     for (const comment of read.comments as unknown[]) {
       expect(isObject(comment) && isString(comment.author) && isString(comment.body) && isString(comment.createdAt) && !Number.isNaN(Date.parse(comment.createdAt)), "readComments() must give each comment as { author, createdAt, body }, the time an ISO time");
     }
-    const refused = await throws(() => source.readComments!(probe.missing));
+    const refused = await throws(() => source.readComments(probe.missing));
     expect(refused, `readComments() must throw for ${probe.missing}, which the tracker has none of`);
   }),
   "detachPlan of a title the ticket has no attachment under changes nothing and is no error": optional("detachPlan", async ({ source, probe }) => {
     const before = await source.read(probe.known);
-    await source.detachPlan!(probe.known, ["conformance-no-such-plan.md"]);
-    await source.detachPlan!(probe.known, ["conformance-no-such-plan.md"]);
+    await source.detachPlan(probe.known, ["conformance-no-such-plan.md"]);
+    await source.detachPlan(probe.known, ["conformance-no-such-plan.md"]);
     const after = await source.read(probe.known);
     expect(JSON.stringify(before?.uploads ?? []) === JSON.stringify(after?.uploads ?? []), "detachPlan must leave the attachments it was not asked to remove as they were");
   }),
   "pullStates answers a Map by key": optional("pullStates", async ({ source, probe }) => {
-    await expectMap(source.pullStates!([probe.known]), "pullStates()");
+    await expectMap(source.pullStates([probe.known]), "pullStates()");
   }),
   "blockers answers a Map, leaving out a key with no ticket": optional("blockers", async ({ source, probe }) => {
-    const blockers = await expectMap(source.blockers!([probe.known, probe.missing]), "blockers()");
+    const blockers = await expectMap(source.blockers([probe.known, probe.missing]), "blockers()");
     expect(!blockers.has(probe.missing), `blockers() must leave out ${probe.missing}, which the tracker has none of`);
   }),
   "projectSummaries answers a Map, leaving out a key with no project": optional("projectSummaries", async ({ source, probe }) => {
-    const summaries = await expectMap(source.projectSummaries!([probe.known, probe.missing]), "projectSummaries()");
+    const summaries = await expectMap(source.projectSummaries([probe.known, probe.missing]), "projectSummaries()");
     expect(!summaries.has(probe.missing), `projectSummaries() must leave out ${probe.missing}`);
   }),
   "keywords name the words a pull request body is read by": {
@@ -223,39 +248,39 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     },
   },
   "undoAutomaticCompletion answers who completed the ticket, moves back only the integration's completion, and is refused for a key the tracker has none of": optional("undoAutomaticCompletion", async ({ source, probe }) => {
-    const undone = await source.undoAutomaticCompletion!(probe.known, "undone by the conformance suite");
+    const undone = await source.undoAutomaticCompletion(probe.known, "undone by the conformance suite");
     expect(isObject(undone) && ["integration", "person", "unknown", "none"].includes(String(undone.by)), "undoAutomaticCompletion() must resolve { reopened, by, note }, by one of integration, person, unknown or none");
     expect(undone.reopened === null || undone.by === "integration", "only a completion by the integration is moved back: reopened is null for every other");
     expect(undone.note === null || isString(undone.note), "the note is text or null");
-    const refused = await throws(() => source.undoAutomaticCompletion!(probe.missing, "undone by the conformance suite"));
+    const refused = await throws(() => source.undoAutomaticCompletion(probe.missing, "undone by the conformance suite"));
     expect(refused, `undoAutomaticCompletion() must throw for ${probe.missing}, which the tracker has none of`);
   }),
   "updateTicketText writes the fields it is given and no others": optional("updateTicketText", async ({ source, probe }) => {
     const before = await source.read(probe.known);
     expectTicket(before, `read(${probe.known})`);
-    await source.updateTicketText!(probe.known, { title: `${before.title} (edited)` });
+    await source.updateTicketText(probe.known, { title: `${before.title} (edited)` });
     const after = await source.read(probe.known);
     expectTicket(after, `read(${probe.known})`);
     expect(after.title === `${before.title} (edited)`, "updateTicketText({ title }) must change the title");
     expect(after.description === before.description, "updateTicketText({ title }) must leave the description as it was");
   }),
-  "addBlockers records a relation once, and again without error": {
-    applies: ({ source, probe }) => typeof source.addBlockers === "function" && typeof source.blockers === "function" && probe.other !== undefined,
+  "addBlockers records a relation once, and again without error": needing({
+    features: ["addBlockers", "blockers"], seed: "other",
     reason: "the tracker has no addBlockers or blockers, or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.addBlockers!(probe.known, [present(probe.other, "the second ticket named by the probe")]);
-      await source.addBlockers!(probe.known, [present(probe.other, "the second ticket named by the probe")]);
-      const blockers = await expectMap(source.blockers!([probe.known]), "blockers()");
+      await source.addBlockers(probe.known, [present(probe.other, "the second ticket named by the probe")]);
+      await source.addBlockers(probe.known, [present(probe.other, "the second ticket named by the probe")]);
+      const blockers = await expectMap(source.blockers([probe.known]), "blockers()");
       const held = blockers.get(probe.known);
       expect(Array.isArray(held) && held.filter((blocker) => blocker.key === probe.other).length === 1, `${probe.other} must block ${probe.known} exactly once after two calls`);
     },
-  },
-  "a blocker's titles, when it gives any, are text for pull requests it links": {
-    applies: ({ source, probe }) => typeof source.addBlockers === "function" && typeof source.blockers === "function" && probe.other !== undefined,
+  }),
+  "a blocker's titles, when it gives any, are text for pull requests it links": needing({
+    features: ["addBlockers", "blockers"], seed: "other",
     reason: "the tracker has no addBlockers or blockers, or the probe names no second ticket (titles are optional, contract 1.6)",
     run: async ({ source, probe }) => {
-      await source.addBlockers!(probe.known, [present(probe.other, "the second ticket named by the probe")]);
-      const blockers = await expectMap(source.blockers!([probe.known]), "blockers()");
+      await source.addBlockers(probe.known, [present(probe.other, "the second ticket named by the probe")]);
+      const blockers = await expectMap(source.blockers([probe.known]), "blockers()");
       const held = blockers.get(probe.known);
       expect(Array.isArray(held), `blockers() must give ${probe.known} a list of blockers after addBlockers`);
       for (const { key, pulls, titles } of held as readonly Blocker[]) {
@@ -263,33 +288,33 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
         expect(Object.entries(titles).every(([url, title]) => Object.hasOwn(pulls, url) && typeof title === "string"), `blockers() must give ${key}'s titles as text keyed by a pull request ${key} links`);
       }
     },
-  },
-  "claim records the claimant, claims reads the latest one back, and a repeated claim changes nothing": {
-    applies: ({ source }) => typeof source.claim === "function" && typeof source.claims === "function",
+  }),
+  "claim records the claimant, claims reads the latest one back, and a repeated claim changes nothing": needing({
+    features: ["claim", "claims"],
     reason: "the tracker has no claim or claims, which are optional (contract 1.2)",
     run: async ({ source, probe }) => {
-      await source.claim!(probe.known, "conformance.a");
+      await source.claim(probe.known, "conformance.a");
       expect(await claimantOf(source, probe) === "conformance.a", `claims() must name conformance.a for ${probe.known} after claim(${probe.known}, "conformance.a")`);
-      await source.claim!(probe.known, "conformance.a");
+      await source.claim(probe.known, "conformance.a");
       expect(await claimantOf(source, probe) === "conformance.a", "a second claim by the same claimant must leave the latest claim as it was");
-      await source.claim!(probe.known, "conformance.b");
+      await source.claim(probe.known, "conformance.b");
       expect(await claimantOf(source, probe) === "conformance.b", "claims() must name the LATEST claimant: another claimant's claim replaces it");
-      const missingClaims = await expectMap(source.claims!([probe.missing]), "claims()");
+      const missingClaims = await expectMap(source.claims([probe.missing]), "claims()");
       expect(!missingClaims.has(probe.missing),`claims() must leave out ${probe.missing}, which the tracker has none of`);
     },
-  },
+  }),
   "comment posts on a ticket in any state, and is refused for a key the tracker has none of": optional("comment", async ({ source, probe }) => {
-    await source.comment!(probe.known, "commented by the conformance suite");
-    const refused = await throws(() => source.comment!(probe.missing, "commented by the conformance suite"));
+    await source.comment(probe.known, "commented by the conformance suite");
+    const refused = await throws(() => source.comment(probe.missing, "commented by the conformance suite"));
     expect(refused, `comment() must throw for ${probe.missing}, which the tracker has none of`);
   }),
   "complete finishes a ticket once and leaves a finished one alone": optional("complete", async ({ source, probe }) => {
-    await source.complete!(probe.known, "completed by the conformance suite");
+    await source.complete(probe.known, "completed by the conformance suite");
     if (typeof source.stateTypes === "function") {
       const states = await source.stateTypes([probe.known]);
       expect(states.get(probe.known) === "completed","complete() must move the ticket to a completed state");
     }
-    await source.complete!(probe.known, "completed again");
+    await source.complete(probe.known, "completed again");
   }),
 };
 
@@ -311,68 +336,68 @@ const FILING: Readonly<Record<string, Conditional<Subject>>> = {
   "createTicket files a ticket under its parent, in the parent's team, which read gives back with its title": optional("createTicket", async ({ source, probe }) => {
     const parent = await source.read(probe.known);
     expectTicket(parent, `read(${probe.known})`);
-    const filed = await source.createTicket!({ title: "Filed by the conformance suite", description: "Filed to check the tracker contract.", priority: "none", parent: probe.known });
+    const filed = await source.createTicket({ title: "Filed by the conformance suite", description: "Filed to check the tracker contract.", priority: "none", parent: probe.known });
     expect(isObject(filed) && isString(filed.key) && isString(filed.url) && isString(filed.team) && isString(filed.label), "createTicket() must resolve { key, url, team, label }");
     expect(filed.team === parent.team, `a ticket filed under ${probe.known} must be filed in its team, ${parent.team}, not ${filed.team}`);
     const read = await source.read(filed.key);
     expectTicket(read, `read(${filed.key})`);
     expect(read.title === "Filed by the conformance suite", `read(${filed.key}) must give back the title it was filed with`);
-    expect(await throws(() => source.createTicket!({ title: "Never filed", description: "", priority: "none", parent: probe.missing })), `createTicket() must throw for a parent the tracker has none of, ${probe.missing}`);
+    expect(await throws(() => source.createTicket({ title: "Never filed", description: "", priority: "none", parent: probe.missing })), `createTicket() must throw for a parent the tracker has none of, ${probe.missing}`);
   }),
   "setState to the state a ticket is in writes nothing, and a state its team lacks is refused": optional("setState", async ({ source, probe }) => {
     const ticket = await source.read(probe.known);
     expectTicket(ticket, `read(${probe.known})`);
-    const move = await source.setState!(probe.known, ticket.status);
+    const move = await source.setState(probe.known, ticket.status);
     expect(isObject(move) && move.from === ticket.status && move.to === ticket.status, `setState(${probe.known}, ${ticket.status}) must answer { from: ${ticket.status}, to: ${ticket.status} }`);
-    expect(await throws(() => source.setState!(probe.known, "No state is named this")), "setState() must throw for a state name the ticket's team has none of");
-    expect(await throws(() => source.setState!(probe.missing, ticket.status)), `setState() must throw for ${probe.missing}, which the tracker has none of`);
+    expect(await throws(() => source.setState(probe.known, "No state is named this")), "setState() must throw for a state name the ticket's team has none of");
+    expect(await throws(() => source.setState(probe.missing, ticket.status)), `setState() must throw for ${probe.missing}, which the tracker has none of`);
   }),
-  "link adds a relation once, and is refused for a key the tracker has none of": {
-    applies: ({ source, probe }) => typeof source.link === "function" && probe.other !== undefined,
+  "link adds a relation once, and is refused for a key the tracker has none of": needing({
+    features: ["link"], seed: "other",
     reason: "the tracker has no link, which is optional (contract 1.10), or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      const first = await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
-      const second = await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const first = await source.link(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const second = await source.link(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
       expect(isObject(first) && first.added === true, `link(${probe.known}, ${probe.other}, "related") must answer added: true the first time`);
       expect(isObject(second) && second.added === false, "the same relation made again must answer added: false and write nothing");
-      expect(await throws(() => source.link!(probe.known, probe.missing, "related")), `link() must throw for ${probe.missing}, which the tracker has none of`);
+      expect(await throws(() => source.link(probe.known, probe.missing, "related")), `link() must throw for ${probe.missing}, which the tracker has none of`);
     },
-  },
-  "link of blocks is read back by blockers as a blocker of the other ticket": {
-    applies: ({ source, probe }) => typeof source.link === "function" && typeof source.blockers === "function" && probe.other !== undefined,
+  }),
+  "link of blocks is read back by blockers as a blocker of the other ticket": needing({
+    features: ["link", "blockers"], seed: "other",
     reason: "the tracker has no link or blockers, or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
-      const blockers = await expectMap(source.blockers!([present(probe.other, "the second ticket named by the probe")]), "blockers()");
+      await source.link(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
+      const blockers = await expectMap(source.blockers([present(probe.other, "the second ticket named by the probe")]), "blockers()");
       const held = blockers.get(present(probe.other, "the second ticket named by the probe"));
       expect(Array.isArray(held) && held.filter((blocker) => blocker.key === probe.known).length === 1, `after link(${probe.known}, ${probe.other}, "blocks"), ${probe.known} must block ${probe.other} exactly once`);
     },
-  },
-  "unlink removes a relation link made, once, and is refused for a key the tracker has none of": {
-    applies: ({ source, probe }) => typeof source.link === "function" && typeof source.unlink === "function" && probe.other !== undefined,
+  }),
+  "unlink removes a relation link made, once, and is refused for a key the tracker has none of": needing({
+    features: ["link", "unlink"], seed: "other",
     reason: "the tracker has no unlink, which is optional (contract 1.12), or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
-      const first = await source.unlink!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
-      const second = await source.unlink!(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      await source.link(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const first = await source.unlink(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
+      const second = await source.unlink(probe.known, present(probe.other, "the second ticket named by the probe"), "related");
       expect(isObject(first) && first.removed === true, `unlink(${probe.known}, ${probe.other}, "related") must answer removed: true after link made it`);
       expect(isObject(second) && second.removed === false, "a relation already removed must answer removed: false and write nothing");
-      expect(await throws(() => source.unlink!(probe.known, probe.missing, "related")), `unlink() must throw for ${probe.missing}, which the tracker has none of`);
+      expect(await throws(() => source.unlink(probe.known, probe.missing, "related")), `unlink() must throw for ${probe.missing}, which the tracker has none of`);
     },
-  },
-  "unlink of blocks is read back by blockers as no longer a blocker": {
-    applies: ({ source, probe }) => typeof source.link === "function" && typeof source.unlink === "function" && typeof source.blockers === "function" && probe.other !== undefined,
+  }),
+  "unlink of blocks is read back by blockers as no longer a blocker": needing({
+    features: ["link", "unlink", "blockers"], seed: "other",
     reason: "the tracker has no link, unlink or blockers, or the probe names no second ticket",
     run: async ({ source, probe }) => {
-      await source.link!(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
-      await source.unlink!(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
-      const blockers = await expectMap(source.blockers!([present(probe.other, "the second ticket named by the probe")]), "blockers()");
+      await source.link(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
+      await source.unlink(probe.known, present(probe.other, "the second ticket named by the probe"), "blocks");
+      const blockers = await expectMap(source.blockers([present(probe.other, "the second ticket named by the probe")]), "blockers()");
       const held = (blockers.get(present(probe.other, "the second ticket named by the probe")) ?? []) as readonly Blocker[];
       expect(held.every((blocker) => blocker.key !== probe.known), `after unlink(${probe.known}, ${probe.other}, "blocks"), ${probe.known} must no longer block ${probe.other}`);
     },
-  },
+  }),
   "search with closed of no words finds nothing": optional("search", async ({ source }) => {
-    const found = await source.search?.("  ", { closed: true });
+    const found = await source.search("  ", { closed: true });
     expect(Array.isArray(found) && found.length === 0, "search() of no words must resolve [] with closed: true too");
   }),
 };
@@ -385,35 +410,35 @@ const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (val
  */
 const UPKEEP: Readonly<Record<string, Conditional<Subject>>> = {
   "activeTicketCount answers a count, and a limit or null": optional("activeTicketCount", async ({ source }) => {
-    const count = await source.activeTicketCount!();
+    const count = await source.activeTicketCount();
     expect(isObject(count) && isCount(count.active), "activeTicketCount() must resolve { active } as a whole number of tickets");
     expect(count.limit === null || (Number.isSafeInteger(count.limit) && (count.limit as number) > 0), "activeTicketCount()'s limit must be a whole number above 0, or null for a plan with none");
   }),
   "closedTickets lists closed tickets that closed before the time asked, each with its open sub-issues counted": optional("closedTickets", async ({ source }) => {
     const before = Date.now();
-    const closed = await source.closedTickets!(before);
+    const closed = await source.closedTickets(before);
     expect(Array.isArray(closed), "closedTickets() must resolve a list");
     for (const [index, ticket] of closed.entries()) {
       expect(isObject(ticket) && isString(ticket.key) && typeof ticket.closedAt === "number" && isCount(ticket.openChildren) && (ticket.canceled === undefined || typeof ticket.canceled === "boolean") && (ticket.openRelated === undefined || isCount(ticket.openRelated)), `closedTickets()[${index}] must be { key, closedAt, openChildren }, with canceled, when present, a boolean, and openRelated, when present, a whole number`);
       expect(ticket.closedAt < before, `closedTickets(${before})[${index}], ${ticket.key}, closed at ${ticket.closedAt}, which is not before the time asked`);
     }
   }),
-  "archive of a closed ticket leaves it read by key and out of the closed list, and archiving it again is no error": {
-    applies: ({ source, probe }) => typeof source.archive === "function" && probe.closed !== undefined,
+  "archive of a closed ticket leaves it read by key and out of the closed list, and archiving it again is no error": needing({
+    features: ["archive"], seed: "closed",
     reason: "the tracker has no archive, which is optional (contract 1.11), or the probe names no closed ticket",
     run: async ({ source, probe }) => {
       const closed = present(probe.closed, "the closed ticket named by the probe");
-      await source.archive!(closed);
-      await source.archive!(closed);
+      await source.archive(closed);
+      await source.archive(closed);
       const read = await source.read(closed);
       expectTicket(read, `read(${closed}) after archive`);
       if (typeof source.closedTickets === "function") {
         const listed = await source.closedTickets(Date.now() + 1);
         expect(listed.every(({ key }) => key !== closed), `closedTickets() must leave out ${closed} once it is archived`);
       }
-      expect(await throws(() => source.archive!(probe.missing)), `archive() must throw for ${probe.missing}, which the tracker has none of`);
+      expect(await throws(() => source.archive(probe.missing)), `archive() must throw for ${probe.missing}, which the tracker has none of`);
     },
-  },
+  }),
 };
 
 /** A name no tracker holds yet for `what` a check creates. */

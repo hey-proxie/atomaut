@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { oneLine } from "../../../lib/text/level-line.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { Reviewer, ReviewerDialog } from "../../../plugins/contracts/reviewer.types.ts";
@@ -203,11 +204,11 @@ test("A11-221: the note goes when the pull request is merged, since no reviewer 
 
 test("A11-221: a re-reviewing reviewer, whose head already has the reviewer's block, is looked at too", async () => {
   const { host, reviewer, pool, ref, url } = await reviewedRun();
-  host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 400_000 }];
-  host.pullAt(url)!.body = "Closes NBF-1\n";
+  present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 400_000 }];
+  present(host.pullAt(url), "the pull request at the url").body = "Closes NBF-1\n";
   reviewer.wrote(ref, null);
   await pool.reviewNewHeads();
-  host.pullAt(url)!.body = "Closes NBF-1\n\nOutside-Region: none\n";
+  present(host.pullAt(url), "the pull request at the url").body = "Closes NBF-1\n\nOutside-Region: none\n";
   reviewer.showing(ref, { stuck: STUCK });
   const lines = await boardLogOf(() => pool.reviewNewHeads());
   assert.equal(reviewer.started.length, 2, "the edit started a re-review, and a head with its review posted gets no fresh reviewer (A11-496)");
@@ -244,7 +245,7 @@ test("A11-221: a reviewer of contract 1.5, which has no unblock, never reports a
 
 test("A11-221: a head with a review posted on it has its reviewer's pane left unread", async () => {
   const { host, reviewer, pool, ref, url } = await reviewedRun();
-  host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 600_000 }];
+  present(host.pullAt(url), "the pull request at the url").reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 600_000 }];
   reviewer.showing(ref, { stuck: STUCK });
   const before = reviewer.unblocked.length;
   await pool.reviewNewHeads();

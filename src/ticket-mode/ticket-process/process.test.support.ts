@@ -1,4 +1,5 @@
 /** What the tests of the ticket processes share (HEY-261): a machine in memory, and records written as the command writes them */
+import { present } from "../../lib/present.ts";
 import type { ProcessMachine } from "./machine.types.ts";
 import type { OnLaunch, RecordedOptions } from "./process.types.ts";
 import { processDirectory, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";
@@ -55,8 +56,8 @@ function fakeUnits(onLaunch: OnLaunch) {
   const stop = async (unit: string): Promise<void> => { stopped.push(unit); live.delete(unit); };
   const launch = async (commandArguments: readonly string[]): Promise<void> => {
     launched.push(commandArguments);
-    live.add(commandArguments.find((argument) => argument.startsWith("--unit="))!.slice("--unit=".length));
-    onLaunch(commandArguments.at(-1)!);
+    live.add(present(commandArguments.find((argument) => argument.startsWith("--unit=")), "the unit argument of the launch").slice("--unit=".length));
+    onLaunch(present(commandArguments.at(-1), "the last argument of the launch"));
   };
   return { live, launched, stopped, seams: { liveUnits: async () => [...live], stop, launch } };
 }

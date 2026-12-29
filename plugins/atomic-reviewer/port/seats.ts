@@ -15,12 +15,12 @@ export function seatOf(context: Context, url: string): Seat | PortRefusal {
   if (pull === null) return { refusal: `no reviewer for ${url}: it is not a pull request url` };
   const key = repositoryKeyOf(context, pull.repository);
   const { attribution } = boardOf(context);
-  if (key !== null) return { label: attribution.reviewerSeat({ repoKey: key, number: pull.number }), number: pull.number, key };
+  if (key !== null) return { label: attribution.reviewerSeat({ repoKey: key, number: pull.number }), number: pull.number, key, pullRepository: pull.repository };
   const { config, identity } = gateOf(context);
   const cloned = clonedSeatOf(pull.repository, { owner: identity.REPO.split("/", 1)[0], clones: boardOf(context).clones, codes: config.homeProjectDeclaration().code, keys: cloneKeysOf(context) });
   if (cloned === null) return { refusal: `no reviewer for ${url}: ${pull.repository} is not a repository the project declares (\`code\` in .agent-org/project.json) and the host does not clone it (\`clones\` in host.json)` };
   if ("refusal" in cloned) return { refusal: `no reviewer for ${url}: ${cloned.refusal}` };
-  return { label: attribution.reviewerSeat({ repoKey: cloned.key, number: pull.number }), number: pull.number, key: cloned.key, repository: pull.repository, clone: cloned.clone };
+  return { label: attribution.reviewerSeat({ repoKey: cloned.key, number: pull.number }), number: pull.number, key: cloned.key, pullRepository: pull.repository, repository: pull.repository, clone: cloned.clone };
 }
 
 /** The pull request's repository (`owner/name`) and number, or null for a `url` that is none. */
@@ -37,10 +37,11 @@ export function pullOf(url: string): PullAddress | null {
  */
 export function clonedSeatOf(repository: string, { owner, clones, codes, keys }: ClonedSeatOptions): ClonedSeat | PortRefusal | null {
   const [repositoryOwner, name] = repository.split("/", 2);
-  if (repositoryOwner !== owner || !Object.hasOwn(clones, name)) return null;
+  const key = keys.get(name);
+  if (repositoryOwner !== owner || key === undefined || !Object.hasOwn(clones, name)) return null;
   const clash = codes.find((code) => code.key === name);
   if (clash !== undefined) return { refusal: `the project declares \`${name}\` as the key of ${clash.repo}, so the host's clone \`${name}\` is that repository's checkout and not ${repository}'s` };
-  return { key: keys.get(name)!, clone: clones[name] };
+  return { key, clone: clones[name] };
 }
 
 /** The key of a repository the project declares: `""` for the primary's, `null` for one it does not declare. `context` is the port's, and `repository` the `owner/name` to key. */

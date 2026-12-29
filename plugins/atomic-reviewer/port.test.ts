@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
+import { hasFeatures } from "../../src/plugins/has-features.ts";
 import { INSIDE } from "../../src/review/review-trust.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_CAUSE } from "./port.ts";
@@ -91,8 +92,9 @@ for (const [name, view, expected] of [
     await loadReviewerGate();
     const asked: unknown[] = [];
     const { codeHost } = ghFor({ head: "h1" });
+    assert.ok(hasFeatures(codeHost, "peekReviewState"));
     const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, mint: async () => null,
-      codeHost: { ...codeHost, peekReviewState: (url) => { const state = codeHost.peekReviewState!(url); return state === null ? null : { ...state, view: { ...state.view, ...view } }; } },
+      codeHost: { ...codeHost, peekReviewState: (url) => { const state = codeHost.peekReviewState(url); return state === null ? null : { ...state, view: { ...state.view, ...view } }; } },
       spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
       checkout: async (options) => { asked.push(options.expected); return { path: "/work/pr-7", head: "h1" }; } });
     await port.start({ pr: PR_URL, head: "h1" });

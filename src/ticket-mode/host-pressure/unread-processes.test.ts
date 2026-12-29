@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { ReadNotice } from "./read-notice.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample } from "./sample.types.ts";
@@ -13,8 +14,8 @@ const IO_FULL: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(), io:
 const CPU_SOME: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall() } };
 const MINUTE_LOOKS = 12;
 
-const set = (host: Host, pid: number, over: Partial<RunProcess>): void => void host.table.set(pid, { ...host.table.get(pid)!, ...over });
-const spend = (host: Host, pid: number, ticks: number): void => set(host, pid, { cpuTicks: host.table.get(pid)!.cpuTicks + ticks });
+const set = (host: Host, pid: number, over: Partial<RunProcess>): void => void host.table.set(pid, { ...present(host.table.get(pid), "the process the setter names"), ...over });
+const spend = (host: Host, pid: number, ticks: number): void => set(host, pid, { cpuTicks: present(host.table.get(pid), "the process the setter names").cpuTicks + ticks });
 /** The `stat` of run 1's process 13 on `host` is refused: nothing of it is known. */
 const hideStat = (host: Host): void => set(host, 13, { unread: true, ppid: 0, started: 0, cpuTicks: 0, reapedTicks: 0, diskBytes: 0, readBytes: 0 });
 const reasonOf = (host: Host): string => host.signals()[0].reason;
@@ -62,7 +63,7 @@ test("HEY-460: when the unread process ends, the run is named and its reader sto
 
 test("HEY-460: an unread process that only waits while its reaped children's ticks rise is at work", async () => {
   const host = hiddenA({ cpuTicks: 500 });
-  await host.looks(11 * MINUTE_LOOKS, () => { set(host, 13, { reapedTicks: host.table.get(13)!.reapedTicks + 10 }); move(host, 23, MB); }, IO_FULL);
+  await host.looks(11 * MINUTE_LOOKS, () => { set(host, 13, { reapedTicks: present(host.table.get(13), "the process with pid 13").reapedTicks + 10 }); move(host, 23, MB); }, IO_FULL);
   assert.deepEqual(host.sent, []);
   assert.match(reasonOf(host), /may not read what 1 process of HEY-1 did/);
 });
@@ -91,7 +92,7 @@ test("HEY-460: after a stop the clocks start again, so an unread process that ha
   spend(host, 13, 5);
   await host.looks(10 * MINUTE_LOOKS, () => move(host, 23, MB), IO_FULL);
   assert.deepEqual(host.sent, [], "it worked since the hold began");
-  const worked = host.table.get(13)!;
+  const worked = present(host.table.get(13), "the process with pid 13");
   host.table.delete(13);
   await host.looks(1, () => move(host, 23, MB), IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 23"]);
@@ -118,7 +119,7 @@ for (const [refused, hide] of [["io", (host: Host) => set(host, 13, { unread: tr
   test(`HEY-460: a process read, refused its ${refused} and read again adds the difference from its last reading`, async () => {
     const host = hiddenA({ unread: undefined, diskBytes: 5 * GB });
     await host.looks(1, () => {}, IO_FULL);
-    const before = host.table.get(13)!;
+    const before = present(host.table.get(13), "the process with pid 13");
     hide(host);
     await host.looks(5 * MINUTE_LOOKS - 1, () => move(host, 23, MB), IO_FULL);
     host.put({ ...before, diskBytes: 8 * GB });
@@ -144,7 +145,7 @@ test("HEY-460: what a child moved before it ended is not counted again on a pare
 
 test("HEY-460: a process only ever seen with its stat refused takes its first reading as its baseline, of its bytes and of its ticks", async () => {
   const host = hiddenA({ unread: undefined });
-  const readable = host.table.get(13)!;
+  const readable = present(host.table.get(13), "the process with pid 13");
   hideStat(host);
   await host.looks(2, () => {}, IO_FULL);
   host.put({ ...readable, diskBytes: 50 * GB, cpuTicks: 500 });
@@ -222,7 +223,7 @@ function noticeOver(table: Map<number, RunProcess>) {
   let at = 0;
   const notice = new ReadNotice({ processes: async () => table.values().toArray(), startOf: async () => null, endedChildren: async () => [], hostDisk: async () => ({ read: disk, written: 0 }), frozen: () => [], tell: (unit) => void told.push(unit), log: () => {} }, { noticeAfterMs: 20_000, ioFullAtLeast: 10, quietLooks: 3 });
   const grow = (pid: number, bytes: number): void => {
-    const each = table.get(pid)!;
+    const each = present(table.get(pid), "the process the grower names");
     table.set(pid, { ...each, readBytes: each.readBytes + bytes });
     disk += bytes;
   };
@@ -244,7 +245,7 @@ test("HEY-460: an unread process that becomes readable gets no run told for its 
   const table = new Map([...pane(FIRST, 10, { unread: true }), ...pane(SECOND, 20)].map((each) => [each.pid, each]));
   const host = noticeOver(table);
   for (let done = 0; done < 4; done += 1) await host.look();
-  table.set(13, { ...table.get(13)!, unread: undefined, readBytes: 50 * GB });
+  table.set(13, { ...present(table.get(13), "the process with pid 13"), unread: undefined, readBytes: 50 * GB });
   await host.look({ 23: MB });
   assert.deepEqual(host.told, []);
 });

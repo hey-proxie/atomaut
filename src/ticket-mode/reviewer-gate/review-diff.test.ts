@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
 import type { CodeHostList, DiffWorld } from "./review-diff.test.types.ts";
 import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
@@ -118,7 +119,8 @@ test("A11-375: a base the code host rewrote is fetched again over the private ba
   origin.checkout("main");
   commitIn(origin, "soon dropped", ["dropped.ts"]);
   await diffOf(world, head);
-  origin.refs.set("main", origin.commits.get(origin.resolve("main"))!.parents[0]);
+  const droppedCommit = present(origin.commits.get(origin.resolve("main")), "the commit the main branch points to");
+  origin.refs.set("main", droppedCommit.parents[0]);
   const { baseTip } = await diffOf(world, head);
   assert.equal(baseTip, origin.resolve("main"));
   assert.equal(clone.resolve(reviewBaseRef(PR)), origin.resolve("main"));

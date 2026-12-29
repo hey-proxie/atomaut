@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -178,7 +179,7 @@ test("A11-213: the watch flags a pull request blocked for 31 minutes as Needs yo
   clock.now = NOW + 45 * MINUTE;
   await pool.watchFeedback();
   assert.equal(JSON.stringify(entry()), written, "a later watch finds the same state and rewrites nothing");
-  const pull = host.pullAt(PR)!;
+  const pull = present(host.pullAt(PR), "the pull request of the stale block watch");
   pull.head = "feedc0de0000";
   pull.feedback = {};
   await pool.watchFeedback();
@@ -192,7 +193,7 @@ test("A11-340: a head nobody reviewed is not read, logged or flagged as changes 
   await pool.watchFeedback();
   const verdicts = () => logOf(store.get(), "A11-203").filter((event) => event.kind === "verdict");
   assert.deepEqual(verdicts().map((event) => event.kind === "verdict" && [event.head, event.review]), [["abcd1234ef56", "changes-requested"]], "the head the reviewer blocked is logged once");
-  const pull = host.pullAt(PR)!;
+  const pull = present(host.pullAt(PR), "the pull request of the stale block watch");
   pull.head = "8b3d0ba9aaaa";
   pull.feedback = { reviewDecision: "changes-requested", verdictAtHead: "none" };
   await pool.watchFeedback();
@@ -209,7 +210,7 @@ test("A11-340: a head nobody reviewed is not read, logged or flagged as changes 
 test("A11-213: the flag goes when the reviewer approves the same head, and a pull request blocked again counts its 30 minutes from when it was blocked again", async () => {
   const { clock, host, pool, entry } = await flaggedPool();
   assert.equal(entry().handedBack, NOTE);
-  const pull = host.pullAt(PR)!;
+  const pull = present(host.pullAt(PR), "the pull request of the stale block watch");
   pull.feedback = { reviewDecision: "approved", verdictAtHead: "approved" };
   await pool.watchFeedback();
   assert.equal(entry().handedBack, undefined, "an approval clears it");
@@ -233,7 +234,7 @@ test("A11-213: a round the same watch starts is not lost to the flag: new feedba
   const { clock, host, pool, entry } = blockedPool({ outcome: REVIEWED, paused: true });
   await pool.watchFeedback();
   clock.now = NOW + 31 * MINUTE;
-  Object.assign(host.pullAt(PR)!.feedback, { authors: ["alice"], feedbackAt: clock.now - 1000 });
+  Object.assign(present(host.pullAt(PR), "the pull request of the stale block watch").feedback, { authors: ["alice"], feedbackAt: clock.now - 1000 });
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().rounds], ["queued", 1], "the round was queued from the feedback");
   assert.equal(entry().handedBack, undefined);
@@ -325,7 +326,7 @@ test("A11-352: the board asks for each head once: a worker that answers without 
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().rounds], ["finished", 1], "no second round for the head");
   assert.equal(entry().handedBack, "a11ign/control #132 has sat changes requested at `abcd1234` for more than 30 minutes, with no new push and no run: the board already asked the worker to answer it at this head, which has not moved: a person decides");
-  host.pullAt(PR)!.head = "feedc0de0000";
+  present(host.pullAt(PR), "the pull request of the stale block watch").head = "feedc0de0000";
   await pool.watchFeedback();
   clock.now += 31 * MINUTE;
   await pool.watchFeedback();

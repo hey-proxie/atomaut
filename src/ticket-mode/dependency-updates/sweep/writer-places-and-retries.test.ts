@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { queueWriter } from "../../queue-store/queue.ts";
 import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
 import { board } from "./board-fixture.ts";
@@ -20,7 +21,7 @@ test("A11-255: a writer that is off, or full, records no request, so a later swe
   await full.sweep();
   assert.equal(existsSync(full.statePath), false, "no request recorded");
   assert.ok(full.logs.some((line) => /2 new-ticket requests are unfinished, so the sweep leaves the last place for a person/.test(line)));
-  full.store.set({ ...full.store.get(), writers: full.store.get().writers!.slice(1) });
+  full.store.set({ ...full.store.get(), writers: present(full.store.get().writers, "the writer list of the full store").slice(1) });
   await full.sweep();
   assert.equal(full.writers().length, 2, "a place is free: the next sweep asks");
   assert.ok(Object.hasOwn(full.state().tickets, "o/r:@x/y@2"));

@@ -22,8 +22,9 @@ export function cloneOfDeclared(clones: Readonly<Record<string, string>> | undef
   const name = key === "" ? undefined : nameOf(code.find((declared) => declared.key === key)?.repo ?? "");
   const isShared = name === undefined || name === "" || name === key || code.some((other) => other.key !== key && (other.key === name || nameOf(other.repo) === name));
   const tried = isShared ? [key] : [key, name];
-  const found = tried.find((candidate) => clones !== undefined && Object.hasOwn(clones, candidate));
-  return found === undefined ? { tried } : { clone: clones![found] };
+  if (clones === undefined) return { tried };
+  const found = tried.find((candidate) => Object.hasOwn(clones, candidate));
+  return found === undefined ? { tried } : { clone: clones[found] };
 }
 
 /**

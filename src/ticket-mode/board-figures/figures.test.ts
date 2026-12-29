@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { writeRequest } from "../failure-alerts/remote-write.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -111,7 +112,7 @@ test("HEY-338: the eight reasons add up to the queued count", () => {
   const entries = [entry("A"), entry("B", { blockers: blocker }), entry("C", onFit("memory")), entry("D", { sessionWait: "s" }), running("E")];
   const reads = readsOf({ entries });
   let total = 0;
-  for (const reason of HOLD_REASONS) total += held(reads, reason)!;
+  for (const reason of HOLD_REASONS) total += present(held(reads, reason), "the count of held tickets for the reason");
   assert.equal(total, figure(reads, "atomaut_tickets_queued"));
 });
 

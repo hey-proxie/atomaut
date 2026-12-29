@@ -30,9 +30,9 @@ function reseatMovedRun(pr: ReseatMovedPr): void {
   const { name } = runPlace(context, entry);
   if (seen.has(name) || listedIds.has(entry.workspace ?? "")) return;
   seen.add(name);
-  const under = agents.filter((agent) => agent.label === name && agent.workspace !== undefined && agent.paneless !== true);
+  const under = agents.flatMap(({ label, workspace, paneless }) => (label === name && workspace !== undefined && paneless !== true ? [workspace] : []));
   if (under.length !== 1) return;
-  const workspace = under[0].workspace!;
+  const [workspace] = under;
   const pane = rootPaneOf(workspace);
   updateEach(context, runMembers(context, entry), (queue, key) => replace(queue, key, (held) => ({ ...held, workspace, pane })));
   log(`${entry.batch ?? entry.ticket.key}: its herdr workspace ${entry.workspace} is gone and ${name} is listed in ${workspace}, so the run now reaches its agent at ${pane}`);

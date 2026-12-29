@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../lib/present.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
@@ -42,7 +43,7 @@ async function blockedWhile(state: Partial<Entry>) {
   const queue = fixture.store.get();
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], review: [{ repo: "nbl-ui-netbox", url }], finishedAt: 15 * MINUTE, rounds: 0, ...state }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the pull request at the url");
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 1, "the first review of the head starts");
   reviewer.wrote({ pr: url, head: HEAD }, null);

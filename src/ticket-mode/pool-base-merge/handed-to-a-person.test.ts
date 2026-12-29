@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { conflictNote } from "../board-view/pull-conflict.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { handedAndWatched, heldConflict, reviewedHandedToAPerson, until, URL, world } from "../fixtures/pool-base-merge-fixture.ts";
@@ -38,7 +39,8 @@ test("A11-293: a real conflict on a run handed to a person is held for it: the c
   assert.deepEqual([asked(), entry().phase, entry().rounds, events()], [1, "finished", undefined, ["held"]], "no round was started for a run a person holds");
   assert.deepEqual(entry().pullHeads?.[URL]?.conflict, { base: "main" }, "the watch recorded the conflict");
   assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main", "the card says it");
-  const answered = find(respond(fixture.store.get(), KEY, { now: NOW + 1 }), KEY)!;
+  const responded = respond(fixture.store.get(), KEY, { now: NOW + 1 });
+  const answered = present(find(responded, KEY), "the queue entry of the ticket");
   assert.equal(answered.conflict, `${URL} conflicts with its base branch main.`, "Respond starts the round with the conflict");
   assert.equal(answered.phase, "queued");
 });
@@ -52,7 +54,7 @@ test("A11-293: a conflict on a run that asked a person, at the board's cap and a
   assert.equal(entry().phase, "finished", "no round is left to queue");
   assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main");
   const responded = respond(fixture.store.get(), KEY, { now: NOW + 1 });
-  assert.equal(find(responded, KEY)!.conflict, `${URL} conflicts with its base branch main.`);
+  assert.equal(present(find(responded, KEY), "the queue entry of the ticket").conflict, `${URL} conflicts with its base branch main.`);
 });
 
 test("A11-293: a run the tracker completed or a person stopped is left alone, and so is one whose pull request needs nothing", async () => {
@@ -74,7 +76,7 @@ test("A11-293: a run the tracker completed or a person stopped is left alone, an
 test("A11-293: the conflict leaves the card once the pull request reads clear", async () => {
   const { host, pool, entry } = await handedAndWatched();
   assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main");
-  host.pullAt(URL)!.feedback = {};
+  present(host.pullAt(URL), "the pull request at the url").feedback = {};
   await pool.watchFeedback();
   assert.equal(conflictNote(entry()), null);
 });
@@ -92,7 +94,7 @@ test("A11-293: a conflict held for a person is decided again, with its files, on
 
 test("A11-293: a pull request closed unmerged that the host still reads conflicting is not recorded as a conflict", async () => {
   const { host, pool, entry } = world({ queue: reviewedHandedToAPerson() });
-  host.pullAt(URL)!.state = "closed";
+  present(host.pullAt(URL), "the pull request at the url").state = "closed";
   await pool.watchFeedback();
   assert.equal(entry().pullHeads?.[URL]?.conflict, undefined);
 });

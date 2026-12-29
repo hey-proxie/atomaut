@@ -1,7 +1,9 @@
 /** HEY-487: the threads that wait for a forced save are counted by program and run while the disk is pressed, over a made-up `/proc` */
 import assert from "node:assert/strict";
+import { userInfo } from "node:os";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { ForcedSaves, liveForcedSaveSeams } from "./forced-saves.ts";
 import type { CountedSaves, ForcedSaveSeams, MadeUpProcess } from "./forced-saves.types.ts";
@@ -30,7 +32,7 @@ function madeUp(processes: Readonly<Record<string, MadeUpProcess>>, refused?: st
     },
     ownerOf: async (path) => processAt(path).uid ?? UID,
     read: async (path) => {
-      const [file, thread] = [path.split("/").at(-1)!, Number(path.split("/").at(-2))];
+      const [file, thread] = [present(path.split("/").at(-1), "the file name ending the path"), Number(path.split("/").at(-2))];
       if (file === "comm") return `${processAt(path).comm}\n`;
       if (file === "cgroup") return processAt(path).cgroup;
       if (file === "cmdline") return processAt(path).cmdline ?? "";
@@ -212,7 +214,7 @@ test("a failure with no code is said in its own words", async () => {
 test("the live seams read this process as its own user's", { skip: process.platform !== "linux" && "it needs /proc" }, async () => {
   const seams = liveForcedSaveSeams();
   const own = `${seams.procRoot}/${process.pid}`;
-  assert.equal(seams.uid, process.getuid!());
+  assert.equal(seams.uid, userInfo().uid);
   assert.equal(await seams.ownerOf(own), seams.uid);
   const threads = await seams.list(`${own}/task`);
   assert.ok(threads.includes(String(process.pid)), threads.join(" "));
@@ -221,5 +223,5 @@ test("the live seams read this process as its own user's", { skip: process.platf
 test("the live reads find this machine's /proc", { skip: process.platform !== "linux" && "it needs /proc" }, async () => {
   const saves = new ForcedSaves();
   await saves.onSample(pressed(0));
-  assert.ok("waiting" in saves.read()!, JSON.stringify(saves.read()));
+  assert.ok("waiting" in present(saves.read(), "the live reading of the forced saves"), JSON.stringify(saves.read()));
 });

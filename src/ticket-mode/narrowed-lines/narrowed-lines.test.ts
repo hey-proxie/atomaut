@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { FIELD_CHARS, holdsLine, plannedNarrowings } from "./narrowed-lines.ts";
@@ -97,7 +98,7 @@ test("HEY-452: a malformed section is refused, saying how", () => {
 test("HEY-452: the entry quotes the line, the reading and the reason, under the planner's heading, and is written once on any later day", () => {
   assert.equal(narrowingText(NARROWING), `The plan narrows "${LINE}". It reads: "${NARROWING.reads}" Why: it is not a call`);
   const written = withNarrowings(TICKET, [NARROWING], "2026-12-26");
-  assert.ok(decisionsOf(written)!.includes(`## Decisions (the planner, 2026-12-26)\n\n* **Decision:** ${narrowingText(NARROWING)}`));
+  assert.ok(present(decisionsOf(written), "the decisions section of the written ticket").includes(`## Decisions (the planner, 2026-12-26)\n\n* **Decision:** ${narrowingText(NARROWING)}`));
   assert.ok(isWritten(written, NARROWING) && !isWritten(TICKET, NARROWING));
   assert.equal(withNarrowings(written, [NARROWING], "2026-12-27"), written);
   assert.deepEqual(unwrittenNarrowings(written, [NARROWING]), []);

@@ -2,6 +2,7 @@
 /**
  * The code host is the contract's in-memory fake, unwrapped. Every fault is something GitHub says through the contract's own fields, and the fake passes the code host conformance suite (`fault-pulls.test.ts` runs it on a fake seeded this way), so no member of it is replaced.
  */
+import { present } from "../../lib/present.ts";
 import type { FailingCheck, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { fakePullUrl, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import type { Cancelling, EjectInput, FixtureCodeHost, FixtureWorld, Pull, PullLinks } from "./fault-pulls.types.ts";
@@ -63,7 +64,7 @@ function openPull({ host, tracker, pulls }: FixtureWorld, key: string, now: numb
 }
 
 function cancelCheckOf({ host, pulls }: FixtureWorld, url: string, cancelling: Cancelling): void {
-  const pull = pulls.get(url)!;
+  const pull = present(pulls.get(url), "the pull request the fixture opened");
   pull.cancelling = cancelling;
   const cancelled: FailingCheck = { name: "gate", detailsUrl: jobUrl(pullAt(host, url).number, 1) };
   Object.assign(pullAt(host, url).feedback, { blocked: true, cancelledRequired: [cancelled] });
@@ -102,7 +103,7 @@ function isAllMerged({ host, pulls }: FixtureWorld): boolean {
 }
 
 function pullAt(host: FixtureCodeHost, url: string) {
-  return host.pullAt(url)!;
+  return present(host.pullAt(url), "the pull request seeded in the fake host");
 }
 
 function isRerunAsked(host: FixtureCodeHost, url: string, seen: number): boolean {

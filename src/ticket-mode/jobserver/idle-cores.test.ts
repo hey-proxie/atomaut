@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { UNIT_A } from "./desk.test.support.ts";
@@ -172,7 +173,7 @@ const shrunkSince = (resizedAt: number): Lease => ({ ...windowed(fixed(), host()
 test("HEY-541: a lease grows 30 s after its size changed, with its window begun anew", () => {
   assert.equal(look(shrunkSince(1000), busy(), 30_999).elastic?.most, 2);
   const windowUnderWay = shrunkSince(1000);
-  const grown = look({ ...windowUnderWay, coresUsed: { ...windowUnderWay.coresUsed!, since: 2000, most: 5 } }, busy(), 31_000);
+  const grown = look({ ...windowUnderWay, coresUsed: { ...present(windowUnderWay.coresUsed, "the cores used in the window underway"), since: 2000, most: 5 } }, busy(), 31_000);
   assert.equal(grown.elastic?.most, 4);
   assert.deepEqual(grown.coresUsed, { jobs: 2, resizedAt: 1000, since: 31_000, most: 2, gaveBack: { of: 12, used: 1 }, wasFixed: true });
 });
@@ -206,7 +207,7 @@ test("HEY-541: once its command made scopes of its own, a lease stays left alone
   assert.deepEqual(look(fixed(), withPart, 0), { ...fixed(), coresUsed: { jobs: 12, hasParts: true } });
   const shrunk = { ...windowed(fixed(), host()), jobs: 2 };
   const restored = look(shrunk, withPart, IDLE_WINDOW_MS + 1);
-  assert.deepEqual(restored, { ...shrunk, jobs: 12, elastic: { ...shrunk.elastic!, most: 12 }, coresUsed: { jobs: 2, hasParts: true, wasFixed: true } });
+  assert.deepEqual(restored, { ...shrunk, jobs: 12, elastic: { ...present(shrunk.elastic, "the elastic part of the shrunk lease"), most: 12 }, coresUsed: { jobs: 2, hasParts: true, wasFixed: true } });
   assert.equal(windowed(restored, host()).elastic?.most, 12);
 });
 

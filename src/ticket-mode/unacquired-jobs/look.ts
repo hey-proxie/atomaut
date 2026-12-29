@@ -112,7 +112,7 @@ async function hold(context: LookContext, looking: Looking, held: Held): Promise
 function recordFor({ ask, record }: Looking, { run, judged }: Held): UnacquiredRecord {
   return {
     jobs: [], mac: false, tries: 0, ...record, ...jobsOf(judged.unacquired), repository: ask.repository, runId: ask.runId, pull: ask.pull, workflow: ask.workflow ?? record?.workflow ?? run.name,
-    head: run.headSha!, hidden: judged.hidden, view: judged.view,
+    head: judged.head, hidden: judged.hidden, view: judged.view,
   };
 }
 

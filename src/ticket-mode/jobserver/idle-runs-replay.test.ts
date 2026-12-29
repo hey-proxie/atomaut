@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { admit } from "../host-pressure/admission.ts";
 import type { Peak } from "../host-pressure/peaks.types.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
@@ -115,7 +116,7 @@ function mostAtOnce(ask: Partial<Ask>): number {
   const { desk } = deskWith(400 * GB, quiet(10, 0.05));
   const asks = Array.from({ length: 10 }, (_, at) => asked(desk, { pid: at + 1, name: `build-${at}`, wait: true, ...ask }));
   const most = Math.max(heldBy(desk), ...Array.from({ length: 10 }, () => releaseOne(desk)));
-  assert.ok(asks.every(({ answers }) => answers.at(-1)!.ok));
+  assert.ok(asks.every(({ answers }) => present(answers.at(-1), "the last answer of each ask").ok));
   return most;
 }
 

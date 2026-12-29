@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { onClone } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 
-const seatOf = (clone: string): Seat => ({ label: "reviewer-7", number: 7, key: "primary", clone });
+const seatOf = (clone: string): Seat => ({ label: "reviewer-7", number: 7, key: "primary", pullRepository: "acme/widgets", clone });
 
 test("git work that fails gives its own caller the failure, and the work behind it in the same clone still runs", async () => {
   const context = { checkouts: new Map() } as unknown as Context;

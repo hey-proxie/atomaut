@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -25,7 +26,7 @@ function routed(source: TrackerOverride = () => ({})) {
   const endHolder = (): void => { queue.now = { ...queue.now, entries: queue.now.entries.filter(({ ticket: { key } }) => key !== "HEY-1") }; };
   const dependencies = { source: { ...tracker, ...source(endHolder) }, now: () => NOW, queue: () => queue.now, start: async (key: string) => { started.push(key); queue.now = startAnyway(queue.now, key, NOW); } };
   const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(dependencies, key, { reason, ...(who !== undefined && { who }) });
-  const held = async (key = "HEY-2") => (await tracker.read(key))!.description;
+  const held = async (key = "HEY-2") => present(await tracker.read(key), "the tracker ticket read for the key").description;
   return { post, held, started };
 }
 
@@ -68,7 +69,7 @@ test("HEY-297: a run nothing holds once the reason is written starts on its own,
   const written: string[] = [];
   const { post, started } = routed((endHolder) => ({
     updateTicketText: async (_, text) => {
-      written.push(text.description!);
+      written.push(present(text.description, "the description written to the ticket"));
       endHolder();
     },
     read: async (key) => ({ ...ticket(key), description: written.at(-1) ?? "Body.\n" }),

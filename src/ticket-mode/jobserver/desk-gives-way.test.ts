@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
@@ -80,7 +81,7 @@ test("HEY-523: a filled run's elastic lease does not grow while a person's ask w
   const held = freedElastic(made, FILLED);
   assert.ok(isWaiting(asked(made.desk, { pid: PERSON, name: "person", jobs: 13, minJobs: 13, wait: true })));
   assert.equal(shareOf(made, held), held.jobs);
-  const answer = made.desk.share({ pid: FILLED, name: "check", at: held.at, startedJobs: held.elastic!.startedJobs, perJobBytes: held.elastic!.perJobBytes, running: held.jobs });
+  const answer = made.desk.share({ pid: FILLED, name: "check", at: held.at, startedJobs: present(held.elastic, "the elastic part of the held lease").startedJobs, perJobBytes: present(held.elastic, "the elastic part of the held lease").perJobBytes, running: held.jobs });
   assert.match(JSON.stringify(answer), /so this one does not grow/);
 });
 
@@ -248,7 +249,7 @@ function freedElastic(made: MadeDesk, pid: number): Lease {
 /** The jobs the elastic `lease` of the desk of `made` is told it may have under way, with as many running as it holds. */
 function shareOf(made: MadeDesk, lease: Lease): number {
   const { pid, name, at, jobs, elastic } = lease;
-  const answer = made.desk.share({ pid, name, at, startedJobs: elastic!.startedJobs, perJobBytes: elastic!.perJobBytes, running: jobs });
+  const answer = made.desk.share({ pid, name, at, startedJobs: present(elastic, "the elastic part of the given lease").startedJobs, perJobBytes: present(elastic, "the elastic part of the given lease").perJobBytes, running: jobs });
   assert.ok(answer.ok, JSON.stringify(answer));
   return answer.jobs;
 }

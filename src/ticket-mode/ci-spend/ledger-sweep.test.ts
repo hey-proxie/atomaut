@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutOldHistory } from "../queue-store/history.ts";
@@ -45,7 +46,7 @@ test("a ticket leaving the queue does not lose its days: its runs are in the led
     for (let each = 2; each <= GONE_TICKETS_MAX + 2; each++) hold(recordRuns(queue(), `HEY-${each}`, { read: [run(each)], now: NOW + each }));
     assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the queue no longer holds the first ticket");
     sweep();
-    const day = loadLedger(path)!.days["2026-10-28"];
+    const day = present(loadLedger(path), "the ledger loaded from the path").days["2026-10-28"];
     assert.deepEqual([day.heads.includes("sha-1"), day.weighted], [true, GONE_TICKETS_MAX + 1], "the first ticket's minute, and the 50 the queue still holds");
   });
 });
@@ -59,7 +60,7 @@ test("a re-run reaches the saved file", () => {
     sweep();
     hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
-    assert.equal(loadLedger(path)!.days["2026-10-28"].minutes, 2);
+    assert.equal(present(loadLedger(path), "the ledger loaded from the path").days["2026-10-28"].minutes, 2);
   });
 });
 
@@ -67,11 +68,12 @@ test("a re-run of a run whose jobs were moved into its ticket's total is counted
   inState(({ path, hold, sweep, queue }) => {
     hold(recordRuns(queue(), "HEY-1", { read: [run(1)], now: NOW }));
     sweep();
-    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    const sweptLedger = present(loadLedger(path), "the ledger loaded from the path");
+    hold(withoutOldHistory(queue(), sweptLedger, NOW + DAY));
     assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the run's jobs are in the total");
     hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
-    assert.equal(loadLedger(path)!.days["2026-10-28"].minutes, 2);
+    assert.equal(present(loadLedger(path), "the ledger loaded from the path").days["2026-10-28"].minutes, 2);
   });
 });
 
@@ -80,12 +82,14 @@ test("a job still running when its run's jobs were moved into the total is count
     const running = { ...rerun().jobs[1], completedAt: null };
     hold(recordRuns(queue(), "HEY-1", { read: [{ ...run(1), jobs: [...run(1).jobs, running] }], now: NOW }));
     sweep();
-    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    const ledgerBeforeRerun = present(loadLedger(path), "the ledger loaded from the path");
+    hold(withoutOldHistory(queue(), ledgerBeforeRerun, NOW + DAY));
     hold(recordRuns(queue(), "HEY-1", { read: [rerun()], now: NOW }));
     sweep();
-    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
-    const { jobs, weighted } = queue().ciSpend!["HEY-1"].total!.ticket;
-    assert.deepEqual([jobs, weighted, loadLedger(path)!.days["2026-10-28"].minutes], [2, 2, 2]);
+    const ledgerAfterRerun = present(loadLedger(path), "the ledger loaded from the path");
+    hold(withoutOldHistory(queue(), ledgerAfterRerun, NOW + DAY));
+    const { jobs, weighted } = present(present(queue().ciSpend, "the CI spend record of the queue")["HEY-1"].total, "the CI spend total of HEY-1").ticket;
+    assert.deepEqual([jobs, weighted, present(loadLedger(path), "the ledger loaded from the path").days["2026-10-28"].minutes], [2, 2, 2]);
   });
 });
 
@@ -127,7 +131,7 @@ test("the server schedules the sweep on the feedback cadence", () => {
     const sweep = ciLedgerSweep({ path, queue: emptyQueue, now: () => NOW });
     startFeedbackSweeps({ watchFeedback: idle, releaseReviewers: idle, retargetStacked: idle, rebaseStacked: idle, reviewNewHeads: idle } as never, (run, ms) => { scheduled.push({ run, ms }); }, { ciLedger: sweep });
     assert.equal(existsSync(path), false);
-    scheduled.at(-1)!.run();
-    assert.deepEqual([scheduled.at(-1)!.ms, existsSync(path)], [FEEDBACK_MS, true]);
+    present(scheduled.at(-1), "the last scheduled sweep").run();
+    assert.deepEqual([present(scheduled.at(-1), "the last scheduled sweep").ms, existsSync(path)], [FEEDBACK_MS, true]);
   });
 });

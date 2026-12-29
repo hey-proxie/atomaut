@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -182,7 +183,7 @@ test("A11-250: a run briefed with an older text keeps it, so an edit made meanwh
 test("HEY-253: a person's answer to a parked planner's round moves the planner's read and not the worker's briefing", async () => {
   const made = answerFixture();
   await made.endsOn(ASKED);
-  const worker = made.entry("NBF-1").briefedAgainst!;
+  const worker = present(made.entry("NBF-1").briefedAgainst, "the worker briefing stamp of NBF-1");
   const queue = made.store.get();
   made.store.set({ ...queue, entries: [{ ...queue.entries[0], review: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }], capRound: { latest: "again" }, plannerRead: worker }] });
   await made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" });

@@ -1,4 +1,6 @@
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { PassReader } from "../pool-tracker/merged-description.types.ts";
@@ -22,6 +24,9 @@ export type FoundFinding = { context: PoolContext; key: string; pull: MergedBloc
 
 /** The request to tell a live run that its ticket changed: the pool's context, the run, the text it was briefed with and the text now. */
 export type PromptChange = { context: PoolContext; entry: Entry; before: TicketRead; read: TicketRead };
+
+/** The context of a pool whose tracker can detach a plan, so a stale plan can be written again. */
+export type ReplanningContext = PoolContext & Readonly<{ source: Offering<TicketSource, "detachPlan"> }>;
 
 /** Why a queued run's plan is written again. */
 export type StaleReason = "description" | "findings" | "moved";

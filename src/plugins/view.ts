@@ -4,7 +4,7 @@ import { basename } from "node:path";
 import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
-import { blockOf, type Concern, CONCERN_LABEL, CONCERNS } from "./concerns.ts";
+import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, CONCERNS, type ProviderBlock } from "./concerns.ts";
 import type { Catalog, CatalogPlugin } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal, fakeRefusal } from "./rules.ts";
@@ -51,7 +51,10 @@ export const whereOf = (plugin: CatalogPlugin): string => (plugin.dir === null ?
  * @param messaging the messaging key as the project reads it
  */
 export function viewConcerns(providers: Providers, catalog: Catalog, messaging: MessagingState): readonly ConcernView[] {
-  return CONCERNS.map((concern) => (concern === "messaging" ? viewOfMessaging(catalog, messaging) : viewOfBlock(concern, providers, catalog)));
+  return CONCERNS.map((concern) => {
+    const block = blockOf(concern);
+    return block === null ? viewOfMessaging(catalog, messaging) : viewOfBlock(block, providers, catalog);
+  });
 }
 
 function viewOfMessaging(catalog: Catalog, messaging: MessagingState): ConcernView {
@@ -65,8 +68,8 @@ function viewOfMessaging(catalog: Catalog, messaging: MessagingState): ConcernVi
   return { concern: "messaging", label: CONCERN_LABEL.messaging, enabled: enabled ? named : null, source, plugins, note: null };
 }
 
-function viewOfBlock(concern: Concern, providers: Providers, catalog: Catalog): ConcernView {
-  const block = blockOf(concern)!;
+function viewOfBlock(block: ProviderBlock, providers: Providers, catalog: Catalog): ConcernView {
+  const concern = CONCERN_OF_BLOCK[block];
   const report = providers.blocks[block];
   return { concern, label: CONCERN_LABEL[concern], enabled: isActive(report) ? report.provider : null, source: sourceWords(providers, block),
     plugins: pluginsOfConcern(catalog, concern).map((plugin) => viewOfPlugin(plugin, report)), note: null };

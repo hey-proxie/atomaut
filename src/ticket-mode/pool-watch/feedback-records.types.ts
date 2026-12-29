@@ -12,5 +12,8 @@ export type KeepPassInput = { checks: CheckAnswer; removals?: QueueAnswer };
 /** The run and the pull request whose head the board follows. */
 export type FollowUpdateInput = { entry: Entry; url: string; read: PullFeedback };
 
+/** What a watch read of a pull request whose head it read. */
+export type HeadRead = PullFeedback & Readonly<{ head: string }>;
+
 /** Something with the URL of a pull request. */
 export type HasUrl = { url: string };

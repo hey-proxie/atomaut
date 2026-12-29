@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { DayCi } from "../ci-spend/ledger.types.ts";
 import { type CheckRecord, type ChecksFile, closeCheck } from "./checks.ts";
 import { parseObserve } from "./observe/spec-parsing.ts";
@@ -66,7 +68,8 @@ test("a week still running is not compared: the check stays open to the last mom
   const file = fileWith();
   assert.ok(END - 1 > INSTALLED + 14 * DAY);
   assert.equal(watchWindows(file, factsOf(4000, 3200), END - 1), file);
-  assert.equal(windowEnd(theCheck(file).observe!), END);
+  const observePart = present(theCheck(file).observe, "the observe part of the file's check");
+  assert.equal(windowEnd(observePart), END);
   assert.equal(windowEnd({ spec: spec("31d"), from: INSTALLED, began: INSTALLED }), INSTALLED + 31 * DAY, "a longer written window is kept");
 });
 
@@ -78,9 +81,9 @@ test("an empty ledger is never a pass: an empty first week, or an empty second, 
 
 test("the window starts at the install: nothing from the install week counts, and an install on a Monday at 00:00 counts that week", () => {
   const waiting = watchWindows(fileWith(null), factsOf(4000, 3200, { installed: () => false }), INSTALLED - DAY);
-  assert.equal(theCheck(waiting).observe!.began, undefined);
+  assert.equal(present(theCheck(waiting).observe, "the observe part of the waiting check").began, undefined);
   const begun = watchWindows(waiting, factsOf(4000, 3200, { installed: () => true }), INSTALLED);
-  assert.equal(theCheck(begun).observe!.began, INSTALLED);
+  assert.equal(present(theCheck(begun).observe, "the observe part of the begun check").began, INSTALLED);
   const spent = factsOf(4000, 3200);
   assert.equal(theCheck(watchWindows(begun, spent, END)).result, "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 3200", "the install week's 9000s are in neither total");
   const monday = Date.parse("2026-11-09T00:00:00Z");
@@ -114,14 +117,16 @@ test("the second week is not judged as it ends: its last runs have six hours to 
 
 test("a ledger begun after the first week started cannot say what that week cost: the check is handed to an agent, not failed", () => {
   const late = factsOf(1000, 3200);
-  const begun = (since: string) => theCheck(watchWindows(fileWith(), { ...late, ciLedger: () => ({ ...late.ciLedger!()!, since }) }, END));
+  assert.ok(hasFeatures(late, "ciLedger"));
+  const begun = (since: string) => theCheck(watchWindows(fileWith(), { ...late, ciLedger: () => ({ ...present(late.ciLedger(), "the CI ledger begun late"), since }) }, END));
   assert.deepEqual([begun("2026-11-11").state, begun("2026-11-11").handedOff], ["open", "the ledger began on 2026-11-11, after the week of 2026-11-09 started"]);
   assert.equal(begun("2026-11-09").state, "failed", "begun on its Monday, the week is whole");
 });
 
 test("a second week whose jobs all ran self-hosted weighs nothing, and is a fall rather than an empty ledger", () => {
   const facts = factsOf(4000, 0);
-  const days = { ...facts.ciLedger!()!.days, "2026-11-16": { ...day(0), jobs: 9 } };
+  assert.ok(hasFeatures(facts, "ciLedger"));
+  const days = { ...present(facts.ciLedger(), "the CI ledger of the facts").days, "2026-11-16": { ...day(0), jobs: 9 } };
   const check = theCheck(watchWindows(fileWith(), { ...facts, ciLedger: () => ({ since: "2026-11-03", days }) }, END));
   assert.deepEqual([check.state, check.result], ["passed", "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 0"]);
 });

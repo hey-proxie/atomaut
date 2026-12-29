@@ -70,7 +70,8 @@ export function forceDrain(context: PoolContext): Promise<void> | null {
   const { now, store } = context;
   const read = storeOf(context).read();
   if (read.kind !== "draining") return null;
-  const live = store.get().entries.some(isLive) || (store.get().publish !== undefined && LIVE.has(store.get().publish!.phase)) || (store.get().writers ?? []).some(isWriterLive);
+  const { entries, publish, writers = [] } = store.get();
+  const live = entries.some(isLive) || (publish !== undefined && LIVE.has(publish.phase)) || writers.some(isWriterLive);
   return !live || now() < Date.parse(read.record.deadline) ? null : stopForUpdate(context, read.record);
 }
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import { isExplainedBy, pullLastEvent, pullStall, runLastEvent, runStall } from "./detect.ts";
@@ -27,7 +28,7 @@ const readsOf = (queue: ReturnType<typeof queueOf>, over: Partial<Pick<StallRead
  * @param over.timeouts the hours of each kind
  */
 const signalOf = (queue: ReturnType<typeof queueOf>, key: string, over: StallOverrides = {}): BoardSignal | null | "unknown" => {
-  const reading = runStall(queue.entries.find(({ ticket }) => ticket.key === key)!, readsOf(queue, over));
+  const reading = runStall(present(queue.entries.find(({ ticket }) => ticket.key === key), "the queue entry of the given ticket"), readsOf(queue, over));
   return reading === "unknown" ? reading : reading.signal;
 };
 

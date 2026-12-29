@@ -1,14 +1,18 @@
 // @ts-check
 import type { QueueFailureJob } from "../../plugins/contracts/code-host.ts";
-import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 
 /** What the sweep reads beside the code host: the repositories the board serves (`owner/name`). A test gives its own. */
 export type ReleaseReads = Readonly<{ repositories: (context: PoolContext) => Promise<readonly string[]> }>;
 
+/** A board whose code host can read how a workflow stands. */
+export type StandingContext = PoolContext & Readonly<{ codeHost: Offering<CodeHost, "readWorkflowStanding"> }>;
+
 /** What one read takes a repository with: the board, and the signals the source held `before` the read. */
-export type RepositoryRead = Readonly<{ ctx: PoolContext; before: readonly BoardSignal[] }>;
+export type RepositoryRead = Readonly<{ ctx: StandingContext; before: readonly BoardSignal[] }>;
 
 /** The repository a signal is about and the target it is written under, `owner/name:release.yml`. */
 export type SignalAbout = Readonly<{ repository: string; target: string }>;

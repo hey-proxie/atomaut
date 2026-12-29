@@ -15,6 +15,7 @@
  *
  * AN UNREAD FIGURE IS UNKNOWN, NOT ZERO (HEY-460, `unread-processes.ts`): it adds nothing and leaves the last reading as it was, and the first reading of a process only ever seen unread is its baseline.
  */
+import { present } from "../../lib/present.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { choiceOf } from "./command-choice.ts";
 import { CAUSE_SHARE, keyOf } from "./command-keys.ts";
@@ -167,13 +168,13 @@ export class Hold {
     const unstarted = keyOf({ pid: process.pid, started: 0 });
     if (process.started === 0 || !previous.has(unstarted)) return;
     previous.delete(unstarted);
-    this.#tallies.set(keyOf(process), this.#tallies.get(unstarted)!);
+    this.#tallies.set(keyOf(process), present(this.#tallies.get(unstarted), "the tally kept under the pid alone"));
     this.#tallies.delete(unstarted);
   }
 
   /** The processes of the last look that are not among `alive`, each with its tally. */
   #endedSince(alive: ReadonlyMap<string, RunProcess>): Ended[] {
-    return [...this.#previous].filter(([key]) => !alive.has(key)).map(([key, process]) => ({ process, tally: this.#tallies.get(key)! }));
+    return [...this.#previous].filter(([key]) => !alive.has(key)).map(([key, process]) => ({ process, tally: present(this.#tallies.get(key), "the tally of a process that ended") }));
   }
 
   /**
@@ -223,7 +224,7 @@ export class Hold {
   }
 
   #keepChild({ heir, amount }: Passed): void {
-    const tally = this.#tallies.get(heir)!;
+    const tally = present(this.#tallies.get(heir), "the tally of the living ancestor");
     tally.endedSum += amount;
     tally.endedMax = Math.max(tally.endedMax, amount);
   }
@@ -299,14 +300,18 @@ export class Hold {
    */
   choose(processes: readonly RunProcess[]): void {
     const known = withKnownStarts(processes, this.#previous);
-    const tallyOf = (process: RunProcess): Tally => this.#tallies.get(keyOf(process))!;
+    const tallyOf = (process: RunProcess): Tally => present(this.#tallies.get(keyOf(process)), "the tally of a recorded process");
     this.#unreadAtWork = unreadAtWork(this.#resource, known, tallyOf);
     this.#choice = this.#unreadAtWork.length > 0 ? null : choiceOf(this.#cause, { processes: known, tallyOf, stopped: this.#stopped, aboveStopped: this.#aboveStopped });
   }
 
-  /** Remember that the board stopped the {@link Hold.choice}, for as long as the hold lasts. */
-  markStopped(): void {
-    const { command, below, above } = this.#choice!;
+  /**
+   * Remember that the board stopped a choice of this hold, for as long as the hold lasts.
+   *
+   * @param stopped the {@link Hold.choice} the board stopped
+   */
+  markStopped(stopped: Choice): void {
+    const { command, below, above } = stopped;
     for (const process of [command.process, ...below]) this.#stopped.add(keyOf(process));
     for (const key of above) this.#aboveStopped.add(key);
   }
@@ -365,7 +370,7 @@ const heirOf = (top: Ended, family: Family): string | undefined => family.living
 /** The highest of `gone` and its ancestors that is among `ended`. PURE. */
 function topmostEnded(gone: Ended, ended: ReadonlyMap<number, Ended>): Ended {
   let top = gone;
-  while (ended.has(top.process.ppid)) top = ended.get(top.process.ppid)!;
+  for (let parent = ended.get(top.process.ppid); parent !== undefined; parent = ended.get(top.process.ppid)) top = parent;
   return top;
 }
 

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -28,7 +29,7 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 11, 17, 8);
 const finding = (title: string, over: Record<string, unknown> = {}) => ({ title, description: `${title}: what, where, evidence`, existing: null, escalation: null, ...over });
-const titleOf = (runKey: string, part: string): string => REAL_HELD.find((entry) => entry.runKey === runKey && entry.title.includes(part))!.title;
+const titleOf = (runKey: string, part: string): string => present(REAL_HELD.find((entry) => entry.runKey === runKey && entry.title.includes(part)), "the held finding matching the title part").title;
 /** Three of the four findings of the agents host's pnpm 12, as the workers wrote them. */
 const PNPM_A = titleOf("HEY-110", "installed-layout");
 const PNPM_B = titleOf("HEY-128", "pnpm 12");

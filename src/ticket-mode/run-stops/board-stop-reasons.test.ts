@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { promptNote, reasonOf } from "../board-view/run-reason.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { decisionVerdictNote, isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
@@ -47,7 +48,7 @@ function running(more: Partial<Entry> = {}): Queue {
   return { ...started, entries: started.entries.map((entry) => ({ ...entry, ...more })) };
 }
 
-const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
+const entryOf = (queue: Queue): Entry => present(find(queue, KEY), "the queue entry of the test ticket");
 
 /** The reasons of the Needs-you events `queue` logged for `KEY`. */
 const needsYou = (queue: Queue): string[] => logOf(queue, KEY).flatMap((event) => (event.kind === "needs-you" ? [event.reason] : []));

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots-program.ts";
 import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
@@ -70,7 +71,7 @@ function rig(processes: RunProcess[] = hungSuite()) {
       await look();
     }
   };
-  const change = (pid: number, over: Partial<RunProcess>): void => void table.set(pid, { ...table.get(pid)!, ...over });
+  const change = (pid: number, over: Partial<RunProcess>): void => void table.set(pid, { ...present(table.get(pid), "the process record of the changed pid"), ...over });
   const runWithoutWaiting = async (ms: number): Promise<void> => {
     for (const end = at + ms; at < end; at += LOOK_MS) await sampleAndTurn();
   };
@@ -149,19 +150,19 @@ test("HEY-367: a hung command piped through tail is told", async () => {
 
 test("HEY-367: a busy silent command at 2% of a core is not told", async () => {
   const made = rig(command(proc({ pid: 200, ppid: SHELL }, "node crunch.js")));
-  await made.run(30 * MINUTE, () => made.change(200, { cpuTicks: made.table.get(200)!.cpuTicks + 10 }));
+  await made.run(30 * MINUTE, () => made.change(200, { cpuTicks: present(made.table.get(200), "the process record for pid 200").cpuTicks + 10 }));
   assert.deepEqual(made.told, []);
 });
 
 test("HEY-367: a command whose short children do the work is not told", async () => {
   const made = rig(command(proc({ pid: 200, ppid: SHELL }, "make all")));
-  await made.run(30 * MINUTE, () => made.change(200, { reapedTicks: made.table.get(200)!.reapedTicks + 10 }));
+  await made.run(30 * MINUTE, () => made.change(200, { reapedTicks: present(made.table.get(200), "the process record for pid 200").reapedTicks + 10 }));
   assert.deepEqual(made.told, []);
 });
 
 test("HEY-367: a command whose output grows is told only 10 minutes after it stops", async () => {
   const made = rig();
-  await made.run(30 * MINUTE, () => made.state.files.set(OUTPUT, { size: made.state.files.get(OUTPUT)!.size + 1, mtimeMs: START }));
+  await made.run(30 * MINUTE, () => made.state.files.set(OUTPUT, { size: present(made.state.files.get(OUTPUT), "the output file state of the command").size + 1, mtimeMs: START }));
   assert.deepEqual(made.told, []);
   await made.run(11 * MINUTE);
   assert.equal(made.told.length, 1);
@@ -219,7 +220,7 @@ for (const filter of ["ugrep FAIL", "sed -n 1p", "awk {print}", "cut -c1-80", "s
 
 test("HEY-367: an idle process that left the command's shell is part of the command, so a busy command beside it is not told", async () => {
   const made = rig(command(proc({ pid: 200, ppid: SHELL }, "node crunch.js"), proc({ pid: 500, ppid: 1 }, "node helper.js")));
-  await made.run(30 * MINUTE, () => made.change(200, { cpuTicks: made.table.get(200)!.cpuTicks + 10 }));
+  await made.run(30 * MINUTE, () => made.change(200, { cpuTicks: present(made.table.get(200), "the process record for pid 200").cpuTicks + 10 }));
   assert.deepEqual(made.told, []);
 });
 

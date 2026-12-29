@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
+import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { addWorktree, defaultGit, excludeFromGit, worktreePath } from "./worktree.ts";
 
@@ -32,5 +33,5 @@ test("real git: a worktree is made from the remote's default, excludes a file, a
   rmSync(path, { recursive: true });
   const again = await addWorktree(spec, defaultGit);
   assert.deepEqual([again.reattached, again.pinned], [0, `refs/salvage/detached-${head}`]);
-  assert.equal(run(clone, "rev-parse", again.pinned!), head);
+  assert.equal(run(clone, "rev-parse", present(again.pinned, "the salvage ref the worktree is pinned to")), head);
 });

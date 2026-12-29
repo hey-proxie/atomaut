@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { CLAUDE_REVIEWER_SHELL, claudeReviewerArguments, claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
@@ -45,7 +46,7 @@ test("the start opens the pane with the sandbox environment, and starts nothing 
   assert.equal(calls.length, 0);
   const started = await spawnReviewerAsync(ORDER, [], { run, cwd, claudeReady: async () => null });
   assert.ok(!("refusal" in started), JSON.stringify(started));
-  const create = calls.find((commandArguments) => commandArguments.includes("create"))!;
+  const create = present(calls.find((commandArguments) => commandArguments.includes("create")), "the pane create call made");
   assert.ok(create.includes(`CLAUDE_CODE_SHELL_PREFIX=${CLAUDE_REVIEWER_SHELL}`) && create.includes(`ATOMAUT_REVIEW_CHECKOUT=${cwd}`), create.join(" "));
 });
 

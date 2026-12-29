@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost, type FakePull, queueFailureKey } from "../../plugins/fakes/code-host.ts";
@@ -31,7 +32,7 @@ async function ejected(query: Record<string, string>, { reason = "failed_checks"
   const { host, deps } = board({ pull: { record: { queueRemoval } } });
   if (readable) host.queues.failures.set(queueFailureKey(URL, GROUP), { runId: 9, runUrl: RUN_URL, jobs: [jobOf("lint", 1), jobOf("gate", 2)] });
   host.checksAndClaims.logs.set(`${RUN_URL}/job/1`, LINT_LOG);
-  const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", ...query }) }))!;
+  const [, answer] = present(await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", ...query }) }), "the record answer for pull lab#7");
   return { answer: answer as QueueRunAnswer, host };
 }
 
@@ -52,8 +53,8 @@ function board({ description = DECIDED, source = {}, pull = {} }: BoardOptions =
     const ticket = await tracker.read("A11-1");
     return ticket?.description ?? "";
   };
-  const close = async (body: Record<string, unknown>) => (await pullRoute(dependencies, "POST", { path: "/api/pulls/close", body, query: new URLSearchParams() }))!;
-  const read = async (pull: string) => (await pullRoute(dependencies, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull }) }))!;
+  const close = async (body: Record<string, unknown>) => present(await pullRoute(dependencies, "POST", { path: "/api/pulls/close", body, query: new URLSearchParams() }), "the answer to the pull close request");
+  const read = async (pull: string) => present(await pullRoute(dependencies, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull }) }), "the record answer for the pull asked for");
   return { tracker, host, deps: dependencies, held, close, read };
 }
 
@@ -144,7 +145,7 @@ test("A11-477: a ticket the tracker lacks is a 404, and a code host or a tracker
 
 test("A11-477: a pull request whose commits are all on its base records that it held nothing", async () => {
   const { host, held, close } = board();
-  host.pullAt(URL)!.closedWork = { branch: WORK.branch, commits: [], files: [] };
+  present(host.pullAt(URL), "the pull request at the fixture url").closedWork = { branch: WORK.branch, commits: [], files: [] };
   const [status] = await close(CLOSE);
   assert.equal(status, 200);
   assert.match(await held(), /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over: none, every commit is on `main`\. The branch `scratch\/a11-477-close-check` is left in place\.\n$/);
@@ -178,7 +179,7 @@ test("A11-477: the read route answers the record, a 400 for a bad reference or a
   assert.deepEqual([(record as UrlField).url, (record as OverlappingField).overlapping.map(({ url }) => url)], [URL, [SUCCESSOR]], "pull request 9 changes src/a.ts too");
   const [badStatus] = await read("7");
   assert.equal(badStatus, 400);
-  host.pullAt(URL)!.record = null;
+  present(host.pullAt(URL), "the pull request at the fixture url").record = null;
   assert.deepEqual(await read(URL), [503, { error: "could not read a11ign/lab#7 from the code host: it may not exist, or the host did not answer" }]);
   deps.codeHost.readPullRecord = undefined;
   assert.deepEqual(await read(URL), [400, { error: "this instance's code host cannot read a pull request in full (its plugin does not implement readPullRecord, code host contract 4.4)" }]);
@@ -198,12 +199,12 @@ test("HEY-393: the record gives the paperwork hold at its head, says whether the
   const hold = async (head: string) => {
     const blocked = { fault: "acceptance", command: "c", reason: "r", at: NOW, misses: ["a"], body: bodyDigest("as read") };
     writeFileSync(join(stateDirectory, "tickets", "reviewers.json"), JSON.stringify({ heads: {}, started: [], resumed: [], reposts: { [`${URL}@${head}`]: { attempts: 0, blocked } } }));
-    const [, record] = (await pullRoute({ ...deps, stateDir: stateDirectory }, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: URL }) }))!;
+    const [, record] = present(await pullRoute({ ...deps, stateDir: stateDirectory }, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: URL }) }), "the record answer for the fixture url");
     return (record as PaperworkHoldField).paperworkHold;
   };
   assert.deepEqual(await hold(SHA("2")), { misses: ["a"], since: NOW, edited: false });
   assert.equal(await hold(SHA("3")), undefined);
-  host.pullAt(URL)!.body = "as edited";
+  present(host.pullAt(URL), "the pull request at the fixture url").body = "as edited";
   assert.deepEqual(await hold(SHA("2")), { misses: ["a"], since: NOW, edited: true });
 });
 
@@ -239,11 +240,11 @@ test("HEY-394: the record says what a run of its head waits for from GitHub, and
   });
   const dependencies = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => [], stateDir: stateDirectory };
   const read = async () => {
-    const [, record] = (await pullRoute(dependencies, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: url }) }))!;
+    const [, record] = present(await pullRoute(dependencies, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: url }) }), "the record answer for the pull at url");
     return (record as WaitsForRunnerField).waitsForRunner;
   };
   assert.equal(await read(), "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z");
-  host.pullAt(url)!.head = "h2";
+  present(host.pullAt(url), "the pull request at the url").head = "h2";
   assert.equal(await read(), undefined);
 });
 
@@ -260,7 +261,7 @@ test("HEY-396: queue=1 names the queue run's failed jobs, without the roll-up ga
 
 test("HEY-396: queue=1 with failures=1 adds the first error lines of the queue run's job", async () => {
   const { answer } = await ejected({ queue: "1", failures: "1" });
-  assert.match(answer.queueRun!.failures![0].excerpt ?? "", /Missing the separator argument/);
+  assert.match(present(present(answer.queueRun, "the queue run in the answer").failures, "the failure lines of the queue run")[0].excerpt ?? "", /Missing the separator argument/);
 });
 
 test("HEY-396: a queue run that cannot be read is null, never an empty list", async () => {
@@ -284,7 +285,7 @@ test("HEY-396 (b): queue=1 says which head the queue run built, which is not the
   const { host, deps } = board({ pull: { head: LATER.headCommit.oid, record: { queueRemoval } } });
   host.queues.failures.set(queueFailureKey(URL, group), { runId: 51_739_234_079, runUrl: RUN_URL, jobs: [jobOf("lint", 1)] });
   host.queuedHeads.set(`${URL} ${group}`, parents.nodes[1].oid);
-  const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", queue: "1" }) }))!;
+  const [, answer] = present(await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", queue: "1" }) }), "the queue record answer for lab#7");
   const { head, queueRun } = answer as QueueRecordAnswer;
   assert.deepEqual([queueRun.builtHead.slice(0, 7), head.slice(0, 7)], ["9e91300", "5790189"]);
 });

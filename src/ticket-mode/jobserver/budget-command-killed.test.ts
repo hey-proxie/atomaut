@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { command, GB } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
@@ -56,7 +58,7 @@ async function stoppedWithNoPeak(events: readonly (string | null)[], flags: read
   };
   const left = [...events];
   await main(["run", "--name=probe", "--jobs=2", "--memory=2G", ...flags, "--", "make"], { ...made.deps, connect, sliceMemoryEvents: () => left.shift() ?? null });
-  return { said: made.err.at(-1)!, stops, shownScopes: [...shownScopes] };
+  return { said: present(made.err.at(-1), "the last line of the error output"), stops, shownScopes: [...shownScopes] };
 }
 
 test("HEY-483: a rise of the slice's oom count while the command ran reaches the line and the board, for the command's own scope and lease", async () => {
@@ -120,7 +122,9 @@ async function assertStaysTerminated(result: string | null): Promise<void> {
 const ownSlice = sliceOf(liveDependencies().cgroup());
 
 test("HEY-483: the live read of the slice's memory events has its oom line", { skip: ownSlice === null && "this process is in no slice" }, () => {
-  assert.match(liveDependencies().sliceMemoryEvents!()!, /^oom \d+$/m);
+  const live = liveDependencies();
+  assert.ok(hasFeatures(live, "sliceMemoryEvents"));
+  assert.match(present(live.sliceMemoryEvents(), "the live memory events of the slice"), /^oom \d+$/m);
 });
 
 /** A command that ends with `exit`, its scope showing `result` or not readable without one, held as `scoping` allows: its exit code, what it said and what was asked of systemd. */
@@ -132,5 +136,5 @@ async function endedWith(exit: number, result: string | null, scoping?: CommandD
     return `LoadState=loaded\nActiveState=failed\nResult=${result}\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
   } });
   const code = await main(RUN, { ...made.deps, ...(scoping !== undefined && { canScope: scoping }) });
-  return { code, said: made.err.at(-1)!, asked };
+  return { code, said: present(made.err.at(-1), "the last line of the error output"), asked };
 }

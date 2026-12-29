@@ -1,5 +1,6 @@
 // @ts-check
 /** module: the board the tests of `follow_pr` share: a pool over the in-memory code host and reviewer, whose run NBF-1 holds pull request 11, beside pull request 12, which no run opened */
+import { present } from "../../lib/present.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -16,7 +17,7 @@ export async function followBoard({ dependencies = {}, ...over }: FollowBoardOpt
   const { url } = run.host.seedPull(run.repo, 12, { head: "h1", settled: false, trust: "inside", ...over });
   const { stateDir } = run.fixture.settings;
   return {
-    ...run, clock, url, stateDir, pull: run.host.pullAt(url)!, ...drivenBy(run, url, () => clock.now),
+    ...run, clock, url, stateDir, pull: present(run.host.pullAt(url), "the pull request at the followed url"), ...drivenBy(run, url, () => clock.now),
     followed: () => loadFollowed(stateDir).map((pull) => pull.url),
     items: () => attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(stateDir) }, clock.now),
     startedOn: () => run.reviewer.started.filter(({ pr }) => pr === url).map(({ head }) => head),

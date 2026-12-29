@@ -63,7 +63,7 @@ async function tellOrSayFailure(readings: readonly Reading[], seams: AnnounceSea
 async function tellAll(readings: readonly Reading[], seams: AnnounceSeams): Promise<ReadonlySet<string>> {
   const messaging = seams.checkout === "" ? null : await loadMessaging();
   const declared = declarationOf(seams, messaging);
-  if (declared.config !== null) return sendThrough(declared.config, readings, { seams, messaging: messaging! });
+  if (declared.config !== null) return sendThrough(declared.config, readings, { seams, messaging: declared.messaging });
   notSent(readings, seams, declared.why);
   return new Set();
 }
@@ -86,7 +86,7 @@ function declarationOf(seams: AnnounceSeams, messaging: Messaging | null): Decla
 function readDeclaration({ checkout, home }: AnnounceSeams, messaging: Messaging): Declaration {
   try {
     const config = messaging.config.readMessagingConfig(checkout, { home });
-    return config.enabled ? { config } : { config: null, why: "messaging is not configured or is switched off" };
+    return config.enabled ? { config, messaging } : { config: null, why: "messaging is not configured or is switched off" };
   } catch (error) {
     return refusedDeclaration(error, messaging);
   }

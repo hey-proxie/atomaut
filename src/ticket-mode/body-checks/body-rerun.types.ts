@@ -9,5 +9,8 @@ export type BodyFacts = Readonly<{ list: BodyChecks; feedback: Pick<PullFeedback
 /** A failed job of the run, with the body check it is. */
 export type BodyJob = Readonly<{ job: CiJob; check: BodyCheck }>;
 
+/** A body check whose job failed, and when that job ended (ms). */
+export type EndedCheck = Readonly<{ check: BodyCheck; endedAt: number }>;
+
 /** What the red checks of a head are, with the body `checks` that are to be named. */
 export type BodyRed = Readonly<{ state: "other" }> | Readonly<{ state: "unedited" | "waiting" | "not-rerun"; checks: readonly BodyCheck[]; isFromFork?: true }>;

@@ -1,3 +1,4 @@
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Concern } from "./concerns.ts";
@@ -130,6 +131,9 @@ export type InstallSetup = Readonly<{ place: MessagingPlace; secrets: readonly S
 
 /** The plugin, setting, block report and host a secret field is found from. */
 export type FieldOfInput = Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; host: SecretHost }>;
+
+/** The schema entry of a secret that declares the command that sets it. */
+export type SecretEntry = SchemaEntry & Readonly<{ setCommand: string }>;
 
 /** A provider block as the offer tests read it: whether it is enabled. */
 export type EnabledBlock = { enabled: boolean };

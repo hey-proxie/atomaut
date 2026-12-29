@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { attemptAsync } from "../lib/attempt.ts";
 import { heldBytes } from "../ticket-mode/host-pressure/sample.ts";
-import type { CopyRun, CopySeen, Ending, Look, Noting, ReadAt, ReadCopy, Reading, Running, UseSetup } from "./copy-use.types.ts";
+import type { CopyRun, CopySeen, Ending, Look, Noting, ReadAt, ReadCopy, Reading, Running, Stalls, UseSetup } from "./copy-use.types.ts";
 
 /** A look this much after its time came from a process that was stopped, as the board freezes a run (`pause.ts`). */
 const LATE_MS = 2500;
@@ -22,11 +22,17 @@ export const readCopyUnder = (slice: string): ReadCopy => async (scope) => {
 /** What the five files say, `cpu`, `cpuPressure`, `ioPressure`, `current` and `stat` in the order `readCopyUnder` reads them; null when one of them does not say it. PURE. */
 export function readingOf([cpu, cpuPressure, ioPressure, current, stat]: readonly string[]): Reading | null {
   const cpuMicros = numberIn(cpu, /^usage_usec (\d+)$/m);
+  const stalls = stallsIn(cpuPressure, ioPressure);
+  const charged = numberIn(current, /^(\d+)/);
+  if (cpuMicros === null || charged === null || stalls === null) return null;
+  return { cpuMicros, ...stalls, heldBytes: heldBytes(charged, stat) };
+}
+
+/** The stalls that `cpuPressure` and `ioPressure` count, or null when one of them does not say it. */
+function stallsIn(cpuPressure: string, ioPressure: string): Stalls | null {
   const cpuStallMicros = stallIn(cpuPressure);
   const ioStallMicros = stallIn(ioPressure);
-  const charged = numberIn(current, /^(\d+)/);
-  if ([cpuMicros, cpuStallMicros, ioStallMicros, charged].includes(null)) return null;
-  return { cpuMicros: cpuMicros!, cpuStallMicros: cpuStallMicros!, ioStallMicros: ioStallMicros!, heldBytes: heldBytes(charged!, stat) };
+  return cpuStallMicros === null || ioStallMicros === null ? null : { cpuStallMicros, ioStallMicros };
 }
 
 const stallIn = (pressure: string): number | null => numberIn(pressure, /^some .*\btotal=(\d+)$/m);
@@ -73,7 +79,7 @@ export class CopyUse {
     this.#lastLookAt = at;
     const scopes = this.#running.keys().toArray();
     const readings = await Promise.all(scopes.map((scope) => this.#setup.read(scope)));
-    const seen = scopes.flatMap((scope, index) => this.#noted(scope, readings[index]!, { at, stopped: late > LATE_MS ? late : 0 }));
+    const seen = scopes.flatMap((scope, index) => this.#noted(scope, readings[index], { at, stopped: late > LATE_MS ? late : 0 }));
     if (late > LATE_MS) return null;
     return { scopes: seen.map(({ scope }) => scope), demand: sumOf(seen.map(({ demand }) => demand)), bytes: sumOf(seen.map(({ bytes }) => bytes)) };
   }

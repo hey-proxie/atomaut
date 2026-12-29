@@ -16,10 +16,11 @@
  * BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THEM TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never call them.
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import type { Answer, Body, PullRef, PullRouteDependencies } from "./index.types.ts";
-import type { Bot, Feedback, Plan, PullRerunRequest, Rebase, Rerun } from "./pull-rerun-route.types.ts";
+import type { Bot, Feedback, Plan, PullRerunRequest, Rebase, RebasingHost, Rerun } from "./pull-rerun-route.types.ts";
 import { resolved } from "./pull-route.ts";
 import { rerunFailed } from "./rerun-failed.ts";
 
@@ -29,6 +30,8 @@ import { rerunFailed } from "./rerun-failed.ts";
 
 /** The pull request feedback is read with no account of the board's own left out. */
 const NO_ACCOUNT = "";
+/** What the code host must be able to do for a rebase. */
+const REBASE_FEATURES = ["readPullRecord", "commentOnPull"] as const;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
@@ -96,16 +99,22 @@ async function readFeedback(codeHost: CodeHost, pull: PullRef): ReturnType<CodeH
 
 /** `POST /api/pulls/rebase` with `{ pull }` in `body`, over `dependencies`: an open dependency bot pull request, asked to rebase with a comment. */
 async function askRebase(dependencies: PullRouteDependencies, body: Body): Promise<Answer> {
-  const missing = (["readPullRecord", "commentOnPull"] as const).filter((name) => dependencies.codeHost[name] === undefined);
-  if (missing.length > 0) return refuse(400, `this instance's code host cannot ${missing.join(", ")} (code host contracts 4.4 and 1.26): nothing was asked`);
+  const { codeHost } = dependencies;
+  if (!hasFeatures(codeHost, ...REBASE_FEATURES)) return refuse(400, cannotRebase(codeHost));
   const named = await resolved(dependencies, body.pull);
   if ("error" in named) return refuse(400, named.error);
-  const bot = await botOf(dependencies.codeHost, named.pull);
-  return typeof bot === "string" ? comment(dependencies.codeHost, named.pull, bot) : bot;
+  const bot = await botOf(codeHost, named.pull);
+  return typeof bot === "string" ? comment(codeHost, named.pull, bot) : bot;
+}
+
+/** The refusal that names the operations of a rebase that `codeHost` lacks. PURE. */
+function cannotRebase(codeHost: CodeHost): string {
+  const missing = REBASE_FEATURES.filter((name) => codeHost[name] === undefined);
+  return `this instance's code host cannot ${missing.join(", ")} (code host contracts 4.4 and 1.26): nothing was asked`;
 }
 
 /** The dependency bot that opened `pull`, as `codeHost` reads it, or the refusal when it cannot be read, is not open, or was opened by anyone else. */
-async function botOf(codeHost: CodeHost, pull: PullRef): Promise<Bot | Answer> {
+async function botOf(codeHost: RebasingHost, pull: PullRef): Promise<Bot | Answer> {
   const record = await readRecord(codeHost, pull);
   if (record === null) return refuse(503, `could not read ${pull.short} from the code host: nothing was asked`);
   if (record.state !== "open") return refuse(409, `${pull.short} is ${record.state}: nothing was asked`);
@@ -114,25 +123,25 @@ async function botOf(codeHost: CodeHost, pull: PullRef): Promise<Bot | Answer> {
 }
 
 /** The record of `pull` as `codeHost` reads it, or null when it cannot be read: a read that throws is the same as one that answers none. */
-async function readRecord(codeHost: CodeHost, pull: PullRef): ReturnType<NonNullable<CodeHost["readPullRecord"]>> {
+async function readRecord(codeHost: RebasingHost, pull: PullRef): ReturnType<NonNullable<CodeHost["readPullRecord"]>> {
   try {
-    return await codeHost.readPullRecord!(pull.url);
+    return await codeHost.readPullRecord(pull.url);
   } catch {
     return null;
   }
 }
 
 /** The comment that asks `bot` to rebase `pull`, posted through `codeHost`, and what the route answers. */
-async function comment(codeHost: CodeHost, pull: PullRef, bot: Bot): Promise<Answer> {
+async function comment(codeHost: RebasingHost, pull: PullRef, bot: Bot): Promise<Answer> {
   const text = `@${bot} rebase`;
   const refused = await postComment(codeHost, pull, text);
   return refused === null ? [200, { url: pull.url, bot, comment: text } satisfies Rebase] : refuse(502, `the code host would not take the comment "${text}" on ${pull.short}: ${refused}`);
 }
 
 /** Why `codeHost` would not take `text` as a comment on `pull` (its own first line), or null once it is posted. */
-async function postComment(codeHost: CodeHost, pull: PullRef, text: string): Promise<string | null> {
+async function postComment(codeHost: RebasingHost, pull: PullRef, text: string): Promise<string | null> {
   try {
-    await codeHost.commentOnPull!(pull.url, text);
+    await codeHost.commentOnPull(pull.url, text);
     return null;
   } catch (error) {
     return firstLine(error);

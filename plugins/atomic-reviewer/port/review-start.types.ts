@@ -23,11 +23,8 @@ export type StartPlan = Readonly<{ ref: ReviewerRef; start: StartFor; state: Rev
 /** A start's plan once its checkout, its diff and its claim are made. */
 export type SpawnPlan = StartPlan & Readonly<{ tree: Readonly<{ path: string; head: string; note?: string }>; diff: ReviewDiff; claimed: Extract<Claimed, { tookOver: string | null }> }>;
 
-/** A seat as a prompt names it: its label and its key. */
-export type SeatLabelKey = { label: string; key: string };
-
 /** What a prompt is written from, through `context`, for `seat`: the facts of the pull request, `ref` and `brief`, and the engine the reviewer runs on, when known. */
-export type PromptPlan = Readonly<{ context: Context; seat: SeatLabelKey; facts: PromptFacts; ref: ReviewerRef; brief: ReviewBrief | undefined; runs: Pick<SeatEngine, "engine" | "model"> | null }>;
+export type PromptPlan = Readonly<{ context: Context; seat: Seat; facts: PromptFacts; ref: ReviewerRef; brief: ReviewBrief | undefined; runs: Pick<SeatEngine, "engine" | "model"> | null }>;
 
 /** The facts a prompt is written from: the pull request's state, its diff and the note of its checkout, when there is one. */
 export type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff; checkoutNote?: string }>;

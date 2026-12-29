@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import type { TicketSource } from "./contracts/tracker.types.ts";
 import type { Ticket } from "./contracts/tracker-records.types.ts";
+import { hasFeatures } from "./has-features.ts";
 import { trackerAnswersRead } from "./tracker-answers.ts";
 
 const OLDER = { key: "A-1", title: "t", assignee: null, projectSummary: null, parent: null, project: null } as unknown as Ticket;
@@ -18,8 +19,9 @@ const SOURCE = { assigned: listed, read: async (key: string) => (key === "A-1" ?
 
 test("every ticket a tracker answers leaves out what it answered as `null`, in each operation that answers one", async () => {
   const source = trackerAnswersRead(SOURCE);
-  const pages = [await source.scoped!("anyone", null), await source.projectPage!("p", null)];
-  const lists = [await source.assigned(), await source.search!("t"), await source.labelled!("l")];
+  assert.ok(hasFeatures(source, "scoped", "projectPage", "search", "labelled"));
+  const pages = [await source.scoped("anyone", null), await source.projectPage("p", null)];
+  const lists = [await source.assigned(), await source.search("t"), await source.labelled("l")];
   assert.deepEqual([...lists, ...pages.map(({ tickets }) => tickets)], Array.from({ length: 5 }, () => [READ]));
   assert.deepEqual([await source.read("A-1"), await source.read("A-2")], [READ, null]);
 });
@@ -36,5 +38,6 @@ test("a tracker written as a class keeps every operation, each still called on t
     async me() { return { id: "u", name: String(this.listed.length) }; }
   }
   const source = trackerAnswersRead(new Tracker() as unknown as TicketSource);
-  assert.deepEqual([await source.assigned(), await source.me!()], [[READ], { id: "u", name: "1" }]);
+  assert.ok(hasFeatures(source, "me"));
+  assert.deepEqual([await source.assigned(), await source.me()], [[READ], { id: "u", name: "1" }]);
 });
