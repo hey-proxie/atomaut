@@ -1,7 +1,7 @@
 /**
  * The fields the board reads of a ticket and the Ticket it builds of them: the read of one ticket, the batched reads of its state, project summary and text, and the update of its text.
  */
-import type { ChangedTicket } from "../../src/plugins/contracts/tracker.types.ts";
+import type { ChangedTicket } from "../../src/plugins/contracts/tracker/reads.types.ts";
 import type { ScopePage, Ticket, TicketLabel, TicketText } from "../../src/plugins/contracts/tracker-records.types.ts";
 import { eachIssue, issue, noSuchTicket, query } from "./graphql-requests.ts";
 import type { Client } from "./index.types.ts";
