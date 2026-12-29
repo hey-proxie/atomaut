@@ -9,6 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forgetPull, recordReview } from "../pool-reviewers/pool-reviewers.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
+import { reviewEndOf } from "./review-end.ts";
 import type { AsyncWork, HeldAt, ModelSpend, Restore, RolloutSession } from "./review-end.types.ts";
 import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";
 
@@ -111,17 +112,60 @@ test("A11-430: a review whose reviewer turns cannot be found is unread, never 0,
   assert.deepEqual(readOutcomes(outcomesPath(fresh.stateDir)), [], "no round of the run has ended, so there is no record to add a review to");
 });
 
-test("A11-430: a reviewer's rollout with a broken line in its middle is unreadable, and one with a half-written last line is read", async () => {
-  const directory = temporaryDirectory("codex-broken-");
-  rollout(directory, "a", { cwd: `/r/${LABEL}`, requests: [[T0 + MIN, 10, 0, 1]] });
+const usageLine = (at: number, id: string) => JSON.stringify({ timestamp: new Date(at).toISOString(), type: "token_usage_record", payload: { response_id: id, usage: { input_tokens: 10, output_tokens: 1 } } });
+
+/** A rollout of the seat under `directory` whose first line names its folder and whose other lines are `lines`. */
+function writtenRollout(directory: string, lines: readonly string[]): void {
   const folder = join(directory, dayFolders(T0 + MIN, T0 + MIN)[1]);
-  writeFileSync(join(folder, "rollout-a.jsonl"), `${JSON.stringify({ timestamp: new Date(T0).toISOString(), type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\n`
-    + `${JSON.stringify({ timestamp: new Date(T0 + MIN).toISOString(), type: "token_usage_record", payload: { response_id: "r1", usage: { input_tokens: 10, output_tokens: 1 } } })}\n{"half`);
-  assert.equal("turns" in await reviewerTurns({ dir: directory, label: LABEL, after: T0, now: T0 + 2 * MIN }), true, "a half-written last line is a live session's");
-  writeFileSync(join(folder, "rollout-a.jsonl"), `${JSON.stringify({ timestamp: new Date(T0).toISOString(), type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\nnot json\n`
-    + `${JSON.stringify({ timestamp: new Date(T0 + MIN).toISOString(), type: "token_usage_record", payload: { response_id: "r1", usage: { input_tokens: 10, output_tokens: 1 } } })}\n`);
-  const read = await reviewerTurns({ dir: directory, label: LABEL, after: T0, now: T0 + 2 * MIN });
-  assert.match("unreadable" in read ? read.unreadable : "", /has a line that is not JSON/);
+  mkdirSync(folder, { recursive: true });
+  const meta = JSON.stringify({ timestamp: new Date(T0).toISOString(), type: "session_meta", payload: { cwd: `/r/${LABEL}` } });
+  writeFileSync(join(folder, "rollout-a.jsonl"), [meta, ...lines].join("\n"));
+}
+
+test("A11-430: a reviewer's rollout with a cut line is read and says so, and one that is mostly cut is unreadable", async () => {
+  const directory = temporaryDirectory("codex-broken-");
+  const read = () => reviewerTurns({ dir: directory, label: LABEL, after: T0, now: T0 + 2 * MIN });
+  writtenRollout(directory, [usageLine(T0 + MIN, "r1"), "{\"half"]);
+  const one = await read();
+  assert.ok("turns" in one);
+  assert.equal(one.turns.length, 1);
+  assert.deepEqual(one.skipped?.map(({ line, canHoldUsage }) => [line, canHoldUsage]), [[3, true]]);
+  writtenRollout(directory, ["not json", "not json", usageLine(T0 + MIN, "r1")]);
+  const most = await read();
+  assert.match("unreadable" in most ? most.unreadable : "", /cannot be read: 2 of its 4 lines are not JSON$/);
+});
+
+test("HEY-562: a review skips a cut line, records it as a lower bound and warns, and takes only the lines of its own window", async () => {
+  const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 2 * MIN });
+  const filler = Array.from({ length: 30 }, (_, index) => usageLine(T0 + MIN, `f${index}`));
+  writtenRollout(run.codexSessions, ["{\"type\":\"event_msg\",\"x\":\"cut", ...filler, "{\"type\":\"token_usage_record\",\"x\":\"cut", usageLine(T0 + 3 * MIN, "late"), "{\"type\":\"token_usage_record\",\"x\":\"cut"]);
+  const lines: string[] = [];
+  await runThenRestore(() => recordReview(run.ctx, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + MIN }), keepStandardError(lines));
+  const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
+  assert.equal(record.reviews?.[0].skippedLines, 1, "the line before the window and the one after it are not this review's");
+  assert.equal(record.reviews?.[0].lowerBound, true);
+  assert.equal(record.lowerBound, true);
+  assert.match(lines.join(""), /A11-7: the review of \S+: 1 line\(s\) of the transcript \S+rollout-a\.jsonl .*lower bound level=warn/);
+});
+
+test("HEY-562: a review whose only usage lines are cut is unread, on a line that states no info level", async () => {
+  const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 2 * MIN });
+  writtenRollout(run.codexSessions, [JSON.stringify({ timestamp: new Date(T0 + MIN).toISOString(), type: "turn_context", payload: {} }), ...Array.from({ length: 20 }, () => "{}"), "{\"type\":\"token_usage_record\",\"x\":\"cut"]);
+  const read = await reviewerTurns({ dir: run.codexSessions, label: LABEL, after: T0, now: T0 + 2 * MIN });
+  assert.match("unreadable" in read ? read.unreadable : "", /no Codex turn of .*, and 1 line\(s\) that are not JSON were skipped$/);
+  assert.equal("noTurns" in read, false);
+});
+
+const oneTokenTurn = (id: string, at: number) => ({ id, at, model: "m", tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } });
+const cutAt = (at: number) => ({ file: "r.jsonl", line: 1, at, canHoldUsage: true });
+
+test("HEY-562: a review takes no turn or cut line from before the pull request's review recorded before it", () => {
+  const [entry] = heldRun(new Map(), { at: T0 }).queue().entries;
+  const earlier = { pr: PR, head: "h0", verdict: "not-convinced", posted: T0 + 10 * MIN, at: T0 + 10 * MIN };
+  const reviewed = { ...entry, outcomeRun: { ...entry.outcomeRun, reviews: [earlier] } } as unknown as Entry;
+  const read = { turns: [oneTokenTurn("a", T0 + 5 * MIN), oneTokenTurn("b", T0 + 15 * MIN)], skipped: [cutAt(T0 + 5 * MIN), cutAt(T0 + 15 * MIN)] };
+  const review = reviewEndOf(reviewed, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 20 * MIN }, { read, now: T0 + 21 * MIN })?.outcomeRun.reviews?.[1];
+  assert.deepEqual([review?.skippedLines, review?.tokens?.m?.input], [1, 1]);
 });
 
 test("A11-430: a review appended to a batch-planned run's record keeps the batch the round's record named", async () => {
@@ -223,9 +267,9 @@ test("HEY-407: a session of the seat that cannot be read still logs a line that 
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
   rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 10, 0, 1]] });
   const file = join(run.codexSessions, dayFolders(T0 + 20 * MIN, T0 + 20 * MIN)[1], "rollout-first.jsonl");
-  writeFileSync(file, `${JSON.stringify({ type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\nnot json\n{}\n`);
+  writeFileSync(file, `${JSON.stringify({ type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\nnot json\nnot json\n`);
   const lines = await loggedBy(() => recordReview(namingSeat(run.ctx), SEEN));
-  assert.match(lines[0] ?? "", /has a line that is not JSON$/);
+  assert.match(lines[0] ?? "", /cannot be read: 2 of its 3 lines are not JSON$/);
 });
 
 test("HEY-407: a session of the same pull request number in another repository is never read", async () => {

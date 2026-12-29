@@ -17,14 +17,19 @@ async function killed(peak: number) {
   return made;
 }
 
-const SUITE = ["run", "--name=sw-full-test", "--", "pnpm", "test"];
+/** The command, which is no test suite: one would wait for its least cores (HEY-552). */
+const SUITE = ["run", "--name=sw-full-test", "--", "make", "check"];
+
+/** A test run that names two cores, on a host that has them: a suite that names none waits for its least cores (HEY-552). */
+const TEST_RUN = ["run", "--name=sw-full-test", "--jobs=2", "--", "pnpm", "test"];
 
 test("HEY-467: a command stopped at its 3 GB cap is told its next try is given 3.6 GB and stopped past it, and that run is", async () => {
   const { deps, err, ran, world } = await killed(3 * GB);
-  assert.equal(await main(SUITE, deps), 137);
+  world.sample = hostSample({ cores: 8 });
+  assert.equal(await main(TEST_RUN, deps), 137);
   assert.match(present(err.at(-1), "the last error line of the run"), /grew past 3\.0 GB \(2\.0 GB leased and 1\.0 GB of headroom\)\. Run it again without --memory: the next try is given 3\.6 GB and stopped past 3\.6 GB\./);
   assert.equal(world.stopped.length, 1);
-  await main(["run", "--name=another", "--", "pnpm", "test"], deps);
+  await main(["run", "--name=another", "--jobs=2", "--", "pnpm", "test"], deps);
   assert.equal(ran[1].env[MEMORY_ENV], String(Math.ceil(3 * GB * 1.2)));
   assert.ok(ran[1].argv.includes(`MemoryMax=${Math.ceil(3 * GB * 1.2)}`), ran[1].argv.join(" "));
 });

@@ -3,7 +3,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { OutcomeRecord, OutcomeRun, OutcomeSubject } from "./index.types.ts";
+import type { OutcomeRecord, OutcomeRun, OutcomeSubject, SkippedMark } from "./index.types.ts";
 import { addModelTokens } from "./round-tokens.ts";
 /** Kept for the run-eval test, which imports the record type from here. */
 export type { OutcomeRecord } from "./index.types.ts";
@@ -25,12 +25,15 @@ export function outcomeRecordOf(subject: OutcomeSubject, run: OutcomeRun): Outco
   const reviews = run.reviews ?? [];
   const reviewed = reviews.length === 0 ? {} : { reviews, reviewerTokens: addModelTokens(reviews.flatMap(({ tokens }) => (tokens === undefined ? [] : [tokens]))) };
   return {
-    v: 1, run: `${subject.ticket}@${run.since}`, ...subject, ...(run.batch !== undefined && { batch: run.batch }), at: last.endedAt, rounds: run.rounds, ...reviewed, final: last.outcome,
+    ...boundOf([...run.rounds, ...reviews]), v: 1, run: `${subject.ticket}@${run.since}`, ...subject, ...(run.batch !== undefined && { batch: run.batch }), at: last.endedAt, rounds: run.rounds, ...reviewed, final: last.outcome,
     needsYou: run.rounds.filter(({ outcome }) => outcome === "needs-human").length,
     wallMs: run.rounds.reduce((sum, { startedAt, endedAt }) => sum + (startedAt === null ? 0 : Math.max(0, endedAt - startedAt)), 0),
     tokens: addModelTokens(run.rounds.flatMap(({ tokens }) => (tokens === undefined ? [] : [tokens]))),
   };
 }
+
+/** `lowerBound` when any of the rounds or reviews of `spends` is one, else nothing. PURE. */
+const boundOf = (spends: readonly SkippedMark[]): Pick<SkippedMark, "lowerBound"> => (spends.some(({ lowerBound }) => lowerBound === true) ? { lowerBound: true } : {});
 
 /**
  * Append `record` to the log at `path`, making its folder. Throws when it cannot be written. Each round's end appends the run's whole record again, so the log never waits for a run to be over: the latest line of a run is its record.

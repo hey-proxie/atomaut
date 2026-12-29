@@ -5,7 +5,7 @@
 import { join } from "node:path";
 
 import type { IdleArgumentsInput, IdleRun } from "./idle-holder.types.ts";
-import { IDLE_ENDS_LOG, ON_LEASE_PREFIX, textOf, WAITING_PREFIX } from "./suite-slot-record.ts";
+import { IDLE_ENDS_LOG, NAMED_RUN, ON_LEASE_PREFIX, textOf, WAITING_PREFIX } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
 
 /** How long a holder may do nothing before it is ended. There is no environment override, which a hung run could inherit. */
@@ -69,7 +69,7 @@ stands_idle() {
 
 /** What a run is told when it is ended idle: its `slot`, the `idleMs` it did nothing for, and its `label`. */
 export const idleMessage = ({ slot, idleMs, label }: IdleArgumentsInput): string =>
-  `suite-slots: this run held slot ${slot} and used next to no CPU for ${span(idleMs)}, so it is being ended to let others run (HEY-506): ${label}`;
+  `suite-slots: this run ${slot === NAMED_RUN ? "of named test files" : `held slot ${slot} and`} used next to no CPU for ${span(idleMs)}, so it is being ended to let others run (HEY-506): ${label}`;
 
 /** The positional arguments the idle rule reads of `run`: the idle seconds, the seconds between looks, the ticks allowed in the idle time, and the message. */
 export function idleArguments(run: IdleArgumentsInput): string[] {
@@ -81,5 +81,5 @@ export function idleArguments(run: IdleArgumentsInput): string[] {
 /** Whether `idle-ends.log` says that the holder of `run` was ended idle. */
 export function endedIdle(run: IdleRun): boolean {
   return textOf(join(run.slotDir, IDLE_ENDS_LOG)).split("\n").map((line) => line.split("\t")).some(([at, pid, , slot]) =>
-    Number(pid) === run.pid && Number(slot) === run.slot && Date.parse(at) >= run.since);
+    Number(pid) === run.pid && slot === String(run.slot) && Date.parse(at) >= run.since);
 }

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import type { HostChanges } from "./leased-start.test.types.ts";
-import { isWholeRstestRun, leaseWholeRun, STARTED_ENV, startLeased } from "./leased-start.ts";
+import { leaseSuiteRun, STARTED_ENV, startLeased } from "./leased-start.ts";
 import type { LeasedStart } from "./leased-start.types.ts";
 
 const COMMAND = ["node", "check.ts"];
@@ -38,19 +38,19 @@ function host(changes: HostChanges = {}) {
   return { request, asked, said, environment };
 }
 
-test("a run with no lease, on a host whose jobserver answers, starts again wide at half the cores and answers that run's status", async () => {
+test("a run with no lease, on a host whose jobserver answers, starts again as a suite's at half the cores and answers that run's status", async () => {
   const run = host();
   assert.equal(await startLeased(run.request), 7);
-  assert.deepEqual(run.asked, [["budget", "run", "--name=check:changed", "--wide", "--jobs=8", "--min-jobs=1", "--", ...COMMAND]]);
+  assert.deepEqual(run.asked, [["budget", "run", "--name=check:changed", "--suite", "--jobs=8", "--", ...COMMAND]]);
   assert.deepEqual(run.said, []);
 });
 
-test("a machine where half the cores is one asks for one job and names no least", async () => {
-  for (const cpus of [1, 2, 3]) assert.deepEqual(await askedOn(cpus), ["budget", "run", "--name=check:changed", "--wide", "--jobs=1", "--", ...COMMAND]);
+test("a machine where half the cores is one asks for one job", async () => {
+  for (const cpus of [1, 2, 3]) assert.deepEqual(await askedOn(cpus), ["budget", "run", "--name=check:changed", "--suite", "--jobs=1", "--", ...COMMAND]);
 });
 
-test("half of four cores is two jobs, from one up", async () => {
-  assert.deepEqual(await askedOn(4), ["budget", "run", "--name=check:changed", "--wide", "--jobs=2", "--min-jobs=1", "--", ...COMMAND]);
+test("half of four cores is two jobs", async () => {
+  assert.deepEqual(await askedOn(4), ["budget", "run", "--name=check:changed", "--suite", "--jobs=2", "--", ...COMMAND]);
 });
 
 test("on a runner, off Linux, inside a budget run or a slot, or with no socket file, the run goes on without asking and says nothing", async () => {
@@ -104,15 +104,7 @@ test("the run that was started under the budget says it started, once, and no pr
   assert.equal(run.environment[STARTED_ENV], undefined);
 });
 
-test("only an `rstest run` that names no test file is a whole run", () => {
-  const rstest = ["node", "rstest.js"];
-  assert.equal(isWholeRstestRun([...rstest, "run", "--config", "scripts/rstest/rstest.config.ts"]), true);
-  assert.equal(isWholeRstestRun([...rstest, "run", "--config", "c.ts", "src/a.test.ts"]), false);
-  assert.equal(isWholeRstestRun([...rstest, "run", "src/a.test.ts"]), false);
-  assert.equal(isWholeRstestRun([...rstest, "list"]), false);
-  assert.equal(isWholeRstestRun([...rstest]), false);
-});
-
-test("a run that names its test files goes on in this process", async () => {
-  assert.equal(await leaseWholeRun(["node", "rstest.js", "run", "src/a.test.ts"]), undefined);
+test("a run of a few named test files, and an `rstest list`, go on in this process", async () => {
+  assert.equal(await leaseSuiteRun(["node", "rstest.js", "run", "src/lib/attempt.test.ts"]), undefined);
+  assert.equal(await leaseSuiteRun(["node", "rstest.js", "list"]), undefined);
 });

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { holdersIn, lockFileOf, SLOT_COUNT } from "../../suite-slots/suite-slot-record.ts";
+import { holdersIn, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
 import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
@@ -26,7 +26,7 @@ after(() => killAll(started, scratch));
 async function hold(directory: string, label: string, marker?: string): Promise<void> {
   const environment_ = { ...environment(directory), ATOMAUT_BUDGET_RUN: marker, ATOMAUT_BUDGET_JOBS: undefined };
   started.push(spawn(process.execPath, [SUITE_SLOTS, "run", `--label=${label}`, "--", "sleep", "60"], { env: environment_, stdio: "ignore" }));
-  await until(`${label} to hold a slot`, () => holdersIn(directory, SLOT_COUNT).some((holder) => holder.label.endsWith(label)));
+  await until(`${label} to hold a slot`, () => holdersIn(directory).some((holder) => holder.label.endsWith(label)));
 }
 
 const namedIn = (directory: string): unknown[] => unleasedHoldersIn(directory, Date.now()).map(({ label, heldMs, isUnread }) => ({ label, isHeld: heldMs !== null && heldMs >= 0, isUnread }));

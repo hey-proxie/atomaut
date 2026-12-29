@@ -14,7 +14,7 @@ test("a parked lease stays with nothing booked, is listed by what it gave back, 
   assert.equal(made.desk.park(2, {}), false);
   assert.deepEqual(made.desk.held().jobs, 0);
   assert.deepEqual(made.desk.held().memoryBytes, 0);
-  assert.deepEqual(parkedIn(made.desk.leases()).map(parkedWords), ["parked: check gave back 8 cores while it waits for a suite slot"]);
+  assert.deepEqual(parkedIn(made.desk.leases()).map(parkedWords), ["parked: check gave back 8 cores while its test suite waits to start"]);
   made.world.now += 3_600_000;
   made.desk.sweep();
   assert.deepEqual(made.desk.small(), []);

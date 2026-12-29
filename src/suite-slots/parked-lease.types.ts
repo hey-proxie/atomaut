@@ -1,18 +1,40 @@
+import type { Sample } from "../ticket-mode/host-pressure/sample.types.ts";
+import type { PressureState } from "../ticket-mode/host-pressure/state.types.ts";
 import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
+import type { Clock, TextWriter } from "./index.types.ts";
+import type { WaitReport } from "./suite-slot-wait-report.types.ts";
 
-/** What a wait for a slot does to the lease it runs under. */
-export type SlotLease = {
-  park: () => Promise<void>;
-  isParked: () => boolean;
-  resume: (waiter: number) => Promise<void>;
-  drop: () => void;
-};
+/** One look at the host for a suite that no board answers, and what the host is judged to be by it. */
+export type HostLook = Readonly<{ sample: Sample; state: PressureState | null }>;
 
-/** The slot folders whose holders are looked at (the first is the one waited in), how many slots each has, and where the run says what it does. `connect` is a test's. */
-export type LeaseRequest = Readonly<{ directories: readonly [string, ...string[]]; slots: number; write: (text: string) => void; connect?: () => Promise<JobserverClient> }>;
+/**
+ * A suite that asks to start: the environment of its run, the slot folder it will be recorded in, its label, where it says what it does, how often it looks and reports while it waits, and what ends the wait.
+ * `connect`, `look` and `sleep` are a test's.
+ */
+export type AdmissionRequest = Readonly<{
+  env: Readonly<Record<string, string | undefined>>;
+  dir: string;
+  label: string;
+  write: TextWriter;
+  pollMs: number;
+  reportMs: number;
+  now?: Clock;
+  signal?: AbortSignal;
+  connect?: (path: string) => Promise<JobserverClient>;
+  look?: () => Promise<HostLook>;
+  sleep?: (ms: number) => Promise<unknown>;
+}>;
 
-/** A {@link LeaseRequest} with its defaults filled in. */
-export type LeaseAsker = Required<LeaseRequest>;
+/**
+ * A suite that may start: how long it waited (null when it did not), `taken`, called once its slot is taken, which ends its place in the turn, and `release`, called when the suite has ended.
+ */
+export type Admission = Readonly<{ waited: () => number | null; taken: () => void; release: () => void }>;
 
-/** One request put to the board. */
-export type Call<T> = (client: JobserverClient) => Promise<T>;
+/** What ends a suite that was let start. */
+export type Release = () => void;
+
+/** The op `suite` that is put to the board: the pid of the lease, when it was first asked, and the board's socket. */
+export type SuiteCallOf = Readonly<{ pid: number; askedAt: number; socket: string }>;
+
+/** A request with the report of its wait. */
+export type Asking = AdmissionRequest & Readonly<{ report: WaitReport }>;

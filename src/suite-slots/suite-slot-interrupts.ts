@@ -9,7 +9,7 @@ import type { OnSignal, StopHanding } from "./suite-slot-interrupts.types.ts";
 export const SIGNALS = (["SIGINT", "SIGTERM", "SIGHUP"] as const);
 
 /**
- * The signals this process is sent while it runs a command in a slot: the first is remembered, so that a wait for a slot ends and no command starts, and is handed to the handler of a command that runs. It
+ * The signals this process is sent while it runs a command in a slot: the first is remembered, so that a wait to start a suite ends and no command starts, and is handed to the handler of a command that runs. It
  * listens from the moment it is made until `stop`.
  */
 export class Interrupts {

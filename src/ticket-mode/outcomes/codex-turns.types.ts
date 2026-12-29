@@ -1,4 +1,5 @@
 import type { TraceEvent } from "../../trace/store.ts";
+import type { SkippedLine } from "./jsonl-records.types.ts";
 import type { subjectOfSession } from "./session-subject.ts";
 
 /** What a read leaves for the one that resumes after it. */
@@ -10,8 +11,8 @@ export type CodexRequest = { at: number; response: string; usage: { input_tokens
 /** What reading a Codex session file is given: its text, or the part from a resume point, its path, the repository its rows belong to, and what the read before left. */
 export type CodexSessionInput = { text: string; file: string; rowRepo: string; carry?: CodexCarry; };
 
-/** What reading a Codex session file gave: its session, its events, how many lines were unreadable, how many bytes were consumed and what the next read resumes from. */
-export type CodexSessionRead = { session: string; events: TraceEvent[]; unreadable: number; consumed: number; carry: CodexCarry; };
+/** What reading a Codex session file gave: its session, its events, how many lines were unreadable and which, out of how many, how many bytes were consumed and what the next read resumes from. */
+export type CodexSessionRead = { session: string; events: TraceEvent[]; unreadable: number; consumed: number; carry: CodexCarry; skipped: SkippedLine[]; lines: number; };
 
 /** A session file's path and the repository its rows belong to. */
 export type CodexSource = { file: string; rowRepo: string };

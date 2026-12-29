@@ -13,14 +13,13 @@ import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
-import { bookBeforeTry, slotLease } from "./parked-lease.ts";
-import type { SlotLease } from "./parked-lease.types.ts";
-import type { FreeSlot, Hold, HoldRequest, LeaseSteps, LowRun, SlotRelease, SlotReportOptions, StopWaiting, TakenSlot, WaitSteps } from "./suite-slot-hold.types.ts";
-import { SlotLooks } from "./suite-slot-looks.ts";
-import { HOLDER_NAME, IDLE_ENDS_LOG, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
-import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, IONICE_CLASS, isInsideSlot, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
+import { isNamedFilesRun } from "./named-files.ts";
+import { admitSuite } from "./parked-lease.ts";
+import type { Admission } from "./parked-lease.types.ts";
+import type { FreeSlot, Hold, HoldRequest, LowRun, SlotRelease, SlotReportOptions } from "./suite-slot-hold.types.ts";
+import { HOLDER_NAME, IDLE_ENDS_LOG, isSlotLocked, labelWithTicket, lockFileOf, NAMED_RUN, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, slotHeldByAncestor, WAITS_LOG } from "./suite-slot-record.ts";
+import { CONFLICT_EXIT, END_GRACE_MS, IDLE_MS, IONICE_CLASS, isInsideSlot, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, WATCH_SCRIPT, watchArguments } from "./suite-slots-program.ts";
 
 const MAX_NICE = 19;
 const MS_PER_HOUR = 3_600_000;
@@ -42,8 +41,14 @@ echo held >&3
 exec 3>&-
 ${WATCH_SCRIPT}`;
 
+/** {@link HOLD_SCRIPT} with no lock, for a run of named test files, which takes no slot: say "held", then watch the caller, for the ceiling and the idle end. */
+const NAMED_SCRIPT = `echo held >&3
+exec 3>&-
+${WATCH_SCRIPT}`;
+
 /**
- * Hold one of the host's suite slots for THIS process until it ends or gives it up with what this answers, waiting for one if all are held, and lower its priority, which stays lowered. The processes it starts afterwards inherit both.
+ * Hold one of the host's suite slots for THIS process until it ends or gives it up with what this answers, once the suite may start (`parked-lease.ts`), and lower its priority, which stays lowered. The processes it starts afterwards inherit both.
+ * A run of a few named test files takes no slot and waits for none, but has the same priority, ceiling and idle end.
  * It does nothing when `request` is on a runner (`CI` set), inside a slot already (also one an ancestor holds, whatever `env` says: HEY-506), or `rstest list`, which runs no test.
  *
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, or the slot cannot be taken
@@ -56,8 +61,8 @@ export async function holdSuiteSlot(request: HoldRequest): Promise<SlotRelease> 
     write(NOT_LINUX);
     return NOTHING_HELD;
   }
-  const held = slotHeldByAncestor(request.dir ?? slotDirectory(environment), SLOT_COUNT);
-  if (held === null) return holdSlot(holdOf(request, environment, write));
+  const held = slotHeldByAncestor(request.dir ?? slotDirectory(environment));
+  if (held === null) return (isNamedFilesRun(request.argv ?? process.argv) ? holdNamed : holdSlot)(holdOf(request, environment, write));
   environment[SLOT_ENV] = String(held);
   return NOTHING_HELD;
 }
@@ -85,44 +90,61 @@ function makeSlotDirectory(directory: string): void {
 }
 
 /**
- * Take a slot for `hold`, lower the priority, and only then say in its `env` that this process is inside one.
+ * Take a slot for `hold` once its suite may start, lower the priority, and only then say in its `env` that this process is inside one.
  *
  * A CONFIG THAT THROWS IS LOADED AGAIN, in this process, and the loader drops the first error (HEY-346): a refusal that left {@link SLOT_ENV}
  * set let that second load run the suite at normal priority, and one that left the slot held made it wait for itself.
  */
 async function holdSlot(hold: Hold): Promise<SlotRelease> {
-  const { slotDir, write, env } = hold;
   requireIdleClass(hold.tools.ionice);
-  const lease = slotLease(env, { directories: [slotDir, slotDirectory({})], slots: SLOT_COUNT, write });
-  return underLease(hold, lease);
+  const { slotDir: directory, env: environment, label, write, pollMs, signal } = hold;
+  const admission = await admitSuite({ env: environment, dir: directory, label, write, pollMs, signal, reportMs: WAIT_REPORT_MS });
+  return await holdOrEnd(hold, admission);
 }
 
-/** {@link holdUnder} of `hold` under `lease`, which is let go however it ends: a wait that ends without a slot must not leave it parked. */
-async function underLease(hold: Hold, lease: SlotLease | null): Promise<SlotRelease> {
+/** {@link holdAdmitted} of `hold`, which ends the `admission` when no slot is got. */
+async function holdOrEnd(hold: Hold, admission: Admission): Promise<SlotRelease> {
   try {
-    return await holdUnder(hold, lease);
-  } finally {
-    lease?.drop();
+    return await holdAdmitted(hold, admission);
+  } catch (error) {
+    admission.release();
+    throw error;
   }
 }
 
-/** {@link holdSlot} under `lease`, which is parked while `hold` waits for a slot and booked again before it takes one. */
-async function holdUnder(hold: Hold, lease: SlotLease | null): Promise<SlotRelease> {
-  const { slotDir, label, write, env } = hold;
-  const { index, waited, holder } = await takeSlot(hold, lease);
+/** Take the slot of `hold` once `admission` let the suite start. */
+async function holdAdmitted(hold: Hold, admission: Admission): Promise<SlotRelease> {
+  const { slotDir: directory, label, write, env: environment } = hold;
+  const { index, holder } = await takeSlot(hold);
   await freeWhenEnded(hold.signal, holder);
   await lowerPriorityOrFree(hold.tools.ionice, holder);
-  env[SLOT_ENV] = String(index);
-  if (waited !== null) recordWait({ slotDir, index, waited, label, at: Date.now(), write });
-  recordRun({ slotDir, slot: index, slots: SLOT_COUNT, pid: process.pid, label, at: Date.now(), write });
-  return releaseOf(env, holder);
+  environment[SLOT_ENV] = String(index);
+  const waited = admission.waited();
+  admission.taken();
+  if (waited !== null) recordWait({ slotDir: directory, index, waited, label, at: Date.now(), write });
+  recordRun({ slotDir: directory, slot: index, pid: process.pid, label, at: Date.now(), write });
+  return releaseOf(environment, holder, admission.release);
 }
 
-/** What gives up the slot `holder` has, and no longer says in `environment` that this process is inside one. */
-function releaseOf(environment: Hold["env"], holder: ChildProcess): SlotRelease {
+/** Watch this process, the run of a few named test files that `hold` describes, which takes no slot, and lower its priority. */
+async function holdNamed(hold: Hold): Promise<SlotRelease> {
+  const { tools, env: environment } = hold;
+  requireIdleClass(tools.ionice);
+  const holder = await startNamedWatch(hold);
+  await lowerPriorityOrFree(tools.ionice, holder);
+  environment[SLOT_ENV] = NAMED_RUN;
+  return releaseOf(environment, holder, nothingToEnd);
+}
+
+/** What ends nothing: a run of named files asked for no turn. */
+function nothingToEnd(): void {}
+
+/** What gives up what `holder` has, then calls `ended`, and no longer says in `environment` that this process is inside a slot. */
+function releaseOf(environment: Hold["env"], holder: ChildProcess, ended: Admission["release"]): SlotRelease {
   return async () => {
     Reflect.deleteProperty(environment, SLOT_ENV);
     await endHolder(holder);
+    ended();
   };
 }
 
@@ -133,7 +155,7 @@ async function freeWhenEnded(signal: AbortSignal | undefined, holder: ChildProce
   signal.throwIfAborted();
 }
 
-/** Refused before queueing when `ionice` cannot set the class at all: the second load would otherwise wait for a slot again, only to be refused again. */
+/** Refused before queueing when `ionice` cannot set the class at all: the second load would otherwise wait to start its suite again, only to be refused again. */
 function requireIdleClass(ionice: string): void {
   setIdleClass(ionice, ["/bin/sh", "-c", ":"]);
 }
@@ -157,58 +179,41 @@ async function endHolder(holder: ChildProcess): Promise<void> {
   await exited;
 }
 
-/** The slot `hold` gets for this process. It says what `runUnderSlot` says while it waits, and has `lease` parked meanwhile. */
-async function takeSlot(hold: Hold, lease: SlotLease | null): Promise<TakenSlot> {
-  const wait = waitReport({ slotDir: hold.slotDir, slots: SLOT_COUNT, write: hold.write, reportMs: WAIT_REPORT_MS, now: Date.now, label: hold.label });
-  const looks = new SlotLooks({ directory: hold.slotDir, flock: hold.tools.flock });
-  const dropLease = (): void => lease?.drop();
-  hold.signal?.addEventListener("abort", dropLease);
-  const stopWaiting: StopWaiting = () => {
-    hold.signal?.removeEventListener("abort", dropLease);
-    wait.taken();
-    looks.stop();
-  };
-  return waitedSlot({ say: async () => { wait.say(); await lease?.park(); }, book: () => bookBeforeTry(lease, looks, SLOT_COUNT), waited: () => wait.waited(), stop: stopWaiting }, hold, looks);
+/** The lowest slot of `hold` that is free, taken for this process: there is no highest number, so it never waits (HEY-552). One shown held is passed with nothing started. */
+async function takeSlot(hold: Hold): Promise<FreeSlot> {
+  let index = 0;
+  let holder: ChildProcess | null = null;
+  while (holder === null) holder = await tryFreeSlot(hold, index++);
+  return { index: index - 1, holder };
 }
 
-/** {@link firstFreeSlot} of `hold`, as `looks` allows, with how long it was waited for, by `steps`, which are stopped however it ends. */
-async function waitedSlot(steps: WaitSteps, hold: Hold, looks: SlotLooks): Promise<TakenSlot> {
-  try {
-    return { ...(await firstFreeSlot(steps, hold, looks)), waited: steps.waited() };
-  } finally {
-    steps.stop();
-  }
-}
-
-/** The first slot of `hold` that is free, one round of `looks` after another, saying by `steps` that all are held, until its signal ends the wait. */
-async function firstFreeSlot(steps: LeaseSteps, hold: Hold, looks: SlotLooks): Promise<FreeSlot> {
-  let taken = await takeFreeSlot(hold, looks);
-  while (taken === null) taken = await takeFreeSlotAfter(steps, hold, looks);
-  return taken;
-}
-
-/** One poll of a wait with `steps`: say that all are held, pause, and try the slots of `hold` again once the cores are booked, as `looks` allows. */
-async function takeFreeSlotAfter(steps: LeaseSteps, hold: Hold, looks: SlotLooks): Promise<FreeSlot | null> {
-  await steps.say();
-  await sleep(hold.pollMs, undefined, { signal: hold.signal });
-  const isBooked = await steps.book();
+/** A holder of slot `index` for `hold`, or null when another process holds the slot. */
+async function tryFreeSlot(hold: Hold, index: number): Promise<ChildProcess | null> {
   hold.signal?.throwIfAborted();
-  return isBooked ? takeFreeSlot(hold, looks) : null;
-}
-
-/** Try each slot of `hold` once that `looks` does not know to be held: the one taken, or null when all are held. */
-async function takeFreeSlot(hold: Hold, looks: SlotLooks): Promise<FreeSlot | null> {
-  for (let index = 0; index < SLOT_COUNT; index += 1) {
-    const holder = await looks.attempt(index, () => startHolder(hold, index));
-    if (holder) return { index, holder };
-  }
-  return null;
+  return isSlotLocked(hold.slotDir, index) ? null : await startHolder(hold, index);
 }
 
 /** Start a holder of `hold` on slot `index`: the holder when it holds the slot, null when another process does. */
 function startHolder(hold: Hold, index: number): Promise<ChildProcess | null> {
   const lockFile = lockFileOf(hold.slotDir, index);
-  const holder = spawnHolder(hold, index);
+  const holder = spawnHolder(hold, [HOLD_SCRIPT, lockFile, hold.tools.flock], index);
+  return saidHeld(holder, lockFile);
+}
+
+/**
+ * Start the watch of the run of named test files that `hold` describes.
+ *
+ * @throws {SuiteSlotRefusal} when it cannot be started
+ */
+async function startNamedWatch(hold: Hold): Promise<ChildProcess> {
+  const holder = spawnHolder(hold, [NAMED_SCRIPT], NAMED_RUN);
+  const held = await saidHeld(holder, "none");
+  if (held === null) throw notTaken(CONFLICT_EXIT, "none");
+  return held;
+}
+
+/** `holder`, once it has said it holds; null when it found the lock of `lockFile` held by another process. */
+function saidHeld(holder: ChildProcess, lockFile: string): Promise<ChildProcess | null> {
   return new Promise((settle, fail) => {
     holder.stdio[3]?.once("data", () => {
       keepUntilExit(holder);
@@ -225,14 +230,13 @@ function notTaken(ending: NodeJS.Signals | number | null, lockFile: string): Sui
 }
 
 /**
- * Spawn the holder of slot `index`, with what `hold` says of the run. It has a process group of its own: a Ctrl-C to the caller's group must not free the slot before the caller has
+ * Spawn the holder of `hold` in `slot`: the shell runs `script` with `positional`, then what the watch is told of the run. It has a process group of its own: a Ctrl-C to the caller's group must not free the slot before the caller has
  * ended. It writes to the caller's stderr, so that whoever reads the run reads why it was ended.
  */
-function spawnHolder(hold: Hold, index: number): ChildProcess {
-  const { label, tools, env, slotDir, maxHoldMs, idleMs, graceMs } = hold;
-  const watched = watchArguments({ pid: process.pid, slot: index, slotDir, label, since: Date.now(), maxHoldMs, idleMs, graceMs });
-  const positional = [lockFileOf(slotDir, index), tools.flock, ...watched];
-  return spawn("/bin/sh", ["-c", HOLD_SCRIPT, HOLDER_NAME, ...positional], { env, detached: true, stdio: ["ignore", "ignore", "inherit", "pipe"] });
+function spawnHolder(hold: Hold, [script, ...positional]: readonly [string, ...string[]], slot: number | typeof NAMED_RUN): ChildProcess {
+  const { label, env, slotDir, maxHoldMs, idleMs, graceMs } = hold;
+  const watched = watchArguments({ pid: process.pid, slot, slotDir, label, since: Date.now(), maxHoldMs, idleMs, graceMs });
+  return spawn("/bin/sh", ["-c", script, HOLDER_NAME, ...positional, ...watched], { env, detached: true, stdio: ["ignore", "ignore", "inherit", "pipe"] });
 }
 
 /** Let this process end while `holder` runs, and end `holder` with it, so that a normal exit frees the slot at once. */
@@ -309,16 +313,6 @@ export function runLow({ command, args, env: environment = process.env, platform
 }
 
 /**
- * Whether every slot of this host is held now, so that a test run started by a process with `environment` would wait.
- * @param environment the environment of the process that would start the test run
- */
-export function allSlotsHeld(environment: Record<string, string | undefined> = process.env): boolean {
-  if (environment.CI || isInsideSlot(environment)) return false;
-  const directory = slotDirectory(environment);
-  return slotHeldByAncestor(directory, SLOT_COUNT) === null && lockedSlots(directory, Array.from({ length: SLOT_COUNT }, (_, index) => index)) === SLOT_COUNT;
-}
-
-/**
  * The hours `report` was asked for by its arguments, or null for arguments it does not know.
  * @param arguments_ the arguments after `report`
  */
@@ -354,15 +348,18 @@ function waitLine(records: string[][]): string {
   return `runs that waited: ${waits.length}${longest}`;
 }
 
+/** How the `slot` column of an ended run reads. */
+const slotWords = (slot: string): string => (slot === NAMED_RUN ? "no slot (named files)" : `slot ${slot}`);
+
 /** The lines about the `records` of `overruns.log`: how many runs were ended, and each. */
 function overrunLines(records: string[][]): string[] {
-  const each = records.map((fields) => `ended at the ceiling: ${fields[0]}, pid ${fields[1]}, slot ${fields[3]}, \`${fields[4]}\``);
+  const each = records.map((fields) => `ended at the ceiling: ${fields[0]}, pid ${fields[1]}, ${slotWords(fields[3])}, \`${fields[4]}\``);
   return [`runs ended at the ceiling: ${records.length}`, ...each];
 }
 
 /** The lines about the `records` of `idle-ends.log`: how many runs were ended for doing nothing, and each. */
 function idleLines(records: string[][]): string[] {
-  const each = records.map((fields) => `ended idle: ${fields[0]}, pid ${fields[1]}, slot ${fields[3]}, \`${fields[4]}\``);
+  const each = records.map((fields) => `ended idle: ${fields[0]}, pid ${fields[1]}, ${slotWords(fields[3])}, \`${fields[4]}\``);
   return [`runs ended idle: ${records.length}`, ...each];
 }
 

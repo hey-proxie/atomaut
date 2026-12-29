@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
-import { idleEndLine, slotSamples } from "./figures.ts";
+import { idleEndLine, slotSamples, suitesHeld } from "./figures.ts";
 import { readSlots } from "./reads.ts";
 
 const scratch = temporaryDirectoryForFile("slot-figures-");
@@ -41,6 +41,7 @@ const figures = (samples: readonly Sample[]): string[] => samples.map(({ labels,
 
 test("with every slot free, each slot reads 0", async () => {
   const { slotDirectory, procDirectory } = machine();
+  for (const slot of [0, 1]) writeFileSync(lockFileOf(slotDirectory, slot), "");
   const reading = await readSlots(slotDirectory, 2, procDirectory);
   assert.deepEqual(figures(slotSamples("host", reading, { at: 1000, last: undefined })), [
     "atomaut_suite_slots_total 2", "atomaut_suite_slots_held 0", "atomaut_suite_slot_waits 0",
@@ -77,4 +78,12 @@ test("only a waiter whose process is still there is counted", async () => {
 test("the line for a run ended idle says the slot, how long it held it and whose it was, at error level", () => {
   assert.equal(idleEndLine(["2026-12-27T20:30:00.000Z", "850946", "192000", "1", "ticket HEY-505 · break-check"]),
     "suite-slots: a run held suite slot 1 idle and was ended after 3m12s in it: ticket HEY-505 · break-check level=error");
+});
+
+test("a slot with no lock file has no series, and the total is how many suites the cores hold at their least", async () => {
+  const { slotDirectory, procDirectory } = machine();
+  const total = suitesHeld({ cores: 16, totalBytes: 64 * 1024 ** 3 });
+  assert.equal(total, 4);
+  const reading = await readSlots(slotDirectory, total, procDirectory);
+  assert.deepEqual(figures(slotSamples("host", reading, { at: 1000, last: undefined })), ["atomaut_suite_slots_total 4", "atomaut_suite_slots_held 0", "atomaut_suite_slot_waits 0"]);
 });

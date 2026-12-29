@@ -14,7 +14,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { lockedSlots, SLOT_COUNT } from "../../suite-slots/suite-slot-record.ts";
+import { lockedSlots, slotNumbersIn } from "../../suite-slots/suite-slot-record.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retireReviewerAndScopes } from "../pool-reviewers/end-reviewer.ts";
 import type { IsDone } from "./end-reviewer-scopes.host.e2e.types.ts";
@@ -28,7 +28,6 @@ const SEAT = `reviewer-${NUMBER}`;
 const SCOPE = `agent-org-run-reviewer_${NUMBER}-${Date.now()}.scope`;
 const SLOTS = new URL("../../suite-slots/suite-slots.ts", import.meta.url).pathname;
 const SLACK_MS = 5000;
-const ALL_SLOTS = Array.from({ length: SLOT_COUNT }).keys().toArray();
 
 const isAlive = (pid: number): boolean => {
   try {
@@ -69,7 +68,7 @@ test("a review ends while a command it started holds a suite slot and ignores SI
     }
   });
   assert.ok(await until(() => existsSync(held), 60_000), "the command runs");
-  assert.equal(lockedSlots(slotDirectory, ALL_SLOTS), 1, "it holds a suite slot");
+  assert.equal(lockedSlots(slotDirectory, slotNumbersIn(slotDirectory)), 1, "it holds a suite slot");
   const pids = execFileSync("sh", ["-c", `cat /sys/fs/cgroup$(systemctl --user show --property=ControlGroup --value ${SCOPE})/cgroup.procs`], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number);
 
   const url = `https://github.com/o/r/pull/${NUMBER}`;
@@ -82,5 +81,5 @@ test("a review ends while a command it started holds a suite slot and ignores SI
   await retireReviewerAndScopes(board, createFakeReviewer(), { pr: url });
   assert.ok(await until(() => pids.every((pid) => !isAlive(pid)), STOP_GRACE_MS + SLACK_MS), "every process of the scope is gone");
   assert.ok(Date.now() - endedAt >= STOP_GRACE_MS, "the detached process lasted until the SIGKILL");
-  assert.ok(await until(() => lockedSlots(slotDirectory, ALL_SLOTS) === 0, SLACK_MS), "its suite slot is free");
+  assert.ok(await until(() => lockedSlots(slotDirectory, slotNumbersIn(slotDirectory)) === 0, SLACK_MS), "its suite slot is free");
 });

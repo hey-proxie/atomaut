@@ -30,8 +30,8 @@ test("a finished holder is named first, with its slot, its command and each wait
   const found = signals({ waiters: [waiter("HEY-235", 34, 1), waiter("HEY-239", 31, 2), waiter("HEY-238", 5, 3)], holders: [holder(0, "HEY-227"), holder(1, "HEY-244")],
     entries: [entry("HEY-227", { phase: "finished" }), entry("HEY-244")] });
   assert.deepEqual(found.map(({ kind, key, reason }) => [kind, key, reason]), [
-    ["long-wait", "HEY-227", "HEY-227 is finished but still holds suite slot 0 (check:changed); HEY-235 has waited 34 min for a slot, HEY-239 31 min"],
-    ["long-wait", "HEY-244", "HEY-244 is running and holds suite slot 1 (check:changed); HEY-235 has waited 34 min for a slot, HEY-239 31 min"],
+    ["long-wait", "HEY-227", "HEY-227 is finished but still holds suite slot 0 (check:changed); HEY-235 has waited 34 min to start a suite, HEY-239 31 min"],
+    ["long-wait", "HEY-244", "HEY-244 is running and holds suite slot 1 (check:changed); HEY-235 has waited 34 min to start a suite, HEY-239 31 min"],
   ]);
   assert.match(found[0].act, /the board ends a finished run's processes within a few minutes; if this item stays, read the board's log/);
   assert.match(found[1].act, /pane\(key: "HEY-244"\)/);
@@ -55,7 +55,7 @@ test("one run that holds both slots is one item", () => {
 test("a holder with no ticket has no key, and the reason gives its pid", () => {
   const [found] = signals({ waiters: [waiter(null, 45, 77)], holders: [holder(0, null, 4242)] });
   assert.equal(found.key, null);
-  assert.equal(found.reason, "a process outside the board (pid 4242) holds suite slot 0 (check:changed); pid 77 has waited 45 min for a slot");
+  assert.equal(found.reason, "a process outside the board (pid 4242) holds suite slot 0 (check:changed); pid 77 has waited 45 min to start a suite");
 });
 
 test("no holder, no item: a slot that is not locked is not a holder", () => {

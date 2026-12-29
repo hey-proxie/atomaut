@@ -22,7 +22,7 @@ export type BoardTurn = Readonly<{ kind: "done"; reached: Reached } | { kind: "a
 export type Estimate = Readonly<{ budget: Budget; why: string }>;
 
 /** A callback that runs when the board is found to say that an ask waits. */
-export type OnWaiting = () => void;
+export type OnWaiting = (reason: string) => void;
 
 /** The jobs and memory that a share of this machine gets. */
 export type JobsAndMemory = Readonly<{ jobs: number; memoryBytes: number }>;
