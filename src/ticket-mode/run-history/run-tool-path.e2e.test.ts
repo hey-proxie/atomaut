@@ -18,7 +18,10 @@ import { briefOf, commandIn, DRAFT, endRun, installedTool, keepSession } from ".
 import type { Made, ToolWords } from "./run-tool-path.types.ts";
 
 /** What `pr:open` prints when `node` runs it from `bin`: the `bin.ts` node ran, and the command. */
-const runPrOpen = ([node, bin]: ToolWords): string => execFileSync(node, [bin, "pr:open"], { encoding: "utf8" }).trim();
+function runPrOpen([node, bin]: ToolWords): string {
+  assert.equal(node, process.execPath, "the command is run by the host's node");
+  return execFileSync(process.execPath, [bin, "pr:open"], { encoding: "utf8" }).trim();
+}
 
 const hookBinIn = (made: Made, key: string): string => {
   const file = join(ticketFolder(made.settings, key), ".claude", "settings.local.json");
