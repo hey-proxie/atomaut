@@ -25,7 +25,7 @@ import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FL
 import { BOARD_FLAG, boardArgvRefusal, boardExisting } from "./row-file/roadmap-and-milestone-checks/board-existing.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "./row-file/roadmap-and-milestone-checks/board-writes.ts";
 import { chooseTracker, createIssue } from "./row-file/roadmap-and-milestone-checks/filing-a-row.ts";
-import { PROMOTE_FLAG } from "./row-file/roadmap-and-milestone-checks/promotion-write.ts";
+import { PROMOTE_FLAG } from "./row-file/roadmap-and-milestone-checks/promotion-write/promote-arguments.ts";
 import { promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks/spec-review.ts";
 import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals/filing-read-back.ts";
 

@@ -12,8 +12,8 @@ import { BACKLOG_STATUS, EPIC_LABEL, READY_STATUS } from "../title-kind-and-labe
 import { boardAndVerify } from "./board-and-verify.ts";
 import type { BoardExistingSeams, BoardingChoice, LaneChoice } from "./board-existing.types.ts";
 import { claimableBodyRefusal, openUnclaimedGate } from "./promotion-gate.ts";
-import { PROMOTE_FLAG } from "./promotion-write.ts";
 import type { ActOutcome } from "./promotion-write.types.ts";
+import { PROMOTE_FLAG } from "./promotion-write/promote-arguments.ts";
 
 /** #3330: the flag that makes this invocation a BOARD of an existing row. */
 export const BOARD_FLAG = "--board=";

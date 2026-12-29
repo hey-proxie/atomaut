@@ -16,7 +16,8 @@ import { githubTicketAdapter, TRACKER as TICKET_TRACKER } from "../../ticket-por
 import { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import { ensureLabelsOn, writeLabelSet } from "./board-writes.ts";
 import { readSpecLintFlag, rowBodyOf } from "./promotion-gate.ts";
-import { promoteFromArgv, promoteRow } from "./promotion-write.ts";
+import { promoteRow } from "./promotion-write.ts";
+import { promoteFromArgv } from "./promotion-write/promote-arguments.ts";
 import type { PromoteAndReviewDependencies, ScoredSpec, SpecReviewDependencies, SpecReviewWrites } from "./spec-review.types.ts";
 
 /**
