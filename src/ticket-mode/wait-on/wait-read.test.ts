@@ -332,3 +332,10 @@ test("HEY-557: a wait on a pull request says what has not happened yet, and ends
   const none = await readWait(PULL_WAIT, { ...seamsOf({}).seams, source: { stateTypes: async (keys) => new Map(keys.map((key) => [key, "started"])), pullStates: async () => new Map() } });
   assert.match((none as ReadFailure).why, /did not say which pull requests the ticket links/);
 });
+
+test("HEY-557: a wait on a pull request of a ticket that is done or canceled says so, not what has not happened", async () => {
+  const completed = await readWait(PULL_WAIT, pullSeams(() => ({}), "completed"));
+  const canceled = await readWait(PULL_WAIT, pullSeams(() => ({}), "canceled"));
+  assert.deepEqual([lineOf(completed), waitText([completed], 0)], ["ticket A11-243 is done", "Waiting on ticket A11-243 (done)"]);
+  assert.deepEqual([lineOf(canceled), waitText([canceled], 0)], ["ticket A11-243 is canceled", "Waiting on ticket A11-243 (canceled)"]);
+});

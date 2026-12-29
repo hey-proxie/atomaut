@@ -204,7 +204,7 @@ function readingsOf(run: Awaited<ReturnType<typeof deadlock>>, source: Source) {
   return { waiterStarts, passes, link, blockersInTracker, isStillWaiting, holdStarts, allowStarts, released };
 }
 
-/** NBF-1 waits for a merge and is in no wait cycle: each run has files of its own. The tracker's read of pull requests fails while `tracker.isDown`. */
+/** NBF-1 waits for a merge and is in no wait cycle: each run has files of its own. The tracker's read of pull requests fails while `reads.isDown`. */
 async function outsideACycle() {
   const fake = tracker();
   const reads = { isDown: true };
@@ -229,4 +229,11 @@ test("HEY-557: outside a wait cycle a run is queued only once a read has said wh
 test("HEY-557: a wait for a ticket to be done records no pull request wait", async () => {
   const run = await queuedFor("done");
   assert.equal(run.entry(WAITER).stoppedForBlocker?.pullWaits, undefined);
+});
+
+test("HEY-557: a run queued behind a pull request wait keeps the deadline its worker gave", async () => {
+  const run = await deadlock(tracker());
+  await run.write(WAITER, { ...waitsFor("opened"), until: new Date(T0 + 3_600_000).toISOString() });
+  await run.pass();
+  assert.deepEqual([run.entry(WAITER).phase, run.entry(WAITER).stoppedForBlocker?.until], ["queued", T0 + 3_600_000]);
 });

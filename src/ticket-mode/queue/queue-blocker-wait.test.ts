@@ -214,7 +214,6 @@ test("HEY-557: a relation written after a decision had ended its wait is broken 
   assert.deepEqual(recorded.brokenBlockers, [{ key: "A11-229", reason: "a person's decision ended the wait", since: 60, by: "decision" }]);
 });
 
-
 const PULL_WAIT = { keys: ["A11-229", "A11-230"], others: [], pullWaits: { "A11-229": { until: "merged" as const }, "A11-230": { until: "opened" as const, mergedBefore: ["p/1"] } } };
 
 const waitingOnPulls = () => requeueBehindBlocker(deadlocked(), "A11-231", { ...PULL_WAIT, now: 50 });
@@ -226,6 +225,7 @@ function deadlocked(): Queue {
   const blockersRead = recordBlockers(queued, new Map([["A11-231", []], ["A11-229", []]]));
   return markRunning(markStarting(blockersRead, "A11-231", { now: 2 }), "A11-231", { workspace: "w1", pane: "w1:p1" });
 }
+
 const dueOf = (queue: Queue, now = 100) => pullWaitsDue(waiterOf(queue), now).map(([key]) => key);
 
 test("HEY-557: the pull request waits due are those on a ticket still waited on and not over, at most once a minute", () => {
