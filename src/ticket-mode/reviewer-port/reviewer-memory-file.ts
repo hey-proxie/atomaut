@@ -6,7 +6,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import type { Blocked, Carried, EntryGuard, HeadKey, Look, MemoryFileRead, MemoryRead, Repost, ReviewerMemory, StartRefusal } from "./reviewer-memory-file.types.ts";
+import { isRecord } from "../../lib/values/is-record.ts";
+import type { Blocked, Carried, EntryGuard, HeadKey, Look, MemoryData, MemoryFields, MemoryFileRead, MemoryRead, Repost, ReviewerMemory, StartRefusal } from "./reviewer-memory-file.types.ts";
 import { isReviewerStart } from "./reviewer-restarts.ts";
 import type { ReviewerStart } from "./reviewer-restarts.types.ts";
 
@@ -71,16 +72,17 @@ function parseReviewerMemory(text: string): MemoryRead {
  *
  * @param data the file, parsed
  */
-function memoryOf(data: any): MemoryRead {
-  const reposts: Record<string, unknown> = data?.reposts ?? {};
-  const rereviewed: unknown = data?.rereviewed ?? [];
-  if (isMalformedMemory(data, reposts, rereviewed)) {
+function memoryOf(data: unknown): MemoryRead {
+  const fields: MemoryFields = isRecord(data) ? data : {};
+  const reposts: unknown = fields.reposts ?? {};
+  const rereviewed: unknown = fields.rereviewed ?? [];
+  if (!isMemoryData(fields, reposts, rereviewed)) {
     throw new Error("not a reviewer memory");
   }
-  return { memory: { heads: new Map(Object.entries(data.heads) as [string, string][]), started: new Set(data.started), resumed: new Set(data.resumed),
-    reposts: new Map(Object.entries(reposts) as [string, Repost][]), rereviewed: new Set(rereviewed as string[]),
-    seen: new Map(entriesOf(data.seen, (at): at is number => typeof at === "number" && Number.isFinite(at))), unclaimed: new Map(entriesOf(data.unclaimed, (reason): reason is string => typeof reason === "string")),
-    looks: new Map(entriesOf(data.looks, isLook)), refusals: new Map(entriesOf(data.refusals, isRefusal)), carried: new Map(entriesOf(data.carried, isCarried)), starts: startsOf(data.starts) }, unreadable: false };
+  return { memory: { heads: new Map(Object.entries(fields.heads) as [string, string][]), started: new Set(fields.started), resumed: new Set(fields.resumed),
+    reposts: new Map(Object.entries(reposts as Record<string, Repost>)), rereviewed: new Set(rereviewed as string[]),
+    seen: new Map(entriesOf(fields.seen, (at): at is number => typeof at === "number" && Number.isFinite(at))), unclaimed: new Map(entriesOf(fields.unclaimed, (reason): reason is string => typeof reason === "string")),
+    looks: new Map(entriesOf(fields.looks, isLook)), refusals: new Map(entriesOf(fields.refusals, isRefusal)), carried: new Map(entriesOf(fields.carried, isCarried)), starts: startsOf(fields.starts) }, unreadable: false };
 }
 
 function entriesOf<T>(value: unknown, isT: EntryGuard<T>): [string, T][] {
@@ -104,11 +106,11 @@ function isCarried(value: unknown): value is Carried {
     && Number.isFinite((value as Carried).at) && ((value as Carried).asked === undefined || Number.isFinite((value as Carried).asked));
 }
 
-/** Whether the parsed `data` is no reviewer memory: `heads` is not a map of strings, `started`, `resumed` and `rereviewed` are not lists of strings, or `reposts` is not a map of well-formed re-posts. PURE. */
-function isMalformedMemory(data: any, reposts: Record<string, unknown>, rereviewed: unknown): boolean {
-  return data === null || typeof data !== "object" || data.heads === null || typeof data.heads !== "object"
-    || Object.values(data.heads).some((head) => typeof head !== "string") || !isStringList(data.started) || !isStringList(data.resumed) || !isStringList(rereviewed)
-    || reposts === null || typeof reposts !== "object" || !Object.values(reposts).every(isRepost);
+/** Whether the parsed `data` is a reviewer memory: `heads` is a map of strings, `started`, `resumed` and `rereviewed` are lists of strings, and `reposts` is a map of well-formed re-posts. PURE. */
+function isMemoryData(data: MemoryFields, reposts: unknown, rereviewed: unknown): data is MemoryData {
+  return data.heads !== null && typeof data.heads === "object"
+    && Object.values(data.heads).every((head) => typeof head === "string") && isStringList(data.started) && isStringList(data.resumed) && isStringList(rereviewed)
+    && reposts !== null && typeof reposts === "object" && Object.values(reposts).every(isRepost);
 }
 
 /** Whether `value` is a list of strings. PURE. */
@@ -117,15 +119,15 @@ function isStringList(value: unknown): value is string[] {
 }
 
 /** Whether `value` is a well-formed re-post record. PURE. */
-function isRepost(value: any): boolean {
-  return value !== null && typeof value === "object" && Number.isSafeInteger(value.attempts) && value.attempts >= 0
+function isRepost(value: unknown): boolean {
+  return isRecord(value) && typeof value.attempts === "number" && Number.isSafeInteger(value.attempts) && value.attempts >= 0
     && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt))
     && (value.since === undefined || Number.isFinite(value.since)) && (value.blocked === undefined || isBlocked(value.blocked));
 }
 
 /** Whether `value` is a well-formed record of a blocked review. PURE. */
-function isBlocked(value: any): value is Blocked {
-  return value !== null && typeof value === "object" && (value.fault === "acceptance" || value.fault === "environment") && typeof value.command === "string" && typeof value.reason === "string"
+function isBlocked(value: unknown): value is Blocked {
+  return isRecord(value) && (value.fault === "acceptance" || value.fault === "environment") && typeof value.command === "string" && typeof value.reason === "string"
     && Number.isFinite(value.at) && (value.asked === undefined || Number.isFinite(value.asked)) && (value.misses === undefined || isStringList(value.misses));
 }
 

@@ -1,5 +1,26 @@
 /** One transcript line read as a record: its JSON, where it starts, its line number and when it was stamped. */
-export type Rec = { start: number; index: number; at: number; record: any };
+export type Rec = { start: number; index: number; at: number; record: TranscriptRecord };
+
+/** One message's usage as a Claude transcript counts it. */
+export type TranscriptUsage = {
+  input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number;
+  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } | null;
+};
+
+/** The usage of one model request as a Codex usage record counts it. */
+export type CodexUsage = { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number };
+
+/** The message of a Claude record. `content` is its text or its blocks. */
+export type TranscriptMessage = { id?: string; model?: string; role?: string; content?: unknown; usage?: TranscriptUsage };
+
+/** What a Codex record carries: its session's directory, a turn's model, a request's usage or what was sent to the model. */
+export type CodexPayload = { cwd?: string; model?: unknown; type?: string; role?: string; response_id?: string; usage?: CodexUsage };
+
+/** One line of a Claude or Codex session file, as far as its readers name it. Nothing is checked, so every field may be left out. */
+export type TranscriptRecord = {
+  type?: string; timestamp?: string; payload?: CodexPayload; message?: TranscriptMessage;
+  isSidechain?: boolean; isCompactSummary?: boolean; isMeta?: boolean;
+};
 
 /** The records and the unreadable lines of a transcript, with where the readable text ends and any unfinished last line begins. */
 export type RecordsRead = { records: Rec[]; unreadable: number[]; end: number; tail: number | null; };
@@ -17,4 +38,4 @@ export type PlacedLine = Readonly<{ line: string; start: number; index: number }
 export type RecordTaker = (record: Rec) => void;
 
 /** One line parsed: its JSON, or why it is not JSON. */
-export type ParsedLine = Readonly<{ record: any }> | Readonly<{ why: string }>;
+export type ParsedLine = Readonly<{ record: TranscriptRecord }> | Readonly<{ why: string }>;

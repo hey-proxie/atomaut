@@ -23,3 +23,6 @@ export type AssistantSaid = { text: string; at: number; };
 
 /** The options of the gate's pause for a tick: the state directory, the canary state and the account. */
 export type PausedNowOptions = { dir?: string; state?: CanaryState; account?: string; };
+
+/** What `herdr agent get` says of a session, as far as its allowance reads it. */
+export type ListedSession = { agent?: string; agent_session?: { value?: unknown } };

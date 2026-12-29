@@ -32,3 +32,6 @@ export type QueuedFields = { id?: unknown; session?: unknown; prompt?: unknown; 
 
 /** The roster file, whose `live` entries are the sessions that are running. */
 export type RosterFile = { live: RosterEntry[] };
+
+/** The fields a queue line or a queued order is asked for, whatever it is: a declared decision, or the id it retires. */
+export type QueueLineRead = { decision?: unknown; delivered?: unknown; dropped?: unknown } | null;

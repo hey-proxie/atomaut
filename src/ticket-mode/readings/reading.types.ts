@@ -12,3 +12,6 @@ export type Fields = Readonly<Record<string, unknown>>;
 
 /** The options of a test reading: the misses it lists, and the fields that change from the example. */
 export type ReadingOfOptions = Readonly<{ misses?: readonly Miss[]; over?: Partial<Reading> }>;
+
+/** The fields of a reading that has been checked against the contract, as it was sent. */
+export type CheckedFields = Omit<Reading, "schema">;

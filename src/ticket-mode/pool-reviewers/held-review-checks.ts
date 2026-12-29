@@ -10,6 +10,7 @@
  * holds the head only when no earlier run gave that job a result, as when the code run itself was cancelled.
  */
 import { isAtLeastAsNew, newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
+import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
@@ -82,8 +83,8 @@ function checksOf(state: ReviewState): Check[] {
 }
 
 /** `entry` of the rollup as a {@link Check}: a check run by its `name`, a commit status by its `context` and `state`. PURE. */
-function checkOfEntry(entry: any): Check {
-  const conclusion = entry?.state === undefined ? normaliseConclusion(entry?.conclusion) : STATUS_CONCLUSIONS[String(entry.state)] ?? null;
+function checkOfEntry(entry: RollupEntry): Check {
+  const conclusion = entry?.state === undefined ? normaliseConclusion(String(entry?.conclusion ?? "")) : STATUS_CONCLUSIONS[String(entry.state)] ?? null;
   const detailsUrl = typeof entry?.detailsUrl === "string" ? entry.detailsUrl : null;
   return { name: String(entry?.name ?? entry?.context ?? ""), conclusion, detailsUrl, startedAt: entry?.startedAt, completedAt: entry?.completedAt };
 }

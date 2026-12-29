@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { CancellableCheck, CheckRollup, CheckRunEntry, NamedCheckRun, NewestRun, RunAddress, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
+import type { CancellableCheck, CheckRollup, CheckRunEntry, NameableRun, Named, NewestRun, RunAddress, RunStamp, StampedTimes } from "./newest-check-run.types.ts";
 
 /** A run still in flight reports this rather than null, so it must not be read as a completion time. */
 export const ZERO_DATE = "0001-01-01T00:00:00Z";
@@ -43,8 +43,8 @@ export function newestConclusionOf(rollup: CheckRunEntry[], name: string): strin
  * back has passed that filter. Typing it as optional would describe what the input might be, not what the output is.
  * @param rollup the check runs of one head, superseded ones included
  */
-export function newestPerName(rollup: CheckRunEntry[] | null = []): NamedCheckRun[] {
-  const best = new Map<string, NamedCheckRun>();
+export function newestPerName<T extends NameableRun>(rollup: T[] | null = []): Named<T>[] {
+  const best = new Map<string, Named<T>>();
   const checks = rollup ?? [];
   for (const check of checks) {
     if (isNamed(check)) keepIfNewest(best, check);
@@ -52,9 +52,9 @@ export function newestPerName(rollup: CheckRunEntry[] | null = []): NamedCheckRu
   return best.values().toArray();
 }
 
-const isNamed = (check: CheckRunEntry): check is NamedCheckRun => Boolean(check?.name);
+const isNamed = <T extends NameableRun>(check: T): check is Named<T> => Boolean(check?.name);
 
-function keepIfNewest(best: Map<string, NamedCheckRun>, check: NamedCheckRun): void {
+function keepIfNewest<T extends NameableRun>(best: Map<string, Named<T>>, check: Named<T>): void {
   const seen = best.get(check.name);
   if (!seen || isAtLeastAsNew(check, seen)) best.set(check.name, check);
 }

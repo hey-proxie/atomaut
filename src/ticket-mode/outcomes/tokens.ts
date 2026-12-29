@@ -4,8 +4,9 @@
  */
 
 import type { Tokens } from "./index.types.ts";
+import type { TranscriptUsage } from "./jsonl-records.types.ts";
 
-export function tokensOf(usage: any): Tokens {
+export function tokensOf(usage?: TranscriptUsage): Tokens {
   const split = usage?.cache_creation;
   const written = usage?.cache_creation_input_tokens ?? 0;
   return {

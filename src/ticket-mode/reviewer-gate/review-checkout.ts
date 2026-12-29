@@ -58,10 +58,8 @@ export function reviewRepositoryRootOf(session: string): ReviewRepositoryRootAns
   if (instance === null || instance.key === "") return { repoRoot: REPO_ROOT };
   const declared = codeRepositoryOf(instance.key);
   const cloned = reviewCloneOf(instance.key);
-  if (declared === null || "refusal" in cloned) {
-    const why = declared === null ? `the project declares no code repository for key \`${instance.key}\`` : String((cloned as any).refusal);
-    return noReviewCheckoutFor(session, instance.key, why);
-  }
+  if (declared === null) return noReviewCheckoutFor(session, instance.key, `the project declares no code repository for key \`${instance.key}\``);
+  if ("refusal" in cloned) return noReviewCheckoutFor(session, instance.key, String(cloned.refusal));
   return { repoRoot: cloned.clone };
 }
 

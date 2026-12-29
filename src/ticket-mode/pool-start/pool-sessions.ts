@@ -8,7 +8,7 @@ import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.
 import { sessionToResume, talkSession } from "../pool-prepare/pool-prepare.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { holdForSession, runOf } from "../queue/queue-transitions.ts";
-import type { LeftoverClosing, Occupant, Refusal, SessionHold, SessionHolding, SessionRun } from "./pool-sessions.types.ts";
+import type { LeftoverClosing, ListedSeatAgent, ListedWorkspace, Occupant, Refusal, SessionHold, SessionHolding, SessionRun } from "./pool-sessions.types.ts";
 
 /** An agent's statuses that mean it is not doing anything: its workspace is a leftover, and is closed. Any other status (working, blocked on a person) holds the start back. */
 const LEFTOVER: ReadonlySet<string> = new Set(["idle", "done", "unknown"]);
@@ -217,7 +217,7 @@ async function listOccupants(context: PoolContext): Promise<Occupant[] | null> {
  * The workspace herdr lists as an occupant: its id, its label and its agent's status; no agent name or session, as the workspace's own list carries none.
  * @param w the workspace herdr listed, already known to name its id
  */
-function occupantOfWorkspace(w: any): Occupant {
+function occupantOfWorkspace(w: ListedWorkspace): Occupant {
   return { workspace: String(w.workspace_id), label: String(w.label ?? ""), name: null, session: null, status: String(w.agent_status ?? "unknown") };
 }
 
@@ -226,7 +226,7 @@ function occupantOfWorkspace(w: any): Occupant {
  * @param known the occupants read so far, by workspace id, updated in place
  * @param agent the agent herdr listed, already known to name its workspace
  */
-function mergeAgent(known: Map<string, Occupant>, agent: any): void {
+function mergeAgent(known: Map<string, Occupant>, agent: ListedSeatAgent): void {
   const before = known.get(String(agent.workspace_id));
   known.set(String(agent.workspace_id), { workspace: String(agent.workspace_id), label: before?.label ?? "", name: typeof agent.name === "string" ? agent.name : null,
     session: typeof agent.agent_session?.value === "string" ? agent.agent_session.value : null, status: String(agent.agent_status ?? before?.status ?? "unknown") });
