@@ -30,7 +30,7 @@ import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.t
 import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startedWords, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
 import { retireReviewerAndScopes } from "./end-reviewer.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage/waiting-for-review.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { Ask, Asked, DecisionsSince, HandReview, LostTurnOption, RestartableOption, RestartOption } from "./pool-review-by-hand.types.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isBodyChangedSinceReview, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";

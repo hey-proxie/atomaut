@@ -23,7 +23,7 @@ import { answerableReview, canBeAnswered, decisionVerdict, earlierBlock, replyAu
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { bodyDigest } from "./body-digest.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage/waiting-for-review.ts";
 import type { Allowance, AnswerAgainst, AnsweredStart, AnswerWords, EditAgainst, LookMaker, RepliesAfterQuery, RepliesAndAnswers, ReplyQuery, RereviewQuery, RereviewRecord, ReviewAnswerState, ReviewerAtHead, ReviewsToAnswer, RoundAnswer } from "./rereview-starts.types.ts";
 import { bodyOf, briefOf, changedLines, decisionsChangeSince, isStillBlockedAt, rememberReviewers, rereviewBrief, rereviewKey, startWith } from "./reviewer-start-attempts.ts";
 import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";

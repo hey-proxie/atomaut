@@ -22,7 +22,8 @@ import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.t
 import { canBeAnswered, earlierBlock, earlierReviewWord, isReviewPostedAt, isReviewPostedSince, newestReviewOn, reviewVerdict, reviewWordAt, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { closeReviewer } from "./end-reviewer.ts";
 import { judgeQuestion, owedPartOf } from "./pool-answered-question.ts";
-import { isWaitingOnlyForReview, rerunCoveredRefusal, startedUnsettledWords } from "./pool-approval-coverage.ts";
+import { rerunCoveredRefusal } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview, startedUnsettledWords } from "./pool-approval-coverage/waiting-for-review.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { repliesAfter, sayOnce, startedOf } from "./rereview-starts.ts";
