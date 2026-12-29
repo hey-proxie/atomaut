@@ -35,10 +35,12 @@ export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-c
 import { reportClosedDebris, reportInvisibleRows, reportLabelless } from "../ready-label-audit/reachability-and-debris.ts";
 export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
 export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
-import { reportCoverageTrackerDisagreement, reportGuidanceDrift, reportReleaseDrift } from "../ready-label-audit/coverage-and-filing-checks.ts";
+import { reportCoverageTrackerDisagreement } from "../ready-label-audit/coverage-and-filing-checks.ts";
+import { reportGuidanceDrift } from "../ready-label-audit/coverage-and-filing-checks/guidance-drift.ts";
+import { reportReleaseDrift } from "../ready-label-audit/coverage-and-filing-checks/release-drift.ts";
 import { reportAlreadyMerged, reportSoleUnmergedCloser } from "../ready-label-audit/merged-closer-checks.ts";
 import { reportUnattributableClosedRows } from "../ready-label-audit/provenance-checks.ts";
-export {readRowFilingDocument} from "../ready-label-audit/coverage-and-filing-checks.ts";
+export { readRowFilingDocument } from "../ready-label-audit/coverage-and-filing-checks/guidance-drift.ts";
 import { reportNewUmbrellaEdges, reportProseBlockers } from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
