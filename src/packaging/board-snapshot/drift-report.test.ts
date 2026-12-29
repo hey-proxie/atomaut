@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { fetchBoardItems } from "../../board/board-snapshot.ts";
+import { fetchBoardItems } from "../../board-snapshot/board-items-read.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { board, onBoard } from "./board-snapshot-fixture.ts";
 import type { ChunkListener, Restore, Step } from "./drift-report.types.ts";

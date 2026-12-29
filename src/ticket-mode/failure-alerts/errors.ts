@@ -6,7 +6,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { AskedResponse, ErrorsAsk, ErrorsRead, FailedUnit, QueryPair, Reading, RepeatedError } from "./errors.types.ts";
+import type { AskedResponse, ErrorsAsk, ErrorsRead, FailedUnit, QueryPair, Reading, ReadThrough, RepeatedError, StorePost } from "./errors.types.ts";
 
 /** A line that ends with an error code (`error-line.ts`) is counted under `error=<code>`, not under its words. The rules and the dashboard hold this same text. */
 export const CODE_KIND = "| extract_regexp \" error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$\" from _msg | format if (code:*) \"error=<code>\" as kind";
@@ -24,10 +24,10 @@ export const isName = (value: string): boolean => /^[A-Za-z0-9_.@:\\-]+$/.test(v
 /** The filter that holds a line's `field` to exactly `value`, with a space before it, or nothing when no value is given. */
 export const exactFilter = (field: string, value: string | undefined): string => (value === undefined ? "" : ` ${field}:=${JSON.stringify(value)}`);
 
-/** What the store at `logs` holds for `ask`, read within `readMs`. The queries run one after the other, so that one read cannot refuse itself. */
-export async function readErrors(logs: string, ask: ErrorsAsk, readMs: number = READ_MS): Promise<ErrorsRead> {
+/** What the store at `logs` holds for `ask`, read within `readMs` through `post` when given. The queries run one after the other, so that one read cannot refuse itself. */
+export async function readErrors(logs: string, ask: ErrorsAsk, { readMs = READ_MS, post }: ReadThrough = {}): Promise<ErrorsRead> {
   const queries = queriesOf(ask);
-  const reading = { logs, sinceMs: ask.sinceMs, signal: AbortSignal.timeout(readMs) };
+  const reading = { logs, sinceMs: ask.sinceMs, untilMs: ask.untilMs, signal: AbortSignal.timeout(readMs), post };
   const failed = await storeRows(reading, queries.failedUnits);
   const errors = await storeRows(reading, queries.errors);
   return { since: ask.sinceMs, failedUnits: failed.map(failedUnitOf), errors: errors.map(errorOf) };
@@ -81,12 +81,17 @@ function shortOfMemory(times: number): Error {
   return new Error(`it is short of memory and refused the query ${times === 1 ? "once" : `${times} times`}. Run this again in a minute, or ask for a shorter time (since).`);
 }
 
-/** One try of `query` against the store at `logs`, over the lines since `sinceMs`, to `untilMs` when given, given up at `signal`. */
-async function asked({ logs, sinceMs, untilMs, signal }: Reading, query: string): Promise<AskedResponse> {
+/** One try of `query` against the store at `logs`, over the lines since `sinceMs`, to `untilMs` when given, sent through `post` and given up at `signal`. */
+async function asked({ logs, sinceMs, untilMs, signal, post = posted }: Reading, query: string): Promise<AskedResponse> {
   const body = new URLSearchParams({ query, start: new Date(sinceMs).toISOString(), ...(untilMs !== undefined && { end: new Date(untilMs).toISOString() }) });
-  const response = await fetch(`${logs}/select/logsql/query`, { method: "POST", body, signal });
-  return { response, text: await response.text() };
+  return post(`${logs}/select/logsql/query`, body, signal);
 }
+
+/** The whole answer to `body` posted to `url`, given up at `signal`. */
+const posted: StorePost = async (url, body, signal) => {
+  const response = await fetch(url, { method: "POST", body, signal });
+  return { response, text: await response.text() };
+};
 
 const LINE_CHARS = 200;
 const cut = (text: string): string => (text.length <= LINE_CHARS ? text : `${text.slice(0, LINE_CHARS)}…`);

@@ -15,6 +15,9 @@ import type { BoardComment } from "./tracker-reads.types.ts";
 
 const ME: Assignee = { id: "fake-me", name: "Fake Person" };
 
+/** The state types of a ticket that has not started (contract 1.13): what `labelled` lists. */
+const NOT_STARTED = new Set(["backlog", "unstarted"]);
+
 /** What `texts` gives of `ticket`. PURE. */
 const textOf = (ticket: Ticket): TicketText => ({ description: ticket.description, updatedAt: ticket.updatedAt ?? EPOCH, priority: ticket.priority });
 
@@ -136,6 +139,20 @@ export function projectReadsOf(held: Tickets): Required<Pick<TicketSource, "proj
     async search(text, options = {}) {
       const term = text.trim().toLowerCase();
       return term === "" ? [] : (options.closed === true ? every() : open()).filter(({ key, title }) => (options.alike === true && options.closed !== true) || key.toLowerCase() === term || title.toLowerCase().includes(term));
+    },
+  };
+}
+
+/**
+ * Contract 1.13's `labelled`: the tickets that carry the label and have not started, in the order they were seeded. The call is recorded in `calls`, as the reads are.
+ * @param held the tickets the fake holds, each with its state's type
+ * @param calls the list the call is recorded in
+ */
+export function labelledReadOf(held: Tickets, calls: string[]): Required<Pick<TicketSource, "labelled">> {
+  return {
+    labelled: async (label) => {
+      calls.push(`labelled ${label}`);
+      return held.values().filter((entry) => NOT_STARTED.has(entry.statusType) && (entry.ticket.labels ?? []).some((each) => each.name === label)).map(({ ticket, statusType }) => ({ ...ticket, statusType })).toArray();
     },
   };
 }

@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 
-import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../../board/board-gates.ts";
+import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../../board-data/board-gates.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { GateRecord, VerdictLine } from "./board-gate-source.types.ts";
 

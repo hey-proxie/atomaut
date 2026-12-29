@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { fetchBoardItems } from "../../board/board-snapshot.ts";
+import { fetchBoardItems } from "../../board-snapshot/board-items-read.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { board, failedProcess, onBoard, readyOffBoard } from "./board-snapshot-fixture.ts";
