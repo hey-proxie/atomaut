@@ -28,10 +28,17 @@ export function editRepository(given: string[], git: CommandRead): EditRepositor
   if (long.length === 1 && short.length === 0) return { rest: given };
   const named = long.at(-1) ?? short.at(-1)?.replace(HOST_PREFIX, "");
   if (named !== undefined) return { rest: [...others, "--repo", named] };
-  const own = remoteSlugOf(git);
+  const own = remoteSlugOf(readableOrigin(git));
   if (own === undefined) return { refusal: UNKNOWN_REPOSITORY };
   return { rest: own.toLowerCase() === REPO.toLowerCase() ? given : [...given, "--repo", own] };
 }
+
+/**
+ * `git` whose `origin` address is written as {@link remoteSlugOf} reads it: the host in lower case, no port in an `ssh://` address, and no
+ * closing slash. An `edit` of such a checkout was sent before it read `origin`, and `create` reads `origin` as it did.
+ */
+const readableOrigin = (git: CommandRead): CommandRead => (arguments_) => git(arguments_).trim()
+  .replace(/github\.com/i, "github.com").replace(/^(ssh:\/\/[^/]*github\.com):\d+/, "$1").replace(/\/$/, "");
 
 /** `given` split into the values of `--repo`, the values of `-R`, and every other argument. */
 function repositoriesNamed(given: readonly string[]): NamedRepositories {
