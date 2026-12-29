@@ -134,7 +134,7 @@ function boardStateOf(dependencies: PoolDependencies, store: QueueStore, seams: 
  */
 function fleetReadsOf(dependencies: PoolDependencies, settings: TicketSettings): FleetReads {
   const { fleetJobStatus = fleetJobStatusVia({ command: settings.fleetCommand }), fleetLeases = fleetLeasesVia({ command: settings.fleetCommand }), fleetRetryPause } = dependencies.waitSeams ?? {};
-  return sharedFleetReads({ fleetJobStatus, fleetLeases }, fleetRetryPause);
+  return sharedFleetReads({ fleetJobStatus, fleetLeases, fleetTrial: dependencies.fleetTrial }, fleetRetryPause);
 }
 
 /**
