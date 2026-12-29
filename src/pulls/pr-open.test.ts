@@ -39,7 +39,7 @@ test("a create GitHub refuses for a rate limit is exit 1, nothing sent, with the
 test("THROUGH THE DEFAULT `run`: the code host's runner is asked for the terminal and the variable the wrapper refuses a create without", () => {
   const asked: AskedRun[] = [];
   const base = createFakeCodeHost();
-  substituteCodeHost({ ...base, rows: { ...base.rows, runnerWith: (request: any) => (arguments_: readonly string[]) => {
+  substituteCodeHost({ ...base, rows: { ...base.rows, runnerWith: (request) => (arguments_: readonly string[]) => {
     asked.push({ request, args: arguments_ });
     throw new Error("refused");
   } } });
