@@ -30,7 +30,7 @@ const mergedRun = (key: string): Entry =>
   ({ ticket: { key }, phase: "finished", partial: "more work", declared: {}, outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: PULL }] }, pullStates: { [PULL]: "merged" } }) as unknown as Entry;
 
 /** The plan files each ticket holds, by name, with each one's text. */
-const HELD: Readonly<Record<string, readonly (readonly [string, string])[]>> = { "NBF-1": [["a-plan.md", stamped(3, OLDER)], ["b-plan.md", stamped(2, NEWER)]], "NBF-2": [] };
+const HELD: Readonly<Record<string, readonly (readonly [string, string])[]>> = { "NBF-1": [["a-plan.md", stamped(3, OLDER)], ["b-plan.md", stamped(2, NEWER)]], "NBF-2": [["notes.md", stamped(1, NEWER)]] };
 
 /** A download of the {@link HELD} plans of ticket `key` into `directory`. */
 const downloadHeld = async ({ key }: TicketKey, directory: string): Promise<string[]> => HELD[key].map(([name, text]) => {
@@ -41,7 +41,7 @@ const downloadHeld = async ({ key }: TicketKey, directory: string): Promise<stri
 /** A download the tracker refuses. */
 const downloadRefused = async (): Promise<never> => { throw new Error("the tracker is down"); };
 
-test("HEY-587: a merged partial pull request's steps are counted from the current plan, and a ticket with no plan counts none", async () => {
+test("HEY-587: a merged partial pull request's steps are counted from the current plan, and a ticket with no plan file counts none", async () => {
   let queue = { entries: [mergedRun("NBF-1"), mergedRun("NBF-2")] } as unknown as Queue;
   const context = { settings: { plan: "plan", stateDir: temporaryDirectory("plan-steps-") }, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, source: { download: downloadHeld } } as unknown as PoolContext;
   await readPlanSteps(context);
