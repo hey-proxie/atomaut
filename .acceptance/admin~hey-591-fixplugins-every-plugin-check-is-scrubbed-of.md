@@ -2,7 +2,7 @@ Every plugin check's words pass one place (`checkTargets` in `src/plugins/health
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/plugins/stored-secrets.test.ts src/plugins/health-read.test.ts src/plugins/active.test.ts src/ticket-mode/plugin-settings/plugins-api-redaction.test.ts src/ticket-mode/plugin-settings/plugins-api.test.ts src/ticket-mode/request-threads/plugin-changes.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/plugins/stored-secrets.test.ts src/plugins/health-read.test.ts src/plugins/active.test.ts src/ticket-mode/plugin-settings/plugins-api-redaction.test.ts src/ticket-mode/plugin-settings/plugins-api.test.ts src/ticket-mode/request-threads/plugin-changes.test.ts src/plugins/messaging-state.test.ts src/ticket-mode/board-server/serve-ticket-only-config.e2e.test.ts
 ```
 
 Mutation: make `cutOut` in `src/plugins/stored-secrets.ts` return the sentence unchanged, and the `HEY-591` tests of `plugins-api-redaction.test.ts` fail.
