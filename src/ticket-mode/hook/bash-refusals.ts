@@ -24,7 +24,7 @@ import { FILING_FILE } from "../run-filing/file.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { canWriteBoardFile, namesPattern } from "../shell-reading/board-file-writes.ts";
 import type { RunPlace } from "../shell-reading/board-file-writes.types.ts";
-import { ASKED_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, TALK_FILE, WAITING_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
+import { ASKED_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, HELD_PULLS_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, TALK_FILE, WAITING_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import type { Refusal } from "./refusal.types.ts";
 
 /**
@@ -48,7 +48,7 @@ export const BASH_REFUSALS: readonly Refusal[] = [
  * its one automatic retry are the board's (A11-207): a planner that wrote the first could lift its own check, and one that wrote the second could skip the retry. The same goes for the list of paths other
  * tickets hold and the mark of the retry made for a folder claim (A11-212). The local review's mark and its record are the pool's and `ticket:review-local`'s (A11-440): a worker that wrote either could lift `pr:open`'s check. The filing ledger is the board's (A11-554): a worker that wrote it could lift its own findings' dedupe and spend the day's cap. So are the held filings and the person's marks on them (HEY-160): a worker that wrote either could release its own finding past the cap, or dismiss another's.
  */
-const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE, UNCONFIRMED_MOVES_FILE, MOVED_TICKETS_FILE];
+const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, HELD_PULLS_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE, UNCONFIRMED_MOVES_FILE, MOVED_TICKETS_FILE];
 export const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
   why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool. The board's own database in its tickets folder is the board's alone, and is read with \`sqlite3 -readonly\`` };
 
@@ -64,7 +64,7 @@ export const BOARD_KEY_REFUSAL: Refusal = { pattern: new RegExp(String.raw`(?<![
 export const BOARD_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/queue\/[^\s/'"]+\/[a-z-]+|\/api\/tracker\/(?:tickets\b|[^\s/'"]+\/(?:comment|state|link|unlink|move)\b)|\/api\/after-merge\/[^\s/'"]+\/[^\s/'"]+\/check-now(?![\w.-])/,
   why: "the board's queue actions and tracker writes are the person's, and the answer and decision routes alone write a ticket's Decisions; so is the check_now route of an After-merge check" };
 /** The board's pull request routes (A11-477, A11-506, HEY-5): a run never reads a pull request through the person's key, nor closes, arms or reviews one. Only these paths, so a repository's own `api/pulls/` files are let through. */
-export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:record|unqueued|close|arm|disarm|rerun|rebase|review|follow|followed)(?=[?#'"\s\\]|$)/, why: "the board's pull request routes are the person's: a run never closes, arms, reruns, rebases, reviews or follows a pull request through the board" };
+export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:record|unqueued|close|arm|disarm|rerun|rebase|review|follow|followed|hold|release)(?=[?#'"\s\\]|$)/, why: "the board's pull request routes are the person's: a run never closes, arms, reruns, rebases, reviews, follows, holds or releases a pull request through the board" };
 /** A board route path of `routes` (an alternation), called at an address as {@link BOARD_HOST_ROUTE_REFUSAL} says. PURE. */
 const calledRoute = (routes: string): RegExp => new RegExp(String.raw`(?::\d+|:\$\{?\w+\}?|localhost|127\.0\.0\.1)\/api\/(?:${routes})(?=[?#'"\s\\]|$)`);
 /**

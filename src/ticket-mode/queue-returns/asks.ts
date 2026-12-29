@@ -6,7 +6,7 @@ import { personHoldWords } from "../../holds/person-hold.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
-import { handHoldWords, reviewNoteOf } from "../merge-holds/person.ts";
+import { reviewNoteOf, standingHoldWords } from "../merge-holds/person.ts";
 import { readPersonHold } from "../merge-holds/person-read.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -35,7 +35,7 @@ async function hostFailure(context: PoolContext, url: string, { groupCommit }: Q
 
 /** Why a review's or a person's hold on the pull request at `url`, or one that cannot be read through `context`, stops an ask of the arm bot, or null. A person's is read fresh, just before the ask. */
 export async function holdRefusal(context: PoolContext, url: string): Promise<string | null> {
-  const recorded = handHoldWords(context.settings.stateDir, url) ?? reviewNoteOf(context.settings.stateDir, url);
+  const recorded = standingHoldWords(context.settings.stateDir, url) ?? reviewNoteOf(context.settings.stateDir, url);
   return recorded ?? personRefusal(context, url);
 }
 

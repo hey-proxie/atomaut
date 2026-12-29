@@ -17,6 +17,7 @@ import { askAtHead, withAsks } from "./ask.ts";
 import type { AskHold } from "./ask.types.ts";
 import { holdChanges } from "./decide.ts";
 import type { HoldChanges, Holds } from "./decide.types.ts";
+import { recordPurposeEnded, takeInHeldPulls } from "./on-purpose.ts";
 import type { Watched } from "./person.types.ts";
 import { readPersonHold } from "./person-read.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
@@ -63,6 +64,7 @@ export async function sweepAfterRunning(context: PoolContext): Promise<void> {
 /** Place and lift what the queue of `context` and its people ask, or null when there is nothing to do, so a quiet pass takes no turn of the event loop. */
 export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   if (!canHold(context)) return null;
+  takeInHeldPulls(context);
   const held = recordedHolds(context.settings.stateDir);
   const answers = readAnswers(context.settings.stateDir);
   if (held === null || answers === null) return null;
@@ -154,7 +156,9 @@ async function placed(context: HoldingContext, { url, key }: Watched): Promise<v
 
 /** Drop the record of `context` on the merged pull request at `url`, telling a person first when a review's hold did not take. */
 async function forgetMerged(context: PoolContext, url: string): Promise<void> {
-  if (recordedHolds(context.settings.stateDir)?.[url]?.review !== undefined && !(await didTellIfMergedSentBack(context, url))) return;
+  const hold = recordedHolds(context.settings.stateDir)?.[url];
+  if (hold?.review !== undefined && !(await didTellIfMergedSentBack(context, url))) return;
+  if (hold?.onPurpose !== undefined) recordPurposeEnded(context, { key: hold.key, url });
   amendHolds(context.settings.stateDir, (holds) => without(holds, url));
 }
 
@@ -203,10 +207,10 @@ async function lifted(context: HoldingContext, url: string): Promise<void> {
 const isKeepingItsLabel = (context: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
   isHeldBeyondRounds(context, url) && (read === "untold" || read.state === "open");
 
-/** Whether the record of `context` has a hold on `url` that no round ends: `disarm`'s, a review's or an ask's. */
+/** Whether the record of `context` has a hold on `url` that no round ends: `disarm`'s, a purpose's, a review's or an ask's. */
 function isHeldBeyondRounds(context: PoolContext, url: string): boolean {
   const hold = recordedHolds(context.settings.stateDir)?.[url];
-  return hold?.byHand !== undefined || hold?.review !== undefined || hold?.ask !== undefined;
+  return hold?.byHand !== undefined || hold?.onPurpose !== undefined || hold?.review !== undefined || hold?.ask !== undefined;
 }
 
 /** The person's hold `context` has on record for `url`, as text to compare. */

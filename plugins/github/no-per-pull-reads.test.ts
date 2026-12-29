@@ -19,6 +19,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "merge-flow/merge-flow.ts": "the merge bot's file on a head (`refs/pull/<n>/head`), asked through `PullSnapshots.headHoldsMergeBot`, which asks once per head",
   "pulls/merged-findings.ts": "the diff of a merged pull request: the REST read of `pulls/<n>` asked for a diff, through the conditional reads, so it costs nothing after the first (a diff is content, not state, and is not in a snapshot)",
   "pulls/pull-merge.ts": "`readPullMerge` (HEY-171), done on an event: one `gh pr view` for the state, the merge time and the merge commit of a finished run's pull request, at most every ten minutes for each pull request and once for each merge the run log holds, where the snapshot holds neither the time nor the commit",
+  "pulls/set-draft.ts": "`setDraft` (HEY-561), done on an event: one `gh pr view` for the draft state right after it was changed, which a snapshot taken before the write cannot answer",
   "closed-work.ts": "`readClosedWork`, done on an event: read once for a pull request that was closed",
   "stack/stack-merge.ts": "`stackMergeFactsOf`, done on an event: read for the approved and green pull requests of a stack",
   "merge-flow/equal-patch-approval.ts": "`readEqualPatchApproval` (A11-482), done on an event: read only for a settled head with no review whose reviewer's approval sits at another commit, once per head when it answers and at most every five minutes when it cannot (its reviews, base and diffs are not in a snapshot)",
