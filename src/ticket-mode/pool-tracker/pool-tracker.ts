@@ -2,7 +2,7 @@
 /** The tracker's view of the queue: refreshing what it says, completing merged tickets, and retargeting stacked pull requests. */
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { RetargetRequest } from "../../plugins/contracts/code-host.types.ts";
+import type { RetargetRequest } from "../../plugins/contracts/code-host/pull-writes.types.ts";
 import { noteAfterMerge } from "../after-merge/list-comment.ts";
 import { syncAfterMergeChecks } from "../after-merge/sweep.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";

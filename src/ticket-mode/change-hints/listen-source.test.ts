@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
+import type { PullListener } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { MAX_LISTENERS } from "./event-source.ts";
 import type { EventSourceSetting, ReceiverState } from "./event-source.types.ts";
 import { hintedBoard, settled } from "./fixture.ts";

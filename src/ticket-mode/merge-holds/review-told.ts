@@ -4,7 +4,7 @@
  * @module
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";

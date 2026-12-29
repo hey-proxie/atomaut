@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-queue.ts";
 import { present } from "../../lib/present.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
+import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { Act, TakenLog } from "./fixture.types.ts";
 

@@ -1,7 +1,9 @@
 // @ts-check
 import { fileURLToPath } from "node:url";
 
-import type { CodeHost, PullListener, VerdictDoor } from "../contracts/code-host.types.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { PullListener } from "../contracts/code-host/pull-reads.types.ts";
+import type { VerdictDoor } from "../contracts/code-host/review.types.ts";
 import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./checks/code-host-ci.ts";
 import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
 import type { FakeHost } from "./code-host.types.ts";

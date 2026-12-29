@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

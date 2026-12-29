@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

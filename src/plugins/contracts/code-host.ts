@@ -1,6 +1,7 @@
 // @ts-check
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.types.ts";
-export type { CodeHost, QueueFailure, QueueFailureJob } from "./code-host.types.ts";
+export type { CodeHost } from "./code-host.types.ts";
+export type { QueueFailure, QueueFailureJob } from "./code-host/merge-queue.types.ts";
 export type { BranchCiRun, CiJob, CiRun, RunArtifact, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";
 export type { CheckProgress, FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision, RunningCheck } from "./code-host-pull-feedback.types.ts";
 export type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperFile, WrapperInputs, WrapperWrite } from "./code-host-wrapper.types.ts";

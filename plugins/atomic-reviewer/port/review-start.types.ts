@@ -1,5 +1,5 @@
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import type { ReviewBrief, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import type { ReviewerGate } from "../../../src/plugins/manifest.types.ts";

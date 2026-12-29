@@ -1,4 +1,4 @@
-import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
+import type { DependencyPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 
 /** The group pull request to read: its repository, the pull request, its group, and the account the board acts as (whose feedback is not read). */
 export type GroupPull = Readonly<{ repository: string; pull: DependencyPull; group: string; self: string }>;
