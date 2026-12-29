@@ -35,3 +35,7 @@ test("HEY-439: the check blocks nothing", () => {
 test("HEY-505: an exit of 3 asks for the command to be corrected once, and still blocks nothing", () => {
   assert.deepEqual(unsaid("An exit of 3 means the test command failed or ran no test with no fault in place", "correct the command and run it once more", "quote its first line and carry on"), []);
 });
+
+test("HEY-575: a chosen set is complete, and the worker does not work round the limit", () => {
+  assert.deepEqual(unsaid("A run tries at most 60 faults", "`atomaut.breakCheckFaults`", "the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it", "a second file tries any you still need"), []);
+});

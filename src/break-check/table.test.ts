@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Choice } from "./choice.types.ts";
 import type { Outcome, Tried } from "./index.types.ts";
 import { progressWords, reportOf, resultWords, stoppedWords } from "./table.ts";
 
@@ -67,4 +68,31 @@ test("HEY-533: the line stands above the table, a command given whole is the tes
   assert.match(report, /^Tests mostly wait \(50% of their time\).*the test command \(5 s of 10 s\)\. .*\n\| Where/);
   assert.equal(waitLine([wait(["a"], 4.9, 10)]), undefined);
   assert.equal(waitLine([]), undefined);
+});
+
+const left = (count: number) => Array.from({ length: count }, (_, start) => ({ ...tried({ kind: "caught" }).fault, words: `left ${start}`, start }));
+const chosenResults = (choice: Choice) => ({ tried: [tried({ kind: "not-caught", isSkipped: false }), tried({ kind: "not-run", why: "x" })], alreadyFailing: [], problems: [], choice });
+const chosenReport = (choice: Choice): string => reportOf(chosenResults(choice), 4 * GB, []);
+
+test("HEY-575: a line above the table says how many faults there were, how many were chosen and how, and the last line has both numbers", () => {
+  const report = chosenReport({ total: 4, files: 2, filesLeft: 0, isByLines: true, notChosen: left(2) });
+  assert.ok(report.startsWith("4 faults can be made in 2 changed files. 2 were chosen, the most a run tries here: one for each file, the rest by how many lines of it changed. The choice is the same for the same change, and it is complete: the other 2 need no run.\n\n| Where |"), report);
+  assert.ok(report.endsWith("break-check: 4 faults, 2 chosen, 1 tried, 0 caught, 1 not caught, 1 not reached."), report);
+  assert.ok(!report.includes("not chosen"), "the change's own faults that were not chosen get no row");
+});
+
+test("HEY-575: with more files than the limit the line says how many got none", () => {
+  assert.ok(chosenReport({ total: 9, files: 5, filesLeft: 3, isByLines: true, notChosen: left(7) }).includes(": one for each of the 2 files with the most changed lines, so 3 files got none."));
+  assert.ok(chosenReport({ total: 3, files: 2, filesLeft: 1, isByLines: true, notChosen: left(2) }).includes("1 was chosen, the most a run tries here: one for the file with the most changed lines, so 1 file got none."));
+});
+
+test("HEY-575: of a faults file the line speaks of its faults, and the table names each that was not chosen", () => {
+  const report = reportOf({ ...chosenResults({ total: 4, files: 1, filesLeft: 0, isByLines: false, notChosen: left(2) }), isEveryRow: true }, 4 * GB, []);
+  assert.ok(report.startsWith("4 faults are in the faults file, in 1 file. 2 were chosen, the most a run tries here: one for each file, the rest by how many faults it has. The choice is the same for the same faults file, and it is complete: the other 2 are in the table as `not chosen`, and a second file can try them."), report);
+  assert.ok(report.includes("| src/a.ts:3 | left 0 | not chosen |\n| src/a.ts:3 | left 1 | not chosen |"), report);
+});
+
+test("HEY-575: with nothing left out the last line is as it was, and no line speaks of a choice", () => {
+  const report = reportOf({ tried: [tried({ kind: "caught" })], alreadyFailing: [], problems: [] }, 4 * GB, []);
+  assert.equal(report, "break-check: 1 faults, 1 tried, 1 caught, 0 not caught, 0 not reached.");
 });
