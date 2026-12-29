@@ -406,7 +406,7 @@ const downloadTwoPlans = async (_ticket: Ticket, directory: string) => [["a", "2
   return path;
 });
 
-test("HEY-587: pr:open reads the Region, the step paths and the After-merge lines of the current plan alone", async () => {
+test("HEY-587: pr:open reads the Region and the step paths of the current plan alone", async () => {
   const source = { assigned: async () => [], download: downloadTwoPlans, read: async () => ({ key: KEY, description: "" }) } as unknown as TicketSource;
   const facts = await ticketPaperworkOf(KEY, parseTicketSettings({ clones: { "agent-org": TREE }, tickets: { plan: "plan-" } }), () => Promise.resolve(source));
   assert.ok(facts.regionText.includes("src/new.ts") && !facts.regionText.includes("src/old.ts"), facts.regionText);

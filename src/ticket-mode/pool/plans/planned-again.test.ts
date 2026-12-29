@@ -172,7 +172,7 @@ test("HEY-587: a second re-plan keeps the first plan in previous-plan", async ()
   assert.deepEqual(listed(join(directory, "previous-plan")).toSorted((left, right) => left.localeCompare(right)), ["NBF-1-0001-plan-a.md", "NBF-1-0001-plan-b.md"]);
 });
 
-test("HEY-587: of two plan files a planner leaves, the newer is stamped, and only its step count is read for a merged step", async () => {
+test("HEY-587: of two plan files a planner leaves, only the newer is stamped", async () => {
   const world = followed(["NBF-1"]);
   const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
