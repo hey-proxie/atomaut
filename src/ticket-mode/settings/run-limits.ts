@@ -1,6 +1,6 @@
 /** The whole-number limits of a worker's run, the fleet client's command and the CI budget, each read from the `tickets` block with its default. */
 import { DEFAULT_CI_BUDGET_MINUTES } from "../ci-spend/budget.ts";
-import { DEFAULT_FLEET_COMMAND } from "../wait-on/wait-read.ts";
+import { DEFAULT_FLEET_COMMAND } from "../wait-on/wait-read/fleet-client.ts";
 import { filingOf, idleFillOf, operatorSettingsOf } from "./filing-and-operator.ts";
 import type { StallTimeoutHours, TicketSettings } from "./index.types.ts";
 import { monitoringOf } from "./monitoring-settings.ts";
