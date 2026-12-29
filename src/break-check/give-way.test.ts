@@ -166,7 +166,8 @@ function madeUp({ slot = true, lease = true, parks = true, stays = false, isShar
     say: (text) => void world.said.push(text),
     done: () => "3 of 60",
     now: () => world.time,
-    pause: async (ms) => {
+    pause: async (ms, ends) => {
+      assert.equal(ends, stop.signal, "a stop ends the pause too");
       step("look");
       world.time += ms;
     },
@@ -187,11 +188,19 @@ test("HEY-575: a stop during any part of the handover leaves no slot and no park
 /** A stop as the part `at` of a handover starts leaves neither a slot nor a parked lease. */
 async function assertStoppedAt(at: HandoverPart): Promise<void> {
   const stops: AbortController[] = [];
-  const { world, run, stop } = madeUp({ stays: at === "look", during: (part) => void (part === at && stops[0].abort()) });
+  const stoppedAt: HandoverPart[] = [];
+  const { world, run, stop } = madeUp({
+    stays: at === "look",
+    during: (part) => {
+      if (part !== at) return;
+      stoppedAt.push(part);
+      stops[0].abort();
+    },
+  });
   stops.push(stop);
   world.waiters = [WAITER];
   await run(REQUEST);
-  assert.deepEqual({ at, slot: world.isSlotHeld, parked: world.isParked }, { at, slot: false, parked: false });
+  assert.deepEqual({ stoppedAt: stoppedAt[0], slot: world.isSlotHeld, parked: world.isParked }, { stoppedAt: at, slot: false, parked: false });
 }
 
 test("HEY-575: a handover that fails ends every run after it, with no parked lease left", async () => {
@@ -367,3 +376,9 @@ function leased({ jobs = 4, most = 4, isFixed = false }: MadeUpCores = {}) {
   });
   return { asked, held };
 }
+
+const refusingBoard = async () => ({ park: async () => ({ ok: false }), close: () => {} }) as unknown as JobserverClient;
+
+test("HEY-575: a park that the board refuses is said to be none", async () => {
+  assert.equal(await leaseOf(7, refusingBoard, isNotShared).park(), false);
+});
