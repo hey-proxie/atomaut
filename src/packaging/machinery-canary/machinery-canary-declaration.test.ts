@@ -59,7 +59,7 @@ function open(files: string[]) {
     owner: () => "ceo",
     out: () => {},
     err: (line: string) => { error.push(line); },
-  } as any });
+  } });
   return { code, sent, err: error.join("") };
 }
 

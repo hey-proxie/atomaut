@@ -46,3 +46,6 @@ export type Answer = Record<string, unknown>;
 
 /** The options of the test's fake provider: whether it has the announcements channel as well as the chairman's chat. */
 export type ChatOptions = { channel: boolean };
+
+/** The provider a post through the messenger is sent with. */
+export type MessengerProvider = Extract<MessengerDelivery, { via: "messenger" }>["provider"];

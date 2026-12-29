@@ -5,6 +5,7 @@ import { afterEach, test } from "node:test";
 
 import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { recordingHerdr } from "../packaging/wake/stand-ins-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
 import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StringAnswer, StubHerdr, Undo } from "./herdr-agents.types.ts";
@@ -58,35 +59,42 @@ test("herdrRunAsync resolves what herdr printed, called with the arguments it wa
 
 test("herdrRunAsync rejects as herdrRun throws: status, stdout and stderr on the error, and a refusal is written to stderr", async () => {
   stubHerdr(String.raw`printf 'out' ; printf '{"error":{"code":"bad_flag"}}\n' >&2; exit 3`);
-  const sync = (() => { try { herdrRun(["x"]); } catch (error) { return error as any; } })();
-  let thrown: any;
+  const sync = (() => { try { herdrRun(["x"]); } catch (error) { return thrownFields(error); } })();
+  let thrown: unknown;
   const written = await stderrOf(async () => { try { return await herdrRunAsync(["x"]); } catch (error) { thrown = error; throw error; } });
-  assert.equal(thrown.status, 3);
-  assert.equal(thrown.stdout, "out");
-  assert.equal(thrown.stderr, sync.stderr);
-  assert.match(thrown.message, /^Command failed: herdr x\n/);
-  assert.equal(written, sync.stderr);
+  const fields = thrownFields(thrown);
+  assert.equal(fields.status, 3);
+  assert.equal(fields.stdout, "out");
+  assert.equal(fields.stderr, sync?.stderr);
+  assert.match(String(fields.message), /^Command failed: herdr x\n/);
+  assert.equal(written, sync?.stderr);
 });
 
 test("herdrRunAsync keeps the answers of an ended seat out of stderr, as herdrRun does", async () => {
   stubHerdr(String.raw`printf '{"error":{"code":"agent_not_found"}}\n' >&2; exit 1`);
-  let thrown: any;
+  let thrown: unknown;
   const written = await stderrOf(async () => { try { return await herdrRunAsync(["agent", "get", "worker-1"]); } catch (error) { thrown = error; throw error; } });
   assert.equal(written, "");
-  assert.match(thrown.stderr, /agent_not_found/);
+  assert.match(String(thrownFields(thrown).stderr), /agent_not_found/);
 });
+
+/** Whether a thrown failure has no status and no stderr and its message starts with `start`. */
+const spawnFailureStarting = (start: string) => (error: unknown): boolean => {
+  const { status, stderr, message } = thrownFields(error);
+  return status === null && stderr === undefined && String(message).startsWith(start);
+};
 
 test("herdrRunAsync rejects with no status when herdr cannot start", async () => {
   const directory = temporaryDirectory("herdr-none-");
   const before = process.env.PATH;
   process.env.PATH = directory;
   cleanups.push(() => { process.env.PATH = before; });
-  await assert.rejects(herdrRunAsync(["x"]), (error: any) => error.status === null && error.stderr === undefined && error.message.startsWith("spawn herdr ENOENT"));
+  await assert.rejects(herdrRunAsync(["x"]), spawnFailureStarting("spawn herdr ENOENT"));
 });
 
 test("herdrRunAsync rejects with no status when herdr outlives its bound", async () => {
   stubHerdr("sleep 5");
-  await assert.rejects(herdrRunAsync(["x"], 100), (error: any) => error.status === null && error.stderr === undefined && error.message.startsWith("spawn herdr ETIMEDOUT"));
+  await assert.rejects(herdrRunAsync(["x"], 100), spawnFailureStarting("spawn herdr ETIMEDOUT"));
 });
 
 test("A11-379: the event loop goes on while herdr answers", async () => {

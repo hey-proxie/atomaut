@@ -14,14 +14,15 @@ import { fileURLToPath } from "node:url";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
 import { liveToolVersion, toolVersionLine } from "./lib/versions/tool-version.ts";
-import type { CapturedLines, CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
+import type { CapturedLines, CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, RootBody,StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
+import type { InstallSpawnOptions } from "./update-tool/dependency-install.types.ts";
 import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool-program.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
  * @param body the test body, given the checkout's root directory
  */
-function withPrimaryDirectory(body: any) {
+function withPrimaryDirectory<T>(body: RootBody<T>): T {
   const scratch = mkdtempSync(join(tmpdir(), "update-tool-3443-"));
   const root = realpathSync(scratch);
   try {
@@ -39,8 +40,8 @@ function withPrimaryDirectory(body: any) {
  * @param options.dirty the output of `git status`, empty for a clean tree
  */
 function fakeGit({ tags, dirty = "" }: FakeGitOptions) {
-  const calls: any[] = [];
-  const run = (commandArguments: any) => {
+  const calls: string[][] = [];
+  const run = (commandArguments: string[]) => {
     calls.push(commandArguments);
     if (commandArguments[0] === "status") return dirty;
     if (commandArguments[0] === "tag") return tags.map((tag) => `${tag}\n`).join("");
@@ -52,7 +53,7 @@ function fakeGit({ tags, dirty = "" }: FakeGitOptions) {
 const MIXED_TAGS = ["v0.7.9", "v0.7.10", "v0.8.0-rc1", "latest", "v0.7.8"];
 
 test("#3443 (1): `latest` selects the newest release by NUMERIC order, ignoring a pre-release and a name that is no version", () => {
-  withPrimaryDirectory((root: any) => {
+  withPrimaryDirectory((root) => {
     const git = fakeGit({ tags: MIXED_TAGS });
     assert.equal(updateTool(root, { run: git.run, toolVersion: "latest" }), "atomaut v0.7.10 (0123abc)", "it prints and returns the version and the commit");
     assert.deepEqual(git.checkouts(), [["checkout", "--detach", "refs/tags/v0.7.10", "--quiet"]],
@@ -61,7 +62,7 @@ test("#3443 (1): `latest` selects the newest release by NUMERIC order, ignoring 
 });
 
 test("#3443 (1) control: with the pre-release alone, `latest` still refuses -- the list above is what kills the mutants", () => {
-  withPrimaryDirectory((root: any) => {
+  withPrimaryDirectory((root) => {
     const git = fakeGit({ tags: ["v0.8.0-rc1", "latest"] });
     assert.throws(() => updateTool(root, { run: git.run, toolVersion: "latest" }), /no release tag/);
     assert.deepEqual(git.checkouts(), []);
@@ -69,7 +70,7 @@ test("#3443 (1) control: with the pre-release alone, `latest` still refuses -- t
 });
 
 test("#3443 (2): a pin selects exactly that tag; an absent pin refuses BY NAME and moves nothing", () => {
-  withPrimaryDirectory((root: any) => {
+  withPrimaryDirectory((root) => {
     const pinned = fakeGit({ tags: MIXED_TAGS });
     assert.match(updateTool(root, { run: pinned.run, toolVersion: "v0.7.8" }), /^atomaut v0\.7\.8 \(/);
     assert.deepEqual(pinned.checkouts(), [["checkout", "--detach", "refs/tags/v0.7.8", "--quiet"]], "the pin is chosen although v0.7.10 is newer");
@@ -81,7 +82,7 @@ test("#3443 (2): a pin selects exactly that tag; an absent pin refuses BY NAME a
 });
 
 test("#3443 (3): the fetch NAMES TAGS, and a dirty tree is still refused with the file named before any fetch", () => {
-  withPrimaryDirectory((root: any) => {
+  withPrimaryDirectory((root) => {
     const git = fakeGit({ tags: ["v1.0.0"] });
     updateTool(root, { run: git.run });
     const fetches = git.calls.filter((call) => call[0] === "fetch");
@@ -94,7 +95,7 @@ test("#3443 (3): the fetch NAMES TAGS, and a dirty tree is still refused with th
 });
 
 test("#3443 (4): NO TAGS refuses and issues no checkout of origin/main; the same run with one tag does check out", () => {
-  withPrimaryDirectory((root: any) => {
+  withPrimaryDirectory((root) => {
     const none = fakeGit({ tags: [] });
     assert.throws(() => updateTool(root, { run: none.run }), /does NOT fall back to origin\/main/);
     assert.deepEqual(none.checkouts(), [], "no checkout of any kind");
@@ -105,7 +106,7 @@ test("#3443 (4): NO TAGS refuses and issues no checkout of origin/main; the same
   });
 });
 
-const at = (answer: any) => (commandArguments: any) => (commandArguments[0] === "tag" ? answer : "9f8e7d6\n");
+const at = (answer: string) => (commandArguments: string[]) => (commandArguments[0] === "tag" ? answer : "9f8e7d6\n");
 
 test("#3443: the live version is READ off the checkout -- the newest release pointing at HEAD, a line for none, and a line that never throws", () => {
   assert.equal(liveToolVersion(at("v0.7.9\nv0.7.10\nsnapshot\n")), "v0.7.10");
@@ -117,9 +118,9 @@ test("#3443: the live version is READ off the checkout -- the newest release poi
 
 test("#3443: a move restarts each long-running unit with `try-restart`; an uninstalled one is a line, and a failure is SAID and does not stop the rest", () => {
   const lines: CapturedLines = { log: [], error: [] };
-  const out = { log: (line: any) => { lines.log.push(line); }, error: (line: any) => { lines.error.push(line); } };
-  const asked: any[] = [];
-  const exec = (file: any, commandArguments: any) => {
+  const out = { log: (line: string) => { lines.log.push(line); }, error: (line: string) => { lines.error.push(line); } };
+  const asked: string[][] = [];
+  const exec = (file: string, commandArguments: string[]) => {
     asked.push([file, ...commandArguments]);
     if (commandArguments.at(-1) === "gone.service") throw Object.assign(new Error("Unit gone.service not found."), { status: 5 });
     if (commandArguments.at(-1) === "broken.service") throw Object.assign(new Error("Failed to connect to bus"), { status: 1 });
@@ -127,7 +128,7 @@ test("#3443: a move restarts each long-running unit with `try-restart`; an unins
   restartLongRunning(["listen.service", "gone.service", "broken.service", "after.service"], { exec, out });
   assert.deepEqual(asked.map((call) => call.slice(0, 3)), Array.from({ length: 4 }, () => ["systemctl", "--user", "try-restart"]), "every unit is asked, the failure not ending the walk");
   assert.deepEqual(asked.map((call) => call.at(-1)), ["listen.service", "gone.service", "broken.service", "after.service"]);
-  assert.deepEqual(lines.log.map((line) => (line as any).split(" ", 1)[0] + " " + (line as any).split(" ", 2)[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
+  assert.deepEqual(lines.log.map((line) => line.split(" ", 1)[0] + " " + line.split(" ", 2)[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
   assert.equal(lines.error.length, 1, "exactly the unit that failed is reported as a failure");
   assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS atomaut version/);
 });
@@ -227,7 +228,7 @@ const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>) =>
  */
 function stubbedPnpm(host: DependencyHost, { fails = false }: StubbedPnpmOptions = {}) {
   const calls: PnpmCall[] = [];
-  const exec = (file: string, commandArguments: string[], options: any) => {
+  const exec = (file: string, commandArguments: string[], options: InstallSpawnOptions) => {
     calls.push({ file, args: commandArguments, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: host.world.gitIn(options.cwd)(["rev-parse", "HEAD"]).trim() });
     if (fails) throw Object.assign(new Error("Command failed: pnpm install"), { stderr: " ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/@hey-proxie%2ftoolchain: ENOTFOUND\n" });
     const { dependencies } = JSON.parse(readFileSync(join(options.cwd, "package.json"), "utf8"));
@@ -332,8 +333,8 @@ const dependencyDriftAt = (heads: Record<string, string>, declared: Record<strin
   return JSON.stringify({ dependencies: ref === "HEAD" ? heads : declared });
 };
 
-const installed = (versions: Record<string, string>) => ((path: any) => {
-  const name = String(path).replace(/^.*node_modules\//, "").replace(/\/package\.json$/, "");
+const installed = (versions: Record<string, string>) => ((path: string) => {
+  const name = path.replace(/^.*node_modules\//, "").replace(/\/package\.json$/, "");
   if (!Object.hasOwn(versions, name)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
   return JSON.stringify({ version: versions[name] });
 }) as typeof readFileSync;

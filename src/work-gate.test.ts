@@ -42,7 +42,7 @@ function serverSide(open: ReturnType<typeof row>[]): GhRun {
     const at = (flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
     const fields = at("--json").split(",");
     const rows = open.slice(0, Number(at("--limit")));
-    return JSON.stringify(rows.map((r) => Object.fromEntries(fields.map((f) => [f, (r as any)[f]]))));
+    return JSON.stringify(rows.map((r) => Object.fromEntries(fields.map((f) => [f, Reflect.get(r, f)]))));
   };
 }
 
@@ -79,11 +79,11 @@ const wave = (read: GhRun) => ({
 });
 
 test("(1c) a read that asks for a field the open list does not carry is not folded", () => {
-  const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })) as any);
+  const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })));
   const { asked, batch } = countingBatch(server);
   const answered = readWithFirstWaveTogether(wave, { run: server, batch });
   assert.equal(asked.length, 2, `the open list and the read with the extra field; the read of \`number\` alone is made from the list: ${asked.map((a) => a.join(" ")).join(" | ")}`);
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
-  assert.ok((answered.narrower ?? []).length > 0 && present(answered.narrower, "the rows the narrower read answered").every((r: any) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
+  assert.ok((answered.narrower ?? []).length > 0 && present(answered.narrower, "the rows the narrower read answered").every((r) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
   assert.deepEqual(answered.same, [{ number: 8 }, { number: 5 }, { number: 4 }], "and the folded one is the list's backlog rows, newest first");
 });

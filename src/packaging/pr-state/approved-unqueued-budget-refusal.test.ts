@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../../failures/failure-ledger.ts";
 import { forgetActivation, type Seed, seeded as seededIn } from "../../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
+import { seenOf } from "../../pulls/approved-unqueued.test.support.ts";
 import { APPROVED_UNQUEUED_KIND, type MergedPr, type OpenPr, postApprovedUnqueued, READING_ROW, type ReviewRead } from "../../pulls/approved-unqueued-program.ts";
 
 const MIN = 60_000;
@@ -72,13 +73,13 @@ test("a day whose p90 read was refused is asked again by the next tick with budg
   const gh = seeded({ prs: [pr()], merged: [measured] });
   gh.refuseMerged();
   const first = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath });
-  assert.deepEqual([first.posted, (first as any).how, (first as any).count], [true, "created", 1]);
+  assert.deepEqual([first.posted, seenOf(first).how, seenOf(first).count], [true, "created", 1]);
   assert.match(gh.comments()[0].body, /count=1 -->/);
   assert.match(gh.comments()[0].body, /\| o\/home \| unknown \| 0 of 0 \| not read \(gate-budget: refused /);
 
   gh.allowMerged();
   const again = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW + 2 * MIN, run: gh.run, logPath });
-  assert.deepEqual([again.posted, (again as any).how, (again as any).count], [true, "edited", 1], "asked again, not `already-posted`");
+  assert.deepEqual([again.posted, seenOf(again).how, seenOf(again).count], [true, "edited", 1], "asked again, not `already-posted`");
   assert.equal(gh.comments().length, 1, "still one comment for the day");
   assert.match(gh.comments()[0].body, /^<!-- approved-unqueued: 2026-10-11 count=1 -->/, "the key's count is unchanged");
   assert.match(gh.comments()[0].body, /\| o\/home \| 3\.0 \| 1 of 1 \| within \|/);
@@ -92,7 +93,7 @@ test("twin: a day whose comment carries no refusal is `already-posted` on the ne
   postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath });
   const before = gh.calls.length;
   const again = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW + 2 * MIN, run: gh.run, logPath });
-  assert.deepEqual([again.posted, (again as any).why], [false, "already-posted"]);
+  assert.deepEqual([again.posted, seenOf(again).why], [false, "already-posted"]);
   assert.deepEqual(gh.calls.slice(before).map((call) => call.op), ["keyedCommentsOf"], "only the comments are read");
   assert.deepEqual(gh.writes().filter((call) => call.op === "postRowComment").length, 1);
 });

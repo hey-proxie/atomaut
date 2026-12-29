@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
+import type { TrustedPullRequest } from "../review/review-trust.types.ts";
 import { orgSideAcceptanceVerdict } from "./acceptance-commands.ts";
 import type { CliRun, MergeFixture } from "./acceptance-commands.types.ts";
 
@@ -20,7 +21,7 @@ const BODY = "Acceptance: none — the body's own\n\nCloses: none — a test bod
 const BOT = "dependabot[bot]";
 const BASE = "a11ign/a11ign";
 const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
-const isDeclaredAuthor = (pr: any) => reviewTrustOf(pr, DECLARED) === INSIDE;
+const isDeclaredAuthor = (pr: TrustedPullRequest) => reviewTrustOf(pr, DECLARED) === INSIDE;
 const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefName: "agent/some-row-1502", isCrossRepository: false,
   headRepository: { name: "a11ign" }, author: { login: "a11ign-worker[bot]" }, ...over });
 

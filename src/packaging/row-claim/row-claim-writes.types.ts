@@ -1,5 +1,4 @@
-/** The request that creates one label in the code host. */
-export type LabelCreateRequest = { name: string };
+import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 
 /** A piece of work whose result is not known to be a value. */
 export type UnknownAct = () => unknown;
@@ -12,3 +11,6 @@ export type ProjectStatusMove = { owner: string; projectNumber: number; url: str
 
 /** The part of a claim's outcome that names why its status did not move. */
 export type StatusReasonOutcome = { statusReason: string };
+
+/** The row operations of the fake code host. */
+export type FakeRows = ReturnType<typeof createFakeCodeHost>["rows"];

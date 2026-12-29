@@ -90,3 +90,6 @@ export type MergedFixture = { approvedMin?: number; queuedMin: number | null; me
 
 /** An open pull request as one repository's list answers it, before the repository is named on it. */
 export type ListedPr = Omit<OpenPr, "repo">;
+
+/** The fields of a `PostResult` a test reads without first telling which way the post went. */
+export type PostSeen = { how?: string; why?: string; count?: number | "unread" };

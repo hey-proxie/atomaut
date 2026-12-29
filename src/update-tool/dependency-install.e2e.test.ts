@@ -13,6 +13,7 @@ import { realWorld } from "../install/update/release-world-real.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { installDependencies, updateTool } from "../update-tool-program.ts";
 import type { HostBody, InstallHost, TreeInstall } from "./dependency-install.e2e.types.ts";
+import type { InstallSpawnOptions } from "./dependency-install.types.ts";
 
 const packageAt = (version: string): string => JSON.stringify({ name: "tool", version: "1.0.0", dependencies: { dep: `^${version}` } });
 const installedIn = (root: string): string => JSON.parse(readFileSync(join(root, "node_modules", "dep", "package.json"), "utf8")).version;
@@ -56,7 +57,7 @@ function cut(upstream: string, tag: string, version: string): void {
 /** Move `host` to the newest release, `pnpm` being what the install does in the fresh tree it is given. */
 const move = (host: InstallHost, pnpm: TreeInstall): string => updateTool(host.tool, {
   run: host.git, toolVersion: "latest", lostByMove: () => [],
-  installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: (_file: string, _arguments: string[], options: any) => { pnpm(options.cwd); }, pnpm: (commandArguments) => ({ command: "pnpm", args: commandArguments }) }),
+  installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: (_file: string, _arguments: string[], options: InstallSpawnOptions) => { pnpm(options.cwd); }, pnpm: (commandArguments) => ({ command: "pnpm", args: commandArguments }) }),
 });
 
 const headTag = ({ git }: InstallHost): string => git(["describe", "--tags", "--exact-match", "HEAD"]).trim();

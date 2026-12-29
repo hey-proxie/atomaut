@@ -15,7 +15,7 @@ import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { Act, GhAnswer, GhCall, SaidAloud } from "../../row-claim.types.ts";
 import { claimRow, claimWithWorktree, moveProjectStatus } from "../../row-claim-program.ts";
-import type { LabelCreateRequest, ProjectStatusMove, StatusReasonOutcome, ThrownOrReturned, UnknownAct } from "./row-claim-writes.types.ts";
+import type { FakeRows, ProjectStatusMove, StatusReasonOutcome, ThrownOrReturned, UnknownAct } from "./row-claim-writes.types.ts";
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REST = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n";
@@ -34,9 +34,9 @@ const noGh = (command: string): string => { throw new Error(`a claim reached \`$
  * `rows` with the create of a `refuse`d label refused, as `gh` refuses a create: the operation throws for that label alone. The rows handed in are not changed.
  * @param refuse the label names whose create is refused
  */
-const refusing = (refuse: string[]) => (rows: any) => ({
+const refusing = (refuse: string[]) => (rows: FakeRows) => ({
   ...rows,
-  ensureLabelIn: (request: LabelCreateRequest) => {
+  ensureLabelIn: (request: Parameters<FakeRows["ensureLabelIn"]>[0]) => {
     if (refuse.includes(request.name)) throw Object.assign(new Error("Command failed: gh label create"), { status: 1, stderr: "HTTP 502", stdout: "" });
     return rows.ensureLabelIn(request);
   },
