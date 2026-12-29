@@ -200,6 +200,7 @@ testEach("HEY-564: a board file only in a script the command hands on is judged 
   "env -a eval cat ready-run",
   "nice -n 5 eval cat ready-run",
   "echo ready-run | cp a eval true",
+  "cat ready-run; echo x | xargs cp a",
 ]), ({ command }) => assert.equal(doesWrite(command), false));
 
 /** The less CPU of two judgements of a command with `times` runners before a board file. */

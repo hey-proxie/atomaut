@@ -113,3 +113,7 @@ test("HEY-564: the first script handed on costs no more than the words, however 
   const [once, twice] = [100, 200].map((times) => wordReads(`${"env -a eval ".repeat(times)}true`.split(" "), (words) => handedScripts(words).next())) as [number, number];
   assert.ok(once > 0 && twice <= once * 2.2, `${once} reads for 100 repeats, ${twice} for 200`);
 });
+
+test("HEY-564: a shell that is handed its script reads no file the command wrote", () => {
+  assert.equal(readCommand("cp a run.sh; bash -c true").sure, true);
+});
