@@ -1,7 +1,7 @@
-`atomaut mcp` offers `check_here`, which starts and reads a check on its host's board; `check_in` shows the results; and a run's brief says to ask for a check on another host as that call (step 2 of 2).
+A board's new routes start a verifier run of a check for another ticket in a worker's environment, judge it from the run's own transcript, and keep one text of at most 4000 characters that the session ask route accepts. No tool calls them yet (step 1 of 2).
 
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/mcp/check-here/check-here-tool.test.ts src/mcp/check-in/check-in-tool.test.ts src/ticket-mode/decisions/escalation.test.ts src/mcp/server.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/check-here/check-here.test.ts src/ticket-mode/pool-watch/board-run-reseat.test.ts
 ```
