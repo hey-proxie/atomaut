@@ -78,7 +78,7 @@ export function moveWhole(folder: MovableFolder, warn: Warn): string[] {
   const { old, next } = folder;
   const moved = attempt(() => {
     if (isLinkTo(next, old)) drop(next);
-    renameLeavingLink(folder, () => moveWithoutReplacing(folder));
+    takeLeavingLink(folder, () => moveWithoutReplacing(folder));
   });
   if (moved.ok) return [`moved ${old} to ${next}`];
   if (isPresentAtNext(folder) && folder.isLeftover(old)) return setAside(folder, warn);
@@ -90,14 +90,14 @@ export function moveWhole(folder: MovableFolder, warn: Warn): string[] {
 /** Set what stands at the old path of `folder` aside in the new one, under a name of its own; a refusal is said on `warn`. */
 function setAside(folder: MovableFolder, warn: Warn): string[] {
   const aside = asidePathOf(folder);
-  const moved = attempt(() => renameLeavingLink(folder, () => renameSync(folder.old, aside)));
+  const moved = attempt(() => takeLeavingLink(folder, () => renameSync(folder.old, aside)));
   if (moved.ok) return [`set what was left in ${folder.old} aside in ${aside}`];
   warn(`atomaut update: what was left in ${folder.old} was not set aside in ${aside}: ${messageOf(moved.error)}`);
   return [];
 }
 
 /** Take what is at the old path of `folder` away with `take`, with the link to the new one prepared beside it. A refusal takes the prepared link away again. THROWS what the filesystem refuses. */
-function renameLeavingLink(folder: MovableFolder, take: TakeAway): void {
+function takeLeavingLink(folder: MovableFolder, take: TakeAway): void {
   const link = preparedLink(folder.old);
   makeLink(folder.next, link);
   const taken = attempt(take);
