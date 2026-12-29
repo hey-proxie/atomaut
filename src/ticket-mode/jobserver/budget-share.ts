@@ -39,7 +39,7 @@ export async function shareOf(seams: ShareSeams, ask: Ask, onWaiting?: OnWaiting
 
 /** `client`, which also tells `onWaiting` when an ask it is given waits. */
 const tellingWaits = (client: JobserverClient, onWaiting: OnWaiting): JobserverClient => ({ ...client, acquire: (ask, waits) => client.acquire(ask, (reason) => {
-  onWaiting();
+  onWaiting(reason);
   waits(reason);
 }) });
 
@@ -115,7 +115,7 @@ function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
 async function askBoard(seams: ShareSeams, ask: Ask, onWaiting: OnWaiting): Promise<Asked> {
   const client = await seams.connect();
   const asked = await attemptAsync(() => client.acquire(ask, (reason) => {
-    onWaiting();
+    onWaiting(reason);
     seams.err(`budget: ${reason}; waiting`);
   }));
   if (asked.ok) return { client, answer: asked.value };

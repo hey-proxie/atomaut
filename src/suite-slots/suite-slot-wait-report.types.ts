@@ -1,3 +1,4 @@
+import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
 import type { Clock, TextWriter } from "./index.types.ts";
 import type { RunIdentity } from "./run-of-process.types.ts";
 
@@ -6,6 +7,21 @@ import type { RunIdentity } from "./run-of-process.types.ts";
  * since the wait began, or null while nothing has been said, and `taken`, called when the suite has started, deletes the record (HEY-244).
  */
 export interface WaitReport { record: () => void; say: (reason: string) => void; isDue: () => boolean; waited: () => number | null; taken: () => void }
+
+/** Takes why a suite waits, in the board's words. */
+export type ToldWhy = (reason: string) => void;
+
+/** A new connection to the board. */
+export type BoardConnect = () => Promise<JobserverClient>;
+
+/** Reads why a suite waits now, or null when that cannot be read. */
+export type ReasonNow = () => Promise<string | null>;
+
+/** What was last said of a wait, and whether the board is being asked again now. */
+export type Said = { reason: string | null; isLooking: boolean };
+
+/** Says why a suite waits: `told` what the board said, and `stop` when the wait is over. */
+export type SayingWhy = Readonly<{ told: ToldWhy; stop: () => void }>;
 
 /** What a wait report keeps: when the wait began, when it was last said, and whether its record is written. */
 export type ReportState = { began: number; reportedAt: number | null; isRecorded: boolean };

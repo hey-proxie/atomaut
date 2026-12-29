@@ -5,11 +5,12 @@
  */
 import { readFileSync } from "node:fs";
 
+import { attemptAsync } from "../lib/attempt.ts";
 import { IDLE_MS } from "./idle-holder.ts";
 import { isSameRun } from "./run-of-process.ts";
 import type { RunIdentity } from "./run-of-process.types.ts";
 import { clearWaiting, holdersIn, lockFileOf, recordWaiting, runUnitOfProcess } from "./suite-slot-record.ts";
-import type { HeldByInput, ReportState, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
+import type { BoardConnect, HeldByInput, ReasonNow, ReportState, Said, SayingWhy, WaitingMessageInput, WaitReport, WaitReportOptions } from "./suite-slot-wait-report.types.ts";
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -50,6 +51,39 @@ function sayWait(options: WaitReportOptions, state: ReportState, reason: string)
   const { slotDir, write, now, label = "" } = options;
   write(waitingMessage({ slotDir, reason, waited: now() - state.began, now: now(), waiter: { label, unit: runUnitOfProcess(process.pid) } }));
   Object.assign(state, { reportedAt: now() });
+}
+
+/**
+ * What says on `report` why a suite waits: at once what it is `told`, and then, until it is told to `stop`, what `reasonNow` reads, each time a report is due, looked for every `pollMs`. The board says why once, so
+ * the words of each minute are read from its list of those who wait.
+ */
+export function sayingAgain(report: WaitReport, reasonNow: ReasonNow, pollMs: number): SayingWhy {
+  const said: Said = { reason: null, isLooking: false };
+  const tick = setInterval(() => void sayWhenDue(report, reasonNow, said), pollMs);
+  const told = (reason: string): void => {
+    Object.assign(said, { reason });
+    report.say(reason);
+  };
+  return { told, stop: () => clearInterval(tick) };
+}
+
+/** When a report of `report` is due, say what `reasonNow` reads, else what was `said` last; nothing before anything was said, or while another read runs. */
+async function sayWhenDue(report: WaitReport, reasonNow: ReasonNow, said: Said): Promise<void> {
+  if (said.reason === null || said.isLooking || !report.isDue()) return;
+  Object.assign(said, { isLooking: true });
+  const reason = (await reasonNow()) ?? said.reason;
+  report.say(reason);
+  Object.assign(said, { reason, isLooking: false });
+}
+
+/** Why the ask of the lease of `pid` waits now, as the board that `connect` reaches lists it, or null when it cannot be read. */
+export async function reasonOfWait(connect: BoardConnect, pid: number): Promise<string | null> {
+  const read = await attemptAsync(async () => {
+    using client = await connect();
+    const { waiting = [] } = await client.budget(pid);
+    return waiting.find((each) => each.pid === pid)?.reason ?? null;
+  });
+  return read.ok ? read.value : null;
 }
 
 /** What a waiting run prints: why it waits (`reason`), which suites of `slotDir` run now, and how long it has waited (`waited`), at the time `now`, to the run `waiter`. */

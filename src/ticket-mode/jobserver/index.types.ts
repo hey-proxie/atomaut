@@ -1,3 +1,4 @@
+import type { ReasonNow } from "../../suite-slots/suite-slot-wait-report.types.ts";
 import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
@@ -26,8 +27,10 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   cgroup: () => string | null;
   /** Name a wait for a lease to the suite slot this process may run in; the answer says it is over. */
   leaseWait?: () => Promise<LeaseAnswered>;
-  /** Record that a suite waits to start; the answer, called once it no longer does, ends the record and notes how long it was. */
-  suiteWait?: () => EndWait;
+  /**
+   * Record that a suite waits to start, and say why: `reason` at once, then what `reasonNow` reads, each minute. The answer, called once it no longer waits, ends the record and notes how long it was.
+   */
+  suiteWait?: (reason: string, reasonNow: ReasonNow) => EndWait;
   /** The holders of the host's suite slots that have no lease (HEY-546); left out, none is named. */
   unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */

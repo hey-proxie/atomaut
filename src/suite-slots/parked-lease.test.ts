@@ -9,8 +9,9 @@ import { hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts
 import type { JobserverClient, Released } from "../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { admitSuite, leasePidOf } from "./parked-lease.ts";
-import type { AdmissionRequest, ToldWhy } from "./parked-lease.types.ts";
+import type { AdmissionRequest } from "./parked-lease.types.ts";
 import { waitersIn } from "./suite-slot-record.ts";
+import type { ToldWhy } from "./suite-slot-wait-report.types.ts";
 
 const LEASED = { ATOMAUT_BUDGET_RUN: "41:check" };
 const calm = async () => ({ sample: hostSample(), state: { state: "calm" as const, why: "nothing is stalling", quiet: 0 } });

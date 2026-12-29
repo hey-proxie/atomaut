@@ -121,9 +121,27 @@ test("HEY-552: the live record of a suite's wait is a `waiting-` record in the s
   const directory = temporaryDirectory("suite-wait-");
   const live = liveDependencies({ ATOMAUT_SUITE_SLOT_DIR: directory });
   assert.ok(hasFeatures(live, "suiteWait"));
-  const over = live.suiteWait();
+  const over = live.suiteWait("waits: made up", async () => null);
   assert.deepEqual(waitersIn(directory).map(({ pid }) => pid), [process.pid]);
   over();
   assert.deepEqual(waitersIn(directory), []);
   assert.match(readFileSync(join(directory, WAITS_LOG), "utf8"), /^\S+\t\d+\t[^\t]+\t\d+\t-\t/);
 });
+
+test("HEY-552: a suite run that waits says why and which suites run, at once", () => {
+  const directory = temporaryDirectory("suite-words-");
+  const live = liveDependencies({ ATOMAUT_SUITE_SLOT_DIR: directory });
+  assert.ok(hasFeatures(live, "suiteWait"));
+  const written: string[] = [];
+  const restore = capturing(written);
+  live.suiteWait("waits for memory: made up", async () => null)();
+  restore();
+  assert.match(written.join(""), /this test suite waits to start \(waited 0m00s\): waits for memory: made up\nA suite that does nothing for 3 minutes is ended\. no other suite is seen running/);
+});
+
+/** Take what this process writes to its stderr into `written`, until what this answers is called. */
+function capturing(written: string[]): EndWait {
+  const { write } = process.stderr;
+  process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}

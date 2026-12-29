@@ -17,9 +17,10 @@ import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
-import type { Admission, AdmissionRequest, Asking, BoardConnect, Release, Said, SayingWhy, SuiteCallOf } from "./parked-lease.types.ts";
+import type { Admission, AdmissionRequest, Asking, Release, SuiteCallOf } from "./parked-lease.types.ts";
 import { hasHolderBelow } from "./suite-slot-record.ts";
-import { waitReport } from "./suite-slot-wait-report.ts";
+import { reasonOfWait, sayingAgain, waitReport } from "./suite-slot-wait-report.ts";
+import type { SayingWhy } from "./suite-slot-wait-report.types.ts";
 
 /** How often, and how far apart, a board that does not answer is tried: one that restarts is back by then. */
 const CONNECT_TRIES = 10;
@@ -115,20 +116,12 @@ async function askedWhileSaying(client: JobserverClient, call: SuiteCallOf, aski
   }
 }
 
-/**
- * What says why `asking` waits for `call`: at once what the board has `told`, and then, until it is told to `stop`, what the board says now, each time a report is due. Until then the signal of `asking` closes
- * `client`, which withdraws the ask.
- */
+/** What says why `asking` waits for `call` (`sayingAgain`). Until it is told to `stop`, the signal of `asking` closes `client`, which withdraws the ask. */
 function sayingWhy(client: JobserverClient, call: SuiteCallOf, asking: Asking): SayingWhy {
-  const { report, pollMs } = asking;
-  const unfollow = closingOnAbort(client, asking.signal);
-  const said: Said = { reason: null, isLooking: false };
-  const tick = setInterval(() => void sayAgain(call, asking, said), pollMs);
-  const told = (why: string): void => {
-    Object.assign(said, { reason: why });
-    report.say(why);
-  };
-  return { told, stop: () => { clearInterval(tick); unfollow(); } };
+  const { report, pollMs, signal, connect = connectJobserver } = asking;
+  const unfollow = closingOnAbort(client, signal);
+  const { told, stop } = sayingAgain(report, async () => await reasonOfWait(async () => await connect(call.socket), call.pid), pollMs);
+  return { told, stop: () => { stop(); unfollow(); } };
 }
 
 /** Close `client` when `signal` aborts, until what this answers is called; one that has aborted already is thrown, since it says so to no listener. */
@@ -137,24 +130,4 @@ function closingOnAbort(client: JobserverClient, signal: AbortSignal | undefined
   const withdraw = (): void => client.close();
   signal?.addEventListener("abort", withdraw);
   return () => signal?.removeEventListener("abort", withdraw);
-}
-
-/** When a report of `asking` is due, say what the board says now of `call`, else what was `said` last; nothing before the board has said anything, or while another look runs. */
-async function sayAgain(call: SuiteCallOf, asking: Asking, said: Said): Promise<void> {
-  const { report, connect = connectJobserver } = asking;
-  if (said.reason === null || said.isLooking || !report.isDue()) return;
-  Object.assign(said, { isLooking: true });
-  const reason = (await reasonNow(() => connect(call.socket), call.pid)) ?? said.reason;
-  report.say(reason);
-  Object.assign(said, { reason, isLooking: false });
-}
-
-/** Why the ask of the lease of `pid` waits now, as the board that `connect` reaches lists it, or null when it cannot be read. */
-async function reasonNow(connect: BoardConnect, pid: number): Promise<string | null> {
-  const read = await attemptAsync(async () => {
-    using client = await connect();
-    const { waiting = [] } = await client.budget(pid);
-    return waiting.find((each) => each.pid === pid)?.reason ?? null;
-  });
-  return read.ok ? read.value : null;
 }

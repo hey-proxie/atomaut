@@ -16,6 +16,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
 import { isNamedFilesRun } from "../../suite-slots/named-files.ts";
+import { reasonOfWait } from "../../suite-slots/suite-slot-wait-report.ts";
 import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
@@ -338,7 +339,9 @@ async function shareWhenFree(dependencies: CommandDependencies, { ask, scope }: 
 async function suiteShare(dependencies: CommandDependencies, asked: Ask): Promise<Share | Refused> {
   const wait: SuiteWaitNoted = {};
   try {
-    return await shareOf(dependencies, asked, () => void (wait.over ??= dependencies.suiteWait?.()));
+    return await shareOf(dependencies, asked, (reason) => {
+      wait.over ??= dependencies.suiteWait?.(reason, async () => await reasonOfWait(dependencies.connect, asked.pid));
+    });
   } finally {
     wait.over?.();
   }

@@ -36,17 +36,5 @@ export type Release = () => void;
 /** The op `suite` that is put to the board: the pid of the lease, when it was first asked, and the board's socket. */
 export type SuiteCallOf = Readonly<{ pid: number; askedAt: number; socket: string }>;
 
-/** A new connection to the board. */
-export type BoardConnect = () => Promise<JobserverClient>;
-
-/** Takes why a suite waits, in the board's words. */
-export type ToldWhy = (reason: string) => void;
-
-/** What the board last said of a wait, and whether it is being asked again now. */
-export type Said = { reason: string | null; isLooking: boolean };
-
-/** Says why a suite waits: `told` what the board said, and `stop` when the wait is over. */
-export type SayingWhy = Readonly<{ told: ToldWhy; stop: () => void }>;
-
 /** A request with the report of its wait. */
 export type Asking = AdmissionRequest & Readonly<{ report: WaitReport }>;
