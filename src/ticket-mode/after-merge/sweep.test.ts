@@ -5,7 +5,8 @@ import { test } from "node:test";
 
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";

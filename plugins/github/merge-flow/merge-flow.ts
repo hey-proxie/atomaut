@@ -1,5 +1,5 @@
 import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH } from "../../../src/plugins/contracts/code-host.ts";
-import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";

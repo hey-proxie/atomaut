@@ -1,4 +1,4 @@
-import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
+import type { Reply } from "../../../plugins/contracts/code-host/review.types.ts";
 import type { Verdict } from "../../../review/review-verdict.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Decided } from "../../queue/queue-standoff.types.ts";

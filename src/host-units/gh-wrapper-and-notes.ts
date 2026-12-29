@@ -12,7 +12,7 @@ import { TOOL_ROOT } from "../install/paths.ts";
 import { agreementReport } from "../lib/versions/tool-version-agreement-program.ts";
 import { activeCodeHost } from "../plugins/active.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
-import type { VerdictDoor } from "../plugins/contracts/code-host.types.ts";
+import type { VerdictDoor } from "../plugins/contracts/code-host/review.types.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import type { CodedError, GhWrapperWriteOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, RerenderGhWrapperOptions, RerenderOutcome, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateName, ReviewerDoorStateOptions, RunsFromOption, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";

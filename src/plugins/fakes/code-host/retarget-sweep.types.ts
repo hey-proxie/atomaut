@@ -1,4 +1,4 @@
-import type { RetargetRequest } from "../../contracts/code-host.types.ts";
+import type { RetargetRequest } from "../../contracts/code-host/pull-writes.types.ts";
 import type { Pulls } from "../repository/code-host-fake-state.types.ts";
 
 export type Retarget = { url: string; base: string };

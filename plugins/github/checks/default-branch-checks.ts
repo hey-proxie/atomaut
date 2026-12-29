@@ -1,4 +1,4 @@
-import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host/ci.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { checksFrom, failingChecks, settledChecks } from "../pulls/pull-feedback.ts";

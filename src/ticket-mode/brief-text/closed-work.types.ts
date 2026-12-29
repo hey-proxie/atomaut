@@ -1,4 +1,4 @@
-import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
+import type { ClosedWork } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 
 /** What the board kept of a closed pull request: its unique work, or that it had none. A pull request closed without merging can hold work no other branch has, so its unique commits are kept. `posted` is true once the comment is on the ticket. */
 export type ClosedWorkRecord =

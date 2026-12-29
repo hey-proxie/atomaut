@@ -3,7 +3,7 @@
  * The jobs of a merge group GitHub could not start (contract 5.14, HEY-545): one that ended before its first own step, because an action could not be downloaded, the runner was lost during set-up, or no runner took it.
  * THE STEPS DECIDE, AND THE ANNOTATIONS GIVE THE WORDS: no job log is read.
  */
-import type { QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { QueueFailureJob } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
 import { NOT_ACQUIRED } from "../workflow-runs/unacquired-jobs.ts";
 import type { AnnotatedRun, JobAnnotation, JobsAnswer, ListedQueueJob } from "./unstarted-jobs.types.ts";
 

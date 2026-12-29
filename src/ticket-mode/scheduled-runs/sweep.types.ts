@@ -1,5 +1,5 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import type { WorkflowStanding } from "../../plugins/contracts/code-host/ci.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 

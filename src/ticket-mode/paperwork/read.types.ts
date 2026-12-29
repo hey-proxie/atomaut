@@ -1,4 +1,4 @@
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { Sides } from "../../test-titles/test-titles-cli.types.ts";
 import type { Paperwork, TicketFacts } from "./misses.types.ts";
 

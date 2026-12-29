@@ -27,7 +27,7 @@ import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import type { CheckLogOptions, Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { brokenChecks, HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -45,7 +45,7 @@ import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 import { areOtherChecksPassing, BOARD_HOLD_REASON, heldRefusalOf, HOLDS_NOTHING, newestRefusalOf, REFUSAL_JOB, rerunCandidatesOf } from "./held-review-checks.ts";
 import type { RerunCandidate } from "./held-review-checks.types.ts";
-import type { Looked, Memory, PullWithState, Reading, RefusalCheck, RefusalDetails, Rerun, RerunRecord } from "./pool-approval-coverage.types.ts";
+import type { Looked, Memory, OnNoAnswer, PullWithState, Reading, RefusalCheck, RefusalDetails, Rerun, RerunRecord } from "./pool-approval-coverage.types.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;
@@ -299,7 +299,7 @@ async function readLog(context: PoolContext, detailsUrl: string): Promise<string
 }
 
 /** The log behind `detailsUrl`, with a read that gave text told to the rule of repeated reads. It asks the code host of `context`, which tells `onNoAnswer` of a read with no answer. */
-async function answeredLog(context: PoolContext, detailsUrl: string, onNoAnswer: CheckLogOptions["onNoAnswer"]): Promise<string | null> {
+async function answeredLog(context: PoolContext, detailsUrl: string, onNoAnswer: OnNoAnswer): Promise<string | null> {
   const text = await context.codeHost.readCheckLog(detailsUrl, { onNoAnswer });
   if (text !== null) readAnswered(context, `approval-log ${detailsUrl}`);
   return text;

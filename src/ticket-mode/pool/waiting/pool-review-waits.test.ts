@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
-import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
+import type { Reply } from "../../../plugins/contracts/code-host/review.types.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { workingNote } from "../../board-view/pull-status-and-notes/run-notes.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";

@@ -57,7 +57,7 @@ test("HEY-287: a gh that ends without a word is told by its status", async () =>
 });
 
 test("HEY-287: stop ends the process, and nothing more is told", async () => {
-  const heard = listening([`trap 'echo stopped > "$(dirname "$0")/stopped"; exit 0' TERM`, ATTACHED, "while :; do sleep 0.05; done"].join("\n"));
+  const heard = listening([`trap 'echo stopped > "$(dirname "$0")/stopped"; exit 0' TERM`, ATTACHED, "n=0; while [ $n -lt 1200 ]; do sleep 0.05; n=$((n+1)); done"].join("\n"));
   await until(() => heard.told.length > 0);
   heard.stop();
   await until(() => existsSync(join(heard.folder, "stopped")));

@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import type { FailedHandOff, GateStop } from "./index.types.ts";
 /** What one pull request was read as: its address, its review state, its feedback (null when it was not read), and the stop of the board's reruns of its cancelled runs, when it stopped. */
 export type TicketlessPull = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | null; stop?: GateStop; failedHandOff?: FailedHandOff }>;

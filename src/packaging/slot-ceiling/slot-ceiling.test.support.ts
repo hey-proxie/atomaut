@@ -17,17 +17,33 @@ export const LIMIT_MS = 10_000;
 /** A loop that ends by itself after about a minute (600 rounds of 0.1 s): a worker that is killed runs no `after` hook, and what it started must still end. */
 export const LOOP = "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done";
 
-/** Send `SIGKILL` to what `started` holds and to every process of the slot directories under `root`, wherever its parent is now. */
-export function killAll(started: readonly ChildProcess[], root: string): void {
-  for (const child of started) child.kill("SIGKILL");
-  for (const pid of processesUnder(root)) killIfThere(pid);
+/**
+ * A shell script that waits for `file`, a shell word, to exist. It gives up after `rounds` of 0.02 s, about a minute, with a status that is not 0: the test that would write the file may be gone (HEY-596).
+ */
+export const waitsFor = (file: string, rounds = 3000): string => `n=0; until [ -e "${file}" ] || [ $n -ge ${rounds} ]; do sleep 0.02; n=$((n+1)); done; [ -e "${file}" ]`;
+
+/**
+ * Send `SIGKILL` to what `started` holds, to the process group each of them leads, and to every process of the slot directories under `root`, wherever its parent is now. A group needs no `/proc` to be found
+ * (HEY-596), so a child of a `detached` run is ended on a Mac too.
+ * `proc` is where the processes are searched.
+ */
+export function killAll(started: readonly ChildProcess[], root: string, proc = "/proc"): void {
+  for (const child of started) killWithGroup(child);
+  for (const pid of processesUnder(root, proc)) killIfThere(pid);
 }
 
-/** The pid of every process whose environment names a slot directory under `root`: the children of this file's runs, wherever their parents are now. */
-function processesUnder(root: string): number[] {
+/** `child`, then the group it leads: one that was not spawned `detached` leads none, and a group that does not exist is ignored. */
+function killWithGroup(child: ChildProcess): void {
+  child.kill("SIGKILL");
+  if (child.pid !== undefined) killIfThere(-child.pid);
+}
+
+/** The pid of every process whose environment names a slot directory under `root`: the children of this file's runs, wherever their parents are now. None where there is no `proc` to read. */
+function processesUnder(root: string, proc: string): number[] {
+  if (!existsSync(proc)) return [];
   const entry = `${SLOT_DIR_ENV}=${root}`;
-  return readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid
-    && readFileText(join("/proc", name, "environ")).split("\0").some((line) => line === entry || line.startsWith(`${entry}/`))).map(Number);
+  return readdirSync(proc).filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid
+    && readFileText(join(proc, name, "environ")).split("\0").some((line) => line === entry || line.startsWith(`${entry}/`))).map(Number);
 }
 
 /** The text of `path`, or nothing for a process that has ended or is another user's. */
@@ -39,8 +55,8 @@ function readFileText(path: string): string {
   }
 }
 
-/** Send `SIGKILL` to `pid`, which may have ended on its own since it was listed. */
-function killIfThere(pid: number): void {
+/** Send `SIGKILL` to `pid`, or to the group of a negative one, which may have ended on its own since it was listed. */
+export function killIfThere(pid: number): void {
   try {
     process.kill(pid, "SIGKILL");
   } catch {

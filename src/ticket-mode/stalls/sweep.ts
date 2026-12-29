@@ -10,7 +10,7 @@
  * A READ THAT FAILED IS A STATED UNKNOWN, NOT A CLEAR: a repository whose list could not be read keeps the signals the last sweep wrote for its pull requests, and so does a pull request, or a run holding one, whose state could not
  * be read. A queue or an answers file that cannot be read THROWS before anything is written, which `syncBoardSignals` logs, and the last list stands.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";

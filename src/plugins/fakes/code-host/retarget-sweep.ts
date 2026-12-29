@@ -3,7 +3,8 @@
  * The fake's stack retarget sweep: a stacked pull request whose base merged is moved to the default branch.
  */
 
-import type { CodeHost, RetargetRequest } from "../../contracts/code-host.types.ts";
+import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { RetargetRequest } from "../../contracts/code-host/pull-writes.types.ts";
 import type { FakePull, Pulls } from "../repository/code-host-fake-state.types.ts";
 import type { NoteRetargetScope, Retarget, SweepPullArguments } from "./retarget-sweep.types.ts";
 

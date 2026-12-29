@@ -1,4 +1,4 @@
-import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
+import type { PullListener } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { Listening } from "./event-source.types.ts";
 import type { ChangeHint } from "./hint.types.ts";
 

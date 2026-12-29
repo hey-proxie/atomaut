@@ -1,0 +1,61 @@
+# test-leftovers-macos -- a test that fails leaves no process running, shown on a real Mac (HEY-596)
+#
+# WHAT IT PROVES: the suite runs on Linux, where the slot tests' cleanup can also find a process through `/proc`. A Mac has none, and there an endless loop of a failed test ran until the computer restarted.
+# The first step runs the proof, which makes a test process fail or kills it on purpose and looks with `ps` for what is left. The second runs the idle file itself and checks that nothing failed, that its
+# `/proc` tests were skipped with the reason, and that no process of it is left.
+#
+# NOT PART OF `gate`, AND NOT REQUIRED: macOS minutes cost about ten times Linux's (A11-260, A11-261). It runs on request, and on a pull request that changes what it checks (the `paths:` below), and has no
+# schedule. A DRAFT pull request skips the job.
+#
+# NO DEPENDENCY INSTALL: neither file imports a package, so the job installs nothing.
+name: test-leftovers-macos
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/packaging/suite-slots/suite-slot-idle.e2e.test.ts
+      - src/packaging/suite-slots/suite-slot-idle.test.support.ts
+      - src/packaging/suite-slots/suite-slot-idle-leftovers.e2e.test.ts
+      - src/packaging/suite-slots/suite-slot-idle-leftovers-fixture.ts
+      - src/packaging/slot-ceiling/slot-ceiling.test.support.ts
+      - src/lib/test-runs/needs-proc.ts
+      - .github/workflows/test-leftovers-macos.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('test-leftovers-macos-{0}', github.event.pull_request.number) || format('test-leftovers-macos-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# A git download that stops moving is given up after 60 s, and actions/checkout then tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
+jobs:
+  leftovers:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - name: A failed or killed test leaves no process
+        run: node --import ./src/test-host/test-host-setup.ts --test --test-reporter=spec src/packaging/suite-slots/suite-slot-idle-leftovers.e2e.test.ts
+      - name: The idle file skips what needs /proc, and leaves no process
+        shell: bash
+        run: |
+          node --import ./src/test-host/test-host-setup.ts --test --test-reporter=tap src/packaging/suite-slots/suite-slot-idle.e2e.test.ts | tee idle.tap
+          grep -q '^# fail 0$' idle.tap
+          grep -q '^# skipped 8$' idle.tap
+          grep -q '# SKIP it needs /proc, which this machine does not have' idle.tap
+          left="$(ps -A -o pid=,command= | grep -E 'run\.mjs|while :|while \[ ' | grep -v grep || true)"
+          echo "left running: ${left:-nothing}"
+          test -z "$left"
