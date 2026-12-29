@@ -10,7 +10,7 @@ import { emptyLedger, recordSettled, saveLedger } from "../ci-spend/ledger.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import { recordRuns, settledAttempts } from "../ci-spend/store.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
-import { CLOSING_READS_MS } from "../ci-spend/watch.ts";
+import { CLOSING_READS_MS } from "../ci-spend/watch/read-schedule.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { historySweep, TEXTS_KEPT_MS, withoutOldHistory } from "./history.ts";
 import { queueOf, withFields } from "./queue-fixture.ts";
