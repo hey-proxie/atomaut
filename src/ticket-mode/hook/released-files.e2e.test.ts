@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { commit, repositories } from "../file-release/repository-fixture.test.support.ts";
-import { main } from "../hook.ts";
+import { main, toolVerdict } from "../hook.ts";
 import { releasedRefusal } from "./released-files.ts";
 import type { MarkedPath } from "./released-files.types.ts";
 
@@ -38,6 +38,7 @@ test("HEY-595: a path given up with no holder says the board gives it back; a fo
   const { call } = marked(run, [{ path: "repo:src/" }], ["repo:src/mine.ts"]);
   assert.match(call("Edit", { file_path: join(run, "src/a.ts") }) ?? "", /gives it back on its next pass, so try again/);
   assert.equal(call("Edit", { file_path: join(run, "src/mine.ts") }), null);
+  assert.equal(call("Edit", { file_path: join(run, "outside.ts") }), null, "a folder covers only what is in it");
   const whole = marked(run, [{ path: "repo:" }]);
   assert.notEqual(whole.call("Edit", { file_path: join(run, "x.ts") }), null);
   assert.equal(marked(run, [{ path: "repo:" }], ["repo:mine.ts"]).bash("sed -i s/a/b/ mine.ts"), null);
@@ -79,4 +80,12 @@ test("HEY-595: the PreToolUse hook refuses the edit", () => {
   const { ticketDirectory } = marked(run, TAKEN);
   const payload = JSON.stringify({ tool_name: "Edit", tool_input: { file_path: join(run, "session.ts") }, cwd: run });
   assert.equal(main(payload, ["pre-tool-use", ticketDirectory]).code, 2);
+});
+
+test("HEY-595: no worker may write the mark itself", () => {
+  const { run } = repositories();
+  const { ticketDirectory } = marked(run, TAKEN);
+  const file = join(ticketDirectory, "released-files.json");
+  assert.equal(toolVerdict("Write", { file_path: file }).code, 2);
+  assert.equal(toolVerdict("Bash", { command: `echo '{}' > ${file}` }).code, 2);
 });

@@ -1,12 +1,13 @@
 /** module: the board's own pass reads an idle run's files, starts the waiting ticket, and takes the files back before it wakes the worker (HEY-595). */
 import assert from "node:assert/strict";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { poolWorkSettled } from "../pool-settle/pool-settled-fixture.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { gitHolding } from "./release-fixture.test.support.ts";
@@ -46,7 +47,30 @@ test("HEY-595: the pass releases a waiting run's file, starts the ticket behind 
   made.status.set(herdrName("NBF-2"), "working");
   job = "done";
   for (let count = 0; count < 3; count += 1) await pass();
-  const prompts = made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
-  assert.match(prompts.join("\n"), /src\/session\.ts is with NBF-2\. Do not edit them/);
+  const promptsSent = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
+  assert.match(promptsSent().join("\n"), /src\/session\.ts is with NBF-2\. Do not edit them/);
   assert.deepEqual(made.entry("NBF-1").fileRelease?.out, [{ path: FILE, key: "NBF-2" }]);
+
+  const declare = (waitingOn: object[]) => {
+    writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the file", waitingOn }));
+    utimesSync(outcome, new Date(clock), new Date(clock));
+  };
+  made.status.set(NAME, "working");
+  await pass();
+  declare([{ file: FILE }]);
+  made.status.set(NAME, "idle");
+  for (let count = 0; count < 3; count += 1) await pass();
+  assert.equal(made.entry("NBF-1").working?.woke, undefined, "not woken while the other run holds it");
+  patch("NBF-2", { paths: [`${REPO}:src/other.ts`] });
+  for (let count = 0; count < 3; count += 1) await pass();
+  assert.match(promptsSent().join("\n"), /src\/session\.ts is yours again/);
+});
+
+test("HEY-595: a run that starts again keeps no mark of the last one", () => {
+  const made = poolFixture({ keys: ["NBF-1"] });
+  const directory = ticketDirectory(made.settings, "NBF-1");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "released-files.json"), "{}\n");
+  clearRunDirectory({ deps: { pluginRecord: join(made.root, "none.json") }, settings: made.settings } as Parameters<typeof clearRunDirectory>[0], made.root, directory);
+  assert.equal(existsSync(join(directory, "released-files.json")), false);
 });

@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
+import { cardNoteLines } from "./card-note.ts";
 import { gaveUpLine, stillHeldWhy } from "./file-release.ts";
 import { named,waitNote } from "./pull-status-and-notes/waits-text.ts";
 import { holderOf, waitingOn } from "./view-entries-fixture.ts";
@@ -64,4 +67,14 @@ test("HEY-595: a run that gave nothing up shows no line", () => {
 test("HEY-595: a file wait on a file another run holds is a wait edge to that run", () => {
   const waiter = holder({ working: { reason: "w", ...stamp, waiting: true, waits: [{ kind: "file", path: FILE }] }, fileRelease: { ...stamp, readAt: 3, seen: "", out: [{ path: FILE, key: "APP-3" }] } });
   assert.deepEqual(declaredWaits([waiter]).get("APP-1"), ["APP-3"]);
+});
+
+test("HEY-595: the board's card, built from the list the page is sent, carries the line of what a run gave up", () => {
+  const listed = listEntry(released as unknown as Entry);
+  const lines = cardNoteLines(listed, { queue: { entries: [listed] }, publisher: undefined }, null);
+  assert.ok(lines.includes("Gave up src/session.ts while it waits; nobody has it"), lines.join(" | "));
+});
+
+test("HEY-595: a record read for an earlier idle period of the same note counts for nothing", () => {
+  assert.equal(stillHeldWhy(holder({ fileRelease: { ...stamp, idleSince: 1, readAt: 3, seen: "", unmerged: [], released: [FILE] } })), "its worktree is not read yet");
 });
