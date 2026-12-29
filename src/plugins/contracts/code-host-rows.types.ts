@@ -1,5 +1,6 @@
 /** Types of code-host-rows: the operations a code host's row mode serves, as the contract names them. */
 
+import type { BoardMembershipItem, ListedRow, PullViewFields, SelectedRow, WorkflowRun } from "./code-host-rows/answer-shapes.types.ts";
 import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.types.ts";
 import type { ApprovalFacts, ApprovalReview, At, CiJob, ClaimedRow, ClosedIncidentRead, CommentRead, DisarmSeat, GithubAdapterOptions, GithubTicketAdapter, KeyedComment, LabelledRead, OpenIncidentRead, OpenPullHeads, OpenPullRead, Page, QueueEntry, ReadGh, RedRun, RestReview, RowsRun, RowsTracker, SinceRead, TestsFirstFacts } from "./code-host-rows/record-shapes.types.ts";
 import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.types.ts";
@@ -139,7 +140,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param runs.eventFilter the `event=<name>` filter the runs are asked for
    * @param run the runner the read is made with
    */
-  workflowRunsOf(repository: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): any[];
+  workflowRunsOf(repository: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): WorkflowRun[];
   jobsOfRun(repository: string, runId: string | number, run: RowsRun): CiJob[];
   failedLogOfRun(repository: string, runId: string | number, run: RowsRun): string;
   /**
@@ -217,9 +218,9 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   ensureTriageLabel(request: { repo: string; label: string; description: string; run: RowsRun }): void;
 
   isIssueOnBoard(issueNumber: number, options: { read: ReadGh; tracker?: RowsTracker }): boolean;
-  boardItemOf(issueNumber: number, read: ReadGh, tracker: RowsTracker): any | undefined;
+  boardItemOf(issueNumber: number, read: ReadGh, tracker: RowsTracker): BoardMembershipItem | undefined;
 
-  pullRequestFieldsOf(request: { repo: string; number: number | string; fields: string; run: RowsRun }): Record<string, any> | null;
+  pullRequestFieldsOf(request: { repo: string; number: number | string; fields: string; run: RowsRun }): PullViewFields | null;
 
   queueEntriesOf(request: { repo: string; branch: string; run: RowsRun }): QueueEntry[];
   mergeGroupRunCountOf(request: { repo: string; sha: string; run: RowsRun }): number;
@@ -254,7 +255,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * The rows of one tracker in `state` that carry `label`, each as the `select` asked, or a THROW when they could not be read whole.
    * @param ask the label, state, fields and repository to read
    */
-  readRowsByLabel(ask: LabelledRead): any[];
+  readRowsByLabel(ask: LabelledRead): SelectedRow[];
   /**
    * Every open row that is `in-progress`, with body, labels and `blockedBy` edges. Throws when the list could not be read whole.
    * @param request the rows to read
@@ -285,15 +286,15 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param request.page the page to fold in
    * @param request.pagesRead how many pages have been read so far
    */
-  foldPage(request: { ask: SinceRead; rows: any[]; page: Page; pagesRead: number }): { rows: any[]; next: string | null };
-  readRowsSince(request: { ask: SinceRead; run: RowsRun; log?: (line: string) => void }): any[];
+  foldPage(request: { ask: SinceRead; rows: SelectedRow[]; page: Page; pagesRead: number }): { rows: SelectedRow[]; next: string | null };
+  readRowsSince(request: { ask: SinceRead; run: RowsRun; log?: (line: string) => void }): SelectedRow[];
   /**
    * {@link CodeHostRows.readRowsSince} for a caller that holds an ASYNC `run` (the chairman's watch, contract 1.11): every page through that run, the rows in the shape `gh <kind> list --json` gave. REJECTS as the run does, and as the window is cut short.
    * @param request the window to read
    * @param request.ask the window read to make
    * @param request.run the asynchronous runner the pages are read through
    */
-  readRowsSinceAsync(request: { ask: SinceRead; run: AsyncRowsRun }): Promise<any[]>;
+  readRowsSinceAsync(request: { ask: SinceRead; run: AsyncRowsRun }): Promise<ListedRow[]>;
   /**
    * A node in the shape `gh <kind> list --json` gave: a connection property (`{ nodes: [...] }`) is its array.
    * @param node the node to read

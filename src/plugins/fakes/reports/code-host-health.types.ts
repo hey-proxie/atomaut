@@ -36,6 +36,3 @@ export type NodesConnection = { nodes?: unknown };
 
 /** A connection of nodes, once the nodes are known to be a list. */
 export type NodeList = { nodes: unknown[] };
-
-/** A comment as a test reads its body. */
-export type CommentWithBody = { body: string };

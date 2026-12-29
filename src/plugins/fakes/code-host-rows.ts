@@ -6,7 +6,7 @@ import { ciOperations, emptyCi } from "./checks/code-host-ci.ts";
 import { emptyGate, gateOperations } from "./checks/code-host-gate.ts";
 import { emptyRules, rulesOperations } from "./checks/code-host-rules.ts";
 import { emptyTail, tailOperations } from "./checks/code-host-tail.ts";
-import type { AnyOperation } from "./code-host-rows.types.ts";
+import type { Operation } from "./code-host-rows.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import { approvedUnqueuedOperations } from "./pulls/code-host-approved-unqueued.ts";
 import { mergeOperations } from "./pulls/code-host-merge.ts";
@@ -111,12 +111,12 @@ function unmodeledTextAnswers(): Pick<CodeHostRows, "pullTextOf" | "branchRefTex
  * @param name the operation's name in the world's failures
  * @param operation the operation to call when nothing is refused
  */
-function refusable<T extends AnyOperation>(world: FakeRowsWorld, name: string, operation: T): T {
-  return ((...arguments_: unknown[]) => {
+function refusable<Given extends unknown[], Answer>(world: FakeRowsWorld, name: string, operation: Operation<Given, Answer>): Operation<Given, Answer> {
+  return (...arguments_) => {
     const failure = world.failures.get(name);
     if (failure !== undefined) throw failure;
     return operation(...arguments_);
-  }) as T;
+  };
 }
 
 /**
@@ -265,7 +265,7 @@ function pageParseOperations(): Pick<CodeHostRows, "parsePage" | "asListJson"> {
 function windowReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRowsSince" | "readRowsSinceAsync" | "readMergedPullRequests"> {
   return {
     readRowsSince: ({ ask }) => sinceRows(world, ask),
-    readRowsSinceAsync: async ({ ask }) => sinceRows(world, ask).map(asListJsonOf),
+    readRowsSinceAsync: async ({ ask }) => sinceRows(world, ask).map((node) => ({ number: node.number, ...asListJsonOf(node) })),
     readMergedPullRequests: ({ window }) => {
       const merged = world.pulls.values().filter((pull) => pull.merged && pull.mergedAt !== null).toArray();
       const kept = "newest" in window ? merged.slice(0, window.newest) : merged.filter((pull) => Date.parse(present(pull.mergedAt, "the merge time of the pull in the window")) >= Date.parse(window.since));

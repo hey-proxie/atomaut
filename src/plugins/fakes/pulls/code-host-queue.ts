@@ -64,7 +64,7 @@ function pullRollupOperation(world: FakeRowsWorld): Pick<CodeHostRows, "openMain
   return {
     openMainPullRollupsOf: () => {
       const queued = new Map(mergeOperations(world).openPullsForQueue({}).map((read) => [read.number, read]));
-      return openPulls(world).filter((pull) => (pull.baseRefName ?? "main") === "main").slice(0, 100).map((pull) => ({ ...queued.get(pull.number), headRefOid: pull.headRefOid ?? `head-${pull.number}`,
+      return openPulls(world).filter((pull) => (pull.baseRefName ?? "main") === "main").slice(0, 100).map((pull) => ({ number: pull.number, isDraft: pull.isDraft, statusCheckRollup: null, ...queued.get(pull.number), headRefOid: pull.headRefOid ?? `head-${pull.number}`,
         autoMergeRequest: pull.armed ? { enabledAt: ENABLED_AT } : null }));
     },
   };

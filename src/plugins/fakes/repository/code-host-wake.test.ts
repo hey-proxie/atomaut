@@ -32,7 +32,7 @@ test("a row's title, comments with their authors, labels, state and body are wha
   const { rows } = seeded();
   const read = rows.titleAndCommentsOf({ repo: "fake/tracker", number: 7, run: refused });
   assert.equal(read.title, "Seven");
-  assert.deepEqual(read.comments.map((c) => [c.body.split("\n", 1)[0], c.createdAt, c.author.login]), [["Claimed by worker-7", "2026-10-04T10:00:00Z", "the-bot"], ["<!-- hold:7 --> text", "2026-10-04T11:00:00Z", undefined]]);
+  assert.deepEqual(read.comments.map((c) => [present(c.body, "the comment's text").split("\n", 1)[0], c.createdAt, present(c.author, "the comment's author").login]), [["Claimed by worker-7", "2026-10-04T10:00:00Z", "the-bot"], ["<!-- hold:7 --> text", "2026-10-04T11:00:00Z", undefined]]);
   assert.deepEqual(rows.labelNamesOfRow({ repo: "fake/tracker", number: 7, run: refused }), ["session:worker-7", "ready"]);
   assert.deepEqual(rows.labelsBodyTitleOf({ repo: "fake/tracker", number: 7, run: refused }), { labels: ["session:worker-7", "ready"], body: "the body", title: "Seven" });
   assert.equal(rows.rowStateOf({ number: 7, run: refused }), "OPEN");

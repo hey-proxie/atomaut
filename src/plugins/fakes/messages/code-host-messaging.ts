@@ -57,7 +57,7 @@ function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRowAsync" 
 function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullChecksAsync" | "restGetAsync" | "pullReviewDecisionAsync"> {
   return {
     openPullChecksAsync: async ({ limit }) => world.pulls.values().filter((pull) => !pull.merged && !isClosedUnmerged(pull)).toArray().slice(0, limit)
-      .map((pull) => ({ number: pull.number, labels: pull.labels.map((name) => ({ name })), ...(pull.rollup !== undefined && { statusCheckRollup: pull.rollup }) })),
+      .map((pull) => ({ number: pull.number, labels: pull.labels.map((name) => ({ name })), ...(pull.rollup && { statusCheckRollup: pull.rollup }) })),
     restGetAsync: async ({ path }) => structuredClone(restDocumentOf(world, path)),
     pullReviewDecisionAsync: async ({ number }) => reviewDecisionOf(world, number),
   };

@@ -26,7 +26,7 @@ export type RowsReadHelpers = Readonly<{
   pool: Readonly<{
     fromResponse(raw: string | null): PoolReading | null;
     rawResponse(arguments_: readonly string[], run: RowsRun): string | null;
-    fromRateLimitField(data: any): ApiBudget | null;
+    fromRateLimitField(data: unknown): ApiBudget | null;
   }>;
   /** The error `readRowsSince` throws when a window is longer than the pages it may read: core's callers test for it with `instanceof`. */
   WindowCutShort: new (message: string) => Error;
@@ -151,7 +151,7 @@ export type SinceRead = {
   maxPages?: number;
 };
 
-export type Page = { nodes: any[]; hasNextPage: boolean; endCursor: string | null; };
+export type { Page } from "./answer-shapes.types.ts";
 
 /** A request about one pull request or row of `repo`. `run` is the caller's own executor while the caller has not moved, or absent: the code host runs `gh` itself. */
 export type At<Request> = Request & { run?: RowsRun };

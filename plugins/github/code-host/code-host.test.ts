@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { hasFeatures } from "../../../src/plugins/has-features.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
@@ -71,7 +72,7 @@ test("a read of a pull request's review state is judged by the policy from the p
   const asked: string[][] = [];
   const node = pullNode({ author: { login: "dependabot", __typename: "Bot" }, isCrossRepository: true, reviews: { nodes: [{ author: { login: "a11ign-reviewer" }, state: "APPROVED", body: "ok", commit: { oid: HEAD }, submittedAt: at(5) }] } });
   const judged: Record<string, any>[] = [];
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author", trustOf: (pr) => { judged.push(pr); return pr.isCrossRepository === true ? "outside" : "inside"; }, settledOf: (pr) => pr.statusCheckRollup.length === 0, unrequiredRedOf: () => [] }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author", trustOf: (pr) => { judged.push(pr); return pr.isCrossRepository === true ? "outside" : "inside"; }, settledOf: (pr) => present(pr.statusCheckRollup, "the rollup of the pull request").length === 0, unrequiredRedOf: () => [] }));
   const host = createCodeHost(fake({ policy, exec: (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: listAnswer([node]), stderr: "" }; } }));
   const state = await host.readReviewState(URL);
   assert.equal(asked.length, 1, "one call: the repository's snapshot");

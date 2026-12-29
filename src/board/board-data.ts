@@ -195,7 +195,7 @@ function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: G
   const from = Date.parse(since);
   return readRowsSince({ run, ask: { kind: "pullRequests", states: states[qualifier], repo: REPO, select, since,
     orderBy: qualifier === "created" ? "CREATED_AT" : "UPDATED_AT", maxPages: PR_WINDOW_LIMIT / sincePageSize() } })
-    .filter((pr) => Date.parse(pr[field[qualifier]]) >= from).map(asListJson);
+    .filter((pr) => Date.parse(String(pr[field[qualifier]])) >= from).map(asListJson);
 }
 
 function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: GhRun | undefined): asserts run is GhRun {

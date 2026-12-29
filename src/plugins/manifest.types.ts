@@ -10,6 +10,7 @@ import type { Edit } from "../ticket-mode/settings-view/json-edit.types.ts";
 import type { Concern } from "./concerns.ts";
 import type { HostPlace } from "./contracts/code-host.ts";
 import type { CodeHost, ReviewTrust } from "./contracts/code-host.types.ts";
+import type { ReviewedPull } from "./contracts/code-host-review-view.types.ts";
 import type { RowsHelpers } from "./contracts/code-host-rows/record-shapes.types.ts";
 import type { MessagingPair } from "./contracts/messaging.types.ts";
 import type { PublishedPull, PublishResult } from "./contracts/publisher.types.ts";
@@ -259,7 +260,7 @@ export type PublishingHelpers = Readonly<{
 }>;
 
 /** `redactingFetch` of `src/messaging/providers/secret.ts`: a fetch whose failures cannot carry the secret. */
-export type RedactingFetch = <F extends (...commandArguments: any[]) => Promise<any>>(fetchImpl: F, secret: Secret) => F;
+export type RedactingFetch = <F extends typeof fetch>(fetchImpl: F, secret: Secret) => F;
 
 /**
  * What a failing or warning row's fix does when no person runs it (A11-500): `doctor --fix` and the update service run it through `repairAll` (`install/doctor/doctor-repair.ts`). `says` is the one line printed before it
@@ -351,6 +352,11 @@ export type ReviewerClaimAnswer = Readonly<{ outcome: "won"; tookOver: string | 
   | Readonly<{ outcome: "alone"; reason: string }>;
 
 /**
+ * The heads a verdict may sit at (#3045): `key` is the patch id when it was read and the head's first eight characters otherwise, and `all` is every full head whose patch equals the current head's, current first.
+ */
+export type ReviewHeadsRead = { head8: string; key: string; all: string[]; wait: "settled" | "running" };
+
+/**
  * The gate's modules as the reviewer plugin calls them, each as the function and its signature (STRUCTURAL, not `typeof import(...)`: this file is reached from nearly every part of core, and a type that
  * names the gate's modules would make all of it depend on them). The real modules are checked against it where core builds the helpers (`reviewing-helpers.ts`), so a drift is a compile error there. They load on
  * a host that has a `primary` (`loadGate`).
@@ -392,10 +398,10 @@ export type ReviewerGate = Readonly<{
   identity: Readonly<{ REPO: string }>;
   orders: Readonly<{
     /** The gate's own verdict prompt for `pr`, a pull request (as the code host read it, plus its repository's key), and its `heads`. */
-    awaitingVerdictPrompt(pr: Readonly<Record<string, any>>, heads: any): string;
-    reviewHeadsOf(pr: Readonly<Record<string, any>>, head: string, wait: "settled" | "running"): any;
+    awaitingVerdictPrompt(pr: ReviewedPull, heads: ReviewHeadsRead): string;
+    reviewHeadsOf(pr: ReviewedPull, head: string, wait: "settled" | "running"): ReviewHeadsRead;
     /** The reviewer role file that `pr`'s reviewer reads, as the gate's prompt names it. */
-    reviewerRoleFile(pr: Readonly<Record<string, any>>): string;
+    reviewerRoleFile(pr: ReviewedPull): string;
   }>;
   doorPath: Readonly<{ reviewerDoorPath(): string }>;
   host: Readonly<{ HOST_CONFIG_ENV: string; hostConfigPath(): string }>;
@@ -422,9 +428,9 @@ export type ReviewerHelpers = Readonly<{
  */
 export type ReviewJudge = Readonly<{
   fields: string;
-  trustOf(pr: Readonly<Record<string, any>>): ReviewTrust;
-  settledOf(pr: Readonly<Record<string, any>>, required: readonly string[] | null): boolean;
-  unrequiredRedOf(pr: Readonly<Record<string, any>>, required: readonly string[] | null): readonly string[];
+  trustOf(pr: ReviewedPull): ReviewTrust;
+  settledOf(pr: ReviewedPull, required: readonly string[] | null): boolean;
+  unrequiredRedOf(pr: ReviewedPull, required: readonly string[] | null): readonly string[];
 }>;
 
 /** A {@link Repair} that has something to run. */

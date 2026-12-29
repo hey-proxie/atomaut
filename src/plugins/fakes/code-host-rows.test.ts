@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
+import { workflowRun } from "./checks/workflow-run.test.support.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
 import type { AnyOperation } from "./code-host-rows.types.ts";
@@ -187,14 +188,14 @@ test("the CI reads the cross-repo-red verdict makes (A11-160, step 5) answer fro
   const { world, rows } = seeded();
   world.pulls.set(9, { number: 9, body: "", headRefName: "b", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], headRefOid: "abc" });
   world.ci.checks.set("abc", { checks: [{ name: "gate", conclusion: "success" }], total: 3 });
-  world.ci.runs.set("ci.yml|event=push", [{ id: 5 }]);
+  world.ci.runs.set("ci.yml|event=push", [workflowRun(5)]);
   world.ci.jobs.set("5", [{ name: "gate", conclusion: "failure" }]);
   world.ci.logs.set("5", "the log");
   world.ci.rowStates.set("o/r#7", "open");
   assert.equal(rows.headOfChange("o/r", 9, refused), "abc");
   assert.deepEqual(rows.checkRunsOfHead("o/r", "abc", refused), { checks: [{ name: "gate", conclusion: "success" }], total: 3 });
   assert.deepEqual(rows.checkRunsOfHead("o/r", "nope", refused), { checks: [], total: 0 }, "a head nothing ran on has no checks, and says so");
-  assert.deepEqual(rows.workflowRunsOf("o/r", { workflow: "ci.yml", eventFilter: "event=push" }, refused), [{ id: 5 }]);
+  assert.deepEqual(rows.workflowRunsOf("o/r", { workflow: "ci.yml", eventFilter: "event=push" }, refused), [workflowRun(5)]);
   assert.deepEqual(rows.workflowRunsOf("o/r", { workflow: "ci.yml", eventFilter: "event=schedule" }, refused), []);
   assert.deepEqual(rows.jobsOfRun("o/r", 5, refused), [{ name: "gate", conclusion: "failure" }]);
   assert.throws(() => rows.jobsOfRun("o/r", 6, refused), /no job list for run 6/, "a run with no jobs seeded is a job list the API did not return");

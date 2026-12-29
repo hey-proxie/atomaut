@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -169,7 +170,7 @@ function closedWorld(all: Fixture[]) {
     host.rowsWorld.rows.set(row.number, fakeRow(host.rowsWorld, row.number, { state: "CLOSED", labels: [row.haiku ? HAIKU_TIER_LABEL : "ready"], createdAt, closedAt: new Date(row.closedAt).toISOString() }));
   }
   substituteCodeHost(watched.host);
-  return { world: host.rowsWorld, asked: () => watched.calls.filter((call) => call.op === "readRowsSince").map((call) => call.request.ask) };
+  return { world: host.rowsWorld, asked: () => watched.calls.filter((call) => call.op === "readRowsSince").map((call) => present(call.request.ask, "the window the read was asked for")) };
 }
 
 const EARLY = 10;

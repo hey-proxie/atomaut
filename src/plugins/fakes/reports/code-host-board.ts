@@ -3,7 +3,8 @@
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "../code-host-rows.ts";
 import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 export type { FakeDiscussion } from "./code-host-board.types.ts";
-import type { FakeBoard, Operations } from "./code-host-board.types.ts";
+import type { BoardIssueNode, ListedRow, RoadmapNode } from "../../contracts/code-host-rows/answer-shapes.types.ts";
+import type { FakeBoard, ListedExtras, Operations } from "./code-host-board.types.ts";
 
 export const emptyBoard = (): FakeBoard => ({ milestones: new Map(), discussions: new Map(), releases: new Map(), workflowRuns: new Map(), workflowCreated: new Map(),
   roadmaps: new Map(), pullsByRepo: new Map(), refusals: new Map() });
@@ -28,7 +29,7 @@ const updatedOf = (row: FakeRow): string => row.updatedAt ?? row.closedAt ?? row
  * @param repository the repository the row is in
  * @param row the row to state
  */
-const issueNode = (world: FakeRowsWorld, repository: string, row: FakeRow): Record<string, unknown> => ({
+const issueNode = (world: FakeRowsWorld, repository: string, row: FakeRow): BoardIssueNode => ({
   number: row.number, title: row.title, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, url: `https://github.com/${repository}/issues/${row.number}`,
   labels: { totalCount: row.labels.length, nodes: row.labels.map((name) => ({ name })) }, milestone: row.milestone ?? null,
 });
@@ -132,8 +133,24 @@ function pullsListedReading(world: FakeRowsWorld): Operations["pullsListedIn"] {
   return ({ repo, state, limit, fields }) => {
     reach(repo, `pullsListedIn ${state}`);
     return pullsOf(repo).filter((pull) => (state === "merged" ? pull.merged : !pull.merged && !isClosedUnmerged(pull))).toSorted((a, b) => b.number - a.number).slice(0, limit)
-      .map((pull) => Object.fromEntries(fields.split(",").map((field) => [field, ({ number: pull.number, title: pull.title, body: pull.body, mergedAt: pull.mergedAt, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) } as Record<string, unknown>)[field]]).filter(([, value]) => value !== undefined)));
+      .map((pull) => onlyAsked(listedPull(pull), fields));
   };
+}
+
+/** `pull` with the fields a listing of pull requests can name. */
+function listedPull(pull: FakeRowPull): ListedRow {
+  return { number: pull.number, ...(pull.title !== undefined && { title: pull.title }), body: pull.body, mergedAt: pull.mergedAt, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) };
+}
+
+/**
+ * `row`, less the fields a caller did not name: `gh` answers only what was asked.
+ * @param row every field the listing holds of it
+ * @param fields the comma-separated fields the caller names
+ */
+function onlyAsked<Row extends object>(row: Row, fields: string): Row {
+  const asked = new Set(fields.split(","));
+  for (const field of Object.keys(row)) if (!asked.has(field)) Reflect.deleteProperty(row, field);
+  return row;
 }
 
 function windowRowsTextReading(world: FakeRowsWorld): Operations["windowRowsTextOf"] {
@@ -198,14 +215,14 @@ function labeledEventsReading(world: FakeRowsWorld): Operations["labeledEventsOf
  * @param row the row to state
  * @param fields the comma-separated fields the caller names
  */
-function listed(world: FakeRowsWorld, row: FakeRow, fields: string): Record<string, unknown> {
-  const all: Record<string, unknown> = {
+function listed(world: FakeRowsWorld, row: FakeRow, fields: string): ListedRow {
+  const all: ListedRow & ListedExtras = {
     number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, labels: row.labels.map((name) => ({ name })),
     comments: row.comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: { login: c.author ?? "" }, url: `https://github.com/${world.repo}/issues/${row.number}#issuecomment-${c.id}` })),
     blockedBy: { totalCount: row.blockedBy.length, nodes: row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" })) }, stateReason: world.misc.stateReasons.get(row.number) ?? null, url: `https://github.com/${world.repo}/issues/${row.number}`,
     subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 },
   };
-  return Object.fromEntries(fields.split(",").filter((field) => Object.hasOwn(all, field)).map((field) => [field, all[field]]));
+  return onlyAsked(all, fields);
 }
 
 /**
@@ -213,7 +230,7 @@ function listed(world: FakeRowsWorld, row: FakeRow, fields: string): Record<stri
  * @param world the world a test seeds
  * @param number the row's number
  */
-function roadmapNode(world: FakeRowsWorld, number: number): Record<string, unknown> {
+function roadmapNode(world: FakeRowsWorld, number: number): RoadmapNode {
   const held = world.reports.board.roadmaps.get(number) ?? { items: [], parent: null };
   const asked = held.items.slice(0, ROADMAP_ITEMS_ASKED);
   return { number, repository: { nameWithOwner: ("repo" in held ? held.repo : undefined) ?? world.repo },
@@ -333,7 +350,7 @@ function releaseAssetWriting(world: FakeRowsWorld): Operations["uploadReleaseAss
 function workflowRunListReading(world: FakeRowsWorld): Operations["workflowRunListOf"] {
   const board = world.reports.board;
   return ({ repo, workflow, fields, limit }) => seeded(board.workflowRuns.get(`${repo}@${workflow}`), `runs of ${repo}@${workflow}`).slice(0, limit)
-    .map((run) => Object.fromEntries(fields.split(",").filter((field) => Object.hasOwn(run, field)).map((field) => [field, run[field]])));
+    .map((run) => onlyAsked({ ...run }, fields));
 }
 
 function workflowCreatedAtReading(world: FakeRowsWorld): Operations["workflowCreatedAtOf"] {

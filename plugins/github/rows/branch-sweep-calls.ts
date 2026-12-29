@@ -1,4 +1,5 @@
 /** Each read takes the runner its caller made with its policy, and THROWS when `gh` refuses. */
+import type { ListedRow } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { HeadRefsPage, SweptPull } from "../../../src/plugins/contracts/code-host-rows-pullwork.types.ts";
 import type { CloseCheckoutPullArguments, CommentOnCheckoutPullArguments, ListedHeadRef, ListedPullNumber, OpenPullNumberOfBranchArguments, OpenPullsForSweepArguments, ParsedJson, PullHeadRefsPageArguments, PullsListedForStopArguments } from "./branch-sweep-calls.types.ts";
 
@@ -70,8 +71,13 @@ export function closeCheckoutPull({ number, run }: CloseCheckoutPullArguments): 
   run(["pr", "close", String(number)]);
 }
 
-export function pullsListedForStop({ repo, limit, run }: PullsListedForStopArguments): Record<string, any>[] {
-  const listed = JSON.parse(run(["pr", "list", "--repo", repo, "--state", "all", "--limit", String(limit), "--json", "number,state,headRefName,title,labels,body"]));
-  if (!Array.isArray(listed)) throw new TypeError("`gh pr list` did not print a list");
+export function pullsListedForStop({ repo, limit, run }: PullsListedForStopArguments): ListedRow[] {
+  const listed: unknown = JSON.parse(run(["pr", "list", "--repo", repo, "--state", "all", "--limit", String(limit), "--json", "number,state,headRefName,title,labels,body"]));
+  if (!isListed(listed)) throw new TypeError("`gh pr list` did not print a list");
   return listed;
+}
+
+/** Whether `gh pr list` printed `answer` as a list; what each entry holds is what `--json` named, and is not checked. */
+function isListed(answer: unknown): answer is ListedRow[] {
+  return Array.isArray(answer);
 }

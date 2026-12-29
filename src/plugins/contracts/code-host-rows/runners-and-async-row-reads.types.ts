@@ -1,4 +1,5 @@
 import type { AsyncRowsRun, BranchedPullState, LabelEventRead, PullState, RowFacts, RunAnswer, RunnerRequest } from "../code-host-rows-facts.types.ts";
+import type { OpenPullChecks, RowCommentRead } from "./answer-shapes.types.ts";
 import type { RowsRun } from "./record-shapes.types.ts";
 
 /**
@@ -175,7 +176,7 @@ export interface RowsRunnersAsync {
    * @param request.number the row's number
    * @param request.run the asynchronous runner the read is made with
    */
-  issueCommentsAsync(request: { repo: string; number: number; run: AsyncRowsRun }): Promise<any[]>;
+  issueCommentsAsync(request: { repo: string; number: number; run: AsyncRowsRun }): Promise<RowCommentRead[]>;
   /**
    * The newest `limit` open pull requests of `repo` with their labels and check rollup.
    * @param request the pull requests to read
@@ -183,14 +184,14 @@ export interface RowsRunnersAsync {
    * @param request.limit how many pull requests to read at most
    * @param request.run the asynchronous runner the read is made with
    */
-  openPullChecksAsync(request: { repo: string; limit: number; run: AsyncRowsRun }): Promise<any[]>;
+  openPullChecksAsync(request: { repo: string; limit: number; run: AsyncRowsRun }): Promise<OpenPullChecks[]>;
   /**
    * One GET of REST `path`, parsed.
    * @param request the path to read
    * @param request.path the REST path to read
    * @param request.run the asynchronous runner the read is made with
    */
-  restGetAsync(request: { path: string; run: AsyncRowsRun }): Promise<any>;
+  restGetAsync(request: { path: string; run: AsyncRowsRun }): Promise<unknown>;
   /**
    * A pull request's review decision (`""` where the base requires none), or `null` for an answer that carries none.
    * @param request the pull request to read

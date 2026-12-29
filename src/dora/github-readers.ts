@@ -248,7 +248,7 @@ function regressionRowsOf(repository: string): any[] {
   const select = "number createdAt closedAt closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
   const asked = { label: "regression", select, run: ghText, repo: repository };
   const rows = [...readRowsByLabel({ ...asked, state: "OPEN" }), ...readRowsByLabel({ ...asked, state: "CLOSED", newest: REGRESSION_ROWS_LIMIT })];
-  return rows.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, REGRESSION_ROWS_LIMIT)
+  return rows.toSorted((a, b) => Date.parse(String(b.createdAt)) - Date.parse(String(a.createdAt))).slice(0, REGRESSION_ROWS_LIMIT)
     .map((row) => ({ ...row, closedByPullRequestsReferences: row.closedByPullRequestsReferences?.nodes ?? [] }));
 }
 

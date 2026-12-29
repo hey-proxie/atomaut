@@ -1,3 +1,4 @@
+import type { ComparisonPage, CreatedDiscussionAnswer, DiscussionCategoriesAnswer, DiscussionEditionsAnswer, IssuePageAnswer, IssueSince, LabeledEventRecord, LabelledRowBrief, ListedRow, ListedRun, MilestoneRecord, NamingPull, OrgComment, ReleaseJob, ReleaseRecord, ReleaseRun, RoadmapNode } from "./answer-shapes.types.ts";
 import type { RowsRun } from "./record-shapes.types.ts";
 
 /**
@@ -28,7 +29,7 @@ export interface RowsReleaseReads {
    * @param request.window how many runs to read at most
    * @param request.run the runner the read is made with
    */
-  releaseRunsOf(request: { repo: string; window: number; run: RowsRun }): any;
+  releaseRunsOf(request: { repo: string; window: number; run: RowsRun }): ReleaseRun[];
   /**
    * The jobs of a run of the release workflow: `named` is `{ name, conclusion }` of each, `failed` the failed jobs with the names of their failed steps.
    * @param request the run to read
@@ -38,7 +39,7 @@ export interface RowsReleaseReads {
    * @param request.shape which of the two shapes to return
    * @param request.run the runner the read is made with
    */
-  releaseJobsOf(request: { repo: string; runId: number; window: number; shape: "named" | "failed"; run: RowsRun }): any;
+  releaseJobsOf(request: { repo: string; runId: number; window: number; shape: "named" | "failed"; run: RowsRun }): ReleaseJob[];
   /**
    * The names of the files in `.changeset/` on `main`, read from its git tree. THROWS when the read is refused or the answer says it was cut short (A11-540).
    * @param request the repository to read
@@ -53,7 +54,7 @@ export interface RowsReleaseReads {
    * @param request.limit how many rows to read at most
    * @param request.run the runner the read is made with
    */
-  openRowLabelsOf(request: { repo: string; limit: number; run: RowsRun }): any[];
+  openRowLabelsOf(request: { repo: string; limit: number; run: RowsRun }): LabelledRowBrief[];
   /**
    * The newest `limit` open pull requests of `repo` with number, body, branch and labels.
    * @param request the pull requests to read
@@ -61,7 +62,7 @@ export interface RowsReleaseReads {
    * @param request.limit how many pull requests to read at most
    * @param request.run the runner the read is made with
    */
-  openPullsNamingRowsOf(request: { repo: string; limit: number; run: RowsRun }): any[];
+  openPullsNamingRowsOf(request: { repo: string; limit: number; run: RowsRun }): NamingPull[];
 
   /**
    * The commit a tag or sha names, as `<sha> <parent shas, comma-joined>`.
@@ -77,7 +78,7 @@ export interface RowsReleaseReads {
    * @param request.repo the repository, as `owner/name`
    * @param request.run the runner the read is made with
    */
-  releasesOf(request: { repo: string; run: RowsRun }): any[];
+  releasesOf(request: { repo: string; run: RowsRun }): ReleaseRecord[];
   /**
    * Whether `repo` has issues enabled.
    * @param request the repository to read
@@ -93,7 +94,7 @@ export interface RowsReleaseReads {
    * @param request.head the head ref of the comparison
    * @param request.run the runner the read is made with
    */
-  compareRangeOf(request: { repo: string; base: string; head: string; run: RowsRun }): any[];
+  compareRangeOf(request: { repo: string; base: string; head: string; run: RowsRun }): ComparisonPage[];
   /**
    * The merge commit of pull request `number` of `repo`, and when it merged.
    * @param request the pull request to read
@@ -110,14 +111,14 @@ export interface RowsReleaseReads {
    * @param request.after the cursor the page begins after, or `null` for the first page
    * @param request.run the runner the read is made with
    */
-  issuePageOf(request: { repo: string; after: string | null; run: RowsRun }): any;
+  issuePageOf(request: { repo: string; after: string | null; run: RowsRun }): IssuePageAnswer;
   /**
    * Every milestone of `repo`, open and closed.
    * @param request the repository to read
    * @param request.repo the repository, as `owner/name`
    * @param request.run the runner the read is made with
    */
-  allMilestonesOf(request: { repo: string; run: RowsRun }): any[];
+  allMilestonesOf(request: { repo: string; run: RowsRun }): MilestoneRecord[];
   /**
    * The repository's id and its Discussion categories (id and slug of each): the response's `data`.
    * @param request the repository to read
@@ -125,7 +126,7 @@ export interface RowsReleaseReads {
    * @param request.name the repository's name
    * @param request.run the runner the read is made with
    */
-  discussionCategoriesOf(request: { owner: string; name: string; run: RowsRun }): any;
+  discussionCategoriesOf(request: { owner: string; name: string; run: RowsRun }): DiscussionCategoriesAnswer;
   /**
    * The newest hundred Discussions of a category (id, title, url of each): the response's `data`.
    * @param request the category to read
@@ -134,7 +135,7 @@ export interface RowsReleaseReads {
    * @param request.categoryId the category's id
    * @param request.run the runner the read is made with
    */
-  discussionEditionsOf(request: { owner: string; name: string; categoryId: string; run: RowsRun }): any;
+  discussionEditionsOf(request: { owner: string; name: string; categoryId: string; run: RowsRun }): DiscussionEditionsAnswer;
   /**
    * Creates a Discussion: the response's `data` (`createDiscussion.discussion.url`).
    * @param request the Discussion to create
@@ -144,7 +145,7 @@ export interface RowsReleaseReads {
    * @param request.body the Discussion's body
    * @param request.run the runner the call is made with
    */
-  createDiscussion(request: { repositoryId: string; categoryId: string; title: string; body: string; run: RowsRun }): any;
+  createDiscussion(request: { repositoryId: string; categoryId: string; title: string; body: string; run: RowsRun }): CreatedDiscussionAnswer;
   /**
    * Replaces the body of a Discussion: the response's `data`.
    * @param request the Discussion to update
@@ -152,7 +153,7 @@ export interface RowsReleaseReads {
    * @param request.body the Discussion's new body
    * @param request.run the runner the call is made with
    */
-  updateDiscussion(request: { discussionId: string; body: string; run: RowsRun }): any;
+  updateDiscussion(request: { discussionId: string; body: string; run: RowsRun }): unknown;
   /**
    * Whether `tag` has a release and whether it is a draft; `null` when there is none or it cannot be read.
    * @param request the tag to read
@@ -190,7 +191,7 @@ export interface RowsReleaseReads {
    * @param request.fields the JSON fields to list
    * @param request.run the runner the read is made with
    */
-  rowsListedIn(request: { repo: string; state: "open" | "closed"; limit: number; fields: string; run: RowsRun }): any[];
+  rowsListedIn(request: { repo: string; state: "open" | "closed"; limit: number; fields: string; run: RowsRun }): ListedRow[];
   /**
    * The newest `limit` pull requests of `repo` in `state` with the JSON fields `fields` names.
    * @param request the pull requests to read
@@ -200,7 +201,7 @@ export interface RowsReleaseReads {
    * @param request.fields the JSON fields to list
    * @param request.run the runner the read is made with
    */
-  pullsListedIn(request: { repo: string; state: "open" | "merged"; limit: number; fields: string; run: RowsRun }): any[];
+  pullsListedIn(request: { repo: string; state: "open" | "merged"; limit: number; fields: string; run: RowsRun }): ListedRow[];
   /**
    * Every row of `repo` (pull requests left out) updated since `since`, one JSON object per line: `{ number, state, createdAt, closedAt, labels }`; paged, not capped.
    * @param request the rows to read
@@ -236,7 +237,7 @@ export interface RowsReleaseReads {
    * @param request.limit how many runs to read at most
    * @param request.run the runner the read is made with
    */
-  workflowRunListOf(request: { repo: string; workflow: string; fields: string; limit: number; run: RowsRun }): any[];
+  workflowRunListOf(request: { repo: string; workflow: string; fields: string; limit: number; run: RowsRun }): ListedRun[];
   /**
    * When a workflow was first registered, or `null` when GitHub gave none.
    * @param request the workflow to read
@@ -271,7 +272,7 @@ export interface RowsReleaseReads {
    * @param request.numbers the numbers of the rows to read
    * @param request.run the runner the read is made with
    */
-  roadmapFactsOf(request: { repo: string; numbers: readonly number[]; run: RowsRun }): Record<string, any>;
+  roadmapFactsOf(request: { repo: string; numbers: readonly number[]; run: RowsRun }): Record<string, RoadmapNode>;
   /**
    * The login that posted comment `id` of `repo`.
    * @param request the comment to read
@@ -298,7 +299,7 @@ export interface RowsReleaseReads {
    * @param request.loginPrefix the text the commenter's login starts with
    * @param request.run the runner the read is made with
    */
-  orgCommentsSinceOf(request: { repo: string; since: string; loginPrefix: string; run: RowsRun }): any[];
+  orgCommentsSinceOf(request: { repo: string; since: string; loginPrefix: string; run: RowsRun }): OrgComment[];
   /**
    * Every issue of `repo` (pull requests left out) updated since `since`: `{ number, state, author, createdAt, text }`, the text being the title and the body.
    * @param request the issues to read
@@ -306,7 +307,7 @@ export interface RowsReleaseReads {
    * @param request.since the time the issues must be updated at or after
    * @param request.run the runner the read is made with
    */
-  issuesSinceOf(request: { repo: string; since: string; run: RowsRun }): any[];
+  issuesSinceOf(request: { repo: string; since: string; run: RowsRun }): IssueSince[];
   /**
    * The `labeled` events of row `number`: `{ number, label, actor, createdAt }`.
    * @param request the row to read
@@ -314,5 +315,5 @@ export interface RowsReleaseReads {
    * @param request.number the row's number
    * @param request.run the runner the read is made with
    */
-  labeledEventsOfRow(request: { repo: string; number: number; run: RowsRun }): any[];
+  labeledEventsOfRow(request: { repo: string; number: number; run: RowsRun }): LabeledEventRecord[];
 }

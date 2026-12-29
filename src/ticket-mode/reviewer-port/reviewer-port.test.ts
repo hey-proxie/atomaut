@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { RollupCheck } from "../../plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -305,7 +306,7 @@ const checkRun = (check: CheckRunStub) =>
 test("A11-340: a cancelled run of a check is a duplicate while the check has another run, and decides nothing then; a check with only cancelled runs, or another run still going or red, is not settled", async () => {
   await loadReviewerGate();
   const judge = gateReviewJudge();
-  const settled = (...rollup: unknown[]) => judge.settledOf({ statusCheckRollup: rollup }, null);
+  const settled = (...rollup: RollupCheck[]) => judge.settledOf({ statusCheckRollup: rollup }, null);
   assert.equal(settled(checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 })), true, "a cancelled duplicate that is newer by run id and by time");
   assert.equal(settled(checkRun({ name: "gate", conclusion: "CANCELLED", runId: 201, minute: 27 }), checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 })), true, "whatever the order the rollup lists them in");
   assert.equal(settled(checkRun({ name: "gate", conclusion: "SUCCESS", runId: 200, minute: 26 }), checkRun({ name: "gate", conclusion: "CANCELLED", runId: 199, minute: 27 })), true, "and one from the superseded push");

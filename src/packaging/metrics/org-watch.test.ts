@@ -29,7 +29,7 @@ function assertUnread(colour: ReturnType<typeof mainColour>, why: RegExp) {
   assert.equal(colour.readable, false);
   assert.match(colour.why ?? "", why);
 }
-const run = (id: number, conclusion: string | null, createdAt: string) => ({ id, conclusion, created_at: createdAt, status: conclusion === null ? "in_progress" : "completed" });
+const run = (id: number, conclusion: string | null, createdAt: string) => ({ id, conclusion, created_at: createdAt, status: conclusion === null ? "in_progress" : "completed", head_sha: `sha-${id}`, html_url: `https://github.com/o/r/actions/runs/${id}` });
 /**
  * The trunk's runs, newest first, as the code host lists them, and when `main`'s tip was committed.
  *
