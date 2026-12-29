@@ -16,7 +16,9 @@ import { defaultBranchHead, defaultBranchPulls, defaultGit, defaultLabelExists, 
 import { bodyFromArguments, flagAfter, messageOf, usage, withBody } from "../pr-open/invocation-arguments.ts";
 import { machineryRefusal } from "../pr-open/machinery-declaration.ts";
 import { ownerOfPr, ownerOfTree } from "../pr-open/pr-owner.ts";
-import { bareClosesStep, claimedRowStep, regionStep, remoteSlugOf } from "../pr-open/region-and-claim-checks.ts";
+import { bareClosesStep, regionStep } from "../pr-open/region-and-claim-checks.ts";
+import { remoteSlugOf } from "../pr-open/region-and-claim-checks/checkout-repository.ts";
+import { claimedRowStep } from "../pr-open/region-and-claim-checks/claimed-row-step.ts";
 import { authorshipRefusal, draftRefusal, editTreeRefusal, headTreeRefusal, otherRepositoryOf, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
@@ -39,8 +41,9 @@ export { diffBaseOf, localDiffReading, loginThrough } from "../pr-open/git-and-r
 export { bodyFromArguments as bodyFromArgs, bodyFromArguments } from "../pr-open/invocation-arguments.ts";
 export { MACHINERY_PATHS, machineryDeclarationProblems, machineryFilesIn, machineryRefusal } from "../pr-open/machinery-declaration.ts";
 export { ownerOfPr, rowOwnerLabel } from "../pr-open/pr-owner.ts";
-export { checkRegion, originRepositoryOf as originRepoOf, originRepositoryOf } from "../pr-open/region-and-claim-checks.ts";
+export { checkRegion } from "../pr-open/region-and-claim-checks.ts";
 export type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
+export { originRepositoryOf as originRepoOf, originRepositoryOf } from "../pr-open/region-and-claim-checks/checkout-repository.ts";
 export { authorshipRefusal, draftRefusal, editTreeRefusal, headTreeRefusal, otherRepositoryOf, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 export { outsideRegionDeclarations, REGION_EXEMPT, standingAgainstRegion } from "./pr-open-region.ts";
 

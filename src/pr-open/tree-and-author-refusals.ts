@@ -14,7 +14,8 @@ import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
 import { defaultGit, defaultLogin, defaultPrHead, localDiffReading } from "./git-and-row-reads.ts";
 import type { CommandRead } from "./index.types.ts";
 import { flagAfter, messageOf } from "./invocation-arguments.ts";
-import { remoteSlugOf, repositoryOfEntry, rowBodyOrWhy } from "./region-and-claim-checks.ts";
+import { remoteSlugOf } from "./region-and-claim-checks/checkout-repository.ts";
+import { repositoryOfEntry, rowBodyOrWhy } from "./region-and-claim-checks/closed-row-regions.ts";
 import type { AuthorshipDependencies, BranchHeadReader, CommitOrWhy, DeclaredRepositoryReads, EditTreeDependencies, EntryRepositoryReads, HeadTreeDependencies, LoginOrWhy, LoginReader, NamedPull, NullableCommandRead, OtherRepositoryDependencies, OtherRepositoryHead, OwnPullAsked, PrHead, PrHeadReader, RegionRepositoryReads, RowRepositoryReads, TreeReaders } from "./tree-and-author-refusals.types.ts";
 
 /**
