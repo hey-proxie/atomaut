@@ -6,7 +6,7 @@ import { present } from "../../lib/present.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
-import type { BackOp, ParkedDesk, TestAsk } from "./desk-resumed.test.types.ts";
+import type { BackOp, ParkedDesk, Stopped, TestAsk } from "./desk-resumed.test.types.ts";
 import type { Answer, Ask, Lease } from "./index.types.ts";
 
 const SCOPE = "agent-org-run-HEY_1-cmd-1.scope";
@@ -101,11 +101,13 @@ test("HEY-576: a wide suite that named no least, came back with 3 and waits agai
   made.desk.park(1, {});
   made.desk.release(other);
   back(made, "resume");
-  assert.equal(leaseOf(made, 1).jobs, 8);
+  assert.deepEqual([leaseOf(made, 1).jobs, leaseOf(made, 1).coresUsed?.wasFixed], [8, undefined]);
 });
 
 test("HEY-576: a command stopped for memory after it came back with fewer cores is learnt with the jobs it had, and told the same next allowance", () => {
-  assert.deepEqual(stoppedAfter(4), stoppedAfter(null));
+  const [cut, whole] = [stoppedAfter(4), stoppedAfter(null)];
+  assert.deepEqual(cut.learnt, whole.learnt);
+  assert.ok(cut.cores === 4 && whole.cores > 4, `came back with ${cut.cores} and ${whole.cores}`);
 });
 
 test("HEY-576: a lease whose command made a scope of its own while it was parked waits for all it had", () => {
@@ -120,6 +122,43 @@ test("HEY-576: a resume of a lease that gave back 1 core takes what is free, and
   leave(made, 2);
   assert.equal(isBooked(back(made, "resume")), true);
   assert.equal(leaseOf(made, 1).jobs, 2);
+});
+
+test("HEY-576: a wide lease that is booked whole and held 5 of its 8 asks for those 5, not for all it began with", () => {
+  const made = madeUpDesk();
+  leased(made, { pid: 1, name: "break-check", jobs: 8, wide: true });
+  Object.assign(leaseOf(made, 1), { jobs: 5 });
+  made.desk.park(1, {});
+  back(made, "resume");
+  assert.equal(leaseOf(made, 1).jobs, 5);
+});
+
+test("HEY-576: a suite that came back as one and then resumes asks for all 11 again, not the 3 it started on", () => {
+  const made = parked({ jobs: 11 });
+  back(made, "suite");
+  made.desk.park(1, {});
+  back(made, "resume");
+  assert.equal(leaseOf(made, 1).jobs, 11);
+});
+
+test("HEY-576: a lease that came back and then gave idle cores back asks for no more than it may still use", () => {
+  const made = parked({ jobs: 11 });
+  back(made, "suite");
+  const { elastic } = leaseOf(made, 1);
+  Object.assign(leaseOf(made, 1), { jobs: 4, elastic: { ...elastic, most: 4 } });
+  made.desk.park(1, {});
+  back(made, "resume");
+  assert.equal(leaseOf(made, 1).jobs, 4);
+});
+
+test("HEY-576: a suite that named its jobs and held 1 core starts on the 1 that is free", () => {
+  const made = madeUpDesk();
+  leased(made, { pid: 1, name: "check", jobs: 8, wide: true });
+  Object.assign(leaseOf(made, 1), { jobs: 1 });
+  made.desk.park(1, {});
+  leave(made, 1);
+  assert.equal(isBooked(back(made, "suite")), true);
+  assert.equal(leaseOf(made, 1).jobs, 1);
 });
 
 /** By `op`, the lease that `ask` got is booked again on the 6 cores that are free, with its memory. */
@@ -205,16 +244,17 @@ function assertWaitsForAll(made: MadeDesk, op: BackOp): void {
   assert.equal(isBooked(answers), false, op);
   made.desk.release(other);
   assert.equal(isBooked(answers), true, op);
-  assert.equal(leaseOf(made, 1).jobs, 8);
+  assert.deepEqual([leaseOf(made, 1).jobs, leaseOf(made, 1).coresUsed?.wasFixed], [8, undefined]);
 }
 
-/** What a command is told, and learnt with, that is stopped for memory after its lease came back beside `free` free cores, or all of them. */
-function stoppedAfter(free: number | null): unknown[] {
+/** The cores a lease came back with beside `free` free cores, or all of them, and what its command, then stopped for memory, is told and learnt with. */
+function stoppedAfter(free: number | null): Stopped {
   const made = parked({ jobs: undefined, memoryBytes: undefined });
   if (free !== null) leave(made, free);
   back(made, "suite");
+  const { jobs: cores } = leaseOf(made, 1);
   const answer = made.desk.stopped({ pid: 1, scope: SCOPE, peakBytes: 2 * GB, capBytes: 2 * GB });
-  return [answer, Object.values(made.world.peaks)[0].at(-1)?.jobs, made.before.jobs];
+  return { cores, learnt: [answer, Object.values(made.world.peaks)[0].at(-1)?.jobs] };
 }
 
 /** A desk where the process 1 parked the lease that `ask` got. */

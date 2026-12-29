@@ -6,7 +6,7 @@
  *
  * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever. None are kept for one short of memory (HEY-552).
  *
- * A LEASE WHOSE RUN WAITS TO START ITS SUITE IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had: it takes the cores that are free, unless it must come back whole (`resumed-lease.ts`, HEY-576).
+ * A LEASE WHOSE RUN WAITS TO START ITS SUITE IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had, of which it takes the cores that are free unless it must come back whole (`resumed-lease.ts`, HEY-576).
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *

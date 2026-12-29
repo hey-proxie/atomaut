@@ -19,7 +19,7 @@ export const isBookedWhole = (lease: Lease): boolean => lease.name === BREAK_CHE
 
 /** The most cores the parked `lease` asks for again: what it gave back, as `parked` says, but for one that its `coresUsed` says was fixed, which may hold as many as its `elastic` record says it could (its other figures were cut to what it last held). PURE. */
 export function resumedSize({ parked, elastic, coresUsed }: Lease): number {
-  const fixedMost = coresUsed?.wasFixed === true ? (elastic?.most ?? elastic?.workers) : undefined;
+  const fixedMost = coresUsed?.wasFixed === true ? elastic?.most : undefined;
   return fixedMost ?? present(parked, "what the parked lease had").jobs;
 }
 
@@ -33,7 +33,7 @@ export function resumption(lease: Lease, wanted: Wanted, least: number): Resumpt
 export function resumedAs(booked: Lease, { had, least }: ResumedFrom): Lease {
   if (booked.elastic !== undefined || had <= least || isBookedWhole(booked)) return booked;
   const elastic = { ...wideOf({ jobs: had, memoryBytes: booked.memoryBytes }), most: had };
-  return { ...booked, elastic, mostJobs: Math.max(had, booked.mostJobs ?? had), coresUsed: { ...booked.coresUsed, jobs: booked.jobs, wasFixed: true } };
+  return { ...booked, elastic, mostJobs: had, coresUsed: { ...booked.coresUsed, jobs: booked.jobs, wasFixed: true } };
 }
 
 /** The `elastic` record of a fixed lease of `jobs` and `memoryBytes` as a wide one: its workers, and what it started with, are its jobs. PURE. */

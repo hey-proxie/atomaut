@@ -232,4 +232,8 @@ test("HEY-576: a lease that came back on fewer cores, and whose command then mad
   const restored = look(resumed, withPart, 0);
   assert.deepEqual([restored.jobs, restored.elastic?.startedJobs, restored.elastic?.most], [12, 12, 12]);
   assert.equal(look(restored, withPart, 1000).jobs, 12);
+  const beganWide = fixed({ elastic: { startedJobs: 1, perJobBytes: GB, workers: 14, most: 12 } });
+  assert.equal(look(beganWide, withPart, 0).elastic?.startedJobs, 1);
+  const unseen = fixed({ jobs: 0, parked: { jobs: 12, memoryBytes: GB } });
+  assert.deepEqual(look(unseen, withPart, 0).coresUsed, { jobs: 0, hasParts: true });
 });

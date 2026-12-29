@@ -9,3 +9,6 @@ export type TestAsk = Partial<Ask> & Pick<Ask, "pid">;
 
 /** A desk whose process 1 has parked the lease it had `before`. */
 export type ParkedDesk = MadeDesk & Readonly<{ before: Lease }>;
+
+/** The cores a lease came back with, and what its command, stopped for memory, is told and learnt with. */
+export type Stopped = Readonly<{ cores: number; learnt: readonly unknown[] }>;
