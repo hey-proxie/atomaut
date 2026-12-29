@@ -12,7 +12,7 @@ import { parse } from "yaml";
 import untypedRun from "../../../eslint.config.ts";
 import typedRun from "../../../eslint.types.config.ts";
 import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";
-import { TYPED_TARGETS } from "../../../scripts/lint-types.ts";
+import { TYPED_TARGETS } from "../../../scripts/lint-types-program.ts";
 import { TYPED_LINT_CONFIG } from "../../../scripts/typed-lint.ts";
 import type { BumpedTools, Job, Lock, Pins, Step, Workflow } from "./ci-lint-job.types.ts";
 

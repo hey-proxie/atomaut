@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { main as lint } from "../../../scripts/lint.ts";
 import { eslintArguments, eslintEntryOf, lintCacheFile } from "../../../scripts/lint-cache.ts";
 import type { LintRun } from "../../../scripts/lint-cache.types.ts";
-import { main as lintTypes } from "../../../scripts/lint-types.ts";
+import { main as lint } from "../../../scripts/lint-program.ts";
+import { main as lintTypes } from "../../../scripts/lint-types-program.ts";
 import type { TypedLintCommand } from "../../../scripts/typed-lint.types.ts";
 import { BOOKINGS, lintScope } from "../../../scripts/whole-lint.ts";
 import type { LintFacts, WholeLint } from "../../../scripts/whole-lint.types.ts";

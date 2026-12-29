@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { eslintEntryOf } from "../../../scripts/lint-cache.ts";
-import { TYPED_TARGETS } from "../../../scripts/lint-types.ts";
+import { TYPED_TARGETS } from "../../../scripts/lint-types-program.ts";
 import { describeTypedLint, typedLintCommand, typedLintFiles, typedLintStage } from "../../../scripts/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
