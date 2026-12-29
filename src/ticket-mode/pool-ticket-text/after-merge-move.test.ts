@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { afterMergeLines, doneWhenOf } from "../brief-text/done-when.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { MOVE_RULE, MOVED_HEADING, plannedMoves, withMoves } from "./after-merge-move.ts";
+import { MOVE_RULE, MOVED_HEADING, plannedMoves } from "./after-merge-move.ts";
+import { withMoves } from "./after-merge-move/ticket-rewrite.ts";
 
 const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
 const TICKET = ["Fix the update.", "", "## Done-when", "", "### Before merge", "", "* The tests above pass.", `* ${RELEASE_LINE}`, "", "### After merge", "",
