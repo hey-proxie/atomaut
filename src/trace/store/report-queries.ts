@@ -7,7 +7,7 @@ import { closeSync, openSync } from "node:fs";
 import type { TraceEvent } from "./event-types.ts";
 import type { Location } from "./index.types.ts";
 import { REPORTED_KINDS } from "./index-database.ts";
-import type { CountRow, EventTaker, KindSelection, ReportedEvents, Subjects, TurnEntry } from "./report-queries.types.ts";
+import type { CountRow, EventTaker, KindSelection, ReportedEvents, Span, Subjects, TurnEntry } from "./report-queries.types.ts";
 import { eachPlacedLine, eventOfLine, readStore } from "./store-reading.ts";
 import { hasUsableIndex, openTraceIndex } from "./trace-index.ts";
 import type { IndexView, TraceIndex } from "./trace-index.types.ts";
@@ -91,6 +91,43 @@ function openedWithSuperseded(view: IndexView, path: string) {
 }
 
 /**
+ * What the wake cache reads: every turn, wake and compaction, of any time, because the turn before its window is still the previous turn.
+ * @param index the store's index
+ * @returns the events, in file order
+ */
+export const wakeCacheEvents = (index: TraceIndex) => eventsOfKinds(index, { kinds: ["turn", "wake", "compaction"] });
+
+/**
+ * The events of some kinds, or of every kind but `gh_call` and `api_request`, within a span of time.
+ * @param index the store's index
+ * @param selection which events
+ * @param selection.kinds the kinds, or left out for every kind the index holds by kind
+ * @param selection.from the first time counted
+ * @param selection.to the last time counted
+ * @returns the events, in file order
+ */
+export function eventsOfKinds(index: TraceIndex, { kinds, from = -Infinity, to = Infinity }: KindSelection = {}): TraceEvent[] {
+  const [query, ...which] = kinds === undefined ? [REPORT_QUERIES.ofEveryKind] : [REPORT_QUERIES.ofKinds, JSON.stringify(kinds)];
+  return index.locked((view) => readAll(view, view.statement(query).all(...which, from, to) as Location[]));
+}
+
+/**
+ * What the split of wake outcomes reads: the wakes of its window.
+ * @param index the store's index
+ * @param window the window counted
+ * @returns the events, in file order
+ */
+export const wakeOutcomeEvents = (index: TraceIndex, window: Span) => eventsOfKinds(index, { kinds: ["wake"], ...window });
+
+/**
+ * What `cost` reads: the turns since `since`.
+ * @param store the store's path
+ * @param since the first time counted, or null for every turn
+ * @returns the events, and how many the store holds
+ */
+export const costEvents = (store: string, since: number | null) => reportedEvents(store, { kinds: ["turn"], from: since ?? undefined });
+
+/**
  * The events of a command that does not ingest, which may be pointed at a backup or a copy: through the index when the store has a usable one, else by reading the whole file, so no index is built or built again.
  * A missing store reads as empty and is not created.
  * @param store the store's path
@@ -107,18 +144,12 @@ export function reportedEvents(store: string, selection: KindSelection): Reporte
 }
 
 /**
- * The events of some kinds, or of every kind but `gh_call` and `api_request`, within a span of time.
- * @param index the store's index
- * @param selection which events
- * @param selection.kinds the kinds, or left out for every kind the index holds by kind
- * @param selection.from the first time counted
- * @param selection.to the last time counted
- * @returns the events, in file order
+ * What `manager-spend` reads: the turns and wakes of its day.
+ * @param store the store's path
+ * @param day the span of the day
+ * @returns the events, and how many the store holds
  */
-export function eventsOfKinds(index: TraceIndex, { kinds, from = -Infinity, to = Infinity }: KindSelection = {}): TraceEvent[] {
-  const [query, ...which] = kinds === undefined ? [REPORT_QUERIES.ofEveryKind] : [REPORT_QUERIES.ofKinds, JSON.stringify(kinds)];
-  return index.locked((view) => readAll(view, view.statement(query).all(...which, from, to) as Location[]));
-}
+export const spendEvents = (store: string, day: Span) => reportedEvents(store, { kinds: ["turn", "wake"], ...day });
 
 /**
  * How many events the store holds, each id once.

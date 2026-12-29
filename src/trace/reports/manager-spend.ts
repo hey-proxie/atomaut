@@ -1,7 +1,7 @@
 import { defaultStore } from "../otel-receiver-program.ts";
 import type { TraceEvent } from "../store.ts";
 import { CLIENT_CACHE_READ_RATE, costBy } from "../store.ts";
-import { reportedEvents } from "../store/report-queries.ts";
+import { spendEvents } from "../store/report-queries.ts";
 import { MANAGERS } from "../triage/triage-sample-program.ts";
 import type { CausesInput, CauseTally, DaySpan, ManagerSpendReading, ReadingOptions, SpendRow, SpendRowsInput, Wake } from "./manager-spend.types.ts";
 
@@ -27,7 +27,7 @@ const USAGE = "usage: trace manager-spend --day <YYYY-MM-DD> [--sessions a,b,c] 
 export function mainManagerSpend(argv: string[]) {
   const { day, sessions, store } = parseManagerSpendArguments(argv);
   const { from, to } = parseDay(day);
-  const reading = managerSpendReading(reportedEvents(store, { kinds: ["turn", "wake"], from, to }).events, { day, sessions });
+  const reading = managerSpendReading(spendEvents(store, { from, to }).events, { day, sessions });
   console.log(renderReading(reading));
 }
 

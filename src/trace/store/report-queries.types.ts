@@ -21,3 +21,6 @@ export type EventTaker = (event: TraceEvent) => void;
 
 /** The events a command reads, and how many the store holds. */
 export type ReportedEvents = { events: TraceEvent[]; count: number; };
+
+/** A span of time, both ends counted. */
+export type Span = { from: number; to: number };

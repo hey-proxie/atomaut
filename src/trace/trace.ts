@@ -22,7 +22,7 @@ import { ofAggregate, ofMap, readRowStore, readSourcesStore } from "./reports/re
 import { renderWakeCache, wakeCache } from "./reports/wake-cache.ts";
 import { ingestGhCalls } from "./shell-commands/gh-calls.ts";
 import { compactStore, costBy, duplicateIds, openTraceIndex, outcomeSplit, repriceEvents } from "./store.ts";
-import { eventsOfKinds, reportedEvents } from "./store/report-queries.ts";
+import { costEvents, wakeCacheEvents, wakeOutcomeEvents } from "./store/report-queries.ts";
 import { storedFormOf } from "./store/stored-form.ts";
 
 export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
@@ -169,7 +169,7 @@ function mainDuplicates() {
 
 function mainCost() {
   const { by, since, store } = parseCostArguments(process.argv.slice(2));
-  const { events, count } = reportedEvents(store, { kinds: ["turn"], from: since ?? undefined });
+  const { events, count } = costEvents(store, since);
   const lines = costReport(costBy(repriceEvents(events), by, since), { by, since, store, events: count });
   for (const line of lines) console.log(line);
 }
@@ -465,7 +465,7 @@ async function mainWakeCache() {
   const ledger = parseLedger(readFileSync(stateEntryPath("wake-ledger"), "utf8"));
   const { report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo: rowRepository, storePath, now });
   using index = openTraceIndex(storePath);
-  const report = wakeCache({ events: repriceEvents(eventsOfKinds(index, { kinds: ["turn", "wake", "compaction"] })), window: { from: since, to: until } });
+  const report = wakeCache({ events: repriceEvents(wakeCacheEvents(index)), window: { from: since, to: until } });
   console.log(json ? JSON.stringify(report, null, 2) : renderWakeCache(report, { footer: ["", ...ingestLines(ingested)] }));
 }
 
@@ -475,7 +475,7 @@ async function mainWakeOutcomes() {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { report: ingested } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo });
   using index = openTraceIndex(storePath);
-  const split = outcomeSplit({ events: eventsOfKinds(index, { kinds: ["wake"], from: since, to: until }), window: { from: since, to: until } });
+  const split = outcomeSplit({ events: wakeOutcomeEvents(index, { from: since, to: until }), window: { from: since, to: until } });
   const reader = `reader: outcome and runId of each wake event, set by \`settleWakeOutcomes\` (src/trace/trace.ts) from the \`gh\` ledgers' lines in the store, the turns' command text and tool calls, and the two prompt:session logs; `
     + `${ingested.outcomes?.countedHours ?? 0} UTC hours are counted by the ledger with no shortfall in the store; ${ingested.outcomes?.settled ?? 0} wake outcomes written by this run, ${ingested.outcomes?.pending ?? 0} waiting for a batch (written together once the oldest is ${SETTLE_AFTER_MS / MS_PER_HOUR} hours old)`;
   console.log(json ? JSON.stringify(split, null, 2) : renderOutcomeSplit(split, { footer: ["", reader, ...ingestLines(ingested)] }));
