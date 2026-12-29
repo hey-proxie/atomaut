@@ -7,6 +7,7 @@ import { teamLabelId } from "./team-label.ts";
 const TEAM = { id: "team-a11", key: "A11" };
 const HELD = [
   label("goal", "Goal", { isGroup: true }),
+  label("team-group", "Kind", { team: "team-a11", isGroup: true }),
   label("speed", "Speed", { parent: "Goal" }),
   label("area-speed", "Speed", { parent: "Area" }),
   label("mode", "Ticket mode", { parent: "Goal" }),
@@ -35,7 +36,7 @@ test("HEY-579: a name that holds a slash is found whole, by itself and under its
 
 test("HEY-579: the team's own label comes before the workspace's; a group, another team's label and an empty part find nothing", async () => {
   assert.deepEqual(await found("Both"), ["both-team"]);
-  assert.deepEqual(await found("Goal", "Ops only", "Nope", "› Ticket mode", "Goal ›", "speed"), [null, null, null, null, null, null]);
+  assert.deepEqual(await found("Goal", "Kind", "Ops only", "Nope", "› Ticket mode", "Goal ›", "speed"), [null, null, null, null, null, null, null]);
 });
 
 test("HEY-579: a label read that fails is thrown, not answered as a missing label", async () => {
