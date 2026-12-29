@@ -2,7 +2,7 @@
 
 import type { ModelTokens, OutcomeRecord, PriceRow } from "./index.types.ts";
 import { costAt } from "./prices.ts";
-import type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate, RollupPricing, RunKeys, RunTest, UnreadMark } from "./rollup.types.ts";
+import type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate, RollupPricing, RunKeys, RunTest, FloorMark } from "./rollup.types.ts";
 
 /** The group of a run with no label, or no repository. */
 export const NONE = "(none)";
@@ -23,7 +23,7 @@ const sumOf = (parts: readonly Dollars[]): Dollars => {
  * @param dollars the dollars priced so far
  * @param spends the rounds or reviews behind them
  */
-const flooredByMarks = (dollars: Dollars, spends: readonly UnreadMark[]): Dollars =>
+const flooredByMarks = (dollars: Dollars, spends: readonly FloorMark[]): Dollars =>
   ({ ...dollars, floor: dollars.floor || spends.some(({ unread, lowerBound }) => unread !== undefined || lowerBound === true) });
 
 const ids = (runs: readonly OutcomeRunView[]): string[] => runs.map(({ run }) => run);

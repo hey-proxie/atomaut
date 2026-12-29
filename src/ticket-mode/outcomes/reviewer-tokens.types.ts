@@ -3,10 +3,10 @@ import type { CutLine, Turn } from "./index.types.ts";
 /** Where the reviewer's Codex rollouts are read from, and the seat, the window of turns and the clock they are read with. */
 export type ReviewerSessions = Readonly<{ dir: string; label: string; after: number; now: number }>;
 
-/** What reading the folders of a seat's rollouts is given: the sessions, and the turns read so far. */
+/** What reading the folders of a seat's rollouts is given: the sessions, and the turns and skipped lines read so far. */
 export type FoldersReadInput = ReviewerSessions & { turns: Turn[]; skipped: CutLine[] };
 
-/** What reading one date folder of a seat's rollouts is given: the folder, and the turns read so far. */
+/** What reading one date folder of a seat's rollouts is given: the folder, and the turns and skipped lines read so far. */
 export type FolderReadInput = ReviewerSessions & { folder: string; turns: Turn[]; skipped: CutLine[] };
 
 /** What reading one rollout's turns into the list is given. */
