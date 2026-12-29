@@ -81,7 +81,7 @@ function supervise(store: string, restartMs: number): Supervision {
     running.stderr?.on("data", (chunk) => { said += String(chunk); });
     running.on("exit", () => setTimeout(start, restartMs).unref());
   };
-  cleanups.push(() => { isStopped = true; running?.kill("SIGKILL"); });
+  cleanups.push(() => { isStopped = true; running?.kill("SIGTERM"); });
   start();
   return { log: () => said };
 }

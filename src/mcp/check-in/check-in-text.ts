@@ -227,7 +227,8 @@ function stalledWords({ state, psi }: PressureWithState): string {
 /** The errors that repeat in the `record`, at most {@link ERRORS_SHOWN}, saying from the `reads` when they are one host's own. PURE. */
 function errorsPart({ record, reads }: Said): string[] {
   if (reads.errors.value === null) return unread("Errors", reads.errors);
-  const own = reads.errors.value.ownHost;
+  const { ownHost: own, storeDown } = reads.errors.value;
+  const down = storeDown === undefined ? "" : ": the monitoring store could not be reached";
   const lines = record.errors.slice(0, ERRORS_SHOWN).map(({ host, unit, total, example }) => `- ${total}× ${host} ${unit}: ${oneLine(example, 160)}`);
-  return listed(`Errors since ${clockOf(record.since)}${own === undefined ? "" : ` (${own}'s own journal only)`}:`, lines);
+  return listed(`Errors since ${clockOf(record.since)}${own === undefined ? "" : ` (${own}'s own journal only${down})`}:`, lines);
 }
