@@ -19,7 +19,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** `2026-10-10T09:00`: an ISO time cut at the minute. */
 const ISO_MINUTE_END = 16;
-/** `<kind>:<repo>#<number>`, as `requestKey` spells it (`sources/requests.ts`); `asks.test.ts` pins the two together, because this leaf may not import it. */
+/** `<kind>:<repo>#<number>`, as `requestKey` spells it (`sources/requests/request-key.ts`); `asks.test.ts` pins the two together, because this leaf may not import it. */
 const ROW_KEY = /^[a-z]+:([^#\s]+)#(\d+)$/;
 const NO_OPEN_ASKS = "No open asks.";
 /**

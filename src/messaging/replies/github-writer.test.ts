@@ -18,7 +18,8 @@ import { createInbound } from "../inbound.ts";
 import { createLedger, deliveryLine, STATUS } from "../ledger/ledger.ts";
 import { createForwarder } from "../listen-program.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { latestBrief, NEEDS_CHAIRMAN } from "../sources/requests.ts";
+import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
+import { latestBrief } from "../sources/requests/latest-brief.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import type { ListenConsumer, ListenRun, RowAsk, RowWrite, TextMessage } from "./github-writer.types.ts";
 

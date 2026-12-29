@@ -9,7 +9,8 @@ import { after, describe, test } from "node:test";
 import { createMessenger, DEFAULT_CONFIG } from "../core.ts";
 import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { parseRequestKey, requestEvent, requestKey } from "../sources/requests.ts";
+import { requestEvent } from "../sources/requests.ts";
+import { parseRequestKey, requestKey } from "../sources/requests/request-key.ts";
 import { firstLineOf, foldAsks, listFingerprint, openAsks, renderList, rowOf, TICK, tickedText } from "./asks.ts";
 import type { EditCall, KindDeclaration, WorldOptions } from "./asks.types.ts";
 
