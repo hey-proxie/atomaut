@@ -49,6 +49,8 @@ export type CheckRecord = Readonly<{
   calledNow?: Readonly<{ at: number; who?: string }>;
   /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
   needs?: Readonly<{ capability: string; why: string; request?: string; routedTo?: string }>;
+  /** The capability whose ticket request found nothing to file and named none (HEY-555), and why: the check went back to a verifier run, and fails if that run lacks the same thing. */
+  declinedNeed?: Readonly<{ capability: string; reason: string }>;
   /** The work a check needs before a verifier run can read it (HEY-470), and where its ticket stands. */
   work?: CheckWork;
   /** How many migration passes (A11-302) have been queued for a check still on the retired runner: after two, the board gives it to an agent. */

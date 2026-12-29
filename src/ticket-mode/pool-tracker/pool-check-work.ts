@@ -7,7 +7,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
-import { awaitingWork, forgetWorkRequests, recordWorkRequest, recordWorkTickets, settleWork, shareWork, unfiledWork, workRequest } from "../after-merge/work.ts";
+import { awaitingWork, endWorkWithNothingToFile, forgetWorkRequests, recordWorkRequest, recordWorkTickets, settleWork, shareWork, unfiledWork, workRequest } from "../after-merge/work.ts";
 import type { WaitingCheck } from "../after-merge/work.types.ts";
 import { retryIdOf } from "../outside-calls/failed-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -47,9 +47,19 @@ export async function syncCheckWork(context: PoolContext): Promise<void> {
  */
 function followWorkRequests(context: PoolContext, path: string): void {
   const requests = new Set(awaitingWork(loadChecks(path)).flatMap(({ work }) => (work.tickets === undefined && work.request !== undefined ? [work.request] : [])));
-  const followed: Followed = { filed: new Map(), gone: new Set(), moved: new Map() };
+  const followed: Followed = { filed: new Map(), nothing: new Map(), gone: new Set(), moved: new Map() };
   for (const request of requests) followRequest(context, request, followed);
-  changeChecks(path, (file) => forgetWorkRequests(movedRequests(recordWorkTickets(file, followed.filed), followed.moved), followed.gone));
+  changeChecks(path, (file) => followedChecks(file, followed));
+}
+
+/**
+ * The file with what became of the requests recorded on the checks that wait on them.
+ * @param file the checks file
+ * @param followed what the requests read in this sweep came to
+ */
+function followedChecks(file: ChecksFile, followed: Followed): ChecksFile {
+  const ended = endWorkWithNothingToFile(recordWorkTickets(file, followed.filed), followed.nothing);
+  return forgetWorkRequests(movedRequests(ended, followed.moved), followed.gone);
 }
 
 /**
@@ -77,6 +87,7 @@ function followRequest(context: PoolContext, request: string, followed: Followed
   const run = asked.findLast(({ tickets }) => tickets.length > 0) ?? asked.at(-1) ?? own;
   if (run.id !== request && run.id !== retryIdOf(request)) followed.moved.set(request, run.id);
   if (run.phase !== "finished") return;
+  if (run.nothingToFile !== undefined) return void followed.nothing.set(request, run.nothingToFile);
   if (run.tickets.length > 0) followed.filed.set(request, run.tickets.map(({ key }) => key));
   sayStuck(memoryOf(context).said, run);
 }

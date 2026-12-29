@@ -155,7 +155,7 @@ test("A11-361: six checks that need two missing capabilities file two tickets, n
   assert.deepEqual(quickRequests(board).map(({ request }) => request.split("\n", 1)[0]).toSorted(compareCodeUnits), ["Runner needed: board-key.", "Runner needed: chairman-mac."]);
   await board.sweep();
   assert.equal(quickRequests(board).length, 2, "filed once");
-  saveChecks(board.path, parkCheck({ checks: { ...board.checks(), "A11-340#1": check("A11-340#1", { verifier: { run: "c9", tries: 1 } }) } }, "A11-340#1", { capability: "board-key", why: "this host lacks it" }));
+  saveChecks(board.path, parkCheck({ checks: { ...board.checks(), "A11-340#1": check("A11-340#1", { verifier: { run: "c9", tries: 1 } }) } }, "A11-340#1", { capability: "board-key", why: "this host lacks it", now: 1 }));
   await board.sweep();
   assert.equal(quickRequests(board).length, 2, "a later check for the same capability files none");
   assert.ok(Object.values(board.checks()).every((one) => one.state === "open" && one.needs?.request !== undefined));

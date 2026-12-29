@@ -1,4 +1,5 @@
 /** The new-ticket request on the board (`WriterRun`) and its types: the tickets it made, its mode, form, phase and status. Types only. */
+import type { NothingToFile } from "../../run-filing/nothing-to-file.types.ts";
 import type { Priority } from "../../run-filing/writer.ts";
 import type { Placement } from "../../run-filing/writer-placement.types.ts";
 import type { AfterWriting, QueueAfter } from "../queue-after-writing.types.ts";
@@ -50,6 +51,8 @@ export type WriterRun = Readonly<{
   lastTerminal?: Readonly<{ workspace: string; pane: string }>;
   /** Why the run failed, once it has. A stopped run says so. */
   failure?: string;
+  /** The run found nothing to file (HEY-555): it ended with no ticket and no failure. */
+  nothingToFile?: NothingToFile;
   /** The tickets the run created, in the order it created them, shown as links once the run ends. */
   tickets: readonly WriterTicket[];
   /** The key of the ticket a Grill run grills, which it writes its answers into rather than filing a ticket (A11-134). */

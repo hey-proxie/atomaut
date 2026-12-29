@@ -321,3 +321,70 @@ test("HEY-470: a verifier's other verdicts that close nothing still park the che
   const later = again.checks()["A-1#1"];
   assert.deepEqual([later.state, later.dueAt], ["open", START + 48 * HOUR]);
 });
+
+const NOTHING = { kind: "nothing-to-file", reason: "the recording\nis in NBF-1" };
+
+test("HEY-555: a work request with nothing to file sends its check back to a verifier run, which is given the reason", async () => {
+  const board = world([planned("A-1#1")]);
+  await board.sweep();
+  await board.tick();
+  await board.answers(board.quick()[0].id, NOTHING);
+  assert.deepEqual([board.checks()["A-1#1"].runner, board.checks()["A-1#1"].work?.nothingToFile], ["agent", NOTHING.reason]);
+  await board.sweep();
+  await board.tick();
+  const brief = briefOf(board, board.verifiers()[0].id);
+  assert.match(brief, /there was nothing to file: the recording is in NBF-1\n/);
+  assert.doesNotMatch(brief, /Work other checks already wait on/);
+  assert.equal(board.quick().length, 1, "no second request for the work");
+});
+
+test("HEY-555: a request the board stopped before recording is read by the sweep, and is not said to be stuck", async () => {
+  const { said, restore } = heardOnStderr();
+  const board = world([planned("A-1#1")]);
+  await board.sweep();
+  const { id } = board.quick()[0];
+  board.endWithKeys(id, []);
+  board.store.set({ ...board.store.get(), writers: board.writers().map((run) => (run.id === id ? { ...run, nothingToFile: { reason: "done already", tickets: ["N-7"] } } : run)) });
+  await board.sweep();
+  restore();
+  assert.deepEqual(board.checks()["A-1#1"].work?.tickets, ["N-7"]);
+  assert.deepEqual(said.filter((line) => line.includes("filed no ticket")), []);
+});
+
+/** The brief the run `id` of `board` was given. */
+function briefOf(board: ReturnType<typeof world>, id: string): string {
+  const directory = writerDirectory(board.settings, id);
+  return readFileSync(join(directory, "brief.md"), "utf8");
+}
+
+const LACKS = { kind: "cannot-run-here", needs: "chairman-mac", evidence: "this host has no Mac" };
+
+test("HEY-555: a capability request with nothing to file sends its check back to a verifier run once, which is told why, and the same lack then closes it failed", async () => {
+  const board = await verdictOn(LACKS);
+  await board.sweep();
+  await board.tick();
+  await board.answers(board.quick()[0].id, NOTHING);
+  const returned = board.checks()["A-1#1"];
+  assert.deepEqual([returned.needs, returned.declinedNeed], [undefined, { capability: "chairman-mac", reason: NOTHING.reason }]);
+  await board.sweep();
+  await board.tick();
+  const second = present(board.verifiers().find(({ phase }) => phase !== "finished"), "the second verifier run");
+  assert.match(briefOf(board, second.id), /lacks `chairman-mac`, and there was nothing to file for it: the recording is in NBF-1\n/);
+  await board.answers(second.id, LACKS);
+  await board.sweep();
+  const closed = board.checks()["A-1#1"];
+  assert.equal(closed.state, "failed");
+  assert.match(closed.result ?? "", /for want of chairman-mac.*nothing to file: the recording is in NBF-1$/);
+  assert.equal(typeof closed.closedAt, "number");
+  assert.equal(board.quick().filter(({ request }) => request.startsWith("Runner needed")).length, 1, "the lack is not asked for again");
+});
+
+test("HEY-555: a capability request with nothing to file that names a ticket leaves its check parked on it", async () => {
+  const board = await verdictOn(LACKS);
+  await board.sweep();
+  await board.tick();
+  const [request] = board.quick();
+  board.source.read = async (key) => ({ key }) as never;
+  await board.answers(request.id, { ...NOTHING, tickets: ["N-1"] });
+  assert.deepEqual([board.checks()["A-1#1"].needs?.request, board.checks()["A-1#1"].declinedNeed], [request.id, undefined]);
+});

@@ -1,6 +1,7 @@
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { Queue, RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
+import type { DependencySweepDependencies } from "../context.types.ts";
 import type { TicketRequest } from "../request.types.ts";
 import type { Clock, World } from "./board-fixture.ts";
 
@@ -14,6 +15,8 @@ export type Overrides = Partial<{ dependencyEpic: string | null; toolRepository:
   release: string | null;
   /** Hand the sweep no `release` at all, as the board does. */
   handsNoRelease: boolean;
+  /** What a run cleared off the board had found, as the board reads it from the run's folder. */
+  foundNothing: NonNullable<DependencySweepDependencies["foundNothing"]>;
   requests: readonly TicketRequest[] }>;
 
 /** The arguments of the rig's `major`: each field defaults as the one fixed pull request does. */
