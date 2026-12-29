@@ -7,16 +7,15 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { BoardSignal } from "../board-signals/store.types.ts";
-import { pullLabel } from "../board-view/pull-label.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { rerunFailed } from "../pull-routes/rerun-failed.ts";
+import { jobsWithMachine, triesAfter, triesAsked } from "./job-tries.ts";
 import { judge, MAX_TRIES, waitAfter } from "./judge.ts";
-import type { EndedRunHidden, Held, LookContext, Looked, Looking, RefusedRerun, Rerunning, RunAsk } from "./look.types.ts";
+import type { AttemptAsk, EndedRunHidden, Held, LookContext, Looked, Looking, RefusedRerun, Rerunning, RunAsk } from "./look.types.ts";
+import { TARGET, unacquiredSignals } from "./signals.ts";
 import { keepUnacquired, loadUnacquired, recordKey } from "./store.ts";
 import type { UnacquiredRecord, UnacquiredRecords } from "./store.types.ts";
-import { waitSentence } from "./words.ts";
 
 const NOTHING: Looked = { hidden: [], isHeld: false };
 
@@ -56,6 +55,43 @@ export function recordsOf(context: LookContext): UnacquiredRecords | null {
   }
 }
 
+/** What each finished attempt of a run said of the jobs that got their machine, by board: it never changes its answer, so it is read once. */
+const GIVEN = new WeakMap<CodeHost, Map<string, readonly string[]>>();
+
+const givenOf = (codeHost: CodeHost): Map<string, readonly string[]> => {
+  const given = GIVEN.get(codeHost) ?? new Map<string, readonly string[]>();
+  GIVEN.set(codeHost, given);
+  return given;
+};
+
+/**
+ * The names of the jobs that got their machine in the attempt `attempt` of the run `runId` of `repository`: none when it holds a job that is unacquired. Nothing is kept of the run and nothing is asked of it. An answer is remembered
+ * until the board restarts.
+ * @param context the board
+ * @param ask the run and its attempt
+ */
+export async function machinesGiven(context: LookContext, ask: AttemptAsk): Promise<readonly string[]> {
+  const given = givenOf(context.codeHost);
+  const key = `${recordKey(ask.repository, ask.runId)}@${ask.attempt}`;
+  const answer = given.get(key) ?? await readMachines(context, ask);
+  if (answer !== undefined) given.set(key, answer);
+  return answer ?? [];
+}
+
+/**
+ * What the run `ask` names says of the jobs that got their machine, or undefined when it does not say yet: it cannot be read, has not ended, or ended too recently for the host to speak of its jobs.
+ * @param context the board
+ * @param ask the run
+ */
+async function readMachines(context: LookContext, ask: AttemptAsk): Promise<readonly string[] | undefined> {
+  const run = await readRunOf(context, ask);
+  if (run?.status !== "completed") return undefined;
+  if (run.headSha === undefined || run.jobList === undefined) return [];
+  const judged = judge(run, context.now(), undefined);
+  if (judged.kind === "unsaid" && judged.hidden.length > 0) return undefined;
+  return judged.kind === "none" ? jobsWithMachine(run.jobList) : [];
+}
+
 /**
  * The answer kept on `context` for the `sight` of a run with no `record`, or undefined when the run must be read.
  * @param context the board
@@ -81,7 +117,7 @@ async function readAndLook(context: LookContext, looking: Looking): Promise<Look
  * @param context the board
  * @param ask the run
  */
-async function readRunOf(context: LookContext, ask: RunAsk): Promise<CiRun | null> {
+async function readRunOf(context: LookContext, ask: Pick<RunAsk, "repository" | "runId">): Promise<CiRun | null> {
   const pending = context.codeHost.readCiRun?.(ask.repository, ask.runId);
   try {
     return (await pending) ?? null;
@@ -111,8 +147,8 @@ async function hold(context: LookContext, looking: Looking, held: Held): Promise
 /** The record of a held run: what was kept of it (`record`), with what `ask` and the `run` as `judged` say now. */
 function recordFor({ ask, record }: Looking, { run, judged }: Held): UnacquiredRecord {
   return {
-    jobs: [], mac: false, tries: 0, ...record, ...jobsOf(judged.unacquired), repository: ask.repository, runId: ask.runId, pull: ask.pull, workflow: ask.workflow ?? record?.workflow ?? run.name,
-    head: judged.head, hidden: judged.hidden, view: judged.view,
+    jobs: [], mac: false, ...record, ...jobsOf(judged.unacquired), repository: ask.repository, runId: ask.runId, pull: ask.pull, workflow: ask.workflow ?? record?.workflow ?? run.name,
+    head: judged.head, hidden: judged.hidden, view: judged.view, ...triesAfter(record, judged.jobList, judged.unacquired.map(({ name }) => name)),
   };
 }
 
@@ -133,8 +169,8 @@ async function rerun(context: LookContext, key: string, { run, record, addresses
 
 /** `record` as it stands once the next rerun of `run` is asked at `at`, not yet answered. */
 function askedOf(at: number, run: CiRun, record: UnacquiredRecord): UnacquiredRecord {
-  const tries = record.tries + 1;
-  return { ...withoutKeys(record, "refused"), tries, attempt: run.attempt ?? 1, askedAt: at, answered: false, view: { state: "running", try: tries, at } };
+  const { jobTries, tries } = triesAsked(record);
+  return { ...withoutKeys(record, "refused"), jobTries, tries, attempt: run.attempt ?? 1, askedAt: at, answered: false, view: { state: "running", try: tries, at } };
 }
 
 /** Write the try of `asked` under `key` on `context`, unless another look made one meanwhile. */
@@ -158,7 +194,7 @@ function refuse(context: LookContext, key: string, { asked, why }: RefusedRerun)
   log(`unacquired jobs: ${key}: rerun ${asked.tries} of ${MAX_TRIES} was refused: ${why}`);
 }
 
-/** Keep `record` under `key` on `context` and bring the needs-you items up to date. */
+/** Keep `record` under `key` on `context` and bring the items up to date. */
 function keep(context: LookContext, key: string, record: UnacquiredRecord | undefined): void {
   keepUnacquired(context.settings.stateDir, key, record);
   writeUnacquiredSignals(context.settings.stateDir);
@@ -172,26 +208,11 @@ function keep(context: LookContext, key: string, record: UnacquiredRecord | unde
 export const forget = (context: LookContext, key: string): void => keep(context, key, undefined);
 
 /**
- * One needs-you item for each run of `stateDirectory` out of tries, but a followed pull request's, which its own item says. Written only when the items changed.
+ * Bring the items of the runs of `stateDirectory` out of tries up to date (`signals.ts`). Written only when the items changed.
  * @param stateDirectory the board's state directory
  */
 export function writeUnacquiredSignals(stateDirectory: string): void {
-  const signals = Object.values(loadUnacquired(stateDirectory)).flatMap((record) => signalOf(stateDirectory, record));
+  const signals = unacquiredSignals(Object.values(loadUnacquired(stateDirectory)), (pull) => isFollowedPull(stateDirectory, pull));
   const last = loadSignals(stateDirectory).filter(({ target }) => target?.startsWith(TARGET) === true);
   if (JSON.stringify(signals) !== JSON.stringify(last)) setSignals(stateDirectory, "unacquired-jobs", signals);
 }
-
-const TARGET = "unacquired:";
-
-/** The item of `record`, as a list of one, or none; `stateDirectory` says whether its pull request is followed. */
-function signalOf(stateDirectory: string, record: UnacquiredRecord): BoardSignal[] {
-  const { view, pull, repository, runId } = record;
-  const isSaidElsewhere = pull !== null && isFollowedPull(stateDirectory, pull);
-  if (isSaidElsewhere || view?.state !== "spent") return [];
-  const reason = `${pull === null ? `${repository} ${record.workflow}` : pullLabel(pull)}: ${waitSentence(record)}`;
-  return [{ kind: "needs-you", key: null, reason, since: view.at, act: actOf(record), target: `${TARGET}${recordKey(repository, runId)}` }];
-}
-
-/** What a person does about the run of `repository` and `runId`, which is of `pull` or of none. */
-const actOf = ({ pull, repository, runId }: UnacquiredRecord): string =>
-  (pull === null ? `"Re-run failed jobs" on https://github.com/${repository}/actions/runs/${runId}` : `rerun_checks(pull: "${pull}")`);

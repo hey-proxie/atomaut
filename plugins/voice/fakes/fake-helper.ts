@@ -5,7 +5,7 @@
  * It speaks the protocol of `helper-client.ts` and plays nothing: a `play-file`, or a `play` once the client has half-closed, is "heard" for `playMs`, then answers `done`; a `stop` or a closed connection answers `stopped`.
  * `start` is what `open` does for the real one, so a test hooks it to the fake `open` program.
  */
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +13,7 @@ import { afterEach } from "node:test";
 
 import { HELPER_PROTOCOL_VERSION, HelperClient, helperSocketAt } from "../helper-link/helper-client.ts";
 import { realSleep } from "../seams.ts";
-import type { FakeHelperOptions, Request } from "./fake-helper.types.ts";
+import type { DirectoryRemover, FakeHelperOptions, Request } from "./fake-helper.types.ts";
 import { Sound } from "./fake-helper-sound.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 
@@ -21,16 +21,16 @@ import { FakeProcesses } from "./fake-processes.ts";
 const running = new Set<FakeHelper>();
 /** The directories `shortDirectory` made and the removal has not yet taken. A plugin may not import core's `temporary-fixture.ts` at run time, so this is its own small copy of that registry. */
 const directories = new Set<string>();
-/** `rmSync`'s own retries, which wait out a late writer in the tree. */
+/** `rmSync`'s own retries, for an error it sees. A late writer in the tree is not always seen: `rmSync` can return normally and leave the directory, which `assertGone` covers. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
 
-/** Removes every directory `shortDirectory` made, trying each whatever the one before did; the ones that could not go are named in the error, which is the file's own failure. */
-function removeDirectories(): void {
+/** Removes every directory in `made` (the ones `shortDirectory` made), trying each whatever the one before did; the ones that could not go stay in `made` and are named in the error, which the hook below throws after each test. A test passes its own `remove` to make a removal fail. */
+export function removeDirectories(made: Set<string>, remove: DirectoryRemover = removeTree): void {
   const failures: string[] = [];
-  for (const directory of directories) {
+  for (const directory of made) {
     try {
-      rmSync(directory, { recursive: true, force: true, ...RETRIES });
-      directories.delete(directory);
+      removeOne(directory, remove);
+      made.delete(directory);
     } catch (error) {
       failures.push(`${directory}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
     }
@@ -38,9 +38,34 @@ function removeDirectories(): void {
   if (failures.length > 0) throw new Error(`fake-helper: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
 }
 
+function removeTree(directory: string): void {
+  rmSync(directory, { recursive: true, force: true, ...RETRIES });
+}
+
+function removeOne(directory: string, remove: DirectoryRemover): void {
+  remove(directory);
+  assertGone(directory);
+}
+
+/** Throws when `directory` outlived its removal. */
+function assertGone(directory: string): void {
+  const left = entriesLeft(directory);
+  if (left) throw new Error(`still there after its removal, ${left.length === 0 ? "empty" : `holding ${left.join(", ")}`}`);
+}
+
+/** What `directory` holds, or `undefined` when it is gone: one read, so it cannot go between a check that it exists and its listing. */
+function entriesLeft(directory: string): string[] | undefined {
+  try {
+    return readdirSync(directory);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
 afterEach(() => {
   for (const helper of running) helper.quit();
-  removeDirectories();
+  removeDirectories(directories);
 });
 
 export class FakeHelper {

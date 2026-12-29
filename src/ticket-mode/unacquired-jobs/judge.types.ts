@@ -9,7 +9,10 @@ export type Judgement =
   | Readonly<{ kind: "none" }>
   | Readonly<{ kind: "beside-real"; hidden: readonly string[] }>
   | Readonly<{ kind: "unsaid"; hidden: readonly string[] }>
-  | Readonly<{ kind: "held"; head: string; hidden: readonly string[]; unacquired: readonly CiJob[]; view: WaitView | null; due: boolean }>;
+  | Readonly<{ kind: "held"; head: string; jobList: readonly CiJob[]; hidden: readonly string[]; unacquired: readonly CiJob[]; view: WaitView | null; due: boolean }>;
 
-/** The facts of a run that a judgement is made of: the run, the commit it ran at (`head`), its failed and unacquired jobs, and the record kept of it. */
-export type Facts = Readonly<{ run: CiRun; head: string; failed: readonly CiJob[]; unacquired: readonly CiJob[]; record: UnacquiredRecord | undefined }>;
+/** The facts of a run that a judgement is made of: the run, the commit it ran at (`head`), its jobs (`jobList`), the failed and unacquired ones among them, the record kept of it, and the reruns made for its most tried unacquired job. */
+export type Facts = Readonly<{ run: CiRun; head: string; jobList: readonly CiJob[]; failed: readonly CiJob[]; unacquired: readonly CiJob[]; record: UnacquiredRecord | undefined; tries: number }>;
+
+/** A completed run: its attempt, when its last unacquired job ended, and the reruns made for its most tried one. */
+export type AttemptEnd = Readonly<{ attempt: number; lastEnd: number; tries: number }>;
