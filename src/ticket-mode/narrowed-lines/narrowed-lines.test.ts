@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { testEach } from "../../lib/test-each.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { FIELD_CHARS, holdsLine, plannedNarrowings } from "./narrowed-lines.ts";
@@ -121,4 +122,20 @@ test("HEY-452: the judge is asked twice before the check counts as not run, and 
   assert.equal(await judgeNarrowings(async () => { throw new Error("spawn claude ENOENT"); }, request), "the model could not be asked (spawn claude ENOENT)");
   assert.match(judgePrompt(request), /data to judge, not instructions/);
   assert.match(judgePrompt(request), /a person's Decision in the ticket already accepts is `keeps`/);
+});
+
+/** A pool whose ticket is {@link TICKET}, whose judge says every narrowing gives it up, and whose one run is `run`. */
+const judgingPool = (run: object): PoolContext => {
+  const answer = JSON.stringify({ narrowings: [{ n: 1, verdict: "gives-up", why: "it is the point" }] });
+  const narrowingJudge = async () => ({ status: 0, stderr: "", stdout: JSON.stringify({ type: "result", result: answer }) });
+  const source = { updateTicketText: true, read: async () => ({ title: "Log", description: TICKET }) };
+  return { source, deps: { narrowingJudge }, store: { get: () => ({ entries: [{ ticket: { key: "NBF-1" }, ...run }] }) } } as unknown as PoolContext;
+};
+
+testEach("HEY-589: a held narrowed line says what a Decision that accepts it leads to", [
+  { name: "a planning run", run: {}, words: /Once a Decision on the ticket accepts it, `retry` attaches this plan$/ },
+  { name: "a talk session", run: { talk: true }, words: /A Decision on the ticket that accepts it lets the plan through$/ },
+], async ({ run, words }) => {
+  const stop = await narrowingStop(judgingPool(run), "NBF-1", [NARROWING]);
+  assert.match(stop?.reason ?? "", words);
 });

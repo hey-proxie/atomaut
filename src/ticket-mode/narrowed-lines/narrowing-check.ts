@@ -7,6 +7,7 @@ import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { HandedBackOutcome } from "../pool-settle/plan-attach.types.ts";
+import { RETRY_ATTACHES } from "../pool-settle/plan-attach-words.ts";
 import { askHeadless } from "../readiness/headless-claude.ts";
 import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
 import { isWritten, unwrittenNarrowings } from "./narrowing-entry.ts";
@@ -29,7 +30,13 @@ export async function narrowingStop(context: PoolContext, key: string, narrowing
   const judged = await judgeNarrowings(ask, { title: fresh.title, description: fresh.description, narrowings: asked });
   if (typeof judged === "string") return unjudged(judged);
   const words = givenUp(asked, judged);
-  return words === null ? null : contradicts(words);
+  return words === null ? null : contradicts(`${words}. ${acceptedBy(context, key)}`);
+}
+
+/** What a Decision that accepts a held line of the ticket `key` leads to in the pool `context`: a `retry` attaches a planning run's plan (HEY-589), and a talk session's is its person's to attach. */
+function acceptedBy(context: PoolContext, key: string): string {
+  const isTalk = context.store.get().entries.some((entry) => entry.ticket.key === key && entry.talk === true);
+  return isTalk ? "A Decision on the ticket that accepts it lets the plan through" : RETRY_ATTACHES;
 }
 
 /**
@@ -64,5 +71,5 @@ const unjudged = (why: string): HandedBackOutcome => ({ kind: "needs-human", rea
 /** The words for those of `narrowings` that `judged` says give up what the ticket is for, or null when each keeps it. PURE. */
 function givenUp(narrowings: readonly Narrowing[], judged: readonly Judgement[]): string | null {
   const lost = narrowings.flatMap(({ line, reads }, at) => (judged[at].verdict === "gives-up" ? `"${line}" read as "${reads}" (${judged[at].why})` : []));
-  return lost.length === 0 ? null : `the plan narrows a line so that the ticket gives up what it is for: ${lost.join("; ")}. Once a Decision on the ticket accepts it, \`retry\` attaches this plan`;
+  return lost.length === 0 ? null : `the plan narrows a line so that the ticket gives up what it is for: ${lost.join("; ")}`;
 }
