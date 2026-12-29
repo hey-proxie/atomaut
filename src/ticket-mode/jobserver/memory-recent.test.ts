@@ -147,3 +147,9 @@ test("HEY-560: the watch starts anew after a host that could not be read", () =>
   looks(made, 1, { gigabytes: 0.9 });
   assert.ok(first(made).memoryBytes > booked, "back to the highest use");
 });
+
+test("HEY-560: a wide run comes down on its recent use too, and owes what it gave up", () => {
+  const made = running({ wide: true });
+  looks(made, 14, { gigabytes: 0.9 });
+  assert.ok(first(made).memoryBytes < (first(made).startBytes ?? 0), JSON.stringify(first(made)));
+});
