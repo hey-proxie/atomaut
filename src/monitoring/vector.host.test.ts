@@ -13,7 +13,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
 import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
-import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
+import { KEY_BLOCKS, lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
 import type { ConsoleLine, GaugeLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 
 const binary = process.env.ATOMAUT_VECTOR_BIN;
@@ -31,7 +31,12 @@ function outputOf(name: string, fields: Record<string, string>, assertion: strin
 test("vector test: a line with a secret of each pattern reaches no output, and ordinary lines and units' events do", { skip }, () => {
   const directory = temporaryDirectory("vector-test-");
   const secretLines = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => [name, lineWith(name, secret)]), ...MORE_SECRET_LINES.map((line, index) => [`another shape ${index}`, line])];
-  const dropped = secretLines.map(([name, message]) => ({ name, inputs: logInput({ message }), no_outputs_from: ["drop_secrets", "shape"] }));
+  const tableLines = [
+    ...NAMED_SECRET_LINES,
+    ...KEY_BLOCKS.flatMap((block) => [block.join("\n"), block.join(" "), [...block.slice(0, -1), SHORT_BODY_LINE, block.at(-1)].join("\n")]),
+    ...KEY_BLOCKS.flat(),
+  ].map((line, index) => [`table ${index}`, line]);
+  const dropped = [...secretLines, ...tableLines].map(([name, message]) => ({ name, inputs: logInput({ message }), no_outputs_from: ["drop_secrets", "shape"] }));
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
   const events = EVENT_CASES.map(({ name, fields, event, level, unit }) =>
     outputOf(name, fields, `.event == "${event}" && .level == "${level}" && .unit == "${unit}" && !exists(._CMDLINE)`));
