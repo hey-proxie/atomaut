@@ -1,10 +1,17 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
 import type { AwaitedWork } from "./index.types.ts";
 
 /** The reads that are out: each ends by itself, and `reading` holds what they are for (`blockers:<key>`, `plan:<key>`), so a run is not read twice at once. */
 export type StartReadsState = Readonly<{ pending: Set<Promise<void>>; reading: Set<string> }>;
+
+/** Ends the noting of link writes, answering those noted while it lasted. */
+export type LinkWatchEnd = () => readonly LinkWrite[];
+
+/** Frees what a read held while it was out. */
+export type Release = () => void;
 
 /** The reads a pass waits for: the blockers and plans due for the runs `keys` and `plans`, whether the remote declares them, and the pass after them. */
 export type DueReads = Readonly<{ keys: readonly string[]; plans: readonly Entry[]; remote: boolean; wake: AwaitedWork }>;

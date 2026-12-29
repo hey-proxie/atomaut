@@ -1,7 +1,9 @@
 // @ts-check
 
+import { withoutKeys } from "../../lib/values/without-keys.ts";
+import { isSameKey } from "./queue-blocker-wait.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import type { BlockersFailure } from "./queue-start-reads.types.ts";
+import type { BlockersFailure, LinkWrite } from "./queue-start-reads.types.ts";
 import { isBlockersStale, isPathsUnread } from "./start-reads.ts";
 
 /**
@@ -30,3 +32,31 @@ export const dueBlockerKeys = (queue: Queue, now: number): string[] =>
  * @param now the time the pass runs at
  */
 export const duePaths = (queue: Queue, now: number): Entry[] => queue.entries.filter((entry) => isPathsUnread(entry) && (entry.pathsRetryAt ?? 0) <= now);
+
+/**
+ * {@link recordLinkWritten} for each of `writes`, in the order they were made. PURE.
+ * @param queue the board's queue of runs
+ * @param writes the links the board made or removed
+ */
+export function recordLinksWritten(queue: Queue, writes: readonly LinkWrite[]): Queue {
+  let next = queue;
+  for (const write of writes) next = recordLinkWritten(next, write);
+  return next;
+}
+
+/**
+ * Mark what was last read of a queued run's blockers as out of date, since the board has just written a `blocks` link of its ticket to the tracker: the run is held until they are read again (`isBlockersStale`). A removed blocker is
+ * dropped at once, as the tracker has confirmed it is gone. PURE.
+ * @param queue the board's queue of runs
+ * @param write the link the board made or removed
+ * @param write.blocker the ticket that blocked, or blocks
+ * @param write.waiter the ticket it blocked, or blocks, whose queued run is marked
+ * @param write.made whether the link was made, not removed
+ */
+export function recordLinkWritten(queue: Queue, { blocker, waiter, made }: LinkWrite): Queue {
+  return { ...queue, entries: queue.entries.map((entry) => {
+    if (entry.phase !== "queued" || !isSameKey(entry.ticket.key, waiter)) return entry;
+    const dropped = !made && entry.blockers !== undefined && { blockers: entry.blockers.filter(({ key }) => !isSameKey(key, blocker)) };
+    return { ...withoutKeys(entry, "blockersReadAt"), ...dropped };
+  }) };
+}

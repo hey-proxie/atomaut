@@ -6,8 +6,10 @@ import { readMoved, takeMovedToRead } from "../moved-paths/read.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
+import { isSameKey } from "../queue/queue-blocker-wait.ts";
 import { isSameList } from "../queue/queue-overlap-stack.ts";
-import { dueBlockerKeys, duePaths, recordBlockersFailure } from "../queue/queue-start-reads.ts";
+import { dueBlockerKeys, duePaths, recordBlockersFailure, recordLinksWritten } from "../queue/queue-start-reads.ts";
+import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
@@ -15,7 +17,7 @@ import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import type { AwaitedWork } from "./index.types.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
-import type { BesideRead, DueReads, KeysReadFailure, ReadFailure } from "./pool-start-reads.types.ts";
+import type { BesideRead, DueReads, KeysReadFailure, LinkWatchEnd, ReadFailure, Release, StartReadsState } from "./pool-start-reads.types.ts";
 
 /** What `reading` holds for the blockers of the run `key`, and for its plan. */
 const blockersReading = (key: string): string => `blockers:${key}`;
@@ -59,7 +61,8 @@ export function refreshStartReads(context: PoolContext, wake: AwaitedWork): void
  * @param due.wake runs the pass
  */
 function readDueBeside(context: PoolContext, due: DueReads): void {
-  if (due.keys.length > 0 && due.remote) readBeside(context, { held: due.keys.map(blockersReading), read: () => readBlockersAndHeads(context, due.keys), wake: due.wake });
+  const readDue = async (): Promise<void> => { await readBlockersAndHeads(context, due.keys); };
+  if (due.keys.length > 0 && due.remote) readBeside(context, { held: due.keys.map(blockersReading), read: readDue, wake: due.wake });
   if (due.plans.length > 0 && context.settings.plan !== null) readBeside(context, { held: due.plans.map(({ ticket }) => planReading(ticket.key)), read: () => readPaths(context, due.plans), wake: due.wake });
 }
 
@@ -149,26 +152,92 @@ async function readThenWake(reading: Set<string>, beside: BesideRead): Promise<v
  * Read the blockers of `keys`, and then the heads of their stacked blockers' branches, which a stacked start decides on. Never throws.
  * @param context the pool
  * @param keys the keys of the runs whose blockers are read
+ * @returns the keys whose blockers were read
  */
-async function readBlockersAndHeads(context: PoolContext, keys: readonly string[]): Promise<void> {
+async function readBlockersAndHeads(context: PoolContext, keys: readonly string[]): Promise<string[]> {
   const read = await readBlockersRecorded(context, keys);
   const heads = await attemptAsync(async () => {
     if (isHeadsToRead(context, read)) await readHeads(context, read);
   });
   if (!heads.ok) log(`${keys.join(", ")}: the heads of the blockers' branches could not be read (${whyOf(heads.error)})`);
+  return read;
+}
+
+/**
+ * Read the blockers of the queued run `key` now, and the heads of its stacked blockers' branches, not waiting for a pass. While it is out a pass starts no other read of them, and {@link startReadsSettled} waits for it. Never throws.
+ * @param context the pool
+ * @param key the key of the run whose blockers are read
+ * @returns the keys whose blockers were read
+ */
+export function readBlockersNow(context: PoolContext, key: string): Promise<string[]> {
+  const { pending, reading } = context.startReads;
+  reading.add(blockersReading(key));
+  const read = readBlockersAndHeads(context, [key]);
+  const mine = heldUntilEnd(read, () => { reading.delete(blockersReading(key)); pending.delete(mine); });
+  pending.add(mine);
+  return read;
+}
+
+/** Ends once `read` has, and then `release` has run. */
+async function heldUntilEnd(read: Promise<unknown>, release: Release): Promise<void> {
+  await endingWith(read, release);
+}
+
+/** The link writes each read of blockers that is out has seen made since it was asked. */
+const watched = new WeakMap<StartReadsState, Set<LinkWrite[]>>();
+
+/**
+ * Tell every read of blockers that is out of a link write: what it answers may be from before it.
+ * @param startReads the pool's reads that are out
+ * @param write the link the board made or removed
+ */
+export function noteLinkWritten(startReads: StartReadsState, write: LinkWrite): void {
+  const watches = watched.get(startReads) ?? [];
+  for (const seen of watches) seen.push(write);
 }
 
 /**
  * Read the blockers of `keys`. A read that fails, or does not answer in time, records why on each of `keys` it was for, with when the board asks again (from when it started, so the next pass asks), and says so in the log: those runs
  * are held by it while their blockers are unread or too old to start on, and no other run is. A failure that stands is logged once, so a tracker that stays down is not logged on every pass; the retry is recorded each time. Returns the keys whose blockers were read. Never throws.
+ * A key whose `blocks` link the board wrote while the read was out is read once more before this returns: the answer may be from before the write.
  * @param context the pool
  * @param keys the keys of the runs whose blockers are read
  */
 export async function readBlockersRecorded(context: PoolContext, keys: readonly string[]): Promise<string[]> {
   const retryAt = context.now() + READ_RETRY_MS;
+  const endWatch = watchLinkWrites(context.startReads);
   const failed = await failedBlockerReads(context, keys);
+  const writes = endWatch();
   recordReadFailures(context, failed, retryAt);
-  return keys.filter((key) => !failed.has(key));
+  const read = keys.filter((key) => !failed.has(key));
+  const overtaken = keys.filter((key) => writes.some(({ waiter }) => isSameKey(waiter, key)));
+  return overtaken.length === 0 ? read : [...read.filter((key) => !overtaken.includes(key)), ...(await readOvertaken(context, overtaken, writes))];
+}
+
+/**
+ * Read the blockers of `keys` once more, what the overtaken read recorded marked out of date first, in the turn it was recorded, so no pass starts a run on it.
+ * @param context the pool
+ * @param keys the keys a link was written for while they were being read
+ * @param writes the links written while the read was out
+ */
+function readOvertaken(context: PoolContext, keys: readonly string[], writes: readonly LinkWrite[]): Promise<string[]> {
+  const marked = attempt(() => update(context, (queue) => recordLinksWritten(queue, writes)));
+  if (!marked.ok) log(`${keys.join(", ")}: their blockers could not be marked out of date (${whyOf(marked.error)})`);
+  return readBlockersRecorded(context, keys);
+}
+
+/**
+ * Begin to note the link writes made from now, and give back what ends it, answering those noted.
+ * @param startReads the pool's reads that are out
+ */
+function watchLinkWrites(startReads: StartReadsState): LinkWatchEnd {
+  const seen: LinkWrite[] = [];
+  const all = watched.get(startReads) ?? new Set<LinkWrite[]>();
+  watched.set(startReads, all.add(seen));
+  return () => {
+    all.delete(seen);
+    return seen;
+  };
 }
 
 /**

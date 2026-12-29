@@ -12,11 +12,12 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { isTicketArchived } from "../missing-tickets/archived.ts";
 import { dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
+import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { Answer, Body } from "./index.types.ts";
 import { earlierComment, earlierTicket } from "./repeated-writes.ts";
-import type { ActedWrite, CommentingDependencies, CreatingDependencies, DecidedWrite, LinkingSource, MovedClone, MovingDependencies, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, SearchingDependencies, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, UnlinkingDependencies, WhoField } from "./tracker-write-route.types.ts";
+import type { ActedWrite, CommentingDependencies, CreatingDependencies, DecidedWrite, MovedClone, MovingDependencies, RecordedDecision, RelatingDependencies, RelationChange, RelationPair, RelationTarget, RelationWords, SearchingDependencies, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, UnlinkingDependencies, WhoField } from "./tracker-write-route.types.ts";
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;
@@ -94,12 +95,19 @@ async function unlinkTickets(dependencies: TrackerWriteDependencies, key: string
     act: () => removeRelation({ ...dependencies, source }, { key, other, kind }), refused: `did not remove the relation: ${said}` });
 }
 
-/** The tracker's answer to the removal of `relation` through `dependencies`, then, for a `blocks` relation, the board told that `relation.key` no longer blocks `relation.other` (HEY-248), also when the tracker answered `removed: false`. */
+/** The tracker's answer to the removal of `relation` through `dependencies`, then, for a `blocks` relation, the board told that `relation.key` no longer blocks `relation.other` (HEY-248) and to read `relation.other`'s blockers again (HEY-588), also when the tracker answered `removed: false`. */
 async function removeRelation(dependencies: UnlinkingDependencies, relation: RelationChange): Promise<Record<string, unknown>> {
   const { key, other, kind } = relation;
   const answered = await dependencies.source.unlink(key, other, kind);
-  if (kind === "blocks") dependencies.unlinked?.(key, other);
-  return { other, kind, ...answered };
+  if (kind !== "blocks") return { other, kind, ...answered };
+  dependencies.unlinked?.(key, other);
+  return { other, kind, ...answered, ...(await reread(dependencies, { blocker: key, waiter: other, made: false })) };
+}
+
+/** What a route's answer adds once the board was told of the link `write` through `dependencies`: `blockersUnread` when the blockers could not be read again, else nothing. */
+async function reread(dependencies: TrackerWriteDependencies, write: LinkWrite): Promise<Record<string, unknown>> {
+  const unread = await dependencies.linkWritten?.(write) ?? null;
+  return unread === null ? {} : { blockersUnread: unread };
 }
 
 /** Why a link's or an unlink's `body` is refused before anything is read: what {@link commonRefusal} refuses for `what`, an `other` that is no key, a kind not of {@link LINK_KINDS}, or no reason. Null when none. PURE. */
@@ -133,19 +141,20 @@ async function linkTickets(dependencies: TrackerWriteDependencies, key: string, 
   const absent = await relationOtherRefusal(source, { key, other }, "nothing was recorded or linked");
   if (absent !== null) return absent;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: () => addRelation(source, { key, other, kind }), refused: `did not record that ${said}` });
+  return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: () => addRelation({ ...dependencies, source }, { key, other, kind }), refused: `did not record that ${said}` });
 }
 
-/** The tracker `source`'s answer to the making of `relation`. One of an archived ticket is not made, and answers `added: false, archived: true`: the Decisions entry already names the other ticket (HEY-555).
- * @param source the tracker's source
+/** The answer of `dependencies`' tracker to the making of `relation`, then, for a `blocks` relation, the board told to read the blocked ticket's blockers again. One of an archived ticket is not made, and answers `added: false, archived: true`: the Decisions entry already names the other ticket (HEY-555).
+ * @param dependencies what the routes write through
  * @param relation the relation to make
  * @param relation.key the ticket it is made on
  * @param relation.other the other ticket
  * @param relation.kind the kind of relation
  */
-async function addRelation(source: LinkingSource, { key, other, kind }: RelationChange): Promise<Record<string, unknown>> {
+async function addRelation(dependencies: RelatingDependencies, { key, other, kind }: RelationChange): Promise<Record<string, unknown>> {
   try {
-    return { other, kind, ...(await source.link(key, other, kind)) };
+    const answered = await dependencies.source.link(key, other, kind);
+    return { other, kind, ...answered, ...(kind === "blocks" && await reread(dependencies, { blocker: key, waiter: other, made: true })) };
   } catch (error) {
     if (!isTicketArchived(error)) throw error;
     return { other, kind, added: false, archived: true };

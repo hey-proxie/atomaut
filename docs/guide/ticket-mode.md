@@ -413,7 +413,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   wait cycle of blocker relations alone, with nothing live the board can release, go to the planner, not to a person: a planner round on the cycle's smallest key
   names one relation in `cycle-decision.json`, the board stops waiting on it (the tracker still lists it), and the freed run starts, its card saying "Not waiting on <key>: the planner
   broke a wait cycle here (<reason>)". A machine with no planner still asks a person to remove a relation (A11-497). The blockers are read before a run first starts, and nothing starts while the tracker
-  cannot say; they are read again every two minutes, so a relation changed in the tracker counts. A run that waited names its blockers and
+  cannot say; they are read again every two minutes, so a relation changed in the tracker counts, and at once after the board's `link` or `unlink` tool writes a `blocks` relation (HEY-588). A run that waited names its blockers and
   their pull requests in its brief, and checks that any release it depends on is out before relying on it. A run whose plan cannot be
   downloaded waits, saying why, and the board asks again on every pass; the other runs start, and it takes no slot (A11-125).
 - **Stacked on a run it overlaps, not held (A11-374). Legacy since HEY-184: the board starts no new stack, and a queued run that overlaps a run with an open pull request waits for it, as the rest of this item says.** Before HEY-184 a queued run whose files overlap a run in its repository that has an open pull request, or a branch the board read as pushed, started at once, branched from that run's branch, with its

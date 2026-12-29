@@ -19,6 +19,7 @@ import { releaseWait } from "../queue/queue-blocker-wait.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { forgetTrackerState } from "../queue/queue-next-step.ts";
 import { heldRuns } from "../queue/queue-pins.ts";
+import type { BlockersUnread, LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { readRoute } from "../read-routes.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
@@ -48,7 +49,7 @@ export function mcpDependenciesOf(board: Board): McpRouteDependencies {
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
     recorded: boardRecorderOf(board.store),
-    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
+    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter), linkWritten: (write) => rereadLinked(board, write),
     commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key),
     moved: (key) => board.store.set(forgetTrackerState(board.store.get(), key)) };
 }
@@ -62,6 +63,13 @@ function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
   store.set(after);
   process.stderr.write(`ticket:serve: ${waiter} no longer waits on ${blocker}: a person removed the relation\n`);
   wake();
+}
+
+/** A `blocks` link `write` was made or removed on `board` (HEY-588): the blocked ticket's blockers are read again, and the pool is woken to look for work, whether or not they could be. */
+async function rereadLinked(board: Board, write: LinkWrite): Promise<BlockersUnread | null> {
+  const unread = await board.pool.rereadBlockers?.(write) ?? null;
+  board.wake();
+  return unread;
 }
 
 /**
