@@ -17,7 +17,6 @@ import { upkeepControlsOf, upkeepOf } from "./tickets/tracker-upkeep.ts";
 import type { FakeTicketSource } from "./tracker.types.ts";
 
 export { fakeTicket } from "./tickets/tracker-fake-ticket.ts";
-export { FAKE_STATES } from "./tickets/tracker-states.ts";
 export { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
 
 export function createFakeTracker(seed: readonly Ticket[] = []) {
