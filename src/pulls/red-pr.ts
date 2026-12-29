@@ -4,7 +4,7 @@
  */
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { holdersOf } from "../holds/hold-label.ts";
-import type { BrokenChecksOptions, CheckedPr, LabelledPr, RedCheck, RollupPr } from "./red-pr.types.ts";
+import type { BrokenChecksOptions, CheckedPr, LabelledPr, PrCheck, RedCheck, RollupPr } from "./red-pr.types.ts";
 
 /** The conclusions that make a check red. A check still running, skipped or neutral is not red. */
 export const RED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
@@ -26,8 +26,8 @@ const hasHolder = (pr: LabelledPr): boolean => holdersOf(labelNames(pr)).length 
  * @param pr the pull request, whose labels are read
  * @returns the label names
  */
-function labelNames(pr: any): string[] {
-  return (pr?.labels ?? []).map((label: any) => String(label?.name ?? label));
+function labelNames(pr: LabelledPr): string[] {
+  return (pr?.labels ?? []).map((label) => String((typeof label === "string" ? undefined : label?.name) ?? label));
 }
 
 /**
@@ -35,12 +35,12 @@ function labelNames(pr: any): string[] {
  * @param pr the object with `labels`, `statusCheckRollup`
  * @param pr.labels the list
  * @param pr.statusCheckRollup the list
- * @param [options] `{ holdStands }` as `brokenChecks` takes it (#2996). TYPED `any` BECAUSE `.filter(isBrokenRed)` hands a function its
+ * @param [options] `{ holdStands }` as `brokenChecks` takes it (#2996). A NUMBER is taken too, because `.filter(isBrokenRed)` hands a function its
  *   index second, and a number has no `holdStands`: the default is the label.
  * @returns red for a reason a hold does not explain
  */
-export function isBrokenRed(pr: CheckedPr, options?: any): boolean {
-  return brokenChecks(pr, options?.holdStands ? options : undefined).length > 0;
+export function isBrokenRed(pr: CheckedPr, options?: BrokenChecksOptions | number): boolean {
+  return brokenChecks(pr, typeof options === "object" && options?.holdStands ? options : undefined).length > 0;
 }
 
 /**
@@ -70,11 +70,11 @@ export function brokenChecks(pr: CheckedPr, { holdStands = hasHolder }: BrokenCh
  */
 export function redChecks(pr: RollupPr): RedCheck[] {
   return newestPerName(pr?.statusCheckRollup ?? [])
-    .filter((c: any) => RED_CONCLUSIONS.has(c.conclusion ?? ""))
-    .map((c: any) => ({ name: nameOf(c), failedAt: Date.parse(c.completedAt ?? "") }));
+    .filter((c) => RED_CONCLUSIONS.has(c.conclusion ?? ""))
+    .map((c) => ({ name: nameOf(c), failedAt: Date.parse(c.completedAt ?? "") }));
 }
 
 /** @param check @returns {string} a check run names itself `name`, a status context `context` */
-function nameOf(check: any): string {
+function nameOf(check: PrCheck): string {
   return String(check?.name ?? check?.context ?? "");
 }

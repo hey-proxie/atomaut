@@ -1,4 +1,5 @@
 import type { Secret } from "../messaging/providers/secret.types.ts";
+import type { PrCheck, PrLabel } from "../pulls/red-pr.types.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { EscalationId } from "../ticket-mode/decisions/escalation.ts";
 import type { MemoryFolderPlace } from "../ticket-mode/memory-folder/place.types.ts";
@@ -31,7 +32,7 @@ export type CatalogRefusal = Readonly<{ plugin: string; why: string }>;
  */
 export type CodeHostPolicy = Readonly<{
   /** The checks of `pr`, a pull request, from the rollup of its runs and contexts, that are red, each with when it failed (epoch ms, or NaN). */
-  redChecksOf(pr: Readonly<{ rollup: readonly unknown[]; labels: readonly unknown[] }>): readonly Readonly<{ name: string; failedAt: number }>[];
+  redChecksOf(pr: Readonly<{ rollup: readonly PrCheck[]; labels: readonly PrLabel[] }>): readonly Readonly<{ name: string; failedAt: number }>[];
   /** Whether check run `candidate` is at least as new as `baseline`, which decides the newest run of a check name. */
   isAtLeastAsNew(candidate: Readonly<Record<string, unknown>>, baseline: Readonly<Record<string, unknown>>): boolean;
   review(): ReviewJudge;
