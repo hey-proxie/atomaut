@@ -104,8 +104,8 @@ export function wordsOf({ byHand, person, onPurpose, review, ask, key }: Hold): 
  * the board updates. One whose hold cannot be read is not pushed to.
  */
 export async function updateRefusal(context: PoolContext, url: string): Promise<string | null> {
-  const byHand = handHoldWords(context.settings.stateDir, url);
-  if (byHand !== null) return byHand;
+  const standing = standingHoldWords(context.settings.stateDir, url);
+  if (standing !== null) return standing;
   context.codeHost.refreshPull?.(url);
   const read = await readPersonHold(context, url);
   if (read === "unread") return "whether a person holds it could not be read";
@@ -114,7 +114,7 @@ export async function updateRefusal(context: PoolContext, url: string): Promise<
 }
 
 /** The hold `disarm` or a purpose placed on the pull request at `url` in words, by the record in `stateDirectory`, or null when there is none. A record that cannot be read is a hold not known: the words name the file and the error. */
-export function handHoldWords(stateDirectory: string, url: string): string | null {
+export function standingHoldWords(stateDirectory: string, url: string): string | null {
   try {
     const hold = readHolds(stateDirectory)[url];
     return hold?.byHand === undefined && hold?.onPurpose === undefined ? null : wordsOf(hold);

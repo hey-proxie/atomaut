@@ -64,7 +64,7 @@ export const BOARD_KEY_REFUSAL: Refusal = { pattern: new RegExp(String.raw`(?<![
 export const BOARD_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/queue\/[^\s/'"]+\/[a-z-]+|\/api\/tracker\/(?:tickets\b|[^\s/'"]+\/(?:comment|state|link|unlink|move)\b)|\/api\/after-merge\/[^\s/'"]+\/[^\s/'"]+\/check-now(?![\w.-])/,
   why: "the board's queue actions and tracker writes are the person's, and the answer and decision routes alone write a ticket's Decisions; so is the check_now route of an After-merge check" };
 /** The board's pull request routes (A11-477, A11-506, HEY-5): a run never reads a pull request through the person's key, nor closes, arms or reviews one. Only these paths, so a repository's own `api/pulls/` files are let through. */
-export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:record|unqueued|close|arm|disarm|rerun|rebase|review|follow|followed|hold|release)(?=[?#'"\s\\]|$)/, why: "the board's pull request routes are the person's: a run never closes, arms, reruns, rebases, reviews or follows a pull request through the board" };
+export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:record|unqueued|close|arm|disarm|rerun|rebase|review|follow|followed|hold|release)(?=[?#'"\s\\]|$)/, why: "the board's pull request routes are the person's: a run never closes, arms, reruns, rebases, reviews, follows, holds or releases a pull request through the board" };
 /** A board route path of `routes` (an alternation), called at an address as {@link BOARD_HOST_ROUTE_REFUSAL} says. PURE. */
 const calledRoute = (routes: string): RegExp => new RegExp(String.raw`(?::\d+|:\$\{?\w+\}?|localhost|127\.0\.0\.1)\/api\/(?:${routes})(?=[?#'"\s\\]|$)`);
 /**
