@@ -34,11 +34,11 @@ export function ownSlotFolder(): string {
 /** A look at a calm made-up host with memory to spare, for a run that no board answers: a test is not held by this machine's figures. */
 export const calmLook = async (): Promise<HostLook> => ({ sample: hostSample(), state: { state: "calm", why: "made up", quiet: 0 } });
 
-/** A host file that names a state directory of its own, and that directory. */
+/** A host file that names a state directory of its own, and that directory. It maps one repository, without which a `budget run` takes it for none. */
 function hostFile(): HostFile {
   const state = socketStateDirectory();
   const file = join(temporaryDirectory("suite-host-"), "host.json");
-  writeFileSync(file, JSON.stringify({ stateDir: state }));
+  writeFileSync(file, JSON.stringify({ stateDir: state, clones: { "made-up": state } }));
   return { file, state };
 }
 

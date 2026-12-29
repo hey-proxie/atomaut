@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -14,6 +14,8 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { isProcessRunning } from "../../lib/processes/process-running.test.support.ts";
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { servedBoard } from "../suite-slots/suite-board.test.support.ts";
 import type { Check } from "./slow-core.e2e.types.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
@@ -132,4 +134,26 @@ test("interrupting the command ends the test run it started", async () => {
   running.kill("SIGINT");
   assert.deepEqual(await exited, [130, null]);
   await until(() => !isProcessRunning(worker));
+});
+
+/** The environment of a run outside any budget run or slot, which is no runner's, with a slot folder of its own. */
+const unleasedEnvironment = (slots: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_DIR_ENV]: slots, [SLOT_ENV]: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined });
+
+const slotLocks = (directory: string): string[] => readdirSync(directory).filter((name) => /^slot-\d+\.lock$/.test(name));
+
+test("outside a budget run the check asks the board for its lease, and takes no slot before it has one", async () => {
+  const root = checkoutWith({ "src/steady.e2e.test.ts": STEADY });
+  const slots = temporaryDirectory("slow-core-slots-");
+  const board = await servedBoard();
+  board.block();
+  const running = spawn(process.execPath, [CLI, "--root", root, "--files", "src/steady.e2e.test.ts"], { env: { ...unleasedEnvironment(slots), ATOMAUT_HOST: board.env.ATOMAUT_HOST, ATOMAUT_TICKET_HOST: undefined }, stdio: "ignore" });
+  const exited = once(running, "exit");
+  const isAsking = (): boolean => board.desk.waiting().some(({ name }) => name === "slow-core");
+  await until(() => isAsking() || running.exitCode !== null);
+  assert.ok(isAsking(), "the check ended without asking for a lease");
+  assert.deepEqual(slotLocks(slots), []);
+  board.open();
+  assert.deepEqual(await exited, [0, null]);
+  assert.deepEqual(slotLocks(slots), ["slot-0.lock"]);
+  await board.close();
 });
