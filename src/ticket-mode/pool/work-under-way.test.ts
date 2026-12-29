@@ -7,7 +7,6 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
 import { takeTurn } from "../change-hints/watch-turns.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
-import { fleetHeld } from "../filled-tickets/fleet-held.ts";
 import { lookAtReviewers } from "../pool-resume/owed-look.ts";
 import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
@@ -135,11 +134,6 @@ const STARTED: readonly StartCase[] = [
   { work: "the look at the reviewers a restart took", names: ["the look at the reviewers a restart took"], start: () => {
     const { context } = quietContext();
     lookAtReviewers(context, "boot", undefined);
-    return { context };
-  } },
-  { work: "the read of the fleet's leases", names: ["the read of the fleet's leases"], start: () => {
-    const context = { ...quietContext().context, fleetReads: { fleetLeases: async () => "[]" } } as unknown as PoolContext;
-    fleetHeld(context);
     return { context };
   } },
   { work: "the CI spend watch", names: ["the CI spend watch"], start: () => {

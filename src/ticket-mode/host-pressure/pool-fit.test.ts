@@ -26,7 +26,7 @@ import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPat
 import { runUnitName } from "../run-scope/scope.ts";
 import { idleFillOf } from "../server.ts";
 import type { HostView } from "./admission.types.ts";
-import { waitFor, waitKept } from "./pool-fit.ts";
+import { fitGate, waitFor, waitKept } from "./pool-fit.ts";
 import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 
@@ -304,14 +304,14 @@ test("HEY-364: a preflight that does not pass states no level, since it is a fau
   assert.doesNotMatch(log.join(""), /level=/);
 });
 
-/** A pool of two filled tickets and a person's one on a host with room for all, whose budget, waiting asks and fleet leases the test sets. */
+/** A pool of two filled tickets and a person's one on a host with room for all, whose budget and waiting asks the test sets. */
 function filledBoard() {
   const made = poolFixture({ keys: ["F-1", "F-2", "P-1"] });
   let queue = made.store.get();
   for (const key of ["F-1", "F-2"]) queue = logEvent(queue, key, { at: 1, body: { kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" } });
   made.store.set(queue);
-  const host = { view: hostWith(64), waiting: [] as WaitingAsk[], leases: [] as unknown[] };
-  const pool = made.restart({ hostView: () => host.view, budgetWaits: () => host.waiting, waitSeams: { fleetLeases: async () => JSON.stringify({ leases: host.leases }) } });
+  const host = { view: hostWith(64), waiting: [] as WaitingAsk[], asked: 0 };
+  const pool = made.restart({ hostView: () => host.view, budgetWaits: () => (host.asked += 1, host.waiting) });
   const set = (key: string, change: Record<string, unknown>): void => {
     const current = made.store.get();
     made.store.set({ ...current, entries: current.entries.map((entry) => (entry.ticket.key === key ? { ...entry, ...change } as Entry : entry)) });
@@ -325,41 +325,55 @@ function filledBoard() {
   return { ...made, pool, host, set, phases, pass };
 }
 
-test("HEY-523: with a run of a person on the board, the fill starts nothing; with none, it starts one, then the next", async () => {
+test("HEY-572: a person's ticket that waits on a fleet job holds no filled ticket on a calm host", async () => {
   const run = filledBoard();
-  const unit = runUnitName("P-1");
-  run.set("P-1", { sessionWait: "a session holds it" });
-  await run.pass();
+  run.set("P-1", { phase: "running", working: { slotFreedAt: 1, waits: [{ kind: "fleetJob", id: "fj-1" }] } });
+  await run.pool.tick();
+  assert.deepEqual(run.phases(), ["running", "queued"]);
+  assert.equal(run.entry("F-2").fitWait?.wait, "waits for F-1, which the board also queued: one at a time");
+});
+
+testEach("HEY-572: a person's ticket that waits for cores or memory still holds a filled one", [
+  { name: "a command short of cores", reason: "calm: no core is free", line: 'gives way to P-1, which waits for cores for "replay"' },
+  { name: "a command short of memory", reason: "waits for memory: needs about 4.0 GB, 1.0 GB free", line: 'gives way to P-1, which waits for memory for "replay"' },
+], async ({ reason, line }) => {
+  const run = filledBoard();
+  run.set("P-1", { phase: "running", working: { slotFreedAt: 1 } });
+  run.host.waiting = [{ name: "replay", unit: runUnitName("P-1"), since: 0, waitedMs: 0, reason }];
+  await run.pool.tick();
   assert.deepEqual(run.phases(), ["queued", "queued"]);
-  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which is queued");
-  run.set("P-1", { sessionWait: undefined });
-  await run.pass();
+  assert.equal(run.entry("F-1").fitWait?.wait, line);
+});
+
+testEach("HEY-572: a person's queued start that had no room still holds a filled one, in the pass that refused it and the next", [
+  { name: "no cores", view: (): HostView => ({ ...hostWith(64), state: { state: "busy", why: "no core is free", quiet: 0 }, ledger: [{ ...HELD_LEASE, jobs: 32 }] }), line: "gives way to P-1, which waits for cores to start" },
+  { name: "no memory", view: (): HostView => hostWith(1), line: "gives way to P-1, which waits for memory to start" },
+], async ({ view, line }) => {
+  const run = filledBoard();
+  const [first, second, person] = run.store.get().entries;
+  run.store.set({ ...run.store.get(), entries: [person, first, second] });
+  run.host.view = view();
+  await run.pool.tick();
+  assert.deepEqual(run.phases(), ["queued", "queued"]);
+  assert.equal(run.entry("F-1").fitWait?.wait, line);
+  run.store.set({ ...run.store.get(), entries: [first, second, person].map(({ ticket }) => run.entry(ticket.key)) });
+  await run.pool.tick();
+  assert.equal(run.entry("F-1").fitWait?.wait, line);
+});
+
+test("HEY-572: a filled ticket ahead of a person's waits one pass for a place, the person's starts, and then the filled one", async () => {
+  const run = filledBoard();
+  await run.pool.tick();
   assert.equal(run.entry("P-1").phase, "running");
   assert.deepEqual(run.phases(), ["queued", "queued"]);
-  assert.equal(run.entry("F-2").fitWait?.wait, "gives way to P-1, which runs");
+  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which waits for a place to start");
+  await run.pool.tick();
+  assert.deepEqual(run.phases(), ["running", "queued"]);
+});
 
-  run.set("P-1", { phase: "finished" });
-  run.host.view = { ...hostWith(64), ledger: [HELD_LEASE, { ...HELD_LEASE, id: "p", unit, name: "reading" }] };
-  await run.pass();
-  assert.deepEqual(run.phases(), ["queued", "queued"]);
-  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which runs \"reading\" under the budget");
-
-  run.host.view = hostWith(64);
-  run.host.waiting = [{ name: "replay", unit, since: 0, waitedMs: 0, reason: "r" }];
-  await run.pass();
-  assert.deepEqual(run.phases(), ["queued", "queued"]);
-  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which waits for cores for \"replay\"");
-
-  run.host.waiting = [];
-  run.host.leases = [{ holder: "fleet-jobs:fj-1", kind: "capture", label: "P-1", boxes: 1 }];
-  const fresh = run.restart({ hostView: () => run.host.view, waitSeams: { fleetLeases: async () => JSON.stringify({ leases: run.host.leases }) } });
-  await fresh.tick();
-  await poolWorkSettled();
-  await fresh.tick();
-  assert.deepEqual(run.phases(), ["queued", "queued"]);
-  assert.equal(run.entry("F-1").fitWait?.wait, "gives way to P-1, which holds a lease of the fleet");
-
-  run.store.set({ ...run.store.get(), entries: run.store.get().entries.filter((entry) => entry.ticket.key !== "P-1") });
+test("HEY-523: with a run of a person that only waits, the fill starts one filled ticket, then the next", async () => {
+  const run = filledBoard();
+  run.set("P-1", { sessionWait: "a session holds it" });
   await run.pass();
   assert.deepEqual(run.phases(), ["running", "queued"]);
   assert.equal(run.entry("F-2").fitWait?.wait, "waits for F-1, which the board also queued: one at a time");
@@ -368,12 +382,51 @@ test("HEY-523: with a run of a person on the board, the fill starts nothing; wit
   assert.deepEqual(run.phases(), ["finished", "running"]);
 });
 
+test("HEY-572: a pass asks the budget what waits at most once", async () => {
+  const run = filledBoard();
+  run.set("P-1", { phase: "finished" });
+  run.host.waiting = [{ name: "replay", unit: runUnitName("P-1"), since: 0, waitedMs: 0, reason: "r" }];
+  const context = newPoolContext(run.store, { settings: run.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: createFakeCodeHost("worker-bot"), reviewer: createFakeReviewer(), ...programStandIns(),
+    hook: { node: "n", bin: "b" }, herdr: run.herdr.run, now: () => 100, hostView: () => run.host.view, budgetWaits: () => (run.host.asked += 1, run.host.waiting) });
+  const gate = fitGate(context);
+  assert.equal(gate.fits(run.entry("P-1")), true);
+  assert.equal(run.host.asked, 0, "a pass asked about no filled start makes no reading");
+  gate.fits(run.entry("F-1"));
+  gate.fits(run.entry("F-2"));
+  assert.equal(run.host.asked, 1);
+});
+
+test("HEY-572: a run an earlier gate of the pass admitted waits for no place", () => {
+  const run = filledBoard();
+  run.set("P-1", { blockers: [], blockersReadAt: 100, paths: [] });
+  const context = newPoolContext(run.store, { settings: run.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: createFakeCodeHost("worker-bot"), reviewer: createFakeReviewer(), ...programStandIns(),
+    hook: { node: "n", bin: "b" }, herdr: run.herdr.run, now: () => 100, hostView: () => run.host.view });
+  const without = fitGate(context);
+  without.fits(run.entry("F-1"));
+  assert.equal(without.waiting.get("F-1")?.givesWay, true);
+  assert.equal(fitGate(context, [run.entry("P-1")]).fits(run.entry("F-1")), true);
+});
+
+test("HEY-572: the board's log says once when a ticket begins to give way, with the load, and once when it no longer does", async () => {
+  const run = filledBoard();
+  run.set("P-1", { phase: "finished" });
+  run.host.waiting = [{ name: "replay", unit: runUnitName("P-1"), since: 0, waitedMs: 0, reason: "r" }];
+  const lines = async (): Promise<string> => (await boardLogOf(() => run.pool.tick())).join("");
+  assert.match(await lines(), /F-1 gives way to P-1, which waits for cores for "replay" \(load 1\.0 of 16 cores\)/);
+  assert.doesNotMatch(await lines(), /gives way/);
+  run.host.waiting = [];
+  const ended = await lines();
+  assert.match(ended, /F-1 no longer gives way/);
+  assert.doesNotMatch(ended, /F-2 no longer gives way.*F-2 no longer gives way/s);
+});
+
 test("HEY-523: a run that gives way is not held by the host: it is not in heldForFit, and the board does not say the host cannot take it", async () => {
   const run = filledBoard();
-  run.set("P-1", { sessionWait: "a session holds it" });
+  run.set("P-1", { phase: "finished" });
+  run.host.waiting = [{ name: "replay", unit: runUnitName("P-1"), since: 0, waitedMs: 0, reason: "r" }];
   const log = await boardLogOf(() => run.pool.tick());
   assert.equal(run.entry("F-1").fitWait?.givesWay, true);
-  assert.equal(run.entry("F-1").fitWait?.brief, "gives way to P-1, which is queued");
+  assert.equal(run.entry("F-1").fitWait?.brief, 'gives way to P-1, which waits for cores for "replay"');
   assert.deepEqual(run.pool.heldForFit(), []);
   assert.doesNotMatch(log.join(""), /the host cannot take now/);
   assert.doesNotMatch(run.pool.figures().runs.holding ?? "", /the host cannot take now/);

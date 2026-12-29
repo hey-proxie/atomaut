@@ -49,7 +49,7 @@ export function judgedWithKept(judged: Judged | null, kept: readonly KeptBox[], 
  *
  * @param note the working note that declares the waits
  */
-const shouldRead = (note: WorkingNote): boolean => {
+export const shouldRead = (note: WorkingNote): boolean => {
   if (note.waits === undefined || (note.wakeTries ?? 0) >= MAX_WAKE_TRIES) return false;
   return note.repeat === true ? note.stalled !== true : note.woke === undefined;
 };
