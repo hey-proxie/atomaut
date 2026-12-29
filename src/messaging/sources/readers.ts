@@ -474,10 +474,10 @@ function runsOf(body: unknown): RunAnswer[] {
 
 function jobsOf(body: unknown): JobAnswer[] {
   const jobs: unknown = answerOf(body, isJobsAnswer).jobs;
-  return asArray(jobs, "jobs").filter(isJobAnswer);
+  return asArray(jobs, "jobs").map((job) => answerOf(job, isJobAnswer));
 }
 
-const isJobAnswer = (value: unknown): value is JobAnswer => typeof value === "object" && value !== null;
+const isJobAnswer = (value: unknown): value is JobAnswer => value !== null && value !== undefined;
 
 export async function readTrunkRuns({ github, repo, workflow = "trunk.yml" }: TrunkRunsQuery): Promise<RunAnswer[]> {
   const body = await ifTheRepositoryHasIt({ github, repo, workflow }, () => github.api(`repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${TRUNK_RUNS_WINDOW}`));
