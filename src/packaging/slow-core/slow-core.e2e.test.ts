@@ -136,7 +136,7 @@ test("interrupting the command ends the test run it started", async () => {
   await until(() => !isProcessRunning(worker));
 });
 
-/** The environment of a run outside any budget run or slot, which is no runner's, with a slot folder of its own. */
+/** The environment of a run outside any budget run or slot, which is no runner's, with `slots` as its slot folder. */
 const unleasedEnvironment = (slots: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_DIR_ENV]: slots, [SLOT_ENV]: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined });
 
 const slotLocks = (directory: string): string[] => readdirSync(directory).filter((name) => /^slot-\d+\.lock$/.test(name));
