@@ -58,7 +58,12 @@ async function findOverrun(watched: WatchedPull, known: CheckHead | undefined): 
   if (hold.held) return null;
   const overdue: OverlongCheck[] = [];
   for (const check of late) overdue.push(...(await overlongOf(watched, check, hold.endedAt)));
-  return overdue.length === 0 ? null : overrunFound(known, { head: read.head, overdue, now: ctx.now() });
+  return overdue.length === 0 ? null : unlessHeldSince(watched, overrunFound(known, { head: read.head, overdue, now: ctx.now() }));
+}
+
+/** `found` of the pull request `watched`, or null when the board has come to hold it while the code host was read. */
+async function unlessHeldSince(watched: WatchedPull, found: OverrunHead): Promise<OverrunHead | null> {
+  return await isStillDue(watched, found.rerun.overrun) ? found : null;
 }
 
 /**
@@ -149,7 +154,7 @@ async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Pro
   }
 }
 
-/** Whether a stop the code host has not taken may be asked again of the checks of `overrun` on `watched`: the board holds it not, and each still running is too long counted from the end of its last hold. */
+/** Whether a stop the code host has not taken may be asked of the checks of `overrun` on `watched`: the board holds it not, and each still running is too long counted from the end of its last hold. */
 async function isStillDue(watched: WatchedPull, overrun: Overrun): Promise<boolean> {
   const hold = await boardHoldOf(watched);
   if (hold.held) return false;

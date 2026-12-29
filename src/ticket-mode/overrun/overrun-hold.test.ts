@@ -137,3 +137,13 @@ test("HEY-585: an unreadable record of ends is judged as today", async () => {
   await board.watch(14, runningUi(1, START));
   assert.deepEqual(board.checks.cancels, [[jobAt(1)]]);
 });
+
+test("HEY-585: a hold that comes while the check's steps are read stops nothing", async () => {
+  const board = world();
+  board.host.readCheckProgress = async () => {
+    holdOn(board);
+    return null;
+  };
+  await board.watch(14, runningUi(1, START));
+  assert.deepEqual([board.checks.cancels, board.record()], [[], undefined]);
+});
