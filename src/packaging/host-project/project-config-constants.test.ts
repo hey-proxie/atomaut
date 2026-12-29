@@ -22,7 +22,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ primary: "fixture", projects: [{ id: "
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { REPO } = await import("../../project/project-identity.ts");
-const { PROJECT_OWNER, PROJECT_NUMBER } = await import("../../board/board-snapshot-scope.ts");
+const { PROJECT_OWNER, PROJECT_NUMBER } = await import("../../board-snapshot/board-project.ts");
 
 test("the constants every importer reads are the declaration's values, read at import from the project the host file names", () => {
   assert.deepEqual({ REPO, PROJECT_OWNER, PROJECT_NUMBER }, { REPO: "acme-corp/widgets", PROJECT_OWNER: "acme-corp", PROJECT_NUMBER: 7 });

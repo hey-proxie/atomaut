@@ -2,7 +2,7 @@
  * The fake code host the row-claim tests run against: a first tracker's repository and a keyed tracker's, each holding a row 575, with the reads
  * and writes of each row recorded by the repository they were aimed at.
  */
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
 import { present } from "../lib/present.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
