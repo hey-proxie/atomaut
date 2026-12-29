@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { cancelledStep, MAX_CANCELLED_RERUNS } from "./cancelled-run-transitions.ts";
 import type { CancelledTries } from "./cancelled-run-transitions.types.ts";
@@ -155,7 +156,7 @@ class CheckWorld {
   #logsStep(): CheckStep {
     const check = this.#readCheck();
     const reds = check.infrastructure === null ? { own: [check], infrastructure: [], outside: 0 } : { own: [], infrastructure: [check], outside: 0 };
-    return checkStep(this.#record, { on: "logs", head: this.#head, reds, now: this.#now });
+    return checkStep(this.#record, { on: "logs", head: this.#head, reds, failedAt: this.#failedAt, now: this.#now });
   }
 
   /** The red check as the board reads it. */
@@ -163,17 +164,18 @@ class CheckWorld {
     return checkRead(this.#check === "infrastructure" ? "a runner was lost or a rate limit was hit" : undefined);
   }
 
-  /** A round's replies, read once for a head: a rerun when the worker's reply says the failure is not its change's. */
+  /** A round's replies, read once for each round at a head: a rerun when the worker's reply says the failure is not its change's. */
   #readReplies(): CheckStep {
-    if (this.#repliesRead.has(this.#head)) return { do: "nothing" };
-    this.#repliesRead.add(this.#head);
-    return this.#reply ? checkStep(this.#record, { on: "unrelated-reply", head: this.#head, checks: [this.#readCheck()], now: this.#now }) : { do: "nothing" };
+    const round = `${this.#head}@${this.#record?.answeredTo}`;
+    if (this.#repliesRead.has(round)) return { do: "nothing" };
+    this.#repliesRead.add(round);
+    return this.#reply ? checkStep(this.#record, { on: "unrelated-reply", head: this.#head, checks: [this.#readCheck()], failedAt: this.#failedAt, now: this.#now }) : { do: "nothing" };
   }
 
   /** Makes the rerun `step` names, or feeds the host's refusal back, as `pool-checks.ts` does. */
   #perform(step: CheckStep): CheckStep {
     if (step.do !== "rerun") return step;
-    if (this.#refuses()) return checkStep(this.#record, { on: "refused", head: this.#head, rerun: step, why: "HTTP 403" });
+    if (this.#refuses()) return checkStep(this.#record, { on: "refused", head: this.#head, rerun: step, why: "HTTP 403", failedAt: this.#failedAt, now: this.#now });
     countRerun(this.#reruns, this.#head);
     this.#check = "running";
     return takenRerun(step, this.#now);
@@ -284,6 +286,7 @@ const HEAD = headOf(0);
 const START_STATES: Readonly<Record<string, CheckHead | undefined>> = {
   "no record": undefined,
   "a round": { head: HEAD, step: "round" },
+  "a round that says what it answered": { head: HEAD, step: "round", answeredTo: Date.parse("2026-11-14T00:00:00Z"), reruns: 1 },
   "a rerun of the code's checks": { head: HEAD, step: "rerun", note: "Reran suite", rerun: { for: "code", at: Date.parse("2026-11-14T00:00:00Z"), candidates: [{ test: "a", check: CHECK, run: JOB }] } },
   "a rerun a reply asked for": { head: HEAD, step: "rerun", note: "Reran suite", rerun: { for: "reply", at: Date.parse("2026-11-14T00:00:00Z"), candidates: [{ test: "a", check: CHECK, run: JOB }] } },
   "an infrastructure rerun": { head: HEAD, step: "rerun", note: "Reran suite: a runner was lost" },
@@ -292,6 +295,77 @@ const START_STATES: Readonly<Record<string, CheckHead | undefined>> = {
 
 test("A11-437: from every start state, merged, closed and needs-a-person are each reachable", () => {
   for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].toSorted(compareCodeUnits),["closed", "merged", "needs-a-person"], `from ${name}`);
+});
+
+const ANSWERED = Date.parse("2026-11-14T00:00:00Z");
+const LATER = ANSWERED + 3 * MINUTE;
+
+/** The watch of a head whose record is `known` and whose check is red and finished at `failedAt`, ten minutes after the answered failure. */
+const redAt = (known: CheckHead | undefined, failedAt: number | null): CheckStep =>
+  checkStep(known, { on: "watch", read: { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt, pendingRequired: [] }, now: ANSWERED + 10 * MINUTE });
+
+/** What the logs of a red check of the code's own, finished at `failedAt`, come to at a head whose record is `known`. */
+const ownLogs = (known: CheckHead | undefined, failedAt: number | null = LATER): CheckStep =>
+  checkStep(known, { on: "logs", head: HEAD, reds: { own: [checkRead()], infrastructure: [], outside: 0 }, failedAt, now: LATER + MINUTE });
+
+const ROUND_ANSWERED: CheckHead = { head: HEAD, step: "round", answeredTo: ANSWERED };
+
+test("HEY-583: a check that fails after a round at the same head is rerun once, and failing again goes to a round that says what it answered", () => {
+  assert.equal(redAt(ROUND_ANSWERED, LATER).do, "read-logs");
+  const rerun = ownLogs(ROUND_ANSWERED);
+  assert.deepEqual([rerun.do, recordOf(rerun)?.reruns], ["rerun", 1]);
+  const again = ownLogs(present(recordOf(rerun), "the rerun's record"), LATER + MINUTE);
+  assert.deepEqual(recordOf(again), { head: HEAD, step: "round", answeredTo: LATER + MINUTE, reruns: 1 });
+});
+
+test("HEY-583: the failure a round answered starts no second round, and a record that says nothing of it takes none as new", () => {
+  assert.deepEqual([redAt(ROUND_ANSWERED, ANSWERED).do, redAt(ROUND_ANSWERED, null).do, redAt({ head: HEAD, step: "round" }, LATER).do], ["read-replies", "read-replies", "read-replies"]);
+});
+
+test("HEY-583: a later failure is new after a person's item only once its note is gone", () => {
+  const standing: CheckHead = { head: HEAD, step: "named", note: "a person decides", answeredTo: ANSWERED };
+  const over: CheckHead = { head: HEAD, step: "named", answeredTo: ANSWERED };
+  assert.deepEqual([redAt(standing, LATER).do, redAt(over, LATER).do, redAt(over, ANSWERED).do, redAt({ head: HEAD, step: "named" }, LATER).do], ["nothing", "read-logs", "nothing", "nothing"]);
+});
+
+test("HEY-583: at the rerun bound a later failure goes to a round with no rerun, and an infrastructure failure or a reply's rerun to a person", () => {
+  const spent: CheckHead = { ...ROUND_ANSWERED, reruns: RED_RERUNS_PER_HEAD };
+  assert.deepEqual(recordOf(ownLogs(spent)), { head: HEAD, step: "round", answeredTo: LATER, reruns: RED_RERUNS_PER_HEAD });
+  const lost = checkStep(spent, { on: "logs", head: HEAD, reds: { own: [], infrastructure: [checkRead("a runner was lost")], outside: 0 }, failedAt: LATER, now: LATER });
+  const replied = checkStep(spent, { on: "unrelated-reply", head: HEAD, checks: [checkRead()], failedAt: LATER, now: LATER });
+  assert.deepEqual([lost, replied].map((step) => [step.do, recordOf(step)?.answeredTo, recordOf(step)?.reruns]), [["name", LATER, 3], ["name", LATER, 3]]);
+  assert.match(recordOf(replied)?.note ?? "", /had its 3 reruns: a person decides$/u);
+  assert.equal(ownLogs({ ...spent, reruns: RED_RERUNS_PER_HEAD - 1 }).do, "rerun", "one below the bound still reruns");
+});
+
+test("HEY-583: every rerun is counted at its head, and a new head starts at none", () => {
+  const known: CheckHead = { ...ROUND_ANSWERED, reruns: 1 };
+  const infrastructure = checkStep(known, { on: "logs", head: HEAD, reds: { own: [], infrastructure: [checkRead("a runner was lost")], outside: 0 }, failedAt: LATER, now: LATER });
+  const reply = checkStep(known, { on: "unrelated-reply", head: HEAD, checks: [checkRead()], failedAt: LATER, now: LATER });
+  assert.deepEqual([ownLogs(known), infrastructure, reply].map((step) => recordOf(step)?.reruns), [2, 2, 2]);
+  const moved: CheckHead = { ...known, head: headOf(9), reruns: RED_RERUNS_PER_HEAD };
+  assert.equal(recordOf(ownLogs(moved))?.reruns, 1);
+});
+
+test("HEY-583: a record names the failure it answered, or when it was decided where the host says no time", () => {
+  const rerun = ownLogs(undefined);
+  assert.ok(rerun.do === "rerun");
+  const refused = checkStep(undefined, { on: "refused", head: HEAD, rerun, why: "HTTP 403", failedAt: LATER, now: LATER + 9 });
+  assert.deepEqual([recordOf(refused)?.answeredTo, recordOf(ownLogs(rerun.record, null))?.answeredTo], [LATER, LATER + MINUTE]);
+});
+
+test("HEY-583: a reply's rerun the host refuses names a person in its own words", () => {
+  const reply = checkStep(ROUND_ANSWERED, { on: "unrelated-reply", head: HEAD, checks: [checkRead()], failedAt: ANSWERED, now: LATER });
+  assert.ok(reply.do === "rerun");
+  const refused = checkStep(ROUND_ANSWERED, { on: "refused", head: HEAD, rerun: reply, why: "HTTP 403", failedAt: ANSWERED, now: LATER });
+  assert.match(recordOf(refused)?.note ?? "", /the worker's reply says the failure is not from the change, but it could not be rerun \(HTTP 403\): a person decides$/u);
+});
+
+test("HEY-583: while a newer run of the workflow is going, a red check waits, for at most 45 minutes after it failed", () => {
+  const busyAt = (known: CheckHead | undefined, failedAt: number | null, now: number): string =>
+    checkStep(known, { on: "watch", read: { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt, pendingRequired: [] }, now, busy: true }).do;
+  assert.deepEqual([busyAt(undefined, ANSWERED, ANSWERED + 44 * MINUTE), busyAt(ROUND_ANSWERED, ANSWERED, ANSWERED + MINUTE)], ["wait", "wait"]);
+  assert.deepEqual([busyAt(undefined, ANSWERED, ANSWERED + 45 * MINUTE), busyAt(undefined, null, ANSWERED), busyAt({ head: HEAD, step: "named", note: "a person decides" }, ANSWERED, ANSWERED)], ["read-logs", "read-logs", "nothing"]);
 });
 
 test("A11-437: the transition functions read no file, network or clock: the module imports only types, words and pure helpers", () => {
@@ -347,12 +421,12 @@ test("A11-437: the bounds: a check red at a head is rerun before a round, a pers
   const read = { head: HEAD, failing: [CHECK], failures: [{ name: CHECK, detailsUrl: JOB }], failedAt: 1, pendingRequired: [] };
   const own = checkRead();
   assert.equal(checkStep(undefined, { on: "watch", read, now: 2 }).do, "read-logs");
-  const first = checkStep(undefined, { on: "logs", head: HEAD, reds: { own: [own], infrastructure: [], outside: 0 }, now: 2 });
+  const first = checkStep(undefined, { on: "logs", head: HEAD, reds: { own: [own], infrastructure: [], outside: 0 }, failedAt: 1, now: 2 });
   assert.deepEqual([first.do, first.do === "rerun" ? first.for : null], ["rerun", "code"]);
-  const again = checkStep(first.do === "rerun" ? first.record : undefined, { on: "logs", head: HEAD, reds: { own: [own], infrastructure: [], outside: 0 }, now: 20 * MINUTE });
+  const again = checkStep(first.do === "rerun" ? first.record : undefined, { on: "logs", head: HEAD, reds: { own: [own], infrastructure: [], outside: 0 }, failedAt: 1, now: 20 * MINUTE });
   assert.equal(again.do, "round");
-  const reply = checkStep({ head: HEAD, step: "round" }, { on: "unrelated-reply", head: HEAD, checks: [own], now: 30 * MINUTE });
-  const named = checkStep(reply.do === "rerun" ? reply.record : undefined, { on: "logs", head: HEAD, reds: { own: [own], infrastructure: [], outside: 0 }, now: 60 * MINUTE });
+  const reply = checkStep({ head: HEAD, step: "round" }, { on: "unrelated-reply", head: HEAD, checks: [own], failedAt: 1, now: 30 * MINUTE });
+  const named = checkStep(reply.do === "rerun" ? reply.record : undefined, { on: "logs", head: HEAD, reds: { own: [own], infrastructure: [], outside: 0 }, failedAt: 1, now: 60 * MINUTE });
   assert.deepEqual([reply.do, named.do], ["rerun", "name"]);
   const steps = [0, 1, 2].map((taken) => cancelledStep({ taken, refused: 0, stopped: false }, false).do);
   assert.deepEqual(steps, ["rerun", "rerun", "stop"]);

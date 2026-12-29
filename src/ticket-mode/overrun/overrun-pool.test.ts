@@ -185,6 +185,7 @@ test("HEY-278: a rerun the host refuses goes to the worker with the reason", asy
   board.checks.rerunRefusal = "This workflow run cannot be retried";
   await board.watch(1, CANCELLED);
   assert.match(board.round() ?? "", /ui ran 14 min, and its longest healthy run took 4 \(its steps could not be read\), on the head commit of .*could not rerun it \(This workflow run cannot be retried\)/);
+  assert.equal(board.entry().checkHeads?.[URL]?.answeredTo, board.clock.ms, "with no failure time, the round answers up to when it was decided");
 });
 
 test("HEY-278: a check that failed by itself before the cancel landed is rerun as any red check is, and the head then gets no other rerun", async () => {
@@ -230,6 +231,7 @@ test("HEY-278: a check that is not required, stopped while the required ones are
   await board.watch(3, cancelled);
   assert.match(board.round() ?? "", /ran it again, and that run was cancelled before it ended/);
   assert.deepEqual([board.flakes(), board.reruns().length], [[], 1]);
+  assert.equal(board.entry().checkHeads?.[URL]?.answeredTo, board.clock.ms);
 });
 
 test("HEY-278: once the overlong check passed on its rerun, a cancelled duplicate of the gate is rerun as before", async () => {

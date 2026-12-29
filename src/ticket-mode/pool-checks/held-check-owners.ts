@@ -41,7 +41,7 @@ export async function notOursAnswer({ ctx: context, entry, pull, head, outside, 
   const owner = Object.values(owners).find((name) => name !== null) ?? null;
   for (const name of read.failing) if (isRollUpCheck(name) && !Object.hasOwn(owners, name)) owners[name] = owner;
   const answer = notOursHead({ url, head, outside, known, reds, owners, unowned, reads, sameHead: isSameHead });
-  const before = known === undefined ? undefined : withoutKeys(known, "rerun");
+  const before = known === undefined ? undefined : withoutKeys(known, "rerun", "reruns", "redAgain");
   if (JSON.stringify(before) !== JSON.stringify(answer)) log(`${entry.ticket.key}: ${answer.note}`);
   return answer;
 }

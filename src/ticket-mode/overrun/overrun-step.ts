@@ -13,7 +13,7 @@ import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 import { runIdOf } from "../pr-state-machine/merge-queue-reruns.ts";
 import { checkNames, shortHead } from "../pr-state-machine/red-check-transitions.ts";
 import type { CheckStep } from "../pr-state-machine/red-check-transitions.types.ts";
-import type { OverrunFound, OverrunHead, StopRead, StopStep } from "./overrun-step.types.ts";
+import type { HeldHead, OverrunFound, OverrunHead, StopRead, StopStep } from "./overrun-step.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -101,8 +101,12 @@ function endedStep(overrun: Overrun, read: StopRead["read"]): StopStep {
   return overrun.final === true ? "round" : "rerun";
 }
 
-/** Whether a check of `overrun` failed instead of being cancelled, and something the board answers is red in `read`. PURE. */
-const didFailByItself = (overrun: Overrun, read: StopRead["read"]): boolean => read.failing.length > 0 && isAmongFailures(overrun, read);
+/** Whether a check of `overrun` failed instead of being cancelled, in its own workflow run, and something the board answers is red in `read`: an older run's failure shows once the stopped run is cancelled (HEY-583), and is not its own. PURE. */
+const didFailByItself = (overrun: Overrun, read: StopRead["read"]): boolean =>
+  read.failing.length > 0 && overrun.checks.some((check) => read.failures.some((failure) => failure.name === check.name && isOfSameRun(check, failure.detailsUrl)));
+
+/** Whether `detailsUrl` is in the workflow run of `check`, or names none to tell by. PURE. */
+const isOfSameRun = (check: OverlongCheck, detailsUrl: string | null): boolean => detailsUrl === null || runIdOf(detailsUrl) === runIdOf(check.detailsUrl);
 
 /** Whether a check of `overrun` is red in `read`, also where nothing the board answers is: the pull request does not wait on such a check. PURE. */
 export const isAmongFailures = (overrun: Overrun, read: Pick<PullFeedback, "failures">): boolean => read.failures.some(({ name }) => overrun.checks.some((check) => check.name === name));
@@ -170,19 +174,20 @@ export const isUnsettled = (held: OverrunHead): boolean => held.rerun.passed !==
 export function withoutHold(known: CheckHead): CheckHead {
   const { head, rerun } = known;
   const hasRerunDetail = rerun !== undefined && (rerun.overrun !== undefined || rerun.candidates.length > 0);
-  return { head, step: "rerun", ...(hasRerunDetail && { rerun }) };
+  return { head, step: "rerun", ...(hasRerunDetail && { rerun }), ...(known.reruns !== undefined && { reruns: known.reruns }) };
 }
 
-/** The record of the round that asks the worker about the check of `held`: it has no note, since the card shows the round. PURE. */
-export const roundOn = (held: OverrunHead): CheckHead => ({ ...withoutKeys(held, "note"), step: "round", rerun: { ...held.rerun, overrun: { ...held.rerun.overrun, stage: "reran" } } });
+/** The record of the round that asks the worker about the check of `held`, which answers the failures up to `answeredTo`: it has no note, since the card shows the round. PURE. */
+export const roundOn = (held: OverrunHead, answeredTo: number): CheckHead => ({ ...withoutKeys(held, "note"), step: "round", answeredTo, rerun: { ...held.rerun, overrun: { ...held.rerun.overrun, stage: "reran" } } });
 
 /**
- * `step` as the board may take it at `head`, whose record is `known`: where a check ran too long the head has had its one rerun, so the code's red checks go to the worker instead of a rerun, and checks the infrastructure failed are named for a person, as they are when a rerun for that fails again. PURE.
+ * `step` as the board may take it at `head`, whose record is `known`: where a check ran too long the head has had its one rerun, so the code's red checks go to the worker instead of a rerun, and checks the infrastructure failed are named for a person, as they are when a rerun for that fails again. The record answers the failures up to `answeredTo`. PURE.
  */
-export function withoutAnotherRerun(step: CheckStep, known: CheckHead | undefined, head: string): CheckStep {
+export function withoutAnotherRerun(step: CheckStep, { known, head, answeredTo }: HeldHead): CheckStep {
   if (step.do !== "rerun" || overrunAt(known, head) === undefined) return step;
   const { own, infrastructure } = step;
-  if (own.length > 0) return { do: "round", own, infrastructure, record: { head, step: "round" } };
+  const reruns = known?.reruns === undefined ? {} : { reruns: known.reruns };
+  if (own.length > 0) return { do: "round", own, infrastructure, record: { head, step: "round", answeredTo, ...reruns } };
   const note = `${checkNames(infrastructure)} failed on ${shortHead(head)} for an infrastructure reason after the one rerun the commit gets: a person decides`;
-  return { do: "name", record: { head, step: "named", note } };
+  return { do: "name", record: { head, step: "named", note, answeredTo, ...reruns } };
 }

@@ -42,7 +42,7 @@ async function afterRerun(watched: WatchedPull, held: OverrunHead): Promise<Over
   const { passed, overrun } = held.rerun;
   if (passed === true) return { known: resumedFrom(held, read) };
   if (await doesShowTheAttemptBefore(watched, held)) return { lines: [], answer: held };
-  if (wasCancelled(overrun, read)) return { lines: cancelledRerunRound(url, overrun.checks), answer: roundOn(held) };
+  if (wasCancelled(overrun, read)) return { lines: cancelledRerunRound(url, overrun.checks), answer: roundOn(held, read.failedAt ?? watched.ctx.now()) };
   return { known: resumedFrom(held, read) };
 }
 
@@ -124,7 +124,7 @@ async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Pro
     case "passed": { return isPassOfRerun(held, watched.read) ? { known: resumedFrom(held, watched.read) } : { lines: [], answer: endedByItself(held) }; }
     case "failed": { return { known: overrun.final === true ? resumedFrom(held, watched.read) : overrun.hold }; }
     case "rerun": { return rerunOnce(watched, held); }
-    case "round": { return { lines: overrunRound(watched.url, overrun, await logsOf(watched.ctx, held)), answer: roundOn(held) }; }
+    case "round": { return { lines: overrunRound(watched.url, overrun, await logsOf(watched.ctx, held)), answer: roundOn(held, watched.read.failedAt ?? watched.ctx.now()) }; }
     default: { return { lines: [], answer: held }; }
   }
 }
@@ -167,7 +167,7 @@ async function rerunOnce(watched: WatchedPull, held: OverrunHead): Promise<Overr
   const why = await refusalOf(() => ctx.codeHost.rerunFailedChecks(unpassedAddresses(overrun, read)));
   const reran = withOverrun(held, { stage: "reran" }, reranNote(held.head, overrun.checks));
   if (why === null) return noted(watched, held, { ...reran, rerun: { ...reran.rerun, at: ctx.now() } });
-  return { lines: refusedRerunRound(url, overrun.checks, why), answer: roundOn(reran) };
+  return { lines: refusedRerunRound(url, overrun.checks, why), answer: roundOn(reran, read.failedAt ?? ctx.now()) };
 }
 
 /** The answer for `watched` that is the record `next`, whose note the board's log says when `before` had another. */

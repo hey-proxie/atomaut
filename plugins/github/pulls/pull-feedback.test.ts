@@ -429,3 +429,16 @@ test("a force push GitHub gives with a null commit says nothing of when the head
   const read = await Promise.all([push, { ...push, afterCommit: null }].map((one) => feedbackOfPull({ ...pullWith({ head: "h2" }), timelineItems: { nodes: [null, one] } })));
   assert.deepEqual(read[1], read[0]);
 });
+
+const concluded = (conclusion: string, runId: number, minute: number) => ({ __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion, completedAt: at(minute), detailsUrl: jobUrl(runId, runId + 1), isRequired: true });
+
+test("HEY-583: a cancelled run of a higher number does not hide the failure of a lower one, which is red with its own job and time, and not pending", async () => {
+  const feedback = await feedbackWith({ checks: [concluded("FAILURE", 10, 6), concluded("CANCELLED", 20, 3)] });
+  assert.deepEqual([feedback?.failing, feedback?.failures, feedback?.failedAt, feedback?.pendingRequired], [["gate"], [{ name: "gate", detailsUrl: jobUrl(10, 11) }], ms(6), []]);
+});
+
+test("HEY-583: a success beside a cancelled run is still pending, and a cancelled run alone is not a failure", async () => {
+  const beside = await feedbackWith({ checks: [concluded("SUCCESS", 10, 6), concluded("CANCELLED", 20, 3)] });
+  const alone = await feedbackWith({ checks: [concluded("CANCELLED", 20, 3)] });
+  assert.deepEqual([beside?.failing, beside?.pendingRequired, alone?.failing, alone?.pendingRequired], [[], ["gate"], [], ["gate"]]);
+});

@@ -27,15 +27,27 @@ export type NotedHead = CheckHead & { note: string };
 /** The options of recording a rerun: the head, the card's note, the reason, when it was decided, and the checks rerun. */
 export type RerunRecordOptions = { head: string; note: string; kind: "code" | "reply"; at: number; checks: readonly ReadCheck[] };
 
-/** The record the board holds for a pull request, the head and red checks read, and the caller's clock. */
-export type RedsAtHead = { known: CheckHead | undefined; head: string; reds: ReadReds; now: number };
+/** The record the board holds for a pull request, the head and red checks read, the caller's clock, and the failure a record of them answers. */
+export type RedsAtHead = { known: CheckHead | undefined; head: string; reds: ReadReds; now: number; answeredTo: number };
+
+/** The checks that failed for an infrastructure reason at a head, and the failure a record of them answers. */
+export type InfrastructureFailure = Readonly<{ head: string; checks: readonly ReadCheck[]; answeredTo: number }>;
+
+/** A watch's read of a pull request; `busy` says a newer run of a failing check's workflow is going at the head. */
+export type WatchEvent = Readonly<{ on: "watch"; read: ChecksRead; now: number; busy?: boolean }>;
+
+/** The checks a worker's reply calls unrelated; `failedAt` is when the newest red check finished. */
+export type UnrelatedReplyEvent = Readonly<{ on: "unrelated-reply"; head: string; checks: readonly ReadCheck[]; failedAt: number | null; now: number }>;
+
+/** A rerun the code host refused, with its reason; `failedAt` is when the newest red check finished. */
+export type RefusedEvent = Readonly<{ on: "refused"; head: string; rerun: RerunStep; why: string; failedAt: number | null; now: number }>;
 
 /** What the board has found, fed to checkStep: a watch's read of the pull request; the logs of its red checks, once a step asked for them; the checks a worker's reply calls unrelated; or a rerun the code host refused, with its reason. */
 export type CheckEvent =
-  | Readonly<{ on: "watch"; read: ChecksRead; now: number }>
-  | Readonly<{ on: "logs"; head: string; reds: ReadReds; now: number }>
-  | Readonly<{ on: "unrelated-reply"; head: string; checks: readonly ReadCheck[]; now: number }>
-  | Readonly<{ on: "refused"; head: string; rerun: RerunStep; why: string }>;
+  | WatchEvent
+  | Readonly<{ on: "logs"; head: string; reds: ReadReds; failedAt: number | null; now: number }>
+  | UnrelatedReplyEvent
+  | RefusedEvent;
 
 /** What the board does next, from checkStep: nothing, end, wait, record a pass, read replies or logs, rerun, round, name a person, or hold. */
 export type CheckStep =

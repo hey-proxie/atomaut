@@ -6,7 +6,7 @@ import type { FailingCheck, RunningCheck } from "../../../src/plugins/contracts/
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { jobOfDetails } from "../checks/check-runs.ts";
 import { presentFields } from "../present-fields.ts";
-import type { Check, RedCheck, SettledChecks } from "./pull-check-reading.types.ts";
+import type { Check, PendingAsked, RedCheck, SettledChecks } from "./pull-check-reading.types.ts";
 
 /** The conclusions of a check run that are neither a pass nor red (`red-pr.ts`'s `RED_CONCLUSIONS`): GitHub holds a merge on them, and the board does not read them as green. */
 const NOT_PASSED_CONCLUSIONS: ReadonlySet<string> = new Set(["CANCELLED", "STALE"]);
@@ -75,7 +75,7 @@ export function cancelledRequired(contexts: readonly Check[]): FailingCheck[] {
  * Each check on the head commit, newest per name, that failed, as `red-pr.ts` decides it. `counted` says whether the board answers it: a pull request with required checks counts only
  * those (in a merge-bot repository with none, `gate` alone), and one with none counts every check, because then nothing tells a gate from the rest, and the worker is told to leave every check passing. A check that is not counted
  * is still listed, so a round can name the job behind a roll-up that failed. A commit status is read as a check run: its context is its name, its failure its conclusion, and
- * its time its completion.
+ * its time its completion. A cancelled run is never red, so it is left out before the newest of a name is chosen (HEY-583): a run a newer one replaced must not hide the failure of an older one that finishes after it.
  * Which checks are red is core's to decide, so this asks the policy it is given, since a plugin imports only core's types.
  * @param contexts the checks and commit statuses of a head commit
  * @param policy the core policy that decides which checks are red
@@ -83,7 +83,7 @@ export function cancelledRequired(contexts: readonly Check[]): FailingCheck[] {
  */
 export function failingChecks(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[] = []): RedCheck[] {
   const required = requiredNames(contexts, flowRequires);
-  const asRuns = asCheckRuns(contexts);
+  const asRuns = asCheckRuns(contexts).filter(({ conclusion }) => conclusion !== "CANCELLED");
   return policy.redChecksOf({ rollup: asRuns, labels: [] }).map(({ name, failedAt }) =>
     ({ name, at: Number.isNaN(failedAt) ? null : failedAt, detailsUrl: detailsUrlOf(asRuns, name, policy), counted: required === null || required.has(name) }));
 }
@@ -119,15 +119,17 @@ function requiredNames(contexts: readonly Check[], flowRequires: readonly string
 /**
  * The names of the checks the pull request waits on that have not passed, newest per name: a check run with no conclusion yet or that was cancelled (a cancelled gate blocks the merge, and no newer run
  * replaced it) or went stale, and a commit status that is pending or expected. They are the required checks, or every check where none is required, as {@link requiredNames} says. A rerun that is
- * under way replaces the failure it re-runs. A required check that has no run on the head yet is not in the rollup and is not named.
+ * under way replaces the failure it re-runs. A required check that has no run on the head yet is not in the rollup and is not named. Nor is one in `red`, which a cancelled run beside its failure would otherwise list here too.
  * @param contexts the checks and commit statuses of a head commit
  * @param policy the core policy that says which of two runs is newer
- * @param flowRequires the checks the repository's flow requires where GitHub names none
+ * @param asked what the answer leaves in and out
+ * @param asked.flowRequires the checks the repository's flow requires where GitHub names none
+ * @param asked.red the names of the checks that are red, as {@link failingChecks} names them
  */
-export function pendingRequired(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[]): string[] {
+export function pendingRequired(contexts: readonly Check[], policy: CodeHostPolicy, { flowRequires, red }: PendingAsked): string[] {
   const required = requiredNames(contexts, flowRequires);
   const isUnpassed = (run: Check): boolean => (run.state === undefined ? run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion) : UNCONCLUDED_STATUSES.has(run.state));
-  return newestRuns(contexts, policy).filter((run) => (required === null || required.has(run.name ?? "")) && isUnpassed(run)).map(({ name = "" }) => name);
+  return newestRuns(contexts, policy).filter((run) => !red.has(run.name ?? "") && (required === null || required.has(run.name ?? "")) && isUnpassed(run)).map(({ name = "" }) => name);
 }
 
 /**

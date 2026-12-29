@@ -55,7 +55,10 @@ export type FlakeWrite = { ctx: PoolContext; entry: Entry; url: string; step: Ex
 export type FinishInput = { entry: Entry; url: string; outside: readonly FailingCheck[]; step: CheckStep; previous?: CheckHead };
 
 /** The pool's context, the run, the record held for the pull request at its head, and the step the board takes for it. */
-export type PerformInput = { ctx: PoolContext; entry: Entry; known: CheckHead | undefined; step: CheckStep };
+export type PerformInput = { ctx: PoolContext; entry: Entry; known: CheckHead | undefined; step: CheckStep; failedAt: number | null };
 
 /** A step the board takes that is logged and recorded: a rerun, or a name for a person. */
 export type LoggedStep = Extract<CheckStep, { do: "rerun" | "name" }>;
+
+/** A round whose replies are read: the pull request's address, and what marks them as read. */
+export type RepliesRound = Readonly<{ url: string; mark: string }>;
