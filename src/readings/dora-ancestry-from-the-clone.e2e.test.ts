@@ -32,7 +32,7 @@ const repositories = copiedRepository("dora-clone-", (root) => {
 
 const minute = (index: number) => FIRST_RELEASE_AT + index * MS_PER_MINUTE;
 const releaseOf = (commit: string, index: number) => ({ id: `v${index}`, publishedAt: new Date(minute(index)).toISOString(), commit, deprecated: false });
-const changeOf = (commit: string, index: number) => ({ number: index, mergedAt: new Date(minute(index) - SHIPS_AFTER_MS).toISOString(), mergeCommit: commit, paths: [`src/${index}.mjs`] });
+const changeOf = (commit: string, index: number) => ({ number: index, mergedAt: new Date(minute(index) - SHIPS_AFTER_MS).toISOString(), mergeCommit: commit, paths: [`src/${index}.mjs`], body: null });
 const releasesOf = (chain: string[]) => chain.map(releaseOf);
 const changesOf = (chain: string[]) => chain.slice(1).map((commit, offset) => changeOf(commit, offset + 1));
 /** The last three releases and the changes in them: enough for a read that has to ask of each release. */
@@ -55,7 +55,7 @@ test("END TO END: a real clone places every change, and the range reader is neve
   const { full, chain } = repositories();
   const calls: string[] = [];
   const reading = read({ clone: full, releases: releasesOf(chain), merged: changesOf(chain), calls });
-  assert.deepEqual([reading.leadTime.changes, reading.leadTime.unreleased, reading.leadTime.medianMinutes, reading.ancestry], [RELEASES - 1, 0, SHIPS_AFTER_MINUTES, "clone"]);
+  assert.deepEqual([reading.leadTime?.changes, reading.leadTime?.unreleased, reading.leadTime?.medianMinutes, reading.ancestry], [RELEASES - 1, 0, SHIPS_AFTER_MINUTES, "clone"]);
   assert.deepEqual(calls, []);
 });
 
@@ -65,12 +65,12 @@ test("END TO END: a real release cut from side history is `diverged` in the clon
   const side = fixtureGit(full, "commit-tree", tree, "-p", chain[5], "-m", "a side release").trim();
   const calls: string[] = [];
   const reading = read({ clone: full, releases: [releaseOf(side, 60)], merged: [changeOf(chain[51], 51)], calls });
-  assert.equal(reading.leadTime.unreleased, 1);
+  assert.equal(reading.leadTime?.unreleased, 1);
   assert.deepEqual(calls, []);
 });
 
 test("END TO END: a real clone that lacks the newest commit says so, after its failed fetch", () => {
   const { short, chain } = repositories();
   const reading = read({ clone: short, releases: releasesOf(chain).slice(-NEWEST), merged: changesOf(chain).slice(-NEWEST), calls: [] });
-  assert.match(reading.ancestry, new RegExp(String.raw`^github compare \(the clone of frequent lacks ${chain[RELEASES - 1].slice(0, 8)} and the fetch of its tags failed`));
+  assert.match(String(reading.ancestry), new RegExp(String.raw`^github compare \(the clone of frequent lacks ${chain[RELEASES - 1].slice(0, 8)} and the fetch of its tags failed`));
 });

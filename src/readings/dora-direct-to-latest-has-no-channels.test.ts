@@ -14,10 +14,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Repository } from "../dora/index.types.ts";
+import { present } from "../lib/present.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { dora, measureRepository, renderDora } from "./dora.ts";
 import type { DistributionTagsRead, MeasureFakes } from "./dora-direct-to-latest-has-no-channels.types.ts";
+import { isNpmPublished,numbersOf } from "./dora-reading.test.support.ts";
 
 const NOW = Date.parse("2026-10-08T00:00:00Z");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -33,8 +35,8 @@ const DIST_TAGS: Record<string, Record<string, string>> = {
 const DIRECT_TO_LATEST = ["@a11ign/screenreader-worker", "@a11ign/screenreader-fleet", "@a11ign/documents", "@a11ign/toolchain"];
 const WITH_NEXT = "a11ign";
 
-const npmEntries = (): Repository[] => (homeProjectDeclaration().dora).filter((entry) => entry.release.kind === "npm");
-const packageOf = (repository: Repository): string => repository.release.package;
+const npmEntries = () => homeProjectDeclaration().dora.filter(isNpmPublished);
+const packageOf = (repository: Repository): string => (isNpmPublished(repository) ? repository.release.package : "");
 
 /**
  * One version in the window, published two days ago, with no GitHub Release: the shape every one of the five was read in.
@@ -64,11 +66,11 @@ function readersOf(options: MeasureFakes) {
     ...(options.distTags !== undefined && { distTags: (repository: Repository) => {
       options.calls?.push(`distTags ${repository.repo}`);
       if (Error.isError(options.distTags)) throw options.distTags;
-      return typeof options.distTags === "function" ? options.distTags(repository) : options.distTags;
+      return typeof options.distTags === "function" ? options.distTags(repository) : options.distTags ?? null;
     } }),
   };
 }
-const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
+const WIDGETS: Repository = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 
 /** #1650: these subtests read the npm population from the project's `dora` declaration (docs/project-tree-dependency.md, row 1650). The fixture declares `dora: []`, so there is no package to read, and a11ign's declaration carries the five npm repositories. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
@@ -83,17 +85,17 @@ test("(a) the population: five npm repositories, and exactly the four that publi
     return (reading.promotionLeadTime?.undefinedBecause ?? null) !== null && (reading.qualified?.undefinedBecause ?? null) !== null;
   });
   assert.deepEqual(undefinedOnes.map(packageOf).toSorted(compareCodeUnits), [...DIRECT_TO_LATEST].toSorted(compareCodeUnits));
-  const next = measure(population.find((repository) => packageOf(repository) === WITH_NEXT), { distTags: fromRegistry });
+  const next = measure(present(population.find((repository) => packageOf(repository) === WITH_NEXT), "the package with a next"), { distTags: fromRegistry });
   assert.equal(next.promotionLeadTime, null, "a package WITH a `next` is not answered `undefined`");
   assert.equal(next.qualified, null);
 });
 
 test("(a2) the reason names it, in the report's words, and is not the missing-record remedy", { skip: SKIP_FIXTURE }, () => {
-  const worker = npmEntries().find((repository) => packageOf(repository) === "@a11ign/screenreader-worker");
+  const worker = present(npmEntries().find((repository) => packageOf(repository) === "@a11ign/screenreader-worker"), "the worker");
   const reading = measure(worker, { distTags: fromRegistry });
   const why = "its releases publish straight to `latest`: it has no `next` channel";
-  assert.equal(reading.promotionLeadTime.undefinedBecause, why);
-  assert.equal(reading.qualified.undefinedBecause, why);
+  assert.equal(reading.promotionLeadTime?.undefinedBecause, why);
+  assert.equal(reading.qualified?.undefinedBecause, why);
   assert.equal(reading.reasons.promotionLeadTime, undefined, "an `undefined` carries no `unknown` reason");
   assert.equal(reading.reasons.qualified, undefined);
   const printed = renderDora(dora({ repositories: [worker], readers: readersOf({ distTags: fromRegistry }), now: NOW })).join("\n");
@@ -111,8 +113,8 @@ test("(b) a package WITH `next` whose version has no Release is still `unknown`:
 test("(b2) a package WITH `next` and a Release that records the promotion reads as a number: the reading flips back on its own", () => {
   const promoted = `Promoted to latest: 2026-10-06T06:00:00Z (qualification read on ${SHA})`;
   const reading = measure(WIDGETS, { distTags: { latest: "1.1.0", next: "1.1.0" }, releases: [release("1.1.0")], promotions: { latest: "1.1.0", notes: { "1.1.0": promoted } } });
-  assert.equal(reading.promotionLeadTime.medianMinutes, 6 * 60);
-  assert.equal(reading.qualified.value, 100);
+  assert.equal(numbersOf(reading.promotionLeadTime).medianMinutes, 6 * 60);
+  assert.equal(numbersOf(reading.qualified).value, 100);
 });
 
 function assertRefusedDistributionTagsAreUnknown(how: string, distributionTags: DistributionTagsRead): void {
@@ -147,8 +149,8 @@ test("(e) the dist-tags are asked first, and a package with no `next` is not ask
 test("(f) a tag repository and an empty window ask nothing of the registry and keep their own reasons", () => {
   const calls: string[] = [];
   const tag = measure({ repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["src/"] }, { distTags: { latest: "1.0.0" }, calls, releases: [release("v1.0.0")] });
-  assert.match(tag.promotionLeadTime.undefinedBecause, /its releases are tags/);
+  assert.match(String(tag.promotionLeadTime?.undefinedBecause), /its releases are tags/);
   const empty = measure(WIDGETS, { distTags: { latest: "1.0.0" }, calls, releases: [] });
-  assert.match(empty.promotionLeadTime.undefinedBecause, /no version published/);
+  assert.match(String(empty.promotionLeadTime?.undefinedBecause), /no version published/);
   assert.deepEqual(calls, [], "neither asked the registry");
 });

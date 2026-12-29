@@ -18,9 +18,9 @@ const SINCE = new Date(NOW - LOOKBACK_DAYS * DAY).toISOString();
 const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
 const sha = (index: number) => String(index).padStart(40, "0");
 const release = (id: string, at: number, commit: string | null) => ({ id, publishedAt: new Date(at).toISOString(), commit, deprecated: false });
-const change = (mergedAt: number, paths: string[]) => ({ number: 1, mergedAt: new Date(mergedAt).toISOString(), mergeCommit: sha(1), paths });
+const change = (mergedAt: number, paths: string[]) => ({ number: 1, mergedAt: new Date(mergedAt).toISOString(), mergeCommit: sha(1), paths, body: null });
 
-const isCounted = (length: number) => read({ releases: [release("v1", NOW - DAY, sha(2))], merged: [change(NOW - 2 * DAY, paths(length))] }).reading.leadTime.changes;
+const isCounted = (length: number) => read({ releases: [release("v1", NOW - DAY, sha(2))], merged: [change(NOW - 2 * DAY, paths(length))] }).reading.leadTime?.changes;
 const paths = (length: number) => Array.from({ length }, (_, index) => `docs/${index}.md`);
 const closedBy = (name: string, number: number) => ({ number, repository: { name, owner: { login: "a11ign" } } });
 
@@ -43,7 +43,7 @@ function mergedClone() {
 }
 
 test("a merge commit has no only parent, so a release is never placed by one side of it", () => {
-  assert.equal(mergedClone().parentOf(sha(3)), null);
+  assert.equal(mergedClone().parentOf?.(sha(3)), null);
   assert.equal(mergedClone().parentOf(sha(2)), sha(1), "control: an ordinary commit has one");
 });
 

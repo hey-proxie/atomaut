@@ -55,7 +55,7 @@ test("END TO END: a real clone with no tags fetches them and places every releas
   const reading = readRepository({ repository: REPOSITORY, readers, now: NOW, clones: { clones: { frequent: bare } } });
   assert.deepEqual(asked, []);
   assert.deepEqual(placed, chain);
-  assert.equal(reading.deploymentFrequency.value, TAGS);
+  assert.equal(reading.deploymentFrequency?.value, TAGS);
 });
 
 test("a fork that exits before the helper's `after` runs still has its directory removed, and with the exit fallback taken away the same child leaves it (the positive control)", () => {

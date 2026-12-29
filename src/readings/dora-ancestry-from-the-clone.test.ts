@@ -33,7 +33,7 @@ const cloneDirectory = declared("full");
 const shortDirectory = declared("short", chain.slice(0, -1));
 const minute = (index: number) => FIRST_RELEASE_AT + index * MS_PER_MINUTE;
 const releases = chain.map((commit, index) => ({ id: `v${index}`, publishedAt: new Date(minute(index)).toISOString(), commit, deprecated: false }));
-const merged = chain.slice(1).map((commit, offset) => ({ number: offset + 1, mergedAt: new Date(minute(offset + 1) - SHIPS_AFTER_MS).toISOString(), mergeCommit: commit, paths: [`src/${offset + 1}.mjs`] }));
+const merged = chain.slice(1).map((commit, offset) => ({ number: offset + 1, mergedAt: new Date(minute(offset + 1) - SHIPS_AFTER_MS).toISOString(), mergeCommit: commit, paths: [`src/${offset + 1}.mjs`], body: null }));
 
 /**
  * The range reader throws when a test does not hand one in, so a passing reading can only have come from the clone.
@@ -54,10 +54,10 @@ test("with a clone declared the lead time is a number, from a `range` reader tha
   const reading = read(calls, cloneDirectory);
   assert.equal(reading.status, "read");
   assert.equal(reading.reasons.leadTime, undefined);
-  assert.equal(reading.leadTime.changes, merged.length);
-  assert.equal(reading.leadTime.unreleased, 0);
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
-  assert.equal(reading.leadTime.maxMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.changes, merged.length);
+  assert.equal(reading.leadTime?.unreleased, 0);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.maxMinutes, SHIPS_AFTER_MINUTES);
   assert.deepEqual(calls, []);
   assert.equal(reading.ancestry, "clone");
   assert.ok(renderDora({ date: "2026-10-07", now: NOW, repositories: [reading] }).every((line) => !line.includes("Ancestry read from")), "a clone answer needs no caveat");
@@ -71,7 +71,7 @@ test("POSITIVE CONTROL: the same fixture with no clone declared CALLS the reader
     return { status: "ahead", commits: chain.slice(from + 1, to + 1) };
   });
   assert.ok(calls.length > 0, "the control: the reader was really asked");
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
   assert.equal(reading.ancestry, "github compare (no clone is declared for frequent)");
   assert.ok(renderDora({ date: "2026-10-07", now: NOW, repositories: [reading] }).some((line) => line.includes("Ancestry read from github compare (no clone is declared")));
 });
@@ -84,9 +84,9 @@ test("a clone that LACKS the newest release's commit falls back, says which comm
     return { status: "ahead", commits: chain.slice(from + 1, to + 1) };
   });
   assert.ok(calls.includes(chain[RELEASES - 1]), "the control: the reader was asked for the release the clone lacks");
-  assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
-  assert.match(reading.ancestry, /^github compare \(the clone of frequent lacks .* and the fetch of its tags failed/);
-  assert.match(reading.ancestry, new RegExp(chain[RELEASES - 1].slice(0, 8)));
+  assert.equal(reading.leadTime?.medianMinutes, SHIPS_AFTER_MINUTES);
+  assert.match(String(reading.ancestry), /^github compare \(the clone of frequent lacks .* and the fetch of its tags failed/);
+  assert.match(String(reading.ancestry), new RegExp(chain[RELEASES - 1].slice(0, 8)));
 });
 
 test("a change merged after the only release is unreleased, answered by the clone (the reader is never called)", () => {
@@ -95,7 +95,7 @@ test("a change merged after the only release is unreleased, answered by the clon
     repository: REPOSITORY, now: NOW, clones: cloneDirectory,
     readers: { ...readers(calls), releases: () => [{ ...releases[10] }], mergedPrs: () => [merged[50]] },
   });
-  assert.equal(reading.leadTime.unreleased, 1, "a change merged after the only release is unreleased, read from the clone");
+  assert.equal(reading.leadTime?.unreleased, 1, "a change merged after the only release is unreleased, read from the clone");
   assert.deepEqual(calls, []);
 });
 
@@ -105,6 +105,6 @@ test("a release cut from history that does NOT contain the change is `diverged` 
     repository: REPOSITORY, now: NOW, clones: cloneDirectory,
     readers: { ...readers(calls), releases: () => [{ id: "side", publishedAt: new Date(minute(60)).toISOString(), commit: SIDE, deprecated: false }], mergedPrs: () => [merged[50]] },
   });
-  assert.equal(reading.leadTime.unreleased, 1);
+  assert.equal(reading.leadTime?.unreleased, 1);
   assert.deepEqual(calls, []);
 });
