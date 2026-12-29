@@ -2,20 +2,20 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records.ts";
 import { LINK_KINDS, PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { coveredBy } from "../board-filing/covering.ts";
 import type { Covering } from "../board-filing/covering.types.ts";
 import { commentFoundOnce, coveringOf } from "../board-filing/same-defect.ts";
 import type { Found } from "../board-filing/same-defect.types.ts";
-import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.ts";
+import { WHO_CHARS, withDecision } from "../decisions/answer-decision.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
 import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { Answer, Body } from "./index.types.ts";
-import type { ActedWrite, DecidedWrite, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, WhoField } from "./tracker-write-route.types.ts";
+import { earlierComment, earlierTicket } from "./repeated-writes.ts";
+import type { ActedWrite, CommentingDependencies, CreatingDependencies, DecidedWrite, MovedClone, MovingDependencies, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, SearchingDependencies, TicketFiling, TitledTicket, TrackerWriteDependencies, TrackerWriteRequest, UnlinkingDependencies, WhoField } from "./tracker-write-route.types.ts";
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;
@@ -84,19 +84,19 @@ async function unlinkTickets(dependencies: TrackerWriteDependencies, key: string
   const refusal = relationRefusal(body, `removing a relation of ${key}`);
   if (refusal !== null) return refuse(400, refusal);
   const { source } = dependencies;
-  if (source.unlink === undefined) return refuse(400, `this instance's tracker cannot remove a relation: nothing was recorded or removed on ${key}`);
+  if (!hasFeatures(source, "unlink")) return refuse(400, `this instance's tracker cannot remove a relation: nothing was recorded or removed on ${key}`);
   const { other, kind } = body as RelationTarget;
   const unchecked = await relationOtherRefusal(source, { key, other }, "nothing was recorded or removed");
   if (unchecked !== null) return unchecked;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${UNLINK_MARK} ${said}`, plain: `Removed the relation: ${said}` }, body), ...whoOf(body) },
-    act: () => removeRelation(dependencies, { key, other, kind }), refused: `did not remove the relation: ${said}` });
+    act: () => removeRelation({ ...dependencies, source }, { key, other, kind }), refused: `did not remove the relation: ${said}` });
 }
 
 /** The tracker's answer to the removal of `relation` through `dependencies`, then, for a `blocks` relation, the board told that `relation.key` no longer blocks `relation.other` (HEY-248), also when the tracker answered `removed: false`. */
-async function removeRelation(dependencies: TrackerWriteDependencies, relation: RelationChange): Promise<Record<string, unknown>> {
+async function removeRelation(dependencies: UnlinkingDependencies, relation: RelationChange): Promise<Record<string, unknown>> {
   const { key, other, kind } = relation;
-  const answered = await dependencies.source.unlink!(key, other, kind);
+  const answered = await dependencies.source.unlink(key, other, kind);
   if (kind === "blocks") dependencies.unlinked?.(key, other);
   return { other, kind, ...answered };
 }
@@ -127,12 +127,12 @@ async function linkTickets(dependencies: TrackerWriteDependencies, key: string, 
   const refusal = relationRefusal(body, `linking ${key}`);
   if (refusal !== null) return refuse(400, refusal);
   const { source } = dependencies;
-  if (source.link === undefined) return refuse(400, `this instance's tracker cannot relate tickets: nothing was recorded or linked on ${key}`);
+  if (!hasFeatures(source, "link")) return refuse(400, `this instance's tracker cannot relate tickets: nothing was recorded or linked on ${key}`);
   const { other, kind } = body as RelationTarget;
   const absent = await relationOtherRefusal(source, { key, other }, "nothing was recorded or linked");
   if (absent !== null) return absent;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
-  return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: async () => ({ other, kind, ...(await source.link!(key, other, kind)) }), refused: `did not record that ${said}` });
+  return decidedThen({ dependencies, key, decision: { text: relationEntry(kind, { marked: `${LINK_MARK} ${said}`, plain: said }, body), ...whoOf(body) }, act: async () => ({ other, kind, ...(await source.link(key, other, kind)) }), refused: `did not record that ${said}` });
 }
 
 /**
@@ -207,14 +207,14 @@ async function moveState(dependencies: TrackerWriteDependencies, key: string, bo
     ?? (isText(body.reason, REASON_CHARS) ? null : `reason must say why, in at most ${REASON_CHARS} characters`);
   if (refusal !== null) return refuse(400, refusal);
   const { source } = dependencies;
-  if (source.setState === undefined) return refuse(400, `this instance's tracker cannot move a ticket to a named state: nothing was recorded or moved on ${key}`);
+  if (!hasFeatures(source, "setState")) return refuse(400, `this instance's tracker cannot move a ticket to a named state: nothing was recorded or moved on ${key}`);
   const state = (body.state as string).trim();
-  return decidedThen({ dependencies, key, decision: { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: () => moveTicket(dependencies, key, state), refused: `did not move ${key} to ${state}` });
+  return decidedThen({ dependencies, key, decision: { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: () => moveTicket({ ...dependencies, source }, key, state), refused: `did not move ${key} to ${state}` });
 }
 
 /** The tracker's answer to the move of `key` to `state` through `dependencies`, then the board told of it. A refused move rejects and tells nothing. */
-async function moveTicket(dependencies: TrackerWriteDependencies, key: string, state: string): Promise<Record<string, unknown>> {
-  const answered = await dependencies.source.setState!(key, state);
+async function moveTicket(dependencies: MovingDependencies, key: string, state: string): Promise<Record<string, unknown>> {
+  const answered = await dependencies.source.setState(key, state);
   dependencies.moved?.(key.toUpperCase());
   return { ...answered };
 }
@@ -230,18 +230,18 @@ async function commentOn(dependencies: TrackerWriteDependencies, key: string, bo
   const refusal = commonRefusal(body, `commenting on ${key}`) ?? (isText(body.body, TEXT_CHARS) ? null : `body must be the comment, of at most ${TEXT_CHARS} characters, and it is empty or longer`);
   if (refusal !== null) return refuse(400, refusal);
   const { source } = dependencies;
-  if (source.comment === undefined) return refuse(400, `this instance's tracker cannot post comments: nothing was posted on ${key}`);
+  if (!hasFeatures(source, "comment")) return refuse(400, `this instance's tracker cannot post comments: nothing was posted on ${key}`);
   const absent = await refusalIfMissing(source, key, "nothing was posted");
   if (absent !== null) return absent;
-  return (await earlierComment(source, key, body.body as string)) ?? postComment(dependencies, key, body.body as string);
+  return (await earlierComment(source, key, body.body as string)) ?? postComment({ ...dependencies, source }, key, body.body as string);
 }
 
 /** The comment `body` posted on `key` through `dependencies`' tracker, or its refusal. */
-async function postComment(dependencies: TrackerWriteDependencies, key: string, body: string): Promise<Answer> {
+async function postComment(dependencies: CommentingDependencies, key: string, body: string): Promise<Answer> {
   return (await postRefusal(dependencies, key, body)) ?? [200, { key }];
 }
 
-async function postRefusal(dependencies: TrackerWriteDependencies, key: string, body: string): Promise<Answer | null> {
+async function postRefusal(dependencies: CommentingDependencies, key: string, body: string): Promise<Answer | null> {
   try {
     await writeComment(dependencies, key, body);
     return null;
@@ -250,37 +250,9 @@ async function postRefusal(dependencies: TrackerWriteDependencies, key: string, 
   }
 }
 
-async function writeComment(dependencies: TrackerWriteDependencies, key: string, body: string): Promise<void> {
-  await dependencies.source.comment!(key, body);
+async function writeComment(dependencies: CommentingDependencies, key: string, body: string): Promise<void> {
+  await dependencies.source.comment(key, body);
   dependencies.commented?.(key.toUpperCase());
-}
-
-/** How far the tracker's clock may be behind the board's when a comment or ticket is dated against it. */
-const CLOCK_SLACK_MS = 10_000;
-
-/** Whether `made`, a tracker's ISO time, is at or after `since`, allowing for its clock. PURE. */
-const isSince = (made: string | undefined, since: number): boolean => made !== undefined && Date.parse(made) >= since - CLOCK_SLACK_MS;
-
-/**
- * For a repeat of a write that may have landed (HEY-272): the answer when `key` already has the comment `body` made since it was first asked for, or when `source` cannot say, and then the repeat is tried later.
- * Null when the comment is to be posted.
- */
-async function earlierComment(source: TicketSource, key: string, body: string): Promise<Answer | null> {
-  const since = repeatedSince();
-  if (since === null) return null;
-  const unknown = refuse(502, `could not tell whether the comment was posted on ${key}, so it was not posted again: read the ticket`);
-  return source.readComments === undefined ? unknown : postedSince(source, key, { body, since, unknown });
-}
-
-/** {@link earlierComment}'s read of `key`'s comments from `source`: the `unknown` answer `asked` holds when they cannot be read, to be tried later. */
-async function postedSince(source: TicketSource, key: string, asked: RepeatedComment): Promise<Answer | null> {
-  try {
-    const { comments } = await source.readComments!(key);
-    return comments.some((each) => isSince(each.createdAt, asked.since) && wordsOf(each.body) === wordsOf(asked.body)) ? [200, { key }] : null;
-  } catch {
-    retryLater();
-    return asked.unknown;
-  }
 }
 
 /**
@@ -306,8 +278,9 @@ async function fileTicket(dependencies: TrackerWriteDependencies, body: Body): P
  * @param body the request's checked body
  */
 async function fileUnlessCovered(dependencies: TrackerWriteDependencies, body: Body): Promise<Answer> {
-  if (dependencies.source.search === undefined) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
-  const covering = await coveringOfFiling(dependencies, body);
+  const { source } = dependencies;
+  if (!hasFeatures(source, "search")) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
+  const covering = await coveringOfFiling({ ...dependencies, source }, body);
   if (covering.state === "covered") return covering.alike === true ? coveredByAlike(dependencies, body, covering.key) : [200, { key: covering.key, covered: true }];
   if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed: see the board's log for why");
   return fileHere(dependencies, body);
@@ -319,7 +292,7 @@ async function fileUnlessCovered(dependencies: TrackerWriteDependencies, body: B
  * @param dependencies what the routes write through
  * @param body the request's checked body
  */
-function coveringOfFiling(dependencies: TrackerWriteDependencies, body: Body): Promise<Covering> {
+function coveringOfFiling(dependencies: SearchingDependencies, body: Body): Promise<Covering> {
   const { source, now, recentlyArchived, say = (): void => {} } = dependencies;
   const tracker = { source, at: now(), recentlyArchived };
   const title = (body.title as string).trim();
@@ -426,49 +399,20 @@ const NO_FILING = "this instance's tracker cannot file tickets (its plugin does 
  */
 export async function fileWith(dependencies: TrackerWriteDependencies, filing: TicketFiling): Promise<Answer> {
   const { source } = dependencies;
-  if (source.createTicket === undefined) return refuse(400, NO_FILING);
-  return (await earlierTicket(source, filing)) ?? createFiled(dependencies, filing);
+  if (!hasFeatures(source, "createTicket")) return refuse(400, NO_FILING);
+  return (await earlierTicket(source, filing)) ?? createFiled({ ...dependencies, source }, filing);
 }
 
 /** The ticket of `filing` created through `dependencies`' tracker, which can create, and dated as they say. */
-async function createFiled(dependencies: TrackerWriteDependencies, filing: TicketFiling): Promise<Answer> {
+async function createFiled(dependencies: CreatingDependencies, filing: TicketFiling): Promise<Answer> {
   const { source, now } = dependencies;
   const entered = withDecision(filing.description, { text: filing.decision, who: filing.who, date: dateOf(now()) });
   const { title, priority, parent } = filing;
   try {
-    return filedAnswer(dependencies, { ...(await source.createTicket!({ title, description: entered.description, priority, parent })), title }, entered.heading);
+    return filedAnswer(dependencies, { ...(await source.createTicket({ title, description: entered.description, priority, parent })), title }, entered.heading);
   } catch (error) {
     return refusedFiling(dependencies, firstLine(error));
   }
-}
-
-/**
- * For a repeat of a filing that may have landed (HEY-272): the answer for the ticket with the same title and description as `filing`, created since it was first asked for, closed ones included, or for a
- * `source` that cannot be searched, which files nothing. Null when the ticket is to be filed.
- */
-async function earlierTicket(source: TicketSource, filing: TicketFiling): Promise<Answer | null> {
-  const since = repeatedSince();
-  if (since === null) return null;
-  const unsearched = refuse(502, `the tracker could not be searched for "${filing.title}", so it was not filed again: look for the ticket`);
-  return source.search === undefined ? unsearched : filedSince(source, filing, { since, unsearched });
-}
-
-/** {@link earlierTicket}'s search of `source` for `filing`: the `unsearched` answer `asked` holds when the search fails, to be tried later. */
-async function filedSince(source: TicketSource, filing: TicketFiling, asked: RepeatedFiling): Promise<Answer | null> {
-  try {
-    return answerFrom(await source.search!(filing.title, { closed: true }), filing, asked);
-  } catch {
-    retryLater();
-    return asked.unsearched;
-  }
-}
-
-/** What the `tickets` a search found say of `filing`: its own ticket, the `unsearched` answer `asked` holds when one alike is not dated, else null, and it is to be filed. PURE. */
-function answerFrom(tickets: readonly Ticket[], filing: TicketFiling, asked: RepeatedFiling): Answer | null {
-  const alike = tickets.filter((each) => each.title === filing.title && wordsOf(each.description).startsWith(wordsOf(filing.description)));
-  const found = alike.find((each) => isSince(each.createdAt, asked.since));
-  if (found !== undefined) return [200, { key: found.key, url: found.url, team: found.team, label: "", title: found.title }];
-  return alike.some((each) => each.createdAt === undefined) ? asked.unsearched : null;
 }
 
 /** The answer to a ticket the tracker filed, `filed` with its title, under the Decisions `heading`: told to `dependencies`, which ends a report of a full tracker, and with a note when that could not be recorded. */

@@ -40,7 +40,7 @@ import { watchedUse } from "./idle-cores.ts";
 import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Lease, Ledger, Look, QueueWords, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk, Wanted } from "./index.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
-import { answeredAsSettled, bookResumed, parkedShare, Parking, resumingWaiter } from "./parking.ts";
+import { answeredAsSettled, bookResumed, isParked, parkedShare, Parking, resumingWaiter } from "./parking.ts";
 import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
 import { capacityOf, countShortage, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
 import { runCores } from "./run-cores.ts";
@@ -121,7 +121,7 @@ export class Desk {
   /** Book again what the parked lease of the process `pid` had, and tell `reply`: at once when it fits, else first among those who wait, with cores kept for it. */
   resume(pid: number, reply: Reply): Pending {
     const lease = this.#heldBy(pid);
-    if (lease?.parked === undefined) {
+    if (lease === undefined || !isParked(lease)) {
       reply(lease === undefined ? { ok: false, reason: `no lease of process ${pid}` } : { ok: true, lease });
       return { withdraw: () => {} };
     }

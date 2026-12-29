@@ -64,8 +64,16 @@ export function splitDecisions(description: string): DescriptionParts {
 /** `lines` cut into parts, in order: each Decisions section whole, and each other line alone. PURE. */
 function partsOf(lines: readonly Line[]): Part[] {
   const parts: Part[] = [];
-  for (let at = 0; at < lines.length; at = parts.at(-1)!.end) parts.push(partAt(lines, at));
+  let at = 0;
+  while (at < lines.length) at = addPart(parts, lines, at);
   return parts;
+}
+
+/** Adds to `parts` the part of `lines` that starts at `at`, and answers the index past it. */
+function addPart(parts: Part[], lines: readonly Line[], at: number): number {
+  const part = partAt(lines, at);
+  parts.push(part);
+  return part.end;
 }
 
 /** The part of `lines` that starts at `at`: the Decisions section it heads, trimmed, or that line alone, as it is. PURE. */
@@ -80,9 +88,10 @@ function partAt(lines: readonly Line[], at: number): Part {
 function keptDecisions(decisions: readonly string[], bytes: number): Block {
   const count = newestThatFit(decisions, bytes);
   const dropped = decisions.length - count;
-  if (dropped === 0 || count > 0) return { lines: [...omitted(dropped), ...decisions.slice(dropped)], cut: dropped > 0 };
+  const newest = decisions.at(-1);
+  if (newest === undefined || count > 0) return { lines: [...omitted(dropped), ...decisions.slice(dropped)], cut: dropped > 0 };
   const note = omitted(dropped - 1);
-  return { lines: [...note, fitted(decisions.at(-1)!, bytes - bytesOf(note.join("\n")) - 1)], cut: true };
+  return { lines: [...note, fitted(newest, bytes - bytesOf(note.join("\n")) - 1)], cut: true };
 }
 
 /** How many of the newest `decisions` fit in `bytes` together with the line that says how many older ones were left out. PURE. */

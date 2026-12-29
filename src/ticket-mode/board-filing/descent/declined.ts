@@ -4,6 +4,7 @@
  * `ticket` or `finding` is wanted or needed, or opens with `No further ticket` followed by nothing or by the kind. A `Behaviour` section describes the product and declines nothing. The kind is what follows `for`, `about`, `on` or `of`. A kind that holds a name (in backticks, a path, or a word with an inner capital or underscore) is told by the name; one that holds none by half of its words; and a sentence that
  * names no kind, or only "this kind", declines every finding of the ticket. A declined finding is listed as dropped, and a release files it. PURE.
  */
+import { present } from "../../../lib/present.ts";
 import { withoutAutomaticAnswers } from "../../auto-answers/entry.ts";
 import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
 import { tokensOf } from "../held.ts";
@@ -74,7 +75,7 @@ export const decliningSentence = (description: string, finding: Text): string | 
  * @param finding the finding's words
  */
 function isOfKind(sentence: string, finding: Text): boolean {
-  const after = sentence.slice(DECLINES.exec(sentence)!.index);
+  const after = sentence.slice(present(DECLINES.exec(sentence), "the words that decline the kind").index);
   const [kind] = (KIND_FOLLOWS.exec(after)?.[1] ?? "").split(KIND_ENDS);
   const words = `${finding.title}\n${finding.description}`;
   const names = namesIn(kind);

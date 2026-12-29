@@ -9,7 +9,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
-import type { AskedAfter, QueueLook, QueueWatch, Told } from "./queue-removal.types.ts";
+import type { AskedAfter, QueuedFeedback, QueueLook, QueueWatch, Told } from "./queue-removal.types.ts";
 
 const PUSH_OR_REQUEUE = "push a fix, or queue it again if the failure is not the change's";
 const NOTHING_NEEDED = "nothing is needed unless it is thrown out again";
@@ -29,8 +29,8 @@ export function watchAt(kept: QueueWatch | undefined, head: string): QueueWatch 
  * @param record the record at this head
  * @param feedback what the look read, its merge queue included
  */
-export function notedRemoval(record: QueueWatch, feedback: PullFeedback): QueueWatch {
-  const queue = feedback.queue!;
+export function notedRemoval(record: QueueWatch, feedback: QueuedFeedback): QueueWatch {
+  const { queue } = feedback;
   if (queue.removals.length > 0) return { ...record, thrownOut: ejectionOf(queue) !== null };
   return isOnItsWay(feedback) ? { ...record, thrownOut: false } : record;
 }
@@ -55,7 +55,7 @@ const isOnItsWay = ({ queue, armed }: PullFeedback): boolean => queue?.queued ==
 export function requeueOwed(record: QueueWatch, look: QueueLook): AskedAfter | null {
   const { feedback } = look.read;
   const { queue } = feedback;
-  if (queue === undefined || isOnItsWay(feedback) || blockedBy(look) !== null) return null;
+  if (isOnItsWay(feedback) || blockedBy(look) !== null) return null;
   if (record.refused !== undefined && look.now < record.refused.retryAt) return null;
   if (queue.removals.length === 0) return record.thrownOut === true && record.asked === undefined ? { after: null } : null;
   const ejection = ejectionOf(queue);
@@ -82,7 +82,7 @@ const stillOutWords = (at: number): string => `the board asked for it to be queu
  * @param look what was read, with the caller's clock
  */
 export function toldOf(record: QueueWatch, look: QueueLook): Told | null {
-  const queue = look.read.feedback.queue!;
+  const { queue } = look.read.feedback;
   const newest = queue.removals.at(-1);
   if (newest === undefined) return newHeadTold(record, look);
   if (!isByQueue(newest)) return null;
@@ -99,7 +99,7 @@ function newHeadTold({ asked, refused }: QueueWatch, look: QueueLook): Told | nu
 
 /** What is said, by the `look` and the `record`, of the throw-out `removal`: its cause, and what the board did about it. */
 function ejectedTold(record: QueueWatch, look: QueueLook, removal: QueueRemoval): Told | null {
-  const count = ejections(look.read.feedback.queue!);
+  const count = ejections(look.read.feedback.queue);
   const failed = typeof record.failed === "string" ? record.failed : "the failed job could not be read";
   if (record.unstarted === "again") return leftAgain(failed, look);
   if (record.unstarted === undefined && count > 1) return leftToPerson(count, failed, look);

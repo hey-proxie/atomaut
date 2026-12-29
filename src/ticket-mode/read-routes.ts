@@ -13,6 +13,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
 import type { ScopePage, Ticket } from "../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../plugins/has-features.ts";
+import type { Offering } from "../plugins/has-features.types.ts";
 import { API_BODY_BYTES, isSameSecret as sameSecret, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import { ciDaysPath, readCiWeeks } from "./ci-spend/ledger.ts";
@@ -168,7 +170,7 @@ async function settingsRead(board: ReadBoard): Promise<unknown> {
  */
 async function pickRead(board: ReadBoard): Promise<[number, unknown]> {
   const { settings, source } = board;
-  const user = settings.pick === "assigned" && source.viewer ? await viewerOrNull(source) : null;
+  const user = settings.pick === "assigned" && hasFeatures(source, "viewer") ? await viewerOrNull(source) : null;
   const view: PickView = { empty: pickEmptyText(settings.pick, user) };
   return [200, view];
 }
@@ -177,9 +179,9 @@ async function pickRead(board: ReadBoard): Promise<[number, unknown]> {
  * Who the tracker says the key's person is, or null where it cannot say or the question fails.
  * @param source the tracker whose viewer is asked
  */
-async function viewerOrNull(source: Pick<TicketSource, "viewer">): Promise<Awaited<ReturnType<NonNullable<TicketSource["viewer"]>>> | null> {
+async function viewerOrNull(source: Offering<TicketSource, "viewer">): Promise<Awaited<ReturnType<NonNullable<TicketSource["viewer"]>>> | null> {
   try {
-    return await source.viewer!();
+    return await source.viewer();
   } catch {
     return null;
   }
@@ -217,8 +219,9 @@ async function scopeReads(seams: ReadSeams): Promise<[number, unknown] | undefin
  * @returns the page, or the 404 saying a scope is not read on its own
  */
 async function assigneePageRead(board: ReadBoard, query: URLSearchParams): Promise<[number, unknown]> {
-  if (!board.scopesOnDemand()) return [404, { error: "this instance lists every ticket it has at once, so a scope is not read on its own" }];
-  return [200, await pageView(board, await board.source.scoped!(query.get("assignee") ?? "", query.get("after")))];
+  const { source } = board;
+  if (!board.scopesOnDemand() || !hasFeatures(source, "scoped")) return [404, { error: "this instance lists every ticket it has at once, so a scope is not read on its own" }];
+  return [200, await pageView(board, await source.scoped(query.get("assignee") ?? "", query.get("after")))];
 }
 
 /**
@@ -228,8 +231,9 @@ async function assigneePageRead(board: ReadBoard, query: URLSearchParams): Promi
  * @returns the answer
  */
 async function projectsRead(board: ReadBoard): Promise<[number, unknown]> {
-  if (!board.isProjectsOnDemand()) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
-  const projects: readonly ProjectView[] = await board.source.projects!();
+  const { source } = board;
+  if (!board.isProjectsOnDemand() || !hasFeatures(source, "projects")) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
+  const projects: readonly ProjectView[] = await source.projects();
   return [200, projects];
 }
 
@@ -241,8 +245,9 @@ async function projectsRead(board: ReadBoard): Promise<[number, unknown]> {
  * @returns the page, or the 404 saying a project is not read at a time
  */
 async function projectPageRead(board: ReadBoard, query: URLSearchParams): Promise<[number, unknown]> {
-  if (!board.isProjectsOnDemand()) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
-  return [200, await pageView(board, await board.source.projectPage!(query.get("project") ?? "", query.get("after")))];
+  const { source } = board;
+  if (!board.isProjectsOnDemand() || !hasFeatures(source, "projectPage")) return [404, { error: "this instance does not read a project at a time: its list is tickets.pick's, or its tracker cannot list projects" }];
+  return [200, await pageView(board, await source.projectPage(query.get("project") ?? "", query.get("after")))];
 }
 
 /**
@@ -267,8 +272,9 @@ async function listingReads(seams: ReadSeams): Promise<[number, unknown] | undef
  * @returns the tickets found, or the 404 saying the tracker cannot search
  */
 async function searchRead(board: ReadBoard, query: URLSearchParams): Promise<[number, unknown]> {
-  if (!board.searchable()) return [404, { error: "this instance's tracker cannot search, so the Pick view filters only the tickets it lists" }];
-  const found = await board.source.search!(query.get("q") ?? "", query.get("closed") === "1" ? { closed: true } : {});
+  const { source } = board;
+  if (!board.searchable() || !hasFeatures(source, "search")) return [404, { error: "this instance's tracker cannot search, so the Pick view filters only the tickets it lists" }];
+  const found = await source.search(query.get("q") ?? "", query.get("closed") === "1" ? { closed: true } : {});
   const page = await pageView(board, { tickets: found, next: null });
   return [200, page.tickets];
 }
@@ -400,8 +406,9 @@ function withTaken<T extends Ticket>(board: Pick<ReadBoard, "settings" | "store"
  */
 async function readClaims(board: Pick<ReadBoard, "settings" | "source" | "store" | "known">, tickets: readonly Ticket[]): Promise<void> {
   const keys = forgetClaims(board, tickets);
-  if (keys.length === 0 || board.source.claims === undefined) return;
-  await answerClaims(board, keys);
+  const { source } = board;
+  if (keys.length === 0 || !hasFeatures(source, "claims")) return;
+  await answerClaims(board, source, keys);
 }
 
 /** The keys of `tickets` that a claim could matter for, whose claims `board` forgets first so that they are read again. */
@@ -411,10 +418,10 @@ function forgetClaims(board: Pick<ReadBoard, "settings" | "store" | "known">, ti
   return keys;
 }
 
-/** Sets in `board`'s known claims the claimant each of `keys` has, as the tracker says; a failure is said on stderr and leaves none taken. */
-async function answerClaims(board: Pick<ReadBoard, "source" | "known">, keys: string[]): Promise<void> {
+/** Sets in `board`'s known claims the claimant each of `keys` has, as `source` says; a failure is said on stderr and leaves none taken. */
+async function answerClaims(board: Pick<ReadBoard, "known">, source: Offering<TicketSource, "claims">, keys: string[]): Promise<void> {
   try {
-    const claims = await board.source.claims!(keys);
+    const claims = await source.claims(keys);
     for (const [key, claimant] of claims) board.known.claims.set(key, claimant);
   } catch (error) {
     process.stderr.write(`ticket:serve: the tracker could not say who claimed the in-work tickets, so none is shown as taken: ${String((error as Error)?.message ?? error)}\n`);

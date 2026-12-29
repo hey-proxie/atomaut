@@ -115,11 +115,11 @@ test("clonedSeatOf takes a clone only of the primary's owner, gives it the key `
  * @param port the port asked
  * @param pr the pull request
  */
-async function namesTheSeatItStarts(port: ReviewerPort, pr: string): Promise<void> {
-  const named = port.seatLabelOf!(pr);
+async function namesTheSeatItStarts(port: Required<ReviewerPort>, pr: string): Promise<void> {
+  const named = port.seatLabelOf(pr);
   assert.deepEqual(await port.start({ pr, head: "h1" }), { label: named });
   await port.retire(pr);
-  assert.equal(port.seatLabelOf!(pr), named);
+  assert.equal(port.seatLabelOf(pr), named);
 }
 
 test("HEY-407: the seat a pull request is named is the one its reviewer starts in, before and after the retire, and a pull request with none has no name", async () => {

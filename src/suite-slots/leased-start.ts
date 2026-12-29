@@ -12,6 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { attemptAsync } from "../lib/attempt.ts";
+import { present } from "../lib/present.ts";
 import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
@@ -126,8 +127,8 @@ export async function startUnderBudget(command: readonly string[], marking: Mark
 async function startMarked(command: readonly string[], marker: string, { markerEnv, env: environment = process.env, waitMs = Infinity }: Marking): Promise<Granted> {
   const isApart = waitMs !== Infinity;
   const child = spawn(process.execPath, [binPath(), ...command], { env: { ...environment, [markerEnv]: marker }, stdio: "inherit", detached: isApart });
-  const waiting = giveUpAfter(waitMs, marker, child.pid!);
-  const exit = await forwardedExit(child, isApart ? (signal) => signalGroup(child.pid!, signal) : (signal) => void child.kill(signal));
+  const waiting = giveUpAfter(waitMs, marker, child);
+  const exit = await forwardedExit(child, isApart ? (signal) => signalGroup(child, signal) : (signal) => void child.kill(signal));
   clearInterval(waiting.look);
   return grantedOf({ ...exit, isBusy: waiting.isBusy(), isGranted: await isThere(marker) });
 }
@@ -152,14 +153,14 @@ async function forwardedExit(child: ChildProcess, send: SendSignal): Promise<Rea
   return { code, isStopped };
 }
 
-/** End the group of `pid` when `marker` is not written within `waitMs`. */
-function giveUpAfter(waitMs: number, marker: string, pid: number): ShareWait {
+/** End the group of `child` when `marker` is not written within `waitMs`. */
+function giveUpAfter(waitMs: number, marker: string, child: ChildProcess): ShareWait {
   const since = Date.now();
   let isBusy = false;
   const look = setInterval(async () => {
     if (isBusy || Date.now() - since < waitMs || (await isThere(marker))) return;
     isBusy = true;
-    signalGroup(pid, "SIGTERM");
+    signalGroup(child, "SIGTERM");
   }, LOOK_MS);
   return { look, isBusy: () => isBusy };
 }
@@ -169,10 +170,10 @@ async function isThere(path: string): Promise<boolean> {
   return found.ok;
 }
 
-/** Send `signal` to the group of `pid`, when it is still there. */
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
+/** Send `signal` to the group of the child `pid`, when it is still there. */
+function signalGroup({ pid }: ChildProcess, signal: NodeJS.Signals): void {
   try {
-    process.kill(-pid, signal);
+    process.kill(-present(pid, "the process number of the budget run"), signal);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }

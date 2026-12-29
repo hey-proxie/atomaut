@@ -5,7 +5,7 @@
  *
  * @module
  */
-import type { Frame, Graph, Growth, ImporterMap, MixedCycle, RoundTrip, RowModeEdge, SeamDrift, Search, Sides, Walk } from "./import-cycles.types.ts";
+import type { Chain, Frame, Graph, Growth, ImporterMap, MixedCycle, RoundTrip, RowModeEdge, SeamDrift, Search, Sides, Walk } from "./import-cycles.types.ts";
 
 /**
  * The cycles of `importers` that hold both a row-mode module and a ticket-side module.
@@ -100,7 +100,7 @@ export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[
  * @param rowMode whether a path is a row-mode module
  */
 export function chainToRowMode(forward: Graph, entry: string, rowMode: Sides["isRowMode"]): string[] | null {
-  return searchPath(forward, { start: entry, isEnd: rowMode, within: EVERY_FILE }) ?? null;
+  return searchPath(forward, { start: entry, isEnd: rowMode, within: EVERY_FILE })?.files ?? null;
 }
 
 /**
@@ -132,22 +132,27 @@ function enter(walk: Walk, node: string): Frame {
 
 /** Take the next neighbour of the top of `frames` in `walk`, or leave that node when it has none left. */
 function advance(walk: Walk, frames: Frame[]): void {
-  const frame = frames.at(-1)!;
+  const frame = frames.at(-1);
+  if (frame === undefined) return;
   const neighbour = walk.graph.get(frame.node)?.[frame.next++];
-  if (neighbour === undefined) return leave(walk, frames);
-  if (!walk.order.has(neighbour)) frames.push(enter(walk, neighbour));
-  else if (walk.isOpen.has(neighbour)) lower(walk, frame.node, walk.order.get(neighbour)!);
+  if (neighbour === undefined) return leave(walk, frames, frame.node);
+  const index = walk.order.get(neighbour);
+  if (index === undefined) frames.push(enter(walk, neighbour));
+  else if (walk.isOpen.has(neighbour)) lower(walk, frame.node, index);
 }
 
-function leave(walk: Walk, frames: Frame[]): void {
-  const { node } = frames.pop()!;
+function leave(walk: Walk, frames: Frame[], node: string): void {
+  frames.pop();
   const parent = frames.at(-1);
-  if (parent !== undefined) lower(walk, parent.node, walk.lowest.get(node)!);
-  if (walk.lowest.get(node) === walk.order.get(node)) close(walk, node);
+  const lowest = walk.lowest.get(node);
+  if (lowest === undefined) throw new Error(`${node} is left, though the walk never entered it`);
+  if (parent !== undefined) lower(walk, parent.node, lowest);
+  if (lowest === walk.order.get(node)) close(walk, node);
 }
 
 function lower(walk: Walk, node: string, to: number): void {
-  walk.lowest.set(node, Math.min(walk.lowest.get(node)!, to));
+  const lowest = walk.lowest.get(node);
+  if (lowest === undefined || to < lowest) walk.lowest.set(node, to);
 }
 
 /** Everything `walk` opened since `root` is the component of `root`. */
@@ -169,8 +174,8 @@ function reverse(graph: Graph): Graph {
 function shortestRoundTrip(imports: Graph, { from, via, within }: RoundTrip): string[] {
   const trips = from.map((start) => {
     const out = shortestPath(imports, { start, isEnd: (node) => via.has(node), within });
-    const back = shortestPath(imports, { start: out.at(-1)!, isEnd: (node) => node === start, within });
-    return [...out, ...back.slice(1)];
+    const back = shortestPath(imports, { start: out.last, isEnd: (node) => node === start, within });
+    return [...out.files, ...back.files.slice(1)];
   });
   if (trips.length === 0) throw new Error(`no chain of imports starts from ${from.join(", ") || "nothing"}`);
   let shortest = trips[0];
@@ -182,28 +187,28 @@ function shortestRoundTrip(imports: Graph, { from, via, within }: RoundTrip): st
 const EVERY_FILE: Pick<ReadonlySet<string>, "has"> = { has: () => true };
 
 /** The files of `imports` along `search`, from its start to the first end, both included, where such a chain always exists. */
-function shortestPath(imports: Graph, search: Search): string[] {
+function shortestPath(imports: Graph, search: Search): Chain {
   const found = searchPath(imports, search);
   if (found === undefined) throw new Error(`no chain of imports leads on from ${search.start} inside its cycle`);
   return found;
 }
 
 /** The files of `imports` from `start` to the first that `isEnd` accepts, both included, found breadth-first through the files `within` holds, or undefined when no chain leads there. */
-function searchPath(imports: Graph, { start, isEnd, within }: Search): string[] | undefined {
+function searchPath(imports: Graph, { start, isEnd, within }: Search): Chain | undefined {
   const growth: Growth = { imports, isEnd, within, seen: new Set([start]) };
-  let chains = [[start]];
-  let found: string[] | undefined;
+  let chains: Chain[] = [{ files: [start], last: start }];
+  let found: Chain | undefined;
   while (found === undefined && chains.length > 0) {
     chains = chains.flatMap((chain) => extend(chain, growth));
-    found = chains.find((chain) => isEnd(chain.at(-1)!));
+    found = chains.find((chain) => isEnd(chain.last));
   }
   return found;
 }
 
 /** `chain` taken one import further, to an end or to a file of the component not yet seen, which `growth` then holds as seen. */
-function extend(chain: readonly string[], growth: Growth): string[][] {
+function extend(chain: Chain, growth: Growth): Chain[] {
   const { imports, isEnd, within, seen } = growth;
-  const next = (imports.get(chain.at(-1)!) ?? []).filter((file) => isEnd(file) || (within.has(file) && !seen.has(file)));
+  const next = (imports.get(chain.last) ?? []).filter((file) => isEnd(file) || (within.has(file) && !seen.has(file)));
   for (const file of next) seen.add(file);
-  return next.map((file) => [...chain, file]);
+  return next.map((file) => ({ files: [...chain.files, file], last: file }));
 }

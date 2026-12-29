@@ -154,12 +154,13 @@ function divergentRolesOf(input: DivergentRolesInput): string {
 }
 
 function isIdentityStale(inputs: WrapperInputs, installed: string, expected: string | null): boolean {
-  const wanted = expected === null ? null : wrapperIdentity(expected);
+  if (expected === null) return false;
+  const wanted = wrapperIdentity(expected);
   if (wanted === null) return false;
   const has = wrapperIdentity(installed);
   if (has === null && appRolesOf(inputs).length === 0) return false;
   if (has !== wanted) return true;
-  return appRolesOf(inputs).length > 0 && programsOf(installed) !== programsOf(expected!);
+  return appRolesOf(inputs).length > 0 && programsOf(installed) !== programsOf(expected);
 }
 
 function mintFailureOf(input: MintFailureInput): string | null {

@@ -52,12 +52,12 @@ import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { searchRootsOf } from "../wide-search/search-roots.ts";
-import type { BatchTicket, ParentTicket } from "../worker-files/worker-files.ts";
+import type { ParentTicket } from "../worker-files/worker-files.ts";
 import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, SEARCH_ROOTS_FILE, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
 import { emptyPlanDirectory, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
 import { unclonedNames } from "./pool-org-repos.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";
-import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";
+import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, ReadBatchTicket, RunFolders } from "./pool-prepare.types.ts";
 import { writeCapMark, writeCycleMark, writeStandoffMarks } from "./round-marks.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
@@ -434,15 +434,15 @@ export async function prepareBatch(context: PoolContext, members: readonly Entry
   return { folder, dir: directory };
 }
 
-async function batchTickets(context: PoolContext, members: readonly Entry[]): Promise<BatchTicket[]> {
-  const tickets: BatchTicket[] = [];
+async function batchTickets(context: PoolContext, members: readonly Entry[]): Promise<ReadBatchTicket[]> {
+  const tickets: ReadBatchTicket[] = [];
   for (const member of members) {
     tickets.push(await batchTicketOf(context, member));
   }
   return tickets;
 }
 
-async function batchTicketOf(context: PoolContext, member: Entry): Promise<BatchTicket> {
+async function batchTicketOf(context: PoolContext, member: Entry): Promise<ReadBatchTicket> {
   const { settings, source } = context;
   const ticket = await current(context, member.ticket);
   const own = ticketDirectory(settings, ticket.key);
@@ -463,7 +463,7 @@ async function writeBatchBrief({ context, members, tickets, dir: directory, plan
   writeClaimsGiven(directory, claims);
   writeFindingsGiven(directory, tickets.map(({ ticket, findings = [] }) => ({ key: ticket.key, planDir: join(planDirectory, ticket.key), urls: findings.map(({ url }) => url) })));
   for (const { ticket, read, findings } of tickets) {
-    update(context, (queue) => recordFindingsGiven(recordBriefed(queue, [ticket.key], read!), ticket.key, (findings ?? []).map(({ url }) => url)));
+    update(context, (queue) => recordFindingsGiven(recordBriefed(queue, [ticket.key], read), ticket.key, (findings ?? []).map(({ url }) => url)));
   }
 }
 

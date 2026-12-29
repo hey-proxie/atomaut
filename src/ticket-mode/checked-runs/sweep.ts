@@ -7,6 +7,7 @@
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { PullState, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { type CheckRecord, recordsOfListed } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
@@ -23,7 +24,7 @@ import { shortReason } from "../queue/run-log.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 import type { CheckedRun } from "./detect.types.ts";
-import type { Pass, Say } from "./sweep.types.ts";
+import type { ClosingPass, CompletingSource, Pass, Say, Standing } from "./sweep.types.ts";
 
 /** Who acts on a ticket its worker called finished while the board sees something left of it. */
 const SESSION = "the managing session";
@@ -70,8 +71,8 @@ async function settleWorkLeft(pass: Pass, run: CheckedRun): Promise<BoardSignal[
 async function closeUnlessLeft(pass: Pass, run: CheckedRun): Promise<BoardSignal[]> {
   const read = await attemptAsync(() => leftOf(pass.ctx, run));
   if (!read.ok) return keptItems(pass, run, read.error);
-  if (read.value !== null) return [itemOf(run, { left: read.value, who: SESSION })];
-  const unclosed = await closeOrSay(pass, run);
+  if ("left" in read.value) return [itemOf(run, { left: read.value.left, who: SESSION })];
+  const unclosed = await closeOrSay({ ...pass, source: read.value.source }, run);
   return unclosed === null ? [] : [itemOf(run, { left: unclosed, who: SESSION })];
 }
 
@@ -107,8 +108,9 @@ function keptItems({ last, say }: Pass, run: CheckedRun, error: unknown): BoardS
  * @param pass.say where a close that fails is said
  * @param run the finished run
  */
-async function closeOrSay({ ctx: context, say }: Pass, run: CheckedRun): Promise<string | null> {
-  const closed = await attemptAsync(() => close(context, run, say));
+async function closeOrSay(pass: ClosingPass, run: CheckedRun): Promise<string | null> {
+  const { say } = pass;
+  const closed = await attemptAsync(() => close(pass, run));
   if (closed.ok) return closed.value;
   const why = `the board could not close it, and tries again at the next refresh: ${messageOf(closed.error)}`;
   say(`${run.ticket.key}: ${why}`);
@@ -119,14 +121,15 @@ async function closeOrSay({ ctx: context, say }: Pass, run: CheckedRun): Promise
 const brief = (text = ""): string => shortReason(text) ?? text;
 
 /**
- * What `ctx`'s board sees left of the ticket of the finished `run`, or null when nothing is. What the board knows itself is read first, and the tracker is asked only when that leaves nothing. THROWS when the tracker cannot give the ticket.
+ * What `ctx`'s board sees left of the ticket of the finished `run`, or, when nothing is, the tracker that can complete it. What the board knows itself is read first, and the tracker is asked only when that leaves nothing. THROWS when the tracker cannot give the ticket.
  * @param context the pool whose queue, settings and code host are used
  */
-async function leftOf(context: PoolContext, run: CheckedRun): Promise<string | null> {
+async function leftOf(context: PoolContext, run: CheckedRun): Promise<Standing> {
   const { source } = context;
-  if (run.review !== undefined || isPlanning(context, run)) return "it was a planning or review run, which closes no ticket";
-  if (source.complete === undefined || source.stateTypes === undefined) return "this tracker cannot complete a ticket for the board";
-  return planLeft(context, run) ?? trackerLeft(source, run);
+  if (run.review !== undefined || isPlanning(context, run)) return { left: "it was a planning or review run, which closes no ticket" };
+  if (!hasFeatures(source, "complete", "stateTypes")) return { left: "this tracker cannot complete a ticket for the board" };
+  const left = planLeft(context, run) ?? (await trackerLeft(source, run));
+  return left === null ? { source } : { left };
 }
 
 /** What the tracker `source` shows left of the ticket of `run`, or null when nothing is. THROWS when it cannot give the ticket. */
@@ -192,13 +195,17 @@ const childrenLeft = ({ children = [] }: Ticket): string | null => (children.len
 /**
  * Complete `run`'s ticket with its reason on `ctx`'s board, record that the board did, and `say` so. The tracker is asked again where the ticket stands first, so one a person has just closed is left alone, as is a run that has left the queue
  * or started again. Answers null, or the tracker's words when it could not complete the ticket, which is then not recorded as closed. THROWS when a call fails.
- * @param context the pool whose queue, settings and code host are used
+ * @param pass the pass that closes the ticket
+ * @param pass.ctx the pool whose queue is used
+ * @param pass.source the tracker that completes the ticket
+ * @param pass.say where the close is said
+ * @param run the finished run
  */
-async function close(context: PoolContext, run: CheckedRun, say: Say): Promise<string | null> {
+async function close({ ctx: context, source, say }: ClosingPass, run: CheckedRun): Promise<string | null> {
   const { key } = run.ticket;
-  const state = await stateOf(context.source, key);
+  const state = await stateOf(source, key);
   if (state === undefined || SETTLED.has(state) || find(context.store.get(), key)?.finishedAt !== run.finishedAt) return null;
-  const refusal = await completeWithReason(context.source, run);
+  const refusal = await completeWithReason(source, run);
   if (refusal !== null) return refusal;
   update(context, (queue) => recordClosedByBoard(queue, key));
   say(`${key}: closed, as its run ended as checked with nothing left to do`);
@@ -206,8 +213,8 @@ async function close(context: PoolContext, run: CheckedRun, say: Say): Promise<s
 }
 
 /** The state type of `key`'s ticket as the tracker `source` says it now, or undefined when it does not know the ticket. */
-const stateOf = async (source: TicketSource, key: string): Promise<string | undefined> => {
-  const states = await source.stateTypes!([key]);
+const stateOf = async (source: CompletingSource, key: string): Promise<string | undefined> => {
+  const states = await source.stateTypes([key]);
   return states.get(key);
 };
 
@@ -215,9 +222,9 @@ const stateOf = async (source: TicketSource, key: string): Promise<string | unde
  * Complete `run`'s ticket on the tracker `source` with the run's reason as the comment; answers the tracker's note when it could not. A tracker may move the ticket and then fail to comment, and `complete` leaves a finished ticket alone, so after
  * a failure that left it completed the reason is posted as a comment here. THROWS when the ticket is not completed, or the reason could not be posted.
  */
-async function completeWithReason(source: TicketSource, run: CheckedRun): Promise<string | null> {
+async function completeWithReason(source: CompletingSource, run: CheckedRun): Promise<string | null> {
   const { ticket: { key }, outcome: { reason } } = run;
-  const completed = await attemptAsync(() => source.complete!(key, reason));
+  const completed = await attemptAsync(() => source.complete(key, reason));
   if (completed.ok) return completed.value;
   if (source.comment === undefined || (await stateOf(source, key)) !== "completed") throw completed.error;
   await source.comment(key, reason);

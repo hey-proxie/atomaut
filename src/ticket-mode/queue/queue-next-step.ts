@@ -1,8 +1,8 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
-import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, rangeCounting, recordedBefore, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
-import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
+import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, passOfRun, rangeCounting, recordedBefore, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
+import type { MergedStep, PlanStep, RunPass } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
@@ -38,7 +38,7 @@ export function nextPartRuns(queue: Queue): NextPartRun[] {
   const runs: NextPartRun[] = [];
   for (const entry of queue.entries) {
     const after = isParked(entry) ? null : afterMergeOf(entry);
-    if (after !== null && "again" in after) runs.push({ entry, part: after.again, continues: partContinuation(entry, entry.partial!, after.again) });
+    if (after !== null && "again" in after && entry.partial !== undefined) runs.push({ entry, part: after.again, continues: partContinuation(entry, entry.partial, after.again) });
   }
   return runs;
 }
@@ -108,7 +108,8 @@ export function continuationOf(entry: ViewEntry): Continuation | null {
 function mergedContinuation(entry: ViewEntry, words: string): Continuation | null {
   const refused = refusalToContinue(entry);
   if (refused !== null) return { refused };
-  if (repeatingStepOf(words) !== null) return nextPassOf(entry);
+  const pass = passOfRun(entry);
+  if (pass !== null) return nextPassOf(entry, pass);
   const steps = entry.steps ?? [];
   const after = afterDeclaredMerge({ partial: words, part: mergedPartOf(entry) }, recordedBefore(words, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
   if ("again" in after) return partContinuation(entry, words, after.again);
@@ -122,18 +123,20 @@ function mergedContinuation(entry: ViewEntry, words: string): Continuation | nul
  * @param entry the finished run
  */
 function idleContinuation(entry: ViewEntry): Continuation | null {
-  if (idlePassOf(entry) === null) return null;
+  const pass = idlePassOf(entry);
+  if (pass === null) return null;
   const refused = refusalToContinue(entry);
   if (refused !== null) return { refused };
   const next = loopDoneStep(entry);
-  return next === null ? nextPassOf(entry) : { step: mergedStepOf(entry, next) };
+  return next === null ? nextPassOf(entry, pass) : { step: mergedStepOf(entry, next) };
 }
 
 /**
  * The next pass of the pass `entry` was: its words, and every pull request the loop has merged. PURE.
- * @param entry the pass that finished
+ * @param entry the run that finished
+ * @param pass the pass that run was
  */
-const nextPassOf = (entry: ViewEntry): Continuation => ({ remains: nextPassWords(entry), prs: loopPullsOf(entry) });
+const nextPassOf = (entry: ViewEntry, pass: RunPass): Continuation => ({ remains: nextPassWords(entry, pass), prs: loopPullsOf(entry) });
 
 /**
  * Whether `entry` is a finished run whose own pull requests settled with one merged. PURE.

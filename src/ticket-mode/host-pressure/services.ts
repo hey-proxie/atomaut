@@ -6,6 +6,7 @@
  * A HEAVY SERVICE HOLDS A TOKEN, AS A RUN DOES. What a service uses now is already out of `MemAvailable`; one that has used {@link HEAVY_SERVICE_BYTES} or more within the last {@link SERVICE_WINDOW_MS} is also held
  * to have the rest of that most on its way back, and one CPU token. So a start does not take the memory a spike has just given back and will take again.
  */
+import { present } from "../../lib/present.ts";
 import type { ServiceSample } from "./sample.types.ts";
 import type { BytesAt, ServiceLease, WatchSample } from "./services.types.ts";
 
@@ -20,9 +21,12 @@ export function serviceWatch(): WatchSample {
       const recent = (history.get(service) ?? []).filter(({ at }) => sample.at - at < SERVICE_WINDOW_MS);
       return [service, [...recent, { at: sample.at, bytes }]];
     }));
-    return { ...sample, services: sample.services.map((each) => ({ ...each, recentBytes: Math.max(...history.get(each.service)!.map(({ bytes }) => bytes)) })) };
+    return { ...sample, services: sample.services.map((each) => ({ ...each, recentBytes: mostOf(present(history.get(each.service), "the readings of a sampled service")) })) };
   };
 }
+
+/** The most bytes of the `readings`. PURE. */
+const mostOf = (readings: readonly Readonly<BytesAt>[]): number => Math.max(...readings.map(({ bytes }) => bytes));
 
 /** The `services` that are heavy, the one that used the most first. PURE. */
 export const heavyServices = (services: readonly ServiceSample[]): ServiceSample[] => services.filter(({ recentBytes }) => recentBytes >= HEAVY_SERVICE_BYTES).toSorted((a, b) => b.recentBytes - a.recentBytes);

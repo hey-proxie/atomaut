@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { fakeTicket } from "../../plugins/fakes/tracker.ts";
+import type { Searching } from "./covering.types.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { alikeTicket, coveringOf } from "./same-defect.ts";
 
@@ -33,9 +33,9 @@ test("HEY-265: a reworded title is alike, and the finder's own ticket never is",
 const say = (): void => {};
 
 test("HEY-265: a ticket that names the whole title wins over one that is only like it, and a failed search is an unknown", async () => {
-  const source = { search: async () => [fakeTicket("A-2", { title: TITLE }), fakeTicket("A-3", { title: "other", description: `seen: ${REWORDED}` })] } as unknown as TicketSource;
+  const source = { search: async () => [fakeTicket("A-2", { title: TITLE }), fakeTicket("A-3", { title: "other", description: `seen: ${REWORDED}` })] } as unknown as Searching;
   const compared = { title: REWORDED, runKeys: [], heldTitles };
   assert.deepEqual(await coveringOf({ source, at: 0 }, say, compared), { state: "covered", key: "A-3" });
-  const failing = { search: async () => { throw new Error("503"); } } as unknown as TicketSource;
+  const failing = { search: async () => { throw new Error("503"); } } as unknown as Searching;
   assert.deepEqual(await coveringOf({ source: failing, at: 0 }, say, compared), { state: "unknown" });
 });

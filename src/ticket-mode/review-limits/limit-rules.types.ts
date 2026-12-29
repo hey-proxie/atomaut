@@ -3,6 +3,9 @@ import type { LimitReading, LimitWindow } from "./codex-limits.types.ts";
 /** Which of the plan's two windows. */
 export type WindowKey = "fiveHour" | "week";
 
+/** A window that was read, with which one it is. */
+export type KeyedWindow<Window extends LimitWindow> = Readonly<{ key: WindowKey; window: Window }>;
+
 /** A window that is spent, by name. */
 export type SpentWindow = Readonly<{ name: string; window: LimitWindow }>;
 

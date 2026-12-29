@@ -1,4 +1,4 @@
-import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -16,6 +16,9 @@ export type QueueReturn = Readonly<{
   head: string; at: number; seen?: number; real?: true; unread?: true; unstarted?: UnstartedCause;
   returned?: Readonly<{ at: number; after: number }>; why?: string; retryAt?: number;
 }>;
+
+/** What is kept of a removal for jobs GitHub could not start. */
+export type UnstartedReturn = QueueReturn & Readonly<{ unstarted: UnstartedCause }>;
 
 /** The record of every pull request, by address. */
 export type QueueReturns = Readonly<Record<string, QueueReturn>>;
@@ -41,7 +44,7 @@ export type Judgement = Readonly<{ entry?: QueueReturn; read?: RunRead }>;
 /**
  * A removal for unstarted jobs to answer: the pull request at `url` as `read`, what is kept of it (`entry`), the start of its log line (`lead`), what else bars it (`barred`), and whether the ask is still owed just before it is made (`isStillOwed`).
  */
-export type ReturnAsk = Readonly<{ context: PoolContext; url: string; read: PullFeedback; entry: QueueReturn; lead: string; barred?: string; isStillOwed?: () => boolean }>;
+export type ReturnAsk = Readonly<{ context: PoolContext; url: string; read: PullFeedback; entry: UnstartedReturn; lead: string; barred?: string; isStillOwed?: () => boolean }>;
 
 /** Why a pull request was not put back, and when a refused ask is made again. */
 export type NotReturned = Readonly<{ why: string; retryAt?: number; claimedAt?: number }>;
@@ -58,8 +61,8 @@ export type ReturnOutcome =
 /** A run's open pull request whose newest removal is looked at: the run, the pull request as the watch read it, the record the run holds for it, and the note of a hold on it. */
 export type RunPull = Readonly<{ entry: Entry; url: string; read: PullFeedback; known: QueueHead | undefined; note: string | null }>;
 
-/** A run's pull request, at a head the board knows, with its newest removal. */
-export type RunRemoval = RunPull & Readonly<{ head: string; removal: QueueRemoval }>;
+/** A run's pull request, at a head the board knows, with its queue as read and its newest removal. */
+export type RunRemoval = RunPull & Readonly<{ head: string; queue: PullQueue; removal: QueueRemoval }>;
 
 /** What looking at it came to: the `record` when it is answered here, or else the run that was read for the removal at `at`, for the queue's machine. */
 export type RunAnswer = Readonly<{ record?: QueueHead; read?: RunRead & Readonly<{ at: number }> }>;

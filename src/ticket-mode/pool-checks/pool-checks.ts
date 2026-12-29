@@ -18,7 +18,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { QUOTED_LINES, readCheckWhenAnswered } from "./check-log-reading.ts";
 import { notOursAnswer } from "./held-check-owners.ts";
 import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
-import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LoggedStep, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
+import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, HeadedWatch, LoggedStep, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
 import type { RedChecks } from "./pool-checks-red.types.ts";
 import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
 import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
@@ -152,25 +152,26 @@ async function answerPull(watched: WatchedPull, known: CheckHead | undefined, fo
  */
 async function answerReds(watch: RedsWatch): Promise<PullAnswer> {
   const { ctx: context, entry, pull, known } = watch;
+  const { head } = pull.read;
+  if (head === null) return UNANSWERED;
   const step = checkStep(known, { on: "watch", read: pull.read, now: context.now() });
   if (step.do === "record-pass" && wroteFlakes({ ctx: context, entry, url: pull.url, step })) return { lines: [], answer: step.record };
   const next = step.do === "record-pass" ? step.otherwise : step;
   if (next.do !== "read-logs" && next.do !== "read-replies") return UNANSWERED;
   const body = await readBodyRed(context, pull.url, pull.read);
   if (body.state === "waiting") return UNANSWERED;
-  return next.do === "read-replies" ? answerUnrelatedReply(watch) : answerRedLogs(watch);
+  return next.do === "read-replies" ? answerUnrelatedReply({ ...watch, head }) : answerRedLogs({ ...watch, head });
 }
 
 
-async function answerRedLogs(watch: RedsWatch): Promise<PullAnswer> {
+async function answerRedLogs(watch: HeadedWatch): Promise<PullAnswer> {
   const { ctx: context, entry, pull, known, foreign } = watch;
   const reds = await foreign(entry, pull.url);
   const fixed = await updateOnFix({ ctx: context, entry, pull, known, reds });
   if (fixed !== null && "answer" in fixed) return fixed;
   const mended = await updateHeld({ ctx: context, entry, pull, known, reds });
   if (mended !== null) return mended;
-  const heldRecord = fixed?.applied === undefined ? known : { ...known!, applied: fixed.applied };
-  return answerFromLogs({ ...watch, reds, heldRecord, why: fixed?.why });
+  return answerFromLogs({ ...watch, reds, heldRecord: fixed?.held ?? known, why: fixed?.why });
 }
 
 async function answerFromLogs(given: LogsRead): Promise<PullAnswer> {
@@ -182,13 +183,12 @@ async function answerFromLogs(given: LogsRead): Promise<PullAnswer> {
   return answerFromRead(given, { outside, checks });
 }
 
-async function answerFromRead({ ctx: context, entry, pull, known, reds, heldRecord, why }: LogsRead, { outside, checks }: RedChecks): Promise<PullAnswer> {
-  const { url, read } = pull;
+async function answerFromRead({ ctx: context, entry, pull, head, known, reds, heldRecord, why }: LogsRead, { outside, checks }: RedChecks): Promise<PullAnswer> {
   const own = checks.filter((check) => check.infrastructure === null);
   const infrastructure = checks.filter((check) => check.infrastructure !== null);
-  const next = withoutAnotherRerun(checkStep(known, { on: "logs", head: read.head!, reds: { own, infrastructure, outside: outside.length }, now: context.now() }), known, read.head!);
-  if (next.do === "hold") return { lines: [], answer: withWhy(await notOursAnswer({ ctx: context, entry, pull, outside, known: heldRecord, reds }), why) };
-  return finish({ entry, url, outside, step: await perform({ ctx: context, entry, known, step: next }), previous: known });
+  const next = withoutAnotherRerun(checkStep(known, { on: "logs", head, reds: { own, infrastructure, outside: outside.length }, now: context.now() }), known, head);
+  if (next.do === "hold") return { lines: [], answer: withWhy(await notOursAnswer({ ctx: context, entry, pull, head, outside, known: heldRecord, reds }), why) };
+  return finish({ entry, url: pull.url, outside, step: await perform({ ctx: context, entry, known, step: next }), previous: known });
 }
 
 async function readChecksNotOutside(context: PoolContext, answered: readonly FailingCheck[], reds: ForeignRedsRead): Promise<ReadCheck[] | null> {
@@ -278,20 +278,20 @@ function rerun(context: PoolContext, checks: readonly ReadCheck[]): Promise<stri
  * are read, and {@link checkStep} reruns them once, rather than leaving the pull request red and unreviewed. A head on which a check ran too long has had its one rerun, whatever the reply says (HEY-278).
  * @param watch the pool's context, the run, the open pull request with what the board read of it, the record the board holds for it at its head, and the checks that fail where the run's files are not
  */
-async function answerUnrelatedReply(watch: RedsWatch): Promise<PullAnswer> {
-  const { ctx: context, entry, pull, known, foreign } = watch;
+async function answerUnrelatedReply(watch: HeadedWatch): Promise<PullAnswer> {
+  const { ctx: context, entry, pull, head, known, foreign } = watch;
   const { url, read } = pull;
-  if (overrunAt(known, read.head) !== undefined) return UNANSWERED;
+  if (overrunAt(known, head) !== undefined) return UNANSWERED;
   if (!(await areRepliesSayingUnrelated(context, entry, pull))) return UNANSWERED;
   const reds = await foreign(entry, url);
   const checks = await readChecksNotOutside(context, checksToAnswer(read), reds);
-  if (checks === null) return unreadReply(context, url, read.head);
-  const step = checkStep(known, { on: "unrelated-reply", head: read.head!, checks, now: context.now() });
+  if (checks === null) return unreadReply(context, url, head);
+  const step = checkStep(known, { on: "unrelated-reply", head, checks, now: context.now() });
   return finish({ entry, url, outside: [], step: await perform({ ctx: context, entry, known, step }) });
 }
 
 /** Leaves the head unanswered with the reply at it not yet read, so the next watch reads both again. It takes the mark on the pull request at `url` and `head` off `context`. */
-function unreadReply(context: PoolContext, url: string, head: string | null): PullAnswer {
+function unreadReply(context: PoolContext, url: string, head: string): PullAnswer {
   context.repliesRead.delete(`${url}@${head}`);
   return UNANSWERED;
 }

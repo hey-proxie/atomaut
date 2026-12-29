@@ -4,6 +4,7 @@
  */
 import { withinTime } from "../../install/time-limit.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
 import { awaitingWork, forgetWorkRequests, recordWorkRequest, recordWorkTickets, settleWork, shareWork, unfiledWork, workRequest } from "../after-merge/work.ts";
@@ -109,11 +110,12 @@ function fileWorkRequests(context: PoolContext, path: string): void {
  */
 function fileWorkRequest(context: PoolContext, path: string, checks: readonly WaitingCheck[]): void {
   const { said } = memoryOf(context);
+  const { writer } = context.settings;
   const ids = checks.map(({ id }) => id);
-  if (context.settings.writer === null) return sayAndMark(said, ids[0], `${ids.join(", ")}: its After-merge line needs work, and this machine names no tickets.writer to file the ticket for it`);
+  if (writer === null) return sayAndMark(said, ids[0], `${ids.join(", ")}: its After-merge line needs work, and this machine names no tickets.writer to file the ticket for it`);
   if (!hasFreeTicketPlace(context)) return;
   const id = freshId(context, "f");
-  const failure = queueBoardRequest(context, { id, requestOf: () => workRequest(checks), queueAfter: queueAfterOf(context) });
+  const failure = queueBoardRequest(context, { id, writer, requestOf: () => workRequest(checks), queueAfter: queueAfterOf(context) });
   if (failure !== null) return sayAndMark(said, `${ids[0]}:queue`, `the ticket for the work ${ids.join(", ")} needs could not be queued, and is tried again at the next refresh: ${failure}`);
   changeChecks(path, (file) => recordWorkRequest(file, ids, id));
 }
@@ -137,9 +139,10 @@ function queueAfterOf(context: PoolContext): QueueAfter | undefined {
 async function readWorkStates(context: PoolContext, path: string): Promise<void> {
   const keys = [...new Set(awaitingWork(loadChecks(path)).flatMap(({ work }) => work.tickets ?? []))];
   if (keys.length === 0 || isReadRecently(context)) return;
-  if (context.source.stateTypes === undefined) return sayAndMark(memoryOf(context).said, "no-states", "this tracker cannot say where a ticket stands, so the After-merge checks that wait on work stay open");
+  const { source } = context;
+  if (!hasFeatures(source, "stateTypes")) return sayAndMark(memoryOf(context).said, "no-states", "this tracker cannot say where a ticket stands, so the After-merge checks that wait on work stay open");
   memoryOf(context).readAt = context.now();
-  const read = await attemptAsync(() => withinTime(context.deps.readMs ?? READ_TIMEOUT_MS, `the tracker's read of the state of ${keys.join(", ")}`, context.source.stateTypes!(keys)));
+  const read = await attemptAsync(() => withinTime(context.deps.readMs ?? READ_TIMEOUT_MS, `the tracker's read of the state of ${keys.join(", ")}`, source.stateTypes(keys)));
   if (read.ok) changeChecks(path, (file) => settleWork(file, read.value, context.now()));
   else log(`the work tickets of the After-merge checks could not be read: ${messageOf(read.error)}`);
 }

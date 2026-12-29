@@ -97,11 +97,17 @@ export function liveProcessSeams(): ProcessSeams {
 
 /** The board user's processes now; none when `/proc` cannot be listed. A process that ends while it is read is left out. */
 function listProcesses(): ProcInfo[] {
-  const boot = orNull(() => Number(/^btime (\d+)$/m.exec(readFileSync("/proc/stat", "utf8"))![1]) * 1000);
+  const boot = orNull(bootTime);
   const pids = orNull(() => readdirSync("/proc").filter((entry) => /^\d+$/.test(entry)).map(Number));
   if (boot === null || pids === null || typeof process.getuid !== "function") return [];
   const own = process.getuid();
   return pids.flatMap((pid) => orNull(() => procInfo(pid, { own, boot })) ?? []);
+}
+
+/** When the machine started, in ms, or null when `/proc/stat` does not say. Throws when it cannot be read. */
+function bootTime(): number | null {
+  const line = /^btime (\d+)$/m.exec(readFileSync("/proc/stat", "utf8"));
+  return line === null ? null : Number(line[1]) * 1000;
 }
 
 /** The fields of `/proc/<pid>/stat` of `pid` that the pass reads, or null when it ended or cannot be read. The fields are counted from the last closing parenthesis, since a name may hold one. */

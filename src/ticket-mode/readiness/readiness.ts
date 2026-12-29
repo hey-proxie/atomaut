@@ -141,11 +141,13 @@ function keep(state: Scorer, key: string, record: ReadinessRecord): void {
 }
 
 function drain(state: Scorer): void {
-  while (!state.slots.full() && state.waiting.length > 0) startScore(state);
+  for (let ticket = nextTicket(state); ticket !== undefined; ticket = nextTicket(state)) startScore(state, ticket);
 }
 
-function startScore(state: Scorer): void {
-  const ticket = state.waiting.shift()!;
+/** The ticket that has waited longest, taken off the wait of `state`, or undefined when none waits or every slot is taken. */
+const nextTicket = (state: Scorer): Ticket | undefined => (state.slots.full() ? undefined : state.waiting.shift());
+
+function startScore(state: Scorer, ticket: Ticket): void {
   const hash = descriptionHash(ticket.description);
   state.slots.take();
   const job: ScoreJob = { ticket, hash, forget: () => state.settling.delete(call) };

@@ -327,6 +327,9 @@ function withAfterMerge(kept: readonly (string | null)[], { before, after }: Par
  * @param to the index past the part's last line
  */
 function lastFilled(kept: readonly (string | null)[], from: number, to: number): number {
-  for (let at = to - 1; at > from; at--) if (kept[at] !== null && kept[at]!.trim() !== "") return at;
+  for (let at = to - 1; at > from; at--) {
+    const text = kept[at];
+    if (text !== null && text.trim() !== "") return at;
+  }
   return from;
 }
