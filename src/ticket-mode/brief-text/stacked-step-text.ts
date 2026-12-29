@@ -29,7 +29,13 @@ const RULES: readonly StepRule[] = [
 const reviewState = (base: StepBase): string => (base.ended === "closed" ? "was in review (it has since been closed without merging)" : "is still in review");
 
 /** The steps `steps` of a plan stacked on `base`, one line each: the pull requests that finished it, and where they stand. */
-const doneLines = (steps: readonly MergedStep[], base: StepBase): string => steps.map((done) => { const { step, of, prs, counted } = done; return `- step ${step} of ${of}${stepState(done, base)}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`; }).join("\n");
+const doneLines = (steps: readonly MergedStep[], base: StepBase): string => steps.map((done) => doneLine(done, base)).join("\n");
+
+/** The line of the step `done` in that list, as seen from `base`. */
+function doneLine(done: MergedStep, base: StepBase): string {
+  const { step, of, prs, counted } = done;
+  return `- step ${step} of ${of}${stepState(done, base)}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`;
+}
 
 /** Where the pull requests `prs` of a step stand, seen from the stacked `base`: closed without merging, still `open`, or merged. */
 function stepState({ prs, open }: MergedStep, base: StepBase): string {
