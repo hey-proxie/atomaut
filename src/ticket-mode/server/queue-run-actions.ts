@@ -3,6 +3,7 @@
  */
 import type { Json } from "../board-routes/local-http.types.ts";
 import { decisionWritingRoute, isDecisionWrite } from "../decisions/decision-writing-route.ts";
+import type { Retried } from "../held-plans/held-plans.types.ts";
 import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { AnswerNotDelivered } from "../pool/pool.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
@@ -31,7 +32,7 @@ export async function queueActionOf({ board, verb, key, body }: QueueActionGiven
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
   if (isDecisionWrite(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
-  const refused = verb === "remove" ? await removeRun({ board, key, body }) : (verb === "retry" ? await retryRun(pool, key) : undefined);
+  const refused = verb === "remove" ? await removeRun({ board, key, body }) : (verb === "retry" ? await retryRoute(board, key) : undefined);
   if (refused !== undefined) return refused;
   await queueMutationOf({ board, verb, key });
   return undefined;
@@ -62,10 +63,15 @@ function whoOf({ who }: Json, recorded: "answer" | "removal"): string | undefine
   return who;
 }
 
-async function retryRun(pool: Board["pool"], key: string): Promise<[number, unknown] | undefined> {
-  const retry = pool.retry;
+/** A person's Retry of the run `key` on `board`: the 409 that says why, the queue with `retried` when a held plan was attached or is to be amended (HEY-589), or undefined for the plain answer. */
+async function retryRoute(board: Board, key: string): Promise<[number, unknown] | undefined> {
+  const retry = board.pool.retry;
   if (retry === undefined) throw new Error("this board takes no retry");
-  return refusalOf(() => retry.call(pool, key));
+  let retried: Retried | undefined;
+  const refused = await refusalOf(async () => { retried = await retry.call(board.pool, key); });
+  if (refused !== undefined || retried === undefined) return refused;
+  board.wake();
+  return [200, { ...queueView(board), retried }];
 }
 
 /** Run `act`: the 409 that says why when it refuses, or undefined when it did what was asked. */

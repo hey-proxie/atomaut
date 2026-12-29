@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { ActRun, ListedSchema } from "./action-tools.test.types.ts";
+import type { ActRun, HeldRetryCase, ListedSchema } from "./action-tools.test.types.ts";
 import { actionTools } from "./action-tools.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, NOW, PR_2017_RUN, queueOf } from "./board/board-cases.test.support.ts";
 import { fakeBoard } from "./board/fake-board.test.support.ts";
@@ -116,6 +116,23 @@ testEach("retry, respond and approve call the card's route and say the run's pha
   const answer = await act(name, { key });
   assert.equal(answer.text, text);
   assert.deepEqual(posts(answer.calls), [{ method: "POST", path: `/api/queue/${key}/${name}`, body: {} }]);
+});
+
+testEach<HeldRetryCase>("HEY-589: retry says what it did with a held plan", [
+  { name: "attached", retried: { path: "attached", why: "The plan stands." }, text: "retried A11-231: its held plan was accepted and is attached, with no planner run; A11-231 is now queued (queued)" },
+  { name: "amended", retried: { path: "amended", why: "a new Decision asks for a re-plan" }, text: "retried A11-231: a planner amends its held plan, because a new Decision asks for a re-plan; A11-231 is now queued (queued)" },
+], async ({ retried, text }) => {
+  const answer = await act("retry", { key: "A11-231" }, { ...ROUTES, "POST /api/queue/A11-231/retry": { ...QUEUED_AGAIN, retried } });
+  assert.equal(answer.text, text);
+});
+
+test("HEY-589: retry gets the time of the model's two tries and a minute more, and respond keeps the client's own limit", async () => {
+  const limits: unknown[] = [];
+  const board = fakeBoard(ROUTES);
+  const tools = actionTools({ board: { ...board, send: (path, body, options) => { limits.push(options?.timeoutMs); return board.send(path, body); } } });
+  await tools.find((each) => each.name === "retry")?.call({ key: "A11-231" });
+  await tools.find((each) => each.name === "respond")?.call({ key: "A11-390" });
+  assert.deepEqual(limits, [300_000, undefined]);
 });
 
 test("a refusal from the board is the board's own sentence, as a tool error", async () => {
