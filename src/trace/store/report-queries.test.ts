@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { aggregate } from "../aggregate/report.ts";
@@ -14,7 +16,7 @@ import { githubEventsOfMerged, githubEventsOfNamed } from "../github-reads/githu
 import { heldForNamed, storedOfGithub } from "../github-reads/trace-github-reading.ts";
 import { mainManagerSpend, managerSpendReading } from "../reports/manager-spend.ts";
 import { buildMap } from "../reports/map.ts";
-import { mapSubjects, readRowStore } from "../reports/report-reading.ts";
+import { mapSubjects, ofMap, readRowStore, readSourcesStore } from "../reports/report-reading.ts";
 import { heldTotalsOf, subjectsOf } from "../reports/trace-row-report.ts";
 import { wakeCache } from "../reports/wake-cache.ts";
 import { costBy, eventsForRow, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "../store.ts";
@@ -103,6 +105,53 @@ test("the map is the same page, and the events it asks for are not the whole sto
   assert.deepEqual([ids.has("turn:after"), ids.has("turn:after-same-time"), ids.has("turn:later"), ids.has("turn:other-row")], [true, true, false, false], "the turns of the millisecond after the compaction, and none past it");
   assert.equal(selected.length, ids.size, "each event once");
   assert.match(page(whole), /1× \$0\.0/, "positive control: the compaction loop is priced");
+});
+
+test("the turn after a compaction is read though nothing else of the compaction's session is about a row of the map", () => {
+  const store = join(temporaryDirectory("report-queries-compaction-"), "events.ndjson");
+  writeFileSync(store, [base("compaction:alone", "compaction", { at: at(1), row: 9001, session: "s" }), turn("turn:elsewhere", 2, { row: 7777, session: "s" })].map(lineOf).join(""));
+  using index = openTraceIndex(store);
+  assert.deepEqual(mapEvents(index, { rows: [9001], prs: [] }).map((event) => event.id), ["compaction:alone", "turn:elsewhere"]);
+});
+
+test("the map asks for the rows its own repository merged and the pull requests that close them, and none another repository merged", () => {
+  const pulls = [PULLS[0], { ...PULLS[0], number: 8, body: "Closes o/other#9002" }, { ...PULLS[0], number: 9, body: "Closes o/r#9003" }, { ...PULLS[0], number: 10, body: "" }] as unknown as PullRequest[];
+  assert.deepEqual(mapSubjects(pulls, ROW_REPO, WINDOW), { rows: [9001, 9003], prs: [5, 9] });
+});
+
+const MERGED_PULL = {
+  number: 5, body: "Closes #9001", created_at: new Date(at(22)).toISOString(), merged_at: new Date(at(30)).toISOString(), updated_at: new Date(at(30)).toISOString(), user: { login: "someone" }, head: { sha: "abcdef0123" },
+};
+
+/** What `gh api -i` answers for the map's reading: the first path that matches names the answer, and any other path is the one merged pull request. */
+const GH_ANSWERS: [RegExp, unknown][] = [[/\/pulls$/, [MERGED_PULL]], [/check-runs/, { check_runs: [] }], [/\/(?:timeline|reviews|issues|comments|files|commits)$/, []]];
+
+const answerGh: StandIn = ({ args }) => ({ stdout: ghReply(args) });
+
+/**
+ * The reply of one `gh api -i` call.
+ * @param commandArguments what `gh` was started with
+ */
+function ghReply(commandArguments: readonly string[]): string {
+  const path = commandArguments.find((word) => word.startsWith("repos/")) ?? "";
+  const [, body] = GH_ANSWERS.find(([pattern]) => pattern.test(path)) ?? [null, MERGED_PULL];
+  return `HTTP/2.0 200 OK\nX-Ratelimit-Resource: core\nX-Ratelimit-Remaining: 5000\n\n${JSON.stringify(body)}`;
+}
+
+test("what `--map` reads after GitHub is what draws the same page as the whole store", () => {
+  const { store } = bothWays();
+  const declaration = { code: [{ repo: ROW_REPO }], tracker: [{ repo: ROW_REPO }], dora: [] } as unknown as Parameters<typeof readSourcesStore>[0]["declaration"];
+  const reading = { storePath: store, select: ofMap, declaration, rowRepo: ROW_REPO, since: T0, now: NOW, budget: 100 };
+  const read = answeringProgramsSync(answerGh, () => readSourcesStore(reading));
+  const page = (events: TraceEvent[]) => buildMap({ events: priced(events), pulls: read.github.pulls, rowRepo: ROW_REPO, window: WINDOW, generatedAt: NOW });
+  assert.equal(read.github.pulls.length, 1, "positive control: the listing answered");
+  const whole = page(readStore(store));
+  assert.equal(page(read.events), whole);
+});
+
+test("a deferral with no start time is held from when it was written", () => {
+  const held = [base("deferral:no-start", "deferral", { at: at(5) })];
+  assert.equal(heldTotalsOf(held).deferrals.earliest, at(5));
 });
 
 test("one row's events, its waterfall subjects and the text footer are the same", () => {
@@ -220,7 +269,7 @@ function fixtureStore(): string {
     index.upsert(EVENTS);
     index.upsert([turn("turn:other-row", 21, { row: 8001, session: "worker-8000", transcript: "t-8000" }), turn("turn:row", 11, { row: 9001, wakeId: "wake:asked", cause: "ready-row-unclaimed", tokens: tokens(70) })]);
   }
-  appendFileSync(store, [EVENTS[0], EVENTS[2], base("api:1", "api_request", { at: at(16), source: "otel", querySource: "compact" }), turn("turn:received", 33, { rows: [9001] }), ghCall("gh-call:received", 34)].map(lineOf).join(""));
+  appendFileSync(store, [EVENTS[0], EVENTS[2], base("api:1", "api_request", { at: at(16), source: "otel", querySource: "compact" }), turn("turn:received", 33, { rows: [9001] }), ghCall("gh-call:received", 34), EVENTS.find((event) => event.id === "gh-call:row") as TraceEvent].map(lineOf).join(""));
   return store;
 }
 

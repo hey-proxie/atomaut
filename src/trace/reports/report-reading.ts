@@ -29,7 +29,7 @@ export const ofMap: ReportSelection = (index, { pulls, rowRepo, window }) => map
 export function mapSubjects(pulls: PullRequest[], rowRepository: string, window: TimeWindow): Subjects {
   const rows = mergedRows(pulls, window, rowRepository).map((entry) => entry.row);
   const wanted = new Set(rows);
-  const prs = pulls.filter((pull) => rowsClosedBy(pull.body ?? "", rowRepository).some((row) => wanted.has(row))).map((pull) => pull.number);
+  const prs = pulls.filter((pull) => rowsClosedBy(pull.body, rowRepository).some((row) => wanted.has(row))).map((pull) => pull.number);
   return { rows, prs };
 }
 
