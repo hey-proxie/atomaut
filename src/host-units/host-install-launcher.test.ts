@@ -21,7 +21,9 @@ import { after, test } from "node:test";
 
 import { parseHostConfig } from "../host/host-config.ts";
 import { shimTextFor } from "../install/shell-command/launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../install/shell-command/shell-command.ts";
+import { readShellCommand, realShellDependencies } from "../install/shell-command/shell-command.ts";
+import { shellContext } from "../install/shell-command/shell-command/context.ts";
+import { judgeShellCommand } from "../install/shell-command/shell-command/verdict.ts";
 import { currentLink } from "../install/tool-copy/tool-versions.ts";
 import { didUpdate } from "../install/update.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";

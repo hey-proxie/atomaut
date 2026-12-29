@@ -22,7 +22,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
+import { herdrRefusal, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
+import { agentStartArguments } from "../../herdr-agents/agent-start.ts";
+import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
+import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";

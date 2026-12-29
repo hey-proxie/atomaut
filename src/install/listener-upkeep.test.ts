@@ -15,7 +15,7 @@ import { unitFor } from "./service.ts";
 import type { UpdateDependencies } from "./update/index.types.ts";
 import { stubServices } from "./update/update-fixture.ts";
 import { runUpkeep } from "./update/upkeep.ts";
-import { listenerWiring } from "./update/wiring.ts";
+import { listenerWiring } from "./update/wiring/service-upkeep.ts";
 
 const BARE = { schema: 1, clones: {} };
 const VOICE = { clones: { app: "/tmp/app" }, tickets: { messaging: { provider: "voice" } } };

@@ -42,8 +42,8 @@ substituteCodeHost(createFakeCodeHost());
 const { createWrapper } = await import("../../../plugins/github/wrapper.ts");
 /** The GitHub plugin's wrapper, reading its template from disk (A11-160: the renderer is the plugin's). */
 const githubWrapper = () => createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
-const { HostConfigRefusal, hostConfigPath, leadsWorkspacesText, parseHostConfig, parseUnitsDeclaration, readUnitsDeclaration, renderTemplate, renderedName, templateValues } =
-  await import("../../host/host-config.ts");
+const { HostConfigRefusal, hostConfigPath, parseHostConfig, parseUnitsDeclaration, readUnitsDeclaration, templateValues } = await import("../../host/host-config.ts");
+const { leadsWorkspacesText, renderTemplate, renderedName } = await import("../../host-config/unit-templates.ts");
 
 /** a11ign's host values, RECORDED: what the templates are rendered from, with no `tool` (the cut, #2974): the tool form is asserted in `host-tool-install.test.ts`. */
 const A11IGN_TEXT = readFileSync(join(FIXTURES, "a11ign-host.json"), "utf8");
@@ -56,8 +56,8 @@ const TOOL_SRC = fileURLToPath(new URL("../../", import.meta.url));
 /** A home-directory path, however it continues: what "the tool names a host" means in text. */
 const HOME_LITERAL = /\/home\/[A-Za-z_][\w.-]*/;
 
-/** The three files of the tool's own source this row edited, and every entry of the tool's host directory. */
-const TOOL_SOURCES = ["host-units/unit-install-passes.ts", "host/host-config.ts", "board-snapshot/on-disk/snapshot-directory.ts"];
+/** The files of the tool's own source this row edited (the host settings are in three parts), and every entry of the tool's host directory. */
+const TOOL_SOURCES = ["host-units/unit-install-passes.ts", "host/host-config.ts", "host-config/host-assembly.ts", "host-config/unit-templates.ts", "board-snapshot/on-disk/snapshot-directory.ts"];
 /** The wrapper's template and its renderer are the GitHub plugin's since A11-160, and are still the tool's own files that name no host. */
 const PLUGIN_SOURCES = ["wrapper/gh", "wrapper.ts"].map((name) => fileURLToPath(new URL(`../../../plugins/github/${name}`, import.meta.url)));
 /** The scripts that run `gh` are the GitHub plugin's since A11-160 (step 9): `plugins/github/host/`, beside no unit, and still the tool's own files that name no host. */
@@ -67,7 +67,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 test("#2620: no home-directory literal remains in the tool's sources, its templates or its scripts", () => {
   const files = toolFiles();
-  assert.equal(files.length, 3 + 2 + 37, "POSITIVE CONTROL: forty-two files are scanned (three sources, the wrapper's template and its renderer, which are the GitHub plugin's since A11-160, thirty-seven host entries --the temporary folder's age-out pair, HEY-478, the event receiver's socket, HEY-414, the compile cache janitor's pair, HEY-320, the event receiver's funnel, a11ign/a11ign#5197, the after-crash unit's service, a11ign#5127, the trace store's clock pair, a11ign/agent-org#498, the two chairman-watch templates, #2901, the listener's, #2907, the atomaut launcher, #3532, the weekly report's pair and script, a11ign/a11ign#3627, the trace pages' pair, a11ign/a11ign#3515, the trace pages' server, a11ign/agent-org#1159, the /tmp janitor's pair and tmpfiles rule, a11ign/a11ign#3849, the OTel receiver's service, a11ign/a11ign#4071, and the kernel reboot's pair, a11ign/a11ign#4053, and the daily confidence reading's pair, a11ign/a11ign#4885, the GitHub event receiver's service, agent-org#980, and the daily manager-spend reading's pair and script, agent-org#912, included), so an emptiness below is not a scan of nothing, the `claude` seat wrapper, a11ign#4823");
+  assert.equal(files.length, 5 + 2 + 37, "POSITIVE CONTROL: forty-four files are scanned (five sources, the wrapper's template and its renderer, which are the GitHub plugin's since A11-160, thirty-seven host entries --the temporary folder's age-out pair, HEY-478, the event receiver's socket, HEY-414, the compile cache janitor's pair, HEY-320, the event receiver's funnel, a11ign/a11ign#5197, the after-crash unit's service, a11ign#5127, the trace store's clock pair, a11ign/agent-org#498, the two chairman-watch templates, #2901, the listener's, #2907, the atomaut launcher, #3532, the weekly report's pair and script, a11ign/a11ign#3627, the trace pages' pair, a11ign/a11ign#3515, the trace pages' server, a11ign/agent-org#1159, the /tmp janitor's pair and tmpfiles rule, a11ign/a11ign#3849, the OTel receiver's service, a11ign/a11ign#4071, and the kernel reboot's pair, a11ign/a11ign#4053, and the daily confidence reading's pair, a11ign/a11ign#4885, the GitHub event receiver's service, agent-org#980, and the daily manager-spend reading's pair and script, agent-org#912, included), so an emptiness below is not a scan of nothing, the `claude` seat wrapper, a11ign#4823");
   const offenders = files.filter((file) => HOME_LITERAL.test(readFileSync(file, "utf8")));
   assert.deepEqual(offenders, [], "each of these names a host path the tool must read from host.json instead");
 });

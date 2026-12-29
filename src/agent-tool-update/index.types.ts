@@ -1,4 +1,4 @@
-import type { TOOLS } from "./host-seams.ts";
+import type { TOOLS } from "./host-seams/tool-names.ts";
 
 /** One of the three tools the command moves. */
 export type Tool = (typeof TOOLS)[number];

@@ -5,7 +5,8 @@
  */
 import type { readAgents } from "../../agents/herdr-agents.ts";
 import { describe } from "../../host/hang-settings.ts";
-import { homeHostConfig, readUnitsDeclaration, renderedName } from "../../host/host-config.ts";
+import { homeHostConfig, readUnitsDeclaration } from "../../host/host-config.ts";
+import { renderedName } from "../../host-config/unit-templates.ts";
 import { hostModeOf } from "../../host-units/host-mode.ts";
 import type { Act, DrainDependencies, PollState, PollStep, RebootHost, StillStopped } from "./reboot-drain.types.ts";
 

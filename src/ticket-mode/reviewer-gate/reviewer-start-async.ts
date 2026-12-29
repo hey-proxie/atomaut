@@ -8,7 +8,9 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { closedNoteAsync, firstLine, herdrRunAsync, openPaneAsync, programFailure } from "../../agents/herdr-agents.ts";
+import { firstLine, herdrRunAsync, programFailure } from "../../agents/herdr-agents.ts";
+import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
+import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";

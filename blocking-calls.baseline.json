@@ -49,7 +49,6 @@
     "plugins/voice/queue/queue.ts": 2,
     "plugins/voice/queue/reply-file.ts": 1,
     "src/accounts/account-limit-message.ts": 4,
-    "src/accounts/token-audit.ts": 2,
     "src/compile-cache/status.ts": 8,
     "src/crash-recover-program.ts": 19,
     "src/crash-recover/git-repair.ts": 8,
