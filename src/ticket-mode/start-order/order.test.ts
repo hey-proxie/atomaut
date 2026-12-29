@@ -8,7 +8,8 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { startPlaces } from "./start-place.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 15, 10);

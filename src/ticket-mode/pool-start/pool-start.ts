@@ -10,7 +10,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { nothingToOffer, startDueShortRuns, startWaitingRuns, withStarting } from "../short-run-turn/start.ts";
 import type { Starters } from "../short-run-turn/start.types.ts";

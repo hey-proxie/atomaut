@@ -16,7 +16,8 @@ import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
-import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
+import { emptyQueue, loadQueue, saveQueue, writerToStart } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { LIST_FIELDS } from "../queue-view/queue-view.ts";
 import { dropLoginHeld, hasLoginHold, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
 

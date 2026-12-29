@@ -8,7 +8,8 @@ import { fillFiguresOf, newFillState, runFiguresOf } from "../instance-health/he
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
-import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "../queue-store/queue.ts";
+import { queueWriter, writerOf } from "../queue-store/queue.ts";
+import { ALLOWANCE_GRACE_MS } from "../queue-store/queue/allowance-hold.ts";
 import type { BlockersSwitch, HostLoad } from "./pool-figures.types.ts";
 import { deliberateHold } from "./pool-start.ts";
 

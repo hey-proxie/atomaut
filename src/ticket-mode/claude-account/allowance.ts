@@ -1,7 +1,7 @@
 // @ts-check
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { isStillSpent } from "../queue-store/queue.ts";
+import { isStillSpent } from "../queue-store/queue/allowance-hold.ts";
 import type { AllowanceRead, RunSeen } from "./allowance.types.ts";
 import { paneAllowance } from "./allowance/limit-menu.ts";
 import { CLEAR } from "./allowance/read-results.ts";

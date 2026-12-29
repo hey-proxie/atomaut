@@ -10,7 +10,7 @@ import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { isSlotFree } from "../queue/slot-free-wait.ts";
-import { isStartable } from "../queue-store/queue.ts";
+import { isStartable } from "../queue-store/queue/held-back.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { startKindOf } from "../start-order/order.ts";
 import type { StartKind } from "../start-order/order.types.ts";

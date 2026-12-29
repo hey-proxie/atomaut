@@ -6,7 +6,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";
 import type { PullHead, ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import type { BaseOptions, RunFields } from "./stack-wait.types.ts";
 
 const REPO = "agent-org";

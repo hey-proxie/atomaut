@@ -7,7 +7,7 @@ import { log, runMembers, updateEach } from "../../pool/pool-state.ts";
 import { offerToAgentAsync } from "../../pool-resume/pool-resume.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../../queue/queue-entries-and-outcomes.ts";
-import { isStillSpent } from "../../queue-store/queue.ts";
+import { isStillSpent } from "../../queue-store/queue/allowance-hold.ts";
 import type { ResumeDue, RunSeen } from "../allowance.types.ts";
 import { cancelLimitMenu } from "./limit-menu.ts";
 import { remember } from "./remember.ts";
