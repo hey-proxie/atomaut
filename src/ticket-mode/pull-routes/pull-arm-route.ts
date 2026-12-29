@@ -28,7 +28,7 @@ import type { StackMergeFacts } from "../../plugins/contracts/code-host/merge-qu
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
-import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
+import { commonRefusal, whoOf } from "../board-routes/tracker-write-route/request-checks.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { askHoldLine, withAsks } from "../merge-holds/ask.ts";
 import { holdChanges, purposeHoldLine } from "../merge-holds/decide.ts";

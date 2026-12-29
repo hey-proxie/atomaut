@@ -4,7 +4,7 @@ import type { ClosedWork } from "../../plugins/contracts/code-host/pull-reads.ty
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
+import { commonRefusal, whoOf } from "../board-routes/tracker-write-route/request-checks.ts";
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
