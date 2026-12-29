@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HostLook } from "../../suite-slots/parked-lease.types.ts";
+import { SLOT_DIR_ENV } from "../../suite-slots/suite-slot-record.ts";
 import { hostSample } from "../../ticket-mode/host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
@@ -19,6 +20,16 @@ const environmentOf = (file: string, lease: string | undefined): BoardEnvironmen
 
 /** The environment of a run that has a lease where no board listens: it starts unless this machine is under pressure or short of its floor, or at once when no other suite runs. */
 export const noBoard = (): BoardEnvironment => environmentOf(hostFile().file, `${LEASE_PID}:check`);
+
+/**
+ * Give this process a slot folder that no other test file writes to, and answer it. All the files of an rstest run share one, and since no count keeps their suites from running at once (HEY-552), a file that
+ * asserts that the folder's slots are free needs its own.
+ */
+export function ownSlotFolder(): string {
+  const folder = temporaryDirectory("suite-slots-");
+  process.env[SLOT_DIR_ENV] = folder;
+  return folder;
+}
 
 /** A look at a calm made-up host with memory to spare, for a run that no board answers: a test is not held by this machine's figures. */
 export const calmLook = async (): Promise<HostLook> => ({ sample: hostSample(), state: { state: "calm", why: "made up", quiet: 0 } });

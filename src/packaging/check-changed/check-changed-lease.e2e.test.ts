@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { memoryLimit } from "../../../scripts/memory-limit.ts";
 import { budgetWorkers } from "../../../scripts/test-workers.ts";
+import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { startLeased } from "../../suite-slots/leased-start.ts";
@@ -118,7 +119,13 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   await until("the lease to be given back", () => checked.desk.leases().length === 0);
 });
 
-for (const [how, environment] of [["a budget run", { ATOMAUT_BUDGET_RUN: "999999999:outer" }], ["a budget run of an earlier release", { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_RUN: undefined }]] as const) {
+/**
+ * A run of an earlier release's `budget run` has no lease to ask the board with, so this machine's figures decide when its suite starts (HEY-552). Memory figures that cannot be read hold nothing back: a test is
+ * not held by the pressure this machine is under.
+ */
+const OF_AN_EARLIER_RELEASE = { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_RUN: undefined, [MEMINFO_ENV]: "/dev/null" };
+
+for (const [how, environment] of [["a budget run", { ATOMAUT_BUDGET_RUN: "999999999:outer" }], ["a budget run of an earlier release", OF_AN_EARLIER_RELEASE]] as const) {
   test(`started inside ${how}, it books nothing again`, async () => {
     const checked = await check({ environment });
     await checked.seenByStub();

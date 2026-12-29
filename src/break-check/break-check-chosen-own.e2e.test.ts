@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { servedBoard } from "../packaging/suite-slots/suite-board.test.support.ts";
+import { ownSlotFolder, servedBoard } from "../packaging/suite-slots/suite-board.test.support.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
@@ -11,13 +11,14 @@ const manifest = (most: number): string => JSON.stringify({ atomaut: { breakChec
 const VALUES = "export const one = 1;\nexport const two = 2;\n";
 /** Passes whatever the sources say, so every fault that is tried gets a row. */
 const COMMAND = ["--", "node", "-e", ""];
-restoreAfterEach("CI", SLOT_ENV, "ATOMAUT_HOST", "ATOMAUT_TICKET_HOST", "ATOMAUT_BUDGET_RUN", "ATOMAUT_BUDGET_JOBS");
+restoreAfterEach("CI", SLOT_ENV, SLOT_DIR_ENV, "ATOMAUT_HOST", "ATOMAUT_TICKET_HOST", "ATOMAUT_BUDGET_RUN", "ATOMAUT_BUDGET_JOBS");
 
-/** Another run's suite holds a slot of the run's own folder, and the board this process asks has no room for one more. */
+/** Another run's suite holds a slot of a folder of this file's own, and the board this process asks has no room for one more. */
 async function busyHost() {
   assert.ok(process.env[SLOT_DIR_ENV] !== undefined && slotDirectory() !== slotDirectory({}), `this test would take a slot of the host: ${SLOT_DIR_ENV} is not the run's own`);
   delete process.env.CI;
   Reflect.deleteProperty(process.env, SLOT_ENV);
+  ownSlotFolder();
   const board = await servedBoard();
   for (const [name, value] of Object.entries(board.env)) {
     if (value === undefined) Reflect.deleteProperty(process.env, name);
