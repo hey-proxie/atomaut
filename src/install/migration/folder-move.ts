@@ -2,13 +2,15 @@
  * THE MOVE OF A FOLDER THAT OTHERS STILL NAME (HEY-280, ADR 0025): the tool home and the state directories took the tool's name, and live runs, git worktrees, queue entries and the update itself hold
  * absolute paths into the old ones. So a moved folder leaves a symbolic link at its old path, and every such path still reaches the same files.
  *
- * THE LINK IS PREPARED BESIDE THE FOLDER (`<old>.moved-link`) before the rename and renamed into place after it, so nothing recreates the old folder in between for longer than one rename takes, and a move that
- * is killed there leaves the prepared link, by which the next run knows to finish it.
+ * THE LINK IS PREPARED BESIDE THE FOLDER (`<old>.moved-link`) before the rename, and a move that is killed before the link is at the old path leaves the prepared one, by which the next run knows to finish it. The
+ * link at the old path is MADE, not renamed there: a rename would replace a file a live run has written in the meantime, where making a link is refused and the file is set aside (HEY-569).
  *
  * A FOLDER THAT IS NOT MOVED IS STILL FOUND: the release that runs next reads the new path, so a link there points back at the old folder. The next update reads that link as "not moved yet".
  *
  * NOTHING IS DELETED. When both folders stand and the old one holds only what a process with an old path wrote after the move, it is set aside inside the new one. Any other pair is left alone and said, because
  * merging two folders is not a guess to make.
+ *
+ * A state directory's ENTRIES move the same way, one at a time (HEY-569), and an entry may be a file, so what is set aside of one goes beside it.
  */
 import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -61,12 +63,12 @@ function finishCutShort(folder: FolderPaths): void {
   const { old, next } = folder;
   const link = preparedLink(old);
   if (!isLinkTo(link, next)) return;
-  if (isPresent(old) || !isPresent(next)) rmSync(link);
-  else renameSync(link, old);
+  if (!isPresent(old) && isPresent(next)) symlinkSync(next, old, "dir");
+  rmSync(link);
 }
 
 /** Move the whole `folder` to its new path; when it cannot be moved, say so on `warn`, leave it and link the new path to it. */
-function moveWhole(folder: FolderPaths, warn: Warn): string[] {
+function moveWhole(folder: MovableFolder, warn: Warn): string[] {
   const { old, next } = folder;
   const moved = attempt(() => {
     if (isLinkTo(next, old)) rmSync(next);
@@ -79,8 +81,8 @@ function moveWhole(folder: FolderPaths, warn: Warn): string[] {
 }
 
 /** Set what stands at the old path of `folder` aside in the new one, under a name of its own; a refusal is said on `warn`. */
-function setAside(folder: FolderPaths, warn: Warn): string[] {
-  const aside = asideIn(folder);
+function setAside(folder: MovableFolder, warn: Warn): string[] {
+  const aside = asidePathOf(folder);
   const moved = attempt(() => renameLeavingLink(folder, aside));
   if (moved.ok) return [`set what was left in ${folder.old} aside in ${aside}`];
   warn(`atomaut update: what was left in ${folder.old} was not set aside in ${aside}: ${messageOf(moved.error)}`);
@@ -88,7 +90,7 @@ function setAside(folder: FolderPaths, warn: Warn): string[] {
 }
 
 /** Rename the old path of `folder` to `to`, with the link to the new one prepared beside it. A rename that is refused takes the prepared link away again. THROWS what the filesystem refuses. */
-function renameLeavingLink(folder: FolderPaths, to: string): void {
+function renameLeavingLink(folder: MovableFolder, to: string): void {
   const link = preparedLink(folder.old);
   symlinkSync(folder.next, link, "dir");
   const renamed = attempt(() => renameSync(folder.old, to));
@@ -103,17 +105,20 @@ function renameLeavingLink(folder: FolderPaths, to: string): void {
 const preparedLink = (old: string): string => `${old}.moved-link`;
 
 /**
- * Put the prepared `link` at the old path of `folder`. A live run can recreate the old folder in the moment since it was renamed, and a link cannot replace a folder: what the run wrote is set aside, and the
- * link tried once more. THROWS what the filesystem refuses.
+ * Put a link at the old path of `folder` and drop the prepared `link`. A live run can recreate what stood there in the moment since it was renamed: what the run wrote is set aside, and the link tried once
+ * more. THROWS what the filesystem refuses.
  */
-function placeLink(folder: FolderPaths, link: string): void {
-  if (attempt(() => renameSync(link, folder.old)).ok) return;
-  if (isPresent(folder.old)) renameSync(folder.old, asideIn(folder));
-  renameSync(link, folder.old);
+export function placeLink(folder: MovableFolder, link: string): void {
+  const place = () => symlinkSync(folder.next, folder.old, "dir");
+  if (!attempt(place).ok) {
+    if (isPresent(folder.old)) renameSync(folder.old, asidePathOf(folder));
+    place();
+  }
+  rmSync(link);
 }
 
-/** A name in the new path of `folder` for what is set aside from the old one. */
-const asideIn = (folder: FolderPaths): string => join(folder.next, `left-in-old-${nameStamp()}`);
+/** Where what is set aside from the old path of `folder` goes. */
+const asidePathOf = (folder: MovableFolder): string => folder.asideIn?.() ?? join(folder.next, `left-in-old-${nameStamp()}`);
 
 /**
  * Make a folder that was not moved reachable at its new path, when nothing is there: without it the release that runs next starts on an empty folder. A link the filesystem refuses is passed over, because
@@ -138,7 +143,7 @@ export const hasMoved = (folder: FolderPaths): boolean => !isPresent(folder.old)
 const isPresentAtNext = (folder: FolderPaths): boolean => isPresent(folder.next) && !isLinkTo(folder.next, folder.old);
 
 /** Whether `path` is a link whose own target, not what that target leads to, is `target`. */
-function isLinkTo(path: string, target: string): boolean {
+export function isLinkTo(path: string, target: string): boolean {
   const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
   return isLink && resolve(dirname(path), readlinkSync(path)) === target;
 }

@@ -24,8 +24,8 @@ type CliHome = ReturnType<typeof cliHome>;
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
   const directory = temporaryDirectory("freshness-cli-home-");
-  mkdirSync(join(directory, ".cache", "atomaut"), { recursive: true });
-  writeFileSync(join(directory, ".cache", "atomaut", "wake-ledger"), "");
+  mkdirSync(join(directory, ".local", "state", "atomaut"), { recursive: true });
+  writeFileSync(join(directory, ".local", "state", "atomaut", "wake-ledger"), "");
   mkdirSync(join(directory, ".claude", "projects", "-proj"), { recursive: true });
   const transcript = join(directory, ".claude", "projects", "-proj", "worker.jsonl");
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
@@ -55,7 +55,7 @@ test("`--ingest` adds the turn, a second run adds nothing, it prints one report 
 
 test("HEY-249: `--ingest` keeps its own peak memory for the next lease, and `--freshness` keeps none", async () => {
   const fakeHome = cliHome();
-  const file = join(fakeHome.dir, ".cache", "atomaut", "trace-memory-ingest-indexed.json");
+  const file = join(fakeHome.dir, ".local", "state", "atomaut", "trace-memory-ingest-indexed.json");
   await fakeHome.run("--freshness");
   assert.equal(existsSync(file), false);
   const ingest = await fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z");
@@ -86,7 +86,7 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
 
   const unreadable = [
     { source: "gh call ledger", path: (directory: string) => join(directory, "workers", "gh", "gh-calls.tsv") },
-    { source: "deferral log", path: (directory: string) => join(directory, ".cache", "atomaut", DEFERRAL_LOG_FILE) },
+    { source: "deferral log", path: (directory: string) => join(directory, ".local", "state", "atomaut", DEFERRAL_LOG_FILE) },
   ];
   for (const failing of unreadable) await assertCountedAsFailed(failing, cliHome(), since);
 });

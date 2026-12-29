@@ -76,7 +76,7 @@ function claim(home: string, row: number) {
 
 test("`row-claim claim` as a process records the spare's row, and refuses its second one with exit 1", () => {
   const home = mkdtempSync(join(DIR, "home-"));
-  const registry = sparePathsFrom(join(home, ".cache/atomaut/wake-ledger")).registry;
+  const registry = sparePathsFrom(join(home, ".local/state/atomaut/wake-ledger")).registry;
   mkdirSync(dirname(registry), { recursive: true });
   writeFileSync(registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
 

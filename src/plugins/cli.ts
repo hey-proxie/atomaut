@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { defaultStateDirectory } from "../host/default-state-directory.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import type { ListenerWanted } from "../messaging/listener-wanted.types.ts";
@@ -231,7 +232,7 @@ export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettin
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
   if (!doesReadConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
-  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: defaultStateDirectory(homedir()), pick: "assigned" });
   const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, dependencies);
   return {
     machineName,

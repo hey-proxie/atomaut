@@ -1,8 +1,8 @@
 /**
  * Runs the onboard steps of the bundled plugins the host enables, in block order, and says what each came to: its own lines, and its line in setup words.
  */
-import { join } from "node:path";
 
+import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
@@ -244,7 +244,7 @@ function refuseRefusedPlugins(result: LoadResult): void {
  * @param dependencies the session's dependencies
  */
 function pluginDependenciesOf({ host, clones }: PluginDependencyInput, dependencies: Session): PluginDependencies {
-  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(dependencies.home, ".local", "state", "atomaut");
+  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : defaultStateDirectory(dependencies.home);
   return { env: dependencies.env, stateDir: stateDirectory, log: (line) => dependencies.say.note(line), fetch: (input, init) => dependencies.fetch(input, init),
     exec: dependencies.exec, execAsync: (file, commandArguments, options) => Promise.resolve(dependencies.exec(file, commandArguments, options)), readFile: dependencies.readFile, mode: realMode, probe: realProbe, messaging: messagingHelpers(), pick: "assigned", clones, policy: corePolicy(),
     publishing: publishingHelpers(), reviewing: gateHelpers(), rows: coreRowsHelpers, place: realPlace };

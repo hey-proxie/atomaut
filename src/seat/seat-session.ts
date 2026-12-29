@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { defaultStateDirectory } from "../host/default-state-directory.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import type { HostFileReader, HostFileWithStateDirectory, HostFileWithTickets, SeatSessionSeams } from "./seat-session.types.ts";
 
@@ -95,7 +96,7 @@ export function liaisonTranscripts({ env: environment = process.env, read = (pat
   const host = parsedHostFile(path, read) as HostFileWithStateDirectory;
   if (!hasBoard(host)) return undefined;
   const home = environment.HOME ?? "";
-  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "atomaut");
+  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : defaultStateDirectory(home);
   return join(environment.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects", claudeProjectFolder(join(stateDirectory, "liaison")));
 }
 

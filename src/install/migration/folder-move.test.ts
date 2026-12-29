@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { moveFolder } from "./folder-move.ts";
+import { moveFolder, placeLink } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
@@ -119,4 +119,16 @@ test("HEY-280: when the tool home's move was killed before its link, the host fi
   assert.equal(readlinkSync(home.old), home.next);
   assert.equal(lstatSync(state.old).isDirectory(), true, "a declared state directory stays");
   assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state.old);
+});
+
+test("HEY-569: a file a live run writes at the old path before the link is there is set aside, not replaced by the link", () => {
+  const root = temporaryDirectory("folder-move-race-");
+  const [old, next, aside] = [join(root, "old"), join(root, "next"), join(root, "aside")];
+  writeFileSync(next, "moved");
+  writeFileSync(old, "written since the rename");
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  placeLink({ old, next, what: "file", isLeftover: () => false, isWrittenOutside: () => false, asideIn: () => aside }, `${old}.moved-link`);
+  assert.equal(readFileSync(aside, "utf8"), "written since the rename");
+  assert.equal(readlinkSync(old), next);
+  assert.equal(existsSync(`${old}.moved-link`), false);
 });

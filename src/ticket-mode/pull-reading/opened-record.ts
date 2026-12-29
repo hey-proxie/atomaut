@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
+import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 import type { BashOutput, OpenedPull, OpenedRecord, RecordText } from "./opened-record.types.ts";
 
@@ -53,7 +54,7 @@ export function recordOpenedPull(ticketDirectory: string, pull: OpenedPull): voi
 }
 
 /** The board's own state directory on this machine: where a test must never write. The account's home, not `HOME`, which a test run replaces (A11-587). */
-const liveStateDirectory = (): string => join(userInfo().homedir, ".local", "state", "atomaut");
+const liveStateDirectory = (): string => defaultStateDirectory(userInfo().homedir);
 
 /** Whether `path` is the live state directory or inside it. */
 function isInsideLiveState(path: string): boolean {

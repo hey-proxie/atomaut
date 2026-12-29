@@ -46,7 +46,7 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
   });
   assert.equal(run.status, 0, run.stderr);
   const { reviewerState, declared } = JSON.parse(run.stdout) as ReviewerStateReport;
-  assert.notEqual(reviewerState, join(home, ".cache", "atomaut"));
+  assert.notEqual(reviewerState, join(home, ".local", "state", "atomaut"));
   assert.equal(reviewerState, declared);
   assert.ok(reviewerState.startsWith(`${tmpdir()}${sep}`), `${reviewerState} is under the temp directory`);
 });
@@ -62,7 +62,7 @@ test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's 
   };
   const madeUp = temporaryDirectory("test-host-made-up-home-");
   assert.equal(reviewerStateWith({}), stateDirectoryOf(process.env.ATOMAUT_HOST ?? ""));
-  assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "atomaut"));
+  assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".local", "state", "atomaut"));
 });
 
 test("a machine that signs every commit, with a signer that fails, still lays the fixture", () => {

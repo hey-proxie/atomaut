@@ -25,6 +25,11 @@ was left half-way is finished by the next update, from wherever it stopped.
    because the update may be running in it. herdr keeps its old unit while it holds live runs. An update you run inside an old unit, such as in a herdr pane, leaves that unit for the next auto-update.
 4. **The `agent-org` command is removed** from the bin directory, once no run is pinned to a release that shipped it. Another program of that name is left alone.
 
+**One state directory.** A host that declares no `stateDir` keeps all its state in `~/.local/state/atomaut` ([ADR 0044](../adr/0044-one-default-state-directory.md)). An earlier release kept part of it in `~/.cache/atomaut`, and the
+update moves each entry there into `~/.local/state/atomaut`, one at a time and with runs live, leaving a link at its old path. `~/.cache/atomaut` stays a folder: `tmp`, the temporary files of runs, does not move. When an entry is at both
+paths, the one in `~/.local/state/atomaut` stays in use, the old one is kept there as `left-in-old-<time>-<entry>`, and the update says so. The one set aside is the newer
+of the two when a run of an earlier release replaced the link with a file after the move, so look before you remove it. Nothing is deleted or merged; remove a `left-in-old` once you do not need it.
+
 If an old folder stands beside the new one with only what an earlier update or a live run wrote there after the move, it is set aside as `left-in-old-<time>` inside the new one. Any other pair is left alone, and each
 update says `are both there`: compare the two by hand, and move away the one you do not need.
 

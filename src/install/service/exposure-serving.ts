@@ -1,7 +1,7 @@
 // @ts-check
 /** The exposure's serves of the page and the terminal: whether each is served, put back when its port is free, and removed when its service stops. */
-import { join } from "node:path";
 
+import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { loadActive, realPluginDependencies } from "../../plugins/active.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { PluginDependencies } from "../../plugins/manifest.ts";
@@ -114,7 +114,7 @@ async function bundledExposure(host: Record<string, unknown>, dependencies: Serv
 
 /** Loads the exposure concern of `host`'s plugins over `dependencies`. The person who started the service is the operator Tailscale's refusal names, so their name goes in the environment the plugin reads it from. */
 function loadExposurePlugin(host: Record<string, unknown>, dependencies: ServiceDependencies) {
-  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(dependencies.home, ".local", "state", "atomaut");
+  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : defaultStateDirectory(dependencies.home);
   const exec: PluginDependencies["exec"] = (file, arguments_) => dependencies.run(file, [...arguments_]);
   const environment = { ...dependencies.env, USER: dependencies.user };
   return loadActive(resolveKnownProviders(host), defaultCatalog(), { deps: { ...realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: stateDirectory, pick: "assigned" }), exec }, blocks: ["exposure"] });

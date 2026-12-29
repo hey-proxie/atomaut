@@ -284,7 +284,7 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
     "POSITIVE CONTROL: every path the readers derive is checked -- the count is the two singles plus each spare path, derived from the object rather than floored");
   assert.ok(Object.keys(spare).length > 0, "POSITIVE CONTROL: the derivation names paths, so the count above is not 2 + 0");
   const defaultState = stateEntryPath("", { host: parse(acmeHost()), env: {} });
-  assert.match(defaultState, /\/\.cache\/atomaut$/, "POSITIVE CONTROL: the default IS the tool's state directory, so the exclusion below is against something");
+  assert.match(defaultState, /\/\.local\/state\/atomaut$/, "POSITIVE CONTROL: the default IS the tool's state directory, so the exclusion below is against something");
   const outside = paths.filter((path) => !path.startsWith("/srv/acme/state/") || path.startsWith(`${defaultState}/`));
   assert.deepEqual(outside, [], "every reader's path is under the fixture's stateDir, and none is under the default's");
 });

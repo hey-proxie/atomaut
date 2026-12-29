@@ -25,7 +25,7 @@ test("HEY-267: state:path prints the entry under the host's stateDir", async () 
 test("HEY-267: state:path prints the default when the host declares no stateDir", async () => {
   const home = temporaryDirectory("state-path-home-");
   const run = await inProcess(() => main(["lab-jobs"], { host: parseHostConfig(projectHost()), home, env: {} }));
-  assert.deepEqual([run.status, run.stdout], [0, `${home}/.cache/atomaut/lab-jobs\n`], run.stderr);
+  assert.deepEqual([run.status, run.stdout], [0, `${home}/.local/state/atomaut/lab-jobs\n`], run.stderr);
 });
 
 test("HEY-267: state:path answers from a directory that holds no project", () => {

@@ -46,7 +46,7 @@ const DECLARED = { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssu
 const run = (setup: CaseSetup): CaseRun => execute(fixture(setup));
 
 /** Where the state of the case in `directory` is: the declared `stateDir` when its host has one, else the default under its HOME. */
-const stateDirectoryOf = (directory: string) => (existsSync(join(directory, "declared-state")) ? join(directory, "declared-state") : join(directory, ".cache", "atomaut"));
+const stateDirectoryOf = (directory: string) => (existsSync(join(directory, "declared-state")) ? join(directory, "declared-state") : join(directory, ".local", "state", "atomaut"));
 
 /** Runs the real script in `directory` against the host file `host`, as the timer would. Comments and trace calls accumulate across runs in one `directory`, as they do on a host. */
 function execute(directory: string, host: string = hostFileOf(directory)): CaseRun {
@@ -113,7 +113,7 @@ test("agent-org#912: POSITIVE CONTROL -- yesterday's reading is posted once, on 
   assert.equal(result.comments[0], READING, "the reading is posted as `trace` printed it, not reshaped");
   assert.match(result.comments[0].split("\n", 1)[0], new RegExp(String.raw`^### Manager spend, ${YESTERDAY} \(UTC\)$`), "the comment names the day it reports");
   assert.ok(result.gh.some((line) => /^issue comment 4242 --repo acme\/widgets --body-file \S+$/.test(line)), `the comment goes to acme/widgets#4242: ${JSON.stringify(result.gh)}`);
-  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.directory, ".cache", "atomaut", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
+  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.directory, ".local", "state", "atomaut", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
   assert.ok(result.marker, "the marker is written only after the post succeeds");
 });
 
@@ -123,7 +123,7 @@ test("HEY-127: a host that declares a `stateDir` has the store read from it and 
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(declared, "trace", "events.ndjson")}`]);
   assert.ok(existsSync(join(declared, "manager-spend-post", YESTERDAY)), "the marker is in the declared state directory");
-  assert.ok(!existsSync(join(result.directory, ".cache", "atomaut")), "nothing was read or written under HOME's default");
+  assert.ok(!existsSync(join(result.directory, ".local", "state", "atomaut")), "nothing was read or written under HOME's default");
 });
 
 test("HEY-127: a host declaration that cannot be read posts nothing and says the state directory cannot be resolved", () => {

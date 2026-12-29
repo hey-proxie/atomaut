@@ -1,4 +1,4 @@
-import type { Warn } from "../migration/index.types.ts";
+import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import type { ServiceDependencies, ServiceName, Unit } from "../service.ts";
 
 /** A unit that was rewritten, with the name of the service it runs. */
@@ -24,3 +24,6 @@ export type FileRewrite = Readonly<{ path: string; oldRoot: string; entry: strin
 
 /** What the host file and the installed tool are after the home move: the host file's path, the `current` link and the version folders held. */
 export type HostAfterMove = Readonly<{ hostPath: string; toolLink: () => string | null; heldRoots: () => string[] | null }>;
+
+/** What an update that moves nothing holds: the folders, and the home and host file its state entries are read from. */
+export type Holding = { folders: readonly MovableFolder[], home: string, hostPath: string };

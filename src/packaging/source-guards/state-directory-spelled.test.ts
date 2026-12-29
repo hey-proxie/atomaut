@@ -27,15 +27,19 @@ const SCANNED = ["src", "plugins"];
 const SOURCE = /\.(?:ts|mjs|js|sh)$/;
 const TEST_FILE = /\.test\.(?:ts|mjs|js)$/;
 const COMMENT_LINE = /^\s*(?:\/\/|\/?\*|#)/;
-const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|atomaut)["']/;
+const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|atomaut)["']|\.local\/state\/atomaut|["']\.local["'],\s*["']state["'],\s*["']atomaut["']/;
 
 /** The files that may spell it, each with why. An entry that no longer spells it fails below, so the list cannot outlive its reasons. */
 const ALLOWED: Record<string, string> = {
-  "src/host/host-config.ts": "`UNDECLARED_STATE_DIR`, the one spelling of the default",
+  "src/host/default-state-directory.ts": "`defaultStateDirectory`, the one spelling of the default",
+  "plugins/voice/enrolment/enrol-command.ts": "the voiceprint's default folder: a plugin imports core's types only, so it cannot import the leaf",
   "src/test-host/private-temporary.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
   "src/test-host/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema/config-schema.ts": "the text the settings page shows for `stateDir`",
   "src/install/migration/state-directory-migration.ts": "the state-dir migration, whose work is the move itself: it names the directory it moves out of and the one it moves into",
+  "src/install/update/update-cut-short-in-process.test.support.ts": "the update test's stand-in for a unit, which looks for the queue at its new place",
+  "src/monitoring/line-cases.test.support.ts": "a sample log line, read as text",
+  "src/ticket-mode/config-schema/every-key-host-fixture.ts": "a host file that declares a `stateDir` of its own, in a made-up home",
   "src/install/update/update-cut-short-fixture.ts": "the host of 2026-12-19 the update tests lay, whose state is under the old name",
 };
 
@@ -49,6 +53,8 @@ test("HEY-127: POSITIVE CONTROL -- the scan finds the state directory, old and n
   assert.equal(spellingLines('const dir = `${home}/.cache/atomaut`;').length, 1);
   assert.equal(spellingLines('STORE="${HOME}/.cache/a11ign/trace/events.ndjson"').length, 1);
   assert.equal(spellingLines('const dir = join(homedir(), ".cache", "atomaut");').length, 1);
+  assert.equal(spellingLines('const dir = `${home}/.local/state/atomaut`;').length, 1);
+  assert.equal(spellingLines('const dir = join(home, ".local", "state", "atomaut");').length, 1);
   assert.deepEqual(spellingLines("// ~/.cache/atomaut\n * ~/.cache/a11ign\n/** ~/.cache/atomaut */\n# ~/.cache/atomaut"), []);
 });
 
@@ -66,7 +72,7 @@ test("HEY-127: each allowed file still spells it, so no entry outlives its reaso
 });
 
 const FIXTURE_HOME = "/home/fixture";
-const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
+const DEFAULT_STATE = `${FIXTURE_HOME}/.local/state/atomaut`;
 const FIXTURE_STATE_DIR = "/srv/acme/state";
 const STDERR_EXCERPT = 400;
 const ENTRIES = { defaultRemovalLog: "worktree-removals", defaultStore: "trace/events.ndjson", defaultOut: "trace-pages" };
@@ -155,5 +161,5 @@ test("HEY-127: with `HOME` unset, a host with no `stateDir` resolves under the r
 
 test("HEY-127: with `HOME` unset outside a test run, the default is under the account's home, never `undefined/`", () => {
   const outside = { ATOMAUT_HOST: hostFile(), HOME: undefined, [TEST_STATE_DIR_ENV]: undefined };
-  assert.equal(child(DIRECTORY, outside), `${userInfo().homedir}/.cache/atomaut`);
+  assert.equal(child(DIRECTORY, outside), `${userInfo().homedir}/.local/state/atomaut`);
 });

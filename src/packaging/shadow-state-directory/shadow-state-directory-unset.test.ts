@@ -30,6 +30,6 @@ const queue = await import("../../ticket-mode/seat-prompt/handoff-queue.ts");
 
 test("unset, and no host stateDir: the default directory, and the copy is not among the readings", () => {
   const both = [vocabulary.REVIEWER_STATE_DIR, queue.ledgerPathFrom([])];
-  assert.equal(vocabulary.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.cache/atomaut`);
+  assert.equal(vocabulary.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.local/state/atomaut`);
   assert.ok(both.every((path) => !path.startsWith(copy)), "a copy exists on disk and nothing read it, because nothing named it");
 });
