@@ -131,14 +131,15 @@ export function bookedBytes(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): nu
   if (byWorkers !== null) return byWorkers;
   const allowed = allowedPerJob(peaks, ask, basis);
   if (isElasticAsk(ask)) return jobs * bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? basis });
-  const whole = isBookedByPeak(ask) && ask.suite === true ? worstOfSuite(peaks, ask, jobs) : null;
-  if (whole !== null) return Math.min(jobs * allowed, whole);
-  const seen = isBookedByPeak(ask) ? worstSeenWithAsMany(peaks, ask, jobs) : null;
+  const seen = isBookedByPeak(ask) ? worstMeasured(peaks, ask, jobs) : null;
   if (seen !== null) return Math.min(jobs * allowed, seen);
   const worst = isBookedByPeak(ask) ? worstWithMargin(peaks, ask, jobs) : null;
   if (worst === null) return jobs * allowed;
   return Math.min(jobs * allowed, Math.max(jobs * (measured(peaks, ask, ask.jobs ?? basis) ?? 0), worst));
 }
+
+/** The most the command of `ask` was measured to take in all with `jobs` jobs, by `peaks`: a suite's by its workers ({@link worstOfSuite}), else by a run of as many; null when neither says. PURE. */
+const worstMeasured = (peaks: Peaks, ask: Ask, jobs: number): number | null => (ask.suite === true ? worstOfSuite(peaks, ask, jobs) : null) ?? worstSeenWithAsMany(peaks, ask, jobs);
 
 /** What one job of an elastic `ask` is booked at by `peaks`: `allowed` is what it may use, and `declared` the jobs it named or stands for. PURE. */
 export function bookedPerJob(peaks: Peaks, ask: Ask, { allowed, declared }: PerJob): number {
