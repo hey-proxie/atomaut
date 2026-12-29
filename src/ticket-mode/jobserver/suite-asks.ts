@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * What the jobserver does for a test suite (HEY-552): the least cores it starts on, its turn among suites, and the ask of a `budget run` whose lease was not asked for as a suite's. PURE.
+ * What the jobserver does for a test suite (HEY-552): the least cores it starts on, its turn among suites, and the ask of a `budget run` whose lease was not asked for as a suite's. PURE, but for `notePassed`, which marks the
+ * `patience` of the asks passed.
  *
  * A SUITE STARTS ON THE CORES THAT ARE FREE, AT LEAST ITS LEAST, and all above that is lent from the start: its `elastic` record says it started on its least and gives back down to it, so the next suite has cores at the next look.
  *

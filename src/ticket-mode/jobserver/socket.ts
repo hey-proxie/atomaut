@@ -51,7 +51,7 @@ function servedSocket(listener: Server, open: ReadonlySet<Socket>, gate: Gate): 
   } };
 }
 
-/** The requests kept until the jobserver has settled, in the order they came. It keeps none when it takes no time to settle. */
+/** The requests kept until the jobserver has settled, answered as {@link inAskedOrder} orders them. It keeps none when it takes no time to settle. */
 export class Gate {
   readonly #settleMs: number;
   #kept: KeptRequest[] | null;

@@ -7,9 +7,9 @@ import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import type { Ask } from "./index.types.ts";
 
-/** What the desk is asked by `budget run` with `flags` of a script. */
-async function askedBy(flags: readonly string[]): Promise<Ask | undefined> {
-  const made = await command();
+/** What the desk is asked by `budget run` with `flags` of a script, in the `environment`. */
+async function askedBy(flags: readonly string[], environment: Record<string, string> = {}): Promise<Ask | undefined> {
+  const made = await command({ env: environment });
   const acquire = made.desk.acquire.bind(made.desk);
   let seen: Ask | undefined;
   made.desk.acquire = (ask, reply) => {
@@ -52,13 +52,6 @@ test("HEY-552: --help says --suite and what it is for", async () => {
 });
 
 test("HEY-552: a suite with no scope is still wide, so what it holds above its least is lent", async () => {
-  const made = await command({ env: { [RUN_UNIT_ENV]: "" } });
-  const acquire = made.desk.acquire.bind(made.desk);
-  let seen: Ask | undefined;
-  made.desk.acquire = (ask, reply) => {
-    seen = ask;
-    return acquire(ask, reply);
-  };
-  await main(["run", "--name=suite", "--suite", "--", "sh", "suite.sh"], made.deps);
-  assert.equal(seen!.wide, true);
+  const ask = await askedBy(["--suite"], { [RUN_UNIT_ENV]: "" });
+  assert.equal(ask!.wide, true);
 });
