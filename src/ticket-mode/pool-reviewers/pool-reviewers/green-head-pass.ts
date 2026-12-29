@@ -8,7 +8,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
 import { isGreenHeadDue } from "../green-head-due.ts";
 import { leaveIfTaken } from "../rereview-starts/look-guard.ts";
-import { adoptRememberedReviewers } from "../reviewer-start-attempts.ts";
+import { adoptRememberedReviewers } from "../reviewer-start-attempts/memory-file.ts";
 import type { UrlsTake } from "./green-head-pass.types.ts";
 import { reviewPull } from "./pull-look.ts";
 

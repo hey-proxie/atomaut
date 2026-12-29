@@ -5,8 +5,11 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { heldBy } from "../../pool/standoff/pool-standoff.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import { canBeAnswered, reviewVerdict } from "../../reviewer-port/reviewer-port.ts";
-import { bodyOf, briefOf, rememberReviewers, rereviewBrief, rereviewKey, startWith } from "../reviewer-start-attempts.ts";
+import { bodyOf, briefOf } from "../reviewer-start-attempts.ts";
 import type { Answers, ReviewedHead, StartAnswer } from "../reviewer-start-attempts.types.ts";
+import { rememberReviewers, rereviewKey } from "../reviewer-start-attempts/memory-file.ts";
+import { startWith } from "../reviewer-start-attempts/recorded-start.ts";
+import { rereviewBrief } from "../reviewer-start-attempts/rereview-brief.ts";
 import { decidedSince } from "./answers-since.ts";
 
 /**

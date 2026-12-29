@@ -7,7 +7,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log } from "../../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { closeReviewer, retireReviewerAndScopes } from "../end-reviewer.ts";
-import { rememberReviewers, rereviewKey } from "../reviewer-start-attempts.ts";
+import { rememberReviewers, rereviewKey } from "../reviewer-start-attempts/memory-file.ts";
 import type { ClosingLook, RetireLook } from "./release.types.ts";
 
 /**

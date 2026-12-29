@@ -13,7 +13,7 @@ import { isStalled, writeStall } from "../../reviewer-stall/record.ts";
 import { retireReviewerAndScopes } from "../end-reviewer.ts";
 import type { Ask, HandReview } from "../pool-review-by-hand.types.ts";
 import { rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "../pool-reviewers.ts";
-import { paperworkHoldOf } from "../reviewer-start-attempts.ts";
+import { paperworkHoldOf } from "../reviewer-start-attempts/head-holds.ts";
 import { alreadyOn, HandReviewRefusal, refusedStart, shortOf } from "./hand-refusal.ts";
 import { isStartable, notGreenWords } from "./head-gate.ts";
 import type { Asked } from "./retire-and-start.types.ts";

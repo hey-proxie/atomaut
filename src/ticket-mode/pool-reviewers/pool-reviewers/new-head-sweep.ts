@@ -10,7 +10,7 @@ import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewe
 import type { OpenPullsNote } from "../pool-reviewers.types.ts";
 import { forgetMendedClaimProblems, forgetUnlistedReads } from "../pool-reviewers-forget.ts";
 import { leaveIfTaken } from "../rereview-starts/look-guard.ts";
-import { adoptRememberedReviewers } from "../reviewer-start-attempts.ts";
+import { adoptRememberedReviewers } from "../reviewer-start-attempts/memory-file.ts";
 import type { OpenUrlsReview, RepositoryReview } from "./new-head-sweep.types.ts";
 import { listWhileOff } from "./off-listing.ts";
 import { noteReviewerLook, reviewPull } from "./pull-look.ts";

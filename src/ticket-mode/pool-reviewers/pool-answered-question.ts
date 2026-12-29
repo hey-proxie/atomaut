@@ -12,7 +12,8 @@ import { startOfLook } from "../reviewer-port/reviewer-memory-file.ts";
 import type { AnsweredQuestionAt, JudgedLook, LookedQuestion } from "./pool-answered-question.types.ts";
 import { isRepeatSince } from "./pool-rereview-unposted.ts";
 import { sessionAnswersSince } from "./rereview-starts/answers-since.ts";
-import { decisionsChangeSince, rememberReviewers } from "./reviewer-start-attempts.ts";
+import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
+import { decisionsChangeSince } from "./reviewer-start-attempts/rereview-brief.ts";
 
 /**
  * The pool's reads with what a person owes on each open pull request of `entry` judged now: a read made before the answer still carries the question. `context` is the pool.

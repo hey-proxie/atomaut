@@ -24,8 +24,10 @@ import { bodyChangeSince, editedSince, isAnswered, keptAskSince, personAnsweredS
 import { repliesToQuote } from "./rereview-starts/replies.ts";
 import { forgetAttempts, startBriefedRereview, startRereview } from "./rereview-starts/rereview-start.ts";
 import { sayOnce } from "./rereview-starts/say-once.ts";
-import { briefOf, decisionsChangeSince, rememberReviewers, startAgain, startOnLookingAgain } from "./reviewer-start-attempts.ts";
+import { briefOf, startAgain, startOnLookingAgain } from "./reviewer-start-attempts.ts";
 import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
+import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
+import { decisionsChangeSince } from "./reviewer-start-attempts/rereview-brief.ts";
 import type { FreshStart, LastCheck, NoFileGivenUpRequest, PostedCheck, PostedFileRequest, RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";
 
 /**

@@ -17,8 +17,8 @@ import { editedSince, isAnswered, isAnswerOwed, personAnsweredSince } from "./re
 import { leaveIfTaken, oneLookAtATime } from "./rereview-starts/look-guard.ts";
 import { repliesToQuote } from "./rereview-starts/replies.ts";
 import { owedRereview, startRereview } from "./rereview-starts/rereview-start.ts";
-import { isStillBlockedAt } from "./reviewer-start-attempts.ts";
 import type { AnsweredBy, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
+import { isStillBlockedAt } from "./reviewer-start-attempts/head-holds.ts";
 
 /** The words for each part of {@link AnsweredBy} that can answer a review, in the order they are said. */
 const HOW_ANSWERED = [["changed", "by editing the description"], ["decided", "by a change to the ticket's Decisions"], ["amended", "by the planner's amendment of a decision"], ["session", "by the session's answer to an ask"]] as const;

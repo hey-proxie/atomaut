@@ -13,7 +13,7 @@ import { isWaitingOnlyForReview } from "../pool-approval-coverage/waiting-for-re
 import { carryEqualPatchApproval } from "../pool-equal-patch.ts";
 import type { Ask } from "../pool-review-by-hand.types.ts";
 import { rememberReviewers } from "../pool-reviewers.ts";
-import { paperworkHoldOf } from "../reviewer-start-attempts.ts";
+import { paperworkHoldOf } from "../reviewer-start-attempts/head-holds.ts";
 import { HandReviewRefusal, shortOf } from "./hand-refusal.ts";
 
 /**

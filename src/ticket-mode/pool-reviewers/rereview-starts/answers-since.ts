@@ -15,8 +15,9 @@ import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { answerableReview } from "../../reviewer-port/reviewer-port.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../../session-asks/session-answers.ts";
 import { bodyDigest } from "../body-digest.ts";
-import { bodyOf, changedLines, decisionsChangeSince } from "../reviewer-start-attempts.ts";
+import { bodyOf } from "../reviewer-start-attempts.ts";
 import type { AnsweredBy, ReviewedHead } from "../reviewer-start-attempts.types.ts";
+import { changedLines, decisionsChangeSince } from "../reviewer-start-attempts/rereview-brief.ts";
 import type { AnswerAgainst, EditAgainst } from "./answers-since.types.ts";
 import { sayOnce } from "./say-once.ts";
 

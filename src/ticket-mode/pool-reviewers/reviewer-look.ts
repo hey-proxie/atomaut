@@ -31,8 +31,12 @@ import { repliesAfter } from "./rereview-starts/replies.ts";
 import { sayOnce } from "./rereview-starts/say-once.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
 import type { CarriedAndPosted, DecisionPart, EarlyGiven, FreshReviewerRequest, LookRequest, LookResult, LookStarts, PostedAndStartable, PostedPart, PullFound, ReadForLookRequest, ReviewingAndPosted, ReviewingAt, StartableAndEarly, StartForRequest, StuckDialog, UnreadDialogRequest } from "./reviewer-look.types.ts";
-import { firstReviewKind, isStillBlockedAt, paperworkHoldOf, rememberReviewers, restartRefusalsOf, reviewerWait, reviewLabel, startAgain, startWith } from "./reviewer-start-attempts.ts";
+import { firstReviewKind, restartRefusalsOf, startAgain } from "./reviewer-start-attempts.ts";
 import type { ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
+import { reviewerWait, reviewLabel } from "./reviewer-start-attempts/fit-wait.ts";
+import { isStillBlockedAt, paperworkHoldOf } from "./reviewer-start-attempts/head-holds.ts";
+import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
+import { startWith } from "./reviewer-start-attempts/recorded-start.ts";
 import { closeEndedReviewer, isAwaitingAnswer, keepRefusedAsk, unpostedOf } from "./unposted-verdicts.ts";
 export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 
