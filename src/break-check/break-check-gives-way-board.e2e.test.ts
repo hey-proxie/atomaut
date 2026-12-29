@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
 import { readLines, sendLine } from "../ticket-mode/jobserver/lines.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";
-restoreAfterEach("CI", SLOT_ENV);
+restoreAfterEach("CI", SLOT_ENV, SLOT_DIR_ENV);
 
 /** A board with one ask that has waited 100 seconds until a lease is parked: `asked` is what it was asked, by operation, process and connection. */
 function fakeBoard() {
@@ -39,6 +39,7 @@ const shortStateDirectory = (): string => temporaryDirectory("bc-board-", "/tmp"
 test("HEY-575: a long ask of the board is given the lease, which is booked again on the connection that parked it", { skip, timeout: 60_000 }, async () => {
   delete process.env.CI;
   Reflect.deleteProperty(process.env, SLOT_ENV);
+  process.env[SLOT_DIR_ENV] = temporaryDirectory("break-check-slots-");
   const state = shortStateDirectory();
   const host = join(state, "host.json");
   writeFileSync(host, JSON.stringify({ stateDir: state }));

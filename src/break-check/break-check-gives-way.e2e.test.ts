@@ -8,16 +8,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { clearWaiting, hasSlotHolderBelow, lockedSlots, recordWaiting } from "../suite-slots/suite-slot-record.ts";
-import { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../suite-slots/suite-slots-program.ts";
+import { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
 import type { Condition, Slot } from "./give-way.types.ts";
 import { slotOf } from "./give-way-board.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";
 const SLOTS = Array.from({ length: SLOT_COUNT }, (_, index) => index);
-const HOST_FOLDER = slotDirectory({});
 const LOOK_EVERY_MS = 20;
-restoreAfterEach("CI", SLOT_ENV);
+restoreAfterEach("CI", SLOT_ENV, SLOT_DIR_ENV);
 
 /** A run of the tests that notes the value it saw in `log` and then waits for the file `go`. */
 const checkScript = (log: string, go: string): string => `import { appendFileSync, existsSync } from "node:fs";
@@ -27,10 +26,10 @@ appendFileSync(${JSON.stringify(log)}, value + String.fromCharCode(10));
 while (!existsSync(${JSON.stringify(go)})) await sleep(20);
 process.exit(value === 1 ? 0 : 1);`;
 
-/** This process is put in no slot and on no runner. The folder its slots are in is checked first, so that a lost guard takes none of the host's. */
+/** This process is put in no slot and on no runner, with a slot folder of the test's own: the run's is shared with the files that run beside this one. */
 function outsideSlots(): string {
-  const folder = slotDirectory();
-  assert.ok(process.env[SLOT_DIR_ENV] !== undefined && folder !== HOST_FOLDER, `this test would take a slot of the host: ${SLOT_DIR_ENV} is not the run's own`);
+  const folder = temporaryDirectory("break-check-slots-");
+  process.env[SLOT_DIR_ENV] = folder;
   delete process.env.CI;
   Reflect.deleteProperty(process.env, SLOT_ENV);
   return folder;
