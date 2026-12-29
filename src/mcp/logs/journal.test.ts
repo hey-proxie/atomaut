@@ -1,7 +1,9 @@
 /** HEY-582: `atomaut ticket:journal` searches one host's stored lines through the board's route, and says when finding nothing proves nothing */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { after, test } from "node:test";
 
+import { COMMANDS } from "../../commands.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { journalRoute } from "../../ticket-mode/board-routes/journal-route.ts";
 import { gapsOf, journalText, literalPattern, readJournal, readShippingHosts } from "../../ticket-mode/failure-alerts/journal.ts";
@@ -11,6 +13,7 @@ import type { StandInStore, StoredLine } from "../../ticket-mode/failure-alerts/
 import { BoardRefusal } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { ErrorSentence } from "./errors.types.ts";
+import type { RefusedQuery } from "./journal.test.types.ts";
 import { journalAnswer, journalFailure } from "./journal-command.ts";
 
 const MINUTE = 60_000;
@@ -171,4 +174,28 @@ test("the route names only itself, and the shipping hosts are those with a line 
   const logs = await store([line(NOW - MINUTE, "x"), { ...line(NOW - 2 * DAY, "x"), host: "old" }]);
   const hosts = await readShippingHosts(logs.url, NOW);
   assert.deepEqual(hosts, ["agents"]);
+});
+
+testEach<RefusedQuery>("the route refuses a query that leaves out what it needs, and searches nothing", [
+  { name: "no host", query: { match: "x", since: String(SINCE) }, says: /host must be/ },
+  { name: "no match", query: { host: "agents", since: String(SINCE) }, says: /match must be/ },
+  { name: "no since", query: { host: "agents", match: "x" }, says: /at most 30 days back/ },
+], async ({ query, says }) => {
+  const logs = await store(quietDay());
+  const request = { method: "GET", path: "/api/monitoring/journal", query: new URLSearchParams(query) };
+  const [status, body] = (await journalRoute({ now: () => NOW, monitoringLogs: logs.url }, request)) ?? [0, {}];
+  assert.equal(status, 400);
+  assert.match((body as ErrorSentence).error, says);
+  assert.deepEqual(logs.queries, []);
+});
+
+test("a line of exactly 300 characters is not cut", async () => {
+  const logs = await store([...quietDay(), line(SINCE + MINUTE, "z".repeat(300))]);
+  const read = await readJournal(logs.url, { host: "agents", match: "zzz", sinceMs: SINCE, untilMs: NOW });
+  assert.equal(read.lines[0]?.text, "z".repeat(300));
+});
+
+test("atomaut ticket:journal is the command's name, and its program is there", () => {
+  assert.equal(COMMANDS["ticket:journal"], "commands/ticket-mode/journal-cli.ts");
+  assert.ok(existsSync(new URL(`../../${COMMANDS["ticket:journal"]}`, import.meta.url)));
 });
