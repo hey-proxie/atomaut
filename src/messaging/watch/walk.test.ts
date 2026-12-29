@@ -55,7 +55,7 @@ const ledgerNumbers = { next: 0 };
  * The listener as it stands: a ledger, a provider that records what the chairman would have received, the real inbound, answers and forwarder. The first message is sent by the REAL watcher over a
  * fixture reader, so it is the message the chairman gets. `restart()` is a new process over the same ledger file; `failSendOnce()` makes the provider's next send throw.
  *
- * @param [options] `readers: null` builds a listener with none, as one that could not read would be
+ * @param [options] `readers: "none"` builds a listener with none, as one that could not read would be
  * @param options.body the string
  * @param options.readers the readers
  */
@@ -85,7 +85,7 @@ async function harness({ body = BRIEF, readers }: HarnessOptions = {}) {
   const send = (message: OutgoingMessage) => provider.send(message);
   const build = () => {
     const answers = createAnswers({
-      ledger: ledger(), github, chairman: CHAIRMAN, answerLabel: "answer:ceo", now, readers: readers === null ? undefined : (readers ?? fixture.readers),
+      ledger: ledger(), github, chairman: CHAIRMAN, answerLabel: "answer:ceo", now, readers: readers === "none" ? undefined : (readers ?? fixture.readers),
       orders: { liaison: async ({ text }) => { orders.push(text); return { queued: true, say: "queued", handoff: "h-1", taker: null, told: null }; } },
     });
     return {
@@ -420,7 +420,7 @@ describe("what a walk is not", () => {
   });
 
   test("a listener with no readers refuses a procedure, and writes nothing: Done is never taken unread", async () => {
-    const rig = await harness({ readers: null });
+    const rig = await harness({ readers: "none" });
     await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     assert.match(rig.last().text, /^I cannot read a step back from here, so I cannot walk you through this\. Nothing was written\.$/);
     assert.deepEqual(rig.github.writes, []);

@@ -4,7 +4,7 @@
 
 import { attemptAsync } from "../../lib/attempt.ts";
 import { notReached } from "../converse.ts";
-import { describeError } from "../ledger/ledger.ts";
+import { asWritten, describeError } from "../ledger/ledger.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { NoticePorts, NoticeRetryOptions, NoticeSend, NoticeSendOutcome, RetryPasses, RetryPorts, StopRetries, Unsent } from "./notice-retries.types.ts";
 
@@ -89,7 +89,7 @@ export function undeliveredNotices(lines: LedgerLine[], nowMs: number): Unsent[]
   return lines
     .filter((line) => isUntoldRefusal(line, nowMs))
     .map((line) => ({ line, tries: notices.filter((notice) => notice.updateId === line.updateId) }))
-    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && tries.every((notice) => notice.ackRef === null))
+    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && tries.every((notice) => asWritten(notice).ackRef === null))
     .map(({ line, tries }) => ({ updateId: line.updateId, messageRef: String(line.messageRef), tries: tries.length }));
 }
 
@@ -101,7 +101,8 @@ export function undeliveredNotices(lines: LedgerLine[], nowMs: number): Unsent[]
  * @param nowMs the time, in milliseconds, the line's age is taken at
  */
 function isUntoldRefusal(line: LedgerLine, nowMs: number): boolean {
-  return line.origin === "converse" && line.verdict === "refused" && !("delivery" in line) && line.ackRef === null && nowMs - Date.parse(String(line.ts)) <= NOTICE_MAX_AGE_MS;
+  const written = asWritten(line);
+  return line.origin === "converse" && line.verdict === "refused" && !("delivery" in written) && written.ackRef === null && nowMs - Date.parse(String(line.ts)) <= NOTICE_MAX_AGE_MS;
 }
 
 /**

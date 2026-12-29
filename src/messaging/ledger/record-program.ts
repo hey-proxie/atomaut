@@ -7,7 +7,7 @@ import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { createGithubWriter } from "../replies/github-writer.ts";
 import { requestKey } from "../sources/requests.ts";
-import { createLedger, describeError } from "./ledger.ts";
+import { asWritten, createLedger, describeError } from "./ledger.ts";
 import type { LedgerLine } from "./ledger.types.ts";
 import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecordCommentOptions, RecorderOptions, RowRead, StepFields } from "./record.types.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./state.ts";
@@ -170,7 +170,7 @@ export function checkMessage(lines: LedgerLine[], { ref, text, unverified }: Mes
   if (from !== null && unverified !== "accept") return { ok: false, why: `message ${ref} was heard from ${from} and nobody verified who spoke, so it cannot stand for the chairman's word; ask him to say it in a message that verifies him` };
   if (text === null) return { ok: true, at: converse.ts, words: null, from };
   if (text.trim() === "") return { ok: false, why: `no words were given on stdin: pass message ${ref} exactly as the chairman wrote it` };
-  const receipt = lines.find((line) => line.direction === "in" && line.origin === undefined && line.updateId === converse.updateId && line.kind === "message" && line.from === converse.from);
+  const receipt = lines.find((line) => line.direction === "in" && line.origin === undefined && line.updateId === converse.updateId && line.kind === "message" && asWritten(line).from === asWritten(converse).from);
   if (typeof receipt?.sha256 !== "string") return { ok: false, why: `the ledger holds no hash of message ${ref} (it may have been withheld as a secret), so its words cannot be checked` };
   const words = wordsHashing(text, receipt.sha256);
   return words === null ? { ok: false, why: `the text given is not the words of message ${ref} (its hash differs from the ledger's), so it was not recorded` } : { ok: true, at: converse.ts, words, from };

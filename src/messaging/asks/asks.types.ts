@@ -80,3 +80,6 @@ export type WorldOptions = { capabilities?: Record<string, unknown>; config?: Pa
 
 /** A message the fake provider is asked to edit: its ref and the text it is edited to. */
 export type EditCall = { messageRef: string; text: string; audience?: string };
+
+/** What a line of the pinned list changes on it: all of it, or the one field the line says. */
+export type ListChange = AsksState["list"] | Pick<AsksState["list"], "fingerprint"> | Pick<AsksState["list"], "pinnedRef"> | Record<string, never>;

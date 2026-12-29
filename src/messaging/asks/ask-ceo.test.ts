@@ -64,8 +64,9 @@ const sha256Of = (text: string): string => createHash("sha256").update(text, "ut
  * @param options.stdin the question on standard input
  * @param options.inbound whether the ledger holds the chairman's message and its converse line
  * @param options.ran what `prompt:session` returns
+ * @param options.crash why `prompt:session` could not be run, in place of what it returns
  */
-async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 0, stderr: "", stdout: "PROMPTED ceo, on a cleared context\n" } }: CommandRunOptions = {}) {
+async function run(argv: string[], { messaging = true, env: environment = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 0, stderr: "", stdout: "PROMPTED ceo, on a cleared context\n" }, crash }: CommandRunOptions = {}) {
   const base = join(scratch, `command-${commandCounter.count += 1}`);
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -82,7 +83,7 @@ async function run(argv: string[], { messaging = true, env: environment = GH_ACC
   const code = await main(argv, {
     root, home, env: environment, now: () => NOW, stdin: async () => stdin, out: (line) => { out.push(line); }, err: (line) => { error.push(line); },
     parseWaits: "parseWaits" in gate ? gate.parseWaits : () => [],
-    run: (invocation) => { seen.push(invocation); return { status: 0, stdout: "", stderr: "", ...ran }; },
+    run: (invocation) => { seen.push(invocation); return crash === undefined ? { status: 0, stdout: "", stderr: "", ...ran } : { status: null, stdout: "", stderr: "", error: crash }; },
   });
   return { code, out, err: error, ledgerLines: () => readLedgerLines(ledgerPath) };
 }
@@ -187,7 +188,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     assert.deepEqual([refused.code, seen.length], [EXIT.refused, 1], "refused by the queue: still one call, never a second");
     assert.ok(refused.err[0].includes("NOT PROMPTED, AND NOT QUEUED: no session named \"ceo\"."), "the queue's words, verbatim");
 
-    const crashed = await run(GOOD, { ran: { status: null, error: new Error("spawn pnpm ENOENT") } });
+    const crashed = await run(GOOD, { crash: new Error("spawn pnpm ENOENT") });
     assert.deepEqual([crashed.code, seen.length], [EXIT.failed, 1]);
     assert.match(crashed.err[0], /could not run prompt:session \(spawn pnpm ENOENT\).*do not assume it was/);
   });

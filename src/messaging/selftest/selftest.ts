@@ -9,7 +9,7 @@ import { gitIn, liveToolVersion } from "../../lib/versions/tool-version.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { ACKNOWLEDGEMENT, createConverse, FALLBACK_RECIPIENT, realQueue, RECIPIENT } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
-import { createLedger, describeError } from "../ledger/ledger.ts";
+import { asWritten, createLedger, describeError } from "../ledger/ledger.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { ReplyMessage } from "../replies/reply.types.ts";
 import type { AfterRunInput, AfterRunOutcome, ChangedFilesSeam, CommandDependencies, DueDecision, DueInput, DueQuery, FinishInput, Judgement, JudgeWaitingOptions, QueueLocation, RecordedMessage, SeatLine, SelftestOptions, SelftestReading, SettlePendingInput, SettleSentInput, SkipRunInput, Stage, SyntheticUpdate, SyntheticUpdateParts, TickOptions, TickOutcome, VerdictSummary, WaitedJudgement } from "./selftest.types.ts";
@@ -186,7 +186,7 @@ export function judge(reading: SelftestReading, taken: boolean | null): Judgemen
 
 function backStage({ line, recorded }: SelftestReading): Stage {
   const heard = recorded.some((message) => message.text === ACKNOWLEDGEMENT);
-  const isAcknowledged = line !== null && line.ackRef !== null && line.ackRef !== undefined && heard;
+  const isAcknowledged = line !== null && line.ackRef !== undefined && heard;
   if (isAcknowledged) return { name: "back", ok: true, note: `the acknowledgement came back through the recorder (${line.ackRef})` };
   return { name: "back", ok: false, note: `the acknowledgement did not come back${line?.error ? `: ${line.error}` : ""}` };
 }
@@ -238,7 +238,7 @@ export function formatReading(verdict: WaitedJudgement, reading: SelftestReading
     ...verdict.stages.map((stage) => `  ${stage.name.padEnd(6)} ${markOf(stage.ok).padEnd(11)} ${stage.note}`),
     `  waited ${Math.round(verdict.waitedMs / 1000)} s for the seat; recorded ${reading.recorded.length} message(s) that were NOT sent to any chat`,
     `ledger: ${reading.ledgerPath}`,
-    `line: ${JSON.stringify(reading.line)}`,
+    `line: ${JSON.stringify(reading.line && asWritten(reading.line))}`,
   ];
 }
 

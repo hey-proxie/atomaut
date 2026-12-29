@@ -57,7 +57,7 @@ export type StaleStepInput = {
 export type FinishInput = { request: string; ref: string; walk: Walk; verdict: Verdict; finish: () => Promise<string | null>; confirm: () => void; };
 
 /** The options a test harness for a walk is built with. */
-export type HarnessOptions = Partial<{ body: string; readers: Readers | null }>;
+export type HarnessOptions = Partial<{ body: string; readers: Readers | "none" }>;
 
 /** A message the test provider recorded as sent. */
 export type SentMessage = { messageRef: string; text: string; actions: ChatAction[] | undefined; };

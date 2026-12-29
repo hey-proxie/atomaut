@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { classifyText, VERDICT } from "./classify.ts";
 import type { Acceptance, Accepted, AcceptedEventSite, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChairmanSite, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, UpdatePart, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import { asWritten } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
 import type { InboundEvent } from "./providers/provider-contract.types.ts";
 
@@ -134,11 +135,17 @@ function inboundBook({ ledger, chairman, identity, lines }: InboundBookSite): In
   return {
     ledger, chairman,
     declared: typeof identity?.from === "string" && identity.from !== "" ? identity.from : null,
-    seen: new Set(taken.filter((line) => line.from === undefined).map((line) => line.updateId)),
-    heard: new Set(taken.filter((line) => line.from !== undefined).map((line) => line.updateId)),
+    seen: new Set(taken.filter((line) => !isEventLine(line)).map((line) => line.updateId)),
+    heard: new Set(taken.filter(isEventLine).map((line) => line.updateId)),
     knownChats: new Set(chatsSeen(lines).map((chat) => chat.chatId)),
   };
 }
+
+/**
+ * Whether `line` is an event's, whose ids are not Telegram's: it has a `from`, which is written as `null` when no identity was declared.
+ * @param line an inbound ledger line
+ */
+const isEventLine = (line: LedgerLine): boolean => asWritten(line).from !== undefined;
 
 function acceptInbound(book: InboundBook, event: InboundEvent | unknown): Handled {
   const updateId = isObject(event) ? safeId(event.id) : null;

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { ASKS_LIST_KIND, describeError, isKeyed, STATUS } from "../ledger/ledger.ts";
 import type { KeyedLine, LedgerLine } from "../ledger/ledger.types.ts";
 import { AUDIENCE } from "../providers/provider-contract.ts";
-import type { Ask, AskFieldsOptions, AskKeyOptions, AsksDependencies, AsksEffects, AsksState, AudienceOf, Decision, ListEdit, ListRewrite, ListSend, Message, OverflowOptions, RenderListOptions, ResolvedCall, TickEdits, TickedTextOptions } from "./asks.types.ts";
+import type { Ask, AskFieldsOptions, AskKeyOptions, AsksDependencies, AsksEffects, AsksState, AudienceOf, Decision, ListChange,ListEdit, ListRewrite, ListSend, Message, OverflowOptions, RenderListOptions, ResolvedCall, TickEdits, TickedTextOptions } from "./asks.types.ts";
 
 /** The key the pinned list's lines are written under: not a kind of event, so no watcher can ever emit it. */
 export const LIST_KEY = "asks:list";
@@ -298,7 +298,7 @@ function applyListLine(list: AsksState["list"], line: LedgerLine): void {
  * What `line`, a line of the pinned list, changes on it: a new message starts it over, an edit changes what it says, a pin names the pinned message. PURE.
  * @param line a ledger line of the pinned list
  */
-function listChangedBy(line: LedgerLine): Partial<AsksState["list"]> {
+function listChangedBy(line: LedgerLine): ListChange {
   if (line.status === STATUS.sent) return { messageRef: line.providerMessageId ?? null, pinnedRef: null, fingerprint: line.fingerprint ?? null };
   if (line.status === STATUS.edited) return { fingerprint: line.fingerprint ?? null };
   if (line.status === STATUS.pinned) return { pinnedRef: line.providerMessageId ?? null };

@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 
 import { present } from "../lib/present.ts";
 import { harness, MINUTE, request, scratch, START } from "./core-fixture.ts";
-import { createLedger, describeError, readLedgerLines, redact } from "./ledger/ledger.ts";
+import { asWritten, createLedger, describeError, readLedgerLines, redact } from "./ledger/ledger.ts";
 
 describe("every attempt is one ledger line (done-when 4)", () => {
   test("sent, deferred, digested and failed each write exactly one, with every design field present", async () => {
@@ -20,11 +20,11 @@ describe("every attempt is one ledger line (done-when 4)", () => {
     const lines = run.lines();
     assert.deepEqual(lines.map((line) => line.status), ["failed", "sent", "deferred", "sent", "sent", "digested"]);
     for (const line of lines) {
-      for (const field of ["ts", "key", "provider", "status", "providerMessageId", "error"]) assert.ok(Object.hasOwn(line, field), `${field} is on every line`);
+      for (const field of ["ts", "key", "provider", "status", "providerMessageId", "error"]) assert.ok(Object.hasOwn(asWritten(line), field), `${field} is on every line`);
       assert.equal(line.provider, "fake");
     }
     assert.equal(lines[1].providerMessageId, "fake-1", "a sent line carries the provider's messageRef");
-    assert.equal(lines[0].providerMessageId, null);
+    assert.equal(asWritten(lines[0]).providerMessageId, null);
   });
 
   test("a failed send is retried on the next tick, because it never counted as sent", async () => {

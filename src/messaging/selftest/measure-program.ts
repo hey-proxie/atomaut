@@ -181,7 +181,7 @@ function conversationOf(converse: LedgerLine, lines: LedgerLine[], receipts: Map
   return {
     messageRef: String(converse.messageRef),
     receivedAt,
-    acknowledgedAfter: converse.ackRef === null || converse.ackRef === undefined ? null : secondsBetween(receivedAt, at(converse.ackAt ?? converse.ts)),
+    acknowledgedAfter: converse.ackRef === undefined ? null : secondsBetween(receivedAt, at(converse.ackAt ?? converse.ts)),
     answeredAfter: reply === undefined ? null : secondsBetween(receivedAt, at(reply.ts)),
   };
 }

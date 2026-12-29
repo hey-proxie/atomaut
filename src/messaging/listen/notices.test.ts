@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { STANCE } from "../../sessions/prompt-session-program.ts";
+import { asWritten } from "../ledger/ledger.ts";
 import type { NoticeMessage } from "./index.types.ts";
 import { CHAIRMAN, core, createConverse, createFakeProvider, createInbound, createLedger, messageUpdate, mint, nextDirectory, NOTICE_MAX_TRIES, notReached, queueWillNotLoad, readLedgerLines, retryUndeliveredNotices, scratch, SOURCE, startNoticeRetries, tellingWhenUndelivered } from "./listen-fixture.test.support.ts";
 
@@ -23,7 +24,7 @@ describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
     const line = readLedgerLines(ledger.path).find((entry) => entry.origin === "converse");
     assert.ok(line, "no converse line was ledgered");
     assert.equal(line.verdict, "refused");
-    assert.equal(line.handoff, null);
+    assert.equal(asWritten(line).handoff, null);
     assert.match(String(line.error), /ATOMAUT_HOST/);
     assert.ok(!JSON.stringify(line).includes("are you there"), "the chairman's words are never in the ledger");
   });
@@ -114,7 +115,7 @@ describe("A11-502: a notice that could not be sent is sent again", () => {
     }
     assert.equal(sent.length, NOTICE_MAX_TRIES, "three tries, then none");
     assert.deepEqual(world.notices().map((line) => line.attempt), [1, 2, 3]);
-    assert.ok(world.notices().every((line) => line.ackRef === null && /telegram is down/.test(String(line.error))));
+    assert.ok(world.notices().every((line) => asWritten(line).ackRef === null && /telegram is down/.test(String(line.error))));
     assert.deepEqual(logged, [`messaging:listen: the chairman's message ${world.accepted.updateId} was not delivered and could not be acknowledged after 3 tries`], "said once, after the third");
 
     const stale = await refusedUnsent();

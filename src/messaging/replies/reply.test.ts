@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
+import { asWritten, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { describeAge, MASK, parsePlaceholders, QUOTE_LIMIT } from "../placeholders.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply, prepareReply } from "./reply.ts";
@@ -212,7 +212,7 @@ describe("done-when 5: the ledger line carries the values it was rendered with",
     assert.equal(line.text, `#2881 is merged, 7 ready\n\n${STAMP}`);
     assert.equal(line.providerMessageId, "fake-1");
     assert.equal(line.replyTo, "77");
-    assert.equal(line.error, null);
+    assert.equal(asWritten(line).error, null);
   });
 
   test("a refused reply writes no line (nothing went out), and the provider is not asked", async () => {

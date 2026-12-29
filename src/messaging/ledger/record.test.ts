@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 
 import { PROVENANCE } from "../answers.ts";
 import type { RowRef } from "../answers.types.ts";
-import { createLedger, readLedgerLines } from "./ledger.ts";
+import { asWritten, createLedger, readLedgerLines } from "./ledger.ts";
 import type { FakeGithubOptions, Ledger, RefusedRun, TakeInOptions } from "./record.types.ts";
 import { attribution, createRecorder, EXIT, main, quoted } from "./record-program.ts";
 import { defaultLedgerPath } from "./state.ts";
@@ -56,7 +56,7 @@ describe("chairman:record", () => {
     const line = ledger.read().find((entry) => entry.direction === "record");
     assert.ok(line, "the record is in the ledger");
     assert.deepEqual({ ...line, ts: undefined }, { direction: "record", request: `request:${REPO}#3333`, messageRef: REF, step: "comment", ts: undefined });
-    assert.equal("key" in line, false, "no key: foldLedger must never take it for a notification");
+    assert.equal("key" in asWritten(line), false, "no key: foldLedger must never take it for a notification");
   });
 
   test("the control for \"not the chairman's\": speaksAsChairman fires on a body that carries the provenance line", () => {

@@ -9,23 +9,29 @@ export type LedgerOptions = { path: string; now: () => number; };
  * and a delivery line by `status` and `kind`.
  */
 type LineFields = {
-  direction: string; kind: string; status: string; error: string | null;
-  key: string | null; provider: string; providerMessageId: string | null; stateHash: string; reminder: number | null; text: string; audience: string;
-  silent: boolean | null; interrupted: boolean; reason: string | null; covers: string[]; parts: DigestPart[]; tries: number; misuse: string; held: string;
-  askId: string; row: string | null; rowLess: string | null; outcome: string; edited: boolean; editedRefs: string[]; fingerprint: string;
-  updateId: number | null; userId: number | null; chatId: number | null; chatType: string | null; to: string; length: number | null; sha256: string | null;
-  verdict: string; from: string | null; type: string; title: string | null;
-  origin: string; messageRef: string; delivery: string | null; handoff: string | null; taker: string | null; refusals: string[];
-  ackRef: string | null; ackAt: string; attempt: number; intent: string | null; seat: string;
-  replyTo: string | null; asOf: string; values: Record<string, string>; spoken: boolean;
+  direction: string; kind: string; status: string; error: string;
+  key: string; provider: string; providerMessageId: string; stateHash: string; reminder: number; text: string; audience: string;
+  silent: boolean; interrupted: boolean; reason: string; covers: string[]; parts: DigestPart[]; tries: number; misuse: string; held: string;
+  askId: string; row: string; rowLess: string; outcome: string; edited: boolean; editedRefs: string[]; fingerprint: string;
+  updateId: number; userId: number; chatId: number; chatType: string; to: string; length: number; sha256: string;
+  verdict: string; from: string; type: string; title: string;
+  origin: string; messageRef: string; delivery: string; handoff: string; taker: string; refusals: string[];
+  ackRef: string; ackAt: string; attempt: number; intent: string; seat: string;
+  replyTo: string; asOf: string; values: Record<string, string>; spoken: boolean;
   /** A step's name on a row, or a walk's step number. */
-  step: string | number; request: string; via: string; failedStep: string; option: string | null; until: string; walkStep: number;
-  walk: string; event: string; checked: string | null; verified: boolean;
+  step: string | number; request: string; via: string; failedStep: string; option: string; until: string; walkStep: number;
+  walk: string; event: string; checked: string; verified: boolean;
   op: string; id: string; result: string; handFix: boolean; thing: string; state: string;
 };
 
-/** A line as it is read back: `ts`, and whichever of the fields its writer wrote. */
+/** A line as it is read back: `ts`, and whichever of the fields its writer wrote with a value. */
 export type LedgerLine = { ts: string } & Partial<LineFields>;
+
+/** A line as its file holds it: what the writer wrote, its `null`s included. */
+export type WrittenLine = Readonly<Record<string, unknown>>;
+
+/** A parsed line, before its `null`s are left out. */
+export type ParsedLine = LedgerLine & Record<string, unknown>;
 
 /** A line about one key: every delivery line but the one for a malformed event, which has a null key. */
 export type KeyedLine = LedgerLine & { key: string };
@@ -38,6 +44,21 @@ export type DeliveryFields = {
   key: string; provider: string; status: string; providerMessageId?: string; error?: string;
   [extra: string]: unknown;
 };
+
+/** What a delivered `cleared` notification changes on a key's record. */
+export type Cleared = Pick<KeyRecord, "open" | "clearedAt">;
+
+/** What a delivered reminder changes. */
+export type Reminded = Pick<KeyRecord, "reminders" | "lastNotifiedAt">;
+
+/** What a delivered message that opens an episode changes: `messageRef` is emptied, where the others leave it as it was. */
+export type Opened = Pick<KeyRecord, "open" | "lastNotifiedAt" | "reminders" | "stateHash" | "messageRef">;
+
+/** What a notification changes by its kind. */
+export type KindChange = Cleared | Reminded | Opened;
+
+/** What a notification changes: by its kind, and the message it went as when it was sent. */
+export type NotificationChange = KindChange | (KindChange & Pick<KeyRecord, "messageRef">);
 
 /**
  * What the core remembers about one key.

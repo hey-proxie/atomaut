@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 import { createMessenger } from "./core.ts";
 import type { OutgoingSend } from "./core.types.ts";
 import type { ProviderOverride } from "./core-silent-record.types.ts";
-import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import { asWritten, createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 
 const START = Date.parse("2026-10-04T09:00:00Z");
@@ -46,8 +46,8 @@ describe("a sent ledger line records the silent flag the provider applied (#3385
   test("a provider that returns no silent is recorded null, never false", async () => {
     const [line] = await sendThrough([summary], { send: async () => ({ messageRef: "bare-1", silent: undefined }) });
     assert.equal(line.status, "sent");
-    assert.ok(Object.hasOwn(line, "silent"), "the key is present so a reader never has to tell absent from unrecorded");
-    assert.equal(line.silent, null);
+    assert.ok(Object.hasOwn(asWritten(line), "silent"), "the key is present so a reader never has to tell absent from unrecorded");
+    assert.equal(asWritten(line).silent, null);
   });
 
   test("a provider that DROPS the flag is recorded as what it applied, not what was asked", async () => {
@@ -60,6 +60,6 @@ describe("a sent ledger line records the silent flag the provider applied (#3385
   test("a failed send carries no silent: nothing was applied", async () => {
     const [line] = await sendThrough([summary], { send: async () => { throw new Error("network down"); } });
     assert.equal(line.status, "failed");
-    assert.equal(Object.hasOwn(line, "silent"), false);
+    assert.equal(Object.hasOwn(asWritten(line), "silent"), false);
   });
 });

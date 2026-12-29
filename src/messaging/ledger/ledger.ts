@@ -1,7 +1,8 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { DeliveryFields, KeyedLine, KeyRecord, LedgerHandle, LedgerLine, LedgerOptions, TokenShape } from "./ledger.types.ts";
+import { withoutNulls } from "../../lib/received.ts";
+import type { DeliveryFields, KeyedLine, KeyRecord, KindChange, LedgerHandle, LedgerLine, LedgerOptions, NotificationChange, ParsedLine, TokenShape, WrittenLine } from "./ledger.types.ts";
 
 /**
  * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the digest
@@ -23,6 +24,8 @@ export const STATUS = Object.freeze({
 
 /** The open-asks list is a message of its own, never an ask: `applyLine` leaves it out of the per-key fold (`asks.ts` folds it). */
 export const ASKS_LIST_KIND = "asks-list";
+
+const AS_WRITTEN = new WeakMap<LedgerLine, WrittenLine>();
 
 const REDACTED = "<redacted>";
 const CAUSE_DEPTH = 5;
@@ -105,11 +108,27 @@ export function createLedger({ path, now }: LedgerOptions): LedgerHandle {
 }
 
 function appendLine({ path, now }: LedgerOptions, entry: Record<string, unknown>): LedgerLine {
-  const line: LedgerLine = { ...entry, ts: new Date(now()).toISOString() };
+  const line: ParsedLine = { ...entry, ts: new Date(now()).toISOString() };
   if (typeof line.error === "string") line.error = redact(line.error);
   appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
+  return receivedLine(line);
+}
+
+/**
+ * The line a reader holds for the one `written`: a field written as `null` is left out, so there is one way to say that a field is not there.
+ * @param written the line as its file holds it
+ */
+function receivedLine(written: ParsedLine): LedgerLine {
+  const line = withoutNulls(written, Object.keys(written));
+  AS_WRITTEN.set(line, written);
   return line;
 }
+
+/**
+ * `line` as its file holds it, for the few readers that show a line or that tell a `null` from a field left out. A line this ledger did not make is its own.
+ * @param line a line `read` or `append` gave
+ */
+export const asWritten = (line: LedgerLine): WrittenLine => AS_WRITTEN.get(line) ?? line;
 
 export function readLedgerLines(path: string): LedgerLine[] {
   return ledgerText(path).split("\n").flatMap((text, index) => (text.trim() === "" ? [] : [parsedLine(text, `ledger ${path}: line ${index + 1}`)]));
@@ -132,14 +151,14 @@ function ledgerText(path: string): string {
 function parsedLine(text: string, where: string): LedgerLine {
   const parsed = parsedJson(text, where);
   if (!isLedgerLine(parsed)) throw new Error(`${where} is not a ledger line`);
-  return parsed;
+  return receivedLine(parsed);
 }
 
 /**
  * Whether a parsed line can be read as one. Only `null` cannot: every field of anything else reads as missing or as written.
  * @param value what the line parsed to
  */
-const isLedgerLine = (value: unknown): value is LedgerLine => value !== null;
+const isLedgerLine = (value: unknown): value is ParsedLine => value !== null;
 
 /**
  * Whether a line is about one key.
@@ -236,10 +255,10 @@ function recordFor(state: Map<string, KeyRecord>, key: string): KeyRecord {
  * @param line the notification's ledger line
  * @param at when the line was written, in epoch milliseconds
  */
-function notificationFields(record: KeyRecord, line: KeyedLine, at: number): Partial<KeyRecord> {
+function notificationFields(record: KeyRecord, line: KeyedLine, at: number): NotificationChange {
   const changed = changedByKind(line, at);
   if (line.status !== STATUS.sent) return changed;
-  const messageRefBefore = changed.messageRef === undefined ? record.messageRef : changed.messageRef;
+  const messageRefBefore = "messageRef" in changed ? changed.messageRef : record.messageRef;
   return { ...changed, messageRef: line.providerMessageId ?? messageRefBefore };
 }
 
@@ -248,7 +267,7 @@ function notificationFields(record: KeyRecord, line: KeyedLine, at: number): Par
  * @param line the notification's ledger line
  * @param at when the line was written, in epoch milliseconds
  */
-function changedByKind(line: KeyedLine, at: number): Partial<KeyRecord> {
+function changedByKind(line: KeyedLine, at: number): KindChange {
   if (line.kind === "cleared") return { open: false, clearedAt: at };
   if (line.kind === "reminder") return { reminders: line.reminder ?? 0, lastNotifiedAt: at };
   return { open: true, lastNotifiedAt: at, reminders: 0, stateHash: line.stateHash ?? "", messageRef: null };
