@@ -21,20 +21,21 @@ const RETRY_AFTER_MS = [250, 500, 1000];
 /** Whether `value` is a host or unit name, which is all a filter may hold: anything else could add to the query. */
 export const isName = (value: string): boolean => /^[A-Za-z0-9_.@:\\-]+$/.test(value);
 
-const exact = (field: string, value: string | undefined): string => (value === undefined ? "" : ` ${field}:=${JSON.stringify(value)}`);
+/** The filter that holds a line's `field` to exactly `value`, with a space before it, or nothing when no value is given. */
+export const exactFilter = (field: string, value: string | undefined): string => (value === undefined ? "" : ` ${field}:=${JSON.stringify(value)}`);
 
 /** What the store at `logs` holds for `ask`, read within `readMs`. The queries run one after the other, so that one read cannot refuse itself. */
 export async function readErrors(logs: string, ask: ErrorsAsk, readMs: number = READ_MS): Promise<ErrorsRead> {
   const queries = queriesOf(ask);
   const reading = { logs, sinceMs: ask.sinceMs, signal: AbortSignal.timeout(readMs) };
-  const failed = await rows(reading, queries.failedUnits);
-  const errors = await rows(reading, queries.errors);
+  const failed = await storeRows(reading, queries.failedUnits);
+  const errors = await storeRows(reading, queries.errors);
   return { since: ask.sinceMs, failedUnits: failed.map(failedUnitOf), errors: errors.map(errorOf) };
 }
 
 /** The two queries of an ask's `host` and `unit`: the failed units, and the repeated errors. PURE. */
 export function queriesOf({ host, unit }: ErrorsAsk): QueryPair {
-  const only = `${exact("host", host)}${exact("unit", unit)}`;
+  const only = `${exactFilter("host", host)}${exactFilter("unit", unit)}`;
   return {
     failedUnits: `event:in(failed, restart)${only} | stats by (host, unit) count() if (event:=failed) failed, count() if (event:=restart) restarts, max(_time) last | sort by (failed desc, restarts desc) | limit ${FAILED_UNITS_SHOWN}`,
     errors: `level:=error${only} | copy _msg kind | collapse_nums at kind prettify ${CODE_KIND} | stats by (host, unit, kind) count() total, any(_msg) example | first ${ERRORS_SHOWN} by (total desc)`,
@@ -48,7 +49,7 @@ const errorOf = ({ host = "", unit = "", kind = "", total, example = "" }: Recor
  * The rows of `query` in the store and over the lines that `reading` names. A refusal for want of memory is asked again after each wait in `RETRY_AFTER_MS`. THROWS when the store does not answer, and in one line without the query
  * when it stays short of memory.
  */
-async function rows(reading: Reading, query: string): Promise<Record<string, string>[]> {
+export async function storeRows(reading: Reading, query: string): Promise<Record<string, string>[]> {
   for (let refused = 0; ; refused += 1) {
     const answered = await answerOf(reading, query, refused);
     if (answered !== null) return answered;
@@ -80,9 +81,9 @@ function shortOfMemory(times: number): Error {
   return new Error(`it is short of memory and refused the query ${times === 1 ? "once" : `${times} times`}. Run this again in a minute, or ask for a shorter time (since).`);
 }
 
-/** One try of `query` against the store at `logs`, over the lines since `sinceMs`, given up at `signal`. */
-async function asked({ logs, sinceMs, signal }: Reading, query: string): Promise<AskedResponse> {
-  const body = new URLSearchParams({ query, start: new Date(sinceMs).toISOString() });
+/** One try of `query` against the store at `logs`, over the lines since `sinceMs`, to `untilMs` when given, given up at `signal`. */
+async function asked({ logs, sinceMs, untilMs, signal }: Reading, query: string): Promise<AskedResponse> {
+  const body = new URLSearchParams({ query, start: new Date(sinceMs).toISOString(), ...(untilMs !== undefined && { end: new Date(untilMs).toISOString() }) });
   const response = await fetch(`${logs}/select/logsql/query`, { method: "POST", body, signal });
   return { response, text: await response.text() };
 }

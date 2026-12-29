@@ -84,6 +84,7 @@ export const COMMAND_TABLE = {
   "ticket:card": { program: "commands/ticket-mode/card-cli.ts", description: "Print the status and line the board shows on a ticket's card" },
   "ticket:checks": { program: "commands/ticket-mode/checks-cli.ts", description: "Print how a ticket's after-merge checks stand" },
   "ticket:hook": { program: "commands/ticket-mode/hook-cli.ts", description: "Run the hook that every ticket worker works under" },
+  "ticket:journal": { program: "commands/ticket-mode/journal-cli.ts", description: "Search one host's lines in the monitoring store" },
   "ticket:page-reports": { program: "commands/ticket-mode/page-reports-cli.ts", description: "Print what pages left open on the board showed through the last update" },
   "ticket:pair": { program: "commands/ticket-mode/pair-cli.ts", description: "Print the codes that pair a new device with the board and the worker terminal" },
   "ticket:paperwork": { program: "ticket-mode/paperwork-command.ts", description: "Print what a pull request's paperwork is missing, as JSON" },

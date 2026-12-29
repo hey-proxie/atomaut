@@ -24,6 +24,7 @@ import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads
 import { reviewOnHead } from "../wait-on/wait-read.ts";
 import { adoptChecks } from "./adopted.ts";
 import { routeParked } from "./capability.ts";
+import type { CheckRunner } from "./capability.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releasePost, seedChecks, ticketsToSeed, unpostedChecks } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
@@ -31,6 +32,7 @@ import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.t
 import { hostDoctorLines } from "./host-doctor.ts";
 import { heldBySweep, isInstalled, mergesIn, otherRepositoryOf, ownRepositoryOf } from "./installed.ts";
 import type { InstalledReads, Merge } from "./installed.types.ts";
+import { checkRunnersOf, refreshJournalHosts } from "./journal-runners.ts";
 import { closeObserved, filedKeys, isSweepWatched, observedChecks, watchedCiHistories, watchedReviewUrls, watchedStackMerges, withFiledBaselines } from "./observe/event-checks.ts";
 import { isWindowed } from "./observe/watch-model.ts";
 import type { ObserveFacts, Sighting } from "./observe/watch-model.types.ts";
@@ -55,6 +57,7 @@ import type { EventFacts } from "./wait-event.types.ts";
 export async function syncAfterMergeChecks(context: PoolContext): Promise<void> {
   const { settings } = context;
   const path = afterMergeChecksPath(settings.stateDir);
+  await refreshJournalHosts(context);
   const swept = await attemptAsync(() => sweepChecksFile(context, path));
   if (!swept.ok) log(`the After-merge checks in ${path} could not be swept: ${messageOf(swept.error)}`);
 }
@@ -105,7 +108,7 @@ const capabilitiesSaid = new Set<string>();
 async function sweepReadings(context: PoolContext, file: ChecksFile): Promise<SweepReadings> {
   const sources = { toolRoot: toolPinOf(context).toolRoot, merges: (key: string) => mergesIn(context.store.get().runLog?.[key]) };
   const keys = Object.values(file.checks).flatMap(({ state, key }) => (state === "open" ? [key] : []));
-  const waiting = Object.values(asThisSweepLeaves(file, context.now()).checks).filter(isAwaitingInstall);
+  const waiting = Object.values(asThisSweepLeaves(file, context.now(), checkRunnersOf(context)).checks).filter(isAwaitingInstall);
   const mergeOf = recordedMergeOf(context);
   const awaited = awaitedReleases(file, mergeOf, context.now());
   const released = await releasedBySweep(context, sources, { waiting, awaited });
@@ -131,8 +134,8 @@ function eventFacts({ toolRoot, held, released }: InstalledReads, mergeOf: Event
   return { mergeOf, isReleased };
 }
 
-/** The checks of `file` as the sweep will leave them at `now` before it gives any to a run: routed to a runner, or handed to an agent. One of those waits for its release in this sweep. PURE. */
-const asThisSweepLeaves = (file: ChecksFile, now: number): ChecksFile => handOverdueToAgent(routeParked(file), now);
+/** The checks of `file` as the sweep will leave them at `now` before it gives any to a run: routed to one of `runners`, or handed to an agent. One of those waits for its release in this sweep. PURE. */
+const asThisSweepLeaves = (file: ChecksFile, now: number, runners: readonly CheckRunner[]): ChecksFile => handOverdueToAgent(routeParked(file, runners), now);
 
 /** Whether a check waits for its change to be installed: its `state` is open, and it is an `agent` check (`runner`) no run holds (`verifier`) or has scheduled (`dueAt`) and no capability parks (`needs`), or a windowed `board` watch (`observe`) that has not begun. An event the board watches for waits for no install. PURE. */
 function isAwaitingInstall({ state, runner, dueAt, verifier, needs, observe }: CheckRecord): boolean {

@@ -100,7 +100,7 @@ function readAgainOutcome({ readAgainAt: at, waitsFor: raw }: Readonly<Record<st
  */
 export function verifierBriefSections(check: CheckRecord, directory: string, openWork: readonly string[] = []): string {
   const spec = check.evidence ?? "one line saying what you saw, and where";
-  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + outcomeOptionsSection() + workSection(check, openWork) + outcomeFileHeadingOf(directory) + outcomeFileExampleSection();
+  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + journalSection() + outcomeOptionsSection() + workSection(check, openWork) + outcomeFileHeadingOf(directory) + outcomeFileExampleSection();
 }
 
 function verifierIntroOf(check: CheckRecord): string {
@@ -146,6 +146,12 @@ To see how the board's own After-merge checks stand, run \`atomaut ticket:checks
 To see which UI the board serves at \`/\`, run \`atomaut ticket:ui-served\` (add \`--json\` for the fields). It is read-only: it reads the files the board serves from, prints the build's folder, the release it came from and its root page's title and the title of the page the root sends the browser to (\`Atomaut\` in it says the build is Atomaut), says whether \`/next\` leads to \`/\`, and changes nothing, so it needs no board key. It answers for the tool folder it runs from, which a board that has not restarted since an update may not be serving yet: say in the evidence which folder it named. Without the key the board's own pages show a run only the pairing page, so do not look there.
 
 To see what a page left open on the board showed through an update, run \`atomaut ticket:page-reports\` (add \`--json\` for the fields). It is read-only and needs no board key. It prints, for the update to the version this host runs, each page that reported: its name, the versions, and when it showed Updating, Slow and Back. A page reports only once it is Back, so a page closed while Updating is not in it, and a page that says \`Back only\` did not show Updating. If it says no page reported the update, the check is not verified: end on \`cannot-run-here\` with \`needs: "open-board-page"\`, never \`passed\`.
+`;
+}
+
+function journalSection(): string {
+  return `
+To search another host's journal, run \`atomaut ticket:journal --host=<name> --match=<text> --since=<time>\` (\`--until=<time>\`, \`--unit=<name>\` and \`--json\` are optional). It searches the lines of every level that the host ships to the monitoring store, at most 30 days back, for the literal text, and prints the count, the newest matching lines and the host's first and last line in the window. It is read-only and needs no board key. Exit 0: it was read and the window is covered, so 0 matching lines means the store holds no such line. The store never gets a line that holds a secret or one logged after the collector stopped at a shutdown, and the newest minutes may not have arrived yet. Exit 1: an argument it does not take. Exit 3: it could not answer, or the window has a gap of more than 10 minutes. A matching line it printed still counts, but nothing found with exit 3 is cannot-run-here (\`needs: "<host>-journal"\`, the host's name in lower case with each run of other characters written as one hyphen, cut to 32 characters), never \`passed\`.
 `;
 }
 

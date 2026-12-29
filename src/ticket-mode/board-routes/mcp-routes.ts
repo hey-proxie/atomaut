@@ -13,6 +13,7 @@ import { defaultDoctor, doctorRoute } from "./doctor-route.ts";
 import { errorsRoute } from "./errors-route.ts";
 import { hostRoute } from "./host-route.ts";
 import type { Answer } from "./index.types.ts";
+import { journalRoute } from "./journal-route.ts";
 import type { McpCall, McpRoute, McpRouteDependencies } from "./mcp-routes.types.ts";
 import { pageAddressRoute } from "./page-address-route.ts";
 import { repositoryFileRoute } from "./repository-file-route.ts";
@@ -40,6 +41,7 @@ const MCP_ROUTES: readonly McpRoute[] = [
   (dependencies, { method, path, body }) => pullRerunRoute(dependencies, { method, path, body }),
   (dependencies, { method, path }) => trackerReadRoute(dependencies, { method, path }),
   (dependencies, { method, path, query }) => errorsRoute(dependencies, { method, path, query }),
+  (dependencies, { method, path, query }) => journalRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, query }) => retroRoute(dependencies, { method, path, query }),
   async (dependencies, { method, path, query }) => runChangesRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, body }) => followRoute(dependencies, { method, path, body })];
