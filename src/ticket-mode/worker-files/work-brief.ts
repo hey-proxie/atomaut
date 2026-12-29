@@ -22,7 +22,7 @@ import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
 import type { PlanState, WorkBriefInputs } from "./work-brief.types.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
-import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
+import { blockersText, continuesText, stackText, stepsText } from "./work-stack-sections.ts";
 import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";
 
 
@@ -42,7 +42,7 @@ const unpushableText = (clone: string, unpushable: Readonly<Record<string, strin
  * waited on, and `stackedOn` the ones it starts on top of. `drafts` false (`tickets.drafts`) has the worker open its pull requests ready for review.
  * `prReview` is the skill `tickets.prReview` names, which the worker runs on its whole diff before any push or pull request, or null for none.
  * `keywords` are the two words the tracker reads a pull request's body by (`source.ts`), which the brief names; a source without its own gets the defaults.
- * `stepBase` is the open pull request of the step before this run's, when the run is stacked on it (A11-557): the brief then says so, and how to make the worktree and open the pull request on it.
+ * `stepBase` is the open pull request of the step before this run's, when the run is stacked on it (A11-557): the brief then says so, how to make the worktree, and to open no pull request until that one has merged.
  * `continues` is what merged and what remains, for a run a person's Queue started for work no numbered step names (HEY-225): the brief says to build only that.
  * `numberedSteps` is true when the run's plan numbers its steps, which has the worker write the step it is on in its outcome file (A11-219).
  * `localReviewCommand` is the command that runs the reviewer on the worker's local diff (`ticket:review-local`), given when the machine has `tickets.localReview: true` (A11-440); absent, the brief asks for no such review.
@@ -110,9 +110,8 @@ ${LIVE_CHECK_RULE}
 `;
 }
 
-function workTicketText({ ticket, read, comments, attachments, parent, blockers = [], findings = [], closed = [], stackedOn = [], overlapStack, steps = [], stepBase, continues, opened = [], worktreeCommand, drafts = true, keywords = DEFAULT_KEYWORDS }: WorkBriefInputs): string {
+function workTicketText({ ticket, read, comments, attachments, parent, blockers = [], findings = [], closed = [], stackedOn = [], overlapStack, steps = [], stepBase, continues, opened = [], worktreeCommand, keywords = DEFAULT_KEYWORDS }: WorkBriefInputs): string {
   const stacked = new Set(stackedOn.map(({ key }) => key));
-  const stackOpening = drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY;
   return `## The ticket
 
 ${ticket.url}
@@ -122,7 +121,7 @@ ${ticketCommentsText({ comments, ticket, audience: "pull request" })}
 ## Files from the ticket
 
 ${filesText(attachments)}
-${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText({ bases: stackedOn, worktreeCommand, overlap: overlapStack })}${stepsText(steps, { base: stepBase, worktreeCommand, opening: stackOpening })}${continuesText(continues, ticket.key, keywords.closing)}${openedText(opened)}${closedWorkText(closed, "pull request")}
+${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText({ bases: stackedOn, worktreeCommand, overlap: overlapStack })}${stepsText(steps, { base: stepBase, worktreeCommand })}${continuesText(continues, ticket.key, keywords.closing)}${openedText(opened)}${closedWorkText(closed, "pull request")}
 `;
 }
 
