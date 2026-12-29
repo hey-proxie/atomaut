@@ -4,6 +4,8 @@
 import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import { boxAsksOf, judgedForFilled } from "../filled-tickets/box-ask.ts";
+import { filledRunsOf } from "../filled-tickets/filled.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { underWay } from "../pool/work-under-way.ts";
@@ -13,10 +15,11 @@ import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
 import { watchWorking } from "../queue/queue-transitions.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
 import { keptByOthers } from "../wait-on/box-wait.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
-import { isReadingFleetClient, subjectOf } from "../wait-on/wait-types.ts";
+import { isReadingFleetClient, subjectOf, waitKey } from "../wait-on/wait-types.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import { judgedWait, judgedWithKept, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { HERDR_READ_MS } from "./herdr-listing.ts";
@@ -61,7 +64,7 @@ function readDeclaredWait(context: PoolContext, entry: Entry, note: WorkingNote)
 }
 
 /**
- * The latest reading of a run's wait, judged with the boxes other running runs were given taken away. Nothing may be awaited between this and the queue update that records the wake, or two runs get one box.
+ * The latest reading of a run's wait, judged with the boxes other running runs were given taken away, and for a filled run those a person's waiting run could use (HEY-572). Nothing may be awaited between this and the queue update that records the wake, or two runs get one box.
  * @param context the pool
  * @param wanted the run's name, its working note, its tickets and the time
  * @param wanted.name the run's herdr name
@@ -70,8 +73,20 @@ function readDeclaredWait(context: PoolContext, entry: Entry, note: WorkingNote)
  * @param wanted.at the time now, in ms
  */
 function judgedForRun(context: PoolContext, { name, note, members, at }: JudgedForRun): Judged | null {
-  const kept = keptByOthers(context.store.get().entries, members.map((member) => member.ticket.key), at);
-  return judgedWithKept(judgedWait(context.waitPolls, name, note), kept, at);
+  const queue = context.store.get();
+  const given = keptByOthers(queue.entries, members.map((member) => member.ticket.key), at);
+  const judged = judgedWait(context.waitPolls, name, note);
+  const isFilled = filledRunsOf(queue);
+  if (judged === null || !isFilled(members[0])) return judgedWithKept(judged, given, at);
+  const asks = boxAsksOf(queue.entries, isFilled, (entry, job) => isReadAsOver(context, entry, job));
+  return judgedForFilled(judged, { given, asks, at });
+}
+
+/** Whether the latest read of `entry`'s wait, as `context` holds it, found the item `job` ended, well or not. */
+function isReadAsOver(context: PoolContext, entry: Entry, job: Wait): boolean {
+  if (entry.working === undefined) return false;
+  const readings = judgedWait(context.waitPolls, runPlace(context, entry).name, entry.working)?.readings ?? [];
+  return readings.some((reading) => waitKey(reading.wait) === waitKey(job) && (reading.status === "finished" || reading.status === "failed"));
 }
 
 function workingNoteOf(context: PoolContext, entry: Entry): WorkingNote | undefined {

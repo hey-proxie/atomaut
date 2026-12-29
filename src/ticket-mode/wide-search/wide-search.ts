@@ -167,7 +167,7 @@ function searchIn(words: readonly string[], isGiven: IsGiven): Search | undefine
 }
 
 /** The program `words` run and its arguments, past every `budget run ... --` and `process start ... --` before it. */
-function programRun(words: readonly string[]): readonly string[] | undefined {
+export function programRun(words: readonly string[]): readonly string[] | undefined {
   let rest: readonly string[] | undefined = words;
   let program: readonly string[] | undefined;
   while (rest !== undefined) {

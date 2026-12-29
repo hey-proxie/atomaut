@@ -14,8 +14,10 @@ import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { readReviewerMemory, realOriginRun, reviewedRepositoriesOf, REVIEWER_LOGIN, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { ScopeSeams } from "../run-scope/scope.types.ts";
+import { fakeHost } from "../run-scope/scope-fixture.ts";
 import { STALL_LOOK_MS } from "../server/feedback-sweeps.ts";
-import type { BoardSetup, EndedTurn, Pane, Rereviewed } from "./first-attempt.types.ts";
+import type { BoardSetup, EndedTurn, LeftScope, Pane, Rereviewed } from "./first-attempt.types.ts";
 
 const HEAD = "a1".repeat(20);
 const START = Date.parse("2026-12-22T10:00:00Z");
@@ -38,8 +40,8 @@ async function endedTurnIsSeenTo({ kind, file, offset }: EndedTurn): Promise<voi
   assert.deepEqual([run.reviewer.reposted.length, run.restarted(), run.reviewer.reprompted.length], file ? [1, 0, 0] : [0, 1, 0]);
 }
 
-/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each fresh start and repost it is sent timed. A re-review may start with `repost` on the head's record. */
-async function board({ kind = "first review", repost }: BoardSetup = {}) {
+/** A board whose reviewer on pull request 11 is started for a `kind` of review, its clock the test's, and each fresh start and repost it is sent timed. A re-review may start with `repost` on the head's record; `runScopes` gives its host's scope seams. */
+async function board({ kind = "first review", repost, runScopes }: BoardSetup = {}) {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
@@ -53,7 +55,7 @@ async function board({ kind = "first review", repost }: BoardSetup = {}) {
   const ref = { pr: url, head: HEAD };
   const pull = present(host.pullAt(url), "the pull request at the url");
   if (kind === "re-review") underRereview({ pull, url, stateDirectory: fixture.settings.stateDir, repost });
-  const pool = fixture.restart({ codeHost: host, reviewer });
+  const pool = fixture.restart({ codeHost: host, reviewer, ...(runScopes !== undefined && { runScopes: runScopes(fixture.settings.herdrSession) }) });
   if (kind === "re-review") await reviewer.start(ref);
   else await pool.review(url, { restart: false });
   const sent: number[] = [];
@@ -231,4 +233,62 @@ test("HEY-550: a re-reviewer heard again at the last read is left alone, not clo
   run.reviewer.wrote(run.ref, null);
   await run.look("done", IDLE);
   assert.deepEqual([run.restarted(), run.reviewer.closed], [0, []]);
+});
+
+/**
+ * One ended turn of a `kind` of review whose verdict is posted, ending `offset` ms into a look's period: its reviewer is closed once and in time, and nothing is sent. herdr reads the pane idle, so the port closes it,
+ * while `settled` still calls it working (HEY-550).
+ */
+async function postedVerdictClosesInTime({ kind, offset }: Pick<EndedTurn, "kind" | "offset">): Promise<void> {
+  const run = await board({ kind });
+  await run.work();
+  const endedAt = run.lastLookAt() + offset;
+  const pull = present(run.host.pullAt(run.url), "the board's pull request");
+  pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state: kind === "first review" ? "APPROVED" : "CHANGES_REQUESTED", commit: HEAD, at: endedAt, body: "Review of #11: again" }];
+  const closedAt: number[] = [];
+  const { close } = run.reviewer;
+  Object.assign(run.reviewer, { settled: async () => "working", close: async (...given: Parameters<typeof close>) => { closedAt.push(run.clock.now); run.reviewer.wrote(run.ref, null); return close(...given); } });
+  for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
+  assert.equal(closedAt.length, 1, `offset ${offset}: closed once`);
+  assert.ok(closedAt[0] - endedAt <= LIMIT_MS, `offset ${offset}: ${closedAt[0] - endedAt} ms after the end`);
+  assert.deepEqual(run.sent, []);
+}
+
+for (const kind of ["first review", "re-review"] as const) {
+  test(`HEY-559: a ${kind} whose verdict is posted has its reviewer closed within a minute of the end of its turn, wherever in a look's period it ends`, async () => {
+    for (const offset of OFFSETS_MS) await assert.doesNotReject(postedVerdictClosesInTime({ kind, offset }));
+  });
+}
+
+test("HEY-559: a review whose verdict is posted and whose pane is gone already has what it left running ended by the sweep", async () => {
+  const scope = "agent-org-run-reviewer_11-1797856724574.scope";
+  const stopped: string[] = [];
+  const run = await board({ runScopes: (session) => scopesOf({ scope, session, stopped }) });
+  Object.assign(run.reviewer, { live: async () => false, seatLabelOf: () => "reviewer-11" });
+  await run.work();
+  const pull = present(run.host.pullAt(run.url), "the board's pull request");
+  pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: run.lastLookAt() }];
+  for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
+  assert.deepEqual(stopped, [scope]);
+});
+
+/** The seams of a host with the one `scope` of the board's herdr `session`, which tell `stopped` what was asked to stop. */
+function scopesOf({ scope, session, stopped }: LeftScope): ScopeSeams {
+  return {
+    ...fakeHost({}).seams,
+    isLoaded: async () => false,
+    busctl: async (commandArguments) => { if (commandArguments.includes("StopUnit")) stopped.push(scope); },
+    scopes: async () => stopped.includes(scope) ? [] : [{ name: scope, processes: 1, sessions: [session] }],
+  };
+}
+
+test("HEY-559: the sweep leaves the reviewer of a merged pull request to its retire, though its verdict is posted", async () => {
+  const run = await board();
+  let asked = 0;
+  Object.assign(run.reviewer, { close: async () => { asked += 1; return { state: "busy" }; } });
+  await run.work();
+  const pull = present(run.host.pullAt(run.url), "the board's pull request");
+  Object.assign(pull, { state: "MERGED", reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: run.lastLookAt() }] });
+  for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
+  assert.equal(asked, 0);
 });

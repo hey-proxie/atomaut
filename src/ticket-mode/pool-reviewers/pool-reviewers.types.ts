@@ -35,7 +35,7 @@ export type UrlsTake = { urls: readonly string[]; take: TakeLook };
 export type OffPulls = { listed: Set<string>; unlisted: boolean };
 
 /** The closing pull requests and the reviewer to retire. */
-export type ClosingLook = { closing: Map<string, ReviewerRef>; reviewer: ReviewerPort; key: string; ref: ReviewerRef };
+export type ClosingLook = { ctx: PoolContext; reviewer: ReviewerPort; key: string; ref: ReviewerRef };
 
 /** A pull request whose reviewer is retired when it closes. */
 export type RetireLook = { ctx: PoolContext; reviewer: ReviewerPort; url: string };

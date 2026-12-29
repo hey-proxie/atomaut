@@ -1,21 +1,41 @@
+import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import type { Ledger, WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { HeldLease } from "../wait-on/index.types.ts";
+import type { KeptBox } from "../wait-on/box-wait.types.ts";
+import type { Wait as DeclaredWait } from "../wait-on/index.types.ts";
 
-/** An error of the fleet's client, which keeps what stopped the client from running. */
-export type CausedError = Error & Readonly<{ cause?: NodeJS.ErrnoException }>;
+/** What the host is short of for a start. */
+export type Short = "cores" | "memory";
 
-/** A person's ticket a filled run's start may give way to, in the world it is judged in. */
-export type PersonsTicket = Readonly<{ entry: Entry; world: GiveWayWorld }>;
+/** The fit answers of one pass so far, by run: null for a run it admitted, else why it was refused. */
+export type Asked = ReadonlyMap<string, Wait | null>;
 
-/** The leases of the fleet as last read, or why they are not known. */
-export type FleetHeld = Readonly<{ leases: readonly HeldLease[] }> | Readonly<{ unread: string }>;
+/**
+ * What the filled starts of a pass are judged against: the queue, the budget's leases and waiting asks, whether a run is filled, whether a queued ticket could take a place (asked only when nothing else holds the start) and what
+ * the pass has `asked` so far, which grows while it runs.
+ */
+export type GiveWayWorld = Readonly<{ queue: Queue; ledger: Ledger; waiting: readonly WaitingAsk[]; isFilled: (entry: Entry) => boolean; canPlace: (entry: Entry) => boolean; asked: Asked }>;
 
-/** The last answer about the fleet's leases, and when it came. */
-export type FleetAnswer = Readonly<{ held: FleetHeld; at: number }>;
+/** A `world` as one pass reads it: the units that hold a lease, the first waiting ask of each unit, the tickets `near` enough to hold a start, and the places asked about, by key. */
+export type GiveWayPass = Readonly<{ world: GiveWayWorld; leases: ReadonlySet<string>; asks: ReadonlyMap<string | null, WaitingAsk>; near: readonly Entry[]; places: Map<string, boolean> }>;
 
-/** What the pool keeps of its reads of the fleet's leases: when the last was asked for, whether it is still out, and the last answer. */
-export type FleetRead = { askedAt: number; reading: boolean; answer: FleetAnswer | null };
+/** A person's run that waits for boxes: its name, and the boxes it names, or null when any box may be the one it takes. */
+export type BoxAsk = Readonly<{ who: string; boxes: readonly string[] | null }>;
 
-/** What a filled run's start is judged against: the queue, the budget's leases and waiting asks, the fleet's leases (asked for only when nothing else holds the run) and the runs this pass has already admitted. */
-export type GiveWayWorld = Readonly<{ queue: Queue; ledger: Ledger; waiting: readonly WaitingAsk[]; fleet: () => FleetHeld; admitted: ReadonlySet<string> }>;
+/** What a filled run's wait is judged with: the boxes other runs were given, what the people's runs ask, and the time. */
+export type FilledJudging = Readonly<{ given: readonly KeptBox[]; asks: readonly BoxAsk[]; at: number }>;
+
+/** Whether the run of an entry is filled. */
+export type IsFilled = (entry: Entry) => boolean;
+
+/** Whether the board's last read of a run's fleet job found it ended. */
+export type IsJobOver = (entry: Entry, job: DeclaredWait) => boolean;
+
+/** Works out an answer not yet remembered. */
+export type Question = () => boolean;
+
+/** The line a filled start gets for an entry, or null when it gets none. */
+export type LineOf = (entry: Entry) => string | null;
+
+/** Whether a queued ticket could take a place now. */
+export type HasPlace = (entry: Entry) => boolean;

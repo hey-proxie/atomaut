@@ -17,6 +17,7 @@ import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { acceptanceAsk } from "../review-blocks/ask-worker.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isReviewPostedAt, reviewedRepositoriesOf, reviewerLogin, reviewVerdict, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { closeReviewer, retireReviewerAndScopes } from "./end-reviewer.ts";
 import { isGreenHeadDue } from "./green-head-due.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import type { ClosingLook, OffPulls, OpenPullsNote, OpenUrlsReview, PullLook, PullReading, RepositoryReview, RetireLook, ReviewerLookNote, ReviewerWord, SaidAndRetry, UnpostedLine, UrlsTake, WordLook } from "./pool-reviewers.types.ts";
@@ -412,15 +413,16 @@ export function pullReviewsOf(context: PoolContext): Record<string, string> {
 export async function releaseReviewers(context: PoolContext): Promise<void> {
   const { closing, reviewer, reviewerRereviewed, reviewerStarted } = context;
   if (reviewer === undefined) return;
-  for (const [key, ref] of untilStop(closing.entries().toArray())) await closeAwaitingVerdict({ closing, reviewer, key, ref });
+  for (const [key, ref] of untilStop(closing.entries().toArray())) await closeAwaitingVerdict({ ctx: context, reviewer, key, ref });
   const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...context.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
   for (const url of [...reviewHeldPulls(context.settings.stateDir), ...(await reviewer.listedPulls())]) pulls.add(url);
   for (const [key, { blocked }] of context.reviewerReposts) if (blocked?.misses !== undefined) pulls.add(key.slice(0, key.lastIndexOf("@")));
   for (const url of untilStop(pulls)) await retireIfClosed({ ctx: context, reviewer, url });
 }
 
-async function closeAwaitingVerdict({ closing, reviewer, key, ref }: Readonly<ClosingLook>): Promise<void> {
-  const answer = await reviewer.close(ref);
+async function closeAwaitingVerdict({ ctx: context, reviewer, key, ref }: Readonly<ClosingLook>): Promise<void> {
+  const { closing } = context;
+  const answer = await closeReviewer(context, reviewer, ref);
   if ("refusal" in answer) log(answer.refusal);
   if ("refusal" in answer || answer.state !== "busy") closing.delete(key);
 }
@@ -435,7 +437,7 @@ async function retireIfClosed({ ctx: context, reviewer, url }: Readonly<RetireLo
 }
 
 async function retireReviewerOf({ ctx: context, reviewer, url }: Readonly<RetireLook>): Promise<void> {
-  const answer = await reviewer.retire(url);
+  const answer = await retireReviewerAndScopes(context, reviewer, { pr: url });
   if ("refusal" in answer) {
     log(answer.refusal);
     return;

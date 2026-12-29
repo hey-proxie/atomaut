@@ -18,7 +18,8 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { canBeAnswered, earlierBlock, earlierReviewWord, isReviewPostedAt, newestReviewOn, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
+import { canBeAnswered, earlierBlock, earlierReviewWord, isReviewPostedAt, isReviewPostedSince, newestReviewOn, reviewVerdict, reviewWordAt, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { closeReviewer } from "./end-reviewer.ts";
 import { judgeQuestion, owedPartOf } from "./pool-answered-question.ts";
 import { isWaitingOnlyForReview, rerunCoveredRefusal, startedUnsettledWords } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
@@ -131,7 +132,7 @@ async function closeRefusedReviewer({ ctx: context, reviewer, url, state }: Revi
   const ref = { pr: url, head: state.head };
   const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
   if (look?.refusedOver === undefined || earlierBlock(state.reviews, state.head) === null) return;
-  if (await reviewer.live(ref)) await closeEndedReviewer(reviewer, ref);
+  if (await reviewer.live(ref)) await closeEndedReviewer(context, reviewer, ref);
 }
 
 /** Keeps on the look of the head `key`, in the pool `context`, the `commit` of the block its verdict was refused over (HEY-250). */
@@ -360,7 +361,7 @@ function unclaimedNoteOf(started: StartAnswer | null, rememberedWhileReviewing: 
  * is kept until a retry is scheduled for it (HEY-145), so the look that prompts it does not close it.
  * @param on the reviewed head
  */
-async function closeAnsweredReviewer(on: ReviewedHead): Promise<void> {
+export async function closeAnsweredReviewer(on: ReviewedHead): Promise<void> {
   const { ctx: context, reviewer, url, state } = on;
   const ref = { pr: url, head: state.head };
   const verdict = reviewVerdict(state.reviews, state.head);
@@ -372,13 +373,20 @@ async function closeAnsweredReviewer(on: ReviewedHead): Promise<void> {
 
 async function isAwaitingOwnVerdict(on: ReviewedHead, verdict: Verdict | null): Promise<boolean> {
   const { ctx: context, reviewer, url, state } = on;
-  const rereviewed = context.reviewerRereviewed.has(`${url}@${state.head}`);
-  return rereviewed && canBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || await isKeptForItsVerdict(on));
+  const key = `${url}@${state.head}`;
+  if (!context.reviewerRereviewed.has(key) || hasPostedItsOwn(on)) return false;
+  return canBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || await isKeptForItsVerdict(on));
+}
+
+/** Whether the re-reviewer of the head of `url` at `state`, in the pool `context`, has posted a review since it started: its turn's verdict is no longer owed, however long `settled` takes to call the turn over (HEY-559). */
+function hasPostedItsOwn({ ctx: context, url, state }: ReviewedHead): boolean {
+  const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
+  return look !== undefined && isReviewPostedSince(state.reviews, state.head, startOfLook(look));
 }
 
 async function closeOwnReviewer(context: PoolContext, reviewer: ReviewerPort, ref: ReviewerRef): Promise<void> {
   const key = `${ref.pr}@${ref.head}`;
-  const answer = await reviewer.close(ref);
+  const answer = await closeReviewer(context, reviewer, ref);
   if ("refusal" in answer) {
     log(answer.refusal);
     context.closing.delete(key);
