@@ -22,7 +22,10 @@ import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
 import { defaultUpdateDependencies } from "./update/wiring.ts";
 export { UpdateRefusal } from "./update/dependencies.ts";
 export type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
-export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
+export { herdrPluginWiring, herdrWiring } from "./update/wiring/herdr-upkeep-wiring.ts";
+export { pinnedVersion } from "./update/wiring/mirror-and-builds.ts";
+export { conventionsWiring, runsSliceWiring, watchdogWiring } from "./update/wiring/service-upkeep.ts";
+export { versionsInUse } from "./update/wiring/services-and-queue.ts";
 
 export async function updateFromArgv(arguments_: string[]): Promise<number> {
   const asked = updateOptions(arguments_);
