@@ -69,13 +69,15 @@ test("HEY-581: the words say the most used, over how many runs, or that the last
   assert.equal(bookedCoresWords(8, { had: 11, used: 3.9, runs: 3, limit: 4 }), "books 8 of 11 free cores: its last run used 3.9 of the 4 it had");
 });
 
+/** A lease of a run that holds 4 cores of the 11 it would have had. */
+const HELD = { id: "l", unit: "agent-org-run-HEY_1", name: "check-changed", jobs: 4, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, learnt: { had: 11, used: 2.6, runs: 5 } };
+
 test("HEY-581: a lease is said to hold what was learnt only while it holds fewer than it would have had and is not parked", () => {
-  const lease = { id: "l", unit: "agent-org-run-HEY_1", name: "check-changed", jobs: 4, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, learnt: { had: 11, used: 2.6, runs: 5 } };
-  assert.deepEqual(learntLines([lease]).map(learntLineWords), ["check-changed (HEY-1) books 4 of 11 free cores: used at most 2.6 in its last 5 runs"]);
-  assert.deepEqual(learntLines([{ ...lease, jobs: 11 }, { ...lease, jobs: 0, parked: { jobs: 4, memoryBytes: 1 } }, { ...lease, learnt: undefined }]), []);
+  assert.deepEqual(learntLines([HELD]).map(learntLineWords), ["check-changed (HEY-1) books 4 of 11 free cores: used at most 2.6 in its last 5 runs"]);
+  assert.deepEqual(learntLines([{ ...HELD, jobs: 11 }, { ...HELD, jobs: 0, parked: { jobs: 4, memoryBytes: 1 } }, { ...HELD, learnt: undefined }]), []);
 });
 
 test("HEY-581: a service's lease is named by its service", () => {
-  const lease = { id: "l", unit: null, service: "nightly.service", name: "check-changed", jobs: 4, memoryBytes: 1, pid: 1, at: 0, baselineBytes: 0, learnt: { had: 11, used: 2.6, runs: 5 } };
+  const lease = { ...HELD, unit: null, service: "nightly.service" };
   assert.match(learntLines([lease]).map(learntLineWords).join("\n"), /^check-changed \(nightly\.service\) books 4 of 11 /);
 });
