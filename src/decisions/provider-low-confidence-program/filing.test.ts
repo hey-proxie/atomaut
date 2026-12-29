@@ -1,95 +1,17 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
-import type { ConfidenceReading } from "./provider-confidence.types.ts";
-import { confidenceReading } from "./provider-confidence-program/confidence-reading.ts";
-import type { DecisionCounts, FilerOptions, FilingIo, IoOptions, Line, LineInput, RefusedOutcome, SkippedOutcome, TrackedRow, TrackerOptions } from "./provider-low-confidence.types.ts";
-import {
-  CLASS_ID, fileLowConfidence, improvementArgv, improvementBody, improvementTitle, lowConfidenceQuestions, MIN_DECISIONS, MIN_UNDER_FLOOR_SHARE, questionVerdict, regionFiles,
-  windowText,
-} from "./provider-low-confidence-program.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { bodyFromArgv } from "../../row-file/issue-body-and-region-checks.ts";
+import type { ConfidenceReading } from "../provider-confidence.types.ts";
+import type { FilerOptions, FilingIo, IoOptions, RefusedOutcome, SkippedOutcome, TrackedRow, TrackerOptions } from "../provider-low-confidence.types.ts";
+import { fileLowConfidence } from "./filing.ts";
+import { CLASS_ID, improvementTitle } from "./improvement-row.ts";
+import { DAY, decisions, HOUR, LOW, NOW, readingOf,REPO, TWO_LOW } from "./low-confidence.test.support.ts";
 
 afterEach(() => forgetActivation());
-
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const NOW = Date.parse("2026-10-10T08:00:00Z");
-const REPO = "a11ign/a11ign";
-
-const given: Line = { value: "no", confidence: 0.9, fellBack: false };
-const under = (confidence = 0.5): Line => ({ value: "no", confidence, fellBack: true, asked: "yes", reason: `yes at ${confidence}, under the floor 0.7` });
-const refused: Line = { value: "no", fellBack: true, reason: "the API answered HTTP 422" };
-const line = ({ use, question, answer, at = NOW - HOUR }: LineInput): Line =>
-  ({ use, id: "row-1", fields: ["title"], questions: [question], answers: { [question]: answer }, via: "jev", fellBack: answer.fellBack, at });
-
-/**
- * The keys of the questions that are low in the decisions a test makes of the `score` question of the routing use.
- * @param counts how many decisions, and how many of each kind
- */
-const lowKeysOf = (counts: DecisionCounts): string[] => keysOf(readingOf(decisions("model-routing", "score", counts)));
-/**
- * `total` decisions of one question, `held` of them held back by the floor and `refusals` of them refused; the rest are answered at the floor or over it.
- * @param use the use the decisions belong to
- * @param question the question they answered
- * @param counts how many decisions, and how many of each kind
- * @param counts.total the decisions made
- * @param counts.held the decisions held back by the floor
- * @param counts.refusals the decisions that were refused
- */
-function decisions(use: string, question: string, { total, held, refusals = 0 }: DecisionCounts): Line[] {
-  return Array.from({ length: total }, (_, i) => line({ use, question, answer: i < held ? under() : (i < held + refusals ? refused : given) }));
-}
-const readingOf = (lines: Line[], windowMs = DAY): ConfidenceReading => confidenceReading(lines, { now: NOW, windowMs });
-const keysOf = (reading: ConfidenceReading): string[] => lowConfidenceQuestions(reading).map((row) => `${row.use}/${row.question}`);
-
-test("the constants are the row's: 20 decisions and MORE than 30%", () => {
-  assert.equal(MIN_DECISIONS, 20);
-  assert.equal(MIN_UNDER_FLOOR_SHARE, 0.3);
-  assert.equal(CLASS_ID, "provider-low-confidence");
-});
-
-test("19 decisions at 100% under the floor is not a question worth a row, and its 20-decision twin is", () => {
-  assert.deepEqual(lowKeysOf({ total: 19, held: 19 }), []);
-  assert.deepEqual(lowKeysOf({ total: 20, held: 20 }), ["model-routing/score"]);
-});
-
-test("20 decisions at EXACTLY 30% is not, and 20 at 35% is: the share is exclusive", () => {
-  assert.deepEqual(lowKeysOf({ total: 20, held: 6 }), []);
-  assert.deepEqual(lowKeysOf({ total: 20, held: 7 }), ["model-routing/score"]);
-});
-
-test("the edges move with the options a caller names, so they are the two numbers and not two copies of them", () => {
-  const reading = readingOf(decisions("model-routing", "score", { total: 10, held: 6 }));
-  assert.deepEqual(lowConfidenceQuestions(reading), []);
-  assert.equal(lowConfidenceQuestions(reading, { minDecisions: 10 }).length, 1);
-  assert.deepEqual(lowConfidenceQuestions(reading, { minDecisions: 10, share: 0.6 }), []);
-});
-
-test("a refusal, a 422 or a timeout is not low confidence: 20 decisions with 10 refused and none under the floor files nothing, and the same 10 under the floor does", () => {
-  assert.deepEqual(lowKeysOf({ total: 20, held: 0, refusals: 10 }), []);
-  assert.deepEqual(lowKeysOf({ total: 20, held: 10 }), ["model-routing/score"]);
-});
-
-test("decisions older than the window are not counted: the same 20 are low inside it and nothing outside it", () => {
-  const old = decisions("model-routing", "score", { total: 20, held: 20 }).map((decision) => ({ ...decision, at: NOW - 2 * DAY }));
-  assert.deepEqual(keysOf(readingOf(old)), []);
-  assert.deepEqual(keysOf(readingOf(old, 3 * DAY)), ["model-routing/score"]);
-});
-
-test("two questions of one use are two rows' worth, each judged on its own decisions", () => {
-  const lines = [...decisions("model-routing", "score", { total: 20, held: 10 }), ...decisions("model-routing", "mechanical", { total: 20, held: 1 })];
-  assert.deepEqual(keysOf(readingOf(lines)), ["model-routing/score"]);
-});
-
-const LOW = decisions("model-routing", "score", { total: 24, held: 10 });
-const TWO_LOW = [...LOW, ...decisions("model-routing", "subsystems", { total: 22, held: 15 })];
 
 const ON = new Set(["model-routing"]);
 const io = ({ tracked, fileRow, uses = ON }: IoOptions): FilingIo =>
@@ -220,58 +142,4 @@ test("a use that is switched off is not filed even when another is on, and an em
   const onlyWake = fileWith(readingOf(lines), { tracked: tracker([]), fileRow: filer(), uses: new Set(["wake-triage"]) });
   assert.deepEqual(Object.keys(onlyWake), ["wake-triage/route"]);
   assert.deepEqual(fileWith(readingOf([]), { tracked: fakeTracker, fileRow: fakeFiler }), {});
-});
-
-test("the Region names files that exist, keyed because they are in another repository, for every use whose module still asks", () => {
-  const root = new URL("../../", import.meta.url).pathname;
-  for (const use of ["wake-triage", "duplicate-row"]) assertRegionNamesRealFiles(root, use);
-  for (const use of ["some-future-use", "model-routing"]) assert.deepEqual(regionFiles(use), ["src/decisions/decision-provider.ts", "src/decisions/decision-provider.test.ts"]);
-});
-
-function assertRegionNamesRealFiles(root: string, use: string): void {
-  const files = regionFiles(use);
-  assert.ok(files.length >= 4, `${use} names its module, its test and the adapter's`);
-  for (const file of files) assert.ok(existsSync(join(root, file)), `${use}: ${file} is not in this repository`);
-}
-
-test("the body and argv pass row-file's OWN validators, so the filer is not refused for its shape", () => {
-  const reading = readingOf(LOW);
-  const [row] = lowConfidenceQuestions(reading);
-  const argv = improvementArgv(row, reading);
-  const project = temporaryDirectoryForFile("provider-low-confidence-cwd-");
-  mkdirSync(join(project, ".agent-org"));
-  assertBodyPassesRowFile(project, argv);
-});
-
-function assertBodyPassesRowFile(project: string, argv: string[]): void {
-  const before = process.cwd();
-  try {
-    process.chdir(project);
-    assert.equal(fileRefusalReason(bodyFromArgv(argv)), null, "the body names a Region, an Acceptance and an Open-check that row-file accepts");
-  } finally {
-    process.chdir(before);
-  }
-}
-
-test("the Open-check is pasted from the formatter, the Acceptance names the question's own tests, and the done-when check is the --question command", () => {
-  const reading = readingOf(LOW);
-  const [row] = lowConfidenceQuestions(reading);
-  const body = improvementBody(row, reading);
-  assert.match(body, /\$ node src\/decisions\/provider-confidence\.ts --since 1d\nProvider confidence, /);
-  assert.match(body, /pnpm exec rstest run --config scripts\/rstest\/rstest\.config\.\* src\/decisions\/decision-provider\.test\.ts/);
-  assert.doesNotMatch(body, /\bnpx\b|\bnpm (run|ci|install|test|exec)/, "the tool's remedies say pnpm (remedies-say-pnpm.test.ts)");
-  assert.match(body, /node src\/decisions\/provider-low-confidence\.ts --question=model-routing\/score` run with `--since` set to a window that starts AFTER that release/);
-});
-
-test("the window is spelled the way `--since` reads it back", () => {
-  const spans = [HOUR, 6 * HOUR, DAY, 7 * DAY].map((windowMs) => windowText(readingOf([], windowMs)));
-  assert.deepEqual(spans, ["1h", "6h", "1d", "7d"]);
-});
-
-test("a question is settled only with at least 20 decisions at or under 30%: too few is not settled, and not asked is not settled", () => {
-  const verdict = (total: number, held: number) => questionVerdict(readingOf(decisions("model-routing", "score", { total, held })), "model-routing/score").verdict;
-  assert.equal(verdict(20, 6), "settled");
-  assert.equal(verdict(20, 7), "still-low");
-  assert.equal(verdict(19, 0), "too-few");
-  assert.equal(questionVerdict(readingOf([]), "model-routing/score").verdict, "not-asked");
 });
