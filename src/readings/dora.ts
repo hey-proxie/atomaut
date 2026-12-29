@@ -20,8 +20,11 @@ import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasuredReading, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadingOfInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 
 export type { Context } from "../dora/ancestry-history.types.ts";
-export { commitFromAttestations, githubReaders, isNameReservation, npmReleasesFrom, promotionRecordsFrom, tagReleasesFrom } from "../dora/github-readers.ts";
+export { githubReaders } from "../dora/github-readers.ts";
 export type { CommitReaders } from "../dora/github-readers.types.ts";
+export { isNameReservation, npmReleasesFrom } from "../dora/github-readers/npm-registry.ts";
+export { commitFromAttestations } from "../dora/github-readers/provenance.ts";
+export { promotionRecordsFrom, tagReleasesFrom } from "../dora/github-readers/release-listings.ts";
 export type { DeclaredClones, MergedPr, PromotionRecords, Range, Readers, Regression, Release, ReleaseWindow, Repository } from "../dora/index.types.ts";
 export { promotionTimeFrom, waitOf } from "../dora/promotion-waits.ts";
 export type { Wait } from "../dora/promotion-waits.types.ts";

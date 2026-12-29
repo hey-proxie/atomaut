@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { cloneReader } from "../dora/clone-ancestry.ts";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
-import { fixOf } from "../dora/github-readers.ts";
+import { fixOf } from "../dora/github-readers/regression-rows.ts";
 import type { ReleaseWindow,Repository } from "../dora/index.types.ts";
 import { deploymentFrequency } from "../dora/metric-measures.ts";
 import { LOOKBACK_DAYS, npmReleasesFrom, readRepository, tagReleasesFrom } from "./dora.ts";
