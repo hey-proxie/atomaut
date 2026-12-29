@@ -49,7 +49,17 @@ function followWorkRequests(context: PoolContext, path: string): void {
   const requests = new Set(awaitingWork(loadChecks(path)).flatMap(({ work }) => (work.tickets === undefined && work.request !== undefined ? [work.request] : [])));
   const followed: Followed = { filed: new Map(), nothing: new Map(), gone: new Set(), moved: new Map() };
   for (const request of requests) followRequest(context, request, followed);
-  changeChecks(path, (file) => forgetWorkRequests(movedRequests(endWorkWithNothingToFile(recordWorkTickets(file, followed.filed), followed.nothing), followed.moved), followed.gone));
+  changeChecks(path, (file) => followedChecks(file, followed));
+}
+
+/**
+ * The file with what became of the requests recorded on the checks that wait on them.
+ * @param file the checks file
+ * @param followed what the requests read in this sweep came to
+ */
+function followedChecks(file: ChecksFile, followed: Followed): ChecksFile {
+  const ended = endWorkWithNothingToFile(recordWorkTickets(file, followed.filed), followed.nothing);
+  return forgetWorkRequests(movedRequests(ended, followed.moved), followed.gone);
 }
 
 /**

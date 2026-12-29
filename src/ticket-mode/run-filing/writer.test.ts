@@ -109,18 +109,23 @@ test("HEY-285: an answer of another shape is read for its shallowest ticket, nev
 test("HEY-555: a nothing-to-file outcome gives its reason, cut, and the existing tickets it names once each", () => {
   assert.deepEqual(parseWriterOutcome('{ "kind": "nothing-to-file", "reason": "fixed by HEY-416" }'), { kind: "nothing-to-file", reason: "fixed by HEY-416", tickets: [], created: [] });
   assert.deepEqual(parseWriterOutcome('{ "kind": "nothing-to-file", "reason": "r", "tickets": ["HEY-416", "HEY-416"] }', "grill"), { kind: "nothing-to-file", reason: "r", tickets: ["HEY-416"], created: [] });
-  const long = parseWriterOutcome(JSON.stringify({ kind: "nothing-to-file", reason: "x".repeat(2001) }));
-  assert.equal(typeof long !== "string" && long.kind === "nothing-to-file" && long.reason.length, 2000);
+  const long = JSON.stringify({ kind: "nothing-to-file", reason: "x".repeat(2001) });
+  assert.deepEqual(parseWriterOutcome(long), { kind: "nothing-to-file", reason: "x".repeat(2000), tickets: [], created: [] });
 });
 
+/** Why a nothing-to-file outcome with `outcome` over a good one is refused, in `mode`. */
+function refusedNothing(outcome: Record<string, unknown>, mode?: "verify" | "migrate"): string {
+  const text = JSON.stringify({ kind: "nothing-to-file", reason: "r", ...outcome });
+  return parseWriterOutcome(text, mode) as string;
+}
+
 test("HEY-555: a nothing-to-file outcome is read strictly", () => {
-  const refused = (outcome: Record<string, unknown>, mode?: "verify" | "migrate") => parseWriterOutcome(JSON.stringify({ kind: "nothing-to-file", reason: "r", ...outcome }), mode) as string;
-  assert.match(refused({ reason: " " }), /gives no reason/);
-  assert.match(refused({ reason: undefined }), /gives no reason/);
-  assert.match(refused({ tickets: ["nope"] }), /tickets are not a list of ticket keys/);
-  assert.match(refused({ tickets: "HEY-416" }), /tickets are not a list of ticket keys/);
-  assert.match(refused({ tickets: [416] }), /tickets are not a list of ticket keys/);
-  assert.match(refused({ created: ["HEY-1"] }), /names tickets it created/);
-  assert.match(refused({}, "verify"), /a verifier run ends on/);
-  assert.match(refused({}, "migrate"), /a migration pass ends on "migrated"/);
+  assert.match(refusedNothing({ reason: " " }), /gives no reason/);
+  assert.match(refusedNothing({ reason: undefined }), /gives no reason/);
+  assert.match(refusedNothing({ tickets: ["nope"] }), /tickets are not a list of ticket keys/);
+  assert.match(refusedNothing({ tickets: "HEY-416" }), /tickets are not a list of ticket keys/);
+  assert.match(refusedNothing({ tickets: [416] }), /tickets are not a list of ticket keys/);
+  assert.match(refusedNothing({ created: ["HEY-1"] }), /names tickets it created/);
+  assert.match(refusedNothing({}, "verify"), /a verifier run ends on/);
+  assert.match(refusedNothing({}, "migrate"), /a migration pass ends on "migrated"/);
 });

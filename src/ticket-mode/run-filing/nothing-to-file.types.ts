@@ -9,3 +9,6 @@ export type NothingEnding = Readonly<{ run: WriterRun; found: NothingToFile; clo
 
 /** An ended request and what it found. */
 export type Ended = Readonly<{ run: WriterRun; found: NothingToFile }>;
+
+/** Who is told of an ended request, and when. */
+export type Telling = Readonly<{ askers: readonly string[]; now: number }>;

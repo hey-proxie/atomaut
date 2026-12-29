@@ -1,5 +1,5 @@
-import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 
 /** What the sweep of the checks' work tickets remembers of one pool: when it last read their states, and what it has already said. */
 export type WorkMemory = { readAt: number | null; said: Set<string> };

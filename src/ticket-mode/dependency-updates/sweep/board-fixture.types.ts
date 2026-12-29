@@ -1,7 +1,7 @@
-import type { DependencySweepDependencies } from "../context.types.ts";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import type { Queue, RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
+import type { DependencySweepDependencies } from "../context.types.ts";
 import type { TicketRequest } from "../request.types.ts";
 import type { Clock, World } from "./board-fixture.ts";
 

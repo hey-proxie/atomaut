@@ -332,7 +332,7 @@ test("HEY-555: a work request with nothing to file sends its check back to a ver
   assert.deepEqual([board.checks()["A-1#1"].runner, board.checks()["A-1#1"].work?.nothingToFile], ["agent", NOTHING.reason]);
   await board.sweep();
   await board.tick();
-  const brief = readFileSync(join(writerDirectory(board.settings, board.verifiers()[0].id), "brief.md"), "utf8");
+  const brief = briefOf(board, board.verifiers()[0].id);
   assert.match(brief, /there was nothing to file: the recording is in NBF-1\n/);
   assert.equal(board.quick().length, 1, "no second request for the work");
 });
@@ -350,6 +350,12 @@ test("HEY-555: a request the board stopped before recording is read by the sweep
   assert.deepEqual(said.filter((line) => line.includes("filed no ticket")), []);
 });
 
+/** The brief the run `id` of `board` was given. */
+function briefOf(board: ReturnType<typeof world>, id: string): string {
+  const directory = writerDirectory(board.settings, id);
+  return readFileSync(join(directory, "brief.md"), "utf8");
+}
+
 const LACKS = { kind: "cannot-run-here", needs: "chairman-mac", evidence: "this host has no Mac" };
 
 test("HEY-555: a capability request with nothing to file sends its check back to a verifier run once, which is told why, and the same lack then closes it failed", async () => {
@@ -362,7 +368,7 @@ test("HEY-555: a capability request with nothing to file sends its check back to
   await board.sweep();
   await board.tick();
   const second = present(board.verifiers().find(({ phase }) => phase !== "finished"), "the second verifier run");
-  assert.match(readFileSync(join(writerDirectory(board.settings, second.id), "brief.md"), "utf8"), /lacks `chairman-mac`, and there was nothing to file for it: the recording is in NBF-1\n/);
+  assert.match(briefOf(board, second.id), /lacks `chairman-mac`, and there was nothing to file for it: the recording is in NBF-1\n/);
   await board.answers(second.id, LACKS);
   await board.sweep();
   assert.equal(board.checks()["A-1#1"].state, "failed");

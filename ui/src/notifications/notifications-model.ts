@@ -49,6 +49,7 @@ export function writerNotificationOf(run: Run, queue: QueueReading = NO_QUEUE): 
 /**
  * The line under a request that found nothing to file (HEY-555): why, on one line, and the existing tickets by key; null for any other request.
  * @param run the finished request
+ * @param run.nothingToFile what it found, when there was nothing to file
  */
 function nothingNoteOf({ nothingToFile }: Run): string | null {
   if (nothingToFile === undefined) return null;

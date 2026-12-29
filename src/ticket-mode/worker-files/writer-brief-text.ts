@@ -11,10 +11,10 @@ import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts"
 import { instructionText } from "../brief-text/instruction-text.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
+import { NOTHING_TO_FILE_RULE } from "../run-filing/brief.ts";
 import type { Priority } from "../run-filing/writer.ts";
 import { MAX_CREATED, PRIORITIES } from "../run-filing/writer.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
-import { NOTHING_TO_FILE_RULE } from "../run-filing/brief.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import { reposText } from "./brief-sections.ts";
 import type { WriterRunInputs, WriterTeamInput } from "./writer-brief-text.types.ts";

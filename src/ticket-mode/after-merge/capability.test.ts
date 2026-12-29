@@ -52,7 +52,7 @@ test("A11-361: a parked check is routed to a runner that has what it needs, and 
   assert.equal(routed.checks["A11-314#1"].needs?.routedTo, "mac-runner");
   assert.equal(routeParked(routed, MAC), routed, "once");
   assert.equal(routeParked(routed, []).checks["A11-314#1"].needs?.routedTo, undefined);
-  const parkedWithRunners = parkCheck(fileOf(check("A11-314#1")), "A11-314#1", { capability: "chairman-mac", why: "m", runners: MAC });
+  const parkedWithRunners = parkCheck(fileOf(check("A11-314#1")), "A11-314#1", { capability: "chairman-mac", why: "m", runners: MAC, now: 1 });
   assert.equal(parkedWithRunners.checks["A11-314#1"].needs?.routedTo, "mac-runner");
 });
 

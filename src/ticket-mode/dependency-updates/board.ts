@@ -9,8 +9,8 @@ import { log } from "../pool/pool-state.ts";
 import { readsOf } from "../repeated-reads/board-reads.ts";
 import { cloneKeyForRepository, realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import { scheduledFixRequestsOf } from "../scheduled-runs/fix-request.ts";
 import { nothingFoundIn } from "../run-filing/nothing-to-file.ts";
+import { scheduledFixRequestsOf } from "../scheduled-runs/fix-request.ts";
 import { scheduledRunsPath } from "../scheduled-runs/state.ts";
 import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { BoardDependencies, ReadRemote } from "./board.types.ts";
@@ -49,8 +49,7 @@ function sweepDependenciesOf(board: BoardDependencies, readRemote: ReadRemote): 
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
-    foundNothing: (writerRun) => nothingFoundIn(writerDirectory(settings, writerRun)),
-    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log, reads: readsOf({ now: board.now, calls: callOutcomes }),
+    foundNothing: (writerRun) => nothingFoundIn(writerDirectory(settings, writerRun)), queueTickets: board.queueTickets, wake: board.wake, now: board.now, log, reads: readsOf({ now: board.now, calls: callOutcomes }),
     requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? [...fixRequests(board.store.get(), tickets), ...scheduledFixRequestsOf(scheduledRunsPath(settings.stateDir))] : []), ...(board.moreRequests?.(tickets) ?? [])],
   };
 }

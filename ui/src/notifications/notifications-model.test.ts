@@ -79,9 +79,9 @@ describe("A11-420: a request's queueing, read from the live queue", () => {
   });
 });
 
-describe("a request that found nothing to file (HEY-555)", () => {
-  const noteOf = (tickets: readonly string[]) => writerNotificationOf(done("w1", 1, { nothingToFile: { reason: "fixed already,\nby the last release ", tickets } }));
+const noteOf = (tickets: readonly string[]) => writerNotificationOf(done("w1", 1, { nothingToFile: { reason: "fixed already,\nby the last release ", tickets } }));
 
+describe("a request that found nothing to file (HEY-555)", () => {
   it("is succeeded, with the reason on one line and the existing tickets by key", () => {
     expect(noteOf(["HEY-416", "HEY-417"])).toMatchObject({ outcome: "succeeded", note: "Nothing to file: fixed already, by the last release Existing: HEY-416, HEY-417", tickets: [] });
     expect(noteOf([]).note).toBe("Nothing to file: fixed already, by the last release");

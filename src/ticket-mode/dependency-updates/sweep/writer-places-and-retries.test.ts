@@ -100,7 +100,7 @@ test("HEY-555: a request with nothing to file and no ticket is not asked again w
 });
 
 test("HEY-555: a run that found nothing to file and was cleared off the board before the sweep read it is not asked again", async () => {
-  const rig = board({ foundNothing: () => ({ reason: "fixed already", tickets: [] }) });
+  const rig = board({ foundNothing: async () => ({ reason: "fixed already", tickets: [] }) });
   rig.major();
   await rig.sweep();
   rig.store.set({ ...rig.store.get(), writers: [] });

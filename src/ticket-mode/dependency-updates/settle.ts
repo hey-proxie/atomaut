@@ -1,7 +1,7 @@
 // @ts-check
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import { STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import { firstLine, releaseOf, sayOnce } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";
 import { reaskOf } from "./filed.ts";
@@ -29,13 +29,18 @@ export async function settleRequests(context: SweepContext): Promise<void> {
 async function settleRun(context: SweepContext, key: string, entry: Requested): Promise<void> {
   const run = writerOf(context.deps.store.get(), entry.writerRun);
   if (run === undefined && entry.refusal !== undefined) failRunNotOnBoard(context, key, entry);
-  else if (run === undefined) settleMissingRun(context, key, entry);
+  else if (run === undefined) await settleMissingRun(context, key, entry);
   else if (run.phase === "finished") await settleFinishedRun(context, { key, entry, run });
 }
 
-/** A request whose run is not on the board: recorded as found nothing to file when its folder says so (HEY-555), else taken back. */
-function settleMissingRun(context: SweepContext, key: string, entry: Requested): void {
-  const found = context.deps.foundNothing?.(entry.writerRun) ?? null;
+/**
+ * A request whose run is not on the board: recorded as found nothing to file when its folder says so (HEY-555), else taken back.
+ * @param context the sweep's context
+ * @param key the ticket key the request is for
+ * @param entry the request's state
+ */
+async function settleMissingRun(context: SweepContext, key: string, entry: Requested): Promise<void> {
+  const found = (await context.deps.foundNothing?.(entry.writerRun)) ?? null;
   if (found === null) return dropRequestOfMissingRun(context, key, entry);
   recordNothingToFile(context, { key, entry }, found);
   context.commit();
@@ -90,7 +95,14 @@ function failNoTicket(context: SweepContext, ended: RequestEnd): void {
   deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} made no ticket (${reason})`);
 }
 
-/** A request that found nothing to file (HEY-555): the existing ticket it named is the entry's, which the board does not queue; with none it is declined, and asked for again a day on at the earliest. */
+/**
+ * A request that found nothing to file (HEY-555): the existing ticket it named is the entry's, which the board does not queue; with none it is declined, and asked for again a day on at the earliest.
+ * @param context the sweep's context
+ * @param ended the ticket key the request is for and the request's state
+ * @param found why there was nothing to file, and the existing tickets named
+ * @param found.reason why
+ * @param found.tickets the existing tickets
+ */
 function recordNothingToFile(context: SweepContext, ended: Pick<RequestEnd, "key" | "entry">, { reason, tickets }: NothingToFile): void {
   const { key, entry } = ended;
   const { deps, state } = context;
