@@ -5,4 +5,4 @@ import type { Lease } from "./index.types.ts";
 export type StartedDesk = MadeDesk & Readonly<{ lease: Lease }>;
 
 /** Which lease is parked, and by which op it is asked for again. */
-export type Kind = Readonly<{ wide: boolean; op: "suite" | "resume" }>;
+export type ParkedAsk = Readonly<{ wide: boolean; op: "suite" | "resume" }>;

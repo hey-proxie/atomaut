@@ -9,7 +9,7 @@ import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.suppo
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
-import type { Kind, StartedDesk } from "./desk-learnt-cores.test.types.ts";
+import type { ParkedAsk, StartedDesk } from "./desk-learnt-cores.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
 
 const SCOPE = "agent-org-run-HEY_1-cmd-1.scope";
@@ -34,14 +34,13 @@ const started = (cores: number | null, over: Partial<Ask> = {}): StartedDesk => 
 /** A desk whose command was seen to use `cores`; with null, one that knows its memory and no cores. */
 function deskOf(cores: number | null): MadeDesk {
   const made = madeUpDesk();
-  const peaks = history(cores ?? 1);
-  made.world.peaks = cores === null ? { [commandKey(NAME)]: peaks[commandKey(NAME)].map(({ memoryBytes, cores: used, at, jobs }) => ({ memoryBytes, cores: used, at, jobs })) } : peaks;
+  made.world.peaks = history(cores);
   return made;
 }
 
-/** A history of `NAME` whose runs each used `cores` of 11. */
-function history(cores: number): Peaks {
-  const peak: Peak = { memoryBytes: GB, cores, at: 0, jobs: 4, busiest: { cores, of: 11 } };
+/** A history of `NAME` whose runs each used `cores` of 11, or say nothing of their cores. */
+function history(cores: number | null): Peaks {
+  const peak: Peak = { memoryBytes: GB, cores: cores ?? 1, at: 0, jobs: 4, ...(cores !== null && { busiest: { cores, of: 11 } }) };
   return { [commandKey(NAME)]: [peak, peak, peak] };
 }
 
@@ -88,7 +87,7 @@ test("HEY-581: a parked lease asks again for what it booked and not for all that
 const unread = (): void => {};
 
 /** The cores and the parked mark of a lease of 6, `wide` or fixed, that was parked and asked for again by `op`. */
-function parkedAndBack({ wide, op }: Kind): unknown[] {
+function parkedAndBack({ wide, op }: ParkedAsk): unknown[] {
   const { desk } = started(5, wide ? { wide: true } : {});
   desk.park(1, {});
   if (op === "suite") desk.suite({ pid: 1, by: {} }, unread);
@@ -101,7 +100,7 @@ test("HEY-581: a suite started inside a lease of 2 cores keeps 3 over the next l
 });
 
 /** The cores and the most of a lease of 2, `wide` or fixed, three looks after a suite started inside it. */
-function suiteInside({ wide }: Pick<Kind, "wide">): unknown[] {
+function suiteInside({ wide }: Pick<ParkedAsk, "wide">): unknown[] {
   const made = started(1, wide ? { wide: true } : {});
   assert.equal(leaseOf(made.desk).jobs, 2);
   made.desk.suite({ pid: 1, by: {} }, unread);

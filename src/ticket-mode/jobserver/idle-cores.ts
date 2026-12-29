@@ -82,7 +82,8 @@ function leftToParts(lease: WatchableLease): Lease {
   const { workers } = elastic;
   const isFixed = coresUsed?.wasFixed === true;
   const had = lease.learnt?.had ?? (isFixed ? workers : (coresUsed?.gaveBack?.of ?? jobs));
-  return { ...left, jobs: Math.max(jobs, had), elastic: { ...elastic, most: workers, ...((isFixed || lease.learnt !== undefined) && { startedJobs: Math.max(jobs, had) }) } };
+  const held = Math.max(jobs, had);
+  return { ...left, jobs: held, elastic: { ...elastic, most: workers, ...((isFixed || lease.learnt !== undefined) && { startedJobs: held }) } };
 }
 
 /** What says of a `record` that its lease was fixed. PURE. */

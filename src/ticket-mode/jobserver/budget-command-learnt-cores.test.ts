@@ -8,7 +8,7 @@ import { GB } from "../host-pressure/samples.test.support.ts";
 import { CORES_ENV, JOBS_ENV } from "./budget-arguments.ts";
 import { command, serveOn } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
-import type { Ran } from "./budget-command-learnt-cores.test.types.ts";
+import type { RunCase } from "./budget-command-learnt-cores.test.types.ts";
 import { madeUpDesk, until } from "./desk.test.support.ts";
 import type { Ask, CommandDependencies } from "./index.types.ts";
 import { serveJobserver } from "./socket.ts";
@@ -46,7 +46,7 @@ test("HEY-581: a run that names its cores, a flag for its kind or is read as one
 });
 
 /** Assert that the run of `run` with `flag` asks to book by use in no way. */
-async function assertAsksAsBefore({ flag, run }: Ran): Promise<void> {
+async function assertAsksAsBefore({ flag, run }: RunCase): Promise<void> {
   const made = await seenToUse(1);
   await main(["run", `--name=${NAME}`, ...flag, "--", ...run], made.deps);
   const what = `${flag.join(" ")} ${run.join(" ")}: ${made.err.join("\n")}`;

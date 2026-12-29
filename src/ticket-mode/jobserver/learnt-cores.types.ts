@@ -1,8 +1,8 @@
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { Wanted } from "./index.types.ts";
 
-/** What the kept runs of a command say its next one is to book (HEY-581): the `cores`, the most they `used`, of how many `runs`, and, after a run at its limit, the cores that one had (`limit`). */
-export type LearntCores = Readonly<{ cores: number; used: number; runs: number; limit?: number }>;
+/** What the kept runs of a command say its next one is to book (HEY-581): the `cores`, and why, as {@link Learnt} says it. */
+export type LearntCores = Readonly<{ cores: number }> & Omit<Learnt, "had">;
 
 /** What a lease booked at what its command was seen to use keeps: the cores it would have `had` otherwise, the most `used`, of how many `runs`, and, when its last run was at its limit, the cores that one had (`limit`). */
 export type Learnt = Readonly<{ had: number; used: number; runs: number; limit?: number }>;
