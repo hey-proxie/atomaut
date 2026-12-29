@@ -417,7 +417,7 @@ function swapTo(dependencies: UpdateDependencies, name: string, installed: strin
 
 /**
  * The status file, and the folders no run uses any more. A queue that cannot be read prunes nothing.
- * A run's hooks and commands name the version folder it started on, so nothing under a live run changes, and a folder is pruned only once no run that still has a workspace names it.
+ * A run's hooks name the version folder it started on, so no hook changes under a live run (a brief's commands go through `current`), and a folder is pruned only once no run that still has a workspace names it.
  * @param dependencies what prunes the folders and writes the status
  * @param channel `release` or `main`
  * @param facts the release the status file reports, and the version the install is at

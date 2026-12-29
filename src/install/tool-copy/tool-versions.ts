@@ -37,7 +37,7 @@ export function installedToolLink(tool: string): string | null {
 }
 
 /**
- * The version this process runs: {@link toolVersionAt} of `TOOL_ROOT`, which node sets to the real folder even when started through `current`. A run's hooks and brief commands name that folder, and an update that moves `current` changes nothing under a run that started before it.
+ * The version this process runs: {@link toolVersionAt} of `TOOL_ROOT`, which node sets to the real folder even when started through `current`. A run's hooks name that folder, and an update that moves `current` changes none of them under a run that started before it. A brief's commands go through `current`.
  */
 export const runningToolVersion = (): string | null => toolVersionAt(TOOL_ROOT);
 

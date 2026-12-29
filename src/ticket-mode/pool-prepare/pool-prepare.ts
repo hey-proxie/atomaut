@@ -56,7 +56,7 @@ import type { ParentTicket } from "../worker-files/worker-files.ts";
 import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OPENED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, SEARCH_ROOTS_FILE, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
 import { emptyPlanDirectory, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
 import { unclonedNames } from "./pool-org-repos.ts";
-import { pluginCopiesOf } from "./pool-pin.ts";
+import { pluginCopiesOf, toolCommandOf } from "./pool-pin.ts";
 import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, ReadBatchTicket, RunFolders } from "./pool-prepare.types.ts";
 import { writeCapMark, writeCycleMark, writeStandoffMarks } from "./round-marks.ts";
 
@@ -149,7 +149,7 @@ async function reviewRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const { ticket, folder, dir: directory, notes, connectors, read, replaced } = run;
   const resumed = replaced === undefined ? sessionToResume(context, entry) : undefined;
   const boardRecords = boardRecordsOf(context.store.get(), ticket.key);
-  writeFileSync(join(directory, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: directory, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
+  writeFileSync(join(directory, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: directory, toolCommand: toolCommandOf(context), prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
     connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview ?? undefined, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords }));
   await writeDecisionsMark(context, entry, { dir: directory, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(directory, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
@@ -192,10 +192,11 @@ async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven)
  * @param run The run as gatherRun read it.
  */
 async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun): Promise<void> {
-  const { hook, settings, source, store } = context;
+  const { settings, source, store } = context;
   const { ticket, folder, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
-  const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`; const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
-  const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
+  const tool = toolCommandOf(context);
+  const worktreeCommand = `${tool} ticket:worktree`; const prOpenCommand = `${tool} pr:open`;
+  const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${tool} ticket:review-local` } : {};
   const snapshot = store.get(); const lessonRepos = [repositoryOf(entry), ...entry.repos];
   writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent: parent ?? undefined, blockers: entry.blockers,
     stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack !== undefined && { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues !== undefined && { continues: entry.continues }), ...(entry.stepBase !== undefined && { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
