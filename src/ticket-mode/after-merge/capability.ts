@@ -11,6 +11,9 @@ import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { closeCheck, EVIDENCE_CHARS } from "./checks.ts";
 
 
+/** The name of the runner that is this host's own verifier run. */
+export const VERIFIER_RUNNER = "this host's verifier run";
+
 /**
  * Who can run what a verifier run said it lacked: a machine (the one with the chairman's Mac, say), or this host's own verifier once the tool gives it a way (HEY-412: `ticket:plant-failure`). A capability no runner has is
  * missing, and is filed as a ticket. A runner that is added here takes the checks parked on what it has from the next sweep: they are marked routed and given to a verifier run (`queueVerifiers`), once for each try the check
@@ -23,7 +26,7 @@ export const CHECK_RUNNERS: CheckRunner[] = hostRunners(process.platform);
  * @param platform the operating system the board runs on
  */
 export function hostRunners(platform: NodeJS.Platform): CheckRunner[] {
-  return platform === "linux" ? [{ name: "this host's verifier run", has: ["plant-failing-unit"] }] : [];
+  return platform === "linux" ? [{ name: VERIFIER_RUNNER, has: ["plant-failing-unit"] }] : [];
 }
 
 /** The longest a capability's name may be. */

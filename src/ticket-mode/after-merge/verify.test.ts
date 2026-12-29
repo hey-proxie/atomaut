@@ -247,7 +247,7 @@ test("HEY-491: the verifier's brief says a run by hand is recorded with record_c
 test("HEY-582: the verifier's brief names the journal search, and that nothing found with exit 3 is cannot-run-here, never passed", () => {
   const brief = verifierBriefSections(check("HEY-535#1", { runner: "agent", line: "No hold in 24 h of agents' journal." }), "/d");
   const paragraph = brief.split("\n").find((line) => line.includes("`atomaut ticket:journal")) ?? "";
-  for (const words of ["`atomaut ticket:journal --host=<name> --match=<text> --since=<time>`", "Exit 3", "nothing found with exit 3 is cannot-run-here", "never `passed`"]) {
+  for (const words of ["`atomaut ticket:journal --host=<name> --match=<text> --since=<time>`", "Exit 3", "means the store holds no such line", "cut to 32 characters", "nothing found with exit 3 is cannot-run-here", "never `passed`"]) {
     assert.ok(paragraph.includes(words), words);
   }
 });

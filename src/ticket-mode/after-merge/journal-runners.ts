@@ -8,7 +8,7 @@ import { readShippingHosts } from "../failure-alerts/journal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
-import { capabilityOf,CHECK_RUNNERS } from "./capability.ts";
+import { CAPABILITY_CHARS, capabilityOf, CHECK_RUNNERS, VERIFIER_RUNNER } from "./capability.ts";
 import type { CheckRunner } from "./capability.types.ts";
 import type { HostsRead } from "./journal-runners.types.ts";
 
@@ -43,11 +43,20 @@ export const checkRunnersOf = (context: PoolContext): CheckRunner[] => [...CHECK
 /** The runner that has the journals of `hosts`, or none for no host. PURE. */
 export function journalRunners(hosts: readonly string[]): CheckRunner[] {
   const has = hosts.flatMap((host) => journalCapabilityOf(host) ?? []);
-  return has.length === 0 ? [] : [{ name: "this host's verifier run", has }];
+  return has.length === 0 ? [] : [{ name: VERIFIER_RUNNER, has }];
 }
 
-/** The capability to search `host`'s journal, or null for a name no capability can hold. PURE. */
-export const journalCapabilityOf = (host: string): string | null => capabilityOf(`${host.replaceAll(".", "-")}${SUFFIX}`);
+/** The capability to search `host`'s journal: the name in lower case, each run of other characters a hyphen, cut to fit a capability. Null for a name with no letter or digit. PURE. */
+export function journalCapabilityOf(host: string): string | null {
+  const words = host.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word !== "").join("-");
+  return capabilityOf(`${words.slice(0, CAPABILITY_CHARS - SUFFIX.length).replace(/-$/, "")}${SUFFIX}`);
+}
+
+/** The runners a verdict that parks a check on `capability` is judged by: a journal the board of `context` cannot yet say it lacks counts as had, so the check is not closed failed for want of it. */
+export function verdictRunnersOf(context: PoolContext, capability: string): CheckRunner[] {
+  const unread = isJournalUnread(context, capability) ? [{ name: VERIFIER_RUNNER, has: [capability] }] : [];
+  return [...checkRunnersOf(context), ...unread];
+}
 
 /** Whether `capability` is a journal the board of `context` cannot yet say it lacks: it has a store whose hosts were never read, so no ticket is filed for it. */
 export const isJournalUnread = (context: PoolContext, capability: string): boolean => capability.endsWith(SUFFIX) && logsOf(context) !== null && !memory.has(context);

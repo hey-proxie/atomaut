@@ -6,7 +6,7 @@ import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
 import { evidencePlaces } from "../after-merge/evidence-places.ts";
 import { isFollowUpDecided } from "../after-merge/follow-up.ts";
-import { checkRunnersOf, isJournalUnread } from "../after-merge/journal-runners.ts";
+import { checkRunnersOf, isJournalUnread, verdictRunnersOf } from "../after-merge/journal-runners.ts";
 import { readAgain } from "../after-merge/read-again.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
@@ -117,7 +117,7 @@ function closeCheckRun(context: PoolContext, run: WriterRun): void {
  */
 function closeVerified(context: PoolContext, id: string, verdict: VerifyOutcome): void {
   if (isLeftOpen(verdict)) {
-    changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => leftOpen(file, { id, verdict, now: context.now(), runners: checkRunnersOf(context) }));
+    changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => leftOpen(file, { id, verdict, now: context.now(), runners: verdictRunnersOf(context, verdict.kind === "cannot-run-here" ? verdict.needs : "") }));
     return;
   }
   const [status, body] = afterMergeRoute({ stateDir: context.settings.stateDir, now: context.now }, { method: "POST", path: `/api/after-merge/${id.replace("#", "/")}`, body: { result: verdict.kind, evidence: verdict.evidence, by: "agent" } }) ?? [500, "no route"];
