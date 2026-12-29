@@ -161,9 +161,9 @@ async function namedWait<T>({ leaseWait }: CommandDependencies, ask: LeaseAsk<T>
 /** A share that no cap is said for, as one `acquire` takes. */
 const UNCAPPED: Capping = { isCapped: false };
 
-/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`), taken for `ask`, is told: what it may use, that it is stopped past its cap when it `isCapped`, and, for one that named no memory and has a scope (`goesBack`), that what it does not use goes back; nothing for one booked at all of it (HEY-446, HEY-525). PURE. */
-const bookedWords = ({ memoryBytes, bookedBytes }: Share, ask: Ask, { isCapped, goesBack }: Capping): string => {
-  if (bookedBytes === undefined) return "";
+/** What a lease booked at less than it may use (`bookedBytes` under `memoryBytes`), taken for `ask`, is told: what it may use, that it is stopped past its cap when it `isCapped`, and, for one that named no memory and has a scope (`goesBack`), that what it does not use goes back; for one booked at all of it, nothing but that it is stopped past that, when its `isLimitBooked` (HEY-446, HEY-525, HEY-560). PURE. */
+const bookedWords = ({ memoryBytes, bookedBytes, isLimitBooked }: Share, ask: Ask, { isCapped, goesBack }: Capping): string => {
+  if (bookedBytes === undefined) return isLimitBooked === true && isCapped ? " (stopped past what it booked)" : "";
   const stopped = isCapped ? `, stopped past ${gigabytes(capOf(memoryBytes))}` : "";
   if (ask.memoryBytes !== undefined) return ` (${gigabytes(memoryBytes)} named; booked at its measured peak${stopped})`;
   const back = goesBack === true ? "; what it does not use goes back" : "";
@@ -341,7 +341,7 @@ async function underShare(dependencies: CommandDependencies, share: Share, share
 async function runHeld(dependencies: CommandDependencies, share: Share, shared: Shared): Promise<number> {
   const { ask, command, scope } = shared;
   const environment = environmentUnder(dependencies, share, shared);
-  const cap = scope?.isCapped === true ? capArguments(capOf(share.memoryBytes)) : [];
+  const cap = scope?.isCapped === true ? capArguments(share.isLimitBooked === true ? share.memoryBytes : capOf(share.memoryBytes)) : [];
   const argv = scope === null ? command : scoped(scope, [...cap, ...quotaArguments(ask, share.workers ?? share.jobs), ...weightArguments(shared)], command);
   const oomBefore = sliceOomCount(dependencies);
   const ended = await dependencies.run(argv, environment);
@@ -364,14 +364,14 @@ async function killedWords(dependencies: CommandDependencies, share: Share, { as
   if (!scope.isCapped) return isTerminated ? uncappedOomWords(dependencies, scope.name, ask.name) : uncappedWords(ask.name);
   const oomAfter = sliceOomCount(dependencies);
   const rise = oomBefore === null || oomAfter === null ? {} : { oomRise: oomAfter - oomBefore };
-  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...rise };
+  const capped = { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes, isMemoryNamed: ask.memoryBytes !== undefined, ...(share.isLimitBooked === true && { isLimitBooked: true as const }), ...rise };
   return stoppedWords(dependencies, capped, (figures) => toldOfStop(dependencies, { pid: dependencies.pid, scope: scope.name, ...figures }));
 }
 
 /** Tell the board of `dependencies` of the `stop`, and answer what the next run will be allowed; null when it does not answer or is of an earlier release. */
 async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): Promise<NextAllowed | null> {
   const told = await attemptAsync(() => onConnection(dependencies, (client) => client.stopped(stop)));
-  return told.ok && told.value.ok ? { nextBytes: told.value.nextBytes, isMost: told.value.isMost } : null;
+  return told.ok && told.value.ok ? { nextBytes: told.value.nextBytes, isMost: told.value.isMost, ...(told.value.isLimitBooked === true && { isLimitBooked: true as const }) } : null;
 }
 
 /** What a command runs with over `dependencies`: the `workers` of a wide share, else the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */

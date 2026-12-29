@@ -14,3 +14,9 @@ A lease booked the larger of the memory its command named and the memory it was 
 - History is kept by what a command is (its repository, folder and a hash of its words, HEY-467), with its name as the fallback, so a new name for each ticket loses no history. A command whose words change each run has only that of its name.
 
 Amended by ADR 0039 (HEY-525): memory a command did not name does go back while it runs. What is said here still holds for memory a command named.
+
+## A test run is booked at a base and so much a worker (HEY-560)
+
+`check:changed` holds its peak in lint and typecheck, so booking each worker at what one job of it took booked the whole command once a worker: 8 workers of a command that peaked at 3.5 GB asked for 33 GB. A test run (a `wide` ask) that names no memory, with a history that says how many jobs made it, is now booked for `n` workers at the largest, over every kept peak, of the peak with 20% over and 0.25 GB for each worker it had fewer than `n`, never under 2 GB. 0.25 GB is HEY-552's figure for a worker. A peak made with more workers counts as it is: a booking is lowered only by what runs of that size were measured to use.
+
+Its limit is what it books: the scope's `MemoryMax` has no headroom over it, so a wrong figure costs that run and never memory that nothing booked. A run stopped there is given 20% more the next time.
