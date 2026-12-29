@@ -5,12 +5,13 @@ import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
 import type { VerifyReading } from "../specs/verify-stamp.types.ts";
 import type { HoldHost } from "../ticket-mode/pull-opening/hold-pull.types.ts";
 import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
+import type { BranchPullsReader } from "../ticket-mode/pull-opening/stacked-base-check.types.ts";
 
 /** The part of an invocation a check reads: its body and its arguments. */
 export type BodyAndRest = { body: string; rest: string[] };
 
-/** A refusal: the message that says why nothing is sent. */
-export type Refusal = { refusal: string };
+/** A refusal: the message that says why nothing is sent, and the exit code of it when that is not the usage one. */
+export type Refusal = { refusal: string; exitCode?: number };
 
 /** The invocation a send checks, and the invocation as it was given. */
 export type InvocationPair = { named: Invocation; given: Invocation };
@@ -36,6 +37,8 @@ export type MainSeams = {
           prHead?: (repository: string, number: string) => { ref: string; oid: string; } | null;
           /** Reads the state of the pull request an `edit` names; absent, it is taken for open. */
           pullState?: PullStateReader;
+          /** Reads a branch's pull requests, to name its own one when an `edit` names another's (HEY-593). */
+          branchPulls?: BranchPullsReader;
           runAcceptance?: (command: string) => number; runMutation?: (command: string) => number;
           owner?: () => string | null; rowBody?: (number: number, repository?: string) => string; rootFiles?: Set<string>;
           rowLabels?: (number: number, repository: string) => string[]; labelExists?: (name: string, repository?: string) => boolean;
@@ -70,6 +73,7 @@ export type InvocationDependencies = {
 export type HeadRefusalDependencies = {
   mode: string; rest: string[]; body: string; git?: (arguments_: string[]) => string; crossRepo: string | null;
   branchHead?: (repository: string, branch: string) => string | null; prHead?: (repository: string, number: string) => { ref: string; oid: string; } | null;
+  branchPulls?: BranchPullsReader;
   login?: () => string; lanes?: { lanes: Lane[]; }; ticket?: TicketContext; owner?: () => string | null;
 };
 

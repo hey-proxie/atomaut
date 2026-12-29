@@ -214,7 +214,7 @@ test("a11ign#5036: `--draft` with no Draft-because line is REFUSED before anythi
 function assertSentWithHandFixLine(mode: string, option: string): void {
   const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses #1\nHand-fix: the gate did not file it - hyphen\nDraft-because: a test of the wrapper, not a review\n";
   const outcome = draftMain([mode, option, "--body", body], {
-    git: (commandArguments: string[]) => (commandArguments[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
+    git: (commandArguments: string[]) => (commandArguments[0] === "diff" ? ".acceptance/agent~example-1.md" : (commandArguments[0] === "remote" ? `https://github.com/${REPO}.git` : "x")), readFile: () => body,
     prHead: () => ({ ref: "x", oid: "x" }), runMutation: () => 0,
   });
   assert.equal(outcome.code, 0, `${mode}: ${outcome.said}`);

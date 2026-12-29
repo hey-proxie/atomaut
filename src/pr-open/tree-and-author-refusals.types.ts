@@ -1,5 +1,6 @@
 import type { Lane } from "../ownership/lane-ownership.types.ts";
 import type { CodeRepository } from "../project/project-config.types.ts";
+import type { BranchPullsReader } from "../ticket-mode/pull-opening/stacked-base-check.types.ts";
 import type { CommandRead } from "./index.types.ts";
 import type { RowBodyReader } from "./region-and-claim-checks.types.ts";
 
@@ -28,7 +29,16 @@ export type LoginOrWhy = { login: string; } | { why: string; };
 export type CommitOrWhy = { commit: string | null; } | { why: string; };
 
 /** The seams of the edit-tree check: the git reader and the reader of the pull request's head. */
-export type EditTreeDependencies = { git?: CommandRead; prHead?: PrHeadReader; };
+export type EditTreeDependencies = { git?: CommandRead; prHead?: PrHeadReader; branchPulls?: BranchPullsReader; };
+
+/** The readers a pull request's head is compared through. */
+export type TreeReaders = { git: CommandRead; branchPulls?: BranchPullsReader; };
+
+/** The pull request an `edit` names: its head, its repository, and the number as given. */
+export type NamedPull = { head: PrHead; repository: string; selector: string; };
+
+/** What is asked for this tree's branch's own pull request: the branch, the named one's head, and the repository. */
+export type OwnPullAsked = { branch: string | null; head: PrHead; repository: string; };
 
 /** The seams of the authorship check: the git reader, the login reader, and the review-only lanes. */
 export type AuthorshipDependencies = { git?: CommandRead; login?: LoginReader; lanes?: LanesRead; };

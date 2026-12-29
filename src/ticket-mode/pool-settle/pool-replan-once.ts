@@ -78,7 +78,7 @@ export const isFreshPlannerLeft = (member: Entry): boolean => isFallbackLeft(mem
 export function requeueFreshPlanner(queue: Queue, key: string, { copies, refusal, at }: FreshPlanner): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isFallbackLeft(entry, "fresh-planner")) return queue;
-  const record: Partial<Entry> = { ...withFallback({ fallbacks: entry.fallbacks }, "fresh-planner"), previousPlan: copies, planRefused: refusal, ...movedRecordsOf(entry) };
+  const record: Partial<Entry> = { ...withFallback({ fallbacks: entry.fallbacks }, "fresh-planner"), previousPlan: copies.length > 0 ? copies : entry.previousPlan ?? copies, planRefused: refusal, planHeld: undefined, ...movedRecordsOf(entry) };
   if (entry.phase !== "finished") return requeueStopped(queue, key, { now: at, why: "fallback", record, drops: ["session", "batch"] });
   const retried = retry(unpark(queue, key), key, { now: at, why: "fallback" });
   return find(retried, key)?.phase === "queued" ? replace(retried, key, (each) => ({ ...each, ...record })) : queue;

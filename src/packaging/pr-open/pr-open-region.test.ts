@@ -10,6 +10,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { checkRegion, EXIT_NOTHING_SENT, main, outsideRegionDeclarations, REGION_EXEMPT, standingAgainstRegion }
   from "../../pulls/pr-open.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
@@ -112,11 +113,11 @@ test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, 
 
 test("#2417: `edit` is checked as `create` is, so a body edit that adds the line can clear a refusal", () => {
   const changed = [...IN_REGION, "docs/x.md"];
-  const refused = drive(["edit", "7", "--body", prBody("Closes #2417")], { rows: ROW, changed });
+  const refused = drive(["edit", "7", "--body", prBody("Closes #2417")], { rows: ROW, changed, origin: `https://github.com/${REPO}.git` });
   assert.equal(refused.code, EXIT_NOTHING_SENT);
   assert.deepEqual(refused.sent, []);
   const cleared = drive(["edit", "7", "--body", prBody("Closes #2417", `Outside-Region: docs/x.md ${EM} reason\n`)],
-    { rows: ROW, changed });
+    { rows: ROW, changed, origin: `https://github.com/${REPO}.git` });
   assert.equal(cleared.code, 0, cleared.err);
   assert.deepEqual(CREATE_ONLY(cleared.sent), [["fake-pull-write", "edit"]]);
 });

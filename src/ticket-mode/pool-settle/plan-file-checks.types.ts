@@ -9,7 +9,7 @@ import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
  * What a plan is checked against besides its files being plain markdown: the pull requests its brief listed and the addresses the stop hook's one automatic retry named for them (A11-207), and the paths other
  * tickets held when the brief was written and whether the retry for a folder claim was made (A11-212), and the description the planner read, which the plan is held to follow the Decisions of (A11-250).
  */
-export type PlanChecks = Readonly<{ key: string; given?: readonly string[]; retried?: readonly string[]; claims?: readonly HeldClaim[]; claimsProblem?: string; claimsRetried?: boolean; description?: string; screen?: Pick<Ticket, "description" | "labels">; closed?: readonly KeptClosedWork[] }>;
+export type PlanChecks = Readonly<{ key: string; given?: readonly string[]; retried?: readonly string[]; claims?: readonly HeldClaim[]; claimsProblem?: string; claimsRetried?: boolean; description?: string; screen?: Pick<Ticket, "description" | "labels">; closed?: readonly KeptClosedWork[]; allowsStatedConflict?: boolean }>;
 
 /**
  * A refused plan: the board's words, and `planner` when its planner can fix it, with the plan's moves when the refusal is of its `## After-merge checks` section (A11-288). `contradicts` marks a plan that states a conflict
@@ -33,7 +33,7 @@ export type PlanRungs = Refused | MovedPlan;
 export type TextRungChecks = { screen: PlanChecks["screen"]; given: readonly string[]; retried: readonly string[]; closed: readonly KeptClosedWork[]; };
 
 /** The parts of a plan's checks that the moves rungs read: the ticket's text the planner read, and its screen. */
-export type MovesRungChecks = { description: string | undefined; screen: PlanChecks["screen"]; };
+export type MovesRungChecks = { description: string | undefined; screen: PlanChecks["screen"]; allowsStatedConflict: boolean; };
 
 /** The parts of a plan's checks that the folder-claim rung reads: the ticket, the paths other tickets held, and whether the claims could be read and retried. */
 export type ClaimsRungChecks = { key: string; claims: readonly HeldClaim[]; claimsProblem: string | undefined; claimsRetried: boolean; };

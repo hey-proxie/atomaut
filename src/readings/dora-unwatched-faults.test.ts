@@ -20,7 +20,7 @@ const sha = (index: number) => String(index).padStart(40, "0");
 const release = (id: string, at: number, commit: string | null) => ({ id, publishedAt: new Date(at).toISOString(), commit, deprecated: false });
 const change = (mergedAt: number, paths: string[]) => ({ number: 1, mergedAt: new Date(mergedAt).toISOString(), mergeCommit: sha(1), paths, body: null });
 
-const isCounted = (length: number) => read({ releases: [release("v1", NOW - DAY, sha(2))], merged: [change(NOW - 2 * DAY, paths(length))] }).reading.leadTime?.changes;
+const changesCounted = (length: number) => read({ releases: [release("v1", NOW - DAY, sha(2))], merged: [change(NOW - 2 * DAY, paths(length))] }).reading.leadTime?.changes;
 const paths = (length: number) => Array.from({ length }, (_, index) => `docs/${index}.md`);
 const closedBy = (name: string, number: number) => ({ number, repository: { name, owner: { login: "a11ign" } } });
 
@@ -74,7 +74,7 @@ test("the deployment window is today and the days before it, the window's length
 
 
 test("a file list cut at its page cannot show a change was not releasable, so the change counts", () => {
-  assert.deepEqual([isCounted(100), isCounted(99)], [1, 0]);
+  assert.deepEqual([changesCounted(100), changesCounted(99)], [1, 0]);
 });
 
 test("a draft release and a name reservation are no releases", () => {
