@@ -22,6 +22,8 @@ export type Notification = Readonly<{
   text: string;
   failure: string | null;
   tickets: readonly FiledTicket[];
+  /** Why the request filed nothing (HEY-555), or null. */
+  note: string | null;
   /** The keys of its tickets the live queue holds, each marked Queued (A11-420): a ticket queued by the run, by the note's button, or by hand. */
   queuedKeys: ReadonlySet<string>;
   /** How the queueing a request asked for went (A11-420), or null for a request that kept its tickets in the backlog. */

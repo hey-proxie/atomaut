@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The reviewer runs what proves the change, not the project's whole check (HEY-559): a reviewer's `check:changed`, which the checkout's `AGENTS.md` asks of workers, held one of the host's two suite slots while CI ran the
+ * The reviewer runs what proves the change, not the project's whole check (HEY-559): a reviewer's `check:changed`, which the checkout's `AGENTS.md` asks of workers, held cores and memory that other suites waited for, while CI ran the
  * same tests on the same head. The plugin holds its own text, since it may not import core's at run time. The reviewer's pre-tool hook refuses the command (`reviewer-gate/whole-check.ts`).
  */
 

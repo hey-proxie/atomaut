@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A lease whose run waits for a suite slot (HEY-506, `docs/adr/0038-a-run-gives-its-cores-back-while-it-waits-for-a-suite-slot.md`).
+ * A lease whose run waits to start its suite (HEY-506, `docs/adr/0038-a-run-gives-its-cores-back-while-it-waits-for-a-suite-slot.md`, `docs/adr/0043-a-suite-starts-when-the-jobserver-leases-it-its-least-cores.md`).
  *
  * A PARKED LEASE STAYS ON THE LEDGER with 0 jobs and 0 bytes booked, and remembers what it had, which is what it is given again: all of it, but for a wide one that named a least number of jobs, which comes back with the cores that are free (HEY-546). Only {@link Parking} keeps anything: who has each lease parked.
  */
@@ -25,17 +25,17 @@ export function parkedLease(lease: Lease): Lease {
 export const parkedIn = (ledger: Ledger): ParkedWords[] => ledger.filter(isParked).map(({ name, parked }) => ({ name, jobs: parked.jobs }));
 
 /** The line `atomaut budget` prints for the parked lease `name`, which gave back `jobs` cores. PURE. */
-export const parkedWords = ({ name, jobs }: ParkedWords): string => `parked: ${name} gave back ${jobs} core${jobs === 1 ? "" : "s"} while it waits for a suite slot`;
+export const parkedWords = ({ name, jobs }: ParkedWords): string => `parked: ${name} gave back ${jobs} core${jobs === 1 ? "" : "s"} while its test suite waits to start`;
 
 /** What `share` answers the holder of a `parked` elastic lease: it keeps what it has. PURE. */
-export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer => ({ ok: true, ...parked, reason: "its cores are given back while it waits for a suite slot: keep what you have" });
+export const parkedShare = (parked: NonNullable<Lease["parked"]>): ShareAnswer => ({ ok: true, ...parked, reason: "its cores are given back while its test suite waits to start: keep what you have" });
 
 /**
  * The ask that books the parked `lease` again, asked at `now`, which `reply` is told of. It counts as passed over for long since the lease began, so cores are kept for it at once (ADR 0029). PURE.
  */
 export function resumingWaiter(lease: ParkedLease, reply: Reply, now: number): Waiter {
   const { pid, name, unit, at, service = null } = lease;
-  const patience = { from: Math.min(at, now - PASSED_OVER_MS), shortMs: 0 };
+  const patience = { from: Math.min(at, now - PASSED_OVER_MS) };
   const resumes = resumptionOf(lease);
   const ask = { pid, name, ...(resumes.least !== undefined && { wide: true as const }) };
   return { ask, asker: { unit, pid }, reply, since: at, service, patience, resumes };

@@ -4,6 +4,8 @@
 import { readFileSync } from "node:fs";
 
 import { sessionOf as sessionOfOrder } from "../accounts/token-audit.ts";
+import { isMostlyUnreadable, scanRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
+import type { ScannedLines } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Transcript } from "./index.types.ts";
 import type { FoundTranscriptLines } from "./transcript-reading.types.ts";
 
@@ -20,47 +22,40 @@ export function readOneTranscript(file: string): Transcript {
 }
 
 /**
- * Parse one transcript. ANY line that is not JSON makes the whole file unreadable: a wake count read off half a file is a lower bound wearing a count's clothes.
+ * Parse one transcript. A line that is not JSON and could have been a wake (its type is `user`, or cannot be read) makes the whole file unreadable, as a file that is mostly cut does: a wake count read off half a file is a
+ * lower bound wearing a count's clothes. A cut line of any other type holds no wake, so it is skipped and counted.
  * @param text the transcript's text
  * @param file the transcript's path
  */
 export function parseTranscript(text: string, file: string): Transcript {
-  const lines = text.split("\n");
-  const found: FoundTranscriptLines = { wakes: [], compactionLines: [] };
-  for (const [index, line] of lines.entries()) {
-    const failure = addTranscriptLine(found, line, index);
-    if (failure !== null) return { ok: false, file, session: sessionOfOrder(text), reason: failure };
-  }
+  const found: FoundTranscriptLines = { wakes: [], compactionLines: [], failures: [] };
+  const scanned = scanRecords(text, ({ record, index }) => addTranscriptRecord(found, record, index));
+  const failure = cutLineFailure(scanned) ?? found.failures[0];
+  if (failure !== undefined) return { ok: false, file, session: sessionOfOrder(text), reason: failure };
   const session = found.wakes.map((wake) => wake.session).find(Boolean) ?? null;
-  return { ok: true, file, session, wakes: found.wakes, compactions: found.compactionLines.length };
+  const skipped = scanned.skipped.length === 0 ? {} : { skippedLines: scanned.skipped.length };
+  return { ok: true, file, session, wakes: found.wakes, compactions: found.compactionLines.length, ...skipped };
+}
+
+/** Why the lines of `scanned` that are not JSON make the transcript unreadable, or undefined when they do not. PURE. */
+function cutLineFailure(scanned: ScannedLines): string | undefined {
+  const couldBeWake = scanned.skipped.find(({ type }) => type === null || type === "user");
+  const named = couldBeWake ?? (isMostlyUnreadable(scanned) ? scanned.skipped[0] : undefined);
+  return named === undefined ? undefined : `line ${named.line} is not JSON (${named.why})`;
 }
 
 /**
- * Adds one line's wake, or its compaction summary, to `found`, and returns the reason the transcript cannot be read when the line makes it unreadable, else `null`.
- * @param found the wakes read so far, and the index of each compaction summary line
- * @param found.wakes the wakes read so far
- * @param found.compactionLines the index of each compaction summary line read so far
- * @param line the transcript line
+ * Adds one record's wake, or its compaction summary, to `found`, and the reason the transcript cannot be read when the record makes it unreadable.
+ * @param found the wakes read so far, the index of each compaction summary line, and the reasons against reading it
+ * @param record the parsed line
  * @param index the line's index, from 0
  */
-function addTranscriptLine(found: FoundTranscriptLines, line: string, index: number): string | null {
-  if (!line.trim()) return null;
-  const parsed = parseLine(line, index);
-  if (parsed.failure !== undefined) return parsed.failure;
-  if (parsed.record?.isCompactSummary === true) found.compactionLines.push(index);
-  if (!isWake(parsed.record)) return null;
-  const at = Date.parse(parsed.record.timestamp);
-  if (Number.isNaN(at)) return `a wake at line ${index + 1} has no readable timestamp`;
-  found.wakes.push({ at, bytes: Buffer.byteLength(parsed.record.message.content), session: sessionOfOrder(parsed.record.message.content) });
-  return null;
-}
-
-function parseLine(line: string, index: number) {
-  try {
-    return { record: JSON.parse(line) };
-  } catch (error) {
-    return { failure: `line ${index + 1} is not JSON (${(error as Error).message})` };
-  }
+function addTranscriptRecord(found: FoundTranscriptLines, record: any, index: number): void {
+  if (record?.isCompactSummary === true) found.compactionLines.push(index);
+  if (!isWake(record)) return;
+  const at = Date.parse(record.timestamp);
+  if (Number.isNaN(at)) found.failures.push(`a wake at line ${index + 1} has no readable timestamp`);
+  else found.wakes.push({ at, bytes: Buffer.byteLength(record.message.content), session: sessionOfOrder(record.message.content) });
 }
 
 /**

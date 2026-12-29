@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { noBoard } from "../suite-slots/suite-board.test.support.ts";
 import type { Condition, FreshDirectory } from "./slot-ceiling.test.support.types.ts";
 import { lockFreedWithin } from "./slot-lock.test.support.ts";
 
@@ -58,8 +59,8 @@ export function freshIn(root: string): FreshDirectory {
   };
 }
 
-/** The environment of a ticket's run on this host that shares the slot directory `directory`: no `CI`, and not already inside a slot. */
-export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, ATOMAUT_BUDGET_RUN: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
+/** The environment of a ticket's run on this host that shares the slot directory `directory`: no `CI`, not already inside a slot, and with a lease where no board listens. */
+export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, ...noBoard(), CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
 
 export const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 

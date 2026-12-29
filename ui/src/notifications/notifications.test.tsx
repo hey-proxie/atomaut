@@ -350,3 +350,16 @@ describe("the phone's Close button (A11-427)", () => {
     expect(document.activeElement).toBe(bell());
   });
 });
+
+describe("a request that found nothing to file (HEY-555)", () => {
+  it("reads Done, with why under the request", async () => {
+    await panelOver([finished({ nothingToFile: { reason: "fixed already", tickets: ["HEY-416"] } } as never)]);
+    expect(labels()).toEqual(["Done"]);
+    expect([...items()[0].querySelectorAll(".notification-text")].map(textOf)).toEqual([expect.any(String), "Nothing to file: fixed already Existing: HEY-416"]);
+  });
+
+  it("draws one line of text for any other request", async () => {
+    await panelOver([finished()]);
+    expect(items()[0].querySelectorAll(".notification-text").length).toBe(1);
+  });
+});

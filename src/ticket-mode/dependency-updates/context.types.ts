@@ -3,6 +3,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import type { DependencyState, Entry } from "./filed.types.ts";
 import type { TicketRequest } from "./request.types.ts";
 
@@ -36,6 +37,8 @@ export type DependencySweepDependencies = Readonly<{
   log: (line: string) => void;
   /** The rule for the reads the sweep asks again by itself (HEY-448). */
   reads: Pick<RepeatedReads, "missed" | "answered">;
+  /** What the writer run `writerRun` found when it ended with nothing to file and has since been cleared off the board (HEY-555), or null. Absent: such a run is asked again. */
+  foundNothing?: (writerRun: string) => Promise<NothingToFile | null>;
   /**
    * Requests that are not a dependency pull request's: the watchdog's defects and the fixes of checks red on main, given what the sweep has recorded, by key. Each is asked for once by its key, as a pull
    * request's are, and settled by the same sweep. Absent: none.

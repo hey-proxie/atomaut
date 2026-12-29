@@ -12,3 +12,6 @@ export type WordReader = (words: readonly string[]) => unknown;
 
 /** A shape of long command, written out with a number of repeats. */
 export type CommandShape = Readonly<{ name: string; of: (times: number) => string }>;
+
+/** The script the program at the place `at` of a command's words is handed, with no text when it is handed none. */
+export type ScriptReader = (at: number) => Given;

@@ -11,10 +11,11 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { allSlotsHeld, slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
+import { slotReport } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
+import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
@@ -22,7 +23,7 @@ const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slots/suite-slot-hold-program.ts");
 const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
-/** How often a waiting stub tries the slots again: each try starts a shell for each slot. */
+/** How often a waiting stub looks again. */
 const POLL_MS = 500;
 const scratch = temporaryDirectoryForFile("suite-slot-hold-e2e-");
 const started: ChildProcess[] = [];
@@ -56,7 +57,7 @@ while (!existsSync(release)) await new Promise((done) => setTimeout(done, 10));
 
 /** The environment of a ticket's run on this host that shares the slot directory `directory`, with `extra` over it. */
 const environment = (directory: string, extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv =>
-  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory, ...extra });
+  ({ ...process.env, ...noBoard(), CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory, ...extra });
 
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 const until = async (what: string, isSatisfied: Condition, ms = 10_000): Promise<void> => {
@@ -135,20 +136,21 @@ const fullHostMemo: FullHostMemo = {};
 /** The one full host of this file: `runs` are the two that hold its slots now, and a case that ends one puts its waiter in its place. */
 const fullHost = (): Promise<FullHost> => (fullHostMemo.filled ??= fillHost());
 
-/** The two runs that fill the slots of one directory, with one `runUnderSlot` between them: the first reads of it are taken as it fills. */
+/** Two runs in one directory, on a board of their own, with one `runUnderSlot` between them: the first reads of it are taken as they start. */
 async function fillHost(): Promise<FullHost> {
   const directory = fresh("slots");
-  const first = await holding(directory);
-  const oneOfTwo = allSlotsHeld(environment(directory));
-  await runUnderSlot({ command: "true", dir: directory, env: environment(directory), label: "under", output: "ignore" });
+  const board = await servedBoard();
+  after(board.close);
+  const first = await holding(directory, board.env);
+  await runUnderSlot({ command: "true", dir: directory, env: environment(directory, board.env), label: "under", output: "ignore" });
   const [recorded, report] = [records(directory), slotReport({ dir: directory, hours: 1 })];
-  const second = await holding(directory);
-  return { dir: directory, runs: [first, second], oneOfTwo, second, recorded, report, firstPid: first.child.pid as number };
+  const second = await holding(directory, board.env);
+  return { dir: directory, board, runs: [first, second], second, recorded, report, firstPid: first.child.pid as number };
 }
 
-/** A run on `directory` that holds a slot. */
-async function holding(directory: string): Promise<Run> {
-  const run = startRun(directory);
+/** A run on `directory` that holds a slot, with `extra` in its environment. */
+async function holding(directory: string, extra: Record<string, string | undefined> = {}): Promise<Run> {
+  const run = startRun(directory, { extra });
   await until("a run to hold a slot", run.proceeded);
   return run;
 }
@@ -165,34 +167,26 @@ function startRun(directory: string, { extra = {} }: StartRunOptions = {}): Run 
   return { child, exited, said: () => said, release: () => writeFileSync(release, ""), proceeded: () => existsSync(proceeded), slot: () => readFileSync(proceeded, "utf8") };
 }
 
-describe("a run that cannot get a slot waits, and names the holder's ticket", () => {
-  test("with BOTH slots held a third run does not proceed, says who holds them, and proceeds when one is released", async () => {
+describe("a run that may not start yet waits, and names who runs", () => {
+  test("while the board gives no room a third run does not proceed, says why and who runs, and proceeds when there is room", async () => {
     const host = await fullHost();
-    const third = startRun(host.dir, { extra: { ATOMAUT_TICKET: "HEY-LATE" } });
+    host.board.block();
+    const third = startRun(host.dir, { extra: { ...host.board.env, ATOMAUT_TICKET: "HEY-LATE" } });
     await until("the waiting message", () => third.said().includes("slot 1:"));
     await pause(700);
     assert.equal(third.proceeded(), false);
-    assert.match(third.said(), /all 2 slots/);
+    assert.match(third.said(), /this test suite waits to start/);
     assert.match(third.said(), /slot 0: pid \d+, `ticket HEY-TEST · stub`/);
     assert.match(third.said(), /slot 1: pid \d+, `ticket HEY-TEST · stub`/);
-    const [first, second] = host.runs;
-    first.release();
+    host.board.open();
     await until("the third run to proceed", third.proceeded);
-    host.runs = [second, third];
+    assert.equal(third.slot(), "2", "the lowest free slot, past the two held");
+    await finish(third);
   });
 
-  test("CONTROL: with ONE slot held a second run proceeds at once and says nothing", async () => {
+  test("CONTROL: with room a second run proceeds at once and says nothing", async () => {
     const { second } = await fullHost();
     assert.equal(second.said(), "");
-  });
-});
-
-describe("what a run that cannot take a slot is told", () => {
-  test("all slots are held only when both are, and a run inside one would not wait", async () => {
-    const host = await fullHost();
-    assert.equal(host.oneOfTwo, false, "CONTROL: one of two");
-    assert.equal(allSlotsHeld(environment(host.dir)), locksAreListed(fresh("probe")));
-    assert.equal(allSlotsHeld(environment(host.dir, { [SLOT_ENV]: "0" })), false);
   });
 });
 
@@ -228,17 +222,14 @@ describe("the slot is released when the run ends, however it ends", () => {
     assert.equal(openFiles(sleeper).some((file) => file.startsWith(join(directory, "slot-"))), false);
   });
 
-  test("a run KILLED with SIGKILL frees its slot for a waiter within 3 s, and its holder does not outlive it", async () => {
-    const host = await fullHost();
-    const [first, second] = host.runs;
-    const holder = holderOf(first.child.pid as number);
-    const third = startRun(host.dir);
-    await until("the waiting message", () => third.said().includes("all 2 slots"));
-    assert.equal(third.proceeded(), false, "CONTROL: waiting while the run to be killed holds its slot");
-    first.child.kill("SIGKILL");
-    await until("the waiter to proceed", third.proceeded, RELEASE_LIMIT_MS);
+  test("a run KILLED with SIGKILL frees its slot within 3 s, and its holder does not outlive it", async () => {
+    const directory = fresh("killed");
+    const run = await holding(directory);
+    const holder = holderOf(run.child.pid as number);
+    assert.equal(isLockFree(slotLock(directory)), false, "CONTROL: held while the run lives");
+    run.child.kill("SIGKILL");
+    assert.ok(await lockFreedWithin(slotLock(directory), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
     await until("the holder to end", () => gone(holder), RELEASE_LIMIT_MS);
-    host.runs = [second, third];
   });
 });
 
@@ -275,7 +266,7 @@ describe("the runs that hold no slot", () => {
     const [run] = runs;
     const pid = run.child.pid as number;
     assert.equal(readFileSync(`/proc/${pid}/environ`, "utf8").includes(`${SLOT_ENV}=`), false, "the run set the variable itself, after it started");
-    assert.match(run.slot(), /^[01]$/);
+    assert.match(run.slot(), /^\d+$/);
     assert.ok(holderOf(pid) > 0);
   });
 });

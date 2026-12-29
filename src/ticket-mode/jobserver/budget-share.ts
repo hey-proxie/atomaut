@@ -14,7 +14,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes, singleBytes } from "./budget.ts";
 import type { Asked, BoardTurn, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
-import type { Ask, HoldAsk, Lease, Share, ShareSeams } from "./index.types.ts";
+import type { Ask, HoldAsk, JobserverClient, Lease, Share, ShareSeams } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
 import { REASON_LIMIT } from "./socket.ts";
 
@@ -31,10 +31,17 @@ export const RETRY_MS = 1000;
 export const RETRIES = 10;
 export const RETRY_WINDOW_MS = 10_000;
 
-/** The share the board gives `ask` through `seams`, waiting for it when the ask says so; or why it is refused. A board that does not answer gives a local one, but on a short host. */
-export async function shareOf(seams: ShareSeams, ask: Ask): Promise<Share | Refused> {
-  return shareFrom(seams, ask, { reached: await reachedBoard(seams, ask), tell: (why) => seams.err(`budget: ${why}; waiting`) });
+/** The share the board gives `ask` through `seams`, waiting for it when the ask says so, and telling `onWaiting` when the board says it waits; or why it is refused. A board that does not answer gives a local one, but on a short host. */
+export async function shareOf(seams: ShareSeams, ask: Ask, onWaiting?: OnWaiting): Promise<Share | Refused> {
+  const told: ShareSeams = onWaiting === undefined ? seams : { ...seams, connect: async () => tellingWaits(await seams.connect(), onWaiting) };
+  return shareFrom(told, ask, { reached: await reachedBoard(told, ask), tell: (why) => seams.err(`budget: ${why}; waiting`) });
 }
+
+/** `client`, which also tells `onWaiting` when an ask it is given waits. */
+const tellingWaits = (client: JobserverClient, onWaiting: OnWaiting): JobserverClient => ({ ...client, acquire: (ask, waits) => client.acquire(ask, (reason) => {
+  onWaiting(reason);
+  waits(reason);
+}) });
 
 /** The share of `ask` through `seams` from `first`, what was `reached` and how it `tell`s why a short host waits: asked again after each wait. */
 async function shareFrom(seams: ShareSeams, ask: Ask, first: ShareReach): Promise<Share | Refused> {
@@ -108,7 +115,7 @@ function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
 async function askBoard(seams: ShareSeams, ask: Ask, onWaiting: OnWaiting): Promise<Asked> {
   const client = await seams.connect();
   const asked = await attemptAsync(() => client.acquire(ask, (reason) => {
-    onWaiting();
+    onWaiting(reason);
     seams.err(`budget: ${reason}; waiting`);
   }));
   if (asked.ok) return { client, answer: asked.value };

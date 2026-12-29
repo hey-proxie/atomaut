@@ -87,8 +87,8 @@ export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: numbe
   return events.map((event, index) => rowOf(event, { now, startedAt, newest: index === newestAt, going: entry.phase !== "finished", canceled: isCanceled, planned: entry.planned === true })).toReversed();
 }
 
-/** Where the newest of the `events` that the run itself went through is. A held decision is a note about the run, so the finish before it stays the newest. PURE. */
-const newestRunStepAt = (events: readonly TimelineEvent[]): number => events.findLastIndex((event) => event.kind !== "decision-held");
+/** Where the newest of the `events` that the run itself went through is. A held decision and the end of a ticket request are notes about the run, so the event before them stays the newest. PURE. */
+const newestRunStepAt = (events: readonly TimelineEvent[]): number => events.findLastIndex((event) => event.kind !== "decision-held" && event.kind !== "request-ended");
 
 /**
  * The row of one event.
@@ -237,6 +237,7 @@ function processRow(event: TimelineEvent, ago: string): TimelineRow | null {
  */
 function endedRow(event: TimelineEvent, ago: string): TimelineRow | null {
   switch (event.kind) {
+    case "request-ended": { return { text: "Asked for a ticket: nothing to file", when: joined(ago, event.reason.split("\n", 1)[0]), tone: "grey" }; }
     case "dismissed": { return { text: "Dismissed", when: ago, tone: "grey" }; }
     case "removed": { return { text: "Removed", when: ago, tone: "grey" }; }
     case "talk-dropped": { return event.step === "removed"

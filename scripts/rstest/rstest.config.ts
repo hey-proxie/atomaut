@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
 import { present } from "../../src/lib/present.ts";
-import { leaseWholeRun } from "../../src/suite-slots/leased-start.ts";
+import { leaseSuiteRun } from "../../src/suite-slots/leased-start.ts";
 import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold-program.ts";
 import { budgetWorkers } from "../test-workers.ts";
 
@@ -20,7 +20,7 @@ process.env.ATOMAUT_UNDER_TEST ??= "1";
 /** The repository's root, not the working directory: the gate job runs this file from the project's root, with the tool laid out at packages/agent-org. */
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-await leaseWholeRun();
+await leaseSuiteRun();
 await holdSuiteSlot({ label: `rstest (${root})` });
 
 /** The most one test or hook may take, far above what any healthy one does. A test that awaits what nothing settles would hold its run and its slot until somebody killed it; with this limit the run ends red and names the test. */

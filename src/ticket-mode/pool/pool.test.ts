@@ -24,7 +24,7 @@ import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, respond } from "../queue/queue-transitions.ts";
 import { spendSendBack } from "./fixtures/plan-and-ci-fixture.test.support.ts";
 import { approvedRun } from "./fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, PLANNER, setup, source, startedRun, ticket, turnLine, writeTranscript } from "./fixtures/run-setup-fixture.test.support.ts";
+import { approvedPr, captureStderr, PLANNER, setup, source, startedRun, ticket, turnLine, writeTranscript } from "./fixtures/run-setup-fixture.test.support.ts";
 import { planTracker } from "./fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory, ticketFolder, worktreesIn } from "./pool.ts";
 
@@ -181,6 +181,21 @@ test("a run resumed for round 2 in the same session records each round's own tok
   assert.deepEqual(record?.tokens["claude-sonnet-5-5"], { input: 12, output: 10, cacheRead: 5, cacheWrite5m: 0, cacheWrite1h: 0 }, "the run's tokens are its rounds' own, m1 once");
   assert.deepEqual([record?.run, record?.model, record?.effort, record?.final], ["NBF-1@100", "sonnet", "high", "reviewed"]);
   assert.deepEqual(entry("NBF-1").tokens, { input: 17, output: 10 }, "Properties show the run's tokens, each turn once");
+});
+
+test("a finished round whose transcript has one cut line writes its record, counts the line and warns (HEY-562)", async () => {
+  const clock = { at: 100 };
+  const { pool, status, settings, root } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, now: () => clock.at });
+  await pool.tick();
+  status.set(herdrName("NBF-1"), "idle");
+  const file = writeTranscript(root, "session-t-nbf-1", [turnLine("m1", 50, { input_tokens: 3, output_tokens: 4 }), "{\"type\":\"assistant\",\"message\":\"cut", turnLine("m2", 60, { input_tokens: 1, output_tokens: 1 })]);
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/1" }] }));
+  clock.at = 1000;
+  const written = await captureStderr(() => pool.tick());
+  const said = written.join("");
+  const [record] = readOutcomes(outcomesPath(settings.stateDir));
+  assert.deepEqual([record?.rounds[0]?.skippedLines, record?.lowerBound, record?.tokens["claude-sonnet-5-5"]?.input], [1, true, 4]);
+  assert.ok(said.includes(`NBF-1: 1 line(s) of the transcript ${file} are not JSON and were skipped, the first at line 2; its total is a lower bound level=warn`), said);
 });
 
 test("a run whose transcript cannot be read reports it on the run and writes no outcome record (A11-430)", async () => {

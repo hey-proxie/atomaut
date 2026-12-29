@@ -271,3 +271,10 @@ test("a request reaches the writer's instruction as the person wrote it, with it
     assert.ok(brief.includes(`In /d, write ${request} (quick)`), `boardFiles ${boardFiles}`);
   }
 });
+
+test("HEY-555: both writer briefs show the nothing-to-file outcome and say when to use it", () => {
+  for (const boardFiles of [true, false]) {
+    const brief = writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode: "quick", placement: "auto", form: {}, dir: "/d", pickTeam: "A11", boardFiles });
+    assertSaysEach(brief, [/\{ "kind": "nothing-to-file", "reason": "<why there is no ticket to write, with the evidence>", "tickets": \["A11-12"\] \}/, /the defect is already fixed on the default branch, or one existing ticket already asks for all of it/]);
+  }
+});

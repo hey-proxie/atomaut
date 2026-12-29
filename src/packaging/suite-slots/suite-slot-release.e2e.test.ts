@@ -12,13 +12,14 @@ import { assertSlotsFreed } from "../../suite-slots/slots-freed.test.support.ts"
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { HOLDER_NAME, WAITING_PREFIX, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
+import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const POLL_MS = 500;
 const LIMIT_MS = 10_000;
 
 /** The environment of a run that is in no slot and on no runner, and shares the slot directory `directory`. */
-const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, [SLOT_DIR_ENV]: directory });
+const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, ...noBoard(), CI: undefined, [SLOT_ENV]: undefined, [SLOT_DIR_ENV]: directory });
 
 /** Wait until `isSatisfied`, and fail naming `what` after ten seconds. */
 async function until(what: string, isSatisfied: Condition): Promise<void> {
@@ -59,13 +60,16 @@ test("HEY-505: a slot whose holder has already ended is given up without waiting
 
 test("HEY-505: a run that had to wait for a slot is recorded in the waits log", { skip }, async () => {
   const directory = temporaryDirectory("suite-slot-release-");
-  const take = (label: string) => holdSuiteSlot({ label, env: environment(directory), pollMs: POLL_MS });
+  const board = await servedBoard();
+  const take = (label: string) => holdSuiteSlot({ label, env: { ...environment(directory), ...board.env }, pollMs: POLL_MS, write: () => {} });
   const held = [await take("first"), await take("second")];
+  board.block();
   const third = take("third");
   await until("the third to say it waits", () => readdirSync(directory).some((name) => name.startsWith(WAITING_PREFIX)));
-  await held[0]();
+  board.open();
   const release = await third;
   assert.match(readFileSync(join(directory, WAITS_LOG), "utf8"), /third\n$/);
   await release();
-  await held[1]();
+  for (const each of held) await each();
+  await board.close();
 });

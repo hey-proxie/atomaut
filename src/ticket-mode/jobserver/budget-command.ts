@@ -15,14 +15,17 @@ import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/processes/session-bus.ts";
+import { isNamedFilesRun } from "../../suite-slots/named-files.ts";
+import { reasonOfWait } from "../../suite-slots/suite-slot-wait-report.ts";
 import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
-import type { Answered, Asking, Capping, Killed, Scope, Shared, Told, Verb } from "./budget-command.types.ts";
+import type { Answered, Asking, Capping, Killed, Scope, Shared, SuiteWaitNoted, Told, Verb } from "./budget-command.types.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
+import type { Refused } from "./budget-share.types.ts";
 import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
 import { givingBackWords } from "./called-back.ts";
 import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, verbatimArguments } from "./command-cap.ts";
@@ -32,7 +35,7 @@ import { heldBackWords } from "./held-back.ts";
 import { idleCoresWords } from "./idle-cores.ts";
 import type { Ask, BudgetRequest, CommandDependencies, LeaseAsk, NextAllowed, Share, ShareTold, StoppedAsk } from "./index.types.ts";
 import { bookedLine } from "./lease-memory.ts";
-import { oneProcessCommand } from "./one-process.ts";
+import { oneProcessCommand, pastWrappers } from "./one-process.ts";
 import { parkedWords } from "./parking.ts";
 import { waitingLine } from "./waiting.ts";
 import { isBreakCheck, isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
@@ -236,7 +239,7 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
   const unit = runUnitOf(dependencies);
   const oneProcess = isNamingNoCores(request) ? oneProcessCommand(command) : null;
   const scope = await scopeFor(dependencies, unit);
-  const ask = await asked(dependencies, asSized(request, oneProcess), { name, scope });
+  const ask = await asked(dependencies, asSized(request, oneProcess, dependencies.cwd()), { name, scope });
   return { ask, command, inRun: unit !== null, scope, ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
 }
 
@@ -249,12 +252,16 @@ async function asked(dependencies: CommandDependencies, sized: BudgetRequest, { 
   return { ...askOf(dependencies, sized, name), ...wide, ...suite, ...(key !== undefined && { command: key }) };
 }
 
-/** `request` as its lease is sized: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526). PURE. */
-const asSized = (request: BudgetRequest, oneProcess: string | null): BudgetRequest => {
+/** `request` as its lease is sized, run from `cwd`: one core for a command read as `oneProcess`; else elastic when it asked for that, or when its `command` is a break check that names `minJobs`, so it can give the other cores back (HEY-526); and a suite's when its command is one. */
+const asSized = (request: BudgetRequest, oneProcess: string | null, cwd: string): BudgetRequest => {
   if (oneProcess !== null) return { ...request, single: true };
   const { elastic, minJobs, command } = request;
-  return { ...request, elastic: elastic || (minJobs !== undefined && isBreakCheck(command)) };
+  const sized = { ...request, elastic: elastic || (minJobs !== undefined && isBreakCheck(command)) };
+  return !sized.elastic && !sized.single && isSuiteCommand(command, cwd) ? { ...sized, wide: true, suite: true } : sized;
 };
+
+/** Whether `command`, run from `cwd`, is a test suite: a test run that is not one of a few named test files, and that does run tests, as a `--plan` of them does not (HEY-552). */
+const isSuiteCommand = (command: readonly string[], cwd: string): boolean => isTestRun(command) && !command.includes("--plan") && !isNamedFilesRun(pastWrappers(command) ?? command, { cwd });
 
 /** Whether the command of `request`, which has a scope, may start more workers than it is given cores (HEY-528): a test run, or one that passed `--wide`, unless it is held to what it starts with. PURE. */
 function isStartingWide(request: BudgetRequest): boolean {
@@ -316,11 +323,29 @@ const scopeName = ({ now, pid }: CommandDependencies, unit: string): string => `
 /** Take the share for what `shared` asks over `dependencies`, run its command with it, and give it back. */
 async function runShared(dependencies: CommandDependencies, shared: Shared): Promise<number> {
   const { ask, scope } = shared;
-  const share = await namedWait(dependencies, () => shareOf(dependencies, { ...ask, ...(scope !== null && { scope: scope.name }), wait: true, capsApart: true }));
+  const share = await namedWait(dependencies, () => shareWhenFree(dependencies, shared));
   if ("refused" in share) return refused(dependencies, share.refused);
   dependencies.err(shareWords(share, ask, { isCapped: scope?.isCapped === true, goesBack: scope !== null }) + oneCoreWords(shared.oneProcess));
   sayUncapped(dependencies, shared);
   return underShare(dependencies, share, shared);
+}
+
+/** The share of what `shared` asks over `dependencies`, waited for: the `ask`, in its `scope` when it has one. */
+async function shareWhenFree(dependencies: CommandDependencies, { ask, scope }: Shared): Promise<Share | Refused> {
+  const asked: Ask = { ...ask, ...(scope !== null && { scope: scope.name }), wait: true, capsApart: true };
+  return ask.suite === true ? await suiteShare(dependencies, asked) : await shareOf(dependencies, asked);
+}
+
+/** The share of `asked`, a suite's, over `dependencies`: its wait is recorded for those who read who waits, once the board says it waits, and in the log of waits once it is over (HEY-552). */
+async function suiteShare(dependencies: CommandDependencies, asked: Ask): Promise<Share | Refused> {
+  const wait: SuiteWaitNoted = {};
+  try {
+    return await shareOf(dependencies, asked, (reason) => {
+      wait.over ??= dependencies.suiteWait?.(reason, async () => await reasonOfWait(dependencies.connect, asked.pid));
+    });
+  } finally {
+    wait.over?.();
+  }
 }
 
 /** Say on the stderr of `dependencies` why the command of `ask` is held to no memory, when it is `inRun` and its `scope` cannot hold it. */

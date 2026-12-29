@@ -4,8 +4,11 @@
  * A check this host cannot run is a routing problem, not a failure.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { CheckRunner, ParkRequest } from "./capability.types.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
+import { oneLine } from "../wait-on/wait-types.ts";
+import type { CheckRunner, Declined, ParkRequest } from "./capability.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { closeCheck, EVIDENCE_CHARS } from "./checks.ts";
 
 
 /**
@@ -55,13 +58,14 @@ const requestFor = (file: ChecksFile, capability: string): string | undefined =>
 
 /**
  * The file with open check `id` parked on `capability`: it stays open and is given to no verifier run, it carries what the run said it lacked, and it takes the request an earlier check parked on the same capability filed. A check that is
- * not open is left as it was.
+ * not open is left as it was. One whose request for that capability already found nothing to file closes failed, unless a runner has it now, so it is not asked for again and again (HEY-555).
  * @param file the checks file to change
  * @param id the key of the check to park
  * @param park the capability to park it on, and why
  * @param park.capability the capability the check needs
  * @param park.why what the verifier run said it lacked
  * @param park.runners the runners to search for the capability
+ * @param park.now the time of the run's verdict
  */
 export function parkCheck(file: ChecksFile, id: string, park: ParkRequest): ChecksFile {
   const { capability, why, runners = CHECK_RUNNERS } = park;
@@ -69,8 +73,40 @@ export function parkCheck(file: ChecksFile, id: string, park: ParkRequest): Chec
   if (check === undefined || check.state !== "open") return file;
   const request = requestFor(file, capability);
   const routedTo = runnerWith(capability, runners);
+  if (routedTo === null && check.declinedNeed?.capability === capability) return failedForWant(file, { id, ...check.declinedNeed }, park.now);
   const parked: CheckRecord = { ...check, verifier: { run: null, tries: check.verifier?.tries ?? 0 }, needs: { capability, why, ...(request !== undefined && { request }), ...(routedTo !== null && { routedTo }) } };
   return { checks: { ...file.checks, [id]: parked } };
+}
+
+/**
+ * The file with a check closed failed, for want of the capability no ticket was written for.
+ * @param file the checks file to change
+ * @param declined the check and what was declined for it
+ * @param declined.id the check's id
+ * @param declined.capability the capability no ticket was written for
+ * @param declined.reason why there was nothing to file
+ * @param now the time it closes
+ */
+function failedForWant(file: ChecksFile, { id, capability, reason }: Declined, now: number): ChecksFile {
+  const evidence = `cannot run here for want of ${capability}, and the request for it found nothing to file: ${oneLine(reason)}`;
+  const closed = closeCheck(file, id, { request: { result: "failed", evidence: evidence.slice(0, EVIDENCE_CHARS), by: "board" }, now });
+  return closed.ok ? closed.file : file;
+}
+
+/**
+ * The file with each check parked on a capability whose request, one of `ended`, found nothing to file and named no ticket (HEY-555), given back to a verifier run with the reason. A request that named one stands as a filed one does.
+ * @param file the checks file to change
+ * @param ended what each request found, by request
+ */
+export function endNeedWithNothingToFile(file: ChecksFile, ended: ReadonlyMap<string, NothingToFile>): ChecksFile {
+  const returned = Object.values(file.checks).flatMap((check): CheckRecord[] => {
+    const { needs } = check;
+    const found = needs?.request === undefined ? undefined : ended.get(needs.request);
+    const isLeftParked = found === undefined || found.tickets.length > 0;
+    if (needs === undefined || isLeftParked || check.state !== "open") return [];
+    return [{ ...withoutKeys(check, "needs"), verifier: { run: null, tries: 0 }, declinedNeed: { capability: needs.capability, reason: found.reason } }];
+  });
+  return returned.length === 0 ? file : { checks: { ...file.checks, ...Object.fromEntries(returned.map((check) => [check.id, check])) } };
 }
 
 /**

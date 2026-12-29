@@ -9,7 +9,7 @@ import type { Lease } from "./index.types.ts";
 import { SUITE_PASSED_MS } from "./suite-asks.ts";
 
 /** A suite that waits since `since` to book the lease of the process `pid` again, with 8 GB. */
-const suite = (pid: number, since: number): Waiter => ({ ask: { pid, name: "sw", suite: true }, asker: { unit: null, pid }, reply: () => true, since, service: null, patience: { from: since, shortMs: 0, passedAt: since }, resumes: { id: String(pid), wanted: { jobs: 1, memoryBytes: 8 * GB } } });
+const suite = (pid: number, since: number): Waiter => ({ ask: { pid, name: "sw", suite: true }, asker: { unit: null, pid }, reply: () => true, since, service: null, patience: { from: since, passedAt: since }, resumes: { id: String(pid), wanted: { jobs: 1, memoryBytes: 8 * GB } } });
 
 /** A lease of a process that does not wait, lowered to 2 GB from the 12 it started at. */
 const lowered: Lease = { id: "3", unit: null, name: "other", jobs: 1, memoryBytes: 2 * GB, startBytes: 12 * GB, pid: 3, at: 0, baselineBytes: 0 };

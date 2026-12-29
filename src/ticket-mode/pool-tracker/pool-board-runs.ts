@@ -25,6 +25,8 @@ import type { PublishRun, WriterRun, WriterTicket } from "../queue/queue-entries
 import { publishDone, publishFailed } from "../queue/queue-transitions.ts";
 import { joined, writerEnded, writerFiled, writerOf, writerWaiting } from "../queue-store/queue.ts";
 import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
+import { endNothingToFile } from "../run-filing/nothing-to-file.ts";
+import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
@@ -86,9 +88,23 @@ async function applyOutcome(context: PoolContext, { run, place, text }: WriterOu
   if (outcome.kind === "decided") return await settleGrill(context, { run, place, key: outcome.ticket });
   if (outcome.kind === "needs-human" && run.mode === "grill" && outcome.created.length === 0) return askPerson(context, { run, place, reason: outcome.reason });
   if (outcome.kind === "tickets") return await fileAndEnd(context, run, { dir: place.dir, tickets: outcome.tickets });
+  if (outcome.kind === "nothing-to-file") return await endUnfiled(context, run, outcome);
   const made = await ticketsMade(context, place, outcome.created);
   const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : undefined;
   await endWithTickets(context, run, { made, reason });
+}
+
+/**
+ * End a run that found nothing to file (HEY-555). A Grill of an existing ticket cannot end so, and nor can a run whose record holds tickets it made.
+ * @param context the pool
+ * @param run the run that found nothing to file
+ * @param found why, and the existing tickets it named
+ */
+async function endUnfiled(context: PoolContext, run: WriterRun, found: NothingToFile): Promise<void> {
+  if (run.ticket !== undefined) return endWriter(context, run, `it grills ${run.ticket}, and a grill of an existing ticket cannot end with nothing to file`);
+  const made = filedOf(context, run);
+  if (made.problem !== null || made.tickets.length > 0) return endWriter(context, run, made.problem ?? `it says there is nothing to file, but it created ${made.tickets.map(({ key }) => key).join(", ")}`);
+  await endNothingToFile(context, { run, found, close: closeWriter });
 }
 
 /**

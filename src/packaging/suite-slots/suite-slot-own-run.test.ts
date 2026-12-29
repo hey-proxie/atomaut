@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { labelWithTicket, lockFileOf, recordWaiting, startTimeOf } from "../../suite-slots/suite-slot-record.ts";
-import { ownRunMark, waitReport } from "../../suite-slots/suite-slot-wait-report.ts";
+import { ownRunMark } from "../../suite-slots/suite-slot-wait-report.ts";
 
 const scratch = temporaryDirectoryForFile("suite-own-run-");
 const made = { count: 0 };
@@ -65,15 +65,6 @@ test("a label made without ATOMAUT_TICKET takes the ticket from the run's cgroup
   assert.equal(labelWithTicket("break-check", {}, procWith("agent-org-run-HEY_505-1798402819321.scope")), "ticket HEY-505 · break-check");
   assert.equal(labelWithTicket("break-check", { ATOMAUT_TICKET: "HEY-1" }, procWith("agent-org-run-HEY_505-1.scope")), "ticket HEY-1 · break-check");
   assert.equal(labelWithTicket("break-check", {}, procWith("agent-org-run-publish-1.scope")), "no ticket · break-check");
-});
-
-test("what a waiting run prints says what ends an idle holder, and that the holder is its own run", () => {
-  const directory = heldSlot("ticket HEY-505 · break-check");
-  const said: string[] = [];
-  const report = waitReport({ slotDir: directory, slots: 1, write: (text) => { said.push(text); }, reportMs: 1000, now: () => 1000, label: "ticket HEY-505 · check:changed" });
-  report.say();
-  report.taken();
-  assert.match(said.join(""), /waiting for one \(waited 0m00s\)\. A holder that does nothing for 3 minutes is ended\.\n {2}slot 0: pid \d+, `ticket HEY-505 · break-check`, running 0m01s: this is your own run\n$/);
 });
 
 test("the next waiter deletes the lease-wait record of a process that is gone, and keeps one of a process that is there", () => {

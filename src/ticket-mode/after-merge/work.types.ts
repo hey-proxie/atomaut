@@ -13,6 +13,8 @@ export type CheckWork = Readonly<{
   tickets?: readonly string[];
   /** The ticket whose completion sent the check back to a verifier run: a check gets one round of work only. */
   doneBy?: string;
+  /** Why the request for the work found nothing to file and named no ticket (HEY-555): the check went back to a verifier run with it, and gets no second round of work. */
+  nothingToFile?: string;
 }>;
 
 /** What a check is sent to work with: the work's title, why the run could not read it yet, and the time. */
