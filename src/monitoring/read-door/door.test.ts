@@ -332,6 +332,7 @@ describe("its own bounds", () => {
     const started = Date.now();
     const answers = [await door.read(LINES), await door.read(ERRORS), await door.read(FIGURES, { query: "up" })];
     assert.deepEqual(answers.map(({ status }) => status), [502, 502, 502]);
+    assert.match(answers[2]?.body.error ?? "", /^the figure store could not be read: .*timeout/);
     assert.ok(Date.now() - started < 5000);
   });
 

@@ -1,5 +1,5 @@
 /** The door's read of the figure store: a MetricsQL expression over a window, without the label functions, with limits on its series and points. */
-import { answered, refusal } from "./answers.ts";
+import { answered, refusal, storeFailure } from "./answers.ts";
 import { countOf, windowOf } from "./asked.ts";
 import type { CutWindow, FiguresAsk, FoundSeries, MatrixAnswer, ReadAnswer, ReadInput, Refused, ShownSeries, StoreAnswer, StoredSeries, Window } from "./door.types.ts";
 import { isReadableExpression } from "./expression.ts";
@@ -38,8 +38,8 @@ function figuresAsk(parameters: URLSearchParams, { sinceMs, untilMs }: Window): 
 async function storedFigures(input: ReadInput, named: CutWindow, ask: FiguresAsk): Promise<ReadAnswer> {
   try {
     return await figuresAnswer(input, named, ask);
-  } catch {
-    return refusal(502, "the figure store could not be read: it did not answer in time");
+  } catch (error) {
+    return storeFailure("figure", error);
   }
 }
 
@@ -55,9 +55,9 @@ async function figuresAnswer({ stores, limits }: ReadInput, { window, cut }: Cut
 
 /** The store's refusal of an expression or its failure, in the words of `text` where they pass the secret check, by the status of `response`. */
 function storeRefusal({ response, text }: StoreAnswer): ReadAnswer {
-  const isTheQuerys = response.status === 400 || response.status === 422;
+  const isQueryRefused = response.status === 400 || response.status === 422;
   const words = hasSecretIn([text]) ? "" : `: ${text.slice(0, 500)}`;
-  return refusal(isTheQuerys ? 400 : 502, `the figure store ${isTheQuerys ? "refused the query" : "could not be read"} (${response.status})${words}`);
+  return refusal(isQueryRefused ? 400 : 502, `the figure store ${isQueryRefused ? "refused the query" : "could not be read"} (${response.status})${words}`);
 }
 
 /** The series of the `text` of a store's answer, which is no longer JSON when the door `isStopped` reading it. */

@@ -1,13 +1,13 @@
 /** `GET /read/v1/errors`: the failed units and repeated errors of the window, asked by `readErrors` itself, as `atomaut errors` asks them. */
 import { readErrors } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
-import { answered, refusal } from "./answers.ts";
+import { answered, refusal, storeFailure } from "./answers.ts";
 import { namesOf } from "./asked.ts";
 import type { CutWindow, ErrorRows, Names, ReadAnswer, ReadInput, Row } from "./door.types.ts";
 import { fitted } from "./fit.ts";
 import { flooredWindow } from "./floored-window.ts";
 import { judged, shortenedCut } from "./hidden.ts";
-import { storeFailure, wholeRows } from "./log-store.ts";
+import { wholeRows } from "./log-store.ts";
 
 export async function errorsRead(input: ReadInput): Promise<ReadAnswer> {
   const names = namesOf(input.parameters);
@@ -21,7 +21,7 @@ async function storedErrors(input: ReadInput, names: Names, floored: CutWindow):
   try {
     return await errorsAnswer(input, names, floored);
   } catch (error) {
-    return storeFailure(error);
+    return storeFailure("log", error);
   }
 }
 

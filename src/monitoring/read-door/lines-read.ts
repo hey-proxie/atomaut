@@ -1,5 +1,5 @@
 /** `GET /read/v1/lines`: the newest log lines of the window that the named fields hold, oldest first. */
-import { answered, refusal } from "./answers.ts";
+import { answered, refusal, storeFailure } from "./answers.ts";
 import { iso } from "./asked.ts";
 import type { CutWindow, LinesAsk, NewestLines, Page, ReadAnswer, ReadInput, Row, Search, SearchFor, SearchSoFar } from "./door.types.ts";
 import { fitted } from "./fit.ts";
@@ -7,7 +7,7 @@ import { flooredWindow } from "./floored-window.ts";
 import { isClean, judged, shortenedCut } from "./hidden.ts";
 import { MAX_LINES } from "./limits.ts";
 import { linesAsk } from "./lines-ask.ts";
-import { storeFailure, wholeRows } from "./log-store.ts";
+import { wholeRows } from "./log-store.ts";
 
 export async function linesRead(input: ReadInput): Promise<ReadAnswer> {
   const ask = linesAsk(input.parameters);
@@ -21,7 +21,7 @@ async function storedLines(input: ReadInput, ask: LinesAsk, floored: CutWindow):
   try {
     return await linesAnswer(input, ask, floored);
   } catch (error) {
-    return storeFailure(error);
+    return storeFailure("log", error);
   }
 }
 

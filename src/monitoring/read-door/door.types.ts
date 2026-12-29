@@ -51,11 +51,11 @@ export type Judged<T> = Readonly<{ rows: T[]; hidden: number; shortened: number 
 /** The rows that fit in one answer, and what to say when some did not. */
 export type Fitted<T> = Readonly<{ rows: T[]; cut: string[] }>;
 
-/** A store's answer as far as it was read: whether the door stopped before its end. */
-export type StoreAnswer = Readonly<{ response: Response; text: string; isStopped: boolean }>;
-
-/** What was read of a store's answer. */
+/** What was read of a store's answer: its text, and whether the door stopped before its end. */
 export type ReadText = Readonly<{ text: string; isStopped: boolean }>;
+
+/** A store's answer as far as it was read. */
+export type StoreAnswer = ReadText & Readonly<{ response: Response }>;
 
 /** A query posted to a store: its address, its fields, and how long and how much the door waits for. */
 export type StorePostInput = Readonly<{ url: string; body: URLSearchParams; signal: AbortSignal; limits: DoorLimits }>;

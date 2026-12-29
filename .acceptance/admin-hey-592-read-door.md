@@ -2,5 +2,5 @@ The monitoring store gets a read door (HEY-592, step 1 of 3): a program at the e
 
 Acceptance:
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/monitoring/read-door/door.test.ts src/monitoring/read-door/serve.test.ts src/monitoring/read-door/install-door.test.ts src/monitoring/install.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/monitoring/read-door/door.test.ts src/monitoring/read-door/serve.test.ts src/monitoring/read-door/install-door.test.ts src/monitoring/read-door/installer.test.ts src/monitoring/read-door/bounds.test.ts src/monitoring/install.test.ts
 ```
