@@ -20,7 +20,7 @@ const CORE = 100;
 /** The cores held as `setup` says: what takes a copy's part of them, and what is told how the copies use them. */
 export function heldBy(setup: HeldCoresSetup): Held {
   const held = new HeldCores(setup);
-  return { take: (kind) => held.take(kind), cores: () => held.cores, room: () => held.room, look: (cover) => held.look(cover), settle: () => held.settle() };
+  return { take: (kind) => held.take(kind), cores: () => held.cores, room: () => held.room, look: (cover) => held.look(cover), shrink: () => held.shrink(), settle: () => held.settle() };
 }
 
 /** How the board is asked over `dependencies`, by the rules of `budget share`, which says one whole number. */
@@ -87,6 +87,20 @@ class HeldCores {
   async settle(): Promise<void> {
     await this.#asking;
     if (this.#ask !== null && this.#toldJobs !== this.#named) await this.#ask(0, this.#named);
+  }
+
+  /**
+   * Ask the lease down to 1 core, before the check parks it to give way (HEY-575): the board books a parked lease again with what it had. The next ask names the whole `--jobs` again. A fixed lease, or one that named
+   * no `--jobs`, is told nothing.
+   */
+  async shrink(): Promise<void> {
+    await this.#asking;
+    if (this.#ask === null || this.#named === undefined) return;
+    this.#cover = null;
+    this.#toldJobs = 1;
+    this.#hold(Math.min(await this.#ask(0, 1), this.#most));
+    this.#nextAskAt = 0;
+    this.#isSlow = false;
   }
 
   take(kind: CopyKind = "first"): Promise<CopyPart> {

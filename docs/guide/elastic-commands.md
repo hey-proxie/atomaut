@@ -31,7 +31,7 @@ A test runner settles its worker count once, as it starts, so it cannot ask betw
 
 `atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more. For an elastic lease, "could hold" is no more than its next ask would be given: a core kept for or owed to an ask that waits is not counted.
 
-`atomaut break-check` takes its own lease this way, with `--min-jobs=1`, and asks before each copy (HEY-508) and, while they run, every 5 seconds. Copies that only wait make room for more, and the lease gives back the cores they cannot use (HEY-533, [development](development.md)).
+`atomaut break-check` takes its own lease this way, with `--min-jobs=1`, and asks before each copy (HEY-508) and, while they run, every 5 seconds. Copies that only wait make room for more, and the lease gives back the cores they cannot use (HEY-533, [development](development.md)). Between two runs of its tests it also gives way to a test run that waits to start, or to an ask that has waited 90 seconds: it asks its lease down to 1 core, parks it, and has it booked again as it takes its suite slot afterwards (HEY-575, [development](development.md)).
 
 ## Giving cores back
 

@@ -21,11 +21,11 @@ test("HEY-489: the worker's own faults go in a file of four fields, for Python, 
 });
 
 test("HEY-489: the command named is the smallest, and a stopped run goes on", () => {
-  assert.deepEqual(unsaid("Name the smallest command that holds the change", "it runs once for each fault", "it can take 25 minutes", "start it as background work", "it goes on where it was"), []);
+  assert.deepEqual(unsaid("Name the smallest command that holds the change", "it runs once for each fault", "goes on where it was when you run the same command again"), []);
 });
 
 test("HEY-439: its table goes in the body", () => {
-  assert.deepEqual(unsaid("under `## Break check`", "it can take 10 minutes", "gets a test, or one line saying why it cannot matter", "puts its last line there", "leave the `NOT RUN` rows out"), []);
+  assert.deepEqual(unsaid("under `## Break check`", "gets a test, or one line saying why it cannot matter", "puts its last line there", "leave the `NOT RUN` rows out"), []);
 });
 
 test("HEY-439: the check blocks nothing", () => {
@@ -38,4 +38,8 @@ test("HEY-505: an exit of 3 asks for the command to be corrected once, and still
 
 test("HEY-575: a chosen set is complete, and the worker does not work round the limit", () => {
   assert.deepEqual(unsaid("A run tries at most 60 faults", "`atomaut.breakCheckFaults`", "the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it", "a second file tries any you still need"), []);
+});
+
+test("HEY-575: every form is started as background work, since a check that gives way outlasts a shell command", () => {
+  assert.deepEqual(unsaid("Start every form as background work", "it can take 25 minutes, and with a command or `--faults` 40, and longer when it gives way to other runs and waits to go on", "a selector run keeps no journal, so stopping it loses what it tried"), []);
 });

@@ -4,11 +4,14 @@ import { test } from "node:test";
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
+import type { StepBase } from "../board-view/plan-steps.types.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { briefWith, clones, PR_REVIEW, READ, reviewed, ticket } from "./brief-fixture.ts";
 import { draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { briefText, reviewBriefText } from "./worker-files.ts";
+
+const STEP_ONE = "https://github.com/o/nbl-ui-netbox/pull/11";
 
 test("a run stacked on its blockers is told to branch from one, to open no pull request until it merged, and say which, and they leave the waited-on list", () => {
   const draft = "https://github.com/o/nbl-ui-netbox/pull/12";
@@ -194,4 +197,69 @@ test("HEY-561: the step that opens the pull request says when to hold it, whethe
     assert.match(step, /must not merge until something else has happened, open it with `--hold "<what it waits for>"`/);
     assert.match(step, /Never use it for unfinished work/);
   }
+});
+
+/** A brief of step 2, stacked on step 1's open pull request, on the `machine` that keeps drafts or does not. */
+const stackedStepBrief = (machine: Pick<Parameters<typeof briefText>[0], "drafts">): string => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...machine,
+  steps: [{ step: 1, of: 2, prs: [STEP_ONE], open: true }], stepBase: { step: 1, repo: "nbl-ui-netbox", url: STEP_ONE, branch: "nbf-1270-step", head: null } });
+
+/** Asserts that the stacked step's brief `text` holds the pull request until step 1's has merged, and then opens it as every run does. */
+function assertWaitsThenOpens(text: string): void {
+  assert.equal(text.includes("gh pr create"), false, "no `gh` command opens it");
+  for (const part of [`2. Open no pull request while step 1's pull request ${STEP_ONE} is open`, "Never push to step 1's pull request or its branch.",
+    "Its review and its checks are not yours to answer either: if the board tells you of one, keep waiting.",
+    "push your branch (`git push -u origin HEAD`)", `\`"waitingOn": [{ "pullRequest": "${STEP_ONE}", "until": "merged" }]\`, and an \`until\` time.`,
+    "Once it has merged, bring in its final head (`git fetch origin pull/<n>/head`, then `git merge FETCH_HEAD`), then `git fetch origin` and merge `origin/<the repository's default branch>`.",
+    "Re-run the checks, then take the pull request step below as written, with no `--base`",
+    `4. Say in your pull request body that it was built on step 1's pull request ${STEP_ONE}.`,
+    "The one exception is the merge of its final head in item 2 once it has merged.",
+    "6. Only if your pull request was already open while step 1's was still open: once that one has merged, atomaut retargets yours",
+    "7. Only if your pull request was already open while step 1's was still open: a stacked step needs no person to merge"]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.match(text, /^6\. Push the branch and open ONE (DRAFT|READY) pull request.*pr:open create/m, "the pull request step is pr:open's");
+}
+
+test("HEY-567: a step stacked on an open one opens no pull request until that one merged, then takes the pull request step, on a drafts and a ready brief", () => {
+  assertWaitsThenOpens(stackedStepBrief({ drafts: true }));
+  assertWaitsThenOpens(stackedStepBrief({ drafts: false }));
+});
+
+test("HEY-567: a stacked step whose base was closed looks for the replacement, and never waits on its own ticket to be done", () => {
+  const text = stackedStepBrief({ drafts: true });
+  assert.ok(text.includes("If it was closed without merging, look for the replacement pull request of step 1, and wait for that one the same way. If there is none, end with a `working` outcome whose `waitingOn` is a sentence saying what you wait for and whose `until` is 30 minutes ahead, then look again."));
+  assert.equal(text.includes(`"until": "done" }`), false, "step 1 belongs to this ticket, so a wait for it to be done never ends");
+});
+
+/** What a retried step 2 reads of the work an earlier worker left, when its step base is `base` changed by `over`. */
+const retriedStepBrief = (over: Partial<StepBase>): string => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p",
+  steps: [{ step: 1, of: 3, prs: [STEP_ONE] }], stepBase: { step: 1, repo: "nbl-ui-netbox", url: STEP_ONE, branch: "nbf-1270-step", head: null, started: true, ended: "merged", ...over } });
+
+test("HEY-567: a new worker of a started stacked step is told, once the step below merged, to keep the earlier work and bring in that step's final head", () => {
+  const text = retriedStepBrief({});
+  assert.ok(text.includes(`An earlier worker of this run may have built step 2 on step 1's branch before its pull request ${STEP_ONE} merged. If your worktree is on \`<the ticket's branch>-step-2\`, keep that work: before you go on, bring in its final head`));
+  assert.ok(text.includes("Open a pull request from that branch if it has none."));
+});
+
+test("HEY-567: a step that never started stacked, one whose base was closed, and a later step are told of no earlier stacked work", () => {
+  for (const over of [{ started: undefined }, { ended: "closed" as const }, { step: 0 }]) {
+    assert.equal(retriedStepBrief(over).includes("An earlier worker of this run may have built"), false, JSON.stringify(over));
+  }
+});
+
+test("HEY-567: a stacked step whose base was closed unmerged is not told the steps merged, and an open one reads as still in review", () => {
+  const closed = retriedStepBrief({ ended: "closed" });
+  assert.equal(closed.includes("These steps are merged already"), false, "step 1 did not merge");
+  assert.ok(closed.includes("while the pull request of step 1 was in review (it has since been closed without merging), and built you"));
+  assert.ok(closed.includes(`- step 1 of 3, closed without merging: ${STEP_ONE}`));
+  assert.ok(closed.includes("If it was closed without merging, look for the replacement pull request of step 1"));
+  assert.ok(stackedStepBrief({ drafts: true }).includes("while the pull request of step 1 is still in review, and built you"));
+});
+
+test("HEY-567: only the step whose own pull request was closed reads as closed in the stacked step's list", () => {
+  const merged = "https://github.com/o/nbl-ui-netbox/pull/10";
+  const listOf = (ended: "closed" | undefined): string => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p",
+    steps: [{ step: 1, of: 3, prs: [merged] }, { step: 2, of: 3, prs: [STEP_ONE], open: true }], stepBase: { step: 2, repo: "nbl-ui-netbox", url: STEP_ONE, branch: "nbf-1270-step-2", head: null, ended } });
+  assert.ok(listOf("closed").includes(`- step 1 of 3, merged: ${merged}\n- step 2 of 3, closed without merging: ${STEP_ONE}`));
+  assert.ok(listOf(undefined).includes(`- step 1 of 3, merged: ${merged}\n- step 2 of 3, open, in review: ${STEP_ONE}`));
 });

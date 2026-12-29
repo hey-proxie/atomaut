@@ -4,8 +4,10 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
-import type { Answer, Ask } from "./index.types.ts";
-import { parkedIn, parkedWords } from "./parking.ts";
+import type { Answer, Ask, Lease } from "./index.types.ts";
+import { parkedIn, parkedLease, parkedWords, resumingWaiter } from "./parking.ts";
+import type { ParkedLease } from "./parking.types.ts";
+import { namedAsk } from "./waiting.ts";
 
 test("a parked lease stays with nothing booked, is listed by what it gave back, and is not small", () => {
   const made = holding();
@@ -103,6 +105,14 @@ test("a parked lease is not listed as held back by its quota", () => {
   made.desk.park(1, {});
   assert.deepEqual(made.desk.heldBack(), []);
 });
+
+test("HEY-575: a resume of an old lease has waited since it was asked, not since the lease began", () => {
+  const waiter = resumingWaiter(present(parkedLease(OLD_LEASE) as ParkedLease, "a parked lease"), () => {}, { now: 1_200_000, least: 1 });
+  const { since, waitedMs } = namedAsk(waiter, 1_201_000);
+  assert.deepEqual({ since, waitedMs }, { since: 1_200_000, waitedMs: 1000 });
+});
+
+const OLD_LEASE: Lease = { id: "1", pid: 7, name: "tests", unit: null, jobs: 2, memoryBytes: 1, at: 0 } as Lease;
 
 const jobsOf = (made: ReturnType<typeof holding>): number[] => made.desk.leases().map((lease) => lease.jobs);
 

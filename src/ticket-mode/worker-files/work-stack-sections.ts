@@ -9,18 +9,13 @@ import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import { passOfRun } from "../board-view/plan-steps.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
-import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
-import { stackedStepText } from "../brief-text/stacked-step-text.ts";
+import { BRING_IN_MERGED_WORK, stackedStepText } from "../brief-text/stacked-step-text.ts";
 import { stepPartText } from "../brief-text/step-part-text.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { StackBasesInput, StackOverlapInput, StackRepositoryInput, StackStepInput } from "./work-stack-sections.types.ts";
-
-/** How a later plan step stacked on an open one opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
-export const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";
-export const STACK_OPENED_READY = "`gh pr create`, ready";
 
 /**
  * One stacked base as the brief lists it: its pull request when it has one, or its pushed branch when it has none yet. PURE.
@@ -60,15 +55,15 @@ What remains, as the last run declared: ${remains}. Build only that. If it is a 
 
 /**
  * The section naming the plan steps already merged, or nothing for a run that is not a later step (A11-168). The board queued this run when a `Partial` pull request of the
- * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the open pull request of the step before it (`stack`, A11-557) is given {@link stackedStepText} instead.
+ * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the pull request of the step before it (`stack`, A11-557) that has not merged, open or closed, is given {@link stackedStepText} instead.
  * @param steps the plan steps already merged
- * @param stack the stacked base the run builds on, when it is stacked, with the command and the opening text the brief gives
+ * @param stack the stacked base the run builds on, when it is stacked, with the command the brief gives
  */
 export function stepsText(steps: readonly MergedStep[], stack: Readonly<StackStepInput>): string {
   const last = steps.at(-1);
   if (last === undefined) return "";
-  if (stack.base !== undefined && isStackedOnOpenStep({ stepBase: stack.base })) return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand, opening: stack.opening });
-  return mergedStepsText(steps, last);
+  if (stack.base !== undefined && stack.base.ended !== "merged") return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand });
+  return `${mergedStepsText(steps, last)}${builtBeforeMergeText(stack.base, last)}`;
 }
 
 function mergedStepsText(steps: readonly MergedStep[], last: MergedStep): string {
@@ -82,6 +77,14 @@ ${merged}
 
 This run does step ${last.step + 1} of ${last.of}, and only that step. The worktree \`ticket:worktree\` gives you is the earlier step's branch, whose pull request merged: before you start, bring it up to date with \`git fetch origin && git merge origin/<the repository's default branch>\`, then open a NEW pull request from it for your step. Do not push to the merged pull request.
 ${countingText(last)}`;
+}
+
+/**
+ * What a new worker of a step that started stacked is told once the step below has merged, which is the only way its `base` reaches here: an earlier worker may have left unpublished work on the step's own branch, which lacks the final head of `base`. Nothing for any other run, `last` being the last step done.
+ */
+function builtBeforeMergeText(base: StackStepInput["base"], last: MergedStep): string {
+  if (base?.started !== true || base.step !== last.step) return "";
+  return `\nAn earlier worker of this run may have built step ${last.step + 1} on step ${base.step}'s branch before its pull request ${base.url} merged. If your worktree is on \`<the ticket's branch>-step-${last.step + 1}\`, keep that work: before you go on, ${BRING_IN_MERGED_WORK} Open a pull request from that branch if it has none.\n`;
 }
 
 function countingText(last: MergedStep): string {
@@ -119,7 +122,7 @@ ${bases.map(stackLine).join("\n")}
 const WAIT_FOR_MERGE_RULES = `2. Open no pull request while the pull request of the branch you build on is open, or before it has one: your diff would carry that unreviewed work, and an approval of yours would merge it. This changes when you take the pull request step below.
    - When your work is ready, push your branch (\`git push -u origin HEAD\`), so a ticket that waits for yours can start, and end the round with a \`working\` outcome, \`"waitingOn": [{ "pullRequest": "<its pull request url>", "until": "merged" }]\`, and an \`until\` time.
    - If the branch has no pull request yet, look with \`gh pr list --head <branch> --state all\`. If there is still none, end with a \`working\` outcome whose \`waitingOn\` is a sentence saying what you wait for and whose \`until\` is 30 minutes ahead, then look again.
-   - Once it has merged, bring in its final head (\`git fetch origin pull/<n>/head\`, then \`git merge FETCH_HEAD\`), then \`git fetch origin\` and merge \`origin/<the repository's default branch>\`. Read the merged pull request's body for anything it found that changes your work. Re-run the checks, then take the pull request step below as written, with no \`--base\` (HEY-184). Never rebase or force-push.
+   - Once it has merged, ${BRING_IN_MERGED_WORK} Read the merged pull request's body for anything it found that changes your work. Re-run the checks, then take the pull request step below as written, with no \`--base\` (HEY-184). Never rebase or force-push.
    - If it was closed without merging, look for the replacement pull request of that ticket. If there is none, wait on \`{ "ticket": "<KEY>", "until": "done" }\`.
 `;
 

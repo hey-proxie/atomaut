@@ -194,6 +194,10 @@ export function runUnitOfProcess(pid: number, procDirectory = "/proc"): string |
 /** Whether a suite that holds a slot of `directory` runs below the process `above`. */
 export const hasHolderBelow = (directory: string, above: number): boolean => holdersIn(directory).some((holder) => holder.pid !== null && isBelow(holder.pid, above));
 
+/** Whether a process below `above`, other than `self`, holds one of the host's slots in `directory` (HEY-575). */
+export const hasSlotHolderBelow = (directory: string, above: number, self: number = process.pid): boolean =>
+  holdersIn(directory).some((holder) => holder.pid !== null && holder.pid !== self && isBelow(holder.pid, above));
+
 /** Whether `above` is among the parents of `pid`. */
 function isBelow(pid: number, above: number): boolean {
   for (let parent = parentOf(pid, "/proc"); parent > 1; parent = parentOf(parent, "/proc")) {

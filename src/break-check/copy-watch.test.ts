@@ -137,7 +137,7 @@ test("HEY-533: a look that fails is said and the looks go on", async () => {
       timer.tick = look;
       return stopNothing;
     },
-    held: { take: async () => assert.fail("no part is taken"), cores: () => 2, room: () => 2, settle: async () => {}, look: async () => {} },
+    held: { take: async () => assert.fail("no part is taken"), cores: () => 2, room: () => 2, settle: async () => {}, shrink: async () => {}, look: async () => {} },
   });
   watch.join({ waiting: () => 0, live: () => 1, add: stopNothing });
   watch.started("a", []);
@@ -155,7 +155,7 @@ function watched({ held = 2, waiting = 10 } = {}) {
   const use = new CopyUse({ read, now: () => board.now, everyMs: 5000 });
   const watch = new CopyWatch({
     use, say: (words) => void board.said.push(words), bookedBytesPerCore: GB, everyMs: 5000, every: () => stopNothing,
-    held: { take: async () => assert.fail("no part is taken"), cores: () => board.held, room: () => board.room, settle: async () => {}, look: async (cover) => void board.covers.push(cover) },
+    held: { take: async () => assert.fail("no part is taken"), cores: () => board.held, room: () => board.room, settle: async () => {}, shrink: async () => {}, look: async (cover) => void board.covers.push(cover) },
   });
   const team: Team = { waiting: () => board.waiting, live: () => board.live, add: () => void (board.added += 1, board.live += 1) };
   const leave = watch.join(team);

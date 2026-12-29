@@ -30,9 +30,9 @@ export type Cover = Readonly<{ cores: number; isAllItCanUse: boolean }>;
 
 /**
  * The cores held: `take` takes a copy's part, `cores` says how many there are, `room` how many the lease had when it was last told its whole `--jobs`, `look` is told what waiting copies take of them, or null while they
- * compute, and `settle` leaves the lease as it was named.
+ * compute, `shrink` asks the lease down to few cores, and `settle` leaves the lease as it was named.
  */
-export type Held = Readonly<{ take: TakePart; cores: () => number; room: () => number; look: (cover: Cover | null) => Promise<void>; settle: () => Promise<void> }>;
+export type Held = Readonly<{ take: TakePart; cores: () => number; room: () => number; look: (cover: Cover | null) => Promise<void>; shrink: () => Promise<void>; settle: () => Promise<void> }>;
 
 /** Told that a copy's cores are free again. */
 export type Freed = () => void;

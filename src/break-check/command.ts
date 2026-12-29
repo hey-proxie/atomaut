@@ -14,6 +14,7 @@ import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { removeStale } from "./copies.ts";
 import { foundOf } from "./found.ts";
 import { gitIn } from "./git.ts";
+import { slotOf } from "./give-way-board.ts";
 import { settledBefore, settledReport, trialsOf } from "./in-copies.ts";
 import type { Asked, BreakCheckDependencies, Changed, Checkout, Found, Options, Plan, SlotWork, Tried } from "./index.types.ts";
 import { canSandbox } from "./isolation.ts";
@@ -100,7 +101,8 @@ async function takeShare(dependencies: BreakCheckDependencies, asked: Asked, arg
 async function withShare(dependencies: BreakCheckDependencies, asked: Asked, jobs: number): Promise<number> {
   const release = await slotWithin(dependencies.slotWaitMs ?? WAIT_MS);
   if (release === null) return sayBusy(dependencies, asked);
-  return releasingAfter(release, () => tryInSlot(dependencies, asked, jobs));
+  const slot = slotOf(release);
+  return releasingAfter(slot.release, () => tryInSlot(dependencies, asked, { jobs, slot }));
 }
 
 /** The exit code of `work`, after which the slot `release` gives up is free, however `work` ends. */
@@ -112,11 +114,11 @@ async function releasingAfter(release: SlotRelease, work: SlotWork): Promise<num
   }
 }
 
-/** Try the faults `asked` over `dependencies`, `jobs` at a time, in the slot that is held. */
-async function tryInSlot(dependencies: BreakCheckDependencies, asked: Asked, jobs: number): Promise<number> {
+/** Try the faults `asked` over `dependencies`, `jobs` at a time, in the `slot` that is held. */
+async function tryInSlot(dependencies: BreakCheckDependencies, asked: Asked, { jobs, slot }: Pick<Plan, "jobs" | "slot">): Promise<number> {
   const marker = dependencies.environment[MARKER_ENV];
   if (marker !== undefined) await writeFile(marker, "");
-  const plan: Plan = { ...asked.found, jobs, since: Date.now() };
+  const plan: Plan = { ...asked.found, jobs, slot, since: Date.now() };
   return trialsOf(dependencies, plan);
 }
 
