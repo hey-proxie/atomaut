@@ -113,7 +113,7 @@ const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/pr-open/git-and-row-reads.ts", call: '"git"', kind: "session", reason: "`pr:open`/`pr:edit` read the diff of the branch tree the author stands in; no importer" },
   { file: "src/queue/queue-stalled-program.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`)" },
   { file: "src/queue/queue-stalled-program/pr-examination.ts", call: '"git"', kind: "session", reason: "a CLI CI runs in the project checkout (`auto-arm.yml`)" },
-  { file: "src/queue/ready-label-audit.ts", call: '"git"', kind: "session", reason: "`ready:audit`, run nightly by CI in the project checkout; `row-claim` imports only its label constants" },
+  { file: "src/ready-label-audit/dead-claim-check.ts", call: '"git"', kind: "session", reason: "`ready:audit`, run nightly by CI in the project checkout; `row-claim` imports only its label constants" },
   { file: "src/readings/reconstitution-drill.ts", call: '"clone"', kind: "param", reason: "clones an explicit URL into an explicit temp directory and reads no cwd repository" },
   { file: "src/readings/reconstitution-drill.ts", call: '"remote", "get-url"', kind: "session", reason: "`--clone` with no `--repo-url` DELIBERATELY means this checkout (its documented default); no importer, no unit" },
   { file: "src/specs/region-paths.ts", call: '"ls-files", "--"', kind: "session", reason: "`trackedFilesUnder` is the default of `directoryReservations`, whose only caller is `row-file`, run in the author's worktree" },
