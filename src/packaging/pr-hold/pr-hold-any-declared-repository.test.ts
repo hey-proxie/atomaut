@@ -4,10 +4,12 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { liftableHolds, referencesOf, staleWaits, WAIT_MARKER, waitItemOf } from "../../holds/wait-condition.ts";
+import { liftableHolds, staleWaits } from "../../holds/wait-condition.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
+import { referencesOf, WAIT_MARKER } from "../../wait-condition/declared-waits.ts";
+import { waitItemOf } from "../../wait-condition/wait-item.ts";
 import { BOTH_HELD, FIRST, heldPr, KEYED, PR } from "./pr-hold-any-declared-repository.test.support.ts";
 import type { Repos } from "./pr-hold-any-declared-repository.test.support.types.ts";
 import type { Fact } from "./pr-hold-any-declared-repository.types.ts";
