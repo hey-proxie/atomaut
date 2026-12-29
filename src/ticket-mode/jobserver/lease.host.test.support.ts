@@ -48,14 +48,14 @@ function hasUserBus(): boolean {
   }
 }
 
-/** A jobserver over a slice whose name starts with `named`, the slice of `RigNames`, for the run `unit`, with a client of its socket, its CPU limits written for real; all end with the test of `context`. */
-export async function rigOf(context: TestContext, { slice: named, unit }: RigNames): Promise<Rig> {
+/** A jobserver over a slice whose name starts with `named`, the slice of `RigNames`, for the run `unit`, whose holders are of that run too, unless `isShell` says they are a person's, with a client of its socket, its CPU limits written for real; all end with the test of `context`. */
+export async function rigOf(context: TestContext, { slice: named, unit, isShell }: RigNames): Promise<Rig> {
   const slice = `${named}-${process.pid}-${Date.now()}.slice`;
   context.after(() => void execFileSync("systemctl", ["--user", "stop", slice]));
   const first = busy(context, { slice, unit: `${unit}-cmd-${Date.now()}0.scope`, count: 0, seconds: 300, properties: [] });
   const directory = await directoryOf(first, slice);
   const stateDirectory = socketStateDirectory();
-  const jobserver = await startedJobserver(stateDirectory, { directory, unit });
+  const jobserver = await startedJobserver(stateDirectory, { directory, unit: isShell === true ? null : unit });
   return { jobserver, client: await clientOf(context, jobserver, stateDirectory), slice, stateDirectory };
 }
 

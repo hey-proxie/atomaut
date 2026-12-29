@@ -38,7 +38,7 @@ const usedIn = ({ jobserver }: Rig): number | undefined => {
 
 for (const { where, scope } of [{ where: "with a scope of its own", scope: `${UNIT}-cmd-${Date.now()}1.scope` }, { where: "of a person's shell", scope: undefined }]) {
   test(`HEY-584: 1 GB in a scope of its own shows for a lease ${where}`, { skip: whyNoScopes(), timeout: 120_000 }, async (context) => {
-    const rig = await rigOf(context, { slice: "atomaut-leasetreetest", unit: UNIT });
+    const rig = await rigOf(context, { slice: "atomaut-leasetreetest", unit: UNIT, ...(scope === undefined && { isShell: true as const }) });
     const pass = `atomaut-leasetree-${process.pid}-${scope === undefined ? "shell" : "run"}.scope`;
     const child = reading(context, { slice: rig.slice, pass, lease: scope });
     const answer = await rig.client.acquire({ pid: child.pid as number, name: "reading", jobs: 1, ...(scope !== undefined && { scope }) }, () => {});
