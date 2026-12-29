@@ -31,7 +31,8 @@ import { askRefusalOf } from "./pull-arm-route/ask-hold.ts";
 import { conditionsOf } from "./pull-arm-route/conditions.ts";
 import { handHeldOf } from "./pull-arm-route/hand-hold.ts";
 import { recordThenAsk,recordThenEnd } from "./pull-arm-route/record-then-act.ts";
-import { descriptionOf,resolved } from "./pull-route.ts";
+import { resolved } from "./pull-route/pull-reference.ts";
+import { descriptionOf } from "./pull-route/ticket-description.ts";
 
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
 

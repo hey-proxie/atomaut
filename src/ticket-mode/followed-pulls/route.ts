@@ -9,7 +9,7 @@ import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import type { PullRef } from "../pull-routes/index.types.ts";
 import type { PullRerunRequest } from "../pull-routes/pull-rerun-route.types.ts";
-import { resolved } from "../pull-routes/pull-route.ts";
+import { resolved } from "../pull-routes/pull-route/pull-reference.ts";
 import type { Following } from "./following.types.ts";
 import type { Answer, FollowRouteDependencies } from "./route.types.ts";
 

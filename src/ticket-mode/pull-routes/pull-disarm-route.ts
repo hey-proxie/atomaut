@@ -28,7 +28,7 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Answer, Body, ErrorBody, HeadingField, PullRef, PullRouteDependencies } from "./index.types.ts";
 import { equalPatchApprovalOf, isApprovedAtHead } from "./pull-arm-route/approval.ts";
 import type { AlreadyDisarmed, Disarmed, Disarming, HeldRead, HoldingHost, PullDisarmDependencies, PullDisarmRequest, RecordedWhy, RecordedWhyInput } from "./pull-disarm-route.types.ts";
-import { resolved } from "./pull-route.ts";
+import { resolved } from "./pull-route/pull-reference.ts";
 
 
 
