@@ -15,9 +15,10 @@ import { isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import type { AwaitedWork } from "./index.types.ts";
+import { watchLinkWrites } from "./link-watch.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
-import type { BesideRead, DueReads, KeysReadFailure, LinkWatchEnd, ReadFailure, Release, StartReadsState } from "./pool-start-reads.types.ts";
+import type { BesideRead, DueReads, KeysReadFailure, ReadFailure, Release } from "./pool-start-reads.types.ts";
 
 /** What `reading` holds for the blockers of the run `key`, and for its plan. */
 const blockersReading = (key: string): string => `blockers:${key}`;
@@ -164,7 +165,7 @@ async function readBlockersAndHeads(context: PoolContext, keys: readonly string[
 }
 
 /**
- * Read the blockers of the queued run `key` now, and the heads of its stacked blockers' branches, not waiting for a pass. While it is out a pass starts no other read of them, and {@link startReadsSettled} waits for it. Never throws.
+ * Read the blockers of the queued run `key` now, and the heads of its stacked blockers' branches, not waiting for a pass. Its key is marked as being read, so a pass starts no second read beside it, and {@link startReadsSettled} waits for it. The mark is not counted: another read of the key that ends first clears it. Never throws.
  * @param context the pool
  * @param key the key of the run whose blockers are read
  * @returns the keys whose blockers were read
@@ -183,19 +184,6 @@ async function heldUntilEnd(read: Promise<unknown>, release: Release): Promise<v
   await endingWith(read, release);
 }
 
-/** The link writes each read of blockers that is out has seen made since it was asked. */
-const watched = new WeakMap<StartReadsState, Set<LinkWrite[]>>();
-
-/**
- * Tell every read of blockers that is out of a link write: what it answers may be from before it.
- * @param startReads the pool's reads that are out
- * @param write the link the board made or removed
- */
-export function noteLinkWritten(startReads: StartReadsState, write: LinkWrite): void {
-  const watches = watched.get(startReads) ?? [];
-  for (const seen of watches) seen.push(write);
-}
-
 /**
  * Read the blockers of `keys`. A read that fails, or does not answer in time, records why on each of `keys` it was for, with when the board asks again (from when it started, so the next pass asks), and says so in the log: those runs
  * are held by it while their blockers are unread or too old to start on, and no other run is. A failure that stands is logged once, so a tracker that stays down is not logged on every pass; the retry is recorded each time. Returns the keys whose blockers were read. Never throws.
@@ -207,7 +195,7 @@ export async function readBlockersRecorded(context: PoolContext, keys: readonly 
   const retryAt = context.now() + READ_RETRY_MS;
   const endWatch = watchLinkWrites(context.startReads);
   const failed = await failedBlockerReads(context, keys);
-  const writes = endWatch();
+  const writes = endWatch().filter(({ waiter }) => keys.some((key) => isSameKey(waiter, key)));
   recordReadFailures(context, failed, retryAt);
   const read = keys.filter((key) => !failed.has(key));
   const overtaken = keys.filter((key) => writes.some(({ waiter }) => isSameKey(waiter, key)));
@@ -224,20 +212,6 @@ function readOvertaken(context: PoolContext, keys: readonly string[], writes: re
   const marked = attempt(() => update(context, (queue) => recordLinksWritten(queue, writes)));
   if (!marked.ok) log(`${keys.join(", ")}: their blockers could not be marked out of date (${whyOf(marked.error)})`);
   return readBlockersRecorded(context, keys);
-}
-
-/**
- * Begin to note the link writes made from now, and give back what ends it, answering those noted.
- * @param startReads the pool's reads that are out
- */
-function watchLinkWrites(startReads: StartReadsState): LinkWatchEnd {
-  const seen: LinkWrite[] = [];
-  const all = watched.get(startReads) ?? new Set<LinkWrite[]>();
-  watched.set(startReads, all.add(seen));
-  return () => {
-    all.delete(seen);
-    return seen;
-  };
 }
 
 /**

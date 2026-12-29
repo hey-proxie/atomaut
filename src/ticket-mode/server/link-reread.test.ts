@@ -232,6 +232,24 @@ test("HEY-588: the read after a link write reads where the blockers' branches ar
   assert.equal(made.entry("NBF-1").blockers?.[0].head, "0123456789012345678901234567890123456789");
 });
 
+test("HEY-588: a read overtaken by a link write marks no ticket it was not asked about as out of date", async () => {
+  const release = deferred();
+  const reads: string[] = [];
+  const blockers = async (keys: readonly string[]) => {
+    reads.push(keys.join(","));
+    if (reads.length === 1) await release.promise;
+    return new Map<string, Blocker[]>();
+  };
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2"], max: 0, source: Object.assign(createFakeTracker(), { blockers }) });
+  const overtaken = made.pool.rereadBlockers({ blocker: "NBF-9", waiter: "NBF-1", made: true });
+  await until(() => reads.length === 1);
+  await made.pool.rereadBlockers({ blocker: "NBF-9", waiter: "NBF-1", made: true });
+  await made.pool.rereadBlockers({ blocker: "NBF-9", waiter: "NBF-2", made: true });
+  release.resolve();
+  await overtaken;
+  assert.deepEqual([reads, made.entry("NBF-2").blockersReadAt], [["NBF-1", "NBF-1", "NBF-2", "NBF-1"], 100]);
+});
+
 test("HEY-588: whatever fails as the board reads again is answered and not thrown", async () => {
   const made = poolFixture({ keys: ["NBF-1"], max: 0 });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((each) => ({ ...each, blockers: [], blockersReadAt: 1 })) });

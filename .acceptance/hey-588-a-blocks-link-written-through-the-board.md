@@ -5,4 +5,4 @@ Acceptance:
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/server/link-reread.test.ts src/mcp/tickets/tracker-tools.test.ts src/ticket-mode/board-routes/tracker-write-route.test.ts
 ```
 
-Mutation: in `src/ticket-mode/board-routes/tracker-write-route.ts` make `reread` never call `linkWritten`, and the "link of a new blocker" and "read fails" tests fail.
+Mutation: in `src/ticket-mode/board-routes/tracker-write-route.ts` make `unreadAfter` never call `linkWritten`, and the "link of a new blocker" and "read fails" tests fail.

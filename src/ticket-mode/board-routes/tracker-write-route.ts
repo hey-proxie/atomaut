@@ -101,11 +101,11 @@ async function removeRelation(dependencies: UnlinkingDependencies, relation: Rel
   const answered = await dependencies.source.unlink(key, other, kind);
   if (kind !== "blocks") return { other, kind, ...answered };
   dependencies.unlinked?.(key, other);
-  return { other, kind, ...answered, ...(await reread(dependencies, { blocker: key, waiter: other, made: false })) };
+  return { other, kind, ...answered, ...(await unreadAfter(dependencies, { blocker: key, waiter: other, made: false })) };
 }
 
 /** What a route's answer adds once the board was told of the link `write` through `dependencies`: `blockersUnread` when the blockers could not be read again, else nothing. */
-async function reread(dependencies: TrackerWriteDependencies, write: LinkWrite): Promise<Record<string, unknown>> {
+async function unreadAfter(dependencies: TrackerWriteDependencies, write: LinkWrite): Promise<Record<string, unknown>> {
   const unread = await dependencies.linkWritten?.(write) ?? null;
   return unread === null ? {} : { blockersUnread: unread };
 }
@@ -154,7 +154,7 @@ async function linkTickets(dependencies: TrackerWriteDependencies, key: string, 
 async function addRelation(dependencies: RelatingDependencies, { key, other, kind }: RelationChange): Promise<Record<string, unknown>> {
   try {
     const answered = await dependencies.source.link(key, other, kind);
-    return { other, kind, ...answered, ...(kind === "blocks" && await reread(dependencies, { blocker: key, waiter: other, made: true })) };
+    return { other, kind, ...answered, ...(kind === "blocks" && await unreadAfter(dependencies, { blocker: key, waiter: other, made: true })) };
   } catch (error) {
     if (!isTicketArchived(error)) throw error;
     return { other, kind, added: false, archived: true };

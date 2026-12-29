@@ -10,7 +10,8 @@ import { isSameKey } from "../queue/queue-blocker-wait.ts";
 import { recordLinkWritten } from "../queue/queue-start-reads.ts";
 import type { BlockersUnread, LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { blockersHold } from "../queue/start-reads.ts";
-import { noteLinkWritten, readBlockersNow } from "./pool-start-reads.ts";
+import { noteLinkWritten } from "./link-watch.ts";
+import { readBlockersNow } from "./pool-start-reads.ts";
 
 /**
  * Mark the queued run of `write.waiter` as holding blockers that are out of date, and read them again. A ticket with no queued run is read by nothing. Never rejects: the link is made already, so whatever fails here is answered.
