@@ -11,6 +11,8 @@ export const BREAK_CHECK_RULE = [
   "Name the smallest command that holds the change, such as one test file: it runs once for each fault, and once without one.",
   "With a command or `--faults` it can take 25 minutes: start it as background work, or run the same command again after a stop, and it goes on where it was.",
   "With `scripts/tests-reaching.ts` alone it can take 10 minutes (the wait for the host, then 5 minutes of test runs), so give the command that long.",
+  "A run tries at most 60 faults (a project sets the number as `atomaut.breakCheckFaults` in its `package.json`), spread over the changed files, and the set it chose is complete: do not run the rest of the change's faults, raise the limit or split the change to reach it.",
+  "The table names those of your own `--faults` file that it did not choose: a second file tries any you still need.",
   "Put the table it prints in that pull request's body under `## Break check`. Each fault in it that is not caught gets a test, or one line saying why it cannot matter; to see that a test you added catches its fault, run the command again.",
   "A run with nothing to report puts its last line there. When the rows would not fit in the body, leave the `NOT RUN` rows out: the last line counts them.",
   "An exit of 3 means the test command failed or ran no test with no fault in place: correct the command and run it once more, and if it fails again, quote its first line and carry on.",
