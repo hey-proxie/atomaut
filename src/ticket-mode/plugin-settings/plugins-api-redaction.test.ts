@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies, PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { FRESH_MS, pluginsApi } from "./plugins-api.ts";
@@ -187,4 +187,15 @@ test("HEY-591: a run during which the host file points the key elsewhere is reda
   await run;
   assert.ok(logged.some((line) => line.includes("Linear refused <redacted>")));
   assert.equal(logged.join("\n").includes(SECRET_TOKEN), false);
+});
+
+test("HEY-591: the Keychain is read for the platform the page is made for, and a row's repair is not sent to the page", async () => {
+  const repair = { says: "store it again", item: "access" } as const;
+  const module = { doctorChecks: () => [{ name: "tracker key", ok: false, detail: `Linear refused ${SECRET_TOKEN}`, fix: null, repair }] } as unknown as PluginModule;
+  const dependencies = { env: {}, readFile: () => "", execAsync: async () => ({ status: 0, stdout: `${SECRET_TOKEN}\n`, stderr: "" }) } as unknown as PluginDependencies;
+  const { api } = apiOver(BLOCKS, { deps: dependencies, load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), secrets: { home: "/nowhere", platform: "darwin" } });
+  await api.check();
+  const answer = await api.read();
+  const rows = present(answer.concerns.flatMap(({ plugins }) => plugins).find(({ name }) => name === "linear"), "linear in the answer").checks;
+  assert.deepEqual(rows, [{ name: "tracker key", ok: false, detail: "Linear refused <redacted>", fix: null }]);
 });

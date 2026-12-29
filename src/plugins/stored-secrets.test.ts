@@ -96,6 +96,12 @@ test("HEY-591: a setting whose parent is null or a list names no place", async (
   for (const identity of [null, [{ keyPath: "/listed.pem" }]]) assert.deepEqual(await read({ deps, providers: [holding(identity)], blocks: ["codeHost"] }), { values: [], unread: {} });
 });
 
+test("HEY-591: a line of 16 characters of a longer file is taken out by itself, and one of 15 is not", async () => {
+  const { deps } = reader({ "/keys/linear.key": "a234567890123456\nb23456789012345" });
+  const { values } = await read({ deps, providers: [tracker({ key: { path: "/keys/linear.key" } })] });
+  assert.deepEqual(values.slice(1), ["a234567890123456"]);
+});
+
 test("HEY-591: cutOut takes the longest value first, so one that begins with another leaves no rest, and takes out nothing for an empty one", () => {
   assert.equal(cutOut(["abc", "abcdef", ""])("saw abcdef and abc"), "saw <redacted> and <redacted>");
 });
