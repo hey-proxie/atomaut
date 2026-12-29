@@ -339,3 +339,8 @@ test("HEY-557: a wait on a pull request of a ticket that is done or canceled say
   assert.deepEqual([lineOf(completed), waitText([completed], 0)], ["ticket A11-243 is done", "Waiting on ticket A11-243 (done)"]);
   assert.deepEqual([lineOf(canceled), waitText([canceled], 0)], ["ticket A11-243 is canceled", "Waiting on ticket A11-243 (canceled)"]);
 });
+
+test("HEY-557: a wait for a ticket to be done that is not, says the state the ticket is in", async () => {
+  const pending = await readWait({ kind: "ticket", key: "A11-243", until: "done" }, pullSeams(() => ({})));
+  assert.deepEqual([lineOf(pending), waitText([pending], 0)], ["ticket A11-243 is not done (started)", "Waiting on ticket A11-243 (started)"]);
+});

@@ -237,3 +237,28 @@ test("HEY-557: a run queued behind a pull request wait keeps the deadline its wo
   await run.pass();
   assert.deepEqual([run.entry(WAITER).phase, run.entry(WAITER).stoppedForBlocker?.until], ["queued", T0 + 3_600_000]);
 });
+
+/** A queued run waiting for a pull request to open, whose tracker does `during.act` as it is read. */
+async function queuedReading() {
+  const fake = tracker();
+  const during: During = {};
+  const run = await queuedFor("opened", { source: { ...fake, pullStates: async (keys) => { const pulls = await present(fake.pullStates, "the fake's pullStates")(keys); during.act?.(); return pulls; } } });
+  run.holdStarts();
+  return { run, during };
+}
+
+test("HEY-557: a pull request read for an earlier stop does not end a later one", async () => {
+  const { run, during } = await queuedReading();
+  during.act = () => run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.stoppedForBlocker === undefined ? entry : { ...entry, stoppedForBlocker: { ...entry.stoppedForBlocker, at: T0 + 1 } })) });
+  run.link(ONE, "open");
+  await run.pass();
+  assert.deepEqual([run.released(), run.entry(WAITER).stoppedForBlocker?.keys], [[], [BLOCKER]]);
+});
+
+test("HEY-557: a run a cycle round holds back is let go of by the pull request too", async () => {
+  const { run } = await queuedReading();
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.ticket.key === WAITER ? { ...withoutKeys(entry, "stoppedForBlocker"), cycleRound: { id: "c1", sentence: "", edges: [], before: entry } } : entry)) });
+  run.link(ONE, "open");
+  await run.pass();
+  assert.deepEqual(run.entry(WAITER).cycleRound?.before.stoppedForBlocker?.released?.map(({ by }) => by), ["pullRequest"]);
+});
