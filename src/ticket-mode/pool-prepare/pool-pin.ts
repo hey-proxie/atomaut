@@ -26,7 +26,7 @@ export function toolPinOf(context: Pick<PoolContext, "hook">): ToolPin {
  * @param context the pool context whose `hook` names node and the running tool's `src/bin.ts`
  */
 export function toolCommandOf(context: Pick<PoolContext, "hook">): string {
-  return `${context.hook.node} ${toolEntryOf(toolPinOf(context).toolRoot)}/src/bin.ts`;
+  return `${context.hook.node} ${toolEntryOf(dirname(dirname(context.hook.bin)))}/src/bin.ts`;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

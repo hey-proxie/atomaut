@@ -194,8 +194,7 @@ async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven)
 async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun): Promise<void> {
   const { settings, source, store } = context;
   const { ticket, folder, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
-  const tool = toolCommandOf(context);
-  const worktreeCommand = `${tool} ticket:worktree`; const prOpenCommand = `${tool} pr:open`;
+  const tool = toolCommandOf(context); const worktreeCommand = `${tool} ticket:worktree`; const prOpenCommand = `${tool} pr:open`;
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${tool} ticket:review-local` } : {};
   const snapshot = store.get(); const lessonRepos = [repositoryOf(entry), ...entry.repos];
   writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent: parent ?? undefined, blockers: entry.blockers,
