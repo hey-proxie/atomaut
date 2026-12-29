@@ -208,8 +208,8 @@ const unlessEmpty = <T extends object>(records: T | undefined): T | undefined =>
 
 /** The queue `saved` holds, as this board reads it: with `max` workers when it names none, and paused when it does not say. PURE. */
 export function queueAsRead(saved: SavedQueue, max: number): Queue {
-  const { runLog, ciSpend, ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, afterMergeReadFrom } = saved;
-  const kept = { runLog: unlessEmpty(runLogAsRead(runLog)), ciSpend: unlessEmpty(ciSpend), ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, afterMergeReadFrom, publish: saved.publish, writers: saved.writers?.map(writerAsRead) };
+  const { runLog, ciSpend, ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, removals, afterMergeReadFrom } = saved;
+  const kept = { runLog: unlessEmpty(runLogAsRead(runLog)), ciSpend: unlessEmpty(ciSpend), ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, removals, afterMergeReadFrom, publish: saved.publish, writers: saved.writers?.map(writerAsRead) };
   const present = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined && value !== null));
   return { entries: (saved.entries ?? []).map(entryAsRead), max: saved.max ?? max, paused: saved.paused ?? true, ...present };
 }

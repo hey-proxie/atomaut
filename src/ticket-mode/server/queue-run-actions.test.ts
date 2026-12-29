@@ -258,3 +258,55 @@ test("HEY-447: /api/config says where the number of slots comes from, and the ho
   writeFileSync(join(served.dir, "queue.json"), JSON.stringify({ max: 9 }));
   assert.deepEqual(await source(), ["queue.json", 4]);
 });
+
+/** A board made with `extra`, with NBF-1 queued, whose pool takes a removed run off the store. */
+async function queuedBoard(extra: Parameters<typeof board>[0] = {}) {
+  const served = board(extra);
+  await served.api("GET", "/api/tickets", { body: {} });
+  await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
+  return served;
+}
+
+const REMOVE = "/api/queue/NBF-1/remove";
+
+test("HEY-574: a person's Remove is recorded with the key, the time and who they are", async () => {
+  const removals = await Promise.all([{ who: "Ada" }, {}, { who: " " }].map(async (body) => {
+    const served = await queuedBoard();
+    await served.api("POST", REMOVE, { body });
+    return served.store.get().removals;
+  }));
+  assert.deepEqual(removals, [{ "NBF-1": { at: 7, who: "Ada" } }, { "NBF-1": { at: 7, who: "a person" } }, { "NBF-1": { at: 7, who: "a person" } }]);
+});
+
+test("HEY-574: a who that is not text is refused before anything is removed", async () => {
+  const served = await queuedBoard();
+  await assert.rejects(served.api("POST", REMOVE, { body: { who: 7 } }), /who must be the name the removal is recorded under/);
+  assert.deepEqual([served.store.get().entries.length, served.ticks.includes("remove NBF-1")], [1, false]);
+});
+
+test("HEY-574: a key with no run and a queued talk session record nothing", async () => {
+  const served = await queuedBoard();
+  await served.api("POST", "/api/queue/NBF-9/remove", { body: {} });
+  const [queued] = served.store.get().entries;
+  served.store.set({ ...served.store.get(), entries: [{ ...queued, talk: true, talkFrom: { ...queued, phase: "finished" } }] });
+  await served.api("POST", REMOVE, { body: {} });
+  assert.deepEqual([served.store.get().entries.map(({ phase }) => phase), served.store.get().removals], [["finished"], {}], "the person's queueing before set an empty record");
+});
+
+test("HEY-574: a refused Remove records nothing", async () => {
+  const quiet = await queuedBoard();
+  const served = await queuedBoard({ extra: { pool: { ...quiet.pool, tick: async () => {}, remove: async () => { throw new Error("NBF-1 is running"); } } } });
+  const [status] = await served.api("POST", REMOVE, { body: {} }) as [number, unknown];
+  assert.deepEqual([status, served.store.get().removals], [409, {}]);
+});
+
+test("HEY-574: the answer route passes on who answered, leaves it out when unnamed, and refuses one that is not text", async () => {
+  const given: unknown[] = [];
+  const quiet = await queuedBoard();
+  const served = await queuedBoard({ extra: { pool: { ...quiet.pool, tick: async () => {}, answer: async (_key: string, reply: unknown) => { given.push(reply); return { written: true, delivered: true }; } } } });
+  const answer = (body: Record<string, unknown>) => served.api("POST", "/api/queue/NBF-1/answer", { body });
+  await answer({ answer: "yes", who: "Ada" });
+  await answer({ answer: "yes" });
+  await assert.rejects(answer({ answer: "yes", who: 7 }), /who must be the name the answer is recorded under/);
+  assert.deepEqual(given, [{ answer: "yes", who: "Ada" }, { answer: "yes" }]);
+});

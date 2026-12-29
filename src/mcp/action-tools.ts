@@ -9,7 +9,7 @@ import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.ty
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
 import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
-import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, ToolRun } from "./action-tools.types.ts";
+import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, TakeOff, ToolRun } from "./action-tools.types.ts";
 import type { BoardClient } from "./board/board-client.types.ts";
 import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board/board-reads.ts";
 import type { QueueRead } from "./board/board-reads.types.ts";
@@ -48,6 +48,7 @@ export const CHANGES = { readOnlyHint: false, destructiveHint: false, openWorldH
 export const DESTROYS = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 const KEY_ONLY = objectSchema({ key: KEY_SCHEMA }, ["key"]);
 const KEY_CONFIRM = objectSchema({ key: KEY_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]);
+const REMOVE_INPUT = objectSchema({ key: KEY_SCHEMA, confirm: CONFIRM_SCHEMA, who: { type: "string", description: "the name the removal is recorded under; a person when left out" } }, ["key", "confirm"]);
 
 const DISMISS_INPUT = objectSchema({ key: { type: "string", description: "a ticket's key, such as A11-467, or a new-ticket request's id" },
   requests: { type: "array", items: { type: "string" }, minItems: 1, description: "new-ticket request ids to dismiss together, instead of key" }, confirm: CONFIRM_SCHEMA }, ["confirm"]);
@@ -114,8 +115,8 @@ function stopTool(dependencies: ActionDependencies): Tool {
 }
 
 function removeTool(dependencies: ActionDependencies): Tool {
-  return actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-    description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request." }, (toolArguments) => remove(dependencies, toolArguments));
+  return actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: REMOVE_INPUT,
+    description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request. The operator run does not queue a removed ticket again until a person queues it." }, (toolArguments) => remove(dependencies, toolArguments));
 }
 
 function dismissTool(dependencies: ActionDependencies): Tool {
@@ -206,9 +207,10 @@ async function remove(dependencies: ActionDependencies, toolArguments: Arguments
   const key = keyArgument(toolArguments);
   const unconfirmed = confirmRefusal(toolArguments, `removing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
+  const who = optionalText(toolArguments, "who");
   const { entry } = await readEntry(dependencies.board, key);
   const open = openPullRefusal(entry, "removing", "close or merge it first, or stop the run");
-  return open ?? takenOff(dependencies, entry, "remove");
+  return open ?? takenOff(dependencies, entry, { verb: "remove", ...(who !== undefined && { body: { who } }) });
 }
 
 /** The refusal for taking `entry`'s run off the board while its ticket has an open pull request, which the run is the board's way to answer (`doing` is what was asked, `instead` what to do first); null when it has none. PURE. */
@@ -234,7 +236,7 @@ async function dismiss(dependencies: ActionDependencies, toolArguments: Argument
   const open = openPullRefusal(entry, "dismissing", "close or merge it first");
   if (open !== null) return open;
   if (entry.phase !== "finished") return refused(`refused: ${key} is ${entry.phase}, not finished: use remove for a queued run, or stop a running one first`);
-  return takenOff(dependencies, entry, "dismiss");
+  return takenOff(dependencies, entry, { verb: "dismiss" });
 }
 
 /**
@@ -304,7 +306,7 @@ function dismissedAnswer(gone: readonly string[], kept: readonly string[]): Tool
 }
 
 /** What each verb that takes a run off the board says once the board's answer no longer holds the run. */
-const TAKEN_OFF = { remove: "removed", dismiss: "dismissed" } as const;
+const TAKEN_OFF: Readonly<Record<TakeOff["verb"], string>> = { remove: "removed", dismiss: "dismissed" };
 
 /** Whether the board's answer shows the run `before` taken off, given the run `left` under its key in that answer (undefined when none): it is gone, or it was queued and is not any more (the finished run a talk session replaced comes back under its key). PURE. */
 const isTakenOff = (before: ViewEntry, left: ViewEntry | undefined): boolean => left === undefined || (before.phase === "queued" && left.phase !== "queued");
@@ -314,11 +316,13 @@ const isTakenOff = (before: ViewEntry, left: ViewEntry | undefined): boolean => 
  *
  * @param dependencies the board
  * @param before the run as the tool read it before posting
- * @param verb the route's verb, `remove` or `dismiss`
+ * @param spec what is posted
+ * @param spec.verb the route's verb, `remove` or `dismiss`
+ * @param spec.body the body it is posted with, empty when left out
  */
-async function takenOff(dependencies: ActionDependencies, before: ViewEntry, verb: keyof typeof TAKEN_OFF): Promise<ToolAnswer> {
+async function takenOff(dependencies: ActionDependencies, before: ViewEntry, { verb, body = {} }: TakeOff): Promise<ToolAnswer> {
   const key = before.ticket.key;
-  const answer = await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {}) as QueueRead | null;
+  const answer = await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, body) as QueueRead | null;
   const entries = Array.isArray(answer?.entries) ? answer.entries : [];
   const left = entries.find((entry) => entry.ticket.key === key);
   if (isTakenOff(before, left)) return { text: `${TAKEN_OFF[verb]} ${key}${phaseAfter(answer, key)}` };

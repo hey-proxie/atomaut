@@ -39,7 +39,7 @@ function read(path: string, { packed = true }: PackedOptions = {}) {
   });
 }
 
-const queue = hostShapedQueue();
+const queue = { ...hostShapedQueue(), removals: { "A11-1": { at: 1, who: "a person" } } };
 const served = await serveBoard({ queue });
 const fullView = JSON.stringify({ ...queue, entries: queue.entries.map(shownEntry) });
 
@@ -59,6 +59,7 @@ test("A11-270: a run in the list has its ticket's key, title and address and no 
   const view = JSON.parse(listed.body) as QueueView;
   assert.equal(view.entries.length, queue.entries.length, "every run is listed");
   assert.equal("runLog" in view, false);
+  assert.equal("removals" in view, false, "no page reads the removals, so the list does not send them");
   assert.deepEqual(view.openedPullLog, Object.fromEntries(Object.entries(queue.runLog ?? {}).flatMap(([key, events]) => { const opened = events.filter(({ kind }) => kind === "pr-opened"); return opened.length === 0 ? [] : [[key, opened]]; })), "the log is sent as far as the Runs page reads it: the events that opened a pull request");
   assert.ok(Object.keys(view.openedPullLog).length > 0 && Object.values(view.openedPullLog).every((events) => events.every(({ kind }) => kind === "pr-opened")));
   const first = view.entries[0];

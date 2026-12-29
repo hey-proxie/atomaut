@@ -30,6 +30,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { clearMove, find, isLive } from "../queue/queue-entries-and-outcomes.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
+import { settleRemovals } from "../removals/removals.ts";
 import { dropMoveRecord, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import type { Refiled } from "./move-record.types.ts";
 import type { Asked, Copy, Move, MoveAction, MoveRequest, MoveRouteDependencies, OwnerSend, Ran, Refused, Step, Told } from "./move-route.types.ts";
@@ -383,14 +384,15 @@ function stepsOf(move: Move, state: string): readonly Step[] {
 }
 
 /**
- * Take the run off the board: Remove for a queued one, Dismiss for a finished one. The record of the run's state move is dropped first, so neither puts the ticket back over the state this move left it in.
+ * Take the run off the board: Remove for a queued one, Dismiss for a finished one. The record of the run's state move is dropped first, so neither puts the ticket back over the state this move left it in. It is not a person's Remove, so none is recorded.
  * THROWS when the pool cannot.
  *
  * @param move the move under way
  */
 async function takeOff(move: Move): Promise<void> {
   const { deps: { store, remove, dismiss }, key } = move;
-  store.set(clearMove(store.get(), key));
+  const cleared = clearMove(store.get(), key);
+  store.set(settleRemovals(cleared));
   await (find(store.get(), key)?.phase === "finished" ? dismiss(key) : remove(key));
 }
 

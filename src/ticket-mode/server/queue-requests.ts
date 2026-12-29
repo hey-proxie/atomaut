@@ -6,6 +6,7 @@ import type { Json } from "../board-routes/local-http.types.ts";
 import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { queueView } from "../queue-view/queue-view.ts";
+import { clearRemovals } from "../removals/removals.ts";
 import type { Board } from "./board-types.types.ts";
 import type { ChildTickets, QueueChildrenView } from "./queue-requests.types.ts";
 import { checkedForQueue, queuedTicket, refuseTaken } from "./queue-taken.ts";
@@ -26,7 +27,15 @@ export async function queueRoute(board: Board, body: Json): Promise<[number, unk
   if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
   const origin: QueuedOrigin | undefined = body.by === "operator" ? { by: "board", reason: "operator" } : undefined;
   const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true, origin });
+  if (origin === undefined) clearRemovalsOfQueued(board, taken.tickets);
   return [200, { ...queueView(board), choices }];
+}
+
+/** A person queued `tickets`, so `store` keeps no removal of one of them that is now on the board (HEY-574). */
+function clearRemovalsOfQueued({ store }: Board, tickets: readonly Ticket[]): void {
+  const queue = store.get();
+  const onBoard = new Set(queue.entries.map(({ ticket }) => ticket.key));
+  store.set(clearRemovals(queue, tickets.map(({ key }) => key).filter((key) => onBoard.has(key))));
 }
 
 /** The keys that are or have been on the board of `queue`: queued or running now, or with a run log. PURE. */
@@ -44,11 +53,11 @@ export async function queueChildrenRoute(board: Board, body: Json): Promise<[num
   const { queueTickets } = board;
   const choice = validRunChoice(body);
   const key = String(body.key ?? "");
-  const children = await openChildren(board, key);
-  const { tickets, nested, note } = await subIssueTickets(board, key, children);
+  const { tickets, nested, note } = await subIssueTickets(board, key, await openChildren(board, key));
   const taken = await refuseTaken(board, tickets);
   if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
   queueTickets(taken.tickets, choice, { plan: body.plan === true });
+  clearRemovalsOfQueued(board, taken.tickets);
   const view: QueueChildrenView = { queue: queueView(board), keys: taken.tickets.map((ticket) => ticket.key), note: childrenNote(note, nested) };
   return [200, view];
 }

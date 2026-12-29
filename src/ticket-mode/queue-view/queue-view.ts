@@ -78,14 +78,14 @@ export type QueueView = ReturnType<typeof queueView>;
 /**
  * The queue as the pages read it: the stored queue with each run as the list sends it, and why runs are held (`tickets.preflight`), or null while none is. The page's one picture of what the board is doing. `shortRuns` are the queued
  * short runs in the order they are offered a slot (HEY-284), worked out here and never stored.
- * The tally of interventions and the runs' logs are not sent, except the events that opened a pull request: `/api/interventions` answers the tally, and a run's page reads its own log.
+ * The tally of interventions, the record of removals and the runs' logs are not sent, except the events that opened a pull request: `/api/interventions` answers the tally, and a run's page reads its own log.
  * `live` holds every live run, counted by the rule `update` uses, writer runs of every mode and the publish run among them, because `atomaut mcp`'s `restart_board` refuses to restart under any of them.
  * `update` is read once, so the banner and each run's line agree.
  * @param board the board the queue is read from
  */
 export function queueView(board: ViewBoard) {
   const stored = board.store.get();
-  const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog");
+  const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog", "removals");
   const pulls = board.pool.pullReviews?.() ?? {};
   const now = (board.now ?? Date.now)();
   const places = startPlaces(stored, now);

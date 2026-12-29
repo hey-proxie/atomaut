@@ -18,6 +18,7 @@ import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
+import { clearRemovals, recordRemoval } from "../removals/removals.ts";
 import { DEFAULT_OPERATOR } from "../settings/setting-defaults.ts";
 import type { Entry, RunRecord } from "./index.types.ts";
 import { ledgerPath } from "./ledger.ts";
@@ -177,7 +178,7 @@ test("a filed, unqueued ticket is queued on the saved choice", async () => {
   const { sweep, board } = setup({ extra: { "GET /api/search?q=A11-9": found, "POST /api/queue": (body) => { sent.push(body); return [200, { entries: [] }]; } } });
   const lines: string[] = [];
   const asked: string[] = [];
-  const own = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: (line) => { lines.push(line); },
+  const own = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => NOW, log: (line) => { lines.push(line); },
     ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: JSON.stringify({ result: JSON.stringify({ actions: [{ ...run(1, "queue"), why: "the check failed" }] }), total_cost_usd: 0.01 }), stderr: "" }; } });
   void sweep;
   await own();
@@ -193,7 +194,7 @@ test("a filed ticket already on the board, or one the search does not find open,
   const onBoard: ViewEntry = { ticket: ticketOf("A11-9"), phase: "queued", queuedAt: NOW - HOUR };
   const { board } = setup({ entries: [onBoard], extra: { "GET /api/search?q=A11-10": [] } });
   const asked: string[] = [];
-  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
+  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual(asked, []);
 });
 
@@ -211,7 +212,7 @@ function filedSweep(stateDirectory: string, extra: Routes, entries: readonly Vie
   const { board } = setup({ extra, entries });
   const lines: string[] = [];
   const asked: string[] = [];
-  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: (line) => { lines.push(line); }, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } });
+  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => NOW, log: (line) => { lines.push(line); }, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } });
   return { sweep, board, lines, asked };
 }
 
@@ -309,7 +310,7 @@ test("the run is recorded before the model is asked, so a board that stops meanw
   const stateDirectory = boardDirectory();
   const seen: string[] = [];
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
-  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {},
+  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => NOW, log: () => {},
     ask: async () => { seen.push(runsOf(stateDirectory)[0].state); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual(seen, ["asking"]);
 });
@@ -325,7 +326,7 @@ test("with no board.db a turn starts no session and creates no file", async () =
   directories.push(stateDirectory);
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   const asked: string[] = [];
-  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
+  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual([asked, board.calls, readdirSync(stateDirectory), existsSync(ledgerPath(stateDirectory))], [[], [], [], false]);
 });
 
@@ -334,13 +335,76 @@ test("the sweep does not start over itself while a session is under way", async 
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   let asks = 0;
   const held: PromiseWithResolvers<void> = Promise.withResolvers();
-  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async () => { asks += 1; await held.promise; return { status: 0, stdout: "", stderr: "" }; } });
+  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => NOW, log: () => {}, ask: async () => { asks += 1; await held.promise; return { status: 0, stdout: "", stderr: "" }; } });
   const first = sweep();
   await new Promise((done) => setTimeout(done, 20));
   await sweep();
   held.resolve();
   await first;
   assert.equal(asks, 1);
+});
+
+/** A sweep over one filed ticket, A11-9, that the search finds open, with the `queue`, `tracker` and `readMs` given; `clock` is what it reads the time from. */
+function removedSweep({ queue = () => emptyQueue(2), tracker = {}, readMs }: Partial<Pick<OperatorDependencies, "queue" | "tracker" | "readMs">>) {
+  const stateDirectory = boardDirectory("operator-filing-");
+  saveFilingLedger(stateDirectory, withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - 5 * HOUR, counted: true }));
+  const { board } = setup({ extra: { "GET /api/search?q=A11-9": [{ key: "A11-9", title: "stalled: A11-77", status: "Todo", statusType: "unstarted", project: null }] } });
+  const lines: string[] = [];
+  const asked: string[] = [];
+  const clock = { now: NOW };
+  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, queue, tracker, readMs, board, now: () => clock.now, log: (line) => { lines.push(line); },
+    ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } });
+  const searches = () => board.calls.filter(({ path }) => path.startsWith("/api/search")).length;
+  return { sweep, lines, asked, searches, clock };
+}
+
+test("HEY-574: a ticket a person removed is not offered nor searched for, and once they queue it again and it is off the board it is offered", async () => {
+  let queue = recordRemoval(emptyQueue(2), "A11-9", { at: NOW - HOUR, who: "Ada" });
+  const { sweep, asked, searches, clock } = removedSweep({ queue: () => queue });
+  await sweep();
+  assert.deepEqual([asked, searches()], [[], 0]);
+  queue = clearRemovals(queue, ["A11-9"]);
+  clock.now += HOUR;
+  await sweep();
+  assert.match(asked[0], /\[filed-unqueued\] A11-9/);
+});
+
+const blocker = (key: string, state: string) => ({ key, state, status: state, pulls: {} });
+
+const blockersOf = (state: string) => new Map([["A11-9", [blocker("A11-5", "completed"), blocker("A11-6", state)]]]);
+
+test("HEY-574: a ticket with an open blocker is not offered, and is not searched for again within the hour", async () => {
+  const reads: (readonly string[])[] = [];
+  const { sweep, asked, searches, clock } = removedSweep({ tracker: { blockers: async (keys) => { reads.push(keys); return blockersOf("started"); } } });
+  await sweep();
+  clock.now += HOUR - MINUTE;
+  await sweep();
+  assert.deepEqual([asked, searches(), reads], [[], 1, [["A11-9"]]]);
+  clock.now += 2 * MINUTE;
+  await sweep();
+  assert.equal(searches(), 2, "after the hour it is looked at again");
+});
+
+test("HEY-574: a ticket whose blockers are all done is offered", async () => {
+  const { sweep, asked } = removedSweep({ tracker: { blockers: async () => blockersOf("canceled") } });
+  await sweep();
+  assert.match(asked[0], /\[filed-unqueued\] A11-9/);
+});
+
+test("HEY-574: a blockers read that fails offers nothing, is said once, and is asked again", async () => {
+  let reads = 0;
+  const { sweep, asked, lines, searches } = removedSweep({ tracker: { blockers: async () => { reads += 1; throw new Error("tracker down"); } } });
+  await sweep();
+  await sweep();
+  assert.deepEqual([asked, reads, searches()], [[], 2, 2]);
+  assert.deepEqual(lines.filter((line) => line.includes("could not be")), ["operator: filed tickets could not be checked: the tracker's blockers could not be read: tracker down"]);
+});
+
+test("HEY-574: a blockers read that does not answer in time is a failed read, so the operator's turn still ends", async () => {
+  const { sweep, asked, lines } = removedSweep({ readMs: 10, tracker: { blockers: () => new Promise<never>(() => {}) } });
+  await sweep();
+  assert.deepEqual(asked, []);
+  assert.ok(lines.includes("operator: filed tickets could not be checked: the tracker's blockers could not be read: `the tracker's blockers read` did not finish within 0.01s"), lines.join("\n"));
 });
 
 /** A sweep over a fake board and a fake model, as `setup` says (its `entries`, `asks`, `answer`, `raw` reply, `cfg` (its `config`), `ledger`, `extra` routes, `now` and the `exec` result's own fields); `asked` holds each prompt, `lines` the board's log. */
@@ -359,7 +423,7 @@ function setup({ entries = [], asks = [], answer = { actions: [] }, raw, cfg: co
   const asked: AskedPrompt[] = [];
   const lines: string[] = [];
   const result = raw ?? JSON.stringify({ type: "result", is_error: false, result: JSON.stringify(answer), total_cost_usd: 0.0123 });
-  const dependencies: OperatorDependencies = { settings: () => ({ ...DEFAULT_OPERATOR, ...config }), stateDir: stateDirectory, board, now: () => now, log: (line) => { lines.push(line); },
+  const dependencies: OperatorDependencies = { settings: () => ({ ...DEFAULT_OPERATOR, ...config }), stateDir: stateDirectory, queue: () => emptyQueue(2), tracker: {}, board, now: () => now, log: (line) => { lines.push(line); },
     ask: async (prompt, bounds) => { asked.push({ prompt, model: bounds.model, maxBudgetUsd: bounds.maxBudgetUsd }); return { status: 0, stdout: result, stderr: "", ...exec }; } };
   const sweep = operatorSweep(dependencies);
   const sent = () => board.calls.filter(({ method }) => method === "POST");
