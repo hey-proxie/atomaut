@@ -231,3 +231,28 @@ test("HEY-550: a re-reviewer heard again at the last read is left alone, not clo
   await run.look("done", IDLE);
   assert.deepEqual([run.restarted(), run.reviewer.closed], [0, []]);
 });
+
+/**
+ * One ended turn of a `kind` of review whose verdict is posted, ending `offset` ms into a look's period: its reviewer is closed once and in time, and nothing is sent. herdr reads the pane idle, so the port closes it,
+ * while `settled` still calls it working (HEY-550).
+ */
+async function postedVerdictClosesInTime({ kind, offset }: Pick<EndedTurn, "kind" | "offset">): Promise<void> {
+  const run = await board({ kind });
+  await run.work();
+  const endedAt = run.lastLookAt() + offset;
+  const pull = run.host.pullAt(run.url)!;
+  pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state: kind === "first review" ? "APPROVED" : "CHANGES_REQUESTED", commit: HEAD, at: endedAt, body: "Review of #11: again" }];
+  const closedAt: number[] = [];
+  const { close } = run.reviewer;
+  Object.assign(run.reviewer, { settled: async () => "working", close: async (...given: Parameters<typeof close>) => { closedAt.push(run.clock.now); run.reviewer.wrote(run.ref, null); return close(...given); } });
+  for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
+  assert.equal(closedAt.length, 1, `offset ${offset}: closed once`);
+  assert.ok(closedAt[0] - endedAt <= LIMIT_MS, `offset ${offset}: ${closedAt[0] - endedAt} ms after the end`);
+  assert.deepEqual(run.sent, []);
+}
+
+for (const kind of ["first review", "re-review"] as const) {
+  test(`HEY-559: a ${kind} whose verdict is posted has its reviewer closed within a minute of the end of its turn, wherever in a look's period it ends`, async () => {
+    for (const offset of OFFSETS_MS) await assert.doesNotReject(postedVerdictClosesInTime({ kind, offset }));
+  });
+}

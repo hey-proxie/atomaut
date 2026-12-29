@@ -24,7 +24,7 @@ export function fakeHost(processes: Record<number, FakeProcess>, { refuse, isLoa
 
 /** Move the process of `processes` that the call `commandArguments` names into the scope it names. */
 function move(processes: Record<number, FakeProcess>, commandArguments: readonly string[]): void {
-  if (commandArguments.includes("SetUnitProperties")) return;
+  if (commandArguments.includes("SetUnitProperties") || commandArguments.includes("KillUnit")) return;
   const start = commandArguments.indexOf("StartTransientUnit");
   const scope = commandArguments[(start === -1 ? commandArguments.indexOf("AttachProcessesToUnit") : start) + 2];
   const pid = start === -1 ? commandArguments.at(-1)! : commandArguments[commandArguments.indexOf("PIDs") + 3];

@@ -17,6 +17,7 @@ import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts
 import type { Blocked, Look, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { closeReviewer } from "./end-reviewer.ts";
 import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
 import { bodyChangeSince, editedSince, forgetAttempts, isAnswered, keptAskSince, personAnsweredSince, repliesToQuote, sayOnce, sessionAnswersSince, startBriefedRereview, startRereview } from "./rereview-starts.ts";
@@ -190,7 +191,7 @@ async function startFreshRereview(on: ReviewedHead, owed: UnpostedRereview, how:
     : WORKER_AT_WORK;
   const isForSweepToClose = how.isStillEnded !== undefined;
   const isDoneWith = started === WORKER_AT_WORK || isLeavingPaneIdle(started);
-  if (isDoneWith && !isForSweepToClose) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
+  if (isDoneWith && !isForSweepToClose) await closeEndedReviewer(context, reviewer, { pr: url, head: state.head });
   return started;
 }
 
@@ -206,9 +207,9 @@ const rereviewInPlace = (on: ReviewedHead, answered: ReviewBrief["rereview"]): P
  */
 const isLeavingPaneIdle = ({ refusal, skipped }: StartAnswer): boolean => refusal !== null || skipped === "fit" || skipped === "paperwork";
 
-/** Closes through `port` the reviewer for `ref` that has ended; one still working is left as it is, and a refusal is said. */
-export async function closeEndedReviewer(port: ReviewerPort, ref: ReviewerRef): Promise<void> {
-  const answer = await port.close(ref);
+/** Closes through `port`, on the pool `context`, the reviewer for `ref` that has ended; one still working is left as it is, and a refusal is said. */
+export async function closeEndedReviewer(context: PoolContext, port: ReviewerPort, ref: ReviewerRef): Promise<void> {
+  const answer = await closeReviewer(context, port, ref);
   if ("refusal" in answer) log(answer.refusal);
 }
 
@@ -225,7 +226,7 @@ async function unpostedVerdict(context: PoolContext, cycle: VerdictCycle): Promi
   const { url, state: { head } } = cycle;
   const line = isReviewerBlock(context.reviewerReposts.get(`${url}@${head}`)) ? null : await owedVerdict(context, cycle);
   const blocked = context.reviewerReposts.get(`${url}@${head}`)?.blocked;
-  return blocked === undefined ? line : blockedVerdict(cycle, blocked);
+  return blocked === undefined ? line : blockedVerdict(context, cycle, blocked);
 }
 
 /** The line {@link unpostedVerdict} says of a head of the pool `context` whose reviewer had not said, before this look, that it can give no verdict: what `cycle` still owes it, or null. */
@@ -240,10 +241,10 @@ async function owedVerdict(context: PoolContext, cycle: VerdictCycle): Promise<s
   return scheduleRetry(context, { url, key, reason, wait: isPersonAnswered ? 0 : VERDICT_RETRY_MS });
 }
 
-/** The line a run says of the head of `cycle`, whose reviewer is `blocked` (HEY-275). The reviewer has said all it will, so its pane is closed, on a later look if this one cannot; its checkout stays until a restart or the pull request's end. */
-async function blockedVerdict(cycle: VerdictCycle, blocked: Blocked): Promise<string> {
+/** The line a run says of the head of `cycle`, on the pool `context`, whose reviewer is `blocked` (HEY-275). The reviewer has said all it will, so its pane is closed, on a later look if this one cannot; its checkout stays until a restart or the pull request's end. */
+async function blockedVerdict(context: PoolContext, cycle: VerdictCycle, blocked: Blocked): Promise<string> {
   const ref = { pr: cycle.url, head: cycle.state.head };
-  if (await cycle.port.live(ref)) await closeEndedReviewer(cycle.port, ref);
+  if (await cycle.port.live(ref)) await closeEndedReviewer(context, cycle.port, ref);
   return blockedLine(blocked);
 }
 

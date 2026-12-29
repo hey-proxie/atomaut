@@ -12,10 +12,10 @@ import { log } from "../pool/pool-state.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { earlierBlock, isReviewPostedAt, isReviewPostedSince, splitHeadKey } from "../reviewer-port/reviewer-port.ts";
+import { earlierBlock, isReviewPostedAt, splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { decide, MAX_CONTINUES } from "./decide.ts";
 import type { Decision } from "./decide.types.ts";
-import { attemptFirstVerdict } from "./first-attempt.ts";
+import { attemptFirstVerdict, isReviewed } from "./first-attempt.ts";
 import { readStalls, writeStall } from "./record.ts";
 import type { StallRecord } from "./record.types.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
@@ -96,13 +96,6 @@ async function standingOf(head: Head): Promise<ReviewState | "over" | "unread"> 
   if (state === null || pull === null) return "unread";
   const isOver = pull !== "OPEN" || state.head !== ref.head || isReviewed(head, state);
   return isOver ? "over" : state;
-}
-
-/** Whether the verdict the reviewer of the head `key` in `ctx` is after is posted by `state`: any review at it, or, for a re-review, one posted since it started, the head carrying the review it answers. */
-function isReviewed({ ctx, key }: Head, state: ReviewState): boolean {
-  if (!ctx.reviewerRereviewed.has(key)) return isReviewPostedAt(state.reviews, state.head);
-  const look = ctx.reviewerMemory.looks.get(key);
-  return look !== undefined && isReviewPostedSince(state.reviews, state.head, look.at);
 }
 
 /** Interrupts, through `reviewer`, the stalled reviewer for `ref`, whose head is `key` in `ctx` and whose record is `record`, and tells it to continue. A refused continue counts as one of its tries. The try is kept before it is sent, so a board stopped in between does not send it twice. */

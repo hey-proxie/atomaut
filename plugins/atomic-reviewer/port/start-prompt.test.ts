@@ -9,6 +9,7 @@ import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import { SEARCH_RULE } from "../search-rule.ts";
 import { TESTS_KEPT_RULE } from "../tests-kept-rule.ts";
+import { WHOLE_CHECK_RULE } from "../whole-check-rule.ts";
 import type { Seams } from "./port-context.types.ts";
 import { at, atomicReviewerPort, BLOCK_STATUS, claiming, DONE_WHEN, FIRST_CLAIM, ghFor, herdr, PR_URL, refusalOf, REPLY, review, startingPort } from "./port-fixture.ts";
 import type { DiffPortOptions, PackageNote } from "./start-prompt.types.ts";
@@ -27,7 +28,7 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
   const prompt = present(herd.calls.find((arguments_) => arguments_.includes("prompt")), "the herdr call that asks the reviewer");
   const GATE_WORDS = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
   const DIFF_WORDS = reviewDiffWords({ base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "h1", files: ["src/a.ts"] });
-  assert.equal(present(prompt.at(-1), "the prompt text the reviewer was given").split(POSTING)[0], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
+  assert.equal(present(prompt.at(-1), "the prompt text the reviewer was given").split(POSTING)[0], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${WHOLE_CHECK_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
 
