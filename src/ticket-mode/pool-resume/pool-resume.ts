@@ -151,8 +151,8 @@ async function promptAfter(context: PoolContext, status: ReadonlyMap<string, str
  */
 async function promptOne(pr: PromptOnePr): Promise<void> {
   const { ctx: context, read, listed, prompted } = pr;
-  if (!isStillResumable(context, listed)) return;
-  const entry = context.store.get().entries.find((error) => error.ticket.key === listed.ticket.key)!;
+  const entry = context.store.get().entries.find((held) => held.ticket.key === listed.ticket.key);
+  if (entry === undefined || !isResumable(entry)) return;
   const judged = judgedBy(read, entry);
   const place = runPlace(context, entry);
   if (judged === null || prompted.has(place.name)) return;

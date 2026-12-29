@@ -70,11 +70,24 @@ async function drainAndExit(drain: Drain) {
  */
 export function parseArguments(argv: string[]): ReceiverArguments {
   const values = flagValues(argv);
-  for (const name of ["port", "secret-file", "queue"]) if (!values.has(name)) throw new Error(`--${name} is required: ${USAGE}`);
-  const port = Number(values.get("port"));
-  if (!/^\d+$/.test(values.get("port")!) || port > 65_535) throw new Error(`--port ${values.get("port")} is not a port`);
-  for (const name of ["secret-file", "queue"]) if (!isAbsolute(values.get(name)!)) throw new Error(`--${name} must be an absolute path, got ${values.get(name)}`);
-  return { port, secretFile: values.get("secret-file")!, queue: values.get("queue")! };
+  const [portText, secretFile, queue] = [requiredFlag(values, "port"), requiredFlag(values, "secret-file"), requiredFlag(values, "queue")];
+  const port = Number(portText);
+  if (!/^\d+$/.test(portText) || port > 65_535) throw new Error(`--port ${portText} is not a port`);
+  const paths = { "secret-file": secretFile, queue };
+  for (const [name, path] of Object.entries(paths)) if (!isAbsolute(path)) throw new Error(`--${name} must be an absolute path, got ${path}`);
+  return { port, secretFile, queue };
+}
+
+/**
+ * The value the flag `name` was given.
+ * @param values the flags read from the command line
+ * @param name the flag's name, without its dashes
+ * @throws {Error} naming the flag when it was not given
+ */
+function requiredFlag(values: ReadonlyMap<string, string>, name: string): string {
+  const value = values.get(name);
+  if (value === undefined) throw new Error(`--${name} is required: ${USAGE}`);
+  return value;
 }
 
 function flagValues(argv: string[]): Map<string, string> {

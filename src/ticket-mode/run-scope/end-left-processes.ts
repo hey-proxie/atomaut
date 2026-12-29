@@ -41,9 +41,9 @@ const saidBy = new WeakMap<PoolContext, Set<string>>();
  * @param context the board
  */
 export async function endLeftProcesses(context: PoolContext): Promise<void> {
-  const seams = context.deps.strayProcesses;
-  if (seams === undefined || context.deps.runScopes === undefined) return;
-  const passed = await attemptAsync(() => passOver({ context, seams }, context.deps.runScopes!));
+  const { strayProcesses: seams, runScopes } = context.deps;
+  if (seams === undefined || runScopes === undefined) return;
+  const passed = await attemptAsync(() => passOver({ context, seams }, runScopes));
   if (!passed.ok) sayOnce(context, `the processes of finished runs were not checked (${messageOf(passed.error)}); nothing was ended`);
   await endLeftBrowsers(context, (line) => sayOnce(context, line));
 }

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { startTimeOf } from "../../suite-slots/suite-slot-record.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
@@ -31,7 +32,9 @@ async function assertNamedAround(argv: readonly string[]): Promise<void> {
 
 test("the record of a wait for a lease holds this process's start time in the slot folder, and goes with the answer", async () => {
   const directory = temporaryDirectoryForFile("lease-wait-");
-  const answered = await liveDependencies({ ATOMAUT_SUITE_SLOT_DIR: directory }).leaseWait!();
+  const live = liveDependencies({ ATOMAUT_SUITE_SLOT_DIR: directory });
+  assert.ok(hasFeatures(live, "leaseWait"));
+  const answered = await live.leaseWait();
   const file = join(directory, `on-lease-${process.pid}`);
   assert.equal(readFileSync(file, "utf8"), `${startTimeOf(process.pid)}\n`);
   await answered();

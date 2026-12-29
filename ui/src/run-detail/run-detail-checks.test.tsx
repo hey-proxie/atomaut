@@ -1,3 +1,4 @@
+import { present } from "../../../src/lib/present.ts";
 import { detailStand, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import type { TicketCheck } from "../api/types.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
@@ -94,7 +95,7 @@ describe("the Run detail page", () => {
 
   it("lists the ticket's After-merge checks of every runner, under the pull requests, with their runner and state", async () => {
     const stand = detailStand("done");
-    await pageFor("done", { ...stand, instances: { personal: { ...stand.instances!.personal, ticketChecks: { [key]: [
+    await pageFor("done", { ...stand, instances: { personal: { ...present(stand.instances, "the instances of the stand").personal, ticketChecks: { [key]: [
       check({ id: `${key}#1`, watching: "no finished event in the run log within 7 d", windowEnds: Date.UTC(2026, 9, 31, 12, 0) }),
       check({ id: `${key}#2`, runner: "agent", state: "failed", result: "the doctor reports 0.4.1", closedBy: "agent", followUp: "f1" }),
     ] } } } });
@@ -108,7 +109,7 @@ describe("the Run detail page", () => {
 
   it("says why no run holds an open check, before how long it has been listed", async () => {
     const stand = detailStand("done");
-    await pageFor("done", { ...stand, instances: { personal: { ...stand.instances!.personal, ticketChecks: { [key]: [
+    await pageFor("done", { ...stand, instances: { personal: { ...present(stand.instances, "the instances of the stand").personal, ticketChecks: { [key]: [
       check({ id: `${key}#1`, runner: "agent", waitingFor: "run" }), check({ id: `${key}#2`, runner: "agent", waitingFor: "release" }),
     ] } } } });
     const section = within(await screen.findByRole("region", { name: /After-merge checks/ }));
@@ -119,7 +120,7 @@ describe("the Run detail page", () => {
 
   it("says when the board cannot read the checks, instead of drawing no section", async () => {
     const stand = detailStand("done");
-    await pageFor("done", { ...stand, instances: { personal: { ...stand.instances!.personal, ticketChecks: undefined, ticketChecksUnreadable: "the After-merge checks cannot be read, so none is listed: x" } } });
+    await pageFor("done", { ...stand, instances: { personal: { ...present(stand.instances, "the instances of the stand").personal, ticketChecks: undefined, ticketChecksUnreadable: "the After-merge checks cannot be read, so none is listed: x" } } });
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("the After-merge checks cannot be read, so none is listed: x");
   });

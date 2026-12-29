@@ -21,9 +21,10 @@ export function personHoldOf({ events, head, own }: PersonHoldInput): PersonHold
   if (startAt === -1) return null;
   const since = events.slice(startAt + 1);
   const liftedByPerson = since.some((event) => LIFTING_EVENTS.has(event.__typename) && !isOwn(event, own));
-  if (liftedByPerson || isNewHeadReviewed(since, head)) return null;
   const start = events[startAt];
-  return { by: start.actor?.login ?? null, how: holdingWay(start)!, at: start.createdAt ?? "" };
+  const how = holdingWay(start);
+  if (how === null || liftedByPerson || isNewHeadReviewed(since, head)) return null;
+  return { by: start.actor?.login ?? null, how, at: start.createdAt ?? "" };
 }
 
 const HOW_WORDS: Readonly<Record<PersonHold["how"], string>> = { draft: "made a draft", dequeue: "taken out of the merge queue" };

@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { hasFeatures } from "../../src/plugins/has-features.ts";
 import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import type { FakeIssue } from "./fake-github.types.ts";
@@ -43,33 +44,33 @@ test("read gives an issue's state, priority, labels, milestone, parent and open 
 
 test("HEY-312: texts gives each issue's priority from its labels, as read does", async () => {
   const { source } = sourceOver([fakeIssue(1, { labels: ["priority: urgent"] }), fakeIssue(2)]);
-  const texts = await source.texts!(["GH-1", "GH-2"]);
+  const texts = await source.texts(["GH-1", "GH-2"]);
   assert.deepEqual([...texts].map(([key, { priority }]) => [key, priority]), [["GH-1", 1], ["GH-2", 0]]);
 });
 
 test("a state move writes the state label, a move back takes it off, and a name outside the workflow keeps the state with a note", async () => {
   const { source, github } = sourceOver([fakeIssue(1)]);
-  const started = await source.moveToWorkingState!("GH-1", "In Progress");
+  const started = await source.moveToWorkingState("GH-1", "In Progress");
   assert.deepEqual(started, { moved: { from: "Backlog", to: "In Progress" }, note: null });
   assert.deepEqual(github.held.get(1)?.labels, ["state: In Progress"]);
-  assert.deepEqual(await source.moveToWorkingState!("GH-1", "In Progress"), { moved: null, note: null }, "a started ticket is left where it is");
-  assert.equal(await source.restoreState!("GH-1", started.moved), null);
+  assert.deepEqual(await source.moveToWorkingState("GH-1", "In Progress"), { moved: null, note: null }, "a started ticket is left where it is");
+  assert.equal(await source.restoreState("GH-1", started.moved), null);
   assert.deepEqual(github.held.get(1)?.labels, [], "back in Backlog, which has no label");
-  const moved = await source.moveToWorkingState!("GH-1", "Doing");
+  const moved = await source.moveToWorkingState("GH-1", "Doing");
   assert.match(moved.note ?? "", /no state named "Doing"/);
 });
 
 test("a plan is kept as a comment once, moves a Backlog ticket to the planned state, downloads as its file, and a re-plan deletes it", async () => {
   const { source, github } = sourceOver([fakeIssue(1)]);
-  assert.equal(await source.attachPlan!("GH-1", [PLAN], "Planned"), null);
-  await source.attachPlan!("GH-1", [PLAN], "Planned");
+  assert.equal(await source.attachPlan("GH-1", [PLAN], "Planned"), null);
+  await source.attachPlan("GH-1", [PLAN], "Planned");
   assert.equal(github.held.get(1)?.comments.length, 1, "the file already kept is not posted again");
   const ticket = await source.read("GH-1");
   assert.deepEqual([ticket?.status, ticket?.uploads], ["Planned", ["A-0001-plan-x.md"]]);
-  const thread = await source.readComments!("GH-1");
+  const thread = await source.readComments("GH-1");
   assert.deepEqual(thread.comments, [], "a plan comment is a file, not discussion");
   await assertDownloadsPlan(source, present(ticket, "the ticket under test"));
-  await source.detachPlan!("GH-1", ["A-0001-plan-x.md"]);
+  await source.detachPlan("GH-1", ["A-0001-plan-x.md"]);
   const detached = await source.read("GH-1");
   assert.deepEqual(detached?.uploads, []);
 });
@@ -91,28 +92,28 @@ test("undoAutomaticCompletion reopens an issue GitHub closed from a commit, in i
   const { source, github } = sourceOver([
     fakeIssue(1, { state: "closed", state_reason: "completed", labels: ["state: In Review"], events: [byCommit] }), fakeIssue(2, { state: "closed", state_reason: "completed", events: [byPerson] }), fakeIssue(3),
   ]);
-  assert.deepEqual(await source.undoAutomaticCompletion!("GH-1", "partial: reopened"), { reopened: { from: "Done", to: "In Review" }, by: "integration", note: null });
+  assert.deepEqual(await source.undoAutomaticCompletion("GH-1", "partial: reopened"), { reopened: { from: "Done", to: "In Review" }, by: "integration", note: null });
   assert.deepEqual([github.held.get(1)?.state, github.held.get(1)?.comments.map(({ body }) => body)], ["open", ["partial: reopened"]]);
-  assert.deepEqual(await source.undoAutomaticCompletion!("GH-2", "x"), { reopened: null, by: "person", note: null });
+  assert.deepEqual(await source.undoAutomaticCompletion("GH-2", "x"), { reopened: null, by: "person", note: null });
   assert.equal(github.held.get(2)?.state, "closed");
-  const undone = await source.undoAutomaticCompletion!("GH-3", "x");
+  const undone = await source.undoAutomaticCompletion("GH-3", "x");
   assert.equal(undone.by, "none");
 });
 
 test("complete closes an open ticket with its comment and leaves a canceled one alone", async () => {
   const { source, github } = sourceOver([fakeIssue(1), fakeIssue(2, { state: "closed", state_reason: "not_planned" })]);
-  await source.complete!("GH-1", "merged: done");
+  await source.complete("GH-1", "merged: done");
   assert.deepEqual([github.held.get(1)?.state, github.held.get(1)?.state_reason, github.held.get(1)?.comments.map(({ body }) => body)], ["closed", "completed", ["merged: done"]]);
-  await source.complete!("GH-2", "merged: done");
+  await source.complete("GH-2", "merged: done");
   assert.deepEqual([github.held.get(2)?.state_reason, github.held.get(2)?.comments], ["not_planned", []]);
 });
 
 test("pull requests are read from the issue's cross-references, and a blocker carries its branch and pull requests", async () => {
   const pull = { html_url: "https://github.com/acme/app/pull/9", title: "feat: the fix", state: "closed", merged_at: "2026-11-13T10:00:00Z" };
   const { source } = sourceOver([fakeIssue(1, { blockedBy: [2] }), fakeIssue(2, { labels: ["state: In Review"], crossReferences: [pull] })]);
-  const states = await source.pullStates!(["GH-2"]);
+  const states = await source.pullStates(["GH-2"]);
   assert.deepEqual(states.get("GH-2"), { [pull.html_url]: "merged" });
-  const blockers = await source.blockers!(["GH-1", "GH-404"]);
+  const blockers = await source.blockers(["GH-1", "GH-404"]);
   assert.deepEqual(blockers.get("GH-1"),
     [{ key: "GH-2", state: "started", status: "In Review", branch: "gh-2", pulls: { [pull.html_url]: "merged" }, titles: { [pull.html_url]: "feat: the fix" } }]);
 });
@@ -120,7 +121,7 @@ test("pull requests are read from the issue's cross-references, and a blocker ca
 test("a blocker in another repository is named by its address, and its pull requests are read from its own repository's timeline", async () => {
   const own = { html_url: "https://github.com/acme/other/pull/4", title: "fix: the other side", state: "open", merged_at: null };
   const { source, github } = sourceOver([fakeIssue(1, { blockedBy: [50] }), fakeIssue(50, { repo: "acme/other", labels: ["state: In Progress"], crossReferences: [own] })]);
-  const blockedBy = await source.blockers!(["GH-1"]);
+  const blockedBy = await source.blockers(["GH-1"]);
   assert.deepEqual(blockedBy.get("GH-1"),
     [{ key: "https://github.com/acme/other/issues/50", state: "started", status: "In Progress", pulls: { [own.html_url]: "open" }, titles: { [own.html_url]: "fix: the other side" } }]);
   assert.ok(github.requests.some(({ path }) => path.startsWith("/repos/acme/other/issues/50/timeline")), "the timeline is asked of the blocker's own repository");
@@ -143,7 +144,8 @@ test("every call goes through the board's outside client (A11-436), which owns t
   };
   const readFile = (path: string): string => (path === TOKEN_FILE ? "ghp_x\n" : (() => { throw new Error(`ENOENT: ${path}`); })());
   const source = create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDependencies({ fetch: github.fetch, readFile, outside }));
-  await source.comment!("GH-1", "a note");
+  assert.ok(hasFeatures(source, "comment"));
+  await source.comment("GH-1", "a note");
   assert.equal(calls.length, github.requests.length, "no request bypasses the client");
   assert.deepEqual(calls.map(({ once }) => once), github.requests.map(({ method }) => method === "POST"), "a POST is made once, every other call may be tried again");
 });
@@ -155,7 +157,9 @@ function sourceOver(issues: FakeIssue[], milestones: Milestone[] = []): SourceWi
     if (Object.hasOwn(files, path)) return files[path];
     throw new Error(`ENOENT: ${path}`);
   };
-  return { source: create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDependencies({ fetch: github.fetch, readFile })), github };
+  const source = create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDependencies({ fetch: github.fetch, readFile }));
+  assert.ok(hasFeatures(source, "attachPlan", "blockers", "comment", "complete", "detachPlan", "moveToWorkingState", "pullStates", "readComments", "restoreState", "search", "texts", "undoAutomaticCompletion"));
+  return { source, github };
 }
 
 test("HEY-8: GitHub Issues has no setup operations, so doctor warns that the tracker cannot be checked and offers nothing", async () => {
@@ -168,15 +172,15 @@ const isMissingTicketFailure = (error: unknown): boolean => (error as MissingTic
 
 test("HEY-272: a comment or a completion on an issue the repository does not have carries the missing-ticket marker", async () => {
   const { source } = sourceOver([]);
-  await assert.rejects(source.comment!("GH-9", "a note"), isMissingTicketFailure);
-  await assert.rejects(source.complete!("GH-9", "a note"), isMissingTicketFailure);
+  await assert.rejects(source.comment("GH-9", "a note"), isMissingTicketFailure);
+  await assert.rejects(source.complete("GH-9", "a note"), isMissingTicketFailure);
 });
 
 test("HEY-272: a search finds a closed issue when closed ones are asked for, and not otherwise", async () => {
   const { source } = sourceOver([fakeIssue(1, { state: "closed", state_reason: "completed", title: "A closed one" })]);
-  const closedHits = await source.search!("closed one", { closed: true });
+  const closedHits = await source.search("closed one", { closed: true });
   assert.equal(closedHits.length, 1);
-  const openHits = await source.search!("closed one");
+  const openHits = await source.search("closed one");
   assert.equal(openHits.length, 0);
 });
 
@@ -186,7 +190,7 @@ test("HEY-420: a search to compare by likeness answers every open issue, since G
     fakeIssue(3, { title: "a closed one", state: "closed", state_reason: "completed" }),
   ]);
   const words = "held note drops at board restart";
-  assert.deepEqual(await source.search!(words), []);
-  const compared = await source.search!(words, { alike: true });
+  assert.deepEqual(await source.search(words), []);
+  const compared = await source.search(words, { alike: true });
   assert.deepEqual(compared.map(({ key }) => key), ["GH-1", "GH-2"]);
 });

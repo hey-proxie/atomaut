@@ -1,10 +1,11 @@
 // @ts-check
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { ANSWER_CHARS, dateOf, isBadName, nameOf } from "../pool/pool-answer.ts";
 import { hasDecision, lastHeading, WHO_CHARS, withDecision } from "./answer-decision.ts";
-import type { DecisionDependencies, DecisionEntry, DecisionWritten, DescriptionChange, FreshRead, GivenDecision, RecordingInput } from "./decision-route.types.ts";
+import type { DecisionDependencies, DecisionEntry, DecisionWritten, DescriptionChange, EditingDependencies, FreshRead, GivenDecision, RecordingInput } from "./decision-route.types.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import { decisionEntryCount } from "./ticket-decisions.ts";
 
@@ -64,11 +65,12 @@ function busyAnswer(key: string): [number, unknown] {
  * @param given the decision's text, who it is from when given, and whether it is for the record alone
  */
 async function writeDecision(dependencies: DecisionDependencies, key: string, given: GivenDecision): Promise<[number, unknown]> {
-  if (dependencies.source.updateTicketText === undefined) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
-  const read = await readTicket(dependencies.source, key);
+  const { source } = dependencies;
+  if (!hasFeatures(source, "updateTicketText")) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
+  const read = await readTicket(source, key);
   if ("error" in read) return [503, { error: read.error }];
   if (read.ticket === null) return [404, { error: `the tracker has no ticket ${key}` }];
-  return recordFresh({ dependencies, key, given, fresh: read.ticket });
+  return recordFresh({ dependencies: { ...dependencies, source }, key, given, fresh: read.ticket });
 }
 
 /**
@@ -126,7 +128,7 @@ function tellOfHeld(dependencies: DecisionDependencies, ticket: Ticket): null {
  * @param key the ticket's key
  * @param change the description before the write and the one written
  */
-async function writeConfirmed(dependencies: DecisionDependencies, key: string, change: DescriptionChange): Promise<string | null> {
+async function writeConfirmed(dependencies: EditingDependencies, key: string, change: DescriptionChange): Promise<string | null> {
   return await writeRefusal(dependencies, key, change.after) ?? confirmWritten(dependencies, key, decisionEntryCount(change.before));
 }
 
@@ -136,9 +138,9 @@ async function writeConfirmed(dependencies: DecisionDependencies, key: string, c
  * @param key the ticket's key
  * @param description the description to write
  */
-async function writeRefusal(dependencies: DecisionDependencies, key: string, description: string): Promise<string | null> {
+async function writeRefusal(dependencies: EditingDependencies, key: string, description: string): Promise<string | null> {
   try {
-    await dependencies.source.updateTicketText!(key, { description });
+    await dependencies.source.updateTicketText(key, { description });
     return null;
   } catch (error) {
     return `${key}'s Decisions could not be written (${firstLine(error)}): nothing was recorded`;

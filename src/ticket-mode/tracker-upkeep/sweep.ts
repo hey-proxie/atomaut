@@ -12,6 +12,8 @@
  */
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { ActiveCount, ClosedTicket, PullState } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
@@ -27,7 +29,7 @@ import { archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from 
 import type { ArchiveWaits, MarkPass, Split, TrackerUpkeep } from "./index.types.ts";
 import { limitSignals, warnAt } from "./limit.ts";
 import { changeUpkeep, loadUpkeep } from "./state.ts";
-import type { Chosen, ClosedTicketChecks, Count, OldEnough, PassReport, RecordWrite, Say, SinceCount } from "./sweep.types.ts";
+import type { ArchivingContext, Chosen, ClosedTicketChecks, Count, CountingContext, OldEnough, PassReport, PullTellingContext, RecordWrite, Say, SinceCount } from "./sweep.types.ts";
 
 /** How often the tracker's tickets are counted: a count costs one or two calls. */
 export const COUNT_EVERY_MS = 15 * 60 * 1000;
@@ -63,7 +65,7 @@ async function refreshWhileRunning(context: PoolContext, say: Say): Promise<void
 /** The `checked` runs of `context`'s board, whatever its tracker, then the upkeep of a tracker that has any; each failure is said through `say`, and neither stops the other. */
 async function refresh(context: PoolContext, say: Say): Promise<void> {
   await settleCheckedRuns(context, say);
-  if (doesKeepUp(context.source)) await upkeep(context, say);
+  if (doesKeepUp(context)) await upkeep(context, say);
 }
 
 /** Settles the checked runs of `context`'s board; a failure is said through `say`, and does not stop the upkeep. */
@@ -74,24 +76,30 @@ async function settleCheckedRuns(context: PoolContext, say: Say): Promise<void> 
     say(`tracker upkeep: the checked runs could not be settled: ${messageOf(error)}`);
   }
 }
-/** Whether `source` implements any of contract 1.11's upkeep: a count, or the closed list with the archive. PURE. */
-const doesKeepUp = (source: TicketSource): boolean => source.activeTicketCount !== undefined || doesArchive(source);
+/** Whether the tracker of `context` implements any of contract 1.11's upkeep: a count, or the closed list with the archive. PURE. */
+const doesKeepUp = (context: PoolContext): boolean => doesCount(context) || doesArchive(context);
 
-/** Whether `source` can list its closed tickets and archive one. PURE. */
-const doesArchive = (source: TicketSource): boolean => source.closedTickets !== undefined && source.archive !== undefined;
+/** Whether the tracker of `context` can count its active tickets. PURE. */
+const doesCount = (context: PoolContext): context is CountingContext => hasFeatures(context.source, "activeTicketCount");
+
+/** Whether the tracker of `context` can list its closed tickets and archive one. PURE. */
+const doesArchive = (context: PoolContext): context is ArchivingContext => hasFeatures(context.source, "closedTickets", "archive");
+
+/** Whether the tracker of `context` can tell its tickets' pull requests. PURE. */
+const doesTellPulls = (context: ArchivingContext): context is PullTellingContext => hasFeatures(context.source, "pullStates");
 
 /** The count and the archive pass of `context`'s board that are due, each failure said through `say`, then its signals written. */
 async function upkeep(context: PoolContext, say: Say): Promise<void> {
-  const { source, settings: { stateDir: stateDirectory }, now } = context;
+  const { settings: { stateDir: stateDirectory }, now } = context;
   const before = loadUpkeep(stateDirectory);
-  if (source.activeTicketCount !== undefined && isDue(before.countedAt, COUNT_EVERY_MS, now())) await countOrSay(context, say);
+  if (doesCount(context) && isDue(before.countedAt, COUNT_EVERY_MS, now())) await countOrSay(context, say);
   const counted = loadUpkeep(stateDirectory);
-  if (doesArchive(source) && isPassDue(counted, now())) await archiveOrSay(context, say);
+  if (doesArchive(context) && isPassDue(counted, now())) await archiveOrSay(context, say);
   writeSignals(stateDirectory, loadUpkeep(stateDirectory));
 }
 
 /** Counts the tickets of `context`'s board; a failure is said through `say`. */
-async function countOrSay(context: PoolContext, say: Say): Promise<void> {
+async function countOrSay(context: CountingContext, say: Say): Promise<void> {
   const { source, settings: { stateDir: stateDirectory }, now } = context;
   try {
     await countTickets(source, stateDirectory, now());
@@ -101,7 +109,7 @@ async function countOrSay(context: PoolContext, say: Say): Promise<void> {
 }
 
 /** Runs the archive pass of `context`'s board; a failure is said through `say`. */
-async function archiveOrSay(context: PoolContext, say: Say): Promise<void> {
+async function archiveOrSay(context: ArchivingContext, say: Say): Promise<void> {
   try {
     await archivePass(context, say);
   } catch (error: unknown) {
@@ -118,9 +126,9 @@ const isDue = (last: number | null, every: number, now: number): boolean => last
  * Record the count `source` answers, asked for at `at`, in `stateDirectory`, and drop a refusal of a new ticket once the count is below the limit. A refusal, a filing and a queued request recorded while the count was being read may
  * be newer than the count, and are kept: counting one twice holds one place more until the next count, losing it would file into the reserve.
  */
-async function countTickets(source: TicketSource, stateDirectory: string, at: number): Promise<void> {
+async function countTickets(source: Offering<TicketSource, "activeTicketCount">, stateDirectory: string, at: number): Promise<void> {
   const before = loadUpkeep(stateDirectory);
-  const count = await source.activeTicketCount!();
+  const count = await source.activeTicketCount();
   changeUpkeep(stateDirectory, (record) => countedRecord(record, { before, count, at }));
 }
 /** `record` with the count `read` in it. PURE. */
@@ -154,17 +162,17 @@ function markAfter(before: Pick<TrackerUpkeep, "markPass" | "lastArchived" | "ar
  * and last one line with the pass's count. A pressed tracker is asked for every closed ticket, so the pass can record how many it keeps ({@link Split}). A source that cannot tell its tickets' pull requests archives nothing, since
  * an open one would not be seen. The pass is recorded as run, whatever it archived.
  */
-async function archivePass(context: PoolContext, say: Say): Promise<void> {
+async function archivePass(context: ArchivingContext, say: Say): Promise<void> {
   const { source, settings: { stateDir: stateDirectory }, now } = context;
   const at = now();
   const count = loadUpkeep(stateDirectory);
   const waits = archiveWaits(count);
-  const all = await source.closedTickets!(closedBefore(at, waits));
+  const all = await source.closedTickets(closedBefore(at, waits));
   const closed = oldEnough(all, at, waits);
   changeUpkeep(stateDirectory, (record) => passBegun(record, at));
   const archived = await archiveOld(context, { closed, at, waits }, say);
-  const { split } = changeUpkeep(stateDirectory, (record) => passEnded(record, archived, waits.pressed ? splitOf(count.active!, all.length, archived) : undefined));
-  if (source.pullStates !== undefined) say(passLine({ archived, old: closed.length, count, waits, split }));
+  const { split } = changeUpkeep(stateDirectory, (record) => passEnded(record, archived, waits.pressed && count.active !== null ? splitOf(count.active, all.length, archived) : undefined));
+  if (doesTellPulls(context)) say(passLine({ archived, old: closed.length, count, waits, split }));
 }
 
 /** `record` once a pass has read the closed tickets at `at`: it ran, has archived nothing yet, and the mark's ask is answered. PURE. */
@@ -177,8 +185,8 @@ const closedBefore = (at: number, waits: ArchiveWaits): number => (waits.pressed
 const passEnded = ({ split: _earlier, ...record }: TrackerUpkeep, archived: number, split: Split | undefined): TrackerUpkeep => ({ ...record, lastArchived: archived, ...(split !== undefined && { split }) });
 
 /** Archive through `context`'s tracker the choice of the closed tickets `old` enough, and answer how many. A tracker that cannot tell their pull requests archives none, which is told to `say`. */
-async function archiveOld(context: PoolContext, old: OldEnough, say: Say): Promise<number> {
-  if (context.source.pullStates === undefined) {
+async function archiveOld(context: ArchivingContext, old: OldEnough, say: Say): Promise<number> {
+  if (!doesTellPulls(context)) {
     sayUnchecked(old.closed, say);
     return 0;
   }
@@ -202,9 +210,9 @@ function passLine({ archived, old, count: { active, limit }, waits, split }: Pas
   return `tracker upkeep: archive pass archived ${archived} of ${old} closed tickets old enough; ${counted}, so ${wait}${found}`;
 }
 /** The tickets of the `closed` old enough that `context`'s board archives at `at` under `waits`, with the After-merge checks they were chosen by: their pull requests are read from the tracker, and the rest from the board's own files. */
-async function chosen(context: PoolContext, { closed, at, waits }: OldEnough): Promise<Chosen> {
+async function chosen(context: PullTellingContext, { closed, at, waits }: OldEnough): Promise<Chosen> {
   const { source, settings: { stateDir: stateDirectory }, store } = context;
-  const openPulls = openPullKeys(await source.pullStates!(closed.map(({ key }) => key)));
+  const openPulls = openPullKeys(await source.pullStates(closed.map(({ key }) => key)));
   const checks = loadChecks(afterMergeChecksPath(stateDirectory));
   const kept = new Set([...unsettledOnBoard(store.get()), ...watchedKeys(stateDirectory)]);
   return { tickets: toArchive(closed, { openPulls, kept, checks, waits }, at), checks };
@@ -225,7 +233,7 @@ function watchedKeys(stateDirectory: string): string[] {
 }
 
 /** Archive each of `tickets` through `context`'s tracker, in order, saying each through `say` with whether `checks` held its After-merge checks. A refused archive ends the pass; the next pass tries it again. Answers how many the tracker archived. */
-async function archiveEach(context: PoolContext, { tickets, checks }: Chosen, say: Say): Promise<number> {
+async function archiveEach(context: ArchivingContext, { tickets, checks }: Chosen, say: Say): Promise<number> {
   let archived = 0;
   for (const ticket of tickets) {
     if (!(await archiveAndCount(context, { ticket, checks }, say))) break;
@@ -235,7 +243,7 @@ async function archiveEach(context: PoolContext, { tickets, checks }: Chosen, sa
 }
 
 /** Archive the ticket of `one` through `context`'s tracker, telling `say`, and take it off the recorded count, so the filing room is right before the next count. Answers whether the tracker archived it. */
-async function archiveAndCount(context: PoolContext, one: Readonly<ClosedTicketChecks>, say: Say): Promise<boolean> {
+async function archiveAndCount(context: ArchivingContext, one: Readonly<ClosedTicketChecks>, say: Say): Promise<boolean> {
   const done = await archiveOne(context.source, one, say);
   if (done) changeUpkeep(context.settings.stateDir, (record) => withArchived(withActive(record, -1), one.ticket, context.now()));
   return done;
@@ -249,7 +257,7 @@ function withArchived(record: TrackerUpkeep, ticket: ClosedTicket, now: number):
 }
 
 /** Archive `ticket` through `source`, and say through `say` that it was, with whether `checks` held its After-merge checks, or that the tracker refused. Answers whether it was archived. */
-async function archiveOne(source: TicketSource, { ticket, checks }: Readonly<ClosedTicketChecks>, say: Say): Promise<boolean> {
+async function archiveOne(source: Offering<TicketSource, "archive">, { ticket, checks }: Readonly<ClosedTicketChecks>, say: Say): Promise<boolean> {
   const refused = await archiveRefusalOf(source, ticket.key);
   say(refused === null ? archivedLine(ticket, checks) : `tracker upkeep: the tracker did not archive ${ticket.key}, so this pass stops: ${refused}`);
   return refused === null;
@@ -260,9 +268,9 @@ async function archiveOne(source: TicketSource, { ticket, checks }: Readonly<Clo
  * @param source the tracker
  * @param key the ticket's key
  */
-async function archiveRefusalOf(source: TicketSource, key: string): Promise<string | null> {
+async function archiveRefusalOf(source: Offering<TicketSource, "archive">, key: string): Promise<string | null> {
   try {
-    await source.archive!(key);
+    await source.archive(key);
     return null;
   } catch (error: unknown) {
     return messageOf(error);

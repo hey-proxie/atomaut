@@ -10,6 +10,7 @@
  * stayed {@link SPIKE_END_MS} under the midpoint of base and peak, or once {@link SPIKE_SETTLED_MS} have passed since it reached that peak, so that a service that settles high is not held for ever. While it lasts its peak is held. After one spike nothing is; after two or more that ended within {@link SPIKE_MEMORY_MS}, the second highest of their
  * peaks is, so one freak peak sets no level. A steady service is no spike.
  */
+import { present } from "../../lib/present.ts";
 import type { ServiceSample } from "./sample.types.ts";
 import type { HeldService, ServiceLease, ServiceTrack, WatchSample } from "./services.types.ts";
 
@@ -22,10 +23,10 @@ export const SPIKE_MEMORY_MS = 60 * 60_000;
 export function serviceWatch(): WatchSample {
   let tracks: ReadonlyMap<string, ServiceTrack> = new Map();
   return (sample) => {
-    const unread = (sample.unreadServices ?? []).flatMap((service): [string, ServiceTrack][] => (tracks.has(service) ? [[service, tracks.get(service)!]] : []));
+    const unread = (sample.unreadServices ?? []).flatMap((service): [string, ServiceTrack][] => (tracks.has(service) ? [[service, present(tracks.get(service), "the track of a service already seen")]] : []));
     const read = sample.services.map(({ service, bytes }): [string, ServiceTrack] => [service, { ...looked(tracks.get(service) ?? { base: bytes, bytes, open: null, spikes: [] }, sample.at, bytes), bytes }]);
     tracks = new Map([...unread, ...read]);
-    const services = sample.services.map((each) => ({ ...each, recentBytes: levelOf(tracks.get(each.service)!, each.bytes) }));
+    const services = sample.services.map((each) => ({ ...each, recentBytes: levelOf(present(tracks.get(each.service), "the track of a sampled service"), each.bytes) }));
     return { ...sample, services, ...(unread.length > 0 && { unreadBytes: Object.fromEntries(unread.map(([service, track]) => [service, track.bytes])) }) };
   };
 }

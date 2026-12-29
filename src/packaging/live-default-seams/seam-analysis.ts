@@ -3,6 +3,7 @@
  */
 import ts from "typescript";
 
+import { present } from "../../lib/present.ts";
 import { homeOf, linksOf, starsOf } from "./name-homes.ts";
 import type { Home, Links } from "./name-homes.types.ts";
 import type { BindingElementSeamInput, BodyDeclarationInput, CallReach, Carrier, DestructuredSeamsInput, Finding, FunctionAt, FunctionLike, Functions, FunctionSeamInput, HandOnQuery, Module, Modules, NodeVisitor, NullishDeclarationInput, NullishSeamsInput, ParameterSeamInput, ReachOf, Seam, SeamSources, Source, TestCallFindings, TestScan } from "./seam-analysis.types.ts";
@@ -135,7 +136,7 @@ function injects(call: ts.CallExpression, seam: Seam): boolean {
  * @param live the live seams
  */
 function findCarriers(modules: Map<string, Module>, live: Seam[]): Carrier[] {
-  return live.flatMap((seam) => [...modules.get(seam.file)!.fns]
+  return live.flatMap((seam) => [...present(modules.get(seam.file), "the module the seam is in").fns]
     .filter(([function_, { node }]) => function_ !== seam.fn
       && callsUnder(node).some((c) => c.expression.getText() === seam.fn && !injects(c, seam)))
     .map(([function_]) => ({ file: seam.file, fn: function_, calls: seam.fn, key: seam.key })));
@@ -188,7 +189,9 @@ function handsOnToSpender({ modules, file, node, name, spends }: HandOnQuery): b
  */
 function functionNamed(modules: Modules, from: Home): FunctionAt | null {
   const home = homeOf(modules, from);
-  return home === null ? null : { ...home, node: modules.get(home.file)!.fns.get(home.name)!.node };
+  if (home === null) return null;
+  const { fns } = present(modules.get(home.file), "the module that declares the name");
+  return { ...home, node: present(fns.get(home.name), "the function the name means").node };
 }
 
 /** The names `callee` receives when `call` hands it `name`: as a property or shorthand, or positionally. */
@@ -401,7 +404,7 @@ function machineFunctions(module_: Module): Set<string> {
 function importedMachineNames(modules: Modules, module_: Module): string[] {
   return module_.links.keys().filter((name) => {
     const home = module_.declares(name) ? null : homeOf(modules, { file: module_.file, name });
-    return home !== null && machineFunctions(modules.get(home.file)!).has(home.name);
+    return home !== null && machineFunctions(present(modules.get(home.file), "the module that declares the name")).has(home.name);
   }).toArray();
 }
 

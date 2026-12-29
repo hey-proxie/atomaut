@@ -1,4 +1,5 @@
 import type { Unreadable } from "../../lib/unreadable.types.ts";
+import type { PullFeedback, PullQueue } from "../../plugins/contracts/code-host.ts";
 import type { FollowedRead } from "./problem.types.ts";
 
 /** What an item says of a removal, and what it says to do about it; `isWaiting` says nothing of it waits on a person, so it is only watched. */
@@ -22,8 +23,14 @@ export type QueueWatch = Readonly<{
   told?: Told;
 }>;
 
+/** The feedback of a pull request whose host says what its merge queue did. */
+export type QueuedFeedback = PullFeedback & Readonly<{ queue: PullQueue }>;
+
+/** One look's reads of a pull request whose host says what its merge queue did. */
+export type QueuedRead = FollowedRead & Readonly<{ feedback: QueuedFeedback }>;
+
 /** A look's reads with what the board knows besides: whether the code host can ask the arm bot, and the caller's clock. */
-export type QueueLook = Readonly<{ read: FollowedRead; canAsk: boolean; now: number }>;
+export type QueueLook = Readonly<{ read: QueuedRead; canAsk: boolean; now: number }>;
 
 /** The ask the board owes, naming the removal it answers: `after` is null for a new head. */
 export type AskedAfter = Readonly<{ after: number | null }>;

@@ -5,7 +5,7 @@ import { isActive } from "../ticket-mode/providers/providers.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Concern } from "./concerns.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
-import type { ConcernEntry, ControlName, Controls, Drawn, Empty, Failure, FieldOfInput, Flags, HealthInput, HealthState, InstallSetting, InstallSetup, PluginEntry, PluginHealth, PluginStateFlags, SecretCommand, SecretField, SecretHost } from "./health.types.ts";
+import type { ConcernEntry, ControlName, Controls, Drawn, Empty, Failure, FieldOfInput, Flags, HealthInput, HealthState, InstallSetting, InstallSetup, PluginEntry, PluginHealth, PluginStateFlags, SecretCommand, SecretEntry, SecretField, SecretHost } from "./health.types.ts";
 import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
 import type { PlanContext, PlanMaker } from "./manage.types.ts";
 import type { CatalogPlugin, PluginCheck } from "./manifest.types.ts";
@@ -33,7 +33,7 @@ const shellWord = (value: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(v
  */
 const isSameParent = (one: string, other: string): boolean => one.includes(".") && one.slice(0, one.lastIndexOf(".")) === other.slice(0, other.lastIndexOf("."));
 
-const isSecret = (entry: SchemaEntry): boolean => entry.secret !== undefined && typeof entry.setCommand === "string";
+const isSecret = (entry: SchemaEntry): entry is SecretEntry => entry.secret !== undefined && typeof entry.setCommand === "string";
 
 /**
  * One account per concern, in the order tracker, code host, publisher, reviewer, exposure, messaging, then the packages the registry refused.
@@ -200,8 +200,18 @@ function loaderFailure(why: string, checks: readonly PluginCheck[]): Failure {
 }
 
 function secretsOf(plugin: CatalogPlugin, report: BlockReport, host: SecretHost): readonly SecretCommand[] {
-  return Object.entries(plugin.settings).filter(([, entry]) => isSecret(entry))
-    .map(([setting, entry]) => ({ setting, command: fillCommand(entry.setCommand!, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf({ plugin, setting, report, host }) }));
+  return Object.entries(plugin.settings).flatMap(([setting, entry]) => (isSecret(entry) ? [secretCommandOf(entry, { plugin, setting, report, host })] : []));
+}
+
+/**
+ * The command that sets one secret, and its write-only field.
+ * @param entry the secret's schema entry
+ * @param entry.setCommand the template of the command that sets it
+ * @param input the plugin, the setting's name, its block report and the machine
+ */
+function secretCommandOf({ setCommand }: SecretEntry, input: FieldOfInput): SecretCommand {
+  const { plugin, setting, report } = input;
+  return { setting, command: fillCommand(setCommand, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf(input) };
 }
 
 /**

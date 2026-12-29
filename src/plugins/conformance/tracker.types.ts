@@ -2,6 +2,7 @@
 
 import type { TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
 import type { TrackerWriting } from "../contracts/tracker-records.types.ts";
+import type { Offering } from "../has-features.types.ts";
 
 /**
  * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup
@@ -10,6 +11,15 @@ import type { TrackerWriting } from "../contracts/tracker-records.types.ts";
 export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string; team?: string }>;
 
 export type Subject = Readonly<{ source: TicketSource; probe: TrackerProbe; writing?: TrackerWriting }>;
+
+/** A subject whose source has the optional features `Feature`, so a check may call each. */
+export type FeaturedSubject<Feature extends keyof TicketSource> = Subject & Readonly<{ source: Offering<TicketSource, Feature> }>;
+
+/** A check of optional features, run with a subject whose source has them. */
+export type FeatureRun<Feature extends keyof TicketSource> = (subject: FeaturedSubject<Feature>) => unknown;
+
+/** A check with every optional feature it calls, the key the probe must name for it, if any, and the reason a skip gives. */
+export type FeatureCheck<Feature extends keyof TicketSource> = Readonly<{ features: readonly Feature[]; seed?: keyof TrackerProbe; reason: string; run: FeatureRun<Feature> }>;
 
 /** A scratch use of a directory the check makes and then removes. */
 export type ScratchUse = (directory: string) => Promise<void>;

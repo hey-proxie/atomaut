@@ -3,6 +3,7 @@
  * The workers' findings of one pass that are bound for other boards (HEY-420), sent once every run is read. Findings for one repository are grouped as this board's own are (`pending.ts`), so one defect that several workers worded
  * differently is sent once, and the outcome of that send (`moved.ts`) is each member's.
  */
+import { present } from "../../lib/present.ts";
 import { fileMovedGroup, movedMeta } from "./moved.ts";
 import type { Bound, BoundGroup, Sent } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
@@ -29,7 +30,7 @@ export async function sendElsewhere(state: PassState, bound: readonly Bound<Pend
  * @param memberOf what was collected, by the finding's id
  */
 function boundOf(group: TicketGroup, memberOf: ReadonlyMap<string, Bound>): BoundGroup {
-  const [first, ...others] = membersOf(group).map(({ id }) => memberOf.get(id)!);
+  const [first, ...others] = membersOf(group).map(({ id }) => present(memberOf.get(id), "the finding bound for another board"));
   return [first, ...others];
 }
 

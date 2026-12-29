@@ -4,6 +4,7 @@
  * @module
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { isName } from "../failure-alerts/errors.ts";
 import { messageOf } from "../pool/pool-state.ts";
@@ -60,8 +61,9 @@ function complain({ seams, memory }: GoneSweep, error: unknown): GoneMemory {
 async function goneFrom(sweep: GoneSweep): Promise<GoneUnit[]> {
   const failed = newestFailures(await sweep.failures(sweep.at - FAILED_AGE_MS));
   if (failed.size === 0) return [];
-  const gone = await unknownTo(sweep.seams, failed.keys().toArray());
-  return gone.toSorted(compareCodeUnits).map((unit) => ({ unit, failedAt: failed.get(unit)! }));
+  const gone = new Set(await unknownTo(sweep.seams, failed.keys().toArray()));
+  const failures = [...failed].filter(([unit]) => gone.has(unit)).map(([unit, failedAt]) => ({ unit, failedAt }));
+  return failures.toSorted((one, other) => compareCodeUnits(one.unit, other.unit));
 }
 
 /** The newest failure of each unit the journal's `entries` name. THROWS for an entry that is not JSON. */
@@ -133,7 +135,7 @@ function addTo(parts: string[][], length: number, unit: string): number {
   const size = JSON.stringify(unit).length + 1;
   const isFull = length + size > NAMES_PER_LINE;
   if (isFull) parts.push([]);
-  parts.at(-1)!.push(unit);
+  present(parts.at(-1), "the last list of names").push(unit);
   return isFull ? size : length + size;
 }
 

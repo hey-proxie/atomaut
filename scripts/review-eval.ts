@@ -4,6 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 
+import { present } from "../src/lib/present.ts";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { importPlugin } from "../src/plugins/loader.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
@@ -19,8 +20,11 @@ const BIG_BUFFER = 256 * 1024 * 1024;
  */
 const gh = (): RowsRun => rows().runnerWith({ maxBuffer: BIG_BUFFER, echo: false });
 
+/** The catalogue's entry for the reviewer plugin. */
+const atomicPlugin = present(defaultCatalog().plugins.find(({ name }) => name === "atomic"), "the atomic reviewer in the catalogue");
+
 /** The reviewer plugin's entry, loaded as every bundled plugin is: core imports no plugin's code. */
-const reviewer = await importPlugin(defaultCatalog().plugins.find(({ name }) => name === "atomic")!) as unknown as ReviewerWordsModule;
+const reviewer = await importPlugin(atomicPlugin) as unknown as ReviewerWordsModule;
 
 /**
  * The reads of the review eval, the checkout of the head and the reviewer. The checkout uses `git`, not a tarball through `gh api`, since the `gh` wrapper reads output as text and truncates a binary body; a depth-1 fetch of the head's SHA is the commit's tree and nothing else.

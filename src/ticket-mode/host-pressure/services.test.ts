@@ -111,6 +111,8 @@ test("HEY-553: a spike that settles over its midpoint ends 10 minutes after its 
   assert.deepEqual(at(5000 + SPIKE_SETTLED_MS, 4.6 * GB), [0, 1]);
   at(5000 + SPIKE_SETTLED_MS + LOOK, 5 * GB);
   assert.deepEqual(at(5000 + SPIKE_SETTLED_MS + 2 * LOOK, GB), [0, 1], "the base is what it held when the spike ended");
+  at(5000 + SPIKE_SETTLED_MS + 3 * LOOK, 9.5 * GB);
+  assert.deepEqual(at(5000 + SPIKE_SETTLED_MS + 4 * LOOK, GB), [8.5 * GB, 1], "a higher peak is a new spike, held while it lasts");
 });
 
 test("HEY-553: a lease of a service this look could not read has still grown into what it last used", () => {

@@ -1,7 +1,7 @@
 import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 
-/** What the limits are worked out from: the leases, how many asks wait for one and rounds have cores called back for them, the host as last looked at, and the time. */
+/** What the limits are worked out from: the leases, how many asks that cores could help wait for one and rounds have cores called back for them, the host as last looked at, and the time. */
 export type LimitsLook = Readonly<{ leases: Ledger; waiting: number; sample: HostSample; now: number }>;
 
 /** The cores the scope `scope` is to be held to, null for no limit. */

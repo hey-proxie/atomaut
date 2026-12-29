@@ -86,8 +86,11 @@ const isUnfiled = ({ work }: WaitingCheck): boolean => work.request === undefine
 export function shareWork(file: ChecksFile): ChecksFile {
   const waiting = awaitingWork(file);
   const filed = new Map(waiting.filter((check) => !isUnfiled(check)).map(({ work }) => [titleKey(work.title), work]));
-  const joining = waiting.filter((check) => isUnfiled(check) && filed.has(titleKey(check.work.title)));
-  return withChecks(file, joining.map((check) => joined(check, filed.get(titleKey(check.work.title))!)));
+  const joining = waiting.filter(isUnfiled).flatMap((check) => {
+    const held = filed.get(titleKey(check.work.title));
+    return held === undefined ? [] : [joined(check, held)];
+  });
+  return withChecks(file, joining);
 }
 
 /**
@@ -124,7 +127,10 @@ export const recordWorkRequest = (file: ChecksFile, ids: readonly string[], requ
  * @param filed the ticket keys by request
  */
 export const recordWorkTickets = (file: ChecksFile, filed: ReadonlyMap<string, readonly string[]>): ChecksFile =>
-  withChecks(file, awaitingWork(file).filter(({ work }) => work.tickets === undefined && filed.has(work.request ?? "")).map((check) => ({ ...check, work: { ...check.work, tickets: filed.get(check.work.request!)! } })));
+  withChecks(file, awaitingWork(file).filter(({ work }) => work.tickets === undefined).flatMap((check) => {
+    const tickets = check.work.request === undefined ? undefined : filed.get(check.work.request);
+    return tickets === undefined ? [] : { ...check, work: { ...check.work, tickets } };
+  }));
 
 /**
  * The file with the requests of `gone` forgotten, so their work is asked for again: they left the board with no ticket recorded.

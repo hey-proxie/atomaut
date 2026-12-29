@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { command, GB } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
@@ -121,7 +122,9 @@ async function assertStaysTerminated(result: string | null): Promise<void> {
 const ownSlice = sliceOf(liveDependencies().cgroup());
 
 test("HEY-483: the live read of the slice's memory events has its oom line", { skip: ownSlice === null && "this process is in no slice" }, () => {
-  assert.match(present(liveDependencies().sliceMemoryEvents!(), "the live memory events of the slice"), /^oom \d+$/m);
+  const live = liveDependencies();
+  assert.ok(hasFeatures(live, "sliceMemoryEvents"));
+  assert.match(present(live.sliceMemoryEvents(), "the live memory events of the slice"), /^oom \d+$/m);
 });
 
 /** A command that ends with `exit`, its scope showing `result` or not readable without one, held as `scoping` allows: its exit code, what it said and what was asked of systemd. */

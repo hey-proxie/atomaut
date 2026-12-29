@@ -9,6 +9,8 @@
  */
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import { filedToday, loadLedger } from "../board-filing/ledger.ts";
 import { fileWith } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
@@ -206,14 +208,14 @@ const failure = (act: Act, words: string): HandOffAnswer => ({ failed: { words, 
  * @param line the hand-off line
  */
 async function namedBy(source: TicketSource, line: string): Promise<Named> {
-  if (source.search === undefined) return null;
+  if (!hasFeatures(source, "search")) return null;
   return searchFor(source, line);
 }
 
 /** The key of an open ticket of `source` that names `line` as a whole, null when none does, or unknown (said) when the tracker cannot be searched: nothing is filed then, and the next sweep asks again. */
-async function searchFor(source: TicketSource, line: string): Promise<Named> {
+async function searchFor(source: Offering<TicketSource, "search">, line: string): Promise<Named> {
   try {
-    const found = await source.search!(line);
+    const found = await source.search(line);
     return found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line))?.key ?? null;
   } catch (error) {
     log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(error)}`);

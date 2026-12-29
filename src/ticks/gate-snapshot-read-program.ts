@@ -55,10 +55,10 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env: environ
   const [what, ...rest] = argv;
   const misuse = usageMisuse(what, rest);
   if (misuse !== null) return exitWithStderr(`${misuse}\n`, 2);
+  if (what === "board") return printRead({ what, read: readBoardOf(flagValue(rest, "--root") ?? root), json: false, nowMs });
   const repository = flagValue(rest, "--repo") ?? environment.GH_REPO;
-  if (isRepositoryMissing(what, repository)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
-  const read = what === "board" ? readBoard({ dir: snapshotDirectoryFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repository!, nowMs });
-  return printRead({ what, read, json: rest.includes("--json"), nowMs });
+  if (!isRepository(repository)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
+  return printRead({ what, read: readStoreFromState({ what, rest, repo: repository, nowMs }), json: rest.includes("--json"), nowMs });
 }
 
 /**
@@ -102,13 +102,12 @@ function usageMisuse(what: string, rest: readonly string[]): string | null {
 }
 
 /**
- * Whether `what` needs a repository named and `repo` is not one: `board` reads the host's own snapshots and names none.
- * @param what the argument naming what to read
+ * Whether `repository` names one, as `<owner>/<name>`. Only `prs` and `rows` need it: `board` reads the host's own snapshots.
  * @param repository the repository named by `--repo` or the environment, if any
- * @returns whether the run must refuse for want of a repository
+ * @returns whether the stores can be read for it
  */
-function isRepositoryMissing(what: string, repository: string | undefined): boolean {
-  return what !== "board" && (repository === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repository));
+function isRepository(repository: string | undefined): repository is string {
+  return repository !== undefined && /^[^/\s]+\/[^/\s]+$/.test(repository);
 }
 
 /**
@@ -177,6 +176,9 @@ export function ageText(ageMs: number): string {
   const seconds = Math.max(0, Math.floor(ageMs / 1000));
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
+
+/** The newest board snapshot of the checkout at `root`. */
+const readBoardOf = (root: string): SnapshotRead => readBoard({ dir: snapshotDirectoryFor(root) });
 
 /**
  * The newest board snapshot under `dir` (by its file's time), named by path: its age is the file's, and the board is read from it by the caller.
