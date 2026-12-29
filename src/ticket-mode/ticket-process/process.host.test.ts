@@ -23,7 +23,7 @@ import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/se
 import { liveDependencies } from "../jobserver/budget-host.ts";
 import { verbatimArguments } from "../jobserver/command-cap.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { unitArguments } from "./command.ts";
+import { unitArguments } from "./command/starting.ts";
 import { KILLED } from "./end-others.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
