@@ -139,6 +139,8 @@ export function isOutsideReportsOn(switches: Readonly<Record<string, boolean | u
   return switches[OUTSIDE_REPORTS_SWITCH] === true;
 }
 
+const isReportsDeclaration = (read: unknown): read is ReportsDeclaration => typeof read === "object" && read !== null;
+
 /**
  * The project's declaration of one report, from its .agent-org/project.json. A missing or malformed declaration is a reason, never a default, because running a script the project did not name is the one thing this command must not do.
  * @param text the declaration file's text
@@ -146,8 +148,9 @@ export function isOutsideReportsOn(switches: Readonly<Record<string, boolean | u
  * @returns the declared script, "undeclared" when the project names no such report, or a reason the declaration cannot be used
  */
 export function declaredReport(text: string, name: string): Declared | "undeclared" | DeclarationRefusal {
-  const parsed = parseDeclarationJson(text) as ReportsDeclaration | undefined;
-  if (parsed === undefined) return { refusal: "the project declaration is not valid JSON" };
+  const read = parseDeclarationJson(text);
+  if (read === undefined) return { refusal: "the project declaration is not valid JSON" };
+  const parsed: ReportsDeclaration = isReportsDeclaration(read) ? read : {};
   const entry = parsed?.units?.reports?.[name];
   if (entry === undefined) return "undeclared";
   if (!isScriptPathUsable(entry?.script)) return { refusal: `units.reports.${name}.script must be a path inside the project, not a flag, an absolute path or one that climbs out` };

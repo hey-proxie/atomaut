@@ -98,16 +98,19 @@ function declarationAt(checkout: string): DeclaredTrackers {
   }
 }
 
+const isProjectText = (read: unknown): read is ProjectText => typeof read === "object" && read !== null;
+
 /**
  * The project's declaration of WHICH workflow and WHICH issue, beside `units.traceWeeklyIssue`'s own: `units.ciHealthWorkflow` and
  * `units.ciHealthIssue`, looked for in the repository of EVERY declared tracker, each answering for itself. An absent or malformed declaration is a reason, never a default.
  * @param text the project's `.agent-org/project.json`
  */
 export function declarationFrom(text: string): DeclaredTrackers {
-  const parsed = parseJsonOrUndefined(text) as ProjectText | undefined;
-  if (parsed === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
-  const trackers = Array.isArray(parsed?.tracker) ? parsed.tracker : [];
-  const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = parsed?.units ?? {};
+  const read = parseJsonOrUndefined(text);
+  if (read === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
+  const { tracker, units }: ProjectText = isProjectText(read) ? read : {};
+  const trackers = Array.isArray(tracker) ? tracker : [];
+  const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = units ?? {};
   if (trackers.length === 0 || !trackers.every(isNamedTracker)) {
     return { refusal: "the project declaration (it does not declare a `repo` for every entry of `tracker`)" };
   }
