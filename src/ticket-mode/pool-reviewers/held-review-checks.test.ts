@@ -16,6 +16,7 @@ const FIRST = "a1a1a1a1a1a1";
 const SECOND = "b2b2b2b2b2b2";
 const NOW = Date.parse("2026-12-25T02:00:00Z");
 const CODE_RUN = 500;
+const EDIT_RUN = 550;
 const META_RUN = 600;
 const jobOf = (run: number, job = 51): string => `https://github.com/${REPO}/actions/runs/${run}/job/${job}`;
 const stamped = (lines: string[]): string => lines.map((line, at) => `2026-12-25T01:00:0${at}.1234567Z ${line}`).join("\n");
@@ -32,6 +33,9 @@ const RUNNING = [check("deliberateRefusals", ""), ...PASSED];
 const CANCELLED = [check("deliberateRefusals", "CANCELLED"), check("gate", "CANCELLED"), ...PASSED];
 /** #5827 as it was: a cancelled code run whose other jobs passed, and a newer run that skips the heavy jobs, whose refusal job still waits and whose `gate` GitHub has not made. */
 const AS_SEEN = [...CANCELLED, check("rulesFitness", "SKIPPED", META_RUN), check("guardSweep", "SKIPPED", META_RUN), check("deliberateRefusals", "", META_RUN)];
+/** a11ign#5842 as it was: the code run and the last run of an edit both wait, and an edit's run between them was cancelled, with jobs the code run had passed or skipped and the last run skips. */
+const EDITED_TWICE = [...RUNNING, check("changeset", "SKIPPED"), ...["deliberateRefusals", "gate", "guardSweep", "changeset"].map((name) => check(name, "CANCELLED", EDIT_RUN)), check("guardSweep", "SKIPPED", META_RUN),
+  check("changeset", "SKIPPED", META_RUN), check("deliberateRefusals", "", META_RUN)];
 const BOTH_FAILED = [...FAILED, check("deliberateRefusals", "FAILURE", META_RUN)];
 
 const BOARD_HOLD: Hold = { key: "A11-955", since: NOW, review: { head: FIRST, by: REVIEWER_LOGIN } };
@@ -94,6 +98,7 @@ const STARTS: readonly (readonly [string, World])[] = [
   ["a cancelled deliberateRefusals and gate", { rollup: CANCELLED }],
   ["a running deliberateRefusals whose log cannot be read", { log: "unreadable" }],
   ["a cancelled code run and a meta run still waiting, as #5827 was", { rollup: AS_SEEN }],
+  ["an edit's run cancelled between a code run that passed and a run that skips the same jobs, as a11ign#5842 was", { rollup: EDITED_TWICE }],
   ["a red check the branch does not require, of another workflow", { rollup: [...RUNNING, check("advisory", "FAILURE", 900)], unrequiredRed: ["advisory"] }],
 ];
 
@@ -101,6 +106,8 @@ const NOT_STARTING_CASES: readonly (readonly [string, World])[] = [
   ["another required check failed", { rollup: [...RUNNING, check("gate", "FAILURE"), check("ts", "FAILURE")] }],
   ["an unrequired job of the same workflow run failed", { rollup: [...RUNNING, check("ts", "FAILURE")], unrequiredRed: ["ts"] }],
   ["a job that failed in the code run and is skipped in the meta run", { rollup: [...AS_SEEN.filter((each) => each.name !== "guardSweep"), check("guardSweep", "FAILURE"), check("guardSweep", "SKIPPED", META_RUN)] }],
+  ["a job cancelled in the code run and skipped in the meta run, so that it never answered", { rollup: [...RUNNING, check("ts", "CANCELLED"), check("ts", "SKIPPED", META_RUN)] }],
+  ["a job that failed in the code run and was cancelled in an edit's run", { rollup: [...RUNNING, check("ts", "FAILURE"), check("ts", "CANCELLED", EDIT_RUN)] }],
   ["another check still running", { rollup: [...RUNNING, check("ts", "")] }],
   ["a commit status still pending", { rollup: [...RUNNING, { context: "ci/other", state: "PENDING" }] }],
   ["another required check that has not reported", { required: ["gate", "ts"] }],
