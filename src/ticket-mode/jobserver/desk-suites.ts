@@ -1,7 +1,7 @@
 // @ts-check
 /** What the desk does for suites (HEY-552): which run under a lease, and how a lease is booked again as one's. */
 import type { Sample } from "../host-pressure/sample.types.ts";
-import type { Pending, Reply, SuiteRunning } from "./desk.types.ts";
+import type { Pending, Reply, SuiteRunning, Waiter } from "./desk.types.ts";
 import { shortReason } from "./floor.ts";
 import type { Answer, Ask, Lease, Look } from "./index.types.ts";
 import { leaseLeast, lentAbove, suiteLeast } from "./suite-asks.ts";
@@ -40,11 +40,13 @@ export function isStartingAtOnce({ suite, parked }: Lease, { sample, state }: Lo
   return "unavailable" in sample || (state?.state !== "pressure" && shortReason(sample) === null);
 }
 
-/** `lease`, which a `resume` booked while a suite waited to book it, marked a suite's on the host of `look`; null when there is nothing to mark. PURE. */
-export function markedResumed(lease: Lease | undefined, look: Look): Lease | null {
-  if (lease === undefined || lease.parked !== undefined || lease.suite !== undefined) return null;
+/** The lease that a waiter whose ask is a `suite`'s `resumes` and a `resume` has booked already, marked a suite's on the host of `look`: it holds its cores, so there is no turn to wait for. None when there is nothing to mark. PURE. */
+export function markedResumed({ ask: { suite }, resumes }: Waiter, look: Look): Lease[] {
+  if (suite !== true || resumes === undefined) return [];
+  const lease = look.ledger.find((each) => each.id === resumes.id);
+  if (lease === undefined || lease.parked !== undefined || lease.suite !== undefined) return [];
   const least = leaseLeast(lease, look.sample);
-  return lentAbove(lease, Math.min(least, lease.jobs));
+  return [lentAbove(lease, Math.min(least, lease.jobs))];
 }
 
 /** The lease `made` for the suite's `ask`, started on the host of `sample`: what it holds above its least is lent. PURE. */

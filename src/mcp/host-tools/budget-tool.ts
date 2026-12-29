@@ -7,6 +7,7 @@
 import type { BudgetView, LeaseRead } from "../../ticket-mode/board-routes/budget-route.types.ts";
 import { gigabytes } from "../../ticket-mode/jobserver/budget.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
+import { useWords } from "../../ticket-mode/jobserver/lease-memory.ts";
 import { waitingLine } from "../../ticket-mode/jobserver/waiting.ts";
 import { actionTool } from "../action-tools.ts";
 import { detailText, fitLines } from "../cap.ts";
@@ -52,9 +53,9 @@ function liveRunWords({ runs, runCores }: BudgetView): string {
   return `${live} hold${runs === 1 ? "s" : ""} ${runCores} core${runCores === 1 ? "" : "s"}`;
 }
 
-/** One `lease`: the `name` it is for, the `unit` or `service` that holds it, its `jobs` and `memoryBytes`, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */
+/** One `lease`: the `name` it is for, the `unit` or `service` that holds it, its `jobs`, the `memoryBytes` it booked and the `usedBytes` of its scope, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */
 const leaseLine = (lease: LeaseRead): string => {
-  const { name, jobs, memoryBytes, heldMinutes, couldHold } = lease;
-  const line = `${name} (${holderWords(lease)}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)}`;
+  const { name, jobs, memoryBytes, usedBytes, heldMinutes, couldHold } = lease;
+  const line = `${name} (${holderWords(lease)}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)} booked, ${useWords(usedBytes)}`;
   return couldHold === undefined ? line : `${line}; held ${heldMinutes} min, could hold ${couldHold}`;
 };
