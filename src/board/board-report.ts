@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * NOTHING RUNS ON IMPORT: loading this file must run nothing, since `node -e "import(...)"` is the only real check that it still loads, and without the guard at the bottom that check would post a board edition as a side effect.
- * The guard at the bottom uses realpathSync because npm's `.bin` symlink makes a non-realpath'd comparison never match.
+ * The board report: which sections it has, in which order, and whether it is printed or posted. The sections are in `../board-report/`.
+ * Nothing runs on import: the command that starts it is `src/commands/board/board-report-cli.ts`.
  */
 
 import { facts } from "../board-report/edition-facts.ts";

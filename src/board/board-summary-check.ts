@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * It generates no summary text, and must not: a sentence of summary written here would be the machine-written summary the board forbade, arriving through the warning instead of the document.
- * The evening run is retired on purpose: do not restore it without taking that back to the board. `board-summary-check-schedule.test.ts` pins the morning hours.
+ * The evening run is retired on purpose: do not restore it without taking that back to the board.
  */
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";

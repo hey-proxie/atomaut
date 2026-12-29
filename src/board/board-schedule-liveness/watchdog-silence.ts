@@ -49,8 +49,7 @@ function watchdogWarningLine(rounded: number): string {
  *
  * #272. THIS CHECK RUNS ON `push` AND ONLY ON `push`, deliberately: a watchdog moved onto a cron is
  * disabled by the same repository inactivity it watches for, so `push` is the one trigger that cannot be
- * silenced by the condition it exists to detect. `board-liveness.test.ts` pins the absence of a
- * `schedule:` key for that reason.
+ * silenced by the condition it exists to detect.
  *
  * The cost of that choice is the gap this function closes: on a day nobody pushes to main, this check
  * does not run, and a missing edition goes unreported until the next push. Not noticed and nothing wrong
