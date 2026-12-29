@@ -5,7 +5,7 @@ import { present } from "../../../lib/present.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";
 import type { PoolContext } from "../pool-context.types.ts";
-import { heldBy, isRereviewRecorded } from "./pool-standoff.ts";
+import { heldBy, isRereviewRecorded } from "./pool-standoff/rereview-record.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import type { CommentlessHost, VerdictFileReader } from "./pool-standoff-record.types.ts";
 

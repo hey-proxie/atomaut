@@ -13,7 +13,7 @@ import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
 import { skippedWarning } from "../outcomes/round-tokens.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { UnreadLogOptions } from "./review-token-record.types.ts";
 

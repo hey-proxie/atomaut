@@ -19,7 +19,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
