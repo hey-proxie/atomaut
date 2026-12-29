@@ -4,6 +4,7 @@ import { type AddressInfo, createServer, type Server } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { UI_ROOT, waitUntilAnswering } from "../site.ts";
+import type { ConnectionTaker } from "./run-limit.test.types.ts";
 import { limitOf, runLimitReporters } from "./run-limit.ts";
 import { RunProgress, spanOf } from "./run-progress.ts";
 
@@ -107,18 +108,32 @@ describe("when the limit applies", () => {
   });
 });
 
+/** A server that takes every connection, and hands each to `take` with its number, listening on a free port. */
+async function listening(take: ConnectionTaker): Promise<Server> {
+  let count = 0;
+  const server = createServer((socket) => { count += 1; take(socket, count); });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return server;
+}
+
+const originOf = (server: Server): string => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
 describe("the wait for astro preview", () => {
   let silent: Server;
+  let slowToWake: Server;
   beforeAll(async () => {
-    silent = createServer(() => {});
-    await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
+    silent = await listening(() => {});
+    slowToWake = await listening((socket, count) => { if (count > 1) socket.end("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); });
   });
-  afterAll(() => { silent.close(); });
+  afterAll(() => { silent.close(); slowToWake.close(); });
+
+  it("asks again when the server never answers the first ask", async () => {
+    await expect(waitUntilAnswering(originOf(slowToWake), () => "", 20_000)).resolves.toBeUndefined();
+  });
 
   it("ends at its deadline, quoting the server's stderr, when the server takes the connection and never answers", async () => {
-    const origin = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
     const started = Date.now();
-    await expect(waitUntilAnswering(origin, () => "still starting", 1000)).rejects.toThrow(/did not answer at \S+ within 1 seconds: still starting/);
+    await expect(waitUntilAnswering(originOf(silent), () => "still starting", 1000)).rejects.toThrow(/did not answer at \S+ within 1 seconds: still starting/);
     expect(Date.now() - started).toBeLessThan(5000);
   });
 });
