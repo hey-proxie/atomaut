@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { firstSecretStart, holdsSecret, secretLines, withoutSecretLines, withSecretsReplaced } from "./secret-text.ts";
+import { firstSecretStart, hasSecret, secretLines, withoutSecretLines, withSecretsReplaced } from "./secret-text.ts";
 import { KEY_BLOCKS, KEY_BODY, MADE_UP_VALUE, NAMED_SECRET_LINES, ORDINARY_LINES, SHORT_BODY_LINE } from "./secrets.test.support.ts";
 
 const replaced = (text: string): string => withSecretsReplaced(text, ({ kept }) => `${kept}<hidden>`);
@@ -12,28 +12,34 @@ const WHOLE_BLOCKS = KEY_BLOCKS.flatMap((block) => {
   return [{ lines }, { lines: [lines.join(" ")] }];
 });
 
+function assertHidden(line: string): void {
+  assert.ok(hasSecret(line), line);
+  assert.ok(!replaced(line).includes(MADE_UP_VALUE.slice(0, 5)), replaced(line));
+}
+
+function assertReadable(line: string): void {
+  assert.equal(hasSecret(line), false, line);
+  assert.equal(replaced(line), line);
+  assert.equal(firstSecretStart(line), null, line);
+}
+
+function assertOneThing(lines: readonly string[]): void {
+  const text = ["before", ...lines, "after"].join("\n");
+  assert.deepEqual(withoutSecretLines(text), { text: "before\nafter", left: lines.length }, text);
+  assert.equal(replaced(text), "before\n<hidden>\nafter", text);
+}
+
 test("every line of the table that names a secret is one, and none of its value is left", () => {
-  for (const line of NAMED_SECRET_LINES) {
-    assert.ok(holdsSecret(line), line);
-    assert.ok(!replaced(line).includes(MADE_UP_VALUE.slice(0, 5)), replaced(line));
-  }
+  for (const line of NAMED_SECRET_LINES) assertHidden(line);
 });
 
 test("every line of the table that must stay readable is left as it is", () => {
-  for (const line of ORDINARY_LINES) {
-    assert.equal(holdsSecret(line), false, line);
-    assert.equal(replaced(line), line);
-    assert.equal(firstSecretStart(line), null, line);
-  }
+  for (const line of ORDINARY_LINES) assertReadable(line);
   assert.equal(replaced(ORDINARY_LINES.join("\n")), ORDINARY_LINES.join("\n"));
 });
 
 test("a key block of each kind is one thing, from its BEGIN line to its END line, over several lines and in one", () => {
-  for (const { lines } of WHOLE_BLOCKS) {
-    const text = ["before", ...lines, "after"].join("\n");
-    assert.deepEqual(withoutSecretLines(text), { text: "before\nafter", left: lines.length }, text);
-    assert.equal(replaced(text), "before\n<hidden>\nafter", text);
-  }
+  for (const { lines } of WHOLE_BLOCKS) assertOneThing(lines);
 });
 
 test("a key block with no END runs to the end of the text, and an END with no BEGIN is itself one", () => {
@@ -51,7 +57,7 @@ test("a line that ends one block and begins the next leaves the block open", () 
 });
 
 test("each line of a printed key with no BEGIN is a secret, the short padded one and the checksum too", () => {
-  for (const line of KEY_BODY) assert.ok(holdsSecret(line), line);
+  for (const line of KEY_BODY) assert.ok(hasSecret(line), line);
   assert.equal(replaced(`\n\n${KEY_BODY.join("\n")}\n\nafter`), "\n\n<hidden>\n<hidden>\n<hidden>\n<hidden>\n\nafter");
 });
 

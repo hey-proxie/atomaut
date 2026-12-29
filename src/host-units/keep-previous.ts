@@ -74,12 +74,6 @@ function keptBeside(target: string, readDirectory: typeof readdirSync): string[]
   }
 }
 
-/** `line` as a log may say it: from a secret on, it is left out. */
-export function withoutSecret(line: string): string {
-  const start = firstSecretStart(line);
-  return start === null ? line : `${line.slice(0, start)}<not logged>`;
-}
-
 /**
  * The diff as the lines to say: the first {@link MAX_DIFF_LINES}, and a count of the rest.
  * @param previous the text the file held
@@ -88,6 +82,12 @@ export function withoutSecret(line: string): string {
 function describeChange(previous: string, next: string): string[] {
   const lines = changedLines(previous, next).map(withoutSecret);
   return lines.length <= MAX_DIFF_LINES ? lines : [...lines.slice(0, MAX_DIFF_LINES), `(${lines.length - MAX_DIFF_LINES} more changed lines)`];
+}
+
+/** `line` as a log may say it: from a secret on, it is left out. */
+export function withoutSecret(line: string): string {
+  const start = firstSecretStart(line);
+  return start === null ? line : `${line.slice(0, start)}<not logged>`;
 }
 
 /**

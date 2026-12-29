@@ -31,7 +31,8 @@ const LINE_CHARS = 300;
  * @param limits.patterns the leak patterns hidden beside the token shapes
  */
 export function logExcerpt(log: string, { chars, patterns }: ExcerptLimits): string {
-  const { text } = redactLeaks(redacted(sections(plainLines(log)).join("\n")), patterns);
+  const found = sections(plainLines(log)).join("\n");
+  const { text } = redactLeaks(redacted(found), patterns);
   return cutMiddle(text.split("\n").map(clipped).join("\n"), chars);
 }
 

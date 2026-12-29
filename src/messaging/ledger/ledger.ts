@@ -2,7 +2,6 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { withSecretsReplaced } from "../../monitoring/secret-text.ts";
-
 import type { DeliveryFields, KeyRecord, LedgerHandle, LedgerOptions } from "./ledger.types.ts";
 
 /**
@@ -59,8 +58,8 @@ export function describeError(error: unknown): string {
  * @param text the text to redact
  */
 export function redact(text: string): string {
-  const addressed = text.replaceAll(BOT_ADDRESS, `/bot${REDACTED}`);
-  return withSecretsReplaced(addressed, ({ kept }) => `${kept}${REDACTED}`).replaceAll(LONG_RUN, REDACTED);
+  const addressed = text.replaceAll(BOT_ADDRESS, () => `/bot${REDACTED}`);
+  return withSecretsReplaced(addressed, ({ kept }) => `${kept}${REDACTED}`).replaceAll(LONG_RUN, () => REDACTED);
 }
 
 /**

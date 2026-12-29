@@ -18,7 +18,7 @@ export function lastLineOf(output: string): LastLine {
   const lines = output.split("\n").map((each) => each.trim());
   const at = lines.findLastIndex((each) => each !== "");
   if (at === -1) return "none";
-  if (secretLines(lines)[at]) return "secret";
+  if (secretLines(lines)[at] === true) return "secret";
   const line = lines[at];
   return { text: line.length <= LINE_CHARS ? line : `${line.slice(0, LINE_CHARS)}…` };
 }

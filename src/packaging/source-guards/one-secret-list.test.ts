@@ -25,13 +25,6 @@ const SHAPES: readonly RegExp[] = [/gh\[?p/, /github_pat_/, /glpat-/, /xox/, /AK
 
 const isList = (expression: string): boolean => SHAPES.some((shape) => shape.test(expression)) || (expression.includes("|") && /pass(?:\(\?:)?w(?:or)?d/i.test(expression));
 
-/** The text of the expression `node` writes: a literal, or what is given to `RegExp`. */
-function expressionOf(node: ts.Node, source: ts.SourceFile): string | null {
-  if (ts.isRegularExpressionLiteral(node)) return node.text;
-  const isBuilt = (ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.getText(source) === "RegExp";
-  return isBuilt ? (node.arguments?.[0]?.getText(source) ?? null) : null;
-}
-
 /** `file:line` for each expression of `text`, the file `path`, that holds a credential's shape. */
 function listsIn(path: string, text: string): string[] {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
@@ -43,6 +36,13 @@ function listsIn(path: string, text: string): string[] {
   };
   visit(source);
   return found;
+}
+
+/** The text of the expression `node` writes: a literal in `source`, or what is given to `RegExp` there. */
+function expressionOf(node: ts.Node, source: ts.SourceFile): string | null {
+  if (ts.isRegularExpressionLiteral(node)) return node.text;
+  const isBuilt = (ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.getText(source) === "RegExp";
+  return isBuilt ? (node.arguments?.[0]?.getText(source) ?? null) : null;
 }
 
 const sources = toolSources();
@@ -59,7 +59,7 @@ test("each allowed file still holds such an expression, and the walk is not empt
 });
 
 test("positive control: a made-up source with a list of its own is refused, as a literal and as one built, and a plain string is not", () => {
-  const listed = ['const A = /\\bgh[pousr]_[A-Za-z0-9]{20,}/;', 'const B = new RegExp(String.raw`\\bAKIA[0-9A-Z]{16}`);', 'const C = /(token|passwd)=\\S+/i;', 'const D = RegExp("-----BEGIN PRIVATE KEY");'];
+  const listed = [String.raw`const A = /\bgh[pousr]_[A-Za-z0-9]{20,}/;`, 'const B = new RegExp(String.raw`\\bAKIA[0-9A-Z]{16}`);', String.raw`const C = /(token|passwd)=\S+/i;`, 'const D = RegExp("-----BEGIN PRIVATE KEY");'];
   assert.deepEqual(listsIn("src/made-up.ts", listed.join("\n")), ["src/made-up.ts:1", "src/made-up.ts:2", "src/made-up.ts:3", "src/made-up.ts:4"]);
   assert.deepEqual(listsIn("src/made-up.ts", 'const key = "-----BEGIN PRIVATE KEY-----"; const word = /password/;'), []);
 });

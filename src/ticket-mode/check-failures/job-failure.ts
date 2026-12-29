@@ -67,10 +67,16 @@ const isPastError = (line: string): boolean => line.trim() === "" || line.starts
  */
 export function jobFailureOf(log: string): JobFailure | null {
   const lines = plainLines(log);
-  const test = lines.map(testNamedBy).find((named) => named !== null);
-  if (test !== undefined) return { kind: "test", text: redacted(test.name) };
+  const test = testNamedSafely(lines);
+  if (test !== null) return { kind: "test", text: test.name };
   const error = endingErrorLines(lines).map((line) => line.trim()).join(" ");
   return error === "" ? null : { kind: "error", text: clippedError(redacted(error)) };
+}
+
+/** The first test `lines` name as failed, read from its line with the line's secrets replaced: a name is no whole line, so a shape of a whole line does not judge it. PURE. */
+function testNamedSafely(lines: readonly string[]): NamedTest | null {
+  const line = lines.find((each) => testNamedBy(each) !== null);
+  return line === undefined ? null : testNamedBy(redacted(line));
 }
 
 /**

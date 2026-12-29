@@ -15,6 +15,7 @@ export const MADE_UP_SECRETS: Readonly<Record<string, string>> = {
   "telegram-token": ["123456789", LETTERS.slice(0, 35)].join(":"),
   "json-web-token": ["eyJ", LETTERS, ".", LETTERS, ".", LETTERS].join(""),
   "authorization-header": ["Authorization: ", "Bearer ", LETTERS].join(""),
+  "bearer-token": ["Bearer ", LETTERS].join(""),
   "private-key": ["-----BEGIN OPENSSH ", "PRIVATE KEY-----"].join(""),
   "gitlab-token": ["glpat", LETTERS].join("-"),
   "google-api-key": ["AIza", LETTERS.slice(0, 35)].join(""),
@@ -25,9 +26,9 @@ export const MADE_UP_SECRETS: Readonly<Record<string, string>> = {
   "secret-option": ["--to", "ken ", LETTERS].join(""),
   "cookie": ["Coo", "kie: session=", LETTERS].join(""),
   "key-body-line": LETTERS.repeat(2).slice(0, 70),
-  "named-variable": ["MY_PA", "SS=made-up-value"].join(""),
+  "named-setting": ["MY_PA", "SS=made-up-value"].join(""),
   "assigned-secret": ["db_pw", "d=hunter2"].join(""),
-  "named-variable-then-blank": ["AWS_SECRET_ACCESS", "_KEY made/UpValue0123456789"].join(""),
+  "named-setting-then-blank": ["AWS_SECRET_ACCESS", "_KEY made/UpValue0123456789"].join(""),
   "key-last-line": "bWFkZSB1cCBrZXk=",
 };
 

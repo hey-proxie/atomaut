@@ -11,7 +11,7 @@ import { STATED_LEVEL, stopLine } from "./board-stop.ts";
 /** `lines` with each that holds a secret, or is part of a key block, replaced by words that keep the level it states. PURE. */
 const withoutSecretsByLine = (lines: readonly string[]): string[] => {
   const hidden = secretLines(lines);
-  return lines.map((line, index) => (hidden[index] ? `[withheld: a line holding a secret]${STATED_LEVEL.exec(line)?.[0] ?? ""}` : line));
+  return lines.map((line, index) => (hidden[index] === true ? `[withheld: a line holding a secret]${STATED_LEVEL.exec(line)?.[0] ?? ""}` : line));
 };
 
 /** `words` with each secret replaced, its name too, for one that only the joined line shows, such as a `token:` whose value was on the next line. PURE. */
@@ -34,5 +34,6 @@ export const log = (line: string): void => {
 export function journalEntry(message: string): string {
   const lines = message.trimEnd().split("\n");
   if (lines.length === 1) return lines[0];
-  return withoutSecrets(oneLine(withoutSecretsByLine(lines.map((line) => line.trimEnd())).join("\n")));
+  const trimmed = lines.map((line) => line.trimEnd());
+  return withoutSecrets(oneLine(withoutSecretsByLine(trimmed).join("\n")));
 }
