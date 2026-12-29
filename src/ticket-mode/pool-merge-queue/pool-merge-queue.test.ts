@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
+import { holdEndOf } from "../merge-holds/ends.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
@@ -324,4 +325,20 @@ test("HEY-545: a round over a run with one unstarted job beside a real one reads
   const logs = asked(on.host, "readCheckLog");
   assert.equal(logs.length, 1);
   assert.ok(!logs[0].includes("161742794100"), logs[0]);
+});
+
+test("HEY-585: the release after a push records when the hold ended, and none when the host refused it or the board holds it too", async () => {
+  const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, held: true, note: "removed" } };
+  const push = [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }];
+  const refused = world();
+  refused.host.queues.holdRefusal = "HTTP 403";
+  await answerQueue(refused.ctx, entryWith(held), push);
+  assert.equal(await holdEndOf(refused.ctx.settings.stateDir, URL), undefined);
+  const round = world();
+  writeHolds(round.ctx.settings.stateDir, { [URL]: { key: "A11-232", since: 1 } });
+  await answerQueue(round.ctx, entryWith(held), push);
+  assert.equal(await holdEndOf(round.ctx.settings.stateDir, URL), undefined);
+  const lifted = world();
+  await answerQueue(lifted.ctx, entryWith(held), push);
+  assert.equal(await holdEndOf(lifted.ctx.settings.stateDir, URL), lifted.ctx.now());
 });

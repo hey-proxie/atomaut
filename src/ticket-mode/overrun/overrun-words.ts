@@ -27,7 +27,7 @@ const listed = (items: readonly string[]): string => (items.length < 2 ? items.j
 const namesOf = (checks: readonly OverlongCheck[]): string => listed(checks.map(({ name }) => name));
 
 /** How long `check` ran and what it was judged by, after `subject`. */
-const ranClause = (subject: string, check: OverlongCheck): string => `${subject} ran ${minutes(check.ranMs)} min, ${judgedBy(check)}`;
+const ranClause = (subject: string, check: OverlongCheck): string => `${subject} ran ${minutes(check.ranMs)} min${check.afterHold === true ? " after the board's hold went" : ""}, ${judgedBy(check)}`;
 
 /** What `check` was judged by beside how long it ran: its progress and its longest healthy run. A record written before HEY-548 has only what was usual. */
 function judgedBy(check: OverlongCheck): string {
@@ -44,7 +44,7 @@ const ranClauses = (checks: readonly OverlongCheck[]): string => checks.map((che
 
 /** What of `checks` ran too long on `head`, and by what: how every note of a check being stopped opens. */
 const running = (head: string, checks: readonly OverlongCheck[]): string =>
-  checks.map((check, at) => `${check.name} has run ${minutes(check.ranMs)} min${at === 0 ? ` on ${shortHead(head)}` : ""}, ${judgedBy(check)}`).join("; ");
+  checks.map((check, at) => `${check.name} has run ${minutes(check.ranMs)} min${check.afterHold === true ? " since the board's hold went" : ""}${at === 0 ? ` on ${shortHead(head)}` : ""}, ${judgedBy(check)}`).join("; ");
 
 /** The note once the code host took the cancel of `overrun` at `head`. */
 export const stoppedNote = (head: string, overrun: Overrun): string =>

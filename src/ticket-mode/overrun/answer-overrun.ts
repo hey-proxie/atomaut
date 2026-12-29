@@ -5,15 +5,17 @@
  * #2572's `ui` ran for 28 minutes where it usually takes 4, and nothing noticed. GitHub reruns only a run that has completed, so the board cancels the run first, waits until the workflow is quiet at the head, and reruns its failed and cancelled jobs. The jobs that passed are not run again.
  */
 import type { CheckProgress, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
-import type { OverlongCheck } from "../board-view/check-rerun-record.types.ts";
+import type { OverlongCheck, Overrun } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
+import { holdEndOf } from "../merge-holds/ends.ts";
+import { boardHoldOn } from "../merge-holds/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
-import type { AskRefusal, OverrunAnswer, WatchedPull } from "./answer-overrun.types.ts";
+import type { AskRefusal, BoardHold, OverrunAnswer, WatchedPull } from "./answer-overrun.types.ts";
 import { longestDuration } from "./longest-duration.ts";
 import { endedByItself, isAmongFailures, isLate, isOverlong, isQuiet, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun } from "./overrun-step.ts";
 import type { OverrunHead, StopStep } from "./overrun-step.types.ts";
@@ -23,7 +25,7 @@ import { cancelledRerunRound, overrunRound, refusedNote, refusedRerunRound, rera
 const isStopping = (held: OverrunHead): boolean => held.step === "rerun" && held.rerun.overrun.stage === "stopping" && held.rerun.passed !== true;
 
 /**
- * What the board does about a check of the pull request `watched` that runs too long, before its red checks are answered: `known` is the record it holds. A host that does not say what is running, how long a check has taken before, or cannot stop a run is left alone.
+ * What the board does about a check of the pull request `watched` that runs too long, before its red checks are answered: `known` is the record it holds. Time under the board's own hold is not running time (HEY-585). A host that does not say what is running, how long a check has taken before, or cannot stop a run is left alone.
  */
 export async function answerOverrun(watched: WatchedPull, known: CheckHead | undefined): Promise<OverrunAnswer> {
   const held = overrunHead(known, watched.read.head);
@@ -50,22 +52,45 @@ async function afterRerun(watched: WatchedPull, held: OverrunHead): Promise<Over
 async function findOverrun(watched: WatchedPull, known: CheckHead | undefined): Promise<OverrunHead | null> {
   const { ctx, read } = watched;
   if (read.head === null || ctx.codeHost.cancelRuns === undefined) return null;
+  const late = (read.running ?? []).filter((check) => isLate(ranSince(check, undefined, ctx.now())));
+  if (late.length === 0) return null;
+  const hold = await boardHoldOf(watched);
+  if (hold.held) return null;
   const overdue: OverlongCheck[] = [];
-  const running = read.running ?? [];
-  for (const check of running) overdue.push(...(await overlongOf(watched, check)));
-  return overdue.length === 0 ? null : overrunFound(known, { head: read.head, overdue, now: ctx.now() });
+  for (const check of late) overdue.push(...(await overlongOf(watched, check, hold.endedAt)));
+  return overdue.length === 0 ? null : unlessHeldSince(watched, overrunFound(known, { head: read.head, overdue, now: ctx.now() }));
 }
 
-/** `check` of the pull request `watched`, with what it was judged by, when it has run too long and shows no progress, in a list of its own, else an empty list. */
-async function overlongOf(watched: WatchedPull, check: RunningCheck): Promise<OverlongCheck[]> {
+/** `found` of the pull request `watched`, or null when the board has come to hold it while the code host was read. */
+async function unlessHeldSince(watched: WatchedPull, found: OverrunHead): Promise<OverrunHead | null> {
+  return await isStillDue(watched, found.rerun.overrun) ? found : null;
+}
+
+/**
+ * Whether the board holds the pull request `watched` now, by its own records, read from `ctx`, `entry` and `url`: the holds, or the queue record of three removals, also one of an older head, since the label stays on until it is released. A record of holds that cannot be read counts as held, so nothing is
+ * stopped on a guess.
+ */
+async function boardHoldOf({ ctx, entry, url }: WatchedPull): Promise<BoardHold> {
+  const { stateDir } = ctx.settings;
+  const card = entry.queueHeads?.[url];
+  if (boardHoldOn(stateDir, url) !== false || (card?.holding?.before ?? card)?.step === "held") return { held: true };
+  return { held: false, endedAt: await holdEndOf(stateDir, url) };
+}
+
+/** How long `check` has run at `now`: from its start, or from the end of the board's hold at `endedAt` when that is later. PURE. */
+const ranSince = (check: Pick<RunningCheck, "startedAt">, endedAt: number | undefined, now: number): number => now - Math.max(check.startedAt, endedAt ?? check.startedAt);
+
+/** `check` of the pull request `watched`, whose last hold ended at `endedAt`, with what it was judged by, when it has run too long and shows no progress, in a list of its own, else an empty list. */
+async function overlongOf(watched: WatchedPull, check: RunningCheck, endedAt: number | undefined): Promise<OverlongCheck[]> {
   const { ctx } = watched;
   const repository = repositoryOfPull(watched.url);
   const { name, detailsUrl, startedAt } = check;
-  const ranMs = ctx.now() - startedAt;
+  const ranMs = ranSince(check, endedAt, ctx.now());
   if (detailsUrl === null || repository === null || !isLate(ranMs)) return [];
   const longestMs = await longestDuration(ctx, { repository, name, detailsUrl }, (longest) => isOverlong(ranMs, longest));
   if (longestMs === null || !isOverlong(ranMs, longestMs)) return [];
-  return unlessProgressing(ctx, { name, ranMs, longestMs, detailsUrl });
+  const isAfterHold = endedAt !== undefined && endedAt > startedAt;
+  return unlessProgressing(ctx, { name, ranMs, longestMs, detailsUrl, ...(isAfterHold && { afterHold: true as const }) });
 }
 
 /**
@@ -78,7 +103,7 @@ async function unlessProgressing(context: PoolContext, found: OverlongCheck): Pr
   if (!isQuiet(progress, now)) return [];
   if (progress === null) return [found];
   const { finishedAt, step } = progress;
-  return [{ ...found, quietMs: finishedAt === null ? found.ranMs : now - finishedAt, ...(step !== null && { step }) }];
+  return [{ ...found, quietMs: finishedAt === null ? found.ranMs : Math.min(now - finishedAt, found.ranMs), ...(step !== null && { step }) }];
 }
 
 /**
@@ -119,7 +144,7 @@ async function stopping(watched: WatchedPull, held: OverrunHead): Promise<Overru
 async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Promise<OverrunAnswer> {
   const { overrun } = held.rerun;
   switch (step) {
-    case "cancel": { return cancel(watched, held); }
+    case "cancel": { return await isStillDue(watched, overrun) ? cancel(watched, held) : { lines: [], answer: held }; }
     case "stuck": { return noted(watched, held, withOverrun(held, {}, unstoppableNote(held.head, overrun, `it still runs ${STOP_WAIT_MS / 60_000} min after the code host took the cancel`))); }
     case "passed": { return isPassOfRerun(held, watched.read) ? { known: resumedFrom(held, watched.read) } : { lines: [], answer: endedByItself(held) }; }
     case "failed": { return { known: overrun.final === true ? resumedFrom(held, watched.read) : overrun.hold }; }
@@ -127,6 +152,19 @@ async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Pro
     case "round": { return { lines: overrunRound(watched.url, overrun, await logsOf(watched.ctx, held)), answer: roundOn(held, watched.read.failedAt ?? watched.ctx.now()) }; }
     default: { return { lines: [], answer: held }; }
   }
+}
+
+/** Whether a stop the code host has not taken may be asked of the checks of `overrun` on `watched`: the board holds it not, and each still running is too long counted from the end of its last hold. */
+async function isStillDue(watched: WatchedPull, overrun: Overrun): Promise<boolean> {
+  const hold = await boardHoldOf(watched);
+  if (hold.held) return false;
+  const { endedAt } = hold;
+  if (endedAt === undefined) return true;
+  const running = watched.read.running ?? [];
+  return overrun.checks.every(({ detailsUrl, longestMs, usualMs }) => {
+    const run = running.find((each) => each.detailsUrl === detailsUrl);
+    return run === undefined || isOverlong(ranSince(run, endedAt, watched.ctx.now()), longestMs ?? usualMs ?? 0);
+  });
 }
 
 /** Whether what is `read` is the pass of the rerun `held` waits for, and not the end of a check that had none, or that failed and holds nothing up. PURE. */

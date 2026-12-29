@@ -13,6 +13,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
+import { holdEndOf } from "../merge-holds/ends.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
@@ -204,7 +205,7 @@ function board({ record = ready(), pull = {} }: ArmBoardOptions = {}) {
 }
 
 test("HEY-368: arm lifts a hand hold, after the decision and before the arm bot is asked", async () => {
-  const { host, held, arm, holds } = disarmedBoard();
+  const { host, held, arm, holds, stateDir } = disarmedBoard();
   const original = host.requestStackMerge;
   let atAsk: unknown[] = [];
   host.requestStackMerge = async (request) => { atAsk = [[...host.queues.holds], holds()]; return original(request); };
@@ -213,6 +214,7 @@ test("HEY-368: arm lifts a hand hold, after the decision and before the arm bot 
   assert.deepEqual(atAsk, [[{ url: URL, on: false }], {}]);
   assert.match(await held(), /no hold: label but the hold:board disarm placed, which is lifted\./);
   assert.deepEqual(host.stackMerges.requests, [{ repo: REPOSITORY, number: 7 }]);
+  assert.equal(await holdEndOf(stateDir, URL), NOW, "HEY-585: when the hold ended");
 });
 
 testEach("HEY-368: arm leaves a hand hold, and asks nothing, when a condition fails or something else holds it too", [
@@ -253,10 +255,11 @@ test("HEY-404: arm refuses, naming the file, when the session's answers cannot b
 });
 
 test("HEY-368: a lift the host refuses is a 502 that says the decision was recorded and the pull request is still held", async () => {
-  const { host, arm, holds } = disarmedBoard();
+  const { host, arm, holds, stateDir } = disarmedBoard();
   host.queues.holdRefusal = "HTTP 403\nmore";
   assert.deepEqual(await arm(), [502, { error: `the decision was recorded in A11-1's Decisions under "${HEADING}", but a11ign/lab#7 is still held: HTTP 403` }]);
   assert.deepEqual([host.stackMerges.requests, holds()], [[], { [URL]: DISARMED }]);
+  assert.equal(await holdEndOf(stateDir, URL), undefined, "HEY-585: no end of a hold that is still on");
 });
 
 test("HEY-368: arm on a pull request still queued under a hand hold ends the hold, so arm recovers a disarm the host refused", async () => {
@@ -471,4 +474,11 @@ test("HEY-468: the queue's three removals of this head still hold an unapproved 
   assert.equal((answer as StillHeldField).stillHeld, "it is held by hold:board (the merge queue removed it three times, which a new push lifts)");
   const { byHand } = holds()[URL];
   assert.deepEqual([host.queues.holds, byHand], [[], undefined]);
+});
+
+test("HEY-585: a hand hold that ends beside another reason for the label records no end", async () => {
+  const { arm, stateDir, holds } = disarmedBoard({ hold: { ...DISARMED, review: { head: HEAD, by: "r" } } as Hold, record: ready({ labels: HELD_LABELS, reviews: [] }) });
+  await arm();
+  assert.equal(holds()[URL]?.byHand, undefined);
+  assert.equal(await holdEndOf(stateDir, URL), undefined);
 });

@@ -34,7 +34,7 @@ export type HandHoldEnded = Readonly<{ url: string; key: string; heading: string
 export type Unmet = Readonly<{ reason: string }>;
 
 /** A hand hold on the pull request being armed, on a board that can end it: the record it is in, and the code host that lifts its label. */
-export type HandHeld = Readonly<{ stateDir: string; queue: () => Queue; held: Holds; codeHost: Offering<CodeHost, "holdFromQueue"> }>;
+export type HandHeld = Readonly<{ stateDir: string; queue: () => Queue; held: Holds; codeHost: Offering<CodeHost, "holdFromQueue">; now: () => number }>;
 
 /** Everything the arm has read and checked: the ticket, the pull request, its record, its stack facts and how its head is approved. */
 export type Arming = Readonly<{ key: string; pull: PullRef; record: PullRecord; facts: StackMergeFacts; approval: Approval; byHand: HandHeld | null }>;
