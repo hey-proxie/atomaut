@@ -1,7 +1,7 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { RunEntry } from "../runs/index.types.ts";
 import type { PropertiesProps, TicketLinkProps } from "./Properties.types.ts";
-import type { Properties as PropertiesView } from "./run-detail-model.types.ts";
+import type { Properties as PropertiesView } from "./run-detail-model/properties.types.ts";
 /**
  * "Properties": the ticket, repositories, model and plan, then the worker, tokens and version, each only when the run has one.
  * @param props the run and the values to show
