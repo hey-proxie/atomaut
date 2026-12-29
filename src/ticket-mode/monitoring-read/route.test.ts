@@ -51,6 +51,14 @@ test("HEY-592: the errors over the door are the errors a board that reads the st
   assert.deepEqual(here.body, { since: NOW - HOUR, failedUnits: [failedUnit], errors: [repeated] });
 });
 
+test("HEY-592: the host and unit of an errors ask reach the door", async () => {
+  const through = await rig({ logs: failures });
+  await ask({ monitoringMetrics: through.url }, "/api/monitoring/errors", { since: SINCE, host: "agents", unit: "a.service" });
+  const asked = through.logs.map(({ fields }) => fields.get("query") ?? "").join(" ");
+  assert.match(asked, /host:="agents"/);
+  assert.match(asked, /a\.service/);
+});
+
 test("HEY-592: a long example is cut and said once over the door, as on the store's own board", async () => {
   const long = stored(["x ".repeat(750)]);
   const boards = await bothBoards(logStore(long));

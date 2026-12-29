@@ -1,6 +1,6 @@
 /** HEY-592: the other host being down is said within 5 s, holds no board thread, and the errors come from this host's journal in the store's place. */
 import assert from "node:assert/strict";
-import { type AddressInfo, createServer, type Server } from "node:net";
+import { type AddressInfo, createServer, type Server, type Socket } from "node:net";
 import { after, test } from "node:test";
 
 import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
@@ -10,6 +10,7 @@ import { errorsRoute } from "../board-routes/errors-route.ts";
 import type { Refusal } from "../board-routes/errors-route.types.ts";
 import { errorsText } from "../failure-alerts/errors.ts";
 import type { ErrorsRead } from "../failure-alerts/errors.types.ts";
+import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import type { ErrorsAsked } from "./route.test.types.ts";
 import { monitoringReadRoute } from "./route.ts";
 
@@ -135,4 +136,38 @@ test("HEY-592: a door's answer that is not JSON, or is too large, or a probe tha
   const failing = await standIn(() => ({ status: 500, text: "" }));
   const answer = await read(failing.url);
   assert.match(errorOf(answer?.[1]), /answered 500 to the probe/);
+});
+
+/** A store whose probe answers and whose read is cut off. */
+async function dropping(): Promise<string> {
+  const server = createServer((socket) => {
+    socket.on("error", () => {});
+    socket.once("data", (request) => answerProbeOnly(socket, String(request)));
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  server.unref();
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** Answers the probe on `socket` and closes it; any other `request` is closed without an answer. */
+function answerProbeOnly(socket: Socket, request: string): void {
+  if (request.startsWith("GET /read/v1 ")) socket.end("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}");
+  else socket.destroy();
+}
+
+test("HEY-592: a read that does not come through after the probe answered says so", async () => {
+  assert.deepEqual(await read(await dropping()), [502, { error: "the monitoring store on the other host did not finish the read in 12 s" }]);
+});
+
+test("HEY-592: the errors text says what was hidden and what was cut", () => {
+  const text = errorsText({ since: 0, failedUnits: [], errors: [], hidden: 2, cut: ["1 line(s) were cut to 1000 characters"] });
+  assert.deepEqual(text.split("\n").slice(1), ["Hidden: 2 row(s) that look like they hold a secret.", "Cut: 1 line(s) were cut to 1000 characters."]);
+});
+
+test("HEY-592: a board's metrics address reaches its routes, so that a shipper's board asks the door", () => {
+  const settings = { monitoring: { logs: null, metrics: REFUSING }, clones: {}, uiPort: 1, providers: { blocks: { reviewer: { enabled: false } } } };
+  const board = { deps: { settings }, pool: {}, settings: { stateDir: "/nowhere" }, paths: {}, store: { get: () => ({}) }, now: Date.now };
+  const dependencies = mcpDependenciesOf(board as unknown as Parameters<typeof mcpDependenciesOf>[0]);
+  assert.deepEqual([dependencies.monitoringMetrics, dependencies.monitoringLogs], [REFUSING, undefined]);
 });

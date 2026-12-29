@@ -1,7 +1,9 @@
 /** HEY-592: the monitoring command and tool, and the hook and briefs that lead a run to the command. */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 
+import { COMMAND_TABLE } from "../../commands.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { MONITORING_LINE } from "../../ticket-mode/brief-text/brief-common.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
@@ -64,6 +66,18 @@ function board(answer: unknown): BoardRig {
   return { asked, client: { read: (path) => (asked.push(path), Promise.resolve(answer)), send: () => Promise.reject(new Error("never sent")) } };
 }
 
+
+test("HEY-592: the tool counts both ends of a window back from its own clock", async () => {
+  const { run, asked } = tool(logs);
+  await run({ read: "logs", since: "30m", until: "10m" });
+  assert.deepEqual(asked, [`/api/monitoring/read?kind=lines&since=${NOW - 1_800_000}&until=${NOW - 600_000}`]);
+});
+
+test("HEY-592: the command is one of atomaut's, with a program that is there", () => {
+  const { program } = COMMAND_TABLE["monitoring"];
+  assert.equal(program, "commands/mcp/monitoring-cli.ts");
+  assert.ok(existsSync(new URL(`../../${program}`, import.meta.url)));
+});
 
 test("HEY-592: the tool says what was cut, takes the same fields and answers JSON with detail", async () => {
   const { run, asked } = tool(logs);
