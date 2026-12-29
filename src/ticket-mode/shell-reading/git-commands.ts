@@ -165,7 +165,7 @@ function containedBy({ words }: ShellCommand, scope: Scope): Scope {
   return words.some((word) => CONTAINERS.test(word)) ? { ...scope, contained: true } : scope;
 }
 
-/** The calls of the scripts `given` to be run under `scope`. Once no more may be read, no more is asked for: each script of `given` is built as it is asked for. */
+/** The calls of the scripts `given` to be run under `scope`. Once no more may be read, no more of `given` is asked for, so a script built only when asked for is not built. */
 function callsGiven(given: Iterable<Given>, scope: Scope): Call[] {
   const found: Call[][] = [];
   for (const each of given) {
