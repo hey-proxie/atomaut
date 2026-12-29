@@ -330,5 +330,5 @@ test("HEY-557: a wait on a pull request says what has not happened yet, and ends
   const canceled = await readWait(PULL_WAIT, pullSeams(() => ({}), "canceled"));
   assert.deepEqual([completed.status, canceled.status], ["finished", "failed"]);
   const none = await readWait(PULL_WAIT, { ...seamsOf({}).seams, source: { stateTypes: async (keys) => new Map(keys.map((key) => [key, "started"])), pullStates: async () => new Map() } });
-  assert.equal(none.status, "unreadable");
+  assert.match((none as ReadFailure).why, /did not say which pull requests the ticket links/);
 });

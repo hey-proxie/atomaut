@@ -203,3 +203,30 @@ function readingsOf(run: Awaited<ReturnType<typeof deadlock>>, source: Source) {
   const released = () => run.entry(WAITER).stoppedForBlocker?.released?.map(({ key, by, pull }) => [key, by, pull]) ?? [];
   return { waiterStarts, passes, link, blockersInTracker, isStillWaiting, holdStarts, allowStarts, released };
 }
+
+/** NBF-1 waits for a merge and is in no wait cycle: each run has files of its own. The tracker's read of pull requests fails while `tracker.isDown`. */
+async function outsideACycle() {
+  const fake = tracker();
+  const reads = { isDown: true };
+  const source = { ...fake, pullStates: async (keys: readonly string[]) => { if (reads.isDown) throw new Error("Linear answered 500"); return present(fake.pullStates, "the fake's pullStates")(keys); } };
+  fake.linkPull(BLOCKER, ONE, "merged");
+  const run = await deadlock(source);
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, paths: [`lab:${entry.ticket.key}/`] })) });
+  return { run, reads };
+}
+
+test("HEY-557: outside a wait cycle a run is queued only once a read has said what had merged, and keeps that", async () => {
+  const { run, reads } = await outsideACycle();
+  await run.write(WAITER, waitsFor("merged"));
+  await run.pass();
+  assert.deepEqual([run.entry(WAITER).phase, run.closes().length], ["running", 0]);
+  reads.isDown = false;
+  await run.pass();
+  await run.pass();
+  assert.deepEqual([run.entry(WAITER).phase, run.entry(WAITER).stoppedForBlocker?.pullWaits], ["queued", { [BLOCKER]: { until: "merged", mergedBefore: [ONE] } }]);
+});
+
+test("HEY-557: a wait for a ticket to be done records no pull request wait", async () => {
+  const run = await queuedFor("done");
+  assert.equal(run.entry(WAITER).stoppedForBlocker?.pullWaits, undefined);
+});

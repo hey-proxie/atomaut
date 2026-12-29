@@ -5,9 +5,10 @@ import { present } from "../../lib/present.ts";
 import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { releasedNote, waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
+import { duePullWaits } from "../pool/waiting/ended-pull-waits.ts";
 import { expiredWaitsOf } from "../pool/waiting/ended-ticket-waits.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import { doesResumeStoppedSession, recordRelations, recordStoppedStates, releaseWait, requeueBehindBlocker, unlistedKeysDue } from "./queue-blocker-wait.ts";
+import { doesResumeStoppedSession, pullWaitsDue, recordPullReads, recordRelations, recordStoppedStates, releaseWait, requeueBehindBlocker, unlistedKeysDue } from "./queue-blocker-wait.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue } from "./queue-transitions.ts";
@@ -16,14 +17,6 @@ import { logOf } from "./run-log.ts";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 const FILES = ["lab:middleware/runtime/main.py"];
 const WAIT = { keys: ["A11-229"], others: [{ kind: "fleetJob" as const, id: "fj-1" }] };
-
-/** A11-231 running on the middleware files, with A11-229 queued behind them. */
-function deadlocked(): Queue {
-  const enqueued = enqueue(emptyQueue(3), [ticket("A11-231"), ticket("A11-229")], { choice: { model: "opus", effort: "high" }, now: 1 });
-  const queued = recordPaths(resumeQueue(enqueued), new Map([["A11-231", FILES], ["A11-229", FILES]]));
-  const blockersRead = recordBlockers(queued, new Map([["A11-231", []], ["A11-229", []]]));
-  return markRunning(markStarting(blockersRead, "A11-231", { now: 2 }), "A11-231", { workspace: "w1", pane: "w1:p1" });
-}
 
 const waiterOf = (queue: Queue) => present(queue.entries.find((entry) => entry.ticket.key === "A11-231"), "the entry of A11-231 that waits");
 
@@ -221,3 +214,43 @@ test("HEY-557: a relation written after a decision had ended its wait is broken 
   assert.deepEqual(recorded.brokenBlockers, [{ key: "A11-229", reason: "a person's decision ended the wait", since: 60, by: "decision" }]);
 });
 
+
+const PULL_WAIT = { keys: ["A11-229", "A11-230"], others: [], pullWaits: { "A11-229": { until: "merged" as const }, "A11-230": { until: "opened" as const, mergedBefore: ["p/1"] } } };
+
+const waitingOnPulls = () => requeueBehindBlocker(deadlocked(), "A11-231", { ...PULL_WAIT, now: 50 });
+
+/** A11-231 running on the middleware files, with A11-229 queued behind them. */
+function deadlocked(): Queue {
+  const enqueued = enqueue(emptyQueue(3), [ticket("A11-231"), ticket("A11-229")], { choice: { model: "opus", effort: "high" }, now: 1 });
+  const queued = recordPaths(resumeQueue(enqueued), new Map([["A11-231", FILES], ["A11-229", FILES]]));
+  const blockersRead = recordBlockers(queued, new Map([["A11-231", []], ["A11-229", []]]));
+  return markRunning(markStarting(blockersRead, "A11-231", { now: 2 }), "A11-231", { workspace: "w1", pane: "w1:p1" });
+}
+const dueOf = (queue: Queue, now = 100) => pullWaitsDue(waiterOf(queue), now).map(([key]) => key);
+
+test("HEY-557: the pull request waits due are those on a ticket still waited on and not over, at most once a minute", () => {
+  const queue = waitingOnPulls();
+  assert.deepEqual(dueOf(queue), ["A11-229", "A11-230"]);
+  assert.deepEqual(dueOf(releaseWait(queue, { key: "A11-231", blockers: ["A11-229"], by: "unlink", now: 60 })), ["A11-230"], "no longer waited on");
+  const over = recordStoppedStates(queue, "A11-231", { states: new Map([["A11-229", "completed"]]), now: 60 });
+  assert.deepEqual(dueOf(over), ["A11-230"], "its ticket is done");
+  const read = recordPullReads(queue, "A11-231", { at: 50, mergedBefore: {}, now: 100 });
+  assert.deepEqual([dueOf(read, 60_099), dueOf(read, 60_100)], [[], ["A11-229", "A11-230"]]);
+  const notQueued = waiterOf(deadlocked());
+  assert.deepEqual(pullWaitsDue(notQueued, 100), [], "a run that is not queued has none");
+});
+
+test("HEY-557: what had merged is recorded at a key's first read only, and only on the stop it was read for", () => {
+  const queue = waitingOnPulls();
+  const read = recordPullReads(queue, "A11-231", { at: 50, mergedBefore: { "A11-229": ["p/2"], "A11-230": ["p/3"] }, now: 100 });
+  assert.deepEqual(waiterOf(read).stoppedForBlocker?.pullWaits, { "A11-229": { until: "merged", mergedBefore: ["p/2"] }, "A11-230": { until: "opened", mergedBefore: ["p/1"] } });
+  assert.equal(recordPullReads(queue, "A11-231", { at: 49, mergedBefore: {}, now: 100 }), queue, "a later stop is not written to");
+  const running = deadlocked();
+  assert.equal(recordPullReads(running, "A11-231", { at: 50, mergedBefore: {}, now: 100 }), running);
+});
+
+test("HEY-557: a run a cycle round holds back is still read for its pull requests", () => {
+  const queue = waitingOnPulls();
+  const held = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A11-231" ? { ...entry, stoppedForBlocker: undefined, cycleRound: { id: "c1", sentence: "", edges: [], before: entry } } : entry)) };
+  assert.deepEqual(duePullWaits(held.entries, 100).map(({ key, waits }) => [key, waits.map(([waited]) => waited)]), [["A11-231", ["A11-229", "A11-230"]]]);
+});
