@@ -254,7 +254,7 @@ export class Jobserver {
 /** The jobs the `lease` holds at most, or what it holds now, or null for none. PURE. */
 const mostHeld = (lease: Lease | undefined): number | null => (lease === undefined ? null : sizedJobs(lease));
 
-/** Whether all that `lease` uses is read: not for a run's lease with no scope, whose work in the run's own scope is the run's, so what is seen of it is a part. PURE. */
+/** Whether all that a lease of `scope` and `unit` uses is read: not for a run's lease with no scope, whose work in the run's own scope is the run's, so what is seen of it is a part. PURE. */
 const isWhollySeen = ({ scope, unit }: Lease): boolean => scope !== undefined || unit === null;
 
 /** `lease` as it is learnt. PURE. */
