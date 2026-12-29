@@ -26,7 +26,8 @@ export { ensureSession, isPaneShellNotReady } from "./agent-pane-start.ts";
 export { isHeadsToRead, readBlockers, readHeads, readPaths } from "./blocker-and-plan-reads.ts";
 export { didAnswerStartDialog, isStartDialog, settleStart } from "./start-dialogs.ts";
 export { deliberateHold, PREFLIGHT_FAILING, whyNothingStarts } from "./start-holds.ts";
-export { start, talkTo } from "./ticket-run-starts.ts";
+export { talkTo } from "./ticket-run-starts.ts";
+export { start } from "./ticket-run-starts/open-run.ts";
 export { takeTicket, undoEarlyCompletion } from "./tracker-start-writes.ts";
 
 
