@@ -23,7 +23,7 @@ export const CREATED_FILE = "created-issues.jsonl";
 export const DECISIONS_FILE = "decisions.md";
 
 /** A ticket's key, such as `A11-12`. */
-const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
+export const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 /** The longest reason a run's outcome may give. */
 const REASON_CHARS = 2000;
 /**

@@ -22,7 +22,7 @@ import { logEvent } from "../queue/run-log.ts";
 import { writerEnded } from "../queue-store/queue.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { Ended, NothingEnding, NothingToFile, Telling } from "./nothing-to-file.types.ts";
-import { parseWriterOutcome } from "./writer.ts";
+import { parseWriterOutcome, TICKET_KEY } from "./writer.ts";
 
 /**
  * What the run whose folder is `directory` found, when its outcome says there is nothing to file, or null: how a run cleared off the board before the dependency sweep read it is still told from one that is lost.
@@ -32,9 +32,6 @@ export async function nothingFoundIn(directory: string): Promise<NothingToFile |
   const read = await attemptAsync(async () => parseWriterOutcome(await readFile(join(directory, OUTCOME_FILE), "utf8")));
   return read.ok && typeof read.value !== "string" && read.value.kind === "nothing-to-file" ? { reason: read.value.reason, tickets: read.value.tickets } : null;
 }
-
-/** The `agent` of a request a ticket's run made is that ticket's key; `mcp` and `board` are not keys. */
-const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
 /**
  * End `run` as one that filed nothing, and tell whoever asked for it. A run stopped while its named tickets are read is left as the stop left it.
@@ -81,7 +78,8 @@ async function isLacking(context: PoolContext, key: string): Promise<boolean> {
  */
 function askersOf(context: PoolContext, run: WriterRun): readonly string[] {
   const { agent } = run;
-  if (agent === undefined || agent !== "board") return agent !== undefined && TICKET_KEY.test(agent) ? [agent] : [];
+  // A request a ticket's run made has that ticket's key as its `agent`; `mcp` is not a key.
+  if (agent !== "board") return agent !== undefined && TICKET_KEY.test(agent) ? [agent] : [];
   const read = attempt(() => loadChecks(afterMergeChecksPath(context.settings.stateDir)));
   if (read.ok) return checkTicketsOf(read.value, run);
   log(`the tickets that asked for ${run.id} could not be read from the After-merge checks: ${messageOf(read.error)}`);

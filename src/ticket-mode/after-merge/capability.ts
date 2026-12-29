@@ -5,7 +5,8 @@
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
-import type { CheckRunner, ParkRequest } from "./capability.types.ts";
+import { oneLine } from "../wait-on/wait-types.ts";
+import type { CheckRunner, Declined, ParkRequest } from "./capability.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { closeCheck, EVIDENCE_CHARS } from "./checks.ts";
 
@@ -72,7 +73,7 @@ export function parkCheck(file: ChecksFile, id: string, park: ParkRequest): Chec
   if (check === undefined || check.state !== "open") return file;
   const request = requestFor(file, capability);
   const routedTo = runnerWith(capability, runners);
-  if (routedTo === null && check.declinedNeed?.capability === capability) return failedForWant(file, check, park.now);
+  if (routedTo === null && check.declinedNeed?.capability === capability) return failedForWant(file, { id, ...check.declinedNeed }, park.now);
   const parked: CheckRecord = { ...check, verifier: { run: null, tries: check.verifier?.tries ?? 0 }, needs: { capability, why, ...(request !== undefined && { request }), ...(routedTo !== null && { routedTo }) } };
   return { checks: { ...file.checks, [id]: parked } };
 }
@@ -80,13 +81,14 @@ export function parkCheck(file: ChecksFile, id: string, park: ParkRequest): Chec
 /**
  * The file with a check closed failed, for want of the capability no ticket was written for.
  * @param file the checks file to change
- * @param check the check, with what was declined for it
- * @param check.id the check's id
- * @param check.declinedNeed the capability no ticket was written for, and why
+ * @param declined the check and what was declined for it
+ * @param declined.id the check's id
+ * @param declined.capability the capability no ticket was written for
+ * @param declined.reason why there was nothing to file
  * @param now the time it closes
  */
-function failedForWant(file: ChecksFile, { id, declinedNeed }: CheckRecord, now: number): ChecksFile {
-  const evidence = `cannot run here for want of ${declinedNeed?.capability}, and the request for it found nothing to file: ${declinedNeed?.reason.replaceAll(/\s+/g, " ")}`;
+function failedForWant(file: ChecksFile, { id, capability, reason }: Declined, now: number): ChecksFile {
+  const evidence = `cannot run here for want of ${capability}, and the request for it found nothing to file: ${oneLine(reason)}`;
   const closed = closeCheck(file, id, { request: { result: "failed", evidence: evidence.slice(0, EVIDENCE_CHARS), by: "board" }, now });
   return closed.ok ? closed.file : file;
 }
