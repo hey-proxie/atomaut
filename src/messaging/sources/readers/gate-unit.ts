@@ -1,6 +1,6 @@
 /** The work-tick unit: whether systemd calls it failed, when it last ran, and when a tick last completed. */
 import { readCompletion } from "../../../lib/state-files/tick-completion.ts";
-import type { GateUnitReading } from "../incidents.types.ts";
+import type { GateUnitReading } from "../incidents/gate-crash.types.ts";
 import type { CompletionOption, GateUnitOptions, TickReading } from "./gate-unit.types.ts";
 
 const MS_PER_SECOND = 1000;

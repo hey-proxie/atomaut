@@ -6,7 +6,7 @@ import { present } from "../../../lib/present.ts";
 import { createLedger } from "../../ledger/ledger.ts";
 import { createFakeProvider } from "../../providers/fake-provider.ts";
 import { HOST_SOURCES, runWatch } from "../../watch-program.ts";
-import { ciPermissionEvents } from "../incidents.ts";
+import { ciPermissionEvents } from "../incidents/ci-permission.ts";
 import { unreadGithub } from "../requests-fixture.ts";
 import { annotationsPath, CI_RUNS, DOWN, failingGithub, fakeGithub, freshDirectory, healthy, iso, jobsPath, MINUTE, NOW, readersFor, REPO, TRUNK_RUNS,trunkRun } from "./readers-fixture.test.support.ts";
 import type { RedMainCase } from "./workflow-runs.test.types.ts";

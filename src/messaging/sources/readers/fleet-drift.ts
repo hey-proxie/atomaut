@@ -1,7 +1,7 @@
 /** The mirrored hourly drift record: checked whole before it is read, and cut to names. */
 import { readFileSync } from "node:fs";
 
-import type { FleetDriftDifference, FleetDriftReading } from "../incidents.types.ts";
+import type { FleetDriftDifference, FleetDriftReading } from "../incidents/fleet-drift.types.ts";
 import type { DriftRecord, UncheckedDrift } from "./fleet-drift.types.ts";
 import { workerName } from "./fleet-roster.ts";
 import type { PathOption } from "./fleet-roster.types.ts";
