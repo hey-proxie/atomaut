@@ -22,6 +22,7 @@ const OWN = "agent-org-run-reviewer_11-1797856724574.scope";
 const COMMAND = "agent-org-run-reviewer_11-cmd-1797856800000123.scope";
 const NEXT = "agent-org-run-reviewer_11-1797856900000.scope";
 const OTHER = "agent-org-run-reviewer_12-1797856724574.scope";
+const FAILURE = { result: "oom-kill", peakBytes: 2, capBytes: 2 };
 
 /** A board whose reviewer of pull request 11 has been started, in the seat `reviewer-11`, with a command detached from it. `panes` are the scopes the open panes' shells are in. */
 async function board() {
@@ -39,6 +40,7 @@ async function board() {
   const panes = new Set([OWN, OTHER]);
   const stopped: string[] = [];
   const unreadable = { panes: false };
+  const failed = new Set<string>();
   const scopeSeams: ScopeSeams = {
     ...fakeHost({}).seams,
     isLoaded: async () => false,
@@ -49,7 +51,7 @@ async function board() {
       stopped.push(commandArguments[at + 2]);
       listed.splice(listed.indexOf(commandArguments[at + 2]), 1);
     },
-    scopes: async (): Promise<SliceScope[]> => listed.map((name) => ({ name, processes: 2, sessions: [fixture.settings.herdrSession] })),
+    scopes: async (): Promise<SliceScope[]> => listed.map((name) => ({ name, processes: 2, sessions: [fixture.settings.herdrSession], ...(failed.has(name) && { failed: FAILURE }) })),
   };
   const herdrAsync = async (commandArguments: readonly string[]): Promise<string> => {
     if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: 4000 + Number(commandArguments[commandArguments.indexOf("--pane") + 1]) } } });
@@ -79,15 +81,44 @@ async function board() {
       return answer;
     },
   });
-  return { pool, url, ref, pull, reviewer, panes, listed, stopped, unreadable, posted, turnEnds };
+  return { pool, url, ref, pull, reviewer, panes, listed, stopped, unreadable, failed, posted, turnEnds };
 }
 
 test("a review whose verdict is posted ends its own scope and its command's as its reviewer closes, and no other reviewer's", async () => {
   const run = await board();
+  run.panes.delete(OTHER);
   run.posted();
   run.turnEnds();
   await run.pool.reviewNewHeads();
   assert.deepEqual(run.stopped, [OWN, COMMAND]);
+});
+
+test("a close answered busy ends nothing, though no pane holds the reviewer's scopes", async () => {
+  const run = await board();
+  run.posted();
+  run.turnEnds();
+  run.panes.delete(OWN);
+  Object.assign(run.reviewer, { close: async () => ({ state: "busy" }) });
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.stopped, []);
+});
+
+test("a scope of the review that failed is left to the pass of each minute, which records why", async () => {
+  const run = await board();
+  run.panes.delete(OWN);
+  run.failed.add(COMMAND);
+  Object.assign(run.pull, { state: "MERGED" });
+  await run.pool.releaseReviewers();
+  assert.deepEqual(run.stopped, [OWN]);
+});
+
+test("a start that is refused ends nothing of the reviewer it would have replaced", async () => {
+  const run = await board();
+  run.panes.delete(OWN);
+  Object.assign(run.reviewer, { start: async () => ({ refusal: "no seat" }) });
+  Object.assign(run.pull, { head: NEXT_HEAD });
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.stopped, []);
 });
 
 test("a reviewer still working is busy and nothing is ended; once its pane is gone, the close ends it", async () => {
@@ -144,4 +175,13 @@ test("a refused close ends nothing, and so does a review whose panes cannot be r
   blind.unreadable.panes = true;
   await blind.pool.reviewNewHeads();
   assert.deepEqual(blind.stopped, []);
+});
+
+test("a first review whose verdict is posted is asked to close while the port still calls it working, so herdr's own reading of the pane decides", async () => {
+  const run = await board();
+  run.posted();
+  let asked = 0;
+  Object.assign(run.reviewer, { settled: async () => "working", close: async () => { asked += 1; return { state: "busy" }; } });
+  await run.pool.reviewNewHeads();
+  assert.equal(asked, 1);
 });

@@ -204,6 +204,11 @@ test("HEY-292: a finished reviewer's leftover command is stopped at the second p
   assert.equal(slow.lines.filter((line) => line.includes("ended its left scope")).length, 1, slow.lines.join(""));
 });
 
+test("HEY-559: a left scope that outlives its stop is said to have been sent SIGKILL, once", async () => {
+  const made = await pass({ scopes: [REVIEWER], shells: {}, folders: [], sessions: { [REVIEWER]: ["s"] }, lingers: true }, 4);
+  assert.equal(made.lines.filter((line) => line.includes(`${REVIEWER} had not ended 10 s after SIGTERM, so SIGKILL was sent`)).length, 1, made.lines.join(""));
+});
+
 test("HEY-292: a finished reviewer's command scope, and a finished new-ticket run's and publish run's scopes, are stopped the same way", async () => {
   const scopes = [REVIEWER_CMD, WRITER_RUN, PUBLISH_RUN];
   const sessions = Object.fromEntries(scopes.map((scope) => [scope, ["s"]]));
