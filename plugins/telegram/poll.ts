@@ -3,7 +3,8 @@ import type { ListenOptions } from "../../src/messaging/providers/provider-contr
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { LinePrinter } from "./index.types.ts";
 import type { Answerer, AnswererOptions, BackOffOptions, Batch, Caller, CallerOptions, CallMethodInput, Clock, Cursor, DeleteTarget, HandlerParts, Heard, Hearing, LoopState, LostPoll, PartsOptions, Performer, PerformerOptions, Polling, PollingProviderOptions, PollRequest, ReplyOptions, RunListenerOptions, SayIt, Step, UpdateIdCarrier } from "./poll.types.ts";
-import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
+import { createTelegramProvider } from "./send.ts";
+import { TELEGRAM_API } from "./send/bot-api.ts";
 import { TelegramApiError } from "./telegram-api-error.ts";
 import { TelegramCallError } from "./telegram-call-error.ts";
 import type { RawUpdate, TelegramBody } from "./wire.types.ts";

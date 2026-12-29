@@ -4,8 +4,11 @@ import { test } from "node:test";
 
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
-import { createTelegramProvider as create, MAX_PARTS, REQUEST_TIMEOUT_MS, splitText, TELEGRAM_MAX_MESSAGE, TelegramSendError } from "./send.ts";
+import { createTelegramProvider as create } from "./send.ts";
 import type { AsyncAction, DeadlineCall, HarnessOptions, SendFetchInit, SendReply, ThrownBy, ThrownError } from "./send.types.ts";
+import { REQUEST_TIMEOUT_MS } from "./send/http-attempt.ts";
+import { MAX_PARTS, TELEGRAM_MAX_MESSAGE } from "./send/parts.ts";
+import { TelegramSendError } from "./send/send-error.ts";
 
 /**
  * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
@@ -85,20 +88,6 @@ test("done-when 3: a 9,000-character message is sent as three, each at most 4,09
   assert.deepEqual(sleeps, [MS, MS]);
   assert.equal(result.messageRef, "101");
   assert.deepEqual(result.messageRefs, ["101", "102", "103"]);
-});
-
-/** A character outside the Basic Multilingual Plane (U+1F600), which JavaScript holds as a surrogate pair of two code units. */
-const FOUR_BYTE_CHARACTER = String.fromCodePoint(0x1_f6_00);
-
-test("splitText: a line longer than the limit is cut at the limit, a surrogate pair is never halved, and nothing is lost", () => {
-  const tall = "y".repeat(10);
-  assert.deepEqual(splitText(tall, 4), ["yyyy", "yyyy", "yy"]);
-  assert.deepEqual(splitText("ab\ncd\nef", 5), ["ab\ncd", "ef"]);
-  const pairs = FOUR_BYTE_CHARACTER.repeat(5);
-  for (const part of splitText(pairs, 3)) assert.ok(!/[\uD800-\uDBFF]$/.test(part) && !/^[\uDC00-\uDFFF]/.test(part), "a pair was cut in half");
-  assert.equal(splitText(FOUR_BYTE_CHARACTER.repeat(5), 3).join(""), pairs);
-  assert.deepEqual(splitText("short"), ["short"]);
-  assert.deepEqual(splitText(`${"z".repeat(3)}\n\n${"w".repeat(3)}`, 4), ["zzz\n", "www"]);
 });
 
 test("a text that would need more than the declared parts is refused whole, not cut; empty text is refused", async () => {

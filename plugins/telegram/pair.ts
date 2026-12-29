@@ -9,7 +9,7 @@ import { dirname } from "node:path";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { LinePrinter } from "./index.types.ts";
 import type { Attempting, AttemptRun, ChairmanIds, ClockSource, GetUpdatesInput, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TemporaryFile, UnpairedResult, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
-import { TELEGRAM_API } from "./send.ts";
+import { TELEGRAM_API } from "./send/bot-api.ts";
 import type { RawUpdate, TelegramBody } from "./wire.types.ts";
 
 
