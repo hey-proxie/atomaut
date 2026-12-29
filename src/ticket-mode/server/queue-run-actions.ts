@@ -8,8 +8,9 @@ import { AnswerNotDelivered } from "../pool/pool.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
 import { queueView } from "../queue-view/queue-view.ts";
+import { recordRemoval, UNNAMED_REMOVER } from "../removals/removals.ts";
 import type { Board } from "./board-types.types.ts";
-import type { AnswerGiven, OverrideGiven, QueueActionGiven, QueueMutationGiven, Reply, RunAct } from "./queue-run-actions.types.ts";
+import type { AnswerGiven, OverrideGiven, QueueActionGiven, QueueMutationGiven, RemoveGiven, Reply, RunAct } from "./queue-run-actions.types.ts";
 import { validChange } from "./saved-choice.ts";
 
 /**
@@ -30,10 +31,35 @@ export async function queueActionOf({ board, verb, key, body }: QueueActionGiven
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
   if (isDecisionWrite(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
-  const refused = verb === "remove" ? await refusalOf(() => pool.remove(key)) : (verb === "retry" ? await retryRun(pool, key) : undefined);
+  const refused = verb === "remove" ? await removeRun({ board, key, body }) : (verb === "retry" ? await retryRun(pool, key) : undefined);
   if (refused !== undefined) return refused;
   await queueMutationOf({ board, verb, key });
   return undefined;
+}
+
+/**
+ * A person's Remove, recorded once the run has left the board (HEY-574): the operator run does not offer the ticket again until a person queues it. A Remove that leaves a run under the key, as of a queued talk session, or that
+ * found none, records nothing. A `who` that is not text is refused before anything is removed.
+ *
+ * @param given what the Remove acts on
+ * @param given.board the board the run is on
+ * @param given.key the run's key
+ * @param given.body the request's body, with an optional `who`
+ */
+async function removeRun({ board, key, body }: RemoveGiven): Promise<[number, unknown] | undefined> {
+  const { store, pool, now } = board;
+  const who = whoOf(body, "removal")?.trim() || UNNAMED_REMOVER;
+  const isOnBoard = () => store.get().entries.some(({ ticket }) => ticket.key === key);
+  const wasOnBoard = isOnBoard();
+  const refused = await refusalOf(() => pool.remove(key));
+  if (wasOnBoard && !isOnBoard()) store.set(recordRemoval(store.get(), key, { at: now(), who }));
+  return refused;
+}
+
+/** The `who` of a request's body, when it names one. THROWS for one that is not text, naming what would be `recorded` under it. PURE. */
+function whoOf({ who }: Json, recorded: "answer" | "removal"): string | undefined {
+  if (who !== undefined && typeof who !== "string") throw new Error(`who must be the name the ${recorded} is recorded under`);
+  return who;
 }
 
 async function retryRun(pool: Board["pool"], key: string): Promise<[number, unknown] | undefined> {
@@ -105,8 +131,8 @@ async function answerRoute(board: Board, key: string, body: Json): Promise<[numb
 
 function replyOf(body: Json): Reply {
   if (typeof body.answer !== "string") throw new TypeError("answer must be the text of the person's answer");
-  if (body.who !== undefined && typeof body.who !== "string") throw new Error("who must be the name the answer is recorded under");
-  return { answer: body.answer, ...(body.who !== undefined && { who: body.who }) };
+  const who = whoOf(body, "answer");
+  return { answer: body.answer, ...(who !== undefined && { who }) };
 }
 
 async function answeredOrNotDelivered({ board, answer, key, reply }: AnswerGiven): Promise<[number, unknown]> {

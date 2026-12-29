@@ -5,7 +5,7 @@
  * list, or one holding only items the board routes itself, starts no session and spends nothing from the cap; the board says "operator: nothing to act on" once when that becomes true, not every turn.
  *
  * THE LIST IS THE CHAIRMAN'S, WORD FOR WORD: it reads the board as `atomaut mcp` does (`BoardClient` over the instance's own API with its key; `attentionItems` over `/api/session-asks`, `/api/queue`, `/api/health`
- * and `/api/board-signals`), plus its own `filed-unqueued` (`filed.ts`). `items.ts` sorts it, the model answers, `carry-out.ts` acts, and every line starts `operator: ` (`board_log(kind: "operator")`).
+ * and `/api/board-signals`), plus its own `filed-unqueued` (`filed.ts`, which reads the removals off the queue itself and the blockers from the tracker). `items.ts` sorts it, the model answers, `carry-out.ts` acts, and every line starts `operator: ` (`board_log(kind: "operator")`).
  *
  * THE SESSION CANNOT ACT: `askHeadless` is no tool, no MCP server, no connectors, no session kept and no permission prompt, with `--max-budget-usd` and a timeout. It answers JSON, which the board checks and carries out.
  *
@@ -24,6 +24,7 @@ import { log } from "../pool/pool-state.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 import { askHeadless } from "../readiness/headless-claude.ts";
 import type { ClaudeBounds } from "../readiness/headless-claude.types.ts";
+import { removalsOf } from "../removals/removals.ts";
 import type { OperatorSettings } from "../settings/index.types.ts";
 import { carryOut, toolsOver } from "./carry-out.ts";
 import { filedUnqueued } from "./filed.ts";
@@ -47,18 +48,18 @@ const PULL_RECORD = "/api/pulls/record?pull=";
 export const askOperator = (exec: Parameters<typeof askHeadless>[0], stateDirectory: string) => (prompt: string, bounds: ClaudeBounds): Promise<ExecResult> => askHeadless(exec, stateDirectory, bounds)(prompt);
 
 /**
- * The operator's sweep over a board's own `dependencies`: `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`). The board's own API is reached with the board's key at its own port, as `atomaut mcp` reaches it.
+ * The operator's sweep over a board's own `dependencies` and its `queue`, whose removals it reads: `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`). The board's own API is reached with the board's key at its own port, as `atomaut mcp` reaches it.
  */
-export function operatorOf(dependencies: OperatorOfDependencies): OperatorSweep {
-  const { settings } = dependencies;
-  return operatorSweep({ settings: () => settings.operator, stateDir: settings.stateDir, board: boardClientOf(settings.port, dependencies.key), ask: askOperator(realExecAsync, settings.stateDir),
+export function operatorOf(queue: OperatorDependencies["queue"], dependencies: OperatorOfDependencies): OperatorSweep {
+  const { settings, source } = dependencies;
+  return operatorSweep({ settings: () => settings.operator, stateDir: settings.stateDir, queue, tracker: source, board: boardClientOf(settings.port, dependencies.key), ask: askOperator(realExecAsync, settings.stateDir),
     now: dependencies.now ?? Date.now, log });
 }
 
 /** The sweep over `dependencies`: one turn checks the clock, the day's count and the list, and runs a session when all hold. Never starts over itself. */
 export function operatorSweep(dependencies: OperatorDependencies): OperatorSweep {
   const gate = new SweepGate();
-  const memory: Memory = { said: new Set(), notOpen: new Map() };
+  const memory: Memory = { said: new Set(), leftAlone: new Map() };
   return () => gate.runAlone(undefined, () => turn(dependencies, memory));
 }
 
@@ -107,7 +108,9 @@ async function listOf({ deps, memory, now }: Turn): Promise<Listed> {
   const [asks, queue, health, signals] = await Promise.all([readAsks(board), readQueue(board), orNull(readHealth(board)), orNull(readBoardSignals(board))]);
   const listed: OperatorItem[] = attentionItems({ asks: asks.asks, queue, health, signals: signals?.signals }, now);
   const onBoard = new Set(queue.entries.map(({ ticket }) => ticket.key));
-  const filed = await filedUnqueued({ board, stateDir: deps.stateDir, onBoard, now, notOpen: memory.notOpen });
+  const removals = removalsOf(deps.queue());
+  const removed = new Set(Object.keys(removals));
+  const filed = await filedUnqueued({ board, tracker: deps.tracker, stateDir: deps.stateDir, onBoard, removed, now, leftAlone: memory.leftAlone, readMs: deps.readMs });
   return { items: [...listed, ...filed.items], queue, failures: filed.failures };
 }
 

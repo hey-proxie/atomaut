@@ -6,6 +6,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { type Entry, find, remove, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { isQueuedRound, logRoundDropped, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import { settleRemovals } from "../removals/removals.ts";
 import { readStates } from "./pool-round-pulls.ts";
 import type { StateTypes } from "./pool-settled-drop.types.ts";
 
@@ -82,7 +83,10 @@ async function dropEntry(context: PoolContext, entry: Entry, type: string): Prom
   const states = isQueuedRound(entry) ? await readStates(context, entry) : null;
   if (states !== null && isHandledAsRound(context, key, states)) return;
   const unsaid = states !== null && canHaveMerged(entry, states) ? states : null;
-  update(context, (queue) => remove(unsaid === null ? queue : logRoundDropped(queue, entry, { states: unsaid, now: context.now() }), key, context.now()));
+  update(context, (queue) => {
+    const recorded = settleRemovals(queue);
+    return remove(unsaid === null ? recorded : logRoundDropped(recorded, entry, { states: unsaid, now: context.now() }), key, context.now());
+  });
   log(`${key}: its ticket is ${type} in the tracker, so the board dropped its queued run instead of starting it`);
 }
 

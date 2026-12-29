@@ -218,7 +218,7 @@ export function overrideOf(ms: number): string {
 function ticketSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDependencies, unroutedWaits: WaitSweep) {
   return {
     dependencyUpdates: dependencyUpdatesOf(board, dependencies, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, dependencies),
-    idleFill: idleFillOf(board, dependencies), retro: retroOf(board, dependencies), operator: operatorOf(dependencies),
+    idleFill: idleFillOf(board, dependencies), retro: retroOf(board, dependencies), operator: operatorOf(board.store.get, dependencies),
   };
 }
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { ActRun } from "./action-tools.test.types.ts";
+import type { ActRun, ListedSchema } from "./action-tools.test.types.ts";
 import { actionTools } from "./action-tools.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, NOW, PR_2017_RUN, queueOf } from "./board/board-cases.test.support.ts";
 import { fakeBoard } from "./board/fake-board.test.support.ts";
@@ -152,6 +152,21 @@ test("remove with confirm: true takes a queued run off, and says so only because
   assert.equal(isError, undefined);
   assert.equal(text, "removed A11-701; A11-701 is no longer on the board");
   assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-701/remove", body: {} }]);
+});
+
+test("HEY-574: remove asks for a key and a confirmation, and takes who the removal is recorded under", () => {
+  const remove = actionTools({ board: fakeBoard(ROUTES) }).find((each) => each.name === "remove");
+  assert.ok(remove);
+  const { properties, required } = remove.inputSchema as ListedSchema;
+  assert.deepEqual(required, ["key", "confirm"]);
+  assert.deepEqual(Object.keys(properties), ["key", "confirm", "who"]);
+  assert.deepEqual(properties.who, { type: "string", description: "the name the removal is recorded under; a person when left out" });
+  assert.match(remove.description, /does not queue a removed ticket again until a person queues it/);
+});
+
+test("HEY-574: remove sends who the removal is recorded under when it is given", async () => {
+  const { calls } = await act("remove", { key: "A11-701", confirm: true, who: "Ada" });
+  assert.deepEqual(posts(calls).map(({ body }) => body), [{ who: "Ada" }]);
 });
 
 test("HEY-107: remove of a queued talk session is done when the finished run it replaced comes back under the same key", async () => {

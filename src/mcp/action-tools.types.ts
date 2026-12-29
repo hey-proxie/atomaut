@@ -18,6 +18,9 @@ export type ToolRun = (toolArguments: Arguments) => Promise<ToolAnswer>;
 /** One run action: the ticket's key, the route's verb, and the words its answer starts with. */
 export type RunActionSpec = Readonly<{ key: string; verb: string; done: string }>;
 
+/** A verb that takes a run off the board, and the body it is posted with. */
+export type TakeOff = Readonly<{ verb: "remove" | "dismiss"; body?: Readonly<{ who?: string }> }>;
+
 /** The part of a queue answer that lists the model and effort it recorded for each key. */
 export type QueueAnswerChoices = { choices?: unknown };
 

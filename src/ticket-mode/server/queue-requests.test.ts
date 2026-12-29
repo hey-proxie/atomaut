@@ -10,6 +10,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
@@ -221,4 +222,24 @@ test("the board's queue starts paused, and Start and Pause go through the API", 
   await assert.rejects(served.api("POST", "/api/paused", { body: { paused: "no" } }), /true or false/);
   await served.api("POST", "/api/paused", { body: { paused: true } });
   assert.equal(served.store.get().paused, true);
+});
+
+const REMOVED = { at: 1, who: "Ada" };
+
+test("HEY-574: a person's Queue clears the record of the tickets they queued, and the operator's does not", async () => {
+  const served = board();
+  await served.api("GET", "/api/tickets", { body: {} });
+  served.store.set({ ...served.store.get(), removals: { "NBF-1": REMOVED, "NBF-2": REMOVED } });
+  await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high", by: "operator" } });
+  assert.deepEqual(served.store.get().removals, { "NBF-1": REMOVED, "NBF-2": REMOVED });
+  await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
+  assert.deepEqual(served.store.get().removals, { "NBF-2": REMOVED });
+});
+
+test("HEY-574: queue-children clears the record of the sub-issues it queued", async () => {
+  const tracker = createFakeTracker([{ ...ticket("NBF-1"), children: ["NBF-2"] }, ticket("NBF-2")]);
+  const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
+  served.store.set({ ...served.store.get(), removals: { "NBF-2": REMOVED, "NBF-3": REMOVED } });
+  await served.api("POST", "/api/queue-children", { body: { key: "NBF-1", model: "sonnet", effort: "high" } });
+  assert.deepEqual(served.store.get().removals, { "NBF-3": REMOVED });
 });
