@@ -70,7 +70,21 @@ async function runHoldingSigterm(scratch: string, stages: readonly Stage[]): Pro
   const ending: Ending = { isEnded: false };
   const note = (): void => { ending.isEnded = true; };
   process.on("SIGTERM", note);
-  return runIn(scratch, stages, ending).finally(() => process.off("SIGTERM", note));
+  return runThenRelease(() => runIn(scratch, stages, ending), note);
+}
+
+/**
+ * Run `run`, and take the `SIGTERM` listener `note` off once it has ended.
+ * @param run the run of the stages
+ * @param note the listener to take off
+ * @returns how each stage ended
+ */
+async function runThenRelease(run: Work<Promise<StagedRun>>, note: NodeJS.SignalsListener): Promise<StagedRun> {
+  try {
+    return await run();
+  } finally {
+    process.off("SIGTERM", note);
+  }
 }
 
 /**
