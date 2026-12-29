@@ -1,5 +1,5 @@
 import type { cloneReader } from "../dora/clone-ancestry.ts";
-import type { DeclaredClones, MergedPr, Readers, Release, Repository } from "../dora/index.types.ts";
+import type { DeclaredClones, MergedPr, MetricBlock, Readers, Release, Repository } from "../dora/index.types.ts";
 import type { dora, measureRepository, measureScope, readScope } from "./dora.ts";
 
 /** The blocks of a repository's reading that a metric is read from. */
@@ -8,7 +8,9 @@ export type DoraBlock = "deploymentFrequency" | "leadTime" | "promotionLeadTime"
 /** One metric of the report: its id, which way is better, the block it comes from, its target, and how it is read and printed. */
 export type DoraMetric = {
   id: string; title: string; label: string; better: "lower" | "higher"; block: DoraBlock;
-  targetMinutes: number | null; of: (block: any) => number | null; text: (block: any) => string;
+  targetMinutes: number | null;
+  of(block: MetricBlock): number | null;
+  text(block: MetricBlock): string;
 };
 
 /** The report the four metrics are assembled into, for every declared repository. */

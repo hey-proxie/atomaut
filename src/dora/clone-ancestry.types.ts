@@ -25,3 +25,6 @@ export type ParentInCloneQuery = { git: CloneGit | null; commit: string; };
 
 /** How many ranges the clone answered and GitHub answered, and why the clone did not answer them all. */
 export type CloneSourceCount = { clone: number; github: number; why: string | null; };
+
+/** A host declaration file, as far as its clones are read. */
+export type CloneDeclaration = { clones?: unknown };

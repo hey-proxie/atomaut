@@ -3,7 +3,9 @@
  */
 import { readFileSync } from "node:fs";
 
-import type { CloneRangeRequest, CloneReaderOptions, CloneSourceCount, CloneTally, CommitPair, MissingCommitQuery, NamedClones, ParentInCloneQuery } from "./clone-ancestry.types.ts";
+import { messageOf } from "../lib/attempt.ts";
+import { isShaped } from "../trace/shaped.ts";
+import type { CloneDeclaration, CloneRangeRequest, CloneReaderOptions, CloneSourceCount, CloneTally, CommitPair, MissingCommitQuery, NamedClones, ParentInCloneQuery } from "./clone-ancestry.types.ts";
 import type { CloneGit } from "./clone-git.types.ts";
 import { cloneGitCli } from "./clone-git-cli.ts";
 import type { DeclaredClones, Range } from "./index.types.ts";
@@ -71,8 +73,8 @@ function cloneTallyOf(why: string | null): CloneTally {
 function rangeOrRecord({ git, name, tally, tags, base, head }: CloneRangeRequest): Range | null {
   try {
     return rangeInClone({ git, name, tally, tags, base, head });
-  } catch (error: any) {
-    tally.noteWhy(`the clone of ${name} could not be read (${String(error?.message ?? error).split("\n", 1)[0]})`);
+  } catch (error) {
+    tally.noteWhy(`the clone of ${name} could not be read (${messageOf(error).split("\n", 1)[0]})`);
     return null;
   }
 }
@@ -201,8 +203,8 @@ function tagFetchFailure(clone: CloneGit): string {
   try {
     clone.fetchTags();
     return "";
-  } catch (error: any) {
-    return ` and the fetch of its tags failed (${String(error?.message ?? error).split("\n", 1)[0]})`;
+  } catch (error) {
+    return ` and the fetch of its tags failed (${messageOf(error).split("\n", 1)[0]})`;
   }
 }
 
@@ -223,9 +225,17 @@ export function declaredClones(environment: Record<string, string | undefined> =
  */
 function readDeclaredClones(path: string): DeclaredClones {
   try {
-    const clones = JSON.parse(readFileSync(path, "utf8")).clones;
-    return { clones: clones !== null && typeof clones === "object" ? clones : {} };
-  } catch (error: any) {
-    return { clones: {}, unreadable: `the host declaration could not be read (${String(error?.message ?? error).split("\n", 1)[0]})` };
+    return { clones: clonesOf(JSON.parse(readFileSync(path, "utf8"))) };
+  } catch (error) {
+    return { clones: {}, unreadable: `the host declaration could not be read (${messageOf(error).split("\n", 1)[0]})` };
   }
+}
+
+/**
+ * The `clones` map of a parsed host declaration, empty when it declares none.
+ * @param declaration the parsed file
+ */
+function clonesOf(declaration: unknown): Record<string, string> {
+  if (!isShaped<CloneDeclaration>(declaration)) throw new TypeError("it is not a JSON object");
+  return isShaped<Record<string, string>>(declaration.clones) ? declaration.clones : {};
 }

@@ -128,7 +128,7 @@ test("ancestry is asked once per RELEASE, never once per change (a call per chan
   const base = readersOf(WORLDS);
   const counting = { ...base, range: (repository: Any, query: Any) => { heads.push(query.head); return base.range(repository, query); } };
   const measured = measureRepository(WIDGETS as Any, counting as Any, { now: NOW });
-  assert.equal(measured.leadTime.changes, 7);
+  assert.equal(measured.leadTime?.changes, 7);
   assert.ok(heads.length > 0 && heads.length <= 6, `${heads.length} range calls for 6 releases and 7 changes`);
   assert.equal(new Set(heads).size, heads.length, "no release was asked twice");
 });

@@ -12,3 +12,6 @@ export type ReadOf<T> = () => T;
 
 /** Makes one read that answers `null` when it is refused. */
 export type AttemptRead<T> = () => T | null;
+
+/** A thrown value, as far as a read's refusal is told apart: the code and exit status of a failed child, or the code this tool put on it. */
+export type Thrown = { code?: unknown; status?: unknown };

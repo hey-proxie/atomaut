@@ -5,13 +5,17 @@
 import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
 import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { githubReaders } from "../dora/github-readers.ts";
-import type { MergedPr, Readers, Release, Repository } from "../dora/index.types.ts";
+import type { FailureBlock, FrequencyBlock, LeadTimeBlock, MergedPr, PromotionBlock, QualifiedBlock, Readers, Release, Repository,RestoreBlock } from "../dora/index.types.ts";
 import { changeFailure, deploymentFrequency, fixesOf, isRegressionInScope as regressionInScope, leadTime, oldestCommit, timeToRestore, utcDate } from "../dora/metric-measures.ts";
 import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
 import { attempt, READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
+import type { Thrown } from "../dora/read-budget.types.ts";
 import { LOOKBACK_DAYS, MINUTES_PER_DAY, MS_PER_DAY, NEVER_PUBLISHED, UNKNOWN } from "../dora/reading-rules.ts";
 import { duration, failureText, frequencyText, leadText, promotionText, qualifiedText, restoreText } from "../dora/reading-text.ts";
+import { messageOf } from "../lib/attempt.ts";
+import { present } from "../lib/present.ts";
 import { factOf, isUnreadable } from "../lib/unreadable.ts";
+import { isShaped } from "../trace/shaped.ts";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 import type { ChannelBlocksInput, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasuredReading, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadingOfInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
 
@@ -59,13 +63,13 @@ const whole = (n: number | null): number | null => (n === null ? null : Math.rou
  * `targetMinutes` is the chairman's target for a duration metric (`null`: none is set), printed beside the number.
  */
 export const DORA_METRICS: readonly DoraMetric[] = Object.freeze([
-  { id: "deploymentFrequency", title: "Deployment frequency", label: "Deployment frequency (releases in 14 days)", better: "higher", block: "deploymentFrequency", targetMinutes: null, of: (b) => b.value, text: frequencyText },
-  { id: "leadTimeMedianMinutes", title: "Lead time for changes", label: "Lead time for changes, median (minutes)", better: "lower", block: "leadTime", targetMinutes: NEXT_TARGET_MINUTES, of: (b) => whole(b.medianMinutes), text: leadText },
-  { id: "leadTimeMaxMinutes", title: "Lead time for changes", label: "Lead time for changes, max (minutes)", better: "lower", block: "leadTime", targetMinutes: null, of: (b) => whole(b.maxMinutes), text: leadText },
-  { id: "promotionLeadTimeMedianMinutes", title: "Lead time, next to latest", label: "Lead time next to latest, median (minutes)", better: "lower", block: "promotionLeadTime", targetMinutes: LATEST_TARGET_MINUTES, of: (b) => whole(b.medianMinutes), text: promotionText },
-  { id: "qualifiedSharePercent", title: "Versions qualified", label: "Versions qualified (% of those published in 14 days)", better: "higher", block: "qualified", targetMinutes: null, of: (b) => b.value, text: qualifiedText },
-  { id: "changeFailureRatePercent", title: "Change failure rate", label: "Change failure rate (%)", better: "lower", block: "changeFailure", targetMinutes: null, of: (b) => b.value, text: failureText },
-  { id: "timeToRestoreMedianMinutes", title: "Time to restore", label: "Time to restore, median (minutes)", better: "lower", block: "restore", targetMinutes: null, of: (b) => whole(b.value), text: restoreText },
+  { id: "deploymentFrequency", title: "Deployment frequency", label: "Deployment frequency (releases in 14 days)", better: "higher", block: "deploymentFrequency", targetMinutes: null, of: (b: FrequencyBlock) => b.value, text: frequencyText },
+  { id: "leadTimeMedianMinutes", title: "Lead time for changes", label: "Lead time for changes, median (minutes)", better: "lower", block: "leadTime", targetMinutes: NEXT_TARGET_MINUTES, of: (b: LeadTimeBlock) => whole(b.medianMinutes), text: leadText },
+  { id: "leadTimeMaxMinutes", title: "Lead time for changes", label: "Lead time for changes, max (minutes)", better: "lower", block: "leadTime", targetMinutes: null, of: (b: LeadTimeBlock) => whole(b.maxMinutes), text: leadText },
+  { id: "promotionLeadTimeMedianMinutes", title: "Lead time, next to latest", label: "Lead time next to latest, median (minutes)", better: "lower", block: "promotionLeadTime", targetMinutes: LATEST_TARGET_MINUTES, of: (b: PromotionBlock) => whole(b.medianMinutes), text: promotionText },
+  { id: "qualifiedSharePercent", title: "Versions qualified", label: "Versions qualified (% of those published in 14 days)", better: "higher", block: "qualified", targetMinutes: null, of: (b: QualifiedBlock) => b.value, text: qualifiedText },
+  { id: "changeFailureRatePercent", title: "Change failure rate", label: "Change failure rate (%)", better: "lower", block: "changeFailure", targetMinutes: null, of: (b: FailureBlock) => b.value, text: failureText },
+  { id: "timeToRestoreMedianMinutes", title: "Time to restore", label: "Time to restore, median (minutes)", better: "lower", block: "restore", targetMinutes: null, of: (b: RestoreBlock) => whole(b.value), text: restoreText },
 ]);
 
 /** One line per BLOCK: lead time's median and maximum are one sentence, so the table's second row of a block prints nothing. */
@@ -152,8 +156,8 @@ function namedByLimit(reading: MeasuredReading): MeasuredReading {
 function measureOrUnknown({ repository, readers, now, clones }: MeasureOrUnknownInput): MeasuredReading {
   try {
     return measureRepository(repository, readers, { now, clones });
-  } catch (error: any) {
-    return unknownRepository(repository, `the measurement failed (${String(error?.message ?? error).split("\n", 1)[0]})`);
+  } catch (error) {
+    return unknownRepository(repository, `the measurement failed (${messageOf(error).split("\n", 1)[0]})`);
   }
 }
 
@@ -218,8 +222,8 @@ function readingOf({ repository, scope, measures, windowStart, now }: ReadingOfI
   const { frequency, lead, fixing, channel, fixes, reasons } = measures;
   return {
     repo: repository.repo, npmPackage: npmPackageOf(repository), status: scope.noReleaseYet ? ("no release yet" as const) : ("read" as const), reason: null,
-    deploymentFrequency: frequency, leadTime: (lead.block as any), promotionLeadTime: (channel.promotionLeadTime as any), qualified: (channel.qualified as any),
-    oldestUnreleasedMinutes: (lead.block as any)?.oldestUnreleasedMinutes ?? null,
+    deploymentFrequency: frequency, leadTime: lead.block, promotionLeadTime: channel.promotionLeadTime, qualified: channel.qualified,
+    oldestUnreleasedMinutes: lead.block?.oldestUnreleasedMinutes ?? null,
     changeFailure: fixing.rows === null ? null : changeFailure({ inWindow: frequency.releases, fixes }),
     restore: fixing.rows === null ? null : timeToRestore({ rows: fixing.rows, windowStart, now }),
     reasons: (reasons as Record<string, string>),
@@ -345,8 +349,9 @@ function ordered(releases: Release[]): StampedRelease[] | null {
 function readReleases({ repository, readers, windowStart, clone }: ReadReleasesInput): Release[] | null {
   try {
     return readers.releases(repository, { since: new Date(windowStart).toISOString(), tagCommit: clone.tagCommit });
-  } catch (error: any) {
-    return error?.code === NEVER_PUBLISHED && repository.release.kind === "npm" ? [] : null;
+  } catch (error) {
+    const isNeverPublished = isShaped<Thrown>(error) && error.code === NEVER_PUBLISHED;
+    return isNeverPublished && repository.release.kind === "npm" ? [] : null;
   }
 }
 
@@ -376,7 +381,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
  */
 const metricLine = (reading: RepositoryReading, metric: DoraMetric): string => {
   const state = metricState(reading, metric);
-  const body = state.state === "value" ? metric.text((reading as any)[metric.block]) : `${state.state} -- ${state.reason}`;
+  const body = state.state === "value" ? metric.text(present(reading[metric.block], "the block a value was read from")) : `${state.state} -- ${state.reason}`;
   return `    ${metric.title}${targetNote(metric)}: ${body} (${metric.better} is better)`;
 };
 
@@ -386,7 +391,7 @@ const metricLine = (reading: RepositoryReading, metric: DoraMetric): string => {
  * @param metric the metric to read from it
  */
 export function metricState(reading: RepositoryReading, metric: DoraMetric): MetricState {
-  const block = (reading as any)[metric.block];
+  const block = reading[metric.block];
   if (block === undefined) return { state: "unknown", reason: "this reading was taken before the metric existed" };
   if (block === null) return { state: "unknown", reason: reading.reason ?? reading.reasons[metric.block] ?? "its source could not be read" };
   if (block.undefinedBecause !== null) return { state: "undefined", reason: block.undefinedBecause };
