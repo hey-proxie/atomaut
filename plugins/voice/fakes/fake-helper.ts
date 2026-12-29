@@ -24,7 +24,7 @@ const directories = new Set<string>();
 /** `rmSync`'s own retries, for an error it sees. A late writer in the tree is not always seen: `rmSync` can return normally and leave the directory, which `assertGone` covers. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
 
-/** Removes every directory in `made` (the ones `shortDirectory` made), trying each whatever the one before did; the ones that could not go stay in `made` and are named in the error, which is the file's own failure. A test passes its own `remove` to make a removal fail. */
+/** Removes every directory in `made` (the ones `shortDirectory` made), trying each whatever the one before did; the ones that could not go stay in `made` and are named in the error, which the hook below throws after each test. A test passes its own `remove` to make a removal fail. */
 export function removeDirectories(made: Set<string>, remove: DirectoryRemover = removeTree): void {
   const failures: string[] = [];
   for (const directory of made) {
