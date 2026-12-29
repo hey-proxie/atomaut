@@ -41,6 +41,7 @@ export function lineOf(reading: Reading): string {
   if ("held" in reading) return leaseLine(subject, reading);
   if ("rows" in reading) return boxLine(subject, reading);
   if ("result" in reading) return resultLine(subject, reading);
+  if ("holder" in reading) return reading.holder === null ? `${subject} is yours again` : `${subject} is with ${reading.holder}`;
   return stateLine(subject, reading);
 }
 

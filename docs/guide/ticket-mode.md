@@ -443,6 +443,16 @@ Ticket mode is two services, both on `127.0.0.1`:
   `Partial:` line names, else the one after the last merged. A step whose section lists no paths (a plan that numbers its steps as table rows) holds only its open
   pull requests' files once its worker has ended, and the whole plan's paths while it is running or has no pull request open. A queued later step
   contests only its own step's paths.
+  **A run that only waits for a proof gives its files up (HEY-595).** While a run is idle in a declared wait whose every item is a `fleetJob`, `fleetLease`, `fleet`, `fleetBoxes`, `ciRun` or `session`, and a pull request of its
+  current step has merged, it holds only the files it still has unmerged: uncommitted and untracked ones, those `HEAD` or a branch named after the ticket's branches changes beyond the default branch (unless the default branch has held
+  that exact version since they parted, so a squash merge counts as merged), and those of its open pull requests. A wait on a pull request, a ticket, a file or the worker's own shell gives up nothing, and any doubt (a git error, a late read, a
+  repository with no worktree, an open pull request whose files are unread and nothing else unmerged) keeps the hold. The board reads the worktrees beside the pass: once when the run first blocks a queued one, again when a pull request's state
+  changes, and otherwise at most every 5 minutes while it still blocks one. It marks the paths in the run's ticket folder (`released-files.json`) before it reads, and frees them only after.
+  When the run is no longer idle in that wait the board takes the files back, before it sends the wake prompt: a path no other run holds is the run's again before a queued ticket is offered it, and one another run holds stays out until that run
+  lets go. Meanwhile the worker's edit tools, a Bash write its text shows and a `git push` that sends a change to such a path are refused, naming the run that has it; the worker waits for it with `{ "file": "<repo>:<path>" }`.
+  A waiting ticket's card says why the file is still held ("still held: it is at work", "it has merged no pull request of this step yet", "it waits on a ticket, a pull request, a file or its own shell, not on outside work",
+  "its changes to the file are not merged", "its worktree is not read yet", "its worktree could not be read (...)", "its pull request is not merged"), and the holder's card says what it gave up and who has it.
+  `atomaut doctor` prints a `file waits <date>` row for each day: the overlaps `start_anyway` passed and the minutes tickets waited for a file whose holder had nothing left to merge, a warning at one overlap or 30 minutes.
   **What holds no run (HEY-297).** A path under the root `docs/`, a `.md` file and a test file (`.test.` or `.spec.` in its name, `test_*.py`, `*_test.py`, `*_test.go`, or inside a `test`, `tests` or `__tests__` folder)
   hold no run, as a file the repository declares generated does: a clash in one is settled by the rebase the run makes anyway. A run whose plan names only such files claims nothing, and not its repository.
   **Folders that never hold a run (HEY-319).** `tickets.neverHold` names paths that never hold one, such as `["middleware/results/**"]`: `<folder>/**` (the folder's claim and everything under it) or one file, each for every repository

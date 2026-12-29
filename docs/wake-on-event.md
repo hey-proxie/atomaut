@@ -8,7 +8,7 @@ A `working` outcome may list the events it waits on, and by when:
 
 ```json
 { "kind": "working", "reason": "the capture runs on the fleet",
-  "waitingOn": [ { "fleetJob": "<id>" } | { "ciRun": "<owner/repo>#<runId>" } | { "pullRequest": "<url>", "until": "merged|reviewed" } | { "ticket": "<KEY>", "until": "done|opened|merged" } | { "fleetLease": "<holder or label>" } | { "fleet": "free" } | { "fleetBoxes": 1 } ],
+  "waitingOn": [ { "fleetJob": "<id>" } | { "ciRun": "<owner/repo>#<runId>" } | { "pullRequest": "<url>", "until": "merged|reviewed" } | { "ticket": "<KEY>", "until": "done|opened|merged" } | { "fleetLease": "<holder or label>" } | { "fleet": "free" } | { "fleetBoxes": 1 } | { "file": "<repo>:<path>" } ],
   "until": "<ISO time>" }
 ```
 
@@ -19,6 +19,7 @@ A `working` outcome may list the events it waits on, and by when:
   - **Trial boxes nobody uses** (HEY-558). The board registers each box wait with the fleet, `trial wait --label <KEY> --boxes <n>` or `--box <names>` once a minute, and ends it with `--stop` when the run no longer waits. Each question the answer holds is typed, unchanged, into the pane of the ticket that holds the idle trial box, and `trial told <id>` follows only a delivery that succeeded, since the holder's 10 minutes start there. A holder with no running run is not told. A client without `trial` turns this off for 10 minutes at a time, and the box wait is judged as before. The contract is `a11ign/control`'s `docs/fleet-jobs.md`, "Keeping a trial box you are not using".
   - **One box, one run.** A wait that is over is given particular boxes, the first in number order, which the prompt names. They are kept from the other runs' waits for 10 minutes while the run is running; a run left without one stays waiting and is not prompted. If something outside the board takes a box first, the worker declares the same wait again.
   - **A wait that can never end** (a box name the listing does not have, or more boxes than it lists) fails at once and wakes the worker. A box that is out is waited for.
+- `{ "file": "<repo>:<path>" }` is for a file the run gave up while it waited and another run now holds (HEY-595): it is over when the board has given that path back to the run, and is read from the queue in memory. A `ticket ... merged` wait would not do, since the other run can still hold the file after its merge. The run that holds it counts as a wait edge for the wait cycles.
 - One to 40 items, repeats dropped. Items are checked for shape only when the file is written (`src/ticket-mode/wait-on/wait-parse.ts`); whether the job, run, pull request or ticket exists is the board's reading.
 - With no top-level `until` the deadline is 3 hours after the outcome file's time, so a newer `working` outcome starts it again. There is no cap.
 - `waitingOn` as a **string** is a different thing: free text naming background work the worker's own shell or Monitor holds (A11-236). The board cannot read it, so it only watches its bound. A plain `working` with neither is valid as before.

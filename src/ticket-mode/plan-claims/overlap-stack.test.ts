@@ -65,7 +65,7 @@ test("HEY-184: two queued tickets with no plan paths whose open pull requests sh
   assert.equal(overlapWait(second, queue.entries)?.key, "A11-1", "it is held by the run it overlaps");
   assert.equal(overlapWait(second, queue.entries)?.path, "src/ticket-mode/queue-store/queue.ts");
   assert.equal(overlapStackOf(second, queue.entries), null, "and no stack is offered on it");
-  assert.equal(waitNote(second, queue.entries), "Waits on A11-1 #11: both touch src/ticket-mode/queue-store/queue.ts, src/other.ts");
+  assert.equal(waitNote(second, queue.entries), "Waits on A11-1 #11: both touch src/ticket-mode/queue-store/queue.ts, src/other.ts; still held: its pull request is not merged");
   const merged = { ...first, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   assert.deepEqual(startedKeys(queueOf(merged, second)), ["A11-2"], "once the first's pull request has merged, the second starts");
   assert.equal(nextStarts(queueOf(merged, second), { load: 0, cores: 14 })[0].overlapStack, undefined, "alone, on the default branch");
@@ -103,11 +103,11 @@ test("HEY-184: a ticket with no files known waits for a running ticket of its re
   const running = run("A11-1", { phase: "running", startedAt: 2 });
   const waiting = run("A11-2", { queuedAt: 3 });
   assert.deepEqual(startedKeys(queueOf(running, waiting)), [], "the repository is claimed whole, and the running ticket has no branch to build on");
-  assert.equal(waitNote(waiting, [running, waiting]), "Waits on A11-1: same repository, files not known");
+  assert.equal(waitNote(waiting, [running, waiting]), "Waits on A11-1: same repository, files not known; still held: it is at work");
   const pushed = { ...running, pushed: { repo: REPO, head: "a".repeat(40) } };
   assert.deepEqual(startedKeys(queueOf(pushed, waiting)), [], "a pushed branch is no base: it still waits");
   assert.equal(overlapStackOf(waiting, [pushed, waiting]), null);
-  assert.equal(waitNote(waiting, [pushed, waiting]), "Waits on A11-1: same repository, files not known");
+  assert.equal(waitNote(waiting, [pushed, waiting]), "Waits on A11-1: same repository, files not known; still held: it is at work");
   const otherRepository = run("A11-3", { projectRepo: "lab" });
   assert.deepEqual(startedKeys(queueOf(running, otherRepository)), ["A11-3"], "another repository claims another repository");
 });
@@ -150,7 +150,7 @@ test("HEY-184: a ticket that overlaps two open pull requests waits for them inst
   const queue = queueOf(older, newer, waiting);
   assert.deepEqual(startedKeys(queue), [], "it starts on no base while either pull request is open");
   assert.equal(overlapStackOf(waiting, queue.entries), null);
-  assert.equal(waitNote(waiting, queue.entries), "Waits on A11-1 #11: both touch src/a.ts, src/b.ts");
+  assert.equal(waitNote(waiting, queue.entries), "Waits on A11-1 #11: both touch src/a.ts, src/b.ts; still held: its pull request is not merged");
   const olderMerged = { ...older, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   assert.deepEqual(startedKeys(queueOf(olderMerged, newer, waiting)), [], "one merged: the other still holds it");
   const newerMerged = { ...newer, pullStates: { [pullOf(12)]: "merged" } } as Entry;
@@ -192,7 +192,7 @@ test("HEY-184: overlapping tickets do not start together in one pass: they wait 
   const merged = { ...below, pullStates: { [pullOf(11)]: "merged" } } as Entry;
   const queue = queueOf(merged, second, third);
   assert.deepEqual(startedKeys(queue), ["A11-2"], "once it has merged, the second starts alone, and the third waits for it");
-  assert.equal(waitNote(third, [...queue.entries, { ...second, phase: "starting" } as Entry]), "Waits on A11-2: both touch src/a.ts, src/b.ts");
+  assert.equal(waitNote(third, [...queue.entries, { ...second, phase: "starting" } as Entry]), "Waits on A11-2: both touch src/a.ts, src/b.ts; still held: its pull request is not merged");
   const pushed = { ...second, phase: "running", startedAt: 9, pushed: { repo: REPO, head: "d".repeat(40) } } as Entry;
   assert.deepEqual(startedKeys(queueOf(merged, pushed, third)), [], "even once the second has pushed a branch, the third does not stack on it");
 });

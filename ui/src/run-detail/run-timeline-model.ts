@@ -58,7 +58,7 @@ const PROCESS_STEPS: Readonly<Record<TicketProcessStep, ProcessStepWords>> = {
 };
 
 /** The words for the kind an item of a `wake` event's `wait` begins with, as the board's card says them (HEY-43). */
-const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", fleetBoxes: "free boxes:", background: "background work" } satisfies Record<Wait["kind"] | "background" | "fleetBoxes", string>;
+const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", fleetBoxes: "free boxes:", background: "background work", file: "file" } satisfies Record<Wait["kind"] | "background" | "fleetBoxes", string>;
 
 /**
  * How long ago an event was: "just now" inside the first minute, then "5 min ago".
