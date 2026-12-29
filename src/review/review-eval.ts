@@ -58,7 +58,7 @@ export const SETS: Readonly<Record<string, readonly EvalPr[]>> = Object.freeze({
   })),
 });
 
-/** The reviewer's own model and effort (`cause-declaration.ts`, `draft-awaiting-verdict`): the eval measures the reviewer, not another model. */
+/** The reviewer's own model and effort (`cause-declaration/pull-request-causes.ts`, `draft-awaiting-verdict`): the eval measures the reviewer, not another model. */
 export const REVIEWER_MODEL = "gpt-5.6-luna";
 export const REVIEWER_EFFORT = "medium";
 

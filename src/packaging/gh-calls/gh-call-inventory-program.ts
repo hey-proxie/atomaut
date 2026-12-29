@@ -168,7 +168,7 @@ function causesOf(root: string, files: Record<string, FileEntry>): Record<string
   for (const { cause, group } of declared) {
     causes[cause] = {
       group,
-      namedIn: Object.keys(files).filter((file) => file !== "src/failures/cause-declaration.ts" && literals.get(file)?.has(cause)),
+      namedIn: Object.keys(files).filter((file) => !file.startsWith(CAUSE_DECLARATIONS) && literals.get(file)?.has(cause)),
     };
   }
   return causes;
@@ -361,18 +361,19 @@ function parse(root: string, file: string): ts.SourceFile {
   return ts.createSourceFile(file, readFileSync(join(root, file), "utf8"), ts.ScriptTarget.Latest, true);
 }
 
+/** The folder whose modules declare the tool's causes. */
+const CAUSE_DECLARATIONS = "src/failures/cause-declaration/";
+
 /**
- * The causes `src/failures/cause-declaration.ts` declares, by name and group, read off its `declareCause("name", GROUPS.X, ...)` calls rather than by importing
- * it: that module reads `.agent-org/project.json` and loads a plugin when it is evaluated, which a scan must not do. A declaration carries no event
+ * The causes the modules of {@link CAUSE_DECLARATIONS} declare, by name and group, read off their `declareCause("name", GROUPS.X, ...)` calls rather than by importing
+ * them: `cause-declaration.ts`, which gathers them, reads `.agent-org/project.json` and loads a plugin when it is evaluated, which a scan must not do. A declaration carries no event
  * field, so the lookup is the files that name the cause.
  *
- * @param root the tree whose `src/failures/cause-declaration.ts` is read
+ * @param root the tree whose declarations are read
  */
 function declaredCauses(root: string): DeclaredCause[] {
-  const source = causeDeclarationSource(root);
-  if (source === null) return [];
   const found: DeclaredCause[] = [];
-  collectDeclaredCauses(source, found);
+  for (const source of causeDeclarationSources(root)) collectDeclaredCauses(source, found);
   return found;
 }
 
@@ -384,12 +385,8 @@ function collectDeclaredCauses(node: ts.Node, found: DeclaredCause[]): void {
   ts.forEachChild(node, (child) => collectDeclaredCauses(child, found));
 }
 
-function causeDeclarationSource(root: string): ts.SourceFile | null {
-  try {
-    return parse(root, "src/failures/cause-declaration.ts");
-  } catch {
-    return null;
-  }
+function causeDeclarationSources(root: string): ts.SourceFile[] {
+  return filesUnder(root, [CAUSE_DECLARATIONS], (_path, name) => SOURCE_FILE.test(name) && !TEST_FILE.test(name)).map((file) => parse(root, file));
 }
 
 function declaredCauseOf(call: ts.CallExpression): DeclaredCause | null {
