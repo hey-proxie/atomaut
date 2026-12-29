@@ -106,11 +106,10 @@ const isProjectText = (read: unknown): read is ProjectText => typeof read === "o
  * @param text the project's `.agent-org/project.json`
  */
 export function declarationFrom(text: string): DeclaredTrackers {
-  const read = parseJsonOrUndefined(text);
-  if (read === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
-  const { tracker, units }: ProjectText = isProjectText(read) ? read : {};
-  const trackers = Array.isArray(tracker) ? tracker : [];
-  const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = units ?? {};
+  const parsed = projectTextIn(text);
+  if (parsed === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
+  const trackers = Array.isArray(parsed.tracker) ? parsed.tracker : [];
+  const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = parsed.units ?? {};
   if (trackers.length === 0 || !trackers.every(isNamedTracker)) {
     return { refusal: "the project declaration (it does not declare a `repo` for every entry of `tracker`)" };
   }
@@ -120,6 +119,13 @@ export function declarationFrom(text: string): DeclaredTrackers {
 }
 
 const isNamedTracker = (tracker: UncheckedTracker | null): tracker is NamedTracker => typeof tracker?.repo === "string" && tracker.repo !== "";
+
+/** The declaration's text as parsed, or `undefined` when it is not JSON. A value that is no object declares nothing. */
+function projectTextIn(text: string): ProjectText | undefined {
+  const read = parseJsonOrUndefined(text);
+  if (read === undefined) return undefined;
+  return isProjectText(read) ? read : {};
+}
 
 function parseJsonOrUndefined(text: string): unknown {
   try {
