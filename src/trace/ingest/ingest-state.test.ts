@@ -264,7 +264,8 @@ test("(6b) a state written at the PREVIOUS version is a cold start naming the ve
   assert.equal(afterTool(transcripts.stored())?.toolMs, 6 * 60 * 1000, "POSITIVE CONTROL: a read by this build measures the tool, so the stripped copy below is the only reason it is absent");
   writeFileSync(transcripts.storePath, readFileSync(transcripts.storePath, "utf8").split("\n").filter(Boolean).map((line) => JSON.stringify(withoutKeys(JSON.parse(line), "toolMs"))).join("\n") + "\n");
   writeFileSync(transcripts.statePath, JSON.stringify({ ...state, version: PREVIOUS, storeBytes: statSync(transcripts.storePath).size }));
-  assert.equal("toolMs" in present(afterTool(transcripts.stored()), "the turn after the tool"), false, "POSITIVE CONTROL: the store now holds the turn as it was stored before the field existed");
+  const before = present(afterTool(transcripts.stored()), "the turn after the tool");
+  assert.equal("toolMs" in before, false, "POSITIVE CONTROL: the store now holds the turn as it was stored before the field existed");
   const rerun = transcripts.run();
   assert.match(rerun.coldStart ?? "", new RegExp(`not version ${STATE_VERSION}`), "the old state is distrusted, and says which version it is not");
   assert.equal(rerun.read, 1, "the transcript is read again from byte 0 although its size and mtime are unchanged");
