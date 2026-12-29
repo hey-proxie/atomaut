@@ -45,7 +45,7 @@ async function assertHandedOver(name: WholeLint): Promise<void> {
 
 /** Run the script of `name` as `case_` says: its arguments, what is in the caller's environment, and what the host's board answers. */
 async function ran(name: WholeLint, case_: Case = {}): Promise<Seen> {
-  const { words = [], extra = {}, granted = RAN } = case_;
+  const { words = [], extra = {}, limit = null, granted = RAN } = case_;
   const state = temporaryDirectory("whole-lint-");
   const hostFile = join(state, "host.json");
   writeFileSync(hostFile, JSON.stringify({ stateDir: state }));
@@ -54,7 +54,7 @@ async function ran(name: WholeLint, case_: Case = {}): Promise<Seen> {
   const environment: NodeJS.ProcessEnv = { ATOMAUT_HOST: hostFile, ATOMAUT_SUITE_SLOT_DIR: join(state, "slots"), ...extra };
   const seen: Seen = { asked: [], arguments_: null, environment: undefined, status: -1 };
   const facts: LintFacts = {
-    env: environment, limit: () => null,
+    env: environment, limit: () => limit,
     lease: { platform: "linux", command: COMMAND, write: () => {}, connect: async () => ({ close: () => {} }), start: async (argv) => { seen.asked.push(argv); return granted; } },
   };
   const untyped = (run: LintRun) => {
@@ -98,6 +98,15 @@ async function assertRefusedRunsAlone(name: WholeLint): Promise<void> {
 
 test("in a run's shell, a lint the board gave no lease goes on in one process", async () => {
   for (const name of WHOLE) await assertRefusedRunsAlone(name);
+});
+
+async function assertLimitedRunsAlone(name: WholeLint): Promise<void> {
+  const seen = await ran(name, { limit: 4 * 1024 ** 3, granted: REFUSED });
+  assert.equal(concurrencyOf(seen), "off");
+}
+
+test("under a memory limit alone, a whole lint lints in one process", async () => {
+  for (const name of WHOLE) await assertLimitedRunsAlone(name);
 });
 
 test("off a run, a lint the board gave no lease keeps its own choice of workers", async () => {
