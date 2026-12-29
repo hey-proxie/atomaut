@@ -142,7 +142,7 @@ export function answersOwedBy(row: AnswerRow): string[] {
 }
 
 function answerLabelSession(label: LabelOrName): string {
-  const name = String((label as any)?.name ?? label);
+  const name = String((typeof label === "string" ? undefined : label?.name) ?? label);
   return name.startsWith(ANSWER_PREFIX) ? name.slice(ANSWER_PREFIX.length).trim() : "";
 }
 
@@ -269,7 +269,7 @@ export function proseBlockers(issues: ProseIssue[] = []): ProseBlocker[] {
 }
 
 function unwaitedProseQuote(issue: ProseIssue): string | null {
-  if (((issue?.blockedBy?.totalCount ?? 0) > 0) || (notBeforeDate(issue?.body) !== null) || (answerOwedBy((issue as any)) !== null)) return null;
+  if (((issue?.blockedBy?.totalCount ?? 0) > 0) || (notBeforeDate(issue?.body) !== null) || (answerOwedBy(issue) !== null)) return null;
   const match = /(?:blocked (?:by|on)|waiting (?:on|for))[^.\n]{0,80}/i.exec(String(issue?.body ?? ""));
   return match ? match[0].trim() : null;
 }

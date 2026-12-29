@@ -4,9 +4,10 @@
  */
 
 import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
+import type { PrLabel } from "../pulls/red-pr.types.ts";
 import { linesOutsideFences, parseWaits } from "../wait-condition/waiting-for-parsing.ts";
 import type { NpmWait, ReadableWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.types.ts";
-import type { BareWait, CommentFact, DeclaredWaits, HoldLift, ItemReference, ItemsAtClock, LiftableHolds, LiftClock, NamedDoneWhen, ReleaseReference, StaleWait, StaleWaitsInput, UmbrellaEdge, UmbrellaInput, WaitFacts, WaitField, WaitItem } from "./wait-condition.types.ts";
+import type { BareWait, CommentFact, DeclaredWaits, HoldLift, ItemReference, ItemsAtClock, LiftableHolds, LiftClock, NamedDoneWhen, RawWaitRow, ReleaseReference, StaleWait, StaleWaitsInput, UmbrellaEdge, UmbrellaInput, WaitFacts, WaitField, WaitItem } from "./wait-condition.types.ts";
 import { fleetHoldUntil, notBeforeDate } from "./waiting-condition.ts";
 export { parseWaits } from "../wait-condition/waiting-for-parsing.ts";
 export type { ManualWait, NpmWait, ReadableWait, TagWait, UnreadableWait, Wait } from "../wait-condition/waiting-for-parsing.types.ts";
@@ -66,26 +67,26 @@ export const isItemWait = (wait: Wait): wait is ReadableWait => ITEM_STATES.incl
  * @param label a label: a `{ name }` object from `gh --json labels`, or a plain string in a fixture
  * @returns the label's name
  */
-const labelName = (label: any): string => String(label?.name ?? label);
+const labelName = (label: PrLabel): string => String((typeof label === "string" ? undefined : label?.name) ?? label);
 
 /**
  * @param raw the raw gh row, with its `comments`
  * @returns the comments, each with its body and creation time in epoch ms
  */
-const commentsOf = (raw: any): CommentFact[] => (raw?.comments ?? []).map((c: any) => ({ body: String(c?.body ?? ""), createdAt: Date.parse(c?.createdAt ?? "") }));
+const commentsOf = (raw: RawWaitRow): CommentFact[] => (raw?.comments ?? []).map((c) => ({ body: String(c?.body ?? ""), createdAt: Date.parse(c?.createdAt ?? "") }));
 
 /**
  * @param raw the raw gh row, with its `blockedBy` edges
  * @returns the blockers GitHub still lists as open: a closed one is a condition that has cleared
  */
-const openBlockersOf = (raw: any): number => (raw?.blockedBy?.nodes ?? []).filter((n: any) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN").length;
+const openBlockersOf = (raw: RawWaitRow): number => (raw?.blockedBy?.nodes ?? []).filter((n) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN").length;
 
 /**
  * @param raw the raw gh row, with its `blockedBy` edges
  * @returns the numbers of the open blockers, for a reader that must know WHICH row an edge names
  */
-const openBlockerNumbersOf = (raw: any): number[] => (raw?.blockedBy?.nodes ?? [])
-  .filter((n: any) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN" && Number.isSafeInteger(Number(n?.number))).map((n: any) => Number(n.number));
+const openBlockerNumbersOf = (raw: RawWaitRow): number[] => (raw?.blockedBy?.nodes ?? [])
+  .filter((n) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN" && Number.isSafeInteger(Number(n?.number))).map((n) => Number(n.number));
 
 /**
  * A raw `gh` row or pull request, as a `WaitItem`.
@@ -93,7 +94,7 @@ const openBlockerNumbersOf = (raw: any): number[] => (raw?.blockedBy?.nodes ?? [
  * @param kind whether it is a pull request or a row
  * @returns the item as the wait readers see it
  */
-export function waitItemOf(raw: any, kind: "pr" | "row"): WaitItem {
+export function waitItemOf(raw: RawWaitRow, kind: "pr" | "row"): WaitItem {
   const updated = Date.parse(raw?.updatedAt ?? "");
   return {
     kind, number: Number(raw?.number), ...(raw?.repoKey && { repoKey: String(raw.repoKey) }), ...(raw?.repoKey && raw.repo && { repo: String(raw.repo) }),

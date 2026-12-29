@@ -95,7 +95,7 @@ function watchedRows(record: WatchedRows) {
 function watchMember(name: string, member: unknown, record: WatchedRows): unknown {
   if (typeof member !== "function") return member;
   return (...arguments_: unknown[]) => {
-    if (name === "setProjectStatus") return moveStatus(name, record, arguments_[0] as any);
+    if (name === "setProjectStatus") return moveStatus(name, record, arguments_[0] as StatusMove);
     const request = (arguments_[0] ?? {}) as RepositoryRequest;
     if (ROW_WRITES.includes(name) || ROW_READS.includes(name)) record.seen.push({ op: name, repo: request.repo ?? null });
     return (member as WatchedMember).apply(record.rows, arguments_);

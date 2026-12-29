@@ -27,6 +27,12 @@ export interface TranscriptMessage {
   content?: unknown;
 }
 
+/** One block of a message whose content is a list: its text is read when `type` is "text". */
+export interface ContentBlock {
+  type?: string;
+  text?: string;
+}
+
 /** A parsed transcript line, as far as this module reads it. */
 export interface TranscriptEntry {
   type: string;

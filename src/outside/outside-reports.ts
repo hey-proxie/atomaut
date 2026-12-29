@@ -11,7 +11,7 @@ import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provid
 import { HOME_PROJECT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import type { HomeProject } from "../project/project-config.types.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
-import type { DeclarationRefusal, Declared, OutsideReportsDependencies, OutsideReportsResult, ReportOutcome, ReportRule, SayLine } from "./outside-reports.types.ts";
+import type { DeclarationRefusal, Declared, OutsideReportsDependencies, OutsideReportsResult, ReportOutcome, ReportRule, ReportsDeclaration,SayLine } from "./outside-reports.types.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off, and the project's own jobs run either way, so setting the key to `false` reverts only this path. */
 export const OUTSIDE_REPORTS_SWITCH = "outside.reports";
@@ -139,6 +139,8 @@ export function isOutsideReportsOn(switches: Readonly<Record<string, boolean | u
   return switches[OUTSIDE_REPORTS_SWITCH] === true;
 }
 
+const isReportsDeclaration = (read: unknown): read is ReportsDeclaration => typeof read === "object" && read !== null;
+
 /**
  * The project's declaration of one report, from its .agent-org/project.json. A missing or malformed declaration is a reason, never a default, because running a script the project did not name is the one thing this command must not do.
  * @param text the declaration file's text
@@ -146,15 +148,18 @@ export function isOutsideReportsOn(switches: Readonly<Record<string, boolean | u
  * @returns the declared script, "undeclared" when the project names no such report, or a reason the declaration cannot be used
  */
 export function declaredReport(text: string, name: string): Declared | "undeclared" | DeclarationRefusal {
-  const parsed: any = parseDeclarationJson(text);
-  if (parsed === undefined) return { refusal: "the project declaration is not valid JSON" };
+  const read = parseDeclarationJson(text);
+  if (read === undefined) return { refusal: "the project declaration is not valid JSON" };
+  const parsed: ReportsDeclaration = isReportsDeclaration(read) ? read : {};
   const entry = parsed?.units?.reports?.[name];
   if (entry === undefined) return "undeclared";
   if (!isScriptPathUsable(entry?.script)) return { refusal: `units.reports.${name}.script must be a path inside the project, not a flag, an absolute path or one that climbs out` };
   const arguments_ = entry.args ?? [];
-  if (!Array.isArray(arguments_) || arguments_.some((argument) => typeof argument !== "string")) return { refusal: `units.reports.${name}.args must be a list of strings` };
+  if (!isListOfStrings(arguments_)) return { refusal: `units.reports.${name}.args must be a list of strings` };
   return { script: entry.script, args: arguments_ };
 }
+
+const isListOfStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
 
 /**
  * The text parsed as JSON, or undefined when it is not JSON, since JSON.parse never returns undefined.

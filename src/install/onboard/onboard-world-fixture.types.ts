@@ -28,3 +28,13 @@ export type Fake<K extends keyof OnboardDependencies> = Pick<OnboardDependencies
 
 /** A program a fake machine is asked to run, with the state it answers from. */
 export type ProgramCall = { seen: Seen; file: string; args: readonly string[]; execOptions: ExecOptions | undefined };
+
+/** One provider's block of the written host file: its name, whether it is on, and whatever settings its plugin takes. */
+export type WrittenProvider = { enabled?: boolean; connectors?: unknown; key?: unknown; [setting: string]: unknown };
+
+/** The host file as onboard writes it, as far as the tests read it. */
+export type OnboardedHost = {
+  clones: Record<string, string>;
+  tickets: { capture?: boolean; cloneOrganisation?: unknown; dependencyEpic?: unknown; connectors?: unknown; pick?: unknown; plugins?: unknown; plan?: unknown; planner?: unknown; writer?: unknown; brief?: unknown; review?: unknown; linearKey?: unknown; terminal?: unknown;
+    providers: Record<string, WrittenProvider> };
+};

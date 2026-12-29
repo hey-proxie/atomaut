@@ -1,4 +1,5 @@
 import { TRUNK_WORKFLOW } from "../trunk/trunk-red.ts";
+import type { RunRow } from "../trunk/trunk-red.types.ts";
 import { reads } from "./code-host-reads.ts";
 import type { Run } from "./code-host-reads.types.ts";
 import type { FrontReading, PullSeatInput, QueueEntry, QueueEntryPosition, QueueSeat, RedStreakInput, RedStreakPage, RedStreakPagesInput, RedStreakRuns, SeatReading, StreakPageReading } from "./trunk-fix-jump.types.ts";
@@ -127,7 +128,7 @@ function judgeReadBack(mergeQueueEntry: QueueEntry | null, refusal: string | nul
  * @param args.error the seam a read failure is said through
  */
 export function readRedStreak({ repo, shas, run, error }: RedStreakInput): ReturnType<typeof redStreak> | null {
-  const runs: any[] = [];
+  const runs: RunRow[] = [];
   const pages = readPagesOrNull({ repo, shas, run, runs, error });
   if (pages === null) return null;
   if (pages !== undefined) return pages;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { PR_OPEN_ENV } from "./pr-open.ts";
@@ -13,8 +14,9 @@ test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one va
     defaultGh(["pr", "create"]);
     assert.equal(asked.length, 1);
     assert.deepEqual(asked[0].args, ["pr", "create"]);
-    assert.equal(asked[0].request.env[PR_OPEN_ENV], "1");
-    assert.equal(asked[0].request.inherit, true);
+    const request = present(asked[0].request, "the policy of the ask");
+    assert.equal(request.env?.[PR_OPEN_ENV], "1");
+    assert.equal(request.inherit, true);
     assert.equal(process.env[PR_OPEN_ENV], undefined, "the variable is on the child only, so the row's Acceptance command never inherits it");
   });
 });
@@ -23,7 +25,7 @@ test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one va
 function recordedAsks(): Ask[] {
   const asked: Ask[] = [];
   const base = createFakeCodeHost();
-  substituteCodeHost({ ...base, rows: { ...base.rows, runnerWith: (request: any) => (commandArguments: readonly string[]) => { asked.push({ request, args: commandArguments }); return ""; } } });
+  substituteCodeHost({ ...base, rows: { ...base.rows, runnerWith: (request) => (commandArguments: readonly string[]) => { asked.push({ request, args: commandArguments }); return ""; } } });
   return asked;
 }
 

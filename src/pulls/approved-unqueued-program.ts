@@ -10,7 +10,7 @@ export {UNQUEUED_MINUTES} from "../org-health.ts";
 import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "../ticket-port/approved-unqueued-reads.ts";
 import { isBrokenRed } from "./red-pr.ts";
 export type { MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
-import type { ApprovedSinceOptions, ArmedReadInput, CountsOfRowInput, EndBudgetRefusedDayInput, IncidentInput, ListingInput, MergedNodesInput, MergedPr, OpenPr, ParsedKey, PostApprovedUnqueuedInput, PostReadingInput, PostResult, PullRef, Reading, ReadingInput, ReadOnePr, RecordIncidentsInput, RepositoryP90, ReviewRead, Run, Unqueued, Unread, WriteRowCommentInput } from "./approved-unqueued.types.ts";
+import type { ApprovedSinceOptions, ArmedReadInput, CountsOfRowInput, EndBudgetRefusedDayInput, IncidentInput, ListedPr,ListingInput, MergedNodesInput, MergedPr, OpenPr, ParsedKey, PostApprovedUnqueuedInput, PostReadingInput, PostResult, PullRef, Reading, ReadingInput, ReadOnePr, RecordIncidentsInput, RepositoryP90, ReviewRead, Run, Unqueued, Unread, WriteRowCommentInput } from "./approved-unqueued.types.ts";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -404,7 +404,7 @@ async function loadRunDependencies() {
 }
 
 function openPullsAcross(repos: string[], run: Run): OpenPr[] {
-  return repos.flatMap((each) => (openPullsOf({ repo: each, fields: OPEN_FIELDS, run }) as any[]).map((pr) => ({ ...pr, repo: each })));
+  return repos.flatMap((each) => (openPullsOf({ repo: each, fields: OPEN_FIELDS, run }) as ListedPr[]).map((pr) => ({ ...pr, repo: each })));
 }
 
 function printDryRun({ prs, repos, now, run }: ReadingInput): void {

@@ -171,7 +171,7 @@ describe("the threshold follows the seat's model", () => {
 
 function assertPersistentClaimRefused(got: ReturnType<typeof claimRow>, { fake, watched }: ReturnType<typeof watchRowClaim>) {
   assert.equal(got.claimed, false);
-  assert.match(String((got as any).reason), /persistent/);
+  assert.match(String("reason" in got ? got.reason : undefined), /persistent/);
   assert.deepEqual(watched.calls.map((c) => c.op), ["readRestRow"], "one read of the row and nothing written");
   assert.equal(watched.calls[0].request.number, 3415, "the read is REST, of the row being claimed");
   assert.deepEqual(present(fake.rowsWorld.rows.get(3415), "the claimed row numbered 3415").labels, ["ready"], "and the row is as it was");

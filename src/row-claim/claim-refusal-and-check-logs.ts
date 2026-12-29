@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { appendJsonl, gitCommonDirectory } from "../pulls/merge-guard.ts";
-import type { CheckEntry, ConflictEntry, FailureReport, LandedError, RefusalLedgerWhere, RefusalText } from "./claim-refusal-and-check-logs.types.ts";
+import type { CheckEntry, ConflictEntry, FailureReport, LandedError, LoggedCheck,RefusalLedgerWhere, RefusalText } from "./claim-refusal-and-check-logs.types.ts";
 
 /**
  * Exit 4 means the command wrote something before it failed, so a caller must not read the row as untouched.
@@ -121,12 +121,12 @@ export function recordConflict(logPath: string, entry: ConflictEntry) {
  * @param key the tracker the row is in, the first one when empty
  * @returns the row's latest check, or `null` when none was logged
  */
-export function latestCheckFor(logPath: string, issueNumber: number, key: string = ""): Record<string, any> | null {
+export function latestCheckFor(logPath: string, issueNumber: number, key: string = ""): LoggedCheck | null {
   const text = readLogIfPresent(logPath);
   if (text === null) return null;
   const entries = text.split("\n").filter(Boolean).map((line) => JSON.parse(line))
     .filter((entry) => entry.kind === "check" && entry.issueNumber === issueNumber && (entry.tracker ?? "") === key);
-  return entries.length > 0 ? entries.at(-1) : null;
+  return entries.at(-1) ?? null;
 }
 
 function readLogIfPresent(logPath: string): string | null {

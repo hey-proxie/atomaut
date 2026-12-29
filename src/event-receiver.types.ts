@@ -76,3 +76,17 @@ export type RefusedStartCase = HeartbeatFiles & { directory: string; };
 
 /** Moves the test's clock. */
 export type SetClock = (next: Date) => void;
+
+/** The part of a check suite, check run or workflow run that is read. */
+export type CheckObject = { head_sha?: unknown; pull_requests?: ({ number?: unknown } | null)[] };
+
+/** A webhook's decoded body, as far as its subject is read from it. */
+export type WebhookPayload = {
+  number?: unknown;
+  pull_request?: { number?: unknown; head?: { sha?: unknown } };
+  issue?: { number?: unknown };
+  merge_group?: { head_sha?: unknown };
+  check_suite?: CheckObject;
+  check_run?: CheckObject;
+  workflow_run?: CheckObject;
+};

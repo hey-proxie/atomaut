@@ -3,8 +3,9 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { stateEntryPath } from "../host/host-config.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { DEFAULT_GRACE_MINUTES, parseCheck } from "./ruling-check.ts";
-import type { Ruling } from "./ruling-check.types.ts";
+import type { RecordLine, Ruling } from "./ruling-check.types.ts";
 import type { MainOptions, RecordRulingInput, RecordRulingResult, RecordText, RefusalInput, RulingRecord } from "./ruling-record.types.ts";
 
 export const RULINGS_FILE = "rulings.jsonl";
@@ -77,7 +78,7 @@ export function readRulings(stateDirectory: string): RulingRecord {
   return { status: "read", rulings: byId.values().toArray() };
 }
 
-function foldLine(byId: Map<string, any>, line: string): boolean {
+function foldLine(byId: Map<string, Ruling>, line: string): boolean {
   const entry = parseLine(line);
   if (entry === null) return false;
   foldInto(byId, entry);
@@ -88,7 +89,7 @@ function foldLine(byId: Map<string, any>, line: string): boolean {
  * @param byId the rulings read so far, by id
  * @param entry one parsed line of the record
  */
-function foldInto(byId: Map<string, any>, entry: any) {
+function foldInto(byId: Map<string, Ruling>, entry: RecordLine) {
   if (entry.event === undefined) {
     if (!byId.has(entry.id)) byId.set(entry.id, { id: entry.id, on: entry.on, by: entry.by, at: Date.parse(entry.at), checks: entry.check, grace: entry.grace,
       resolved: false, offeredAt: null });
@@ -103,20 +104,22 @@ function foldInto(byId: Map<string, any>, entry: any) {
 /**
  * @param line one line of the record, as text
  */
-function parseLine(line: string): any | null {
+function parseLine(line: string): RecordLine | null {
   try {
     const entry = JSON.parse(line);
-    return entry && typeof entry === "object" && typeof entry.id === "string" ? entry : null;
+    return isRecordLine(entry) ? entry : null;
   } catch {
     return null;
   }
 }
 
+const isRecordLine = (entry: unknown): entry is RecordLine => typeof entry === "object" && entry !== null && "id" in entry && typeof entry.id === "string";
+
 function readRecordText(stateDirectory: string): RecordText {
   try {
     return { status: "read", text: readFileSync(join(stateDirectory, RULINGS_FILE), "utf8") };
   } catch (error) {
-    return { status: (error as any)?.code === "ENOENT" ? "none" : "unreadable" };
+    return { status: thrownFields(error).code === "ENOENT" ? "none" : "unreadable" };
   }
 }
 

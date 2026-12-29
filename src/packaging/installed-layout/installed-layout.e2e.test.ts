@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 import { installedRuntimeOverrides, linkToolchain } from "../tool-copy/copied-tool-fixture.ts";
 import { runBounded } from "./bounded-install.test.support.ts";
 import type { EmptyRepositoryCache, InstalledProjectOptions, LockfileOverrides } from "./installed-layout.e2e.types.ts";
@@ -306,7 +307,7 @@ for (const row of STANDALONE_REFUSED) {
   test(`layout table, ${HOST_ENV} unset: the tool's own checkout run in ${row.where} still REFUSES naming the variable (#3039)`, () => {
     assert.throws(() => resolveHomeCheckout({ env: {}, toolDir: standaloneTool, beside: upThree(standaloneTool), cwd: row.cwd() }), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal);
-      assert.equal((error as any).field, HOST_ENV);
+      assert.equal(thrownFields(error).field, HOST_ENV);
       assert.ok(error.message.includes(PROJECT_FILE), error.message);
       return true;
     });
@@ -322,7 +323,7 @@ test("layout table, installed, run where no declaration is: REFUSES naming the f
   const bare = bareRepository();
   assert.throws(() => resolveHomeCheckout({ env: {}, toolDir: installedTool, beside: upThree(installedTool), cwd: bare }), (error: unknown) => {
     assert.ok(error instanceof ProjectDeclarationRefusal);
-    assert.equal((error as any).field, PROJECT_FILE);
+    assert.equal(thrownFields(error).field, PROJECT_FILE);
     assert.ok(error.message.includes(bare) && error.message.includes(PROJECT_FILE), error.message);
     return true;
   });

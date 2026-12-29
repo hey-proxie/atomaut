@@ -240,7 +240,7 @@ async function postThroughMessenger({ delivery, key, text, now }: PostThroughMes
  * @param ledger the ledger the post went through
  * @param key the key of the day's post
  */
-function sentLine(ledger: ReturnType<typeof createLedger>, key: string): Record<string, any> | undefined {
+function sentLine(ledger: ReturnType<typeof createLedger>, key: string): Record<string, unknown> | undefined {
   return ledger.read().findLast((line) => line.key === key && line.status === "sent");
 }
 

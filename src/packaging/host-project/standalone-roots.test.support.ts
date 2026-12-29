@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import type { LaneRow, Module } from "./standalone-roots.types.ts";
+import type { LaneRow, Module, TypedModule } from "./standalone-roots.types.ts";
 
 const scratchDirectories: string[] = [];
 
@@ -74,19 +74,22 @@ export function rootListing(repository: string): string {
   return readdirSync(repository, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `100644 blob ${"0".repeat(40)}\t${entry.name}\n`).join("");
 }
 
+/** `module` as the list holds it, its `read` checked against what its `load` answers. */
+const typedModule = <Loaded>(module: TypedModule<Loaded>): Module => module;
+
 export const MODULES: Module[] = [
-  { name: "board-data ROOT", file: "board/board-data.ts", load: () => import("../../board/board-data.ts"), read: (m) => m.ROOT,
-    expectedInFixture: (checkout) => checkout, expectedInTree: ({ repository }) => repository },
-  { name: "lane-ownership loadLanes()", file: "ownership/lane-ownership.ts", load: () => import("../../ownership/lane-ownership.ts"), read: (m) => m.loadLanes()?.lanes.map((row: LaneRow) => row.lane),
-    expectedInFixture: () => ["fixture-lane"], expectedInTree: ({ repository }) => JSON.parse(readFileSync(join(repository, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: LaneRow) => entry.lane) },
-  { name: "owned-path-signoff loadFacts()", file: "ownership/owned-path-signoff.ts", load: () => import("../../ownership/owned-path-signoff.ts"), read: (m) => m.loadFacts()?.owned ?? null,
-    expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: ({ repository }) => ownedFactsOf(repository) },
-  { name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", load: () => import("../../specs/region-paths.ts"), read: (m) => m.rootFilesOnMain().files.has("FIXTURE-ROOT-FILE.md"),
-    expectedInFixture: () => true, expectedInTree: () => false },
-  { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board/board-snapshot-scope.ts", load: () => import("../../board/board-snapshot-scope.ts"), read: (m) => m.SNAPSHOT_DIR,
-    expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: ({ snapshotDirectory }) => snapshotDirectory },
-  { name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", load: () => import("../../host-units/shipped-unit-texts-and-declarations.ts"), read: (m) => m.REPO_ROOT,
-    expectedInFixture: (checkout) => checkout, expectedInTree: ({ repository }) => repository },
+  typedModule({ name: "board-data ROOT", file: "board/board-data.ts", load: () => import("../../board/board-data.ts"), read: (m) => m.ROOT,
+    expectedInFixture: (checkout) => checkout, expectedInTree: ({ repository }) => repository }),
+  typedModule({ name: "lane-ownership loadLanes()", file: "ownership/lane-ownership.ts", load: () => import("../../ownership/lane-ownership.ts"), read: (m) => m.loadLanes()?.lanes.map((row: LaneRow) => row.lane),
+    expectedInFixture: () => ["fixture-lane"], expectedInTree: ({ repository }) => JSON.parse(readFileSync(join(repository, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: LaneRow) => entry.lane) }),
+  typedModule({ name: "owned-path-signoff loadFacts()", file: "ownership/owned-path-signoff.ts", load: () => import("../../ownership/owned-path-signoff.ts"), read: (m) => m.loadFacts()?.owned ?? null,
+    expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: ({ repository }) => ownedFactsOf(repository) }),
+  typedModule({ name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", load: () => import("../../specs/region-paths.ts"), read: (m) => m.rootFilesOnMain().files.has("FIXTURE-ROOT-FILE.md"),
+    expectedInFixture: () => true, expectedInTree: () => false }),
+  typedModule({ name: "board-snapshot-scope SNAPSHOT_DIR", file: "board/board-snapshot-scope.ts", load: () => import("../../board/board-snapshot-scope.ts"), read: (m) => m.SNAPSHOT_DIR,
+    expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: ({ snapshotDirectory }) => snapshotDirectory }),
+  typedModule({ name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", load: () => import("../../host-units/shipped-unit-texts-and-declarations.ts"), read: (m) => m.REPO_ROOT,
+    expectedInFixture: (checkout) => checkout, expectedInTree: ({ repository }) => repository }),
 ];
 
 /**

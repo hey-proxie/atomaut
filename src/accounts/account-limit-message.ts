@@ -9,7 +9,7 @@
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
-import type { ReplyText, ResetWords, SaidLine, SpentAllowance, TranscriptEntry, WallClock, WallDate } from "./account-limit-message.types.ts";
+import type { ContentBlock, ReplyText, ResetWords, SaidLine, SpentAllowance, TranscriptEntry, WallClock, WallDate } from "./account-limit-message.types.ts";
 
 /**
  * The line Claude Code writes as the session's own reply when the allowance is spent. MEASURED in the host's transcripts, two forms and one qualifier:
@@ -87,7 +87,7 @@ function resetWordsOf(text: string): ResetWords | null {
 function resetAtOrNull(reset: ResetWords, writtenAt: number): number | null {
   try {
     return resetInstant(reset, writtenAt);
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;
   }
@@ -180,7 +180,7 @@ function saidOn(line: string): SaidLine | null {
   if (entry === null || isNotConversation(entry)) return null;
   const content = entry.message?.content;
   const text = typeof content === "string" ? content
-    : (Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).join("") : "");
+    : (Array.isArray(content) ? content.map((c: ContentBlock | null) => (c?.type === "text" ? c.text : "")).join("") : "");
   return { role: entry.type, text, at: Date.parse(String(entry.timestamp)) };
 }
 

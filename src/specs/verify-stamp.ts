@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+
+import { thrownFields } from "../lib/thrown.ts";
 /** Kept for the packaging test support, which imports the type from here; the type lives in verify-stamp.types.ts. */
 export type { VerifyReading } from "./verify-stamp.types.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -57,8 +59,8 @@ function packageJsonText(directory: string, read: ManifestReader): string | null
   try {
     return read(join(directory, "package.json"), "utf8");
   } catch (error) {
-    if ((error as any)?.code === "ENOENT") return null;
-    throw new Error(`${join(directory, "package.json")} cannot be read: ${(error as any)?.message ?? error}`, { cause: error });
+    if (thrownFields(error).code === "ENOENT") return null;
+    throw new Error(`${join(directory, "package.json")} cannot be read: ${thrownFields(error).message ?? error}`, { cause: error });
   }
 }
 

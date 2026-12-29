@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
+import type { Readers, Repository } from "../../dora/index.types.ts";
+import { present } from "../../lib/present.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { dora, DORA_METRICS, LOOKBACK_DAYS, measureRepository, metricState, MIN_RELEASES_FOR_A_RATE, NEVER_PUBLISHED, renderDora } from "../../readings/dora.ts";
-import type { Any } from "../index.types.ts";
+import type { RepositoryReading } from "../../readings/dora.types.ts";
 import type { CommitRange, MergedSince, PullRequestFixture, ReleaseFixture, World } from "./dora-report.types.ts";
 
 const NOW = Date.parse("2026-10-03T12:00:00Z");
@@ -20,14 +22,14 @@ const EMPTY_WORLD = { releases: [], prs: [], regressions: [], history: [] };
  * The history is linear, so `ahead` means base comes earlier in it than head.
  * @param worlds each fixture repository's world, by its name
  */
-function readersOf(worlds: Record<string, World>) {
-  const world = (repository: Any) => worlds[repository.repo];
+function readersOf(worlds: Record<string, World>): Readers {
+  const world = (repository: Repository) => worlds[repository.repo];
   return {
-    releases: (repository: Any) => world(repository).releases,
-    mergedPrs: (repository: Any, { since }: MergedSince) =>
+    releases: (repository: Repository) => world(repository).releases,
+    mergedPrs: (repository: Repository, { since }: MergedSince) =>
       world(repository).prs?.filter((pr) => since === null || Date.parse(pr.mergedAt) >= Date.parse(since)) ?? null,
-    regressions: (repository: Any) => world(repository).regressions,
-    range: (repository: Any, { base, head }: CommitRange) => {
+    regressions: (repository: Repository) => world(repository).regressions,
+    range: (repository: Repository, { base, head }: CommitRange) => {
       const history = world(repository).history;
       const [baseIndex, headIndex] = [history.indexOf(base), history.indexOf(head)];
       if (baseIndex < 0 || headIndex < 0) return null;
@@ -37,11 +39,11 @@ function readersOf(worlds: Record<string, World>) {
 }
 
 const release = ({ id, publishedAt, commit, deprecated = false }: ReleaseFixture) => ({ id, publishedAt: at(publishedAt), commit, deprecated });
-const pr = ({ number, mergedAt, mergeCommit, paths }: PullRequestFixture) => ({ number, mergedAt: at(mergedAt), mergeCommit, paths });
+const pr = ({ number, mergedAt, mergeCommit, paths }: PullRequestFixture) => ({ number, mergedAt: at(mergedAt), mergeCommit, paths, body: null });
 
-const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
-const TOOL = { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["lib/"] };
-const FRESH = { repo: "acme/fresh", release: { kind: "tag" }, releasablePaths: ["lib/"] };
+const WIDGETS: Repository = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
+const TOOL: Repository = { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["lib/"] };
+const FRESH: Repository = { repo: "acme/fresh", release: { kind: "tag" }, releasablePaths: ["lib/"] };
 
 /**
  * npm: six releases, one of them a BACKPORT cut from an old commit after a newer change merged. History (oldest first): m1 m2 m8 m3 m5 m6 m7 m4.
@@ -94,18 +96,18 @@ const FRESH_WORLD: World = {
 };
 
 const WORLDS = { "acme/widgets": WIDGETS_WORLD, "acme/tool": TOOL_WORLD, "acme/fresh": FRESH_WORLD };
-const REPORT = dora({ repositories: [WIDGETS, TOOL, FRESH] as Any, readers: readersOf(WORLDS) as Any, now: NOW });
-const reading = (repository: string): Any => REPORT.repositories.find((r) => r.repo === repository);
+const REPORT = dora({ repositories: [WIDGETS, TOOL, FRESH], readers: readersOf(WORLDS), now: NOW });
+const reading = (repository: string) => present(REPORT.repositories.find((r) => r.repo === repository), `the reading of ${repository}`);
 
 test("POSITIVE CONTROL: the fixture world has releases, merged changes and regressions to count", () => {
   assert.ok((WIDGETS_WORLD.releases ?? []).length === 6 && (WIDGETS_WORLD.prs ?? []).length === 8 && (WIDGETS_WORLD.regressions ?? []).length === 4);
   assert.ok((TOOL_WORLD.releases ?? []).length > 0 && (TOOL_WORLD.prs ?? []).length > 0);
   assert.equal(LOOKBACK_DAYS, 14);
-  assert.deepEqual(REPORT.repositories.map((r: Any) => r.status), ["read", "read", "no release yet"]);
+  assert.deepEqual(REPORT.repositories.map((r) => r.status), ["read", "read", "no release yet"]);
 });
 
 test("deployment frequency counts releases per UTC day, and names the days a releasable change merged and nothing shipped", () => {
-  const frequency = reading("acme/widgets").deploymentFrequency;
+  const frequency = present(reading("acme/widgets").deploymentFrequency, "the deploymentFrequency block");
   assert.equal(frequency.value, 6);
   const shipped = Object.fromEntries(Object.entries(frequency.perDay).filter(([, n]) => (n as number) > 0));
   assert.deepEqual(shipped, { "2026-09-25": 1, "2026-09-28": 1, "2026-09-29": 1, "2026-09-30": 1, "2026-10-01": 1, "2026-10-02": 1 });
@@ -114,7 +116,7 @@ test("deployment frequency counts releases per UTC day, and names the days a rel
 });
 
 test("lead time is by ANCESTRY: a release published after a change that does not contain it does not count, and an unreleased merge appears with its age", () => {
-  const lead = reading("acme/widgets").leadTime;
+  const lead = present(reading("acme/widgets").leadTime, "the leadTime block");
   assert.equal(lead.changes, 7);
   assert.equal(lead.medianMinutes, 480);
   assert.equal(lead.maxMinutes, 1560);
@@ -126,8 +128,8 @@ test("lead time is by ANCESTRY: a release published after a change that does not
 test("ancestry is asked once per RELEASE, never once per change (a call per change took 3m49s for one real repository inside the gate's tick)", () => {
   const heads: string[] = [];
   const base = readersOf(WORLDS);
-  const counting = { ...base, range: (repository: Any, query: Any) => { heads.push(query.head); return base.range(repository, query); } };
-  const measured = measureRepository(WIDGETS as Any, counting as Any, { now: NOW });
+  const counting = { ...base, range: (repository: Repository, query: CommitRange) => { heads.push(query.head); return base.range(repository, query); } };
+  const measured = measureRepository(WIDGETS, counting, { now: NOW });
   assert.equal(measured.leadTime?.changes, 7);
   assert.ok(heads.length > 0 && heads.length <= 6, `${heads.length} range calls for 6 releases and 7 changes`);
   assert.equal(new Set(heads).size, heads.length, "no release was asked twice");
@@ -140,13 +142,13 @@ test("MUTATION CONTROL: a change the only (older-commit) release does not contai
     prs: [pr({ number: 15, mergedAt: "09-30T08:00", mergeCommit: "m6", paths: ["src/e.ts"] })],
     regressions: [],
   };
-  const lead = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": onlyTheBackport }) as Any, { now: NOW }).leadTime as Any;
+  const lead = present(measureRepository(WIDGETS, readersOf({ "acme/widgets": onlyTheBackport }), { now: NOW }).leadTime, "the leadTime block");
   assert.equal(lead.unreleased, 1, "the only release is older than the change in the history, so the change is UNRELEASED");
   assert.equal(lead.medianMinutes, (NOW - Date.parse(at("09-30T08:00"))) / 60_000, "its current age (3d04h = 4560 minutes), not the 240 a time-only reading gives");
 });
 
 test("a change merged after the only release is unreleased and keeps ageing (the tag-only repository)", () => {
-  const lead = reading("acme/tool").leadTime;
+  const lead = present(reading("acme/tool").leadTime, "the leadTime block");
   assert.equal(lead.changes, 2, "#31 touched README.md only and is not a releasable change");
   assert.equal(lead.unreleased, 1);
   assert.equal(lead.oldestUnreleasedMinutes, 5700, "09-29T13:00 to 10-03T12:00 is 3d23h");
@@ -163,9 +165,9 @@ test("a repository with no release prints `no release yet` with the age of its o
 });
 
 test("change failure rate: deprecated, or followed within 24 hours by a release that closes a regression; the caveat is printed under 5 releases", () => {
-  const failure = reading("acme/widgets").changeFailure;
+  const failure = present(reading("acme/widgets").changeFailure, "the changeFailure block");
   assert.deepEqual([failure.failed, failure.releases, failure.value, failure.fewReleases], [2, 6, 33, false], "1.0.0 deprecated, 1.0.1 followed by 1.0.2 (the fix for #20) 21h later");
-  const small = reading("acme/tool").changeFailure;
+  const small = present(reading("acme/tool").changeFailure, "the changeFailure block");
   assert.deepEqual([small.value, small.releases, small.fewReleases], [0, 1, true]);
   const text = renderDora(REPORT).join("\n");
   assert.match(text, /Change failure rate: 0% \(0 of 1 releases\); ONLY 1 release, fewer than 5: a count of events, not a trend/);
@@ -174,11 +176,11 @@ test("change failure rate: deprecated, or followed within 24 hours by a release 
 });
 
 test("time to restore: opening of the row to the release that closes it; an open row at its current age; a hand-closed row is named and not measured", () => {
-  const restore = reading("acme/widgets").restore;
+  const restore = present(reading("acme/widgets").restore, "the restore block");
   assert.deepEqual([restore.value, restore.maxMinutes, restore.rows, restore.unrestored, restore.unattributed], [1380, 1560, 2, 1, 1]);
 });
 
-const metricNamed = (id: string) => DORA_METRICS.find((metric) => metric.id === id) as Any;
+const metricNamed = (id: string) => present(DORA_METRICS.find((metric) => metric.id === id), `the metric ${id}`);
 
 test("a metric with nothing to measure is UNDEFINED and never 0", () => {
   const tool = reading("acme/tool");
@@ -188,29 +190,29 @@ test("a metric with nothing to measure is UNDEFINED and never 0", () => {
 });
 
 test("an unreadable registry is `unknown` and never 0, and one refused source does not hide the others", () => {
-  const down = dora({ repositories: [WIDGETS] as Any, readers: readersOf({ "acme/widgets": { ...WIDGETS_WORLD, releases: null } }) as Any, now: NOW });
+  const down = dora({ repositories: [WIDGETS], readers: readersOf({ "acme/widgets": { ...WIDGETS_WORLD, releases: null } }), now: NOW });
   assert.equal(down.repositories[0].status, "unknown");
   assert.ok(DORA_METRICS.length > 0 && DORA_METRICS.every((metric) => metricState(down.repositories[0], metric).state === "unknown"), "no number at all, not zeros");
   assert.match(renderDora(down).join("\n"), /acme\/widgets: unknown -- its releases could not be read\. Not 0: nothing was measured\./);
-  const noRegressions = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": { ...WIDGETS_WORLD, regressions: null } }) as Any, { now: NOW });
+  const noRegressions = measureRepository(WIDGETS, readersOf({ "acme/widgets": { ...WIDGETS_WORLD, regressions: null } }), { now: NOW });
   assert.equal(noRegressions.deploymentFrequency?.value, 6, "the registry was read");
   assert.equal(noRegressions.changeFailure, null, "a rate without the regression list would undercount failures, so it is unknown");
   assert.equal(noRegressions.restore, null);
   const throwing = { ...readersOf(WORLDS), releases: () => { throw new Error("HTTP 503"); } };
-  assert.equal(dora({ repositories: [WIDGETS] as Any, readers: throwing as Any, now: NOW }).repositories[0].status, "unknown");
+  assert.equal(dora({ repositories: [WIDGETS], readers: throwing, now: NOW }).repositories[0].status, "unknown");
 });
 
 test("an unreadable ancestry is `unknown`, never `unreleased`", () => {
   const readers = { ...readersOf(WORLDS), range: () => null };
-  const measured = measureRepository(WIDGETS as Any, readers as Any, { now: NOW });
+  const measured = measureRepository(WIDGETS, readers, { now: NOW });
   assert.equal(measured.leadTime, null);
   assert.match(measured.reasons.leadTime, /ancestry of #\d+ could not be read/);
   assert.equal(measured.deploymentFrequency?.value, 6, "and deployment frequency, which needs no ancestry, is still read");
 });
 
 const neverPublished = () => { throw Object.assign(new Error("HTTP 404"), { code: NEVER_PUBLISHED }); };
-const UNPUBLISHED = { repo: "acme/unpublished", release: { kind: "npm", package: "@acme/unpublished" }, releasablePaths: ["lib/"] };
-const fresh = (repository: Any, readers: Any) => dora({ repositories: [repository], readers, now: NOW }).repositories[0];
+const UNPUBLISHED: Repository = { repo: "acme/unpublished", release: { kind: "npm", package: "@acme/unpublished" }, releasablePaths: ["lib/"] };
+const fresh = (repository: Repository, readers: Readers) => dora({ repositories: [repository], readers, now: NOW }).repositories[0];
 
 test("an npm package the registry answers 404 for is `no release yet`, with the age of its oldest unreleased merge (#3171)", () => {
   const readers = { ...readersOf({ "acme/unpublished": FRESH_WORLD }), releases: neverPublished };
@@ -218,10 +220,10 @@ test("an npm package the registry answers 404 for is `no release yet`, with the 
   assert.equal(measured.status, "no release yet");
   assert.equal(measured.reason, null);
   assert.equal(measured.oldestUnreleasedMinutes, 2 * 24 * 60, "the older merge, #40, is two days old");
-  assert.match(renderDora({ date: "2026-10-03", now: NOW, repositories: [measured] } as Any).join("\n"), /- acme\/unpublished: no release yet; oldest unreleased merge is 2d00h old/);
+  assert.match(renderDora({ date: "2026-10-03", now: NOW, repositories: [measured] }).join("\n"), /- acme\/unpublished: no release yet; oldest unreleased merge is 2d00h old/);
 });
 
-function assertNoReleaseYet(measured: Any, repository: string): void {
+function assertNoReleaseYet(measured: RepositoryReading, repository: string): void {
   assert.equal(measured.status, "no release yet", repository);
   assert.equal(measured.oldestUnreleasedMinutes, null);
 }
@@ -230,7 +232,7 @@ test("a repository with no release and no merged pull request is `no release yet
   for (const repository of [FRESH, WIDGETS, UNPUBLISHED]) {
     assertNoReleaseYet(fresh(repository, readersOf({ [repository.repo]: EMPTY_WORLD })), repository.repo);
   }
-  const printed = renderDora(dora({ repositories: [FRESH] as Any, readers: readersOf({ "acme/fresh": EMPTY_WORLD }) as Any, now: NOW })).join("\n");
+  const printed = renderDora(dora({ repositories: [FRESH], readers: readersOf({ "acme/fresh": EMPTY_WORLD }), now: NOW })).join("\n");
   assert.match(printed, /acme\/fresh: no release yet/);
   assert.doesNotMatch(printed.split("\n").filter((line) => line.startsWith("- ")).join("\n"), /unknown/, "the head names the word; no repository's own line may");
 });
@@ -254,9 +256,9 @@ test("the reading says which npm package it reads, ONE per repository, and print
   const printed = renderDora(REPORT).join("\n");
   assert.match(printed, /npm releases are read from ONE package per repository .*: acme\/widgets reads `widgets`$/m);
   assert.doesNotMatch(printed, /acme\/tool reads/);
-  const none = renderDora(dora({ repositories: [TOOL] as Any, readers: readersOf(WORLDS) as Any, now: NOW })).join("\n");
+  const none = renderDora(dora({ repositories: [TOOL], readers: readersOf(WORLDS), now: NOW })).join("\n");
   assert.doesNotMatch(none, /ONE package/, "no npm repository, no line");
-  const unreadable = dora({ repositories: [WIDGETS] as Any, readers: readersOf({ "acme/widgets": { ...WIDGETS_WORLD, releases: null } }) as Any, now: NOW });
+  const unreadable = dora({ repositories: [WIDGETS], readers: readersOf({ "acme/widgets": { ...WIDGETS_WORLD, releases: null } }), now: NOW });
   assert.match(renderDora(unreadable).join("\n"), /acme\/widgets reads `widgets`/, "an unknown repository still names what it could not read");
 });
 
@@ -275,7 +277,7 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
   assert.deepEqual(parseProjectDeclaration(JSON.stringify({ ...base, dora: [entry, { ...entry, repo: "acme/tool", release: { kind: "tag" } }] }), "fixture").dora,
     [entry, { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["src/"] }]);
   const refusedFor = (dora: unknown, field: string) => {
-    assert.throws(() => parseProjectDeclaration(JSON.stringify({ ...base, dora }), "fixture"), (error: Any) => error instanceof ProjectDeclarationRefusal && (error as any).field === field, field);
+    assert.throws(() => parseProjectDeclaration(JSON.stringify({ ...base, dora }), "fixture"), (error: unknown) => error instanceof ProjectDeclarationRefusal && error.field === field, field);
   };
   refusedFor("acme/widgets", "dora");
   refusedFor([{ ...entry, repo: "widgets" }], "dora[0].repo");
@@ -287,13 +289,32 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
 });
 
 test("`atomaut dora` is a command", () => {
-  assert.equal((COMMANDS as Any).dora, "commands/readings/dora-cli.ts");
+  assert.equal(COMMANDS.dora, "commands/readings/dora-cli.ts");
 });
 
+/**
+ * `reading` as a saved report may hold it, with `ancestry` in the field.
+ * @param reading the reading to copy
+ * @param ancestry what the copy's field holds
+ */
+const withAncestry = (reading: RepositoryReading, ancestry: unknown): RepositoryReading => {
+  const copy = { ...reading };
+  Reflect.set(copy, "ancestry", ancestry);
+  return copy;
+};
+
+/** `reading` as a report saved before the field holds it. */
+const withoutAncestry = (reading: RepositoryReading): RepositoryReading => {
+  const copy = { ...reading };
+  Reflect.deleteProperty(copy, "ancestry");
+  return copy;
+};
+
 test("the line naming github as the ancestry's source is printed for a reading that says so, and not for `null` or a report saved before the field", () => {
-  const unknown = { repo: "acme/widgets", status: "unknown", reason: "refused" };
-  const read = dora({ repositories: [FRESH] as Any, readers: readersOf({ "acme/fresh": EMPTY_WORLD }) as Any, now: NOW }).repositories[0];
-  const linesOf = (reading: object) => renderDora({ date: "2026-10-03", now: NOW, repositories: [reading] } as Any).filter((line) => line.includes("Ancestry read from"));
+  const unknown = fresh(WIDGETS, { ...readersOf(WORLDS), releases: boom, mergedPrs: boom });
+  assert.equal(unknown.status, "unknown");
+  const read = dora({ repositories: [FRESH], readers: readersOf({ "acme/fresh": EMPTY_WORLD }), now: NOW }).repositories[0];
+  const linesOf = (reading: RepositoryReading) => renderDora({ date: "2026-10-03", now: NOW, repositories: [reading] }).filter((line) => line.includes("Ancestry read from"));
   assert.deepEqual(linesOf({ ...read, ancestry: "github compare (no clone)" }), ["  Ancestry read from github compare (no clone)"]);
-  assert.deepEqual([linesOf({ ...read, ancestry: null }), linesOf({ ...read, ancestry: undefined }), linesOf(unknown)], [[], [], []]);
+  assert.deepEqual([linesOf(withAncestry(read, null)), linesOf(withAncestry(read, undefined)), linesOf(withoutAncestry(unknown))], [[], [], []]);
 });

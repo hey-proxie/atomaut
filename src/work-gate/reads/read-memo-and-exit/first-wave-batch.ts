@@ -4,8 +4,8 @@ import { rows } from "../../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";
 import type { GhRunInRepository, LineSink } from "../../index.types.ts";
 import type {
-  AskTogetherInput, BatchAnswer, BatchRunner, DerivedCalls, FailedBatchAnswer, FirstWaveOptions, FoldedCalls, OpenRowsList, ReadCall, RunReader, TopLevelWords, WholeOpenList,
-} from "./first-wave-batch.types.ts";
+  AskTogetherInput, BatchAnswer, BatchRunner, DerivedCalls, FailedBatchAnswer, FirstWaveOptions, FoldedCalls, ListedRow,
+OpenRowsList, ReadCall, RunReader, TopLevelWords, WholeOpenList, } from "./first-wave-batch.types.ts";
 import { defaultRun } from "./gh-runs.ts";
 import { GH_READ_TIMEOUT_MS } from "./gh-spawn.ts";
 import { OPEN_ROWS_LIMIT } from "./open-rows-reads.ts";
@@ -173,10 +173,10 @@ function answerFromOpenRows(whole: string, { label, limit, fields }: OpenRowsLis
   if (!parsed.ok) return undefined;
   const rows = parsed.value;
   if (!Array.isArray(rows) || rows.length >= OPEN_ROWS_LIMIT) return undefined;
-  const hasLabel = (row: any) => Array.isArray(row?.labels) && row.labels.some((rowLabel: any) => rowLabel?.name === label);
+  const hasLabel = (row: ListedRow) => Array.isArray(row?.labels) && row.labels.some((rowLabel) => rowLabel?.name === label);
   const matched = rows.filter(hasLabel);
   if (matched.length > limit) return undefined;
-  const node = (row: any) => Object.fromEntries(fields.map((field) => [field, field === "labels" ? { nodes: row.labels } : row[field]]));
+  const node = (row: ListedRow) => Object.fromEntries(fields.map((field) => [field, field === "labels" ? { nodes: row.labels } : row[field]]));
   return JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: matched.map(node) } } } });
 }
 

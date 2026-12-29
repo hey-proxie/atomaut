@@ -17,13 +17,13 @@ const CALM_ROW = 4046;
 const CONTROL_ROW = 4047;
 const FIRST_SENTENCE = "No one watches this session live.";
 
-const claimed = (row: any): any => ({ row, branch: `agent/x-${row}`, worktree: `/home/agent/repos/wt-${row}` });
-const readyOrder = (row: any) => ({ session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${row}`,
+const claimed = (row: number) => ({ row, branch: `agent/x-${row}`, worktree: `/home/agent/repos/wt-${row}`, launchDir: `/home/agent/repos/wt-${row}` });
+const readyOrder = (row: number) => ({ session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${row}`,
   title: "A title", prompt: `Ready row #${row} is unclaimed.` });
-const occurrences = (text: any) => text.split(FIRST_SENTENCE).length - 1;
+const occurrences = (text: string) => text.split(FIRST_SENTENCE).length - 1;
 
 
-const same = (text: any, row: any) => text.replaceAll(String(row), "<row>");
+const same = (text: string, row: number) => text.replaceAll(String(row), "<row>");
 
 test("#4070 row 4048 is calm and row 4047 is control; the same on a second call; a spread of rows uses both arms", () => {
   assert.equal(armOf(CALM_ROW), ARM.CALM);
@@ -48,7 +48,7 @@ test("#4070 the calm paragraph ends a calm spawned preamble, appears once, and a
 test("#4070 the paragraph reaches no standing seat's first order and no follow-up, in either arm", () => {
   const standing = addressed(readyOrder(CALM_ROW), "worker-capture", { engineers: ["worker-capture"] });
   assert.equal(occurrences(standing), 0, "a standing seat's first order is not a new per-row worker's");
-  const followUp = (row: any) => addressed({ ...readyOrder(row), cause: "pr-checks-failing" }, `worker-${row}`, { followUp: true, orderId: `wake:worker-${row}:${AT}` });
+  const followUp = (row: number) => addressed({ ...readyOrder(row), cause: "pr-checks-failing" }, `worker-${row}`, { followUp: true, orderId: `wake:worker-${row}:${AT}` });
   const [calm, control] = [followUp(CALM_ROW), followUp(CONTROL_ROW)];
   assert.equal(occurrences(calm), 0);
   assert.equal(calm.replaceAll(String(CALM_ROW), "<row>"), control.replaceAll(String(CONTROL_ROW), "<row>"), "neither arm's follow-up orders change");

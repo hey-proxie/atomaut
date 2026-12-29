@@ -25,7 +25,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import type { BlockingNumber, ClaimedReader, ConnectionPage, GhForFixture, LabelName, PullFile } from "./claimed-region-overlap.types.ts";
+import type { ClaimedReader, ClaimedRowFixture, ConnectionPage, GhForFixture } from "./claimed-region-overlap.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "claimed-region-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -93,7 +93,7 @@ const claimedRow = (number: number, files: string[], { blockedBy = [] as number[
  * @param options the page state
  * @param options.hasNextPage whether a further page exists
  */
-const connection = (rows: any[], { hasNextPage = false }: ConnectionPage = {}) => JSON.stringify({ data: { repository: { issues: {
+const connection = (rows: ClaimedRowFixture[], { hasNextPage = false }: ConnectionPage = {}) => JSON.stringify({ data: { repository: { issues: {
   pageInfo: { hasNextPage, endCursor: hasNextPage ? "cursor" : null },
   nodes: rows.map((row) => ({ number: row.number, body: row.body, labels: { nodes: row.labels }, blockedBy: row.blockedBy })),
 } } } });
@@ -118,10 +118,10 @@ function ghFor({ own, claimedRows, prs = [], claimedRefused = false }: GhForFixt
   world.repo = TRACKER;
   world.rows.set(own.number, fakeRow(world, own.number, { title: "A row", body: rowBody(...own.region), labels: [] }));
   for (const row of claimedRows) {
-    world.rows.set(row.number, fakeRow(world, row.number, { body: row.body, labels: row.labels.map((label: LabelName) => label.name), blockedBy: row.blockedBy.nodes.map((node: BlockingNumber) => node.number) }));
+    world.rows.set(row.number, fakeRow(world, row.number, { body: row.body, labels: row.labels.map((label) => label.name), blockedBy: row.blockedBy.nodes.map((node) => node.number) }));
   }
-  world.rules.otherRepos.set(AGENT_ORG.repo, new Map(prs.map((pr: any) => [pr.number, { number: pr.number, body: pr.body, headRefName: pr.headRefName, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null,
-    createdAt: "2026-10-04T00:00:00Z", comments: [], files: pr.files.map((file: PullFile) => file.path) }])));
+  world.rules.otherRepos.set(AGENT_ORG.repo, new Map(prs.map((pr) => [pr.number, { number: pr.number, body: pr.body, headRefName: pr.headRefName, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null,
+    createdAt: "2026-10-04T00:00:00Z", comments: [], files: pr.files.map((file) => file.path) }])));
   if (claimedRefused) world.failures.set("readClaimedRows", new Error("gh: rate limited"));
   return host;
 }

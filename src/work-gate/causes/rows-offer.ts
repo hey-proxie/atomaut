@@ -1,3 +1,5 @@
+import type { RawWaitRow } from "../../holds/wait-condition.types.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 import { newestLabeller } from "../cause-parts/emergency-priority-reading.ts";
 import type { GhRun } from "../index.types.ts";
 import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
@@ -16,7 +18,7 @@ export { productRegionsOf, rowKind } from "../cause-parts/product-share-floor.ts
  * @param rows the Ready rows
  * @param run runs a tracker command and returns its text
  */
-export function readChairmanPriority(rows: any[], run: GhRun = defaultRun): ChairmanReading {
+export function readChairmanPriority(rows: RawWaitRow[], run: GhRun = defaultRun): ChairmanReading {
   const chairmanRows = new Set<number>();
   const ignored: ChairmanIgnored[] = [];
   const unread: number[] = [];
@@ -39,8 +41,8 @@ function recordChairmanRow(number: number, run: GhRun, { chairmanRows, ignored, 
 function chairmanLabelOrUnread(number: number, run: GhRun): ChairmanLabeller | null {
   try {
     return { actor: newestLabeller(number, run) };
-  } catch (error: any) {
-    process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(error?.message ?? error).split("\n", 1)[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
+  } catch (error) {
+    process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
     return null;
   }
 }

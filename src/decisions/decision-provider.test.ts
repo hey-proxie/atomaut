@@ -12,7 +12,7 @@ import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { decide, decisionLogPathFrom, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
-import type { AnsweredDecision, DecisionDependencies, FetchCall, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
+import type { AnsweredDecision, DecisionDependencies, FetchCall, LoggedLine, ProviderReply, Question, RigOptions, SentInit } from "./decision-provider.types.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
@@ -271,7 +271,7 @@ function rig(options: RigOptions = {}) {
 
 function fakeFetch(canned: ProviderReply) {
   const calls: FetchCall[] = [];
-  const function_ = (async (url: string, init: any) => {
+  const function_ = (async (url: string, init: SentInit) => {
     calls.push({ url, init });
     if (canned.throws) throw new Error("connection refused");
     if (canned.hangs) return new Promise(() => {});
@@ -338,8 +338,8 @@ test("recordOutcome appends the eventual outcome under the same id; without a lo
   assert.equal(lost.length, 1);
 });
 
-const asBeforeTheChange = (lines: any[]) => lines.map(({ outcome, ...rest }) => (rest.answers === undefined ? { outcome, ...rest } : rest));
-const withoutOutcome = (lines: any[]) => lines.filter((entry) => entry.outcome === undefined);
+const asBeforeTheChange = (lines: LoggedLine[]) => lines.map(({ outcome, ...rest }) => (rest.answers === undefined ? { outcome, ...rest } : rest));
+const withoutOutcome = (lines: LoggedLine[]) => lines.filter((entry) => entry.outcome === undefined);
 
 test("a routing is ONE counted decision and no line of it reads outcome None: the request line says asked, and the outcome beside it closes it", async () => {
   const rigged = rig({ triage: JEV, switches: ON });

@@ -27,7 +27,7 @@ const refusedField = (extra: Record<string, unknown>): string | undefined => {
   const thrown = thrownBy(extra);
   if (thrown === null) return undefined;
   assert.ok(thrown.error instanceof HostConfigRefusal, `a refusal, not a crash: ${String(thrown.error)}`);
-  return (thrown.error as any).field;
+  return thrown.error.field;
 };
 
 test("#3443 (5): `toolVersion` is `latest` or one release tag, every other value is refused BY NAME, and it rides with `tool`", () => {

@@ -37,7 +37,7 @@ test("appending a differing copy of an id leaves ONE line for that id on disk, a
   assert.deepEqual(appendToStore(open, [EVENT_A_CORRECTED]), { added: 0, superseded: 1, skipped: 0 });
   assert.deepEqual(idsOnDisk(store), ["b", "c", "a"], "each id once, `a` at the position of its last copy");
   assert.deepEqual(readStore(store), readStore(oracle));
-  assert.deepEqual(readStore(store).map((storedEvent) => (storedEvent as any).tokens), [2, 3, 10]);
+  assert.deepEqual(readStore(store).map((storedEvent) => Reflect.get(storedEvent, "tokens")), [2, 3, 10]);
   assert.deepEqual(readdirSync(dir).toSorted(compareCodeUnits), ["events.ndjson", "oracle.ndjson"], "no temp file is left");
 });
 
@@ -61,7 +61,7 @@ test("a store already holding an id twice has it once after the first supersedin
   const open = openStore(store);
   appendToStore(open, [event("b", { tokens: 20 })]);
   assert.deepEqual(idsOnDisk(store), ["a", "c", "b"], "the old duplicate of `a` went with the rewrite, `a` kept its LAST copy's place");
-  assert.equal((readStore(store)[0] as any).tokens, 10);
+  assert.equal(Reflect.get(readStore(store)[0], "tokens"), 10);
 });
 
 /** A second writer as the receiver is: `appendFileSync` of one line, at the stage of the rewrite named. */

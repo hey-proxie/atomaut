@@ -20,11 +20,13 @@ import { parse } from "yaml";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
+import type { WorkflowFile } from "../../lib/workflow-file.types.ts";
 import type { Commit, Fixture, FixtureCopy, Shape, SweepRun } from "./changeset-sweep-run.e2e.types.ts";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..", "..");
 const GONE_SCRIPT = join(ROOT, "scripts", "changeset-sweep-gone.ts");
-const SWEEP_STEP: string = parse(readFileSync(join(ROOT, ".github", "workflows", "changeset-sweep.yml"), "utf8")).jobs.sweep.steps.find((step: any) => step.env?.GH_TOKEN !== undefined).run;
+const SWEEP: WorkflowFile = parse(readFileSync(join(ROOT, ".github", "workflows", "changeset-sweep.yml"), "utf8"));
+const SWEEP_STEP = String(SWEEP.jobs.sweep.steps.find((step) => step.env?.GH_TOKEN !== undefined)?.run);
 const STUB_GH = `#!/bin/sh\nprintf '%s\\n' "$*" >> "$GH_LOG"\ncase "$*" in *"pulls?state=open"*) printf '%s' "$OPEN_PR" ;; esac\n`;
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@localhost", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@localhost", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 

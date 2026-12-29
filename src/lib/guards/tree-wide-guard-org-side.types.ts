@@ -1,3 +1,5 @@
+import type { SpawnSyncOptions } from "node:child_process";
+
 /** What one run of the tree-wide guards says: whether they passed, the lines to show, how many ran, and whether the run timed out. */
 export type GuardRun = { ok: boolean; lines: string[]; ran: number; timedOut: boolean; };
 
@@ -5,7 +7,7 @@ export type GuardRun = { ok: boolean; lines: string[]; ran: number; timedOut: bo
 export type GuardSpawnResult = { status: number | null; stdout?: string; stderr?: string; error?: Error; };
 
 /** Runs a guard command and answers its result. */
-export type GuardSpawn = (command: string, arguments_: string[], options: object) => GuardSpawnResult;
+export type GuardSpawn = (command: string, arguments_: string[], options: SpawnSyncOptions) => GuardSpawnResult;
 
 /** The environment a guard run is given: variable names to values, a value may be unset. */
 export type EnvironmentRecord = Record<string, string | undefined>;

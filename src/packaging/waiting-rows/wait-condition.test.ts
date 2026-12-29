@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 
 import { bareWaits, conditionHolds, MANUAL_WAIT_HOURS, manualWaits, parseWaits, setterOf, STALE_WAIT_GRACE_MINUTES, staleWaits, WAIT_FIELDS, WAIT_MARKER, WAIT_STATES, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
+import type { RawComment } from "../../holds/wait-condition.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -48,7 +49,7 @@ const marker = (at: number) => ({ author: { login: "a11ign-ai-workers" }, create
  * @param comments the PR's comments, the wait markers among them
  * @param extra fields that replace the PR's defaults
  */
-const heldPr = (comments: unknown[], extra: Record<string, unknown> = {}) => ({
+const heldPr = (comments: RawComment[], extra: Record<string, unknown> = {}) => ({
   number: 2988, headRefOid: "24b0e94f00000000", isDraft: false, headRefName: "agent/some-slug", labels: [{ name: "hold:ceo" }], closingIssuesReferences: [],
   author: { login: "a11ign-ai-workers" }, body: "", comments, updatedAt: ISO(NOW - 5 * HOUR_MS),
   statusCheckRollup: ["deliberateRefusals", "gate"].map((name) => ({ name, status: "COMPLETED", conclusion: "FAILURE", startedAt: ISO(NOW - 3 * HOUR_MS - MINUTE_MS), completedAt: ISO(NOW - 3 * HOUR_MS) })),

@@ -34,6 +34,7 @@ import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and
 import { blankComments } from "../lib/blank-comments.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { type Declaration, judgePin } from "../lib/test-runs/pin-ratchet.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
 import { IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY } from "../messaging/sources/summary.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
@@ -387,7 +388,7 @@ const withField = (path: string, value: unknown) => withFieldAt(VALID_VOCABULARY
  */
 function assertRefusedFor(parsed: unknown, field: string): void {
   const refusal = refusalOf(parsed);
-  assert.equal((refusal as any).field, field, refusal.message);
+  assert.equal(thrownFields(refusal).field, field, refusal.message);
   assert.ok(refusal.message.includes(`\`${field}\``), `the message must name the field: ${refusal.message}`);
 }
 
@@ -458,7 +459,7 @@ test("a refusal for one field is not a refusal for another (each mutation fires 
     withoutField("vocabulary.labels.blocked"),
     withoutField("vocabulary.prefixes.answer"),
     withoutField("vocabulary.fleetQuestion"),
-  ].map((document) => (refusalOf(document) as any).field);
+  ].map((document) => thrownFields(refusalOf(document)).field);
   assert.deepEqual(fields, ["vocabulary.labels.blocked", "vocabulary.prefixes.answer", "vocabulary.fleetQuestion"]);
   assert.equal(new Set(fields).size, fields.length);
 });

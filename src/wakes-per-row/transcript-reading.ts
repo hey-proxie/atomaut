@@ -7,7 +7,7 @@ import { sessionOf as sessionOfOrder } from "../accounts/token-audit.ts";
 import { isMostlyUnreadable, scanRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import type { ScannedLines } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Transcript } from "./index.types.ts";
-import type { FoundTranscriptLines } from "./transcript-reading.types.ts";
+import type { FoundTranscriptLines, TranscriptLine, WakeRecord } from "./transcript-reading.types.ts";
 
 /** A wake is a transcript user record whose text starts with this (leading whitespace is part of the real shape). */
 const WAKE_WRAPPER = /^\s*<pasted_content/;
@@ -50,18 +50,23 @@ function cutLineFailure(scanned: ScannedLines): string | undefined {
  * @param record the parsed line
  * @param index the line's index, from 0
  */
-function addTranscriptRecord(found: FoundTranscriptLines, record: any, index: number): void {
-  if (record?.isCompactSummary === true) found.compactionLines.push(index);
-  if (!isWake(record)) return;
-  const at = Date.parse(record.timestamp);
+function addTranscriptRecord(found: FoundTranscriptLines, record: unknown, index: number): void {
+  if (isTranscriptLine(record) && record.isCompactSummary === true) found.compactionLines.push(index);
+  if (!isWakeRecord(record)) return;
+  const at = Date.parse(String(record.timestamp));
   if (Number.isNaN(at)) found.failures.push(`a wake at line ${index + 1} has no readable timestamp`);
   else found.wakes.push({ at, bytes: Buffer.byteLength(record.message.content), session: sessionOfOrder(record.message.content) });
 }
 
+const isTranscriptLine = (record: unknown): record is TranscriptLine => typeof record === "object" && record !== null;
+
 /**
  * @param record one parsed transcript line
  */
-export function isWake(record: any): boolean {
-  const content = record?.message?.content;
-  return record?.type === "user" && !record.isCompactSummary && !record.isMeta && typeof content === "string" && WAKE_WRAPPER.test(content);
+export const isWake = (record: unknown): boolean => isWakeRecord(record);
+
+function isWakeRecord(record: unknown): record is WakeRecord {
+  if (!isTranscriptLine(record)) return false;
+  const content = record.message?.content;
+  return record.type === "user" && !record.isCompactSummary && !record.isMeta && typeof content === "string" && WAKE_WRAPPER.test(content);
 }

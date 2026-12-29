@@ -4,12 +4,14 @@
  */
 import { statSync } from "node:fs";
 
+import { thrownFields } from "../lib/thrown.ts";
+
 /** @param path @returns {number | null} the mtime in ms, `null` for a path that is gone */
 export function statMtime(path: string): number | null {
   try {
     return statSync(path).mtimeMs;
   } catch (error) {
-    if ((error as any)?.code === "ENOENT" || (error as any)?.code === "ENOTDIR") return null;
+    if (thrownFields(error).code === "ENOENT" || thrownFields(error).code === "ENOTDIR") return null;
     throw error;
   }
 }

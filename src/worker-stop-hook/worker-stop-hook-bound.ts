@@ -2,6 +2,7 @@
  * The stop hook's bound: the `blocked` declaration it makes for a worker whose turn ends with no pull request and no declaration after the refusals are used up,
  * and the reading of the block an earlier bound left once its answer has come.
  */
+import { thrownFields } from "../lib/thrown.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
 import { applyBlocked, rulingOn } from "../worker-state/blocked-application.ts";
 import { WORKER_STATE_DIR, writeDeclaration } from "../worker-state/declaration-store.ts";
@@ -31,8 +32,8 @@ const boundReason = (answered: AnsweredReason | null): string =>
 export function declareAtBound(declaration: Declaration, seams: BoundSeams): string | null {
   try {
     return declareBlocked(declaration, seams);
-  } catch (error: any) {
-    return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
+  } catch (error) {
+    return String(thrownFields(error).stderr ?? thrownFields(error).message ?? error).split("\n", 1)[0];
   }
 }
 

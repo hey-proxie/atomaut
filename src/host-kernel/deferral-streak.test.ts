@@ -34,7 +34,7 @@ function unwritablePath(): string {
   return join(file, "kernel-reboot-deferrals.json");
 }
 
-const busy = () => host({ agents: [{ label: "worker-9", status: "working" }] }).deps as any;
+const busy = () => host({ agents: [{ label: "worker-9", status: "working" }] }).deps;
 
 describe("HEY-378: a deferral that lasts", () => {
   test("the third night is overdue, the first two are not", () => {
@@ -114,7 +114,7 @@ describe("HEY-378: what `--reboot` says and exits with", () => {
   });
 
   test("a run that cannot be cleared is said, and the exit stays 0", async () => {
-    const { line, exitCode } = await rebootAndReport(host({ running: "7.0.0-38-generic" }).deps as any, streakRig(root).seams);
+    const { line, exitCode } = await rebootAndReport(host({ running: "7.0.0-38-generic" }).deps, streakRig(root).seams);
     assert.equal(exitCode, 0);
     assert.match(line, /no reboot\. !! the old deferrals could not be cleared/);
   });

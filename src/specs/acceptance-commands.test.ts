@@ -13,6 +13,7 @@ import { acceptanceSourceOf, acceptanceSourceOfThisPullRequest, ciInputOf, pullR
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
+import type { TrustedPullRequest } from "../review/review-trust.types.ts";
 import { checkoutPullRequestMerge, installPullRequestCheckout, isOutsideAcceptanceOn, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
 import type { OkOnly, ReasonOnly, RowLabelsInput } from "./acceptance-commands.types.ts";
 import { resolveAcceptanceSource } from "./acceptance-file.ts";
@@ -133,7 +134,7 @@ const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
  * `review-trust.ts`'s decision with a fixed declaration: the one the gate injects.
  * @param pr the pull request as the gate read it
  */
-const isDeclaredAuthor = (pr: any) => reviewTrustOf(pr, DECLARED) === INSIDE;
+const isDeclaredAuthor = (pr: TrustedPullRequest) => reviewTrustOf(pr, DECLARED) === INSIDE;
 const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefName: "agent/some-row-1502", headRefOid: HEAD, isCrossRepository: false, body: BODY,
   headRepository: { name: "a11ign" }, author: { login: "a11ign-worker[bot]" }, ...over });
 /**

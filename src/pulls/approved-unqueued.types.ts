@@ -87,3 +87,9 @@ export type ListOptions = { armed?: boolean };
 
 /** A merged pull request as a test describes it: when it was approved, queued and merged, in minutes before the clock. */
 export type MergedFixture = { approvedMin?: number; queuedMin: number | null; mergedMin?: number };
+
+/** An open pull request as one repository's list answers it, before the repository is named on it. */
+export type ListedPr = Omit<OpenPr, "repo">;
+
+/** The fields of a `PostResult` a test reads without first telling which way the post went. */
+export type PostSeen = { how?: string; why?: string; count?: number | "unread" };

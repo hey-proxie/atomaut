@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { attempt } from "../lib/attempt.ts";
-import type { FileRead, PrEntry, PrListRead, PrListRequest, UnreadableFile } from "./pr-list-memory.types.ts";
+import type { FileRead, HeldMemory,PrEntry, PrListRead, PrListRequest, UnreadableFile } from "./pr-list-memory.types.ts";
 export type { PrEntry, PrListRead } from "./pr-list-memory.types.ts";
 
 /** Held test files import these two types from this module; they stay here until those files are rewritten. */
@@ -61,9 +61,11 @@ function storedOfText(text: string): FileRead {
  * @param memory the memory as the file holds it
  * @returns whether the memory is malformed
  */
-function isMalformedMemory(memory: any): boolean {
-  return !Number.isFinite(memory?.readAtMs) || !Array.isArray(memory.prs) || !memory.prs.every(isEntry);
+function isMalformedMemory(memory: unknown): boolean {
+  return !isHeld(memory) || !Number.isFinite(memory.readAtMs) || !Array.isArray(memory.prs) || !memory.prs.every(isEntry);
 }
+
+const isHeld = (memory: unknown): memory is HeldMemory => typeof memory === "object" && memory !== null;
 
 function isRepositoryMap(repos: unknown): boolean {
   return typeof repos === "object" && repos !== null && !Array.isArray(repos);

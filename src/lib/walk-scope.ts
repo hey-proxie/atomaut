@@ -10,10 +10,14 @@
  * ==== end of copy header ====
  */
 /** IMPORT THIS FIRST in a declaring guard. ES module bodies evaluate in import order, so a read made by a module imported above this one happens before the observer is installed and is not seen. `declared-walk-scope.test.ts` pins the ordering. */
-import { createRequire, syncBuiltinESMExports } from "node:module";
+import type * as childProcessModule from "node:child_process";
+import type * as fsModule from "node:fs";
+import { createRequire, type Module, syncBuiltinESMExports } from "node:module";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type nodeTestModule from "node:test";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
+import type * as workerThreadsModule from "node:worker_threads";
 
 import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 
@@ -22,18 +26,19 @@ import { compareCodeUnits } from "./code-unit-order.ts";
 import { projectRootOrRefuse } from "./state-files/settings-root.ts";
 import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, ObservedFunction, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
 import { DECLARER_BUILTINS, isUnboundedRead, namedSample, remedyFor, WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
+import { isFileUrl, isFunction, optionsOf } from "./walk-scope/call-arguments.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
 
 export { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
 export { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 
 const require = createRequire(import.meta.url);
-/** Indexed by name, so each is typed as a record rather than as the module: the observer wraps each function in turn. */
-const fs: Record<string, any> = require("node:fs");
-const childProcess: Record<string, any> = require("node:child_process");
-const workerThreads: Record<string, any> = require("node:worker_threads");
-const nodeTest: Record<string, any> = require("node:test");
-const moduleApi: Record<string, any> = require("node:module");
+/** Loaded through `require`, so each is the object whose functions the observer replaces, not an ES module's frozen view of it. */
+const fs: typeof fsModule = require("node:fs");
+const childProcess: typeof childProcessModule = require("node:child_process");
+const workerThreads: typeof workerThreadsModule = require("node:worker_threads");
+const nodeTest: typeof nodeTestModule = require("node:test");
+const moduleApi: typeof Module = require("node:module");
 
 /** The project's checkout, which every declared scope is relative to: the toolchain's copy would fix it at its own install directory, which is not the project once installed. A count of directories up from `src/lib` reaches the home directory in this repository, and comparisons are against real paths, since on macOS `/tmp` is a link to `/private/tmp`. */
 export const REPO_ROOT = fs.realpathSync.native(projectRootOrRefuse(HOME_CHECKOUT, "walk-scope's REPO_ROOT (the project tree a declared scope is relative to)"));
@@ -42,7 +47,7 @@ export const REPO_ROOT = fs.realpathSync.native(projectRootOrRefuse(HOME_CHECKOU
 const OBSERVED = Symbol.for("agent-org.walk-scope: this function records before it calls through");
 
 /** The state of the observer that is installed in this process, read from a wrapper it put in place, or undefined when none is. */
-const installedState: WalkScopeState | undefined = workerThreads.Worker[OBSERVED];
+const installedState: WalkScopeState | undefined = Reflect.get(workerThreads.Worker, OBSERVED);
 
 /** One observer per process, not per copy of this module: under rstest a test file and its imports are bundled into two instances, and only the copy preloaded before the bundle installs before a test binds a built-in. So the second copy takes the state of the first, with its unwrapped `fs` functions, whose lookups would otherwise be recorded as the guard's reads. */
 const STATE: WalkScopeState = installedState ?? {
@@ -120,8 +125,8 @@ const whole = (how: string) => () => { STATE.observedReads.add(unbounded(how)); 
 /** Every route to the tree is recorded here or listed in `NOT_WRAPPED` with why it cannot read unseen, and `declared-walk-scope.test.ts` fails on any route that is neither. What this cannot see, such as a computed `import()`, a `ChildProcess` built by hand or a builtin outside `DECLARER_BUILTINS`, is refused in a declaring guard's own first-party import closure, which trusts third-party code not to do these. Named ESM imports are a snapshot of a builtin's exports, so `syncBuiltinESMExports` re-points them at the wrappers. */
 function install() {
   for (const [owner, name, record, after] of [...fsObservations(), ...beyondFsObservations()]) {
-    const original = owner[name];
-    if (typeof original === "function") owner[name] = observedVersionOf(original, record, after);
+    const original: unknown = Reflect.get(owner, name);
+    if (isFunction(original)) Object.assign(owner, { [name]: observedVersionOf(original, record, after) });
   }
   observeWorkers();
   syncBuiltinESMExports();
@@ -131,7 +136,7 @@ function install() {
 function observeWorkers() {
   const { Worker } = workerThreads;
   workerThreads.Worker = class ObservedWorker extends Worker {
-    constructor(...arguments_: any[]) {
+    constructor(...arguments_: ConstructorParameters<typeof Worker>) {
       STATE.observedReads.add(unbounded("a worker thread, whose reads are not visible here"));
       super(...arguments_);
     }
@@ -143,7 +148,7 @@ function observeWorkers() {
 const fsRecorders: ObservationHandlers = {
   read: ([target]: unknown[]) => recordRead(target),
   list: ([target]: unknown[]) => recordListing(target),
-  glob: ([pattern, options]: unknown[]) => recordGlob(pattern, (options as any)),
+  glob: ([pattern, options]: unknown[]) => recordGlob(pattern, optionsOf(options)),
 };
 
 /** The `fs` functions to observe, each with what a call of it reads. */
@@ -159,7 +164,7 @@ function* childProcessObservations(): Generator<Observation> {
     yield [childProcess, name, ([file, ...rest]) => (recordSpawn(name === "fork" ? process.execPath : file, rest))];
   }
   for (const name of ["exec", "execSync"]) {
-    yield [childProcess, name, ([command, options]) => recordCommandLine(command, (options as any))];
+    yield [childProcess, name, ([command, options]) => recordCommandLine(command, optionsOf(options))];
   }
 }
 
@@ -274,15 +279,6 @@ function absoluteOf(target: unknown, base: string): string | null {
   if (isFileUrl(path)) path = fileURLToPath(path);
   if (typeof path !== "string" && !Buffer.isBuffer(path)) return null;
   return resolve(base, String(path));
-}
-
-/**
- * Whether `path` is a `file:` URL or a string naming one: either reads as a path through `fileURLToPath`.
- * @param path the target as it arrived
- * @returns whether the target is a file URL
- */
-function isFileUrl(path: unknown): path is string | URL {
-  return path instanceof URL || (typeof path === "string" && path.startsWith("file:"));
 }
 
 function recordBuiltinRequest([id]: unknown[]) {

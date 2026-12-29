@@ -1,5 +1,7 @@
+import type { SweptPull } from "../../plugins/contracts/code-host-rows-pullwork.types.ts";
+
 /** A row of the recorded lifetime fixture, read for its number alone. */
-export type FixturePullRow = { number: number };
+export type FixturePullRow = SweptPull;
 
 /** A row of the recorded lifetime fixture, with the `_source` that says whether it is recorded or constructed. */
 export type ClassifiableRow = { number: number; _source?: unknown; };

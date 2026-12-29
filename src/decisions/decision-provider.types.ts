@@ -94,7 +94,13 @@ export type ProviderReply = { status?: number; body?: unknown; throws?: boolean;
 export type RigOptions = { triage?: unknown; switches?: string; floors?: string; reply?: ProviderReply; readKey?: (path: string) => string };
 
 /** One request the stubbed fetch received: its URL and its init. */
-export type FetchCall = { url: string; init: any };
+export type FetchCall = { url: string; init: SentInit };
+
+/** What the provider request is sent with, as a test reads it. */
+export type SentInit = { method?: string; headers: Record<string, string>; body: string; signal?: AbortSignal };
+
+/** One line of the decision log, as far as a test reads it: an outcome line has `outcome`, a decision line has `answers`. */
+export type LoggedLine = { outcome?: unknown; answers?: unknown };
 
 /** The answers of a decision, reduced to what a test reads of each: its value. */
 export type AnsweredDecision = { answers: Record<string, { value: unknown }> };
