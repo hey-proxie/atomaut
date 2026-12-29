@@ -3,20 +3,10 @@
  */
 import { isShaped, onlyShapedItems } from "../lib/shaped.ts";
 import { rows } from "../plugins/rows.ts";
-import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-project.ts";
 import { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "./graphql-error-reading.ts";
 import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, StatusValue, TouchedAnswer, TouchedIssue, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
-
-/**
- * The board is the organization's Project, not a user's: a user-level Project stays behind when a repository moves.
- * The owner is read from the project declaration, not from the repository's name, which matches it only by accident.
- */
-export const PROJECT_OWNER = homeProjectDeclaration().boardOwner;
-/**
- * Change it together with `PROJECT_OWNER`: one changed alone reads as an empty board rather than a refused one.
- */
-export const PROJECT_NUMBER = homeProjectDeclaration().boardNumber;
 
 /**
  * #1275: THE ITEMS A MUTATION TOUCHES, ONE REQUEST EACH, AND NOTHING ELSE ON THE BOARD. No floor applies here: the

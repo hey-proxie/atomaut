@@ -1,7 +1,7 @@
 // @ts-check
 import { join } from "node:path";
 
-import type { TrackerSetup } from "../../src/plugins/contracts/tracker.types.ts";
+import type { TrackerSetup } from "../../src/plugins/contracts/tracker/setup.types.ts";
 import type { PluginCheck, PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.types.ts";
 import { CALLS_FILE, describeCounts, isFlagged, readCounts } from "./call-log.ts";
 import type { CallsFile, CallsText, CodedError, CreationWords, EpicOutcome, EpicRepairSeams, EpicSeams, FilingLabels, HostEpicSetting, HostTickets, Making, RepairedSetup, RepairWork, StatesJudgment, TrackerBlockShape, TrackerPreflight, WantedState } from "./checks.types.ts";

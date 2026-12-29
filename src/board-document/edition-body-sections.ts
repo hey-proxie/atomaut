@@ -3,8 +3,9 @@
  * The fixed lists they count (`DECISIONS`, `STAGES`, `RISKS`) live here too, so each sentence that counts them reads the same list.
  */
 import { HOURS_MS, MILESTONE } from "../board/board-data.ts";
-import type { BoardData, Milestone } from "../board/board-data.types.ts";
+import type { BoardData } from "../board/board-data.types.ts";
 import type { IssueRow } from "../board-data/issue-listing.types.ts";
+import type { Milestone } from "../board-data/milestones.types.ts";
 import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",

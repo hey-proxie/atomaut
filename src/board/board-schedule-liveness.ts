@@ -1,18 +1,23 @@
 // @ts-check
+/**
+ * The watchdog on the board's schedules: a schedule that does not run cannot report that it does not, so this asks from outside it.
+ */
+
 import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { rows } from "../plugins/rows.ts";
 import { gh, REPO, ROOT } from "./board-data.ts";
-import type { GhRun } from "./board-data.types.ts";
-import { editionDay } from "./board-discussion.ts";
-import type { EditionGapInput, LivenessVerdict, MissedDay, MissedWindowInput, RecentWorkflowRun, ScheduleNeverFiredInput, WorkflowRunEvent } from "./board-schedule-liveness.types.ts";
+import { livenessVerdict,newestEditionDay } from "./board-schedule-liveness/edition-gap.ts";
+import { announce, commentBodies, postOnce } from "./board-schedule-liveness/finding-comment.ts";
+import { EXIT } from "./board-schedule-liveness/liveness-verdict.ts";
+import type { LivenessVerdict } from "./board-schedule-liveness/liveness-verdict.types.ts";
+import { summaryMissedThisMorning, summaryMissingVerdict } from "./board-schedule-liveness/missed-morning-run.ts";
+import { scheduleNeverFired, workflowCreatedAt, workflowRunEvents } from "./board-schedule-liveness/never-fired.ts";
+import { hoursSincePreviousRun, watchdogSilenceLine } from "./board-schedule-liveness/watchdog-silence.ts";
 
 const ISSUE = "20";
 const REPORT_WORKFLOW = "board-report.yml";
-const SUMMARY_WORKFLOW = "board-summary-check.yml";
-const SUMMARY_DEADLINE_HOUR = 8;
 
 /**
  * THE WORKFLOWS THIS WATCHDOG GUARDS -- both of them, and this list exists because there was one.
@@ -29,47 +34,6 @@ const SUMMARY_DEADLINE_HOUR = 8;
  * two diverge again -- the fact-stated-twice remedy this repository prefers over remembering.
  */
 export const GUARDED_WORKFLOWS = ["board-report.yml", "board-summary-check.yml"];
-
-/**
- * HAS THE SCHEDULE EVER FIRED, EVEN ONCE? — a SEPARATE, narrower question from everything above (#272).
- *
- * This file's own header argues against `gh run list` as the measure of a healthy edition, and that
- * argument stands: a run existing says nothing about whether it published, because the wrong half of
- * every day's cron pair exits successfully having done nothing. But #272 was not that -- `board-report.yml`
- * had ZERO runs of any kind beyond one hand dispatch, on EITHER of its two daily crons, the day after it
- * was added. The comment/summary inference above is blind to exactly this case: with no edition ever
- * published, `missedDays` only looks back `STALE_AFTER_DAYS`, and for a workflow under a day old that
- * window can span nothing but "too new to have a summary yet" -- which reads as ALIVE, not as evidence.
- *
- * So this asks GitHub directly whether the SCHEDULE TRIGGER has ever activated at all, independent of
- * what any run then did. `GRACE_HOURS` gives both daily windows (BST and GMT) a fair chance before
- * silence is read as death, rather than as the workflow simply not having reached its first window yet.
- */
-const GRACE_HOURS = 36;
-
-/**
- * How many days without an edition before this is a finding rather than a gap.
- *
- * THREE, and the number is argued rather than picked. One is normal: the gate refuses an edition when no
- * summary was written, which is the pipeline working. Two spans a weekend. Three consecutive days with no
- * edition is longer than any refusal this pipeline is designed to produce, so it is the first count at
- * which "the schedule is dead" beats "a summary was skipped" as an explanation — and it still has to say
- * which, because the count alone cannot.
- */
-const STALE_AFTER_DAYS = 3;
-const DAY_MS = 86_400_000;
-
-/**
- * How long this check may be silent before its own quiet is worth a warning. 26 hours rather than 24:
- * the board publishes daily, so a full day plus a margin is the first gap that cannot be explained by
- * ordinary timing drift between one push and the next.
- */
-const WATCHDOG_QUIET_HOURS = 26;
-
-export const EXIT = { ALIVE: 0, STOPPED: 1, CANNOT_TELL: 2 };
-
-/** The first line every published edition carries: `# Board report — 2026-09-06`. */
-const EDITION_HEADING = /^#\s*Board report\s*[—-]\s*(\d{4}-\d{2}-\d{2})/m;
 
 const summaryExists = (day: string) => existsSync(path.join(ROOT, "docs/board/summaries", `${day}.md`));
 
@@ -113,33 +77,6 @@ function reportMissedSummaryWindow(argv: string[], issue: string) {
   }
 }
 
-function announce(verdict: LivenessVerdict, argv: string[], issue: string) {
-  console.error(`${verdict.headline}\n  ${verdict.detail}`);
-  if (argv.includes("--post")) postOnce(issue, verdict);
-}
-
-function summaryMissedThisMorning(): boolean | null {
-  const londonNow = new Date();
-  return missedTodaysWindow({
-    runDays: scheduledRunDays(SUMMARY_WORKFLOW),
-    today: editionDay(londonNow),
-    londonHour: Number(new Intl.DateTimeFormat("en-GB",
-      { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(londonNow)),
-    afterHour: SUMMARY_DEADLINE_HOUR,
-  });
-}
-
-function summaryMissingVerdict(): LivenessVerdict {
-  return { code: EXIT.STOPPED,
-    headline: `${SUMMARY_WORKFLOW} did not run this morning`,
-    detail: `Its four daily crons should have produced a scheduled run before ${SUMMARY_DEADLINE_HOUR}:00 `
-      + "London and none exists for today. That check is the only thing that warns a summary is missing "
-      + "BEFORE the edition refuses -- and on 2026-09-08 it went quiet for nineteen hours, which no "
-      + "staleness threshold could have caught: its own largest legitimate gap is about 22 hours. The "
-      + `missing summary then turned main's tip red and blocked every PR in the repository. `
-      + `https://github.com/${REPO}/issues/590 has the measurement.` };
-}
-
 function reportEditionLiveness(argv: string[], issue: string) {
   const bodies = commentBodies(issue);
   if (bodies === null) {
@@ -159,314 +96,4 @@ function printVerdict(verdict: LivenessVerdict, argv: string[], issue: string) {
   const silence = watchdogSilenceLine(hoursSincePreviousRun(gh, new Date()));
   if (silence) say(`  ${silence}`);
   if (verdict.code === EXIT.STOPPED && argv.includes("--post")) postOnce(issue, verdict);
-}
-
-/**
- * One comment per stale spell, not one per push. A warning that repeats is a warning people filter.
- * @param issue the report issue's number
- * @param verdict the verdict to report
- * @param verdict.code its exit code
- * @param verdict.headline its headline
- * @param verdict.detail its detail
- */
-function postOnce(issue: string, verdict: LivenessVerdict) {
-  const marker = `board editions: ${verdict.headline}`;
-  const existing = rows().commentBodiesOfIssue({ repo: REPO, number: issue, run: gh });
-  if (existing.some((body) => body.includes(marker))) {
-    console.error("(already reported for this spell; not commenting again)");
-    return;
-  }
-  rows().commentOnIssue({ repo: REPO, issue, run: gh, body:
-    `**${marker}**\n\n${verdict.detail}\n\n---\n\nReported by \`pnpm run board:liveness\`, which runs on `
-    + "push rather than on a schedule: a watchdog that is itself scheduled is disabled by the same "
-    + "inactivity it exists to detect." });
-}
-
-/**
- * Every comment body on the report issue, or null when GitHub could not be asked.
- * A failed read returns null and never an empty list: an empty list reads as stopped, and "alive" would hide a dead schedule, so the caller exits 2 instead.
- * @param issue the report issue's number
- */
-function commentBodies(issue: string) {
-  try {
-    return rows().commentBodiesOfIssue({ repo: REPO, number: issue, run: gh });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The verdict, pure — so it is testable without a network, which is the only way a check about absence
- * can itself be shown to work. The IO around it is `main`. It asks about the edition, not the run: both workflows schedule two crons and gate on London's hour, so the wrong half of each pair exits successfully every day, and a run-based check would read green for a month with no edition. NO EDITION EVER is not the same as editions that stopped: the remedies differ, the first being a pipeline nobody has run and the second one that has died.
- * @param input what the verdict is read from
- * @param input.lastDay the day of the newest edition, or null
- * @param input.now the time of this check
- * @param input.hasSummary whether a summary was written for a day
- */
-export function livenessVerdict({ lastDay, now, hasSummary }: EditionGapInput): LivenessVerdict {
-  if (lastDay && daysSince(lastDay, now) < STALE_AFTER_DAYS) {
-    return { code: EXIT.ALIVE, headline: `the last edition is ${lastDay}`, detail: "" };
-  }
-  const missed = missedDays({ lastDay, now, hasSummary });
-  const withSummary = missed.filter((m) => m.summary);
-  const since = sinceText(lastDay, now);
-  if (withSummary.length === 0) {
-    return pipelineRefusedVerdict(since);
-  }
-  return stoppedAfterSummaryVerdict(since, withSummary);
-}
-
-function sinceText(lastDay: string | null, now: Date): string {
-  if (!lastDay) {
-    return "NO board edition has ever been published to this issue";
-  }
-  return `no board edition since ${lastDay} (${daysSince(lastDay, now)} days)`;
-}
-
-function pipelineRefusedVerdict(since: string): LivenessVerdict {
-  return { code: EXIT.ALIVE, headline: since,
-    detail: "and no summary was written for any of those days, so the 08:00 gate refused exactly as it "
-      + "is designed to. This is the pipeline working, not the schedule dying -- the missing thing is "
-      + "the summary, which `board-summary-check.ts` already warns about at 07:15 on the morning of the edition (the board moved it off 21:00 on 2026-09-08, `2a1bdd92`: a summary written the evening before is a forecast about a night that has not happened)." };
-}
-
-function stoppedAfterSummaryVerdict(since: string, withSummary: MissedDay[]): LivenessVerdict {
-  return { code: EXIT.STOPPED, headline: since,
-    detail: `and a summary WAS written for ${withSummary.length} of those days `
-      + `(${withSummary.map((m) => m.day).join(", ")}), so the gate had no reason to refuse. Something is `
-      + "stopping the 08:00 job from publishing, and the first thing to check is whether GitHub has "
-      + "disabled the schedule: a scheduled workflow is disabled after 60 days without repository "
-      + "activity, silently, and produces no run and no red mark when it is.\n"
-      + "  gh workflow list --repo " + REPO + "\n"
-      + "  gh workflow enable board-report.yml --repo " + REPO };
-}
-
-/**
- * @param day the London date, `YYYY-MM-DD`
- * @param now the time to measure to
- * @returns the whole days from the start of `day` to `now`
- */
-export function daysSince(day: string, now: Date): number {
-  return Math.floor((now.getTime() - Date.parse(`${day}T00:00:00Z`)) / DAY_MS);
-}
-
-/**
- * The days between the last edition and today, and whether each one had a summary written for it.
- *
- * This is what separates the two causes. A day with a summary and no edition accuses the SCHEDULE; a day
- * with neither accuses nobody — the gate refused exactly as designed.
- * @param input the last edition, the clock and the summary check
- * @param input.lastDay the day of the newest edition, or null
- * @param input.now the time to count to
- * @param input.hasSummary whether a summary was written for a day
- */
-export function missedDays({ lastDay, now, hasSummary }: EditionGapInput): MissedDay[] {
-  const out = [];
-  const start = lastDay ? Date.parse(`${lastDay}T00:00:00Z`) + DAY_MS : now.getTime() - STALE_AFTER_DAYS * DAY_MS;
-  for (let timestamp = start; timestamp < now.getTime(); timestamp += DAY_MS) {
-    const day = new Date(timestamp).toISOString().slice(0, 10);
-    out.push({ day, summary: hasSummary(day) });
-  }
-  return out;
-}
-
-/**
- * The date of the newest published edition, or null when no comment looks like one.
- *
- * PARSED FROM THE EDITION'S OWN HEADING, not from the comment's `createdAt`. A re-run, an edit, or a
- * backfill would give a comment a timestamp that does not describe the day it reports on — and the board
- * reads the heading, so the heading is what "the last edition" means.
- * @param bodies the text of each comment on the report issue
- */
-export function newestEditionDay(bodies: string[]): string | null {
-  const days = bodies.map((body) => body.match(EDITION_HEADING)?.[1]).filter((d) => typeof d === "string");
-  let newest: string | null = null;
-  for (const day of days) if (newest === null || day > newest) newest = day;
-  return newest;
-}
-
-/**
- * The line the report carries about the WATCHDOG rather than about the board -- `null` when there is
- * nothing worth saying.
- *
- * Past the threshold it reads as a warning about this check, because a reader who sees "editions are
- * arriving" has no way to know the sentence is a day old. Under it, the gap is stated plainly and without
- * alarm: a number a reader can weigh beats a reassurance they cannot.
- *
- * UNREADABLE SAYS SO. A failed lookup is not "it ran recently" -- the same rule this file applies to
- * every other absence.
- *
- * @param hours how long since the watchdog last ran, in hours, or null when unknown
- * @param thresholdHours the silence, in hours, past which the line is a warning
- */
-export function watchdogSilenceLine(hours: number | null, thresholdHours: number = WATCHDOG_QUIET_HOURS): string | null {
-  if (hours === null) {
-    return "This check could not read its own run history, so how long it has been silent is UNKNOWN. "
-      + "Unknown is not recent.";
-  }
-  const rounded = Math.round(hours);
-  if (hours >= thresholdHours) return watchdogWarningLine(rounded);
-  return `This check last ran ${rounded}h ago.`;
-}
-
-function watchdogWarningLine(rounded: number): string {
-  return `WARNING ABOUT THIS CHECK, NOT ABOUT THE BOARD: it last ran ${rounded}h ago. It runs on push `
-    + "to main and nothing else, so a quiet spell here means nobody pushed -- and a missing edition in "
-    + "that window would have gone unreported until now.";
-}
-
-/**
- * HOW LONG SINCE THIS WATCHDOG ITSELF LAST RAN, in hours -- `null` when the answer could not be had.
- *
- * #272. THIS CHECK RUNS ON `push` AND ONLY ON `push`, deliberately: a watchdog moved onto a cron is
- * disabled by the same repository inactivity it watches for, so `push` is the one trigger that cannot be
- * silenced by the condition it exists to detect. `board-liveness.test.ts` pins the absence of a
- * `schedule:` key for that reason.
- *
- * The cost of that choice is the gap this function closes: on a day nobody pushes to main, this check
- * does not run, and a missing edition goes unreported until the next push. Not noticed and nothing wrong
- * look identical from the outside -- which is the exact failure this whole file exists to end, turned on
- * the file itself.
- *
- * SO THE WATCHDOG REPORTS ITS OWN SILENCE rather than being given a second trigger. Two alternatives were
- * refused and the reasons are worth keeping: a `schedule:` contradicts the header and the pinned test,
- * and a second event trigger (`issues`, say) buys a workflow firing on every label change -- measured on
- * `ready-label-audit` the same day at 200 runs, 175 cancelled, 0 succeeded -- to cover a gap that has not
- * occurred once: `git log origin/main` shows a push on every one of the last 15 days.
- *
- * A number in the report costs one call and turns an unobservable absence into a printed line.
- * The workflow name is read from `GITHUB_WORKFLOW_REF`, never written here, because GitHub keeps a deleted workflow's history addressable by path and a guessed name then reads as a real, frozen answer. Outside Actions the answer is unknown rather than a guess, since a wrong answer is worse than none.
- * It reads index 1, not 0, because the newest run is this one, which is reporting on itself.
- * @param run runs a `gh` command and returns its output
- * @param now the time the silence is measured to
- * @param environment the process environment, which names the workflow when running in Actions
- * @returns the hours since the previous run, or null when that cannot be had
- */
-export function hoursSincePreviousRun(run: GhRun, now: Date, environment = process.env): number | null {
-  const workflow = hostWorkflowFile(environment);
-  if (!workflow) return null;
-  const runs = recentRunsOrNull(workflow, run);
-  const previous = Array.isArray(runs) ? runs[1]?.createdAt : null;
-  if (!previous) return null;
-  const hours = (now.getTime() - new Date(previous).getTime()) / 3_600_000;
-  return Number.isFinite(hours) ? hours : null;
-}
-
-function recentRunsOrNull(workflow: string, run: GhRun): RecentWorkflowRun[] | null {
-  try {
-    return rows().workflowRunListOf({ repo: REPO, workflow, fields: "createdAt", limit: 2, run });
-  } catch {
-    return null;
-  }
-}
-
-/** Exit codes, and the third is the one that matters. */
-/**
- * THE WORKFLOW FILE THIS PROCESS IS RUNNING INSIDE, or `null` when it is not running in Actions.
- *
- * #1154. `GITHUB_WORKFLOW_REF` is `owner/repo/.github/workflows/<file>@<ref>`; the basename is what
- * `gh run list --workflow` takes. Reading it is the whole point: a name read from the run cannot name a
- * workflow that no longer exists, which is the defect this row is about.
- * The first `@` is cut, not the last, because a branch name may contain one, and cutting at the last would turn a valid run into unknown. A reusable workflow resolves to the called file, which is right here because the reported run is that one.
- * @param environment the process environment, which holds `GITHUB_WORKFLOW_REF` when running in Actions
- */
-export function hostWorkflowFile(environment: NodeJS.ProcessEnv): string | null {
-  const ref = environment?.GITHUB_WORKFLOW_REF;
-  if (typeof ref !== "string" || ref.trim() === "") return null;
-  const path = ref.split("@", 1)[0];
-  const file = path.slice(path.lastIndexOf("/") + 1);
-  return /^[\w.-]+\.ya?ml$/.test(file) ? file : null;
-}
-
-/**
- * Pure: given a workflow's recorded run events and how long it has existed, has its SCHEDULE genuinely
- * never fired? `null` -- too new to judge, or a lookup failed -- is deliberately distinct from both other
- * answers: a workflow added an hour ago having no scheduled run yet is not evidence of anything, and a
- * failed lookup must never be read as either "fine" or "dead".
- * Only a completed scheduled run counts, because a ghost run is registered with its trigger's event and never runs. A plain string still counts as completed, so the old shape does not turn a false green into a false alarm.
- * @param input the recorded events, the workflow's creation time, the clock and the grace period
- * @param input.events the recorded runs, or null when the lookup failed
- * @param input.createdAt when the workflow was registered, or null
- * @param input.now the time of this check
- * @param input.graceHours how long a new workflow is given before silence counts
- */
-export function scheduleNeverFired({ events, createdAt, now, graceHours = GRACE_HOURS }: ScheduleNeverFiredInput): boolean | null {
-  if (events === null || createdAt === null) return null;
-  const fired = events.some((r: string | WorkflowRunEvent) => (typeof r === "string" ? r : r.event) === "schedule"
-    && (typeof r === "string" || (r.conclusion ?? null) !== null));
-  if (fired) return false;
-  const hoursSinceCreated = (now.getTime() - Date.parse(createdAt)) / 3_600_000;
-  if (hoursSinceCreated < graceHours) return null;
-  return true;
-}
-
-/**
- * Every recorded run's `event` field for a workflow. `null` when the lookup itself failed -- never an
- * empty array standing in for it, which would read identically to "genuinely zero runs" and turn a
- * network blip into a false "the schedule has never fired".
- * Status comes back too, because unfinished runs prove nothing; the filtering is left to `scheduleNeverFired`, the pure function a test can reach.
- * @param workflowFile the workflow's file name, like `board-report.yml`
- */
-export function workflowRunEvents(workflowFile: string): WorkflowRunEvent[] | null {
-  try {
-    return rows().workflowRunListOf({ repo: REPO, workflow: workflowFile, fields: "event,status,conclusion", limit: 100, run: gh });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * When a workflow was first registered with GitHub, or `null` if the lookup failed.
- * @param workflowFile the workflow's file name, like `board-report.yml`
- */
-export function workflowCreatedAt(workflowFile: string): string | null {
-  try {
-    return rows().workflowCreatedAtOf({ repo: REPO, workflow: workflowFile, run: gh });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The London dates of a workflow's SCHEDULED runs -- `null` if the lookup failed. Each is `editionDay`'s (#1355),
- * so a run and the edition it belongs to can never be filed under different days.
- * @param workflowFile the workflow's file name, like `board-report.yml`
- * @returns the London dates of its scheduled runs, or null when the lookup failed
- */
-export function scheduledRunDays(workflowFile: string): string[] | null {
-  try {
-    return rows().workflowRunListOf({ repo: REPO, workflow: workflowFile, fields: "event,createdAt", limit: 100, run: gh })
-      .filter((r: WorkflowRunEvent) => r.event === "schedule")
-      .map((r: RecentWorkflowRun) => editionDay(new Date(String(r.createdAt))));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Did this workflow's schedule run at all on a given London day, asked AFTER its last daily window?
- *
- * NOT A STALENESS THRESHOLD, and that distinction is the whole of #590. The obvious check -- "the newest
- * scheduled run is more than N hours old" -- would NOT have caught this: `board-summary-check.yml` fires
- * four daily crons whose largest legitimate gap is about 22 hours, so the nineteen-hour silence that cost
- * the repository a morning sits comfortably inside any honest threshold. A check calibrated to a cadence
- * cannot see a gap shorter than that cadence's own worst case.
- *
- * The answerable question is narrower and exact: the workflow is *supposed* to have run today, and it is
- * now past the hour by which it should have. `null` when the day is not yet over for that workflow, or
- * the lookup failed -- never `false`, because "not yet" and "did not" are the two answers this whole file
- * exists to keep apart.
- *
- * @param input
- *   `runDays`: the London dates of this workflow's scheduled runs. `afterHour`: the London hour by which
- *   a run must have happened.
- * @param input.runDays `runDays`: the London dates of this workflow's scheduled runs.
- * @param input.today the London day being checked, `YYYY-MM-DD`
- * @param input.londonHour the current London hour
- * @param input.afterHour `afterHour`: the London hour by which a run must have happened.
- * @returns true = it should have run today and did not
- */
-export function missedTodaysWindow({ runDays, today, londonHour, afterHour }: MissedWindowInput): boolean | null {
-  if ((runDays === null) || (londonHour < afterHour)) return null;
-  return !runDays.includes(today);
 }

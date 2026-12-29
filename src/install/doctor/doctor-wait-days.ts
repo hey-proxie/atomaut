@@ -9,13 +9,15 @@ import { messageOf } from "../../lib/attempt.ts";
 import { LONG_WAIT_MS, waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
 import { parsePull } from "../../ticket-mode/board-view/pull-url.ts";
 import { loadWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
-import { dayOf, isBreach, type RecordedWait, type WaitDay, waitLength } from "../../ticket-mode/wait-days/record.ts";
+import { dayOf, type FileDay, isBreach, type RecordedWait, type WaitDay, type WaitDays, waitLength } from "../../ticket-mode/wait-days/record.ts";
 import { hostSettings } from "../instance-queue.ts";
 import type { FileTextReader } from "./doctor-spans.types.ts";
 import type { CoveredDay, WaitDaysRead } from "./doctor-wait-days.types.ts";
 import type { Check } from "./rows/check-row.types.ts";
 
 const DAY_MS = 86_400_000;
+/** The minutes a day of waiting for files with nothing left to merge that make the row a warning. */
+const FREE_MINUTES = 30;
 const WEEK_DAYS = 7;
 const LIMIT_WORDS = `${LONG_WAIT_MS / 3_600_000} hours on a merged pull request's files`;
 const FIX = "a run was held on files that had merged: file a ticket naming the day, the run and what it waited on";
@@ -44,8 +46,14 @@ export function waitDayRows(read: WaitDaysRead, now: number): Check[] {
     const day = read.record.days[date];
     return day === undefined ? [] : [{ date, waits: longestFirst(day) }];
   });
-  return [...days.map(({ date, waits }) => dayRow(date, waits)), weekRow(days)];
+  return [...days.map(({ date, waits }) => dayRow(date, waits)), weekRow(days), ...fileRows(read.record, days)];
 }
+
+/** The file figures' row of each of `days` that `record` holds them for. PURE. */
+const fileRows = (record: WaitDays, days: readonly CoveredDay[]): Check[] => days.flatMap(({ date }) => {
+  const found = record.days[date]?.files;
+  return found === undefined ? [] : [fileRow(date, found)];
+});
 
 const row = (name: string, detail: string): Check => ({ name, ok: true, detail, fix: null });
 const warning = (name: string, detail: string, fix: string): Check => ({ name, ok: true, detail, fix, warning: true });
@@ -69,6 +77,16 @@ function waitSentence(wait: RecordedWait): string {
   const on = wait.kind === "files" ? `${wait.on}'s files` : `${wait.on}, which blocks it`;
   const merged = wait.merged && wait.pull !== undefined ? ` (#${parsePull(wait.pull)?.number ?? wait.pull}, merged)` : "";
   return `${wait.key} waited ${waitedWords(waitLength(wait))} on ${on}${merged}`;
+}
+
+/** The row of `date`'s file figures: the `overrides`, the overlaps `start_anyway` passed, and the `free` minutes, waited for a file with nothing left to merge. A warning at one of the first or {@link FREE_MINUTES} of the second. PURE. */
+function fileRow(date: string, { overrides, free }: FileDay): Check {
+  const passed = Object.values(overrides).map(({ key, on, path }) => `${key} past ${on}${path === null ? "" : ` (${path})`}`);
+  const minutes = Object.values(free).reduce((sum, each) => sum + each.minutes, 0);
+  const named = passed.length === 0 ? "" : `: ${passed.join(", ")}`;
+  const detail = `${passed.length} overlaps passed by start_anyway${named}; ${minutes} minutes waited for a file whose holder had nothing left to merge`;
+  const name = `file waits ${date}`;
+  return passed.length > 0 || minutes >= FREE_MINUTES ? warning(name, detail, "files were held for nothing: file a ticket naming the day and the runs") : row(name, detail);
 }
 
 /** The week's row: how many of the seven are covered `days`, and, only when all are, whether any held a breach. PURE. */

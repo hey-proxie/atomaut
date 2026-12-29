@@ -11,7 +11,7 @@ import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { HeldPull, HoldingOptions, Known, RecordedWait, WaitDay, WaitDays, WaitIdentity } from "./record.types.ts";
-export type { Known, RecordedWait, WaitDay, WaitDays } from "./record.types.ts";
+export type { FileDay, Known, RecordedWait, WaitDay, WaitDays } from "./record.types.ts";
 
 /** The record's types, which the doctor and the wait-days readers take from this module. */
 
@@ -43,7 +43,7 @@ export function recordDay(record: WaitDays, waits: readonly RecordedWait[], at: 
   const changed = changedWaits(held?.waits ?? {}, waits);
   if (held !== undefined && changed.length === 0) return record;
   const oldest = dayOf(at - DAYS_KEPT * DAY_MS);
-  const days = { ...record.days, [day]: { waits: { ...held?.waits, ...Object.fromEntries(changed) } } };
+  const days = { ...record.days, [day]: { ...held, waits: { ...held?.waits, ...Object.fromEntries(changed) } } };
   return { since: record.since, days: Object.fromEntries(Object.entries(days).filter(([date]) => date >= oldest)) };
 }
 
