@@ -18,7 +18,7 @@ export const fallbackOf = (template = ""): string | null => /\{value\|([^}]+)\}/
  * @param plugin the plugin whose settings are searched
  * @param setting the dotted setting whose siblings are wanted
  */
-const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] => {
+export const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] => {
   const at = setting.lastIndexOf(".");
   if (at === -1) return [];
   const parent = setting.slice(0, at + 1);

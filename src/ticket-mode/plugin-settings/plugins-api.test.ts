@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies, PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
@@ -322,7 +322,8 @@ test("A11-445: a saved secret is stored where the plugin reads it, its check run
 test("A11-445: a refusal from storing is said without the secret, even when what refused it quoted it", async () => {
   const { api } = secretApi();
   await assert.rejects(api.secret({ name: "linear", setting: "key.path", value: "has space" }), /one line with no space/);
-  const echoing = apiOver({}, {}, { seam: { secrets: { platform: "darwin", security: async (input) => ({ status: 1, stdout: "", stderr: `bad item ${input}` }) } } });
+  const dependencies = { env: {}, readFile: () => "", execAsync: async () => ({ status: 44, stdout: "", stderr: "" }) } as unknown as PluginDependencies;
+  const echoing = apiOver({}, {}, { seam: { deps: dependencies, secrets: { platform: "darwin", security: async (input) => ({ status: 1, stdout: "", stderr: `bad item ${input}` }) } } });
   const echoed = await echoing.api.read();
   const base = echoed.bases["host.json"];
   await assert.rejects(echoing.api.secret({ name: "linear", setting: "key.keychain", value: SECRET_TOKEN, base }), (error: Error) => {

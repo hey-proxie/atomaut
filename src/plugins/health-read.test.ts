@@ -6,7 +6,7 @@ import { present } from "../lib/present.ts";
 import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers/providers.ts";
 import { checkEnabled, checkPlugins, loadPlugins, readPluginHealth } from "./health-read.ts";
 import type { CheckRun, HealthSources } from "./health-read.types.ts";
-import type { PluginCheck, PluginDependencies, PluginModule } from "./manifest.types.ts";
+import type { CatalogPlugin, PluginCheck, PluginDependencies, PluginModule } from "./manifest.types.ts";
 import { defaultCatalog } from "./registry.ts";
 
 const catalog = defaultCatalog();
@@ -133,4 +133,79 @@ test("A11-270: why the board runs the checks out of its process: a synchronous c
   const { checks } = await checkPlugins(sources, await loadPlugins(sources));
   assert.ok(Date.now() - started >= 600, "one after another, though asked all at once");
   assert.deepEqual(checks.linear, [row("token")], "the 50 ms limit did not cut a check that held the process for 200 ms");
+});
+
+const SECRET = "lin_api_0a1b2c3d4e5fSTORED";
+const stored: PluginDependencies = { readFile: () => `${SECRET}\n`, execAsync: async () => ({ status: 36, stdout: "", stderr: "" }) } as unknown as PluginDependencies;
+const quoting = (): readonly PluginCheck[] => [{ name: `token ${SECRET}`, ok: false, detail: `refused ${SECRET}`, fix: `replace ${SECRET}`, warning: true, repair: { item: "access", says: `store ${SECRET} again` } }];
+const redacted = { name: "token <redacted>", ok: false, detail: "refused <redacted>", fix: "replace <redacted>", warning: true, repair: { item: "access", says: "store <redacted> again" } };
+
+test("HEY-591: checkPlugins (doctor) and checkEnabled (the page) cut the stored secrets out of every word of a row, with and without a time limit", async () => {
+  await Promise.all([undefined, 1000].map(async (limitMs) => {
+    const sources = sourcesOf({ linear: quoting }, { deps: stored, platform: "linux", home: "/home/x", limitMs });
+    const here = await checkPlugins(sources, await loadPlugins(sources));
+    assert.deepEqual(here.checks.linear, [redacted]);
+    const out = await checkEnabled(sources, { checkOf: async () => quoting(), messagingOf: async () => ({ provider: null, checks: [] }) });
+    assert.deepEqual(out.checks.linear, [redacted]);
+  }));
+});
+
+test("HEY-591: values being saved are cut out beside the stored ones, and a row with no fix keeps none", async () => {
+  const sources = sourcesOf({ linear: () => [{ name: "token", ok: true, detail: "uses pending-value", fix: null }] }, { deps: stored, platform: "linux", alsoWithheld: () => ["pending-value"] });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.deepEqual(found.checks.linear, [{ name: "token", ok: true, detail: "uses <redacted>", fix: null }]);
+});
+
+test("HEY-591: a secret stored while the checks ran and one replaced meanwhile are both cut out", async () => {
+  let held = "old-value";
+  const dependencies = { readFile: () => held } as unknown as PluginDependencies;
+  const sources = sourcesOf({ linear: () => { held = "new-value"; return [{ name: "token", ok: false, detail: "old-value new-value", fix: null }]; } }, { deps: dependencies, platform: "linux" });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.equal(found.checks.linear[0].detail, "<redacted> <redacted>");
+});
+
+test("HEY-591: when the Keychain gives no answer, that plugin's rows keep their name and ok and say their words are withheld", async () => {
+  const sources = sourcesOf({ linear: quoting, github: () => [row("app")] }, { deps: stored, platform: "darwin", providers: providersOfText(HOST.replace('"provider":"linear"', '"provider":"linear","key":{"keychain":"my-linear"}'), catalog) });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.deepEqual(found.checks.linear, [{ name: "token <redacted>", ok: false, warning: true,
+    detail: "its words are withheld: the Keychain service my-linear could not be read, so a secret in them could not be taken out", fix: "unlock the Keychain, then read the plugins again" }]);
+  assert.deepEqual(found.checks.github, [row("app")]);
+});
+
+test("HEY-591: the messaging failure is cut of the stored secrets, and withheld when the messaging plugin's Keychain service is unknown", async () => {
+  const messaging = { state: async () => ({ provider: "slack", enabled: true, settings: {} }) as const, checks: async (): Promise<never> => { throw new Error(`refused ${SECRET}`); } };
+  const sources = sourcesOf({ linear: () => [] }, { deps: stored, platform: "linux", messaging });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.equal(found.messagingFailure?.why, "refused <redacted>");
+  const slack = present(catalog.plugins.find(({ name }) => name === "slack"), "slack in the catalog");
+  const locked = { ...slack, settings: { token: { key: "messaging.token", secret: "keychain", setCommand: "x {value|my-slack}" } } } as unknown as CatalogPlugin;
+  const withKeychain = { ...catalog, plugins: [...catalog.plugins.filter(({ name }) => name !== "slack"), locked] };
+  const unknown = sourcesOf({}, { catalog: withKeychain, deps: stored, platform: "darwin", messaging });
+  const withheld = await checkPlugins(unknown, await loadPlugins(unknown));
+  assert.match(withheld.messagingFailure?.why ?? "", /^its words are withheld: the Keychain service my-slack/);
+});
+
+test("HEY-591: why the loader refused a plugin is cut of the stored secrets, or withheld when the secret is unknown", async () => {
+  const refusals = [{ plugin: "linear", concern: "tracker" as const, why: `it threw ${SECRET}`, final: true as const }];
+  const load = async () => ({ loaded: [], unbuilt: [], refusals });
+  const read = await loadPlugins(sourcesOf({}, { load, deps: stored, platform: "linux" }));
+  assert.equal(read.load.refusals[0].why, "it threw <redacted>");
+  const locked = await loadPlugins(sourcesOf({}, { load, deps: stored, platform: "darwin" }));
+  assert.match(locked.load.refusals[0].why, /^its words are withheld: the Keychain service agent-org-linear/);
+  const none = await loadPlugins(sourcesOf({}, { load: async () => ({ loaded: [], unbuilt: [], refusals: [] }), deps: {} as PluginDependencies }));
+  assert.deepEqual(none.load.refusals, []);
+});
+
+const providersMoved = () => providersOfText(HOST.replace('"provider":"linear"', '"provider":"linear","key":{"path":"/now.key"}'), catalog);
+/** A machine whose one readable file, at `path`, is the key the host file names now. */
+function onlyNowKey(path: string): string {
+  if (path === "/now.key") return "token-of-now";
+  throw new Error("ENOENT");
+}
+
+test("HEY-591: a place the host file names only as it reads now is read too", async () => {
+  const dependencies = { readFile: onlyNowKey } as unknown as PluginDependencies;
+  const sources = sourcesOf({ linear: () => [{ name: "token", ok: false, detail: "token-of-now", fix: null }] }, { deps: dependencies, platform: "linux", providersNow: providersMoved });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.equal(found.checks.linear[0].detail, "<redacted>");
 });
