@@ -18,7 +18,7 @@ import { appendHeldPull, readHeldPulls } from "../pull-opening/held-pulls.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { HELD_PULLS_FILE } from "../worker-files/run-file-names.ts";
 import { withoutHeldJobs } from "./ask.ts";
-import { isForSomeone } from "./decide.ts";
+import { isForSomeone, purposeHoldLine } from "./decide.ts";
 import { isReviewHeld } from "./on-purpose.ts";
 import { askRefusal, holdNoteOf, updateRefusal, watchPersonHolds } from "./person.ts";
 import { withBoardHolds } from "./review.ts";
@@ -144,6 +144,7 @@ test("HEY-561: a held pull request reads as not reviewed, and checks red only fo
   await board.pass();
   assert.equal(isReviewHeld(board.ctx, URL), true);
   assert.deepEqual(withBoardHolds(board.ctx, [[URL, "awaiting review at abc1234"]]), [[URL, "held on purpose, not reviewed until it is released"]]);
+  assert.deepEqual(withBoardHolds(board.ctx, [[URL, "changes asked at abc1234"]]), [[URL, "changes asked at abc1234"]], "only a wait for a review is replaced");
   const red = { failing: ["deliberateRefusals", "tests"], failures: [{ name: "deliberateRefusals" }, { name: "tests" }] } as unknown as PullFeedback;
   assert.deepEqual(withoutHeldJobs(readHolds(board.stateDir)[URL], red).failing, ["tests"]);
 });
@@ -155,4 +156,18 @@ test("HEY-561: a run's file that cannot be read holds the review of its own pull
   appendFileSync(join(board.folder, HELD_PULLS_FILE), "broken\n");
   assert.equal(isReviewHeld(board.ctx, URL), true);
   assert.equal(isReviewHeld(board.ctx, `https://github.com/${REPO}/pull/1`), false);
+});
+
+test("HEY-561: the line names who asked for the hold, and the run where nobody is named", () => {
+  assert.match(purposeHoldLine({ reason: "the migration", who: "Dan", at: AT }), /\(held by Dan\)/);
+  assert.match(purposeHoldLine({ reason: "the migration", who: null, at: AT }), /\(held by the run\)/);
+});
+
+test("HEY-561: a hold taken in for a pull request already merged is dropped by the sweep, and the run's file says so", async () => {
+  const board = world();
+  board.seed({ state: "merged" });
+  present(board.host.pullAt(URL), "the pull request at the address").state = "merged";
+  await board.pass();
+  assert.equal(readHolds(board.stateDir)[URL], undefined);
+  assert.equal(readHeldPulls(board.folder).pulls.get(URL)?.held, false);
 });

@@ -47,6 +47,7 @@ test("HEY-561: hold_pr says what the pull request waits for, that no review star
 test("HEY-561: release_pr says what became of the hold, the comment, the arm bot and the review", async () => {
   const answer = await called("release_pr", { pull: "lab#7", confirm: true });
   assert.equal(answer.text, `${URL} (A11-1) is released from its hold on purpose and ready for review; nothing else holds it. Recorded under "## Decisions (Dan, 2026-12-29)". Comment: posted. Arm bot: asked. Review: started`);
+  assert.deepEqual(answer.calls.map(({ body }) => body), [{ pull: "lab#7", confirm: true }], "no why is sent when none was given");
   const held = await called("release_pr", { pull: "lab#7", why: "it ran", confirm: true }, { "POST /api/pulls/release": { ...RELEASED, stillHeld: "disarm" } });
   assert.match(held.text, /it is still held: disarm\./);
   assert.deepEqual(held.calls.map(({ body }) => body), [{ pull: "lab#7", why: "it ran", confirm: true }]);

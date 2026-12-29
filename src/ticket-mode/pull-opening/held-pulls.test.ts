@@ -14,6 +14,7 @@ import { EXIT_LANDED_THEN_FAILED, EXIT_NOTHING_SENT, EXIT_USAGE, main } from "..
 import { HELD_PULLS_FILE } from "../worker-files/run-file-names.ts";
 import type { Scene } from "./held-pulls.test.types.ts";
 import { appendHeldPull, bodyWithHold, heldUrls, holdReasonRefusal, readHeldPulls } from "./held-pulls.ts";
+import { defaultHoldHost } from "./hold-host.ts";
 import type { HeldPullView, HoldHost } from "./hold-pull.types.ts";
 import { ACCEPTANCE, BODY, BRANCH, CHANGED, gitFor, ticket } from "./pr-open-ticket-fixture.ts";
 
@@ -202,4 +203,15 @@ test("HEY-561: the newest line of an address counts, a missing record is empty, 
 test("HEY-561: the body holds one line of the reason, in place of an older one", () => {
   const once = bodyWithHold("Text.", "first");
   assert.equal(bodyWithHold(once, "second"), "Text.\n\nHeld until the owner releases it: second\n");
+});
+
+test("HEY-561: a create with no body is not taken for an edit that only holds", () => {
+  const result = invoke(["create", "--title", "t", "--hold", "the migration has run"]);
+  assert.equal(result.code, EXIT_USAGE, result.said);
+  assert.doesNotMatch(result.said, /PR NUMBER/);
+  assert.deepEqual([result.sent, result.recorded], [[], undefined]);
+});
+
+test("HEY-561: the real host says so when GitHub does not answer for the pull request", () => {
+  assert.throws(() => defaultHoldHost.view("99", "a11ign/lab"), /GitHub did not answer for 99 of a11ign\/lab/);
 });

@@ -87,3 +87,8 @@ test("HEY-561: the owner's review still starts one on a held pull request", asyn
   await poolWorkSettled();
   assert.deepEqual(reviewer.started, [{ pr: url, head: HEAD }]);
 });
+
+test("HEY-561: the board's pool reads a person's hold of the pull request it is asked about", async () => {
+  const { pool, url } = await passed("none", "ready-pr");
+  assert.equal(await pool.personHold?.(url), "untold", "read and found no events to tell by: an address it was not given would be `unread`");
+});

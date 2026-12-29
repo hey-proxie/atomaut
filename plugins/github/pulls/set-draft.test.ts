@@ -38,3 +38,10 @@ test("HEY-561: a refusal throws GitHub's first line, and an address that is no p
   await assert.rejects(isNowDraftAsync(URL, refusing), { message: "gh: Resource not accessible (HTTP 403)" });
   assert.throws(() => isNowDraftAsync("not a pull request", answering(DRAFT).gh), /not a GitHub pull request address/);
 });
+
+/** A `gh` whose runner fails with nothing printed. */
+const failing = () => Promise.reject(new Error("the runner timed out"));
+
+test("HEY-561: a failure that printed nothing is said by its own message", async () => {
+  await assert.rejects(isNowDraftAsync(URL, failing), { message: "the runner timed out" });
+});
