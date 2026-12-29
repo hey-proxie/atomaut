@@ -105,6 +105,7 @@ describe("done-when 4: a suite that may not start waits (the control first)", ()
     const [pid] = readFileSync(join(directory, "slot-0.lock"), "utf8").trim().split("\t", 1);
     process.kill(Number(pid), "SIGKILL");
     assert.equal(await holder.done, 137, "the killed holder's own status is 128 + 9");
+    await until("the kernel to free the killed holder's slot", () => isLockFree(join(directory, "slot-0.lock")));
     const out = join(directory, "out");
     assert.equal(await runUnderSlot({ command: "sh", args: ["-c", `echo "$${SLOT_ENV}" > "$0"`, out], dir: directory, env: environment(), ...quick }), 0);
     assert.equal(readFileSync(out, "utf8"), "0\n", "the slot the killed holder never released by hand");
