@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
+import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
 import { releasingAfter } from "../../pool-settle/pool-settled-fixture.ts";
 import type { QueueAfter } from "../../queue/queue-after-writing.types.ts";
 import { writerStatus } from "../../queue/queue-entries-and-outcomes.ts";
@@ -27,7 +28,7 @@ import { feedbackPull, ghFor, readyRun, REVIEWING, roundStarted } from "../fixtu
 import { agentIs, source } from "../fixtures/run-setup-fixture.test.support.ts";
 import { filesThenEnds, filingTracker, leaveOutcome, recordFiled, recordOf, reviewOn, ticketOf, trackerOf, unpostedReviewer, workingRun, WRITER, writerSettled, writing } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { QueuedWritten } from "../pool-seams.types.ts";
-import type { NotQueuedNote, StillWanted, StopRun } from "./reviewer-waits-and-queued-writes.types.ts";
+import type { NotQueuedNote, StillWanted, StopRun, WritingRequest } from "./reviewer-waits-and-queued-writes.types.ts";
 
 test("a reviewer still working is left alone: no repost, prompt or line on the run, and a review already at the head triggers nothing", async () => {
   const working = unpostedReviewer({ settled: "working" });
@@ -137,6 +138,22 @@ test("HEY-285: a create the tracker refused fails the run with the reason, and t
   assert.equal(fixture.run().failure, "the board could not file its tickets: Linear refused");
   assert.equal(writerOf(fixture.store.get(), "f2-retry"), undefined);
 });
+
+test("HEY-579: a new-ticket run the board files for starts with a brief that lists its team's labels, and a Grill of an existing ticket does not", async () => {
+  assert.match(await briefWithLabels({ id: "f4" }), /## The labels\n\nTeam `NBF` has these labels\..*`NBF label`\./);
+  assert.doesNotMatch(await briefWithLabels({ id: "f5", mode: "grill", ticket: "NBF-1" }), /## The labels/);
+});
+
+/**
+ * The brief a run of team NBF starts with, under a tracker the board files through that lists labels.
+ * @param request the run's request, over the fixture's
+ */
+async function briefWithLabels(request: WritingRequest): Promise<string> {
+  const setup = { ...createFakeTracker([]).setup, labels: async (team: string) => [`${team} label`] };
+  const fixture = writing({ request: { team: "NBF", ...request }, tickets: WRITER, tracker: { ...filingTracker(), setup } });
+  await fixture.pool.tick();
+  return readFileSync(join(fixture.dir, "brief.md"), "utf8");
+}
 
 const doNothing = (): void => {};
 

@@ -34,8 +34,7 @@ function tracker({ failAt }: TrackerOptions = {}) {
   let failing = failAt;
   const runFiling: RunFiling = {
     async resolve(ticket) {
-      const unknown = ticket.labels.find((label) => label !== "Goal: speed");
-      if (unknown !== undefined) throw new Error(`team A11 has no label named ${unknown}`);
+      if (ticket.project !== null) throw new Error(`Linear has no project named ${ticket.project}`);
       return { team: ticket.team ?? "A11", input: { ...ticket } };
     },
     async create({ input, team }, { id, parentId }) {
@@ -90,8 +89,8 @@ test("HEY-285: an epic with a child, a blocker and a plan is filed in order, the
   assert.deepEqual(readCreatedKeys(directory), ["A11-1", "A11-2"]);
 });
 
-test("HEY-285: a label the tracker lacks, or a named ticket it does not hold, files nothing", async () => {
-  await assertNothingFiled({ labels: ["Nope"] }, "team A11 has no label named Nope");
+test("HEY-285: a project the tracker lacks, or a named ticket it does not hold, files nothing", async () => {
+  await assertNothingFiled({ project: "Nope" }, "Linear has no project named Nope");
   await assertNothingFiled({ relatedTo: ["A11-404"] }, "the tracker has no ticket A11-404");
 });
 

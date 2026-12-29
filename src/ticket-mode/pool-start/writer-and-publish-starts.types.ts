@@ -5,8 +5,8 @@ import type { writerPlace } from "../pool/pool-state.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { OpenedPane } from "./index.types.ts";
 
-/** What the texts of a new-ticket run are written from: the pool, the run, its place, what it files with (null for a check run, which files nothing), whether a board files it, and the ticket it grills. */
-export type WriterTexts = Readonly<{ ctx: PoolContext; queued: WriterRun; place: ReturnType<typeof writerPlace>; filing: WriterFiling | null; boardFiles: boolean; grilled: Ticket | undefined }>;
+/** What the texts of a new-ticket run are written from: the pool, the run, its place, what it files with (null for a check run, which files nothing), whether a board files it, the ticket it grills, and the section of label names its brief ends with. */
+export type WriterTexts = Readonly<{ ctx: PoolContext; queued: WriterRun; place: ReturnType<typeof writerPlace>; filing: WriterFiling | null; boardFiles: boolean; grilled: Ticket | undefined; labels: string }>;
 
 /** What a new-ticket run files its tickets with: the writer's settings, and the tracker writing it may do. */
 export type WriterFiling = Readonly<{ writer: NonNullable<PoolContext["settings"]["writer"]>; writing: TrackerWriting }>;
