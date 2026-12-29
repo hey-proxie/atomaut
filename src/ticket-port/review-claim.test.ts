@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { answeringProgramsSync } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { ghWith } from "../lib/versions/tool-version-agreement-program.ts";
+import { ghWith } from "../lib/versions/tool-version-agreement/host-commands.ts";
 import { claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, READBACK_LIMIT_MS, READBACK_WAITS_MS, reasonOf, releasedDescriptionOf, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES } from "./review-claim.ts";
 import type { ClaimEntry } from "./review-claim.types.ts";
 
