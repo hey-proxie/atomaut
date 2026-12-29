@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { snapshotDirectoryFor } from "../../board-snapshot/snapshot-directory.ts";
+import { snapshotDirectoryFor } from "../../board-snapshot/on-disk/snapshot-directory.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { MODULES, rootListing } from "./standalone-roots.test.support.ts";

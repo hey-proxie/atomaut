@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { ROOT } from "../board-data.ts";
-import { summaryOnOriginMain } from "../board-origin-main-reads.ts";
+import { summaryOnOriginMain } from "./board-origin-main-reads.ts";
 import type { SummaryOnMainInput, SummaryVerdictInput } from "./summary-verdict.types.ts";
 import { EXIT } from "./verdict.ts";
 import type { Verdict } from "./verdict.types.ts";

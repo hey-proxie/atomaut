@@ -57,7 +57,7 @@ const TOOL_SRC = fileURLToPath(new URL("../../", import.meta.url));
 const HOME_LITERAL = /\/home\/[A-Za-z_][\w.-]*/;
 
 /** The three files of the tool's own source this row edited, and every entry of the tool's host directory. */
-const TOOL_SOURCES = ["host-units/unit-install-passes.ts", "host/host-config.ts", "board-snapshot/snapshot-directory.ts"];
+const TOOL_SOURCES = ["host-units/unit-install-passes.ts", "host/host-config.ts", "board-snapshot/on-disk/snapshot-directory.ts"];
 /** The wrapper's template and its renderer are the GitHub plugin's since A11-160, and are still the tool's own files that name no host. */
 const PLUGIN_SOURCES = ["wrapper/gh", "wrapper.ts"].map((name) => fileURLToPath(new URL(`../../../plugins/github/${name}`, import.meta.url)));
 /** The scripts that run `gh` are the GitHub plugin's since A11-160 (step 9): `plugins/github/host/`, beside no unit, and still the tool's own files that name no host. */

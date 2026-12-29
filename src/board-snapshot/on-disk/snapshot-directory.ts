@@ -5,7 +5,7 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import type { GitFs } from "./snapshot-directory.types.ts";
 
 /**

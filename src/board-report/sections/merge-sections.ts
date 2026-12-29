@@ -2,8 +2,8 @@
  * The report's sections on what reached `main`: the merges, what is not yet pushed, and commits authored by a stranger.
  */
 
-import { git } from "../board/board-data.ts";
-import type { ReportFacts } from "./edition-facts.types.ts";
+import { git } from "../../board/board-data.ts";
+import type { ReportFacts } from "../edition-facts.types.ts";
 
 /**
  * The push state is always printed, including when it is zero, because a state that shows only when it is interesting cannot be told from a check that did not run.

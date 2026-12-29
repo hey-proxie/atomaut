@@ -1,6 +1,6 @@
-import type { GhRun } from "../board-data/checkout-commands.types.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { readTouchedItems } from "./touched-item-reading.ts";
+import type { GhRun } from "../../board-data/checkout-commands.types.ts";
+import type { RowsRun } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { readTouchedItems } from "../touched-item-reading.ts";
 
 /** The ready rows the items connection did not carry, and the ready rows it carried with no Status. */
 export type ReadyRowsMissingStatus = { absentFromItems: number[]; boardedWithoutStatus: number[]; };

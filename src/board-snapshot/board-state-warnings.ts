@@ -2,7 +2,7 @@
  * What a board read reports on stderr and does not refuse: contradicting Statuses, and Status names the board does not offer.
  */
 
-import { statusCensus, statusContradictions, vocabularyDrift } from "../board/board-status-health.ts";
+import { statusCensus, statusContradictions, vocabularyDrift } from "./board-status-health.ts";
 import type { BoardItem } from "./touched-item-reading.types.ts";
 
 export function reportContradictions(items: BoardItem[]): void {

@@ -2,9 +2,9 @@
  * The report's sections on the trackers beyond the home one.
  */
 
-import type { IssueRow } from "../board-data/issue-listing.types.ts";
-import type { readOtherTrackers } from "./edition-facts.ts";
-import type { ReportFacts } from "./edition-facts.types.ts";
+import type { IssueRow } from "../../board-data/issue-listing.types.ts";
+import type { readOtherTrackers } from "../edition-facts.ts";
+import type { ReportFacts } from "../edition-facts.types.ts";
 
 /**
  * A row's name where two trackers' rows share one table: `agent-org#7` beside `#7`, because both trackers have a row 7.

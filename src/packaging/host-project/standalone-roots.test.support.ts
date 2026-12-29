@@ -86,7 +86,7 @@ export const MODULES: Module[] = [
     expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: ({ repository }) => ownedFactsOf(repository) }),
   typedModule({ name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", load: () => import("../../specs/region-paths.ts"), read: (m) => m.rootFilesOnMain().files.has("FIXTURE-ROOT-FILE.md"),
     expectedInFixture: () => true, expectedInTree: () => false }),
-  typedModule({ name: "board-snapshot-scope SNAPSHOT_DIR", file: "board-snapshot/snapshot-directory.ts", load: () => import("../../board-snapshot/snapshot-directory.ts"), read: (m) => m.SNAPSHOT_DIR,
+  typedModule({ name: "board-snapshot-scope SNAPSHOT_DIR", file: "board-snapshot/on-disk/snapshot-directory.ts", load: () => import("../../board-snapshot/on-disk/snapshot-directory.ts"), read: (m) => m.SNAPSHOT_DIR,
     expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: ({ snapshotDirectory }) => snapshotDirectory }),
   typedModule({ name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", load: () => import("../../host-units/shipped-unit-texts-and-declarations.ts"), read: (m) => m.REPO_ROOT,
     expectedInFixture: (checkout) => checkout, expectedInTree: ({ repository }) => repository }),

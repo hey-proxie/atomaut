@@ -8,13 +8,13 @@ import { join as joinPath } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath as pathOf } from "node:url";
 
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PolicyCheckouts, PolicyRun, PolicyScriptRun } from "./launch-check.e2e.types.ts";
 import { POLICY_LAUNCH_REASON_ENV } from "./launch-check.ts";
 
 test("#1352 DONE-WHEN 1: each policy script, launched from a plain checkout, refuses before anything; from a linked worktree it does not", () => {
-  const scripts = pathOf(new URL("../", import.meta.url));
+  const scripts = pathOf(new URL("../../", import.meta.url));
   assertEachPolicyScriptGates(scripts, realpathSync(temporaryDirectory("policy-launch-")));
 });
 

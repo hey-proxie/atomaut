@@ -1,4 +1,4 @@
-import type { ReadyIssueFetch } from "../board-snapshot/ready-issue-numbers.types.ts";
+import type { ReadyIssueFetch } from "../board-snapshot/ready-rows/ready-issue-numbers.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
 

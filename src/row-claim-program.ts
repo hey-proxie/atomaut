@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { launchGate } from "./board-snapshot/launch-check.ts";
+import { launchGate } from "./board-snapshot/on-disk/launch-check.ts";
 import { STARTED_LABEL } from "./claims/claim-labels.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";

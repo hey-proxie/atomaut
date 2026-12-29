@@ -2,11 +2,11 @@
  * The floor under a board read: every open ready row is among the items with a Status, or the snapshot is refused.
  */
 
-import type { GhRun } from "../board-data/checkout-commands.types.ts";
+import type { GhRun } from "../../board-data/checkout-commands.types.ts";
+import { readTouchedItems } from "../touched-item-reading.ts";
+import type { BoardItem } from "../touched-item-reading.types.ts";
 import { missingStatusRefusal } from "./missing-status-refusal.ts";
 import type { AbsentRowsClassification, AbsentRowsRead, ReadyRowsMissingStatus, UnaccountedReadyRowsOptions } from "./ready-row-floor.types.ts";
-import { readTouchedItems } from "./touched-item-reading.ts";
-import type { BoardItem } from "./touched-item-reading.types.ts";
 
 /**
  * Runs the floor and its classification, so `fetchBoardItems` reads as its narrative. The discriminating read happens only when there is something to discriminate, so a clean snapshot costs the same calls as before.

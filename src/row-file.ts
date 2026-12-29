@@ -9,7 +9,7 @@
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */
-import { launchGate } from "./board-snapshot/launch-check.ts";
+import { launchGate } from "./board-snapshot/on-disk/launch-check.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
 import type { DuplicateCheck } from "./duplicate-row.types.ts";
 import { homeHostConfig, primarySettingsOf, stateEntryPath } from "./host/host-config.ts";

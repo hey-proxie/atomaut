@@ -2,8 +2,8 @@
  * The words a snapshot is refused with when a ready row is not accounted for, one line per cause.
  */
 
-import { READY_LABEL } from "../claims/claim-labels.ts";
-import { PROJECT_NUMBER } from "./board-project.ts";
+import { READY_LABEL } from "../../claims/claim-labels.ts";
+import { PROJECT_NUMBER } from "../board-project.ts";
 import type { MissingStatusCauses } from "./missing-status-refusal.types.ts";
 
 /**

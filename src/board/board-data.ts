@@ -10,6 +10,7 @@ import { reported } from "../board-data/recorded-entries.ts";
 import { countable } from "../board-data/row-selection.ts";
 import { foundByChairman } from "../decisions/found-by-chairman.ts";
 
+export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../board-data/board-gates.ts";
 export { realPageCaptureAge } from "../board-data/capture-age-reading.ts";
 export { gh, git, ROOT } from "../board-data/checkout-commands.ts";
 export { composeConflictMetrics, conflictMetrics, hotspotFiles, MEDIAN, mergeLifetimeMinutes, MINUTE_MS, P90 } from "../board-data/conflict-metrics/conflict-metrics.ts";
@@ -23,7 +24,6 @@ export { achievementsWhoseWorldMoved, HOURS_MS, reported, REPORTED_KINDS } from 
 export { countable, META_LABEL, outOfRelease, readyRows, unclassified } from "../board-data/row-selection.ts";
 export { REPO } from "../project/project-identity.ts";
 export { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
-export { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "./board-gates.ts";
 
 /** Everything both outputs need, read once. issues() throws rather than return a partial listing, so a refused read
  * aborts the document: none prints 0.

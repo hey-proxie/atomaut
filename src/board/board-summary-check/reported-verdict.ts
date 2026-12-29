@@ -5,7 +5,7 @@
 import path from "node:path";
 
 import { ROOT } from "../board-data.ts";
-import { directoryOnOriginMain } from "../board-origin-main-reads.ts";
+import { directoryOnOriginMain } from "./board-origin-main-reads.ts";
 import { reportedDifferences } from "./reported-differences.ts";
 import { localRecordText, localReportedPaths, remoteRecordText, REPORTED } from "./reported-record.ts";
 import type { ReportedRecordInput } from "./reported-verdict.types.ts";

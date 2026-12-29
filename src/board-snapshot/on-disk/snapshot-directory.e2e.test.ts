@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { dirname as directoryOf, join as joinPath } from "node:path";
 import { test } from "node:test";
 
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { SNAPSHOT_DIR } from "./snapshot-directory.ts";
 
 test("#1352: the REAL SNAPSHOT_DIR is the git common dir's checkout plus runs/board-snapshots -- asked of git itself", () => {

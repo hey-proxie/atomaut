@@ -11,15 +11,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { REPO } from "../board/board-data.ts";
-import { render as renderReport } from "../board/board-report.ts";
-import type { IssueRow } from "../board-data/issue-listing.types.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { readOtherTrackers } from "./edition-facts.ts";
-import type { ReportFacts, TrackerReading } from "./edition-facts.types.ts";
-import { flowReadings } from "./queue-flow-readings.ts";
+import { REPO } from "../../board/board-data.ts";
+import { render as renderReport } from "../../board/board-report.ts";
+import type { IssueRow } from "../../board-data/issue-listing.types.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
+import { readOtherTrackers } from "../edition-facts.ts";
+import type { ReportFacts, TrackerReading } from "../edition-facts.types.ts";
+import { flowReadings } from "../queue-flow-readings.ts";
 import { trackerRowName } from "./tracker-sections.ts";
 
 afterEach(() => forgetActivation());

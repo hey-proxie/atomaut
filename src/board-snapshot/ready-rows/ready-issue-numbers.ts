@@ -2,11 +2,11 @@
  * The open ready issues, read independently of the board, which the board's items are checked against.
  */
 
-import { READY_LABEL } from "../claims/claim-labels.ts";
-import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { REPO } from "../project/project-identity.ts";
-import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
-import { defaultRun } from "./default-run.ts";
+import { READY_LABEL } from "../../claims/claim-labels.ts";
+import type { RowsRun } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { readRowsByLabel } from "../../ticket-port/rows-by-label.ts";
+import { defaultRun } from "../default-run.ts";
 import type { NumberedEntry, ReadyIssueOptions } from "./ready-issue-numbers.types.ts";
 
 /**

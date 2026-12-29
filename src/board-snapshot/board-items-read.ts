@@ -11,8 +11,8 @@ import { defaultRun } from "./default-run.ts";
 import { graphqlErrorFromFailedRun } from "./graphql-error-reading.ts";
 import { parsePage } from "./item-page-parsing.ts";
 import type { PageReading } from "./item-page-parsing.types.ts";
-import { fetchReadyIssueNumbers } from "./ready-issue-numbers.ts";
-import { refuseUnaccountedReadyRows } from "./ready-row-floor.ts";
+import { fetchReadyIssueNumbers } from "./ready-rows/ready-issue-numbers.ts";
+import { refuseUnaccountedReadyRows } from "./ready-rows/ready-row-floor.ts";
 import { readTouchedItems } from "./touched-item-reading.ts";
 import type { BoardItem } from "./touched-item-reading.types.ts";
 

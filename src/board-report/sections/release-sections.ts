@@ -2,9 +2,9 @@
  * The report's sections on the release: the milestone, its blockers, and the issues closed.
  */
 
-import type { milestone } from "../board/board-data.ts";
-import { daysUntil, MILESTONE } from "../board/board-data.ts";
-import type { ReportFacts } from "./edition-facts.types.ts";
+import type { milestone } from "../../board/board-data.ts";
+import { daysUntil, MILESTONE } from "../../board/board-data.ts";
+import type { ReportFacts } from "../edition-facts.types.ts";
 
 /**
  * @param editionFacts the facts `facts` gathers for the edition

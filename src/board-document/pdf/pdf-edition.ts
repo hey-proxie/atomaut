@@ -9,8 +9,8 @@ import path from "node:path";
 
 import { ROOT } from "../../board/board-data.ts";
 import { editionDay } from "../../board/board-discussion.ts";
-import { toHtml } from "../../board/board-markdown.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { toHtml } from "../board-markdown.ts";
 import { publishToDraftRelease } from "../edition-publishing.ts";
 import { resolveChromeBinary } from "./chrome-binary.ts";
 import type { MessageCarrier, PdfEditionOptions } from "./pdf-edition.types.ts";

@@ -8,9 +8,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot/board-project.ts";
+import { SNAPSHOT_DIR } from "../board-snapshot/on-disk/snapshot-directory.ts";
+import { persistSnapshot, snapshotStamp } from "../board-snapshot/on-disk/snapshot-file.ts";
 import { forgetProjectRefusal, readUnlessProjectUnreadable } from "../board-snapshot/project-refusal.ts";
-import { SNAPSHOT_DIR } from "../board-snapshot/snapshot-directory.ts";
-import { persistSnapshot, snapshotStamp } from "../board-snapshot/snapshot-file.ts";
 import { readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
 import type { HeldScopedSnapshot, Mutation, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, TouchedSnapshot } from "./board-snapshot-scope.types.ts";

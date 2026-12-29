@@ -1,4 +1,4 @@
-import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { RowsRun } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The options of the open-ready read: the gh call it is made through, and the most rows it may return. */
 export type ReadyIssueOptions = { run?: RowsRun; limit?: number; };
