@@ -1,5 +1,5 @@
 import type { AsyncGh } from "../../index.types.ts";
-import { hasHeadMergeBotAsync } from "../../merge-flow/merge-flow.ts";
+import { hasHeadMergeBotAsync } from "../../merge-flow/merge-flow/merge-bot.ts";
 import type { Clock, PullSnapshots } from "../pull-snapshot.types.ts";
 import { remember } from "./bounded-map.ts";
 import type { HeadBotReading } from "./head-bot.types.ts";

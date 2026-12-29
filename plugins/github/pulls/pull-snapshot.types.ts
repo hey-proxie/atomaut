@@ -55,7 +55,7 @@ export type PullSnapshots = Readonly<{
   /** Forgets the remembered read of pull request `number` of `repository` once it is no longer open, and keeps a read of it in flight from being kept: the next read of it is a fresh one. */
   forget(repository: string, number: number): void;
   /**
-   * Whether the head `head` of pull request `number` holds the merge bot (`merge-flow/merge-flow.ts`): read once per head.
+   * Whether the head `head` of pull request `number` holds the merge bot (`merge-flow/merge-flow/merge-bot.ts`): read once per head.
    * @param repository the repository, as `owner/name`
    * @param number the pull request's number
    * @param head the head commit's SHA

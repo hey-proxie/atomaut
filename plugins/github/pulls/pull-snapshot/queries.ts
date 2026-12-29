@@ -1,4 +1,4 @@
-import { MERGE_BOT_FILE } from "../../merge-flow/merge-flow.ts";
+import { MERGE_BOT_FILE } from "../../merge-flow/merge-flow/workflow-files.ts";
 import { laterPageQuery } from "../rollup-pages.ts";
 
 /**
@@ -67,7 +67,7 @@ const PULL_SELECTION = `
   baseRef { rules(first: 50) { nodes { type parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } branchProtectionRule { requiredStatusChecks { context } } }
   commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage endCursor } nodes {${CHECK_FIELDS}} } } } } }`;
 
-/** What is asked of the repository itself: whether it is private, and whether its default branch holds the merge bot (`merge-flow/merge-flow.ts`). */
+/** What is asked of the repository itself: whether it is private, and whether its default branch holds the merge bot (`merge-flow/merge-flow/merge-bot.ts`). */
 const REPOSITORY_SELECTION = `isPrivate ${MERGE_BOT_FILE}`;
 
 export const LIST_QUERY = `query($owner: String!, $repo: String!, $after: String) { repository(owner: $owner, name: $repo) { ${REPOSITORY_SELECTION}

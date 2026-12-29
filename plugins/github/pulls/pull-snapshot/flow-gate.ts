@@ -1,4 +1,4 @@
-import { MERGE_BOT_GATE } from "../../merge-flow/merge-flow.ts";
+import { MERGE_BOT_GATE } from "../../merge-flow/merge-flow/merge-bot.ts";
 import type { PullSnapshots } from "../pull-snapshot.types.ts";
 import type { FlowGateAsk } from "./flow-gate.types.ts";
 
