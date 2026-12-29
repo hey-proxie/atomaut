@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { currentLink } from "../../install/tool-copy/tool-versions.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ticketFolder } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -90,13 +91,14 @@ test("HEY-597: a run briefed before this release keeps its folder while live, an
   assert.equal(runPrOpen(restated), `${binOf(2)} pr:open`);
 });
 
-/** A copy of this tool under `tool/versions/<tag>/`, which is where a host's hooks run it from. */
+/** A copy of this tool under `tool/versions/<tag>/` with `current` on it, which is where a host runs it from. */
 function copiedIntoVersionFolder(): string {
   const root = join(temporaryDirectory("ticket-tool-hook-"), "tool", "versions", "v0.1.0");
   const checkout = fileURLToPath(new URL("../../../", import.meta.url));
   mkdirSync(root, { recursive: true });
   for (const part of ["src", "plugins", "package.json"]) cpSync(join(checkout, part), join(root, part), { recursive: true, filter: (source) => !source.includes("node_modules") });
   symlinkSync(realpathSync(join(checkout, "node_modules")), join(root, "node_modules"));
+  symlinkSync(join("versions", "v0.1.0"), currentLink(dirname(dirname(root))));
   return root;
 }
 
@@ -113,4 +115,22 @@ test("HEY-597: what the hook says to a run names no version folder, at a refusal
   assert.match(refused.stderr, /the person's/);
   assert.match(`${sentBack.stdout}${sentBack.stderr}`, /outcome\.json/, "POSITIVE CONTROL: the run is sent back to write its outcome");
   for (const said of [refused, sentBack]) assert.doesNotMatch(`${said.stdout}${said.stderr}`, /tool\/versions\//);
+});
+
+test("HEY-597: what a local review reads after it starts is named through `current`, so it outlives the folder its command started in", () => {
+  const root = copiedIntoVersionFolder();
+  const moduleAt = (...parts: string[]) => join(root, "src", ...parts);
+  const review = moduleAt("review", "review-eval.ts");
+  const hook = moduleAt("ticket-mode", "reviewer-gate", "search-hook.ts");
+  const script = `
+    const { SKILL_SOURCE } = await import("${review}");
+    const { codexHookCommand } = await import("${hook}");
+    console.log(SKILL_SOURCE);
+    console.log(codexHookCommand({ guarded: [], siblings: [] }));
+  `;
+  const said = execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
+
+  assert.match(said, /\/tool\/current\/src\/skills\/row-review\/\n/);
+  assert.match(said, /\/tool\/current\/src\/bin\.ts/);
+  assert.doesNotMatch(said, /tool\/versions\//);
 });

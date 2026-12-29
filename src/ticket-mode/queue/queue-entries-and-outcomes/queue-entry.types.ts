@@ -422,9 +422,9 @@ export type Entry = Readonly<{
   working?: WorkingNote;
   /** The waits the run declared over each pull request's standing review, counted (HEY-495): kept when a fresh agent takes the run, dropped by a round built afresh. */
   reviewWaits?: Readonly<Record<string, ReviewWait>>;
-  /** The version of atomaut the run's hooks and commands were written for, when it is known (A11-169). See {@link ToolPin}. */
+  /** The version of atomaut the run's hooks were written for, when it is known (A11-169). See {@link ToolPin}. */
   toolVersion?: string;
-  /** The version folder those hooks and commands name; the folder is kept while this run holds a workspace. */
+  /** The version folder those hooks name; the folder is kept while this run holds a workspace. */
   toolRoot?: string;
   /** The conventions plugins' installs the run's session was started with. Best effort: absent when the install record could not be read. */
   pluginCopy?: readonly PluginCopy[];

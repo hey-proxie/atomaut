@@ -23,6 +23,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { TOOL_ROOT } from "../install/paths.ts";
+import { toolEntryOf } from "../install/tool-copy/tool-versions.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { contractOf } from "../ticket-mode/brief-text/done-when.ts";
 import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
@@ -62,8 +64,8 @@ export const SETS: Readonly<Record<string, readonly EvalPr[]>> = Object.freeze({
 export const REVIEWER_MODEL = "gpt-5.6-luna";
 export const REVIEWER_EFFORT = "medium";
 
-/** The skill AS THE REPOSITORY SHIPS IT, which the eval puts in the reviewed tree's `.agents/skills/` (Codex reads a project's skills there, probed 2026-10-13), so the proof is of the file in this checkout and never of whichever copy `host:install` last wrote. */
-export const SKILL_SOURCE = fileURLToPath(new URL("../skills/row-review/", import.meta.url));
+/** Through `current` on an installed tool, since a review outlives the version folder its command started in (HEY-597). The skill AS THE REPOSITORY SHIPS IT, which the eval puts in the reviewed tree's `.agents/skills/` (Codex reads a project's skills there, probed 2026-10-13), so the proof is of the file in this checkout and never of whichever copy `host:install` last wrote. */
+export const SKILL_SOURCE = join(toolEntryOf(TOOL_ROOT), "src", "skills", "row-review", "/");
 const SKILL_FILES = ["SKILL.md", "LICENSE"];
 
 export const idOf = (pr: EvalPr): string => `${pr.repo.replace(/^[^/]+\//, "")}#${pr.number}${pr.decided === true ? "+decision" : ""}`;
