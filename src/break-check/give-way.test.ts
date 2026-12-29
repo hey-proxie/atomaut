@@ -361,6 +361,6 @@ test("HEY-575: a park that the board refuses is said to be none", async () => {
 test("HEY-575: the count goes on from the faults settled before, and passes on how many are under way", () => {
   const told: unknown[] = [];
   const { counted, done } = tallyOf(2, 5, (_, underWay) => void told.push(underWay));
-  counted({ fault: { file: "a.ts", line: 1, words: "one", start: 1, end: 2, text: "x" }, outcome: { kind: "not-caught" } }, 3);
+  counted({ fault: { file: "a.ts", line: 1, words: "one", start: 1, end: 2, text: "x" }, outcome: { kind: "no-test" } }, 3);
   assert.deepEqual({ done: done(), told }, { done: "3 of 5", told: [3] });
 });
