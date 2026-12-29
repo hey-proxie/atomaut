@@ -11,7 +11,7 @@ export type DeclaredIdentitiesOptions = { host?: HostConfig | Unreadable; config
 export type WorkersAppLoginOptions = { host?: HostConfig | Unreadable; };
 
 /** The fields of a pull request that decide its trust: whether it comes from a fork, and its author. */
-export type TrustedPullRequest = { isCrossRepository?: unknown; } & Partial<{ author: { login?: unknown; } | null }>;
+export type TrustedPullRequest = { isCrossRepository?: unknown; author?: { login?: unknown; }; };
 
 /** The way the verdict door is run: the script, its arguments, and the environment it is given. */
 export type DoorRun = (file: string, arguments_: string[], environment: Record<string, string>) => void;

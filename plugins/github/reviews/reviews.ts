@@ -173,8 +173,8 @@ async function waitedOnChecksOf({ node, flow, repository, snapshots }: WaitedOnC
 function ghViewOf(node: PullNode): ReviewedPull {
   return {
     number: node.number, url: node.url, title: node.title, body: node.body, state: node.state, headRefOid: node.headRefOid, headRefName: node.headRefName, baseRefName: node.baseRefName, updatedAt: node.updatedAt,
-    isCrossRepository: node.isCrossRepository, isDraft: node.isDraft, author: authorOf(node.author),
-    reviews: (node.reviews?.nodes ?? []).map((r) => ({ author: r.author === null ? null : { login: r.author?.login }, state: r.state, body: r.body, commit: r.commit ?? undefined, submittedAt: r.submittedAt ?? undefined })),
+    isCrossRepository: node.isCrossRepository, isDraft: node.isDraft, author: authorOf(node.author) ?? undefined,
+    reviews: (node.reviews?.nodes ?? []).map((r) => ({ author: r.author === null ? undefined : { login: r.author?.login }, state: r.state, body: r.body, commit: r.commit ?? undefined, submittedAt: r.submittedAt ?? undefined })),
     statusCheckRollup: rollupOf(node).checks.map(checkOf), checkEvents: checkEventsOf(rollupOf(node).checks.map(checkOf)),
   };
 }

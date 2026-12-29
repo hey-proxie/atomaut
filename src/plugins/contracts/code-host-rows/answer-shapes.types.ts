@@ -1,14 +1,13 @@
 /**
- * What the code host's row reads answer: rows, pull requests, runs, comments, releases, milestones and Discussions, each naming the fields core reads. A field a read does not ask for, or that the
- * host did not say, is absent, so a field is required only where every answer of its operation carries it. A field in a `Partial<{ ... | null }>` can be either: left out where it was not asked for or not
- * said, and null where the host answers that there is none.
+ * What the code host's row reads answer: rows, pull requests, runs, comments, releases, milestones and Discussions, each naming the fields core reads. A field a read does not ask for, or that has no value,
+ * is left out. A field typed `| null` is one every answer of its operation carries, `null` where there is none.
  */
 
 /** A label as a read names it. */
 export type NamedLabel = { name: string };
 
 /** A comment of a row, as the reads of a row's comments answer it. */
-export type RowCommentRead = { id?: number | string; body?: string; createdAt?: string; authorAssociation?: string; url?: string } & Partial<{ author: { login?: string } | null }>;
+export type RowCommentRead = { id?: number | string; body?: string; createdAt?: string; authorAssociation?: string; url?: string; author?: { login?: string } };
 
 /** A pull request that closes a row, as a row's `closedByPullRequestsReferences` names it. */
 export type ClosingReferenceNode = { number: number; state?: string; headRefName?: string; title?: string; repository?: { name?: string; nameWithOwner?: string; owner?: { login?: string } } };
@@ -28,7 +27,11 @@ export type SelectedFields = {
   baseRefName?: string;
   headRefName?: string;
   isDraft?: boolean;
-} & Partial<{ closedAt: string | null; mergedAt: string | null; author: { login?: string } | null; mergeCommit: { oid?: string } | null }>;
+  closedAt?: string;
+  mergedAt?: string;
+  author?: { login?: string };
+  mergeCommit?: { oid?: string };
+};
 
 /** One row or pull request as a read that takes a GraphQL selection answers it: a connection is `{ nodes }`, and only what the selection asked for is there. */
 export type SelectedRow = SelectedFields & {
@@ -46,7 +49,8 @@ export type ListedRow = SelectedFields & {
   blockedBy?: { totalCount?: number; nodes: { number: number; state?: string }[] };
   closedByPullRequestsReferences?: ClosingReferenceNode[];
   files?: ChangedFileNode[];
-} & Partial<{ stateReason: string | null }>;
+  stateReason?: string;
+};
 
 /** One page of a window read: its rows as selected, and where the next page starts. */
 export type Page = { nodes: SelectedRow[]; hasNextPage: boolean; endCursor: string | null; };
@@ -61,10 +65,10 @@ export type WorkflowRun = { id: number; name?: string; event?: string; status: s
 export type ReleaseRun = { id: number; event: string; status: string; conclusion: string | null; sha: string; createdAt: string; updatedAt: string; url: string };
 
 /** A job of a release run: the `named` shape carries `conclusion`, the `failed` shape `id` and the names of the failed `steps`. */
-export type ReleaseJob = { name: string; id?: number; steps?: string[] } & Partial<{ conclusion: string | null }>;
+export type ReleaseJob = { name: string; id?: number; steps?: string[]; conclusion?: string };
 
 /** A release as GitHub's REST list states it, drafts included. */
-export type ReleaseRecord = { tag_name: string; draft?: boolean; published_at?: string } & Partial<{ body: string | null }>;
+export type ReleaseRecord = { tag_name: string; draft?: boolean; published_at?: string; body?: string };
 
 /** One page of a comparison of two refs: the status, and commits that the base lacks. */
 export type ComparisonPage = { status: string; commits: { sha: string }[] };
@@ -84,13 +88,14 @@ export type BoardIssueNode = {
   closedAt: string | null;
   url: string;
   labels: { totalCount: number; nodes: NamedLabel[] };
-} & Partial<{ milestone: { number?: number; title: string } | null }>;
+  milestone: { number?: number; title: string } | null;
+};
 
 /** GraphQL's answer to one page of the repository's issues. The caller checks its shape. */
 export type IssuePageAnswer = { data: { repository: { issues: { totalCount: number; pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: BoardIssueNode[] } } } };
 
 /** A milestone as GitHub's REST list states it. */
-export type MilestoneRecord = { number?: number; title: string; open_issues?: number; closed_issues?: number } & Partial<{ description: string | null; due_on: string | null }>;
+export type MilestoneRecord = { number?: number; title: string; open_issues?: number; closed_issues?: number; description: string | null; due_on: string | null };
 
 /** The repository's id and its Discussion categories. */
 export type DiscussionCategoriesAnswer = { repository: { id: string; discussionCategories: { nodes: { id: string; slug: string }[] } } };
@@ -106,7 +111,8 @@ export type RoadmapNode = {
   number: number;
   repository: { nameWithOwner: string };
   projectItems: { totalCount: number; nodes: { project: { number: number; owner: { login: string } }; value: { name?: string; text?: string } | null }[] };
-} & Partial<{ parent: RoadmapNode | null }>;
+  parent?: RoadmapNode;
+};
 
 /** A comment of the organisation's accounts, with the row it is on. */
 export type OrgComment = { number: number; author: { login: string | undefined }; body: string; createdAt: string; url: string };
@@ -118,7 +124,7 @@ export type IssueSince = { number: number; state: string; author: string; create
 export type LabeledEventRecord = { number: number; label: string; actor: string | null; createdAt: string };
 
 /** A project item of a row, as the membership read carries it. */
-export type BoardMembershipItem = { id?: string; project?: { number?: number; owner?: { login?: string } } } & Partial<{ fieldValueByName: Partial<{ name: string | null }> | null }>;
+export type BoardMembershipItem = { id?: string; project?: { number?: number; owner?: { login?: string } }; fieldValueByName: { name?: string } | null };
 
 /** The fields of a pull request that `gh pr view --json` can be asked for. */
 export type PullViewFields = {
@@ -139,7 +145,10 @@ export type PullViewFields = {
   statusCheckRollup?: RollupCheck[];
   autoMergeRequest?: unknown;
   files?: ChangedFileNode[];
-} & Partial<{ mergedAt: string | null; author: { login?: string } | null; reviewDecision: string | null }>;
+  mergedAt?: string;
+  author?: { login?: string };
+  reviewDecision?: string;
+};
 
 /** One check of a pull request's rollup: a check run by its `name`, a commit status by its `context`. */
 export type RollupCheck = {
@@ -151,7 +160,10 @@ export type RollupCheck = {
   startedAt?: string;
   targetUrl?: string;
   workflowName?: string;
-} & Partial<{ conclusion: string | null; completedAt: string | null; detailsUrl: string | null }>;
+  conclusion?: string;
+  completedAt?: string;
+  detailsUrl?: string;
+};
 
 /** A pull request of the newest listed against `main`, with what decides whether it is stalled. */
 export type MainPullRollup = { number: number; headRefOid: string; autoMergeRequest: { enabledAt: string } | null; statusCheckRollup: MainRollupCheck[] | null; isDraft: boolean };

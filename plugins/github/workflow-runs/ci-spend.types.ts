@@ -11,7 +11,7 @@ export type PageStep<Item> = { kind: "whole"; found: Item[] } | { kind: "stuck" 
 export type BranchCiReads = { settled: ReadonlyMap<number, number>; run: AsyncGh };
 
 /** The items of a page of a paged answer, and the total the host says exist. */
-export type PageItems<Item> = { total: unknown } & Partial<{ items: Item[] | null }>;
+export type PageItems<Item> = { total: unknown; items?: Item[] };
 
 /** One run of the list, without its jobs, with its `run_attempt` as `attempt`. */
 export type RunWithoutJobs = Omit<BranchCiRun, "jobs" | "attempt"> & { attempt: number };

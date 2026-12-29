@@ -40,7 +40,7 @@ export function sinceRows(world: FakeRowsWorld, ask: SinceRead): SelectedRow[] {
 
 function nodesOfKind(world: FakeRowsWorld, ask: SinceRead): SelectedRow[] {
   return ask.kind === "issues" ? world.rows.values().map(nodeOf).toArray() : world.pulls.values().map((pull) => ({ number: pull.number, ...projected(pull, "number,body,headRefName,labels,isDraft"),
-    state: pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt, closedAt: pull.closedAt ?? null,
+    state: pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, ...(pull.mergedAt !== null && { mergedAt: pull.mergedAt }), ...(typeof pull.closedAt === "string" && { closedAt: pull.closedAt }),
     ...sinceExtras(pull, ask.select) })).toArray();
 }
 
@@ -53,7 +53,7 @@ function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown>
   const isAsked = (field: string) => new RegExp(String.raw`\b${field}\b`).test(select);
   return {
     ...(isAsked("title") && { title: pull.title ?? "" }),
-    ...(isAsked("mergeCommit") && { mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit } }),
+    ...(isAsked("mergeCommit") && pull.mergeCommit !== undefined && { mergeCommit: { oid: pull.mergeCommit } }),
     ...(isAsked("files") && { files: { nodes: (pull.files ?? []).map((path) => ({ path })) } }),
   };
 }
@@ -74,7 +74,7 @@ export function claimedRowsOf(world: FakeRowsWorld, repository: string | undefin
  * The nodes of a connection read, in the shape a caller reads them (`number`, `body`, `labels.nodes[].name`, `blockedBy.nodes[].number`).
  * @param row the row the node describes
  */
-export const nodeOf = (row: FakeRow): SelectedRow => ({ number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.createdAt, closedAt: row.closedAt,
+export const nodeOf = (row: FakeRow): SelectedRow => ({ number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.createdAt, ...(row.closedAt !== null && { closedAt: row.closedAt }),
   labels: { nodes: row.labels.map((name) => ({ name })) }, blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map(({ body }) => ({ body })) } });
 
 

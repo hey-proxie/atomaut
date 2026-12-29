@@ -7,6 +7,7 @@
  * @module
  */
 import { GhFailure } from "../gh.ts";
+import { presentFields } from "../present-fields.ts";
 import type { CheckPageReader, CheckPageReaderSync, CheckRepository, CommitPageAt, Contexts, ReadRollup } from "./rollup-pages.types.ts";
 
 /** The most pages of one check list that are read: a commit with more checks than these hold is read in part, and says so. */
@@ -61,7 +62,7 @@ function nextCheckCursor(contexts: Contexts, pages: number): string {
 function joinedPage(contexts: Contexts, answer: string): Contexts {
   const page = JSON.parse(answer)?.data?.repository?.object?.statusCheckRollup?.contexts;
   if (!Array.isArray(page?.nodes) || typeof page.pageInfo?.hasNextPage !== "boolean") throw new TypeError("a later page was not in the answer");
-  return { pageInfo: page.pageInfo, nodes: [...(contexts.nodes ?? []), ...page.nodes] };
+  return { pageInfo: presentFields(page.pageInfo), nodes: [...(contexts.nodes ?? []), ...page.nodes] };
 }
 
 /** The words for a check list that stops short of the whole because of `error`: its first line, or, for a failed `gh`, the first line of what it printed on stderr, since its message opens with the whole command. */

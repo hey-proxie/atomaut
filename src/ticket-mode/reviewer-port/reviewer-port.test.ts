@@ -296,12 +296,12 @@ test("A11-160: the gate judges a pull request for the code host plugin: the fiel
   assert.equal(judge.trustOf({ isCrossRepository: false, author: { login: "a-stranger-nobody-declared" } }), "outside", "an author the host does not declare is outside");
   assert.equal(judge.trustOf({ isCrossRepository: false, author: { login: "dependabot[bot]" } }), "inside", "a login the gate trusts by name is inside");
   assert.equal(judge.settledOf({ statusCheckRollup: GREEN }, null), true);
-  assert.equal(judge.settledOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS", conclusion: null }] }, null), false, "a pending check has not settled");
+  assert.equal(judge.settledOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS" }] }, null), false, "a pending check has not settled");
   assert.equal(judge.settledOf({ statusCheckRollup: [] }, null), false, "no check at all is not settled green");
 });
 
 const checkRun = (check: CheckRunStub) =>
-  ({ name: check.name, status: check.conclusion === null ? "IN_PROGRESS" : "COMPLETED", conclusion: check.conclusion, startedAt: `2026-10-27T02:${check.minute}:00Z`, completedAt: check.conclusion === null ? null : `2026-10-27T02:${check.minute}:30Z`, detailsUrl: `https://github.com/o/r/actions/runs/${check.runId}/job/1` });
+  ({ name: check.name, status: check.conclusion === null ? "IN_PROGRESS" : "COMPLETED", startedAt: `2026-10-27T02:${check.minute}:00Z`, ...(check.conclusion !== null && { conclusion: check.conclusion, completedAt: `2026-10-27T02:${check.minute}:30Z` }), detailsUrl: `https://github.com/o/r/actions/runs/${check.runId}/job/1` });
 
 test("A11-340: a cancelled run of a check is a duplicate while the check has another run, and decides nothing then; a check with only cancelled runs, or another run still going or red, is not settled", async () => {
   await loadReviewerGate();

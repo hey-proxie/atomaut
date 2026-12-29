@@ -3,6 +3,7 @@
  * It is here, not inline in `pr-hold.ts`, because `gh-call-ratchet.test.ts` baselines that file, and a new call shape goes into the plugin, never into a file that holds a baseline.
  */
 import type { PullViewFields } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
+import { presentedRow } from "../present-row.ts";
 import type { PullRequestFieldsRequest } from "./pull-request-fields.types.ts";
 
 /**
@@ -16,7 +17,8 @@ import type { PullRequestFieldsRequest } from "./pull-request-fields.types.ts";
  */
 export function pullRequestFieldsOf({ repo, number, fields, run }: PullRequestFieldsRequest): PullViewFields | null {
   try {
-    return JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", fields]));
+    const answered: PullViewFields | null = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", fields]));
+    return presentedRow(answered);
   } catch (error) {
     void error;
     return null;

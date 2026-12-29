@@ -1,5 +1,5 @@
 import type { AsyncGh } from "../../index.types.ts";
-import type { AuthoredNode, NodeConnection, TimelineNode } from "../pull-node.types.ts";
+import type { ActorNode, AuthoredNode, NodeConnection, TimelineNode } from "../pull-node.types.ts";
 
 /** A repository that cannot be read, and what `gh` does for it. */
 export type UnreadCase = { name: string; repository: string; answer: () => Promise<string> };
@@ -14,7 +14,7 @@ export type PageAsk = Readonly<{ connection: Connection; id: string; gh: AsyncGh
 export type ConnectionName = "reviews" | "approvals" | "timelineItems";
 
 /** One entry of a list of a searched pull request: a review, an approval or a removal from the merge queue. */
-export type MergedEntryNode = TimelineNode & AuthoredNode & Partial<{ submittedAt: string | null }>;
+export type MergedEntryNode = TimelineNode & { author?: ActorNode; submittedAt?: string };
 
 /** A pull request as the search of the merged ones gives it, with each of its lists under {@link ConnectionName}. */
 export type SearchedNode = AuthoredNode & { id: string; number: number; url: string; createdAt: string; mergedAt: string } & Partial<Record<ConnectionName, NodeConnection<MergedEntryNode>>>;

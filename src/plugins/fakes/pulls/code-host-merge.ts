@@ -82,7 +82,7 @@ const openBlockersOf = (row: RowWithBlockers | null): number[] | null => {
  */
 const settledReason = (state: string | null): string | null => (state === "MERGED" || state === "CLOSED" ? `it is already ${state.toLowerCase()}` : null);
 
-const queuePullOf = (pull: FakeRowPull): QueuePull => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, headRefName: pull.headRefName, mergeable: pull.mergeable ?? "MERGEABLE",
+export const queuePullOf = (pull: FakeRowPull): QueuePull => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, headRefName: pull.headRefName, mergeable: pull.mergeable ?? "MERGEABLE",
   mergeStateStatus: pull.mergeStateStatus ?? "CLEAN", isDraft: pull.isDraft, statusCheckRollup: pull.rollup ?? [] });
 
 const openPulls = (world: FakeRowsWorld): FakeRowPull[] => world.pulls.values().filter((pull) => stateOf(pull) === "OPEN").toArray();

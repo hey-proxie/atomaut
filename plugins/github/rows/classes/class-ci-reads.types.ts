@@ -51,7 +51,7 @@ export type RedRepositoryOptions = { log?: string; checks?: { name: string; conc
 export type JobStep = { conclusion?: string };
 
 /** A pull request as REST answers it, as far as these reads go. */
-export type PullAnswer = { state?: string; head?: { sha?: string; ref?: string }; base?: { ref?: string } } & Partial<{ merged_at: string | null }>;
+export type PullAnswer = { state?: string; head?: { sha?: string; ref?: string }; base?: { ref?: string } } & { merged_at: string | null };
 
 /** A workflow run as REST answers it, as far as the red check's read goes. */
 export type WorkflowRunAnswer = { name?: string; run_attempt?: number };
@@ -72,4 +72,4 @@ export type JobAnswer = { steps?: (JobStep & { name?: string })[] };
 export type ComparisonAnswer = { behind_by?: number };
 
 /** An incident row as its selection asks for it. */
-export type SharedFailureSelection = SelectedRow & Partial<{ createdAt: string; closedAt: string | null }>;
+export type SharedFailureSelection = SelectedRow & { createdAt?: string };

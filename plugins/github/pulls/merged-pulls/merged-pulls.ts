@@ -3,6 +3,7 @@
  */
 import type { MergedPull, MergedPullRemoval, MergedPullsRepository, MergedPullsWindow } from "../../../../src/plugins/contracts/code-host-merged-pulls.types.ts";
 import type { AsyncGh } from "../../index.types.ts";
+import { presentedNodes } from "../present-pull.ts";
 import { removalOf } from "../unqueued/removal.ts";
 import { completed, selectionOf } from "./connections.ts";
 import type { Connection, SearchData, SearchedNode } from "./merged-pulls.types.ts";
@@ -83,7 +84,13 @@ async function wholePulls(repository: string, nodes: readonly SearchedNode[], gh
 async function wholeNode(node: SearchedNode, gh: AsyncGh): Promise<SearchedNode> {
   let whole = node;
   for (const connection of CONNECTIONS) whole = await completed(whole, connection, gh);
-  return whole;
+  return presentedEntries(whole);
+}
+
+/** `pull` with each entry of its lists presented, since a list holds reviews, approvals or removals, and each has its own fields. */
+function presentedEntries(pull: SearchedNode): SearchedNode {
+  const lists = CONNECTIONS.flatMap(({ name }) => (pull[name] === undefined ? [] : [[name, presentedNodes(pull[name])]]));
+  return { ...pull, ...Object.fromEntries(lists) };
 }
 
 function mergedPullOf(repository: string, node: SearchedNode): MergedPull {

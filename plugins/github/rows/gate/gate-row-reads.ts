@@ -1,6 +1,7 @@
 import type { RowCommentRead } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { LabelName } from "../index.types.ts";
+import { presentedRows } from "../present-row.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
 import type { CommentedRowNode, CommentedRowsAnswer, CommentsQuery, IncidentItem, IncidentItemArguments, LabeledEventTimesArguments, NewestCommentsArguments, ReadAttempt, RecentlyClosedArguments, RecentlyClosedNode, RepositoryPageArguments, RowArguments, RowCommentActivity, RowForPromotion, RowLabelArguments, RowNumberArguments, RowStateAndNewestComment, RowTimelineEvent, TagExistsArguments, UnlabeledEvent, WaitRefRead } from "./gate-row-reads.types.ts";
 
@@ -224,7 +225,7 @@ function commentsOfRepository(run: RowsRun, { owner, name, fields }: CommentsQue
   const repository = parsed?.errors ? null : parsed?.data?.repository;
   if (repository === null || typeof repository !== "object") return null;
   const read = Object.values(repository).filter((issue): issue is CommentedRowNode => Array.isArray(issue?.comments?.nodes));
-  return new Map(read.map((issue) => [Number(issue.number), issue.comments?.nodes ?? []]));
+  return new Map(read.map((issue) => [Number(issue.number), presentedRows(issue.comments?.nodes ?? [])]));
 }
 
 /**

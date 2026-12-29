@@ -50,11 +50,11 @@ export type ActorNode = { login?: string } | null;
 /** A node that names an issue or pull request, in its own repository or in the one that was asked. */
 export type ReferencedNode = { number?: number; repository?: { nameWithOwner?: string } };
 
-/** A project item of an issue, with the value of its `Status` field where the query asks for it. */
-export type ProjectItemNode = { project?: { number?: number } } & Partial<{ fieldValueByName: { name?: unknown } | null }>;
+/** A project item of an issue, with the value of its `Status` field where the query asks for it, left out where it has none. */
+export type ProjectItemNode = { project?: { number?: number }; fieldValueByName?: { name?: unknown } };
 
 /** One node of an issue's timeline: a label added or removed, or a comment. */
-export type TimelineNode = { __typename?: string; createdAt?: string; label?: { name?: string }; body?: string } & Partial<{ actor: ActorNode; author: ActorNode }>;
+export type TimelineNode = { __typename?: string; createdAt?: string; label?: { name?: string }; body?: string } & { actor?: ActorNode; author?: ActorNode };
 
 /** An issue as `ITEM_QUERY` and `OPEN_ITEMS_QUERY` answer it: each query asks for some of these fields. */
 export type IssueNode = {
@@ -69,7 +69,9 @@ export type IssueNode = {
   blockedBy?: { nodes?: (ReferencedNode & { state?: string })[] };
   closedByPullRequestsReferences?: { nodes?: ReferencedNode[] };
   timelineItems?: { nodes?: TimelineNode[] };
-} & Partial<{ author: ActorNode; parent: ReferencedNode | null }>;
+  author?: ActorNode;
+  parent?: ReferencedNode;
+};
 
 /** The `issues` connection of a repository. */
 export type OpenIssuesConnection = { nodes: IssueNode[]; pageInfo?: { hasNextPage?: boolean; endCursor: string | null } };
@@ -79,3 +81,6 @@ export type IssuesAnswer = { errors?: unknown; data?: { repository?: { issues?: 
 
 /** GraphQL's answer to `ITEM_QUERY`. */
 export type IssueAnswer = { errors?: unknown; data?: { repository?: { issue?: IssueNode } } };
+
+/** A list of nodes as `ITEM_QUERY` answers it, with their count where the query asks it. */
+export type CountedNodes<Node> = { totalCount?: number; nodes?: Node[] };

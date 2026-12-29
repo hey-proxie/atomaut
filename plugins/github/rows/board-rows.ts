@@ -1,7 +1,9 @@
 /** Each read takes the `run` its caller hands it, the board's own, behind its leak guard and buffer. */
 import type { CreatedDiscussionAnswer, DiscussionCategoriesAnswer, DiscussionEditionsAnswer, IssuePageAnswer, IssueSince, LabeledEventRecord, ListedRow, ListedRun, MilestoneRecord, OrgComment, RoadmapNode } from "../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { presentFields } from "../present-fields.ts";
 import type { AllMilestonesArguments, BoardItemsPageArguments, CommentAuthorArguments, CommentBodiesOfIssueArguments, CreateDiscussionArguments, CreateDraftReleaseArguments, DiscussionCategoriesArguments, DiscussionEditionsArguments, DraftReleaseArguments, EditionCommentCountArguments, HeadedCommentIdsTextArguments, IssueCommentBody, IssuePageArguments, IssuesSinceArguments, LabeledEventsOfRowArguments, OrgCommentsSinceArguments, PullsListedInArguments, ReleaseDraftState, RoadmapFactsArguments, RowsListedInArguments, TouchedItemTextArguments, UpdateDiscussionArguments, UploadReleaseAssetArguments, WindowRowsTextArguments, WorkflowCreatedAtArguments, WorkflowRunListArguments } from "./board-rows.types.ts";
+import { presentedRows } from "./present-row.ts";
 
 const ISSUES_QUERY = "query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){"
   + "issues(first:100,after:$after){totalCount pageInfo{hasNextPage endCursor} nodes{number title state createdAt closedAt url "
@@ -162,7 +164,8 @@ export function uploadReleaseAsset({ repo, tag, file, run }: UploadReleaseAssetA
  * @param input.run the runner that asks gh for the answer
  */
 export function rowsListedIn({ repo, state, limit, fields, run }: RowsListedInArguments): ListedRow[] {
-  return JSON.parse(run(["issue", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+  const answered: ListedRow[] = JSON.parse(run(["issue", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+  return presentedRows(answered);
 }
 
 /**
@@ -176,7 +179,8 @@ export function rowsListedIn({ repo, state, limit, fields, run }: RowsListedInAr
  * @param input.run the runner that asks gh for the answer
  */
 export function pullsListedIn({ repo, state, limit, fields, run }: PullsListedInArguments): ListedRow[] {
-  return JSON.parse(run(["pr", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+  const answered: ListedRow[] = JSON.parse(run(["pr", "list", "--repo", repo, "--state", state, "--limit", String(limit), "--json", fields]));
+  return presentedRows(answered);
 }
 
 /**
@@ -365,7 +369,13 @@ export function roadmapFactsOf({ repo, numbers, run }: RoadmapFactsArguments): R
   const query = `fragment F on Issue { ${ROADMAP_ISSUE_FIELDS} }\nquery($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {\n${aliases}\n} }`;
   const answer = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`]))?.data?.repository;
   if (typeof answer !== "object" || answer === null || Array.isArray(answer)) throw new Error("roadmap read: no repository in the answer");
-  return answer;
+  return Object.fromEntries(Object.entries<RoadmapNode>(answer).map(([alias, node]) => [alias, presentedRoadmapNode(node)]));
+}
+
+/** `node` and each parent it names, presented: a row under nothing names no parent. */
+function presentedRoadmapNode(node: RoadmapNode): RoadmapNode {
+  const presented = presentFields<RoadmapNode>(node);
+  return presented?.parent === undefined ? presented : { ...presented, parent: presentedRoadmapNode(presented.parent) };
 }
 
 /**

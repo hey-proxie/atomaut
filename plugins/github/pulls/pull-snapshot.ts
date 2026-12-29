@@ -1,6 +1,7 @@
 import { SWEEP_MS } from "../calls/call-counter.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { hasHeadMergeBotAsync, MERGE_BOT_FILE, MERGE_BOT_GATE } from "../merge-flow/merge-flow.ts";
+import { presentedPull } from "./present-pull.ts";
 import type { BaseRuleNode, RequiredCheckNode } from "./pull-node.types.ts";
 import type { Clock, FilesAnswer, FilesReadOptions, FlowGateAsk, HeadBotReading, OpenPage, OpenPageReader, PageInfoLike, ParsedRepository, PullNode, PullRead, PullReadOptions, PullsAnswer, PullSnapshotDependencies, PullSnapshots, ReadStarter, RepositoryReadOptions, RepositoryReads, RepositorySnapshot, RollupSummary, SettleOptions, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
@@ -379,7 +380,7 @@ async function readPullNode(gh: AsyncGh, parsed: ParsedRepository, number: numbe
 
 /** `node`, read through `gh` from the repository `parsed`, with its whole check list and `isRequired` marked on it, so a required check of a later page is marked too. */
 async function wholeNode(gh: AsyncGh, parsed: ParsedRepository, node: PullNode): Promise<PullNode> {
-  return markRequired(await withEveryCheck(gh, parsed, node));
+  return markRequired(presentedPull(await withEveryCheck(gh, parsed, node)));
 }
 
 /** `node` with the later pages of its head's check list read into it through `gh` from `parsed`. A list that cannot be completed keeps what was read, stays cut and says why in `rollupCut`; it never rejects, so one pull request never blanks its repository. */
@@ -388,7 +389,7 @@ async function withEveryCheck(gh: AsyncGh, parsed: ParsedRepository, node: PullN
   const rollup = commit?.statusCheckRollup;
   if (rollup?.contexts?.pageInfo?.hasNextPage !== true) return node;
   const { contexts, cut } = await readRestOfRollup(rollup.contexts, (cursor) => gh(laterPageArguments(CHECKS_QUERY, parsed, { oid: String(commit?.oid), cursor })));
-  return { ...node, rollupCut: cut, commits: { nodes: [{ commit: { ...commit, statusCheckRollup: { ...rollup, contexts } } }] } };
+  return { ...node, ...(cut !== null && { rollupCut: cut }), commits: { nodes: [{ commit: { ...commit, statusCheckRollup: { ...rollup, contexts } } }] } };
 }
 
 /** The cursor of the page after this one, or null when `pageInfo` says none follows. THROWS for a `pageInfo` that does not say, or says another page follows and names no cursor to read it by. */

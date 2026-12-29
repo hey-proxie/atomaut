@@ -38,4 +38,4 @@ export type NodesConnection = { nodes?: unknown };
 export type NodeList = { nodes: unknown[] };
 
 /** A row or a pull request of another repository as a window of the fake holds it: the fields the window is ordered and filtered by, beside the rest of the node. */
-export type FakeWindowNode = { number: number; state: string; createdAt: string; updatedAt: string; baseRefName?: string } & Partial<{ mergedAt: string | null }>;
+export type FakeWindowNode = { number: number; state: string; createdAt: string; updatedAt: string; baseRefName?: string; mergedAt?: string };

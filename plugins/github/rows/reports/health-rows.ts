@@ -1,5 +1,6 @@
 import type { LabelledRowBrief, NamingPull, ReleaseJob, ReleaseRun } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RepositoryArguments, RepositoryLimitArguments } from "../index.types.ts";
+import { presentedRows } from "../present-row.ts";
 import type { ReleaseJobsArguments, RepositoryWindowArguments, TeamRepositoriesArguments } from "./health-rows.types.ts";
 
 /** One repository per line, tab-separated with its six permission flags: what the access reading parses. */
@@ -51,7 +52,7 @@ export function releaseRunsOf({ repo, window, run }: RepositoryWindowArguments):
  */
 export function releaseJobsOf({ repo, runId, window, shape, run }: ReleaseJobsArguments): ReleaseJob[] {
   const jq = shape === "named" ? "[.jobs[] | {name, conclusion}]" : "[.jobs[] | select(.conclusion == \"failure\") | {id, name, steps: [.steps[] | select(.conclusion == \"failure\") | .name]}]";
-  return JSON.parse(run(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=${window}`, "--jq", jq]));
+  return presentedRows<ReleaseJob>(JSON.parse(run(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=${window}`, "--jq", jq])));
 }
 
 /** The `.changeset` tree of `main` as the Git Trees API answers it: `truncated` is the API's own statement that it cut the list, and `names` are the files (blobs) in it. */

@@ -10,4 +10,4 @@ export type MergeGroupRunCountArguments = { repo: string; sha: string; run: Rows
 export type DequeueArguments = { pullId: string; run: RowsRun };
 
 /** A merge queue entry as GraphQL answers it, before its fields are checked. */
-export type QueueEntryNode = { state?: unknown; enqueuedAt?: unknown; position?: unknown } & Partial<{ headCommit: { oid?: unknown } | null; pullRequest: { number?: unknown; id?: unknown } | null }>;
+export type QueueEntryNode = { state?: unknown; enqueuedAt?: unknown; position?: unknown; headCommit: { oid?: unknown } | null; pullRequest: { number?: unknown; id?: unknown } | null };

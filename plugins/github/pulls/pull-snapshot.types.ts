@@ -24,14 +24,13 @@ export type PullNode = AuthoredNode & {
   comments?: NodeConnection<CommentEntryNode>;
   reviewThreads?: NodeConnection<ThreadNode>;
   commits?: NodeConnection<{ commit?: CommitNode }>;
-} & Partial<{
   reviewDecision: string | null;
   lastEditedAt: string | null;
   mergeQueueEntry: { state?: string; position?: number } | null;
   autoMergeRequest: { enabledAt?: string } | null;
   baseRef: BaseRefNode | null;
-  rollupCut: string | null;
-}>;
+  rollupCut?: string;
+};
 
 /** Whether a repository is private and holds the merge bot on its default branch: what decides if its flow is the merge bot (`isMergeBotFlow`). */
 export type RepositoryFlow = Readonly<{ private: boolean; mergeBot: boolean }>;

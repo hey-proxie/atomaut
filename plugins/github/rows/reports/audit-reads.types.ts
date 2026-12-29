@@ -66,7 +66,7 @@ export type RowLabelsAndState = { labels: string[]; state: string };
 export type HeartbeatVariableArguments = { repo: string; variable: string; value: string; run: RowsRun };
 
 /** A pull request that closes a row, as a GraphQL answer names it. */
-export type ClosingNode = { number: number; state: string } & Partial<{ mergedAt: string | null }>;
+export type ClosingNode = { number: number; state: string; mergedAt: string | null };
 
 /** One aliased issue or pull request of a repository node, with what the reads here ask of it. */
 export type AliasedNode = {
@@ -86,7 +86,7 @@ export type AliasedAnswer = { data?: { repository?: AliasedNodes } };
 export type ClosersAnswer = { data?: { repository?: { issue?: AliasedNode } } };
 
 /** A milestone as the read of titles and descriptions prints it. */
-export type DescribedMilestone = MilestoneTitle & Partial<{ description: string | null }>;
+export type DescribedMilestone = MilestoneTitle & { description: string | null };
 
 /** One event of a row's timeline, as far as the arrival of a blocker is read from it. */
 export type BlockerTimelineEvent = { event?: string; created_at?: string; blocked_by?: { number?: number } };

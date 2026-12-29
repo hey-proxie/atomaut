@@ -5,6 +5,7 @@ import type { ListedRow } from "../../../../src/plugins/contracts/code-host-rows
 import type { ActionsJob, RequiredContexts, RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { presentFields } from "../../present-fields.ts";
 import type { RefusedRunFailure, RepositoryRowArguments, RunCarrying } from "../index.types.ts";
+import { presentedRows } from "../present-row.ts";
 import type {
   ActionsJobRequest, Attempt, BranchAnswer, BranchPull, BranchPullsRequest, BranchRuleAnswer, CheckRunSummary, ClassicProtection, CommitArguments, CompareArguments, LabelPrefixRequest, MainTip, MergedPull,
   MergeGroupJobsRequest, MergeGroupRun, MergeGroupRunsRequest, OpenRowsRequest, PullNumberArguments, RequiredContextsRequest, RequiredSource, RequiredSourceRequest,
@@ -289,7 +290,7 @@ export function actionsJobOf({ repo, jobId, run }: ActionsJobRequest): ActionsJo
 export function openRowsOf({ limit, fields, run }: OpenRowsRequest): ListedRow[] {
   const answer = run(["issue", "list", "--state", "open", "--limit", String(limit), "--json", fields]);
   const parsed = JSON.parse(answer);
-  if (Array.isArray(parsed)) return parsed;
+  if (Array.isArray(parsed)) return presentedRows(parsed);
   throw new Error(`the answer was not a list: ${JSON.stringify(String(answer).slice(0, 120))}`);
 }
 

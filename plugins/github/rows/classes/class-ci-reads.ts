@@ -141,7 +141,7 @@ export function fileSharedFailureRow({ label, description, title, body, run }: S
 export function sharedFailureRowsOf(read: LabelledRowsReader, { label, state, newest, run }: SharedFailureRowsArguments): SharedFailureRowRead[] {
   return read<SharedFailureSelection>({ label, state: state === "open" ? "OPEN" : "CLOSED", newest, run, select: SHARED_FAILURE_ROW_SELECT })
     .map((row) => ({
-      number: Number(row.number), body: String(row.body ?? ""), createdAt: row.createdAt, closedAt: row.closedAt,
+      number: Number(row.number), body: String(row.body ?? ""), createdAt: row.createdAt, ...(row.closedAt !== undefined && { closedAt: row.closedAt }),
       labels: (row.labels?.nodes ?? []).map((node: LabelNode) => String(node.name)),
       closedBy: (row.closedByPullRequestsReferences?.nodes ?? []).map((pull: ClosingPullReference) => ({ number: pull.number, repo: pull.repository?.nameWithOwner })),
     }));

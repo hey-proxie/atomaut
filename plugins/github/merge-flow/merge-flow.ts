@@ -2,6 +2,7 @@ import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLO
 import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
+import { presentFields } from "../present-fields.ts";
 import type { AliasedRead, AliasesOf, AnsweredBy, ArchivedFlow, AsyncAttempt, Attempt, HeadBotReply, ListedRepository, Listing, NamedRepositoryKey, OrganisationAnswer, Page, PageStep, PageSteps, PullMergeBotFlow, RepositoryAnswer, RepositoryFlow, RepositoryParts, RuleNode } from "./merge-flow.types.ts";
 
 /** The arm workflow's path the contract names (`ARM_WORKFLOW_PATH`); a plugin imports core's types only, so the type holds it to the contract's spelling. */
@@ -36,7 +37,7 @@ export const isMergeBotFlowAnswer = (answer: unknown): boolean => {
 };
 
 /** `answer` as a repository's answer: one that is no object says nothing. */
-const repositoryAnswerOf = (answer: unknown): RepositoryAnswer => (typeof answer === "object" && answer !== null ? answer : {});
+const repositoryAnswerOf = (answer: unknown): RepositoryAnswer => (typeof answer === "object" && answer !== null ? presentFields<RepositoryAnswer>(answer) : {});
 
 /** The query that asks whether pull request `number` of `parsed` holds the merge bot on its head. */
 const headBotQuery = (parsed: RepositoryParts, number: number): string => `query { r0: repository(owner: "${parsed.owner}", name: "${parsed.name}") { ${headMergeBotFile(number)} } }`;

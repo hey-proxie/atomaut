@@ -4,7 +4,8 @@
 import type { UnqueuedPull, UnqueuedRemoval, UnqueuedRepository } from "../../../../src/plugins/contracts/code-host-unqueued.types.ts";
 import { GhFailure } from "../../gh.ts";
 import type { AsyncGh } from "../../index.types.ts";
-import type { RollupNode } from "../pull-node.types.ts";
+import { presentFields } from "../../present-fields.ts";
+import type { CheckContextNode, RollupNode, TimelineNode } from "../pull-node.types.ts";
 import { isApproved, uncheckedSinceOf } from "./head-checks.ts";
 import type { UnqueuedData, UnqueuedNode, UnqueuedRepositoryNode } from "./index.types.ts";
 import { removalOf } from "./removal.ts";
@@ -84,7 +85,7 @@ async function answerOf(arguments_: string[], gh: AsyncGh): Promise<UnqueuedData
 /** The `data` object of a GraphQL answer's `text`, or null when it is not one. PURE. */
 function dataOf(text: string): UnqueuedData | null {
   try {
-    const data: unknown = JSON.parse(text)?.data;
+    const data: UnqueuedData | null | string = JSON.parse(text)?.data ?? null;
     return typeof data === "object" && data !== null ? data : null;
   } catch {
     return null;
@@ -114,8 +115,9 @@ function pullOf(repository: string, pull: UnqueuedNode): UnqueuedPull {
 
 /** The last removal of `pull` with the jobs that failed on the merge group's commit, or null when it has none. The head moved when the newest of removals, commits and force pushes is not a removal. PURE. */
 function unqueuedRemovalOf(pull: UnqueuedNode): UnqueuedRemoval | null {
-  const event = pull.removals?.nodes?.[0];
-  if (event === undefined) return null;
+  const first = pull.removals?.nodes?.[0];
+  if (first === undefined) return null;
+  const event = presentFields<TimelineNode>(first);
   const removal = removalOf(event, { headMoved: pull.since?.nodes?.[0]?.__typename !== "RemovedFromMergeQueueEvent" });
   return removal === null ? null : { ...removal, failedJobs: failedJobsOf(event.beforeCommit?.statusCheckRollup ?? null) };
 }
@@ -124,6 +126,6 @@ function unqueuedRemovalOf(pull: UnqueuedNode): UnqueuedRemoval | null {
 function failedJobsOf(rollup: RollupNode | null): string[] | null {
   const contexts = rollup?.contexts;
   if (!Array.isArray(contexts?.nodes)) return null;
-  const failed = contexts.nodes.filter((check) => FAILED_CHECKS.has(check.conclusion) || FAILED_STATUSES.has(check.state)).map((check) => String(check.name ?? check.context));
+  const failed = contexts.nodes.map((node) => presentFields<CheckContextNode>(node)).filter((check) => FAILED_CHECKS.has(check.conclusion) || FAILED_STATUSES.has(check.state)).map((check) => String(check.name ?? check.context));
   return failed.length === 0 && contexts.pageInfo?.hasNextPage !== false ? null : [...new Set(failed)];
 }

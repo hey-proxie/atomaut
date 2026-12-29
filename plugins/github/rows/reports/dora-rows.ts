@@ -1,6 +1,7 @@
 /** Each read takes the `run` the reader hands it, which carries the read budget and the bound on a call, and THROWS when the read is refused or is not JSON. */
 import type { ComparisonPage, ReleaseRecord } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RepositoryArguments, RepositoryRowArguments } from "../index.types.ts";
+import { presentedRows } from "../present-row.ts";
 import type { PullMergeFacts, RepositoryComparisonArguments, RepositoryRefArguments } from "./dora-rows.types.ts";
 
 /**
@@ -23,7 +24,7 @@ export function commitAndParentsTextOf({ repo, ref, run }: RepositoryRefArgument
  * @param input.run the runner that asks gh for the answer
  */
 export function releasesOf({ repo, run }: RepositoryArguments): ReleaseRecord[] {
-  return JSON.parse(run(["api", `repos/${repo}/releases`, "--paginate", "--slurp"])).flat();
+  return presentedRows<ReleaseRecord>(JSON.parse(run(["api", `repos/${repo}/releases`, "--paginate", "--slurp"])).flat());
 }
 
 /**

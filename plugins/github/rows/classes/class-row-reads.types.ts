@@ -33,4 +33,4 @@ export type MergedPullRow = { number: number; author: { login?: string } | null;
 export type OpenRowsCarryingLabelArguments = { repo: string; label: string; limit: number; run: RowsRun };
 
 /** A row as the selection of {@link LabelledRowRead} asks for it. */
-export type LabelledSelection = { number: number; title: string; state: string } & Partial<{ closedAt: string | null }>;
+export type LabelledSelection = { number: number; title: string; state: string; closedAt?: string };

@@ -1,6 +1,7 @@
 /** Each operation THROWS when `gh` refuses, unless its name says `null`: a read that could not be made is never an empty answer. */
 import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { LabelName, RefusedRunFailure, RepositoryRowArguments, RowsRunners } from "./index.types.ts";
+import { presentedRows } from "./present-row.ts";
 import type { FirstCommentArguments, HomeRowCloseArguments, IssueStateAndLabels, RestArgumentsRead, RowFilingArguments, RowLabelEventArguments, RowMarkerArguments, RowStateArguments, TitleAndComments, WakeRunners } from "./wake-rows.types.ts";
 
 /**
@@ -12,7 +13,7 @@ import type { FirstCommentArguments, HomeRowCloseArguments, IssueStateAndLabels,
  */
 export function titleAndCommentsOf({ repo, number, run }: RepositoryRowArguments): TitleAndComments {
   const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "title,comments"]));
-  return { title: String(read.title ?? ""), comments: Array.isArray(read.comments) ? read.comments : [] };
+  return { title: String(read.title ?? ""), comments: Array.isArray(read.comments) ? presentedRows(read.comments) : [] };
 }
 
 /**

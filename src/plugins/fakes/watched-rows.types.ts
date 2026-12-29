@@ -5,11 +5,14 @@ import type { RowsRun, SinceRead } from "../contracts/code-host-rows/record-shap
 export type WatchedCall = { op: string; request: WatchedRequest };
 
 /** The fields a test reads of a noted request: whichever of them the operation was made with. */
-export type WatchedRequest = {
+export type WatchedRequest = WatchedFields | (WatchedFields & { cursor: string | null });
+
+/** The fields every noted request is read by; a paged read also carries its `cursor`, `null` on the first page. */
+export type WatchedFields = {
   repo?: string; owner?: string; number?: number | string; issue?: number | string; id?: number | string; label?: string; body?: string; path?: string;
   workflow?: string; project?: number; ask?: SinceRead; add?: string[]; remove?: string[]; labels?: string[];
   state?: string; select?: string; since?: string; title?: string; row?: number | string; categoryId?: string; repositoryId?: string; discussionId?: string; run?: RowsRun;
-} & Partial<{ cursor: string | null }>;
+};
 
 /** A fake code host's operation, as the watch wraps it: any arguments in, anything out. */
 export type RowOperation = (...given: unknown[]) => unknown;

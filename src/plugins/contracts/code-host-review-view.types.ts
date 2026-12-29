@@ -4,16 +4,17 @@
 import type { PullViewFields, RollupCheck } from "./code-host-rows/answer-shapes.types.ts";
 
 /** One review of the pull request as `gh pr view --json reviews` states it. */
-export type ViewReview = { state?: string; body?: string; commit?: { oid?: string }; submittedAt?: string } & Partial<{ author: { login?: string } | null }>;
+export type ViewReview = { state?: string; body?: string; commit?: { oid?: string }; submittedAt?: string; author?: { login?: string } };
 
-/** When a check of the head's rollup started or completed, in ms. */
-export type ViewCheckEvent = { name: string; event: "started" | "completed"; at: number };
+/** When a check of the head's rollup started or completed (`event` says which), in ms. */
+export type ViewCheckEvent = { name: string; event: string; at: number };
 
 /**
  * The pull request's view. `checksCut` says why its check list could not be read whole, `requiredChecks` names the checks the head was judged by, `labels` are the names of its labels (absent when the list is cut), and
  * `repoKey` is the key of the pull request's repository, which the reviewer's board adds.
  */
-export type ReviewedPull = Readonly<Omit<PullViewFields, "labels" | "statusCheckRollup" | "author">> & Readonly<Partial<{ author: { login?: string; is_bot?: boolean } | null }>> & Readonly<{
+export type ReviewedPull = Readonly<Omit<PullViewFields, "labels" | "statusCheckRollup" | "author">> & Readonly<{
+  author?: { login?: string; is_bot?: boolean };
   reviews?: ViewReview[];
   statusCheckRollup?: RollupCheck[];
   checkEvents?: ViewCheckEvent[];

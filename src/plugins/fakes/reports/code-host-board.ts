@@ -139,7 +139,7 @@ function pullsListedReading(world: FakeRowsWorld): Operations["pullsListedIn"] {
 
 /** `pull` with the fields a listing of pull requests can name. */
 function listedPull(pull: FakeRowPull): ListedRow {
-  return { number: pull.number, ...(pull.title !== undefined && { title: pull.title }), body: pull.body, mergedAt: pull.mergedAt, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) };
+  return { number: pull.number, ...(pull.title !== undefined && { title: pull.title }), body: pull.body, ...(pull.mergedAt !== null && { mergedAt: pull.mergedAt }), headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) };
 }
 
 /**
@@ -217,9 +217,9 @@ function labeledEventsReading(world: FakeRowsWorld): Operations["labeledEventsOf
  */
 function listed(world: FakeRowsWorld, row: FakeRow, fields: string): ListedRow {
   const all: ListedRow & ListedExtras = {
-    number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, labels: row.labels.map((name) => ({ name })),
+    number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, ...(row.closedAt !== null && { closedAt: row.closedAt }), labels: row.labels.map((name) => ({ name })),
     comments: row.comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: { login: c.author ?? "" }, url: `https://github.com/${world.repo}/issues/${row.number}#issuecomment-${c.id}` })),
-    blockedBy: { totalCount: row.blockedBy.length, nodes: row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" })) }, stateReason: world.misc.stateReasons.get(row.number) ?? null, url: `https://github.com/${world.repo}/issues/${row.number}`,
+    blockedBy: { totalCount: row.blockedBy.length, nodes: row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" })) }, stateReason: world.misc.stateReasons.get(row.number) ?? undefined, url: `https://github.com/${world.repo}/issues/${row.number}`,
     subIssuesSummary: { total: 0, completed: 0, percentCompleted: 0 },
   };
   return onlyAsked(all, fields);
@@ -235,7 +235,7 @@ function roadmapNode(world: FakeRowsWorld, number: number): RoadmapNode {
   const asked = held.items.slice(0, ROADMAP_ITEMS_ASKED);
   return { number, repository: { nameWithOwner: ("repo" in held ? held.repo : undefined) ?? world.repo },
     projectItems: { totalCount: held.items.length, nodes: asked.map((item) => ({ project: { number: item.project, owner: { login: item.owner } }, value: item.value === null ? null : { name: item.value } })) },
-    parent: held.parent === null ? null : roadmapNode(world, held.parent) };
+    ...(held.parent !== null && { parent: roadmapNode(world, held.parent) }) };
 }
 
 /**

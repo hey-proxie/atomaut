@@ -64,7 +64,8 @@ export type RulesetNode = { enforcement?: unknown; rules?: { nodes?: RuleNode[] 
 /** A repository as these queries answer it: each field is there when its query asked for it and GitHub could read it. */
 export type RepositoryAnswer = {
   name?: unknown; autoMergeAllowed?: unknown; isPrivate?: unknown; isArchived?: unknown; bot?: unknown; headBot?: unknown; object?: unknown; rulesets?: { nodes?: RulesetNode[] };
-} & Partial<{ defaultBranchRef: { name?: unknown } | null }>;
+  defaultBranchRef?: { name?: unknown };
+};
 
 /** An organisation as one page of its listing answers it. */
 export type OrganisationAnswer = { repositories?: { nodes?: RepositoryAnswer[]; pageInfo?: { hasNextPage?: unknown; endCursor?: unknown } } };

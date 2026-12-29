@@ -303,7 +303,7 @@ function boardAndIncidentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "e
   return {
     ensureTriageLabel: ({ label }) => { if (!world.labelsCreated.includes(label)) world.labelsCreated.push(label); },
     isIssueOnBoard: (number) => rowOf(world, number).onBoard,
-    boardItemOf: (number) => (rowOf(world, number).onBoard ? { project: { number: 1 }, fieldValueByName: { name: rowOf(world, number).boardStatus } } : undefined),
+    boardItemOf: (number) => (rowOf(world, number).onBoard ? { project: { number: 1 }, fieldValueByName: { name: rowOf(world, number).boardStatus ?? undefined } } : undefined),
     boardFiledRow: boardFiledRowOf(world),
     openIncidentsOf: () => incidentsOf(world, "OPEN").map((row) => ({ number: row.number, title: row.title, createdAt: row.createdAt, body: row.body })),
     closedIncidentsOf: () => incidentsOf(world, "CLOSED").map((row) => ({ number: row.number, body: row.body })),

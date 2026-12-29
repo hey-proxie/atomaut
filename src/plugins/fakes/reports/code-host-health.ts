@@ -59,7 +59,7 @@ function releaseOperations(world: FakeRowsWorld): Pick<CodeHostRows, "releaseRun
     releaseRunsOf: ({ repo }) => structuredClone(seeded(health.releaseRuns.get(repo), `release runs of ${repo}`)),
     releaseJobsOf: ({ repo, runId, shape }) => {
       const jobs = seeded(health.releaseJobs.get(`${repo}#${runId}`), `jobs of run ${repo}#${runId}`);
-      return shape === "named" ? jobs.map(({ name, conclusion }) => ({ name, conclusion })) : jobs.filter((job) => job.conclusion === "failure").map(({ id, name, failedSteps = [] }) => ({ id, name, steps: failedSteps }));
+      return shape === "named" ? jobs.map(({ name, conclusion }) => ({ name, ...(conclusion !== null && { conclusion }) })) : jobs.filter((job) => job.conclusion === "failure").map(({ id, name, failedSteps = [] }) => ({ id, name, steps: failedSteps }));
     },
     changesetNamesOf: ({ repo }) => [...seeded(health.changesets.get(repo), `.changeset/ of ${repo}`)],
   };
@@ -190,14 +190,14 @@ function nodesOfWindow(world: FakeRowsWorld, ask: SinceRead): FakeWindowNode[] {
 }
 
 function rowNode(row: FakeRow) {
-  return { number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.closedAt ?? row.createdAt, closedAt: row.closedAt,
+  return { number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.closedAt ?? row.createdAt, ...(row.closedAt !== null && { closedAt: row.closedAt }),
     labels: labelsOf(row.labels), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, ...(c.author !== undefined && { author: { login: c.author } }) })) } };
 }
 
 function pullNode(pull: FakeForeignPull) {
   return { number: pull.number, title: pull.title ?? "", body: pull.body, headRefName: pull.headRefName, baseRefName: pull.baseRefName ?? "main", isDraft: pull.isDraft, labels: labelsOf(pull.labels),
-    state: pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt,
-    mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit }, files: { nodes: (pull.files ?? []).map((path) => ({ path })) } };
+    state: pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"), createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, ...(pull.mergedAt !== null && { mergedAt: pull.mergedAt }),
+    ...(pull.mergeCommit !== undefined && { mergeCommit: { oid: pull.mergeCommit } }), files: { nodes: (pull.files ?? []).map((path) => ({ path })) } };
 }
 
 function labelsOf(names: string[]) {

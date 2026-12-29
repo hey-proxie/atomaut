@@ -1,7 +1,8 @@
 // @ts-check
 import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ApiBudget, ChangeRef, Decision, EventFilter, ItemEvent, ItemRef, ItemRelations, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../../src/ticket-port/port.types.ts";
-import type { BudgetReporter, FlagEventsArguments, IssueAnswer, IssueNode, IssuesAnswer, LabelEdits, OpenIssuesConnection, PageCursor, ReferencedNode, Repository, StateEdit, StateTables, Subscriber, TimelineNode, Vocab } from "./adapter.types.ts";
+import { presentFields } from "../present-fields.ts";
+import type { BudgetReporter, CountedNodes, FlagEventsArguments, IssueAnswer, IssueNode, IssuesAnswer, LabelEdits, OpenIssuesConnection, PageCursor, ProjectItemNode, ReferencedNode, Repository, StateEdit, StateTables, Subscriber, TimelineNode, Vocab } from "./adapter.types.ts";
 
 
 
@@ -221,7 +222,22 @@ function readNode(repository: Repository, id: number): IssueNode | null {
 /** The issue `id` in the parsed answer `parsed`, or `null` when the answer carried errors or named another issue. */
 function issueNodeIn(parsed: IssueAnswer | null, id: number): IssueNode | null {
   const issue = parsed?.errors ? null : parsed?.data?.repository?.issue;
-  return issue !== null && typeof issue === "object" && issue.number === id ? issue : null;
+  return issue !== null && typeof issue === "object" && issue.number === id ? presentedIssue(issue) : null;
+}
+
+/** `issue` with its own fields, and those of each of its project items and timeline events, presented. A list the answer does not carry stays absent. */
+function presentedIssue(issue: IssueNode): IssueNode {
+  const answered = presentFields<IssueNode>(issue);
+  return {
+    ...answered,
+    ...(answered.projectItems !== undefined && { projectItems: presentedList<ProjectItemNode>(answered.projectItems) }),
+    ...(answered.timelineItems !== undefined && { timelineItems: presentedList<TimelineNode>(answered.timelineItems) }),
+  };
+}
+
+/** `list` with each of its nodes presented; one that carries no nodes is answered as it is. */
+function presentedList<Node>(list: CountedNodes<Node>): CountedNodes<Node> {
+  return Array.isArray(list.nodes) ? { ...list, nodes: list.nodes.map((node) => presentFields<Node>(node)) } : list;
 }
 
 function wasStateChanged(repository: Repository, target: ItemRef, change: StateChange): boolean {

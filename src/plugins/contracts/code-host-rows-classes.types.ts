@@ -15,7 +15,8 @@ export type RecentRunRead = Readonly<{ name?: string; conclusion: string | null;
 export type SharedFailureRowRead = Readonly<{
   number: number; body: string; createdAt?: string; labels: string[];
   closedBy: { number: number; repo?: string }[];
-} & Partial<{ closedAt: string | null }>>;
+  closedAt?: string;
+}>;
 
 /** A closed row that is not a pull request, as the class-repeat fact reads it: when it closed (epoch ms, `null` where the code host states no time) and the names of its labels. */
 export type ClosedClassRowRead = Readonly<{ number: number; title: string; closedAt: number | null; labels: string[] }>;

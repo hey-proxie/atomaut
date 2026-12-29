@@ -1,6 +1,7 @@
 /** The `run` is handed in and nothing here spawns `gh`. */
 import type { ListedRow, SelectedRow } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { Page, SinceRead } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { presentedRows } from "../present-row.ts";
 import type { CollectedRows } from "./index.types.ts";
 import { readUnlessRefused } from "./rows-by-label.ts";
 import type { ConnectionAnswer, ConnectionRead, CutShort, FoldPageArguments, FoldPageResult, NewestMergedOfArguments, NodesCarrying, PageCall, PageWalkResult, ReadMergedPullRequestsArguments, ReadRowsSinceArguments, ReadRowsSinceAsyncArguments, RowsSinceDependencies, WalkedRows, WindowCutShortCarrying } from "./rows-since.types.ts";
@@ -102,7 +103,7 @@ export function parsePage(raw: string, ask: SinceRead): Page {
   const hasNextPage = connection.pageInfo?.hasNextPage === true;
   const endCursor = endCursorOf(connection);
   if (hasNextPage && endCursor === null) throw cursorlessPage(ask);
-  return { nodes: connection.nodes, hasNextPage, endCursor };
+  return { nodes: presentedRows(connection.nodes), hasNextPage, endCursor };
 }
 
 /**

@@ -27,10 +27,10 @@ export type CollectRoadmapPageArguments = { repo: string; number: number; field:
 export type RoadmapFieldOfArguments = { owner: string; boardNumber: number; field: string; run: RowsRun };
 
 /** One project item of a row as the roadmap read asks for it. */
-export type RoadmapNodeRead = { id?: unknown; project?: { number?: unknown; owner?: { login?: unknown } } } & Partial<{ fieldValueByName: { name?: unknown } | null }>;
+export type RoadmapNodeRead = { id?: unknown; project?: { number?: unknown; owner?: { login?: unknown } } } & { fieldValueByName: { name?: unknown } | null };
 
 /** GraphQL's answer to one page of a row's project items, for the roadmap. */
-export type RoadmapItemsAnswer = { data?: { repository?: { issue?: { projectItems?: { nodes?: RoadmapNodeRead[]; pageInfo?: { hasNextPage?: boolean } & Partial<{ endCursor: string | null }> } } } } };
+export type RoadmapItemsAnswer = { data?: { repository?: { issue?: { projectItems?: { nodes?: RoadmapNodeRead[]; pageInfo?: { hasNextPage?: boolean; endCursor: string | null } } } } } };
 
 /** GraphQL's answer to the read of a board's single-select field. */
 export type RoadmapFieldAnswer = { data?: { repositoryOwner?: { projectV2?: { id?: unknown; field?: { id?: unknown; options?: { id?: unknown; name?: unknown }[] } } } } };

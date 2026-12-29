@@ -37,7 +37,7 @@ export type DispatchWorkflowArguments = { repo: string; workflow: string; run: R
 export type StderrError = { stderr?: string };
 
 /** An open pull request as REST's listing gives it, as far as a row of it is made. */
-export type RestOpenPull = { number: number; head?: { ref?: string; sha?: string }; updated_at: string; labels?: { name?: string }[] } & Partial<{ draft: boolean | null; auto_merge: OpenPullRow["auto_merge"] }>;
+export type RestOpenPull = { number: number; head?: { ref?: string; sha?: string }; updated_at: string; labels?: { name?: string }[] } & { draft?: boolean; auto_merge: OpenPullRow["auto_merge"] };
 
 /** A pull request a commit came from, as REST names it. */
 export type RestOriginPull = { number: number; title?: string; labels?: NamedItem[] };

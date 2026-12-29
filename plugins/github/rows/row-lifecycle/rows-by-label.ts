@@ -2,6 +2,7 @@ import type { SelectedRow } from "../../../../src/plugins/contracts/code-host-ro
 import type { ClaimedRow, LabelledRead as Ask, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { LabelName, RefusedRunOutput } from "../index.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
+import { presentedRows } from "../present-row.ts";
 import type { ByLabelAnswer, CollectedRows, RowNumberRead } from "./index.types.ts";
 import type { ClaimPoolArguments, CollectPageArguments, NextPageCursor, NoteRefusalArguments, Pool, ReadClaimedRowsArguments, RefusableRead, RefusalMemory, RunFailureDetails } from "./rows-by-label.types.ts";
 
@@ -96,7 +97,7 @@ function collectPage<Row>(rows: Row[], { ask, run, after }: CollectPageArguments
   const parsed: ByLabelAnswer<Row> | null = JSON.parse(run(pageArguments(ask, after)));
   const issues = parsed?.data?.repository?.issues;
   if (!Array.isArray(issues?.nodes)) throw new TypeError(`the rows labelled ${ask.label} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
-  rows.push(...issues.nodes);
+  rows.push(...presentedRows(issues.nodes));
   if (ask.newest !== undefined && rows.length >= ask.newest) return { rows: rows.slice(0, ask.newest) };
   return issues.pageInfo?.hasNextPage ? { after: String(issues.pageInfo.endCursor) } : { rows };
 }

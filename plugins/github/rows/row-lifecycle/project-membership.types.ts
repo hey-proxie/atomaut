@@ -29,7 +29,7 @@ export type PageOfMembershipResult = { nodes: BoardMembershipItem[]; hasNextPage
 export type ProjectItemRead = { number?: unknown; owner?: { login?: unknown; }; };
 
 /** The `projectItems` connection of an issue as GraphQL answers it. */
-export type ProjectItemsConnection = { nodes: BoardMembershipItem[]; pageInfo?: { hasNextPage?: boolean } & Partial<{ endCursor: string | null }> };
+export type ProjectItemsConnection = { nodes: BoardMembershipItem[]; pageInfo?: { hasNextPage?: boolean; endCursor: string | null } };
 
 /** GraphQL's answer to the read of an issue's Project membership. */
 export type MembershipAnswer = { data?: { repository?: { issue?: { projectItems?: ProjectItemsConnection } } } };
