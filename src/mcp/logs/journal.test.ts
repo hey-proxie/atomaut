@@ -6,6 +6,8 @@ import { after, test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { journalRoute } from "../../ticket-mode/board-routes/journal-route.ts";
+import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
+import type { McpRouteDependencies } from "../../ticket-mode/board-routes/mcp-routes.types.ts";
 import { gapsOf, journalText, literalPattern, readJournal, readShippingHosts } from "../../ticket-mode/failure-alerts/journal.ts";
 import type { JournalRead } from "../../ticket-mode/failure-alerts/journal.types.ts";
 import { standInStore } from "../../ticket-mode/failure-alerts/journal-store-fixture.ts";
@@ -198,4 +200,12 @@ test("a line of exactly 300 characters is not cut", async () => {
 test("atomaut ticket:journal is the command's name, and its program is there", () => {
   assert.equal(COMMANDS["ticket:journal"], "commands/ticket-mode/journal-cli.ts");
   assert.ok(existsSync(new URL(`../../${COMMANDS["ticket:journal"]}`, import.meta.url)));
+});
+
+test("the board's own list of routes answers the search", async () => {
+  const logs = await store(quietDay());
+  const dependencies = { now: () => NOW, monitoringLogs: logs.url } as unknown as McpRouteDependencies;
+  const query = new URLSearchParams({ host: "agents", match: "tick 5", since: String(SINCE) });
+  const [status] = (await mcpRoutes(dependencies, { method: "GET", path: "/api/monitoring/journal", body: {}, query })) ?? [0, {}];
+  assert.equal(status, 200);
 });
