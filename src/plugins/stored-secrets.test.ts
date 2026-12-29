@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { PluginDependencies } from "./manifest.types.ts";
 import { defaultCatalog } from "./registry.ts";
 import { cutOut, storedSecrets } from "./stored-secrets.ts";
@@ -85,6 +86,14 @@ test("HEY-591: a place two readings of the host file both name is asked for once
   const twice = reader({});
   await read({ deps: twice.deps, providers: [tracker({}), tracker({})], platform: "darwin" });
   assert.deepEqual(twice.asked, ["agent-org-linear"]);
+});
+
+/** Providers whose code host holds `identity` as it is, which no reader would pass on. */
+const holding = (identity: unknown) => ({ blocks: { codeHost: { provider: "github", enabled: true, from: "block", settings: { identity: { value: identity, at: "identity" } } } }, aliases: [] }) as unknown as Providers;
+
+test("HEY-591: a setting whose parent is null or a list names no place", async () => {
+  const { deps } = reader({ "/listed.pem": "listed-key" });
+  for (const identity of [null, [{ keyPath: "/listed.pem" }]]) assert.deepEqual(await read({ deps, providers: [holding(identity)], blocks: ["codeHost"] }), { values: [], unread: {} });
 });
 
 test("HEY-591: cutOut takes the longest value first, so one that begins with another leaves no rest, and takes out nothing for an empty one", () => {

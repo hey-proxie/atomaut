@@ -192,8 +192,10 @@ test("HEY-591: why the loader refused a plugin is cut of the stored secrets, or 
   assert.equal(read.load.refusals[0].why, "it threw <redacted>");
   const locked = await loadPlugins(sourcesOf({}, { load, deps: stored, platform: "darwin" }));
   assert.match(locked.load.refusals[0].why, /^its words are withheld: the Keychain service agent-org-linear/);
-  const none = await loadPlugins(sourcesOf({}, { load: async () => ({ loaded: [], unbuilt: [], refusals: [] }), deps: {} as PluginDependencies }));
-  assert.deepEqual(none.load.refusals, []);
+  const reads: string[] = [];
+  const counted = { readFile: (path: string) => { reads.push(path); return SECRET; } } as unknown as PluginDependencies;
+  await loadPlugins(sourcesOf({}, { load: async () => ({ loaded: [], unbuilt: [], refusals: [] }), deps: counted, platform: "linux" }));
+  assert.deepEqual(reads, [], "nothing is read when the loader refused none");
 });
 
 const providersMoved = () => providersOfText(HOST.replace('"provider":"linear"', '"provider":"linear","key":{"path":"/now.key"}'), catalog);
@@ -216,4 +218,10 @@ test("HEY-591: a row whose words are withheld keeps its repair, so doctor --fix 
   const sources = sourcesOf({ linear: () => [{ name: "calls file", ok: false, detail: "unreadable", fix: "move it", repair: { says: `move ${SECRET} aside`, run: movedAside } }] }, { deps: stored, platform: "darwin" });
   const found = await checkPlugins(sources, await loadPlugins(sources));
   assert.deepEqual(found.checks.linear[0].repair, { says: "the repair of calls file (its words are withheld)", run: movedAside });
+});
+
+test("HEY-591: a withheld row with no repair is given none", async () => {
+  const sources = sourcesOf({ linear: () => [{ name: "token", ok: false, detail: "refused", fix: null }] }, { deps: stored, platform: "darwin" });
+  const found = await checkPlugins(sources, await loadPlugins(sources));
+  assert.equal(Object.hasOwn(found.checks.linear[0], "repair"), false);
 });
