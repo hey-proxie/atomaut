@@ -10,6 +10,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { BatchedConfig, ComposeFile, Dashboard, Place, ReceiveConfig, Rule, RuleDeletions, RuleFile, Seams, Service, VectorConfigShape } from "./install.types.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles } from "./install-program.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { doorUnit } from "./read-door/install-door.ts";
 import { refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
 import { collectorUnit, expectedRuns, holdsNoSecret, missedRunRules, receiveConfig, serviceText, vectorConfig } from "./render.ts";
 import { authorizedKeysLine, socketBlock } from "./tunnel.ts";
@@ -180,7 +181,8 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.ok(existsSync(join(place.dir, "grafana/dashboards/hosts-and-failures.json")));
   const tunnel = readFileSync(join(place.unitDir, "monitoring-tunnel.service"), "utf8");
   const script = readFileSync(join(place.dir, "tunnel.sh"), "utf8");
-  assert.deepEqual(script.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", "127.0.0.1:8428:127.0.0.1:8429"], "the shipper reaches the write-only ports, never the stores");
+  assert.deepEqual(script.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", '"127.0.0.1:8428:$metrics_end"'], "the shipper reaches the write-only port and the read door, never the stores");
+  assert.match(script, /^metrics_end=127\.0\.0\.1:8429\nif \[ -S "\$door" \]; then metrics_end=\$door; fi$/m);
   assert.ok(tunnel.includes(`ExecStart=/bin/sh "${place.dir}/tunnel.sh"`));
   assert.match(readFileSync(join(place.dir, "receive.yaml"), "utf8"), /address: "127\.0\.0\.1:9429"[\s\S]*address: "127\.0\.0\.1:8429"/);
   const unit = readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8");
@@ -387,6 +389,22 @@ test("a second install of the store without --tunnel-to takes the tunnel away, s
   await install(optionsOf(["--role=store"]), place, seams);
   assert.ok(ran.includes("systemctl --user disable --now monitoring-tunnel.service"));
   assert.ok(!existsSync(join(place.unitDir, "monitoring-tunnel.service")));
+});
+
+test("the store with a tunnel gets the read door, with its floor, answering before the tunnel starts, and --uninstall takes both away (HEY-592)", async () => {
+  const { place, ran, seams } = fakeHost();
+  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, seams);
+  const floor = join(place.dir, "read-door.since");
+  assert.equal(readFileSync(join(place.unitDir, "monitoring-door.service"), "utf8"), doorUnit(place.dir));
+  assert.ok(existsSync(floor));
+  const at = (words: string) => ran.findIndex((line) => line.endsWith(words));
+  const order = [at("restart monitoring-door.service"), at(`probe-program.ts ${place.dir}/read-door.sock`), at("restart monitoring-tunnel.service")];
+  assert.deepEqual(order, order.toSorted((a, b) => a - b), ran.join("\n"));
+  assert.ok(!order.includes(-1), ran.join("\n"));
+  assert.ok(ran.includes("systemctl --user is-active monitoring-door.service"));
+  await install(optionsOf(["--role=store", "--uninstall"]), place, seams);
+  assert.deepEqual([existsSync(floor), existsSync(join(place.unitDir, "monitoring-door.service"))], [false, false]);
+  assert.ok(ran.includes("systemctl --user disable --now monitoring-door.service"));
 });
 
 test("--uninstall --dry-run names what it would remove and removes nothing", async () => {

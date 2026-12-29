@@ -18,6 +18,8 @@ import type { Downloader, GivenKeys, Options, Place, Prepared, PutFilesInput, Se
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { PROJECT } from "./place.ts";
 import { PROJECTS, refreshDashboards } from "./project-dashboards/refresh-dashboards.ts";
+import { FLOOR_FILE, writeFloor } from "./read-door/floor.ts";
+import { DOOR_UNIT, doorUnit, proveDoor } from "./read-door/install-door.ts";
 import { collectorUnit, expectedRuns, INGEST_PORTS, missedRunRules, receiveConfig, removedRules, serviceText, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan-program.ts";
 import { clearStoreSettingsRecord } from "./store-settings/store-settings.ts";
@@ -41,7 +43,7 @@ const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tun
 /** An ssh target as `ssh` takes one, with nothing that could be read as an option or split the unit's command line. */
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
 
-const EVERY_UNIT = ["monitoring-vector.service", "monitoring-tunnel.service"] as const;
+const EVERY_UNIT = ["monitoring-vector.service", DOOR_UNIT, "monitoring-tunnel.service"] as const;
 type Unit = (typeof EVERY_UNIT)[number];
 
 export function optionsOf(argv: readonly string[]): Options {
@@ -140,6 +142,7 @@ function uninstall(options: Options, place: Place, seams: Seams): void {
   if (options.dryRun) return describeRemoval(hasStore ? [...units, "the containers"] : units, seams);
   removeServices(units, place, seams);
   if (hasStore) seams.run("docker", [...composeArguments(place), "down"]);
+  rmSync(join(place.dir, FLOOR_FILE), { force: true });
   const key = join(place.sshDir, KEY_NAME);
   seams.say(`Removed. The data is left: ${place.dir}${hasStore ? ` and the Docker volumes of ${PROJECT}` : ""}.`);
   if (existsSync(key)) seams.say(`The tunnel's key is left: ${key}.`);
@@ -249,17 +252,25 @@ function replaceServices(options: Options, place: Place, seams: Seams): void {
   if (dropped.length > 0) removeServices(dropped, place, seams);
   for (const unit of units) writeFileSync(join(place.unitDir, unit), unitText(unit, options, place));
   seams.run("systemctl", ["--user", "daemon-reload"]);
-  for (const unit of units) enableAndRestart(unit, seams);
+  for (const unit of units) startUnit(unit, place, seams);
+}
+
+/** Starts `unit`. The door has its floor before it starts, and answers before the tunnel, which ends at it, is started after it. */
+function startUnit(unit: Unit, place: Place, seams: Seams): void {
+  if (unit === DOOR_UNIT) writeFloor(place.dir);
+  enableAndRestart(unit, seams);
+  if (unit === DOOR_UNIT) proveDoor(place.dir, seams);
 }
 
 /** What the file of `unit` holds for an install with `options` in `place`. */
 function unitText(unit: Unit, options: Options, place: Place): string {
   if (unit === "monitoring-vector.service") return collectorUnit({ directory: place.dir, isReceiving: options.tunnelTo !== null });
+  if (unit === DOOR_UNIT) return doorUnit(place.dir);
   return serviceText(unit, { DIR: place.dir, TARGET: options.tunnelTo ?? "" });
 }
 
 function unitsOf(options: Options): Unit[] {
-  return options.tunnelTo === null ? ["monitoring-vector.service"] : ["monitoring-vector.service", "monitoring-tunnel.service"];
+  return options.tunnelTo === null ? ["monitoring-vector.service"] : ["monitoring-vector.service", DOOR_UNIT, "monitoring-tunnel.service"];
 }
 
 /** Restarted and not only started, so that a second install runs the files it has just written for `unit`, through `seams`. */

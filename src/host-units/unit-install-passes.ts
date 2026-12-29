@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { refreshAlertRules } from "../monitoring/alert-rules/refresh-alert-rules.ts";
 import { refreshDashboards } from "../monitoring/project-dashboards/refresh-dashboards.ts";
+import { refreshDoor } from "../monitoring/read-door/install-door.ts";
 import { refreshReleaseScript, refreshRules } from "../monitoring/refresh.ts";
 import { refreshStoreSettings } from "../monitoring/store-settings/store-settings.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
@@ -108,6 +109,8 @@ function monitoringSteps(dependencies: UnitsInstallDependencies): UpkeepStep[] {
   const { place, seams, store, alerts, dashboards } = dependencies.monitoring ?? {};
   return [
     { name: "the monitoring rules", run: () => refreshRules({ place, seams }) },
+    // After the rules, so that the collector has this release's secret patterns before anything can be read.
+    { name: "the read door", run: () => refreshDoor({ place, seams }) },
     { name: "the store's settings", run: () => refreshStoreSettings({ place, seams: store }) },
     { name: "the alert rules", run: () => refreshAlertRules({ place, seams: alerts }) },
     { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(place, seams) },

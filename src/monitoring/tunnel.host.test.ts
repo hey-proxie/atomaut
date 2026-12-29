@@ -13,6 +13,8 @@ import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { FLOOR_FILE } from "./read-door/floor.ts";
+import { serveReadDoor } from "./read-door/serve.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
@@ -159,6 +161,19 @@ async function answers(address: string, port: number): Promise<void> {
   await eventually(`${address}:${port} answers`, () => { attempt(); return isOpen; });
 }
 
+/** The first answer of `url`, asked until there is one. */
+async function answered(url: string): Promise<Response> {
+  const deadline = Date.now() + 60 * SECOND_MS;
+  for (;;) {
+    try {
+      return await fetch(url, { headers: { connection: "close" }, signal: AbortSignal.timeout(5 * SECOND_MS) });
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await sleep(200);
+    }
+  }
+}
+
 async function eventually(what: string, holds: Holds, withinMs = 60 * SECOND_MS): Promise<void> {
   const deadline = Date.now() + withinMs;
   while (!holds()) {
@@ -240,6 +255,45 @@ describe("the monitoring tunnel", () => {
       assert.deepEqual(recordsOf(made.shipper.dir), [], "no session was asked for");
     });
   }
+
+  test("with the read door's socket, a read and a metrics post go through the one forwarded port", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const made = await world();
+    await startSshd(made.shipper.dir, made.shipper.sshd);
+    const posted = door(made.receive.metrics);
+    writeFileSync(join(made.store, FLOOR_FILE), "2026-01-01T00:00:00.000Z\n");
+    const served = await serveReadDoor({ directory: made.store, stores: { logs: "http://127.0.0.1:1", metrics: "http://127.0.0.1:1", write: `http://127.0.0.1:${made.receive.metrics}` }, say: () => {} });
+    cleanups.push(() => { served.closeAllConnections(); served.close(); });
+    cleanups.push(() => endSessions(made.shipper.dir));
+    const tunnel = supervise(made.store, RETRY_MS);
+    await eventually(`the tunnel is open; it said:\n${tunnel.log()}`, () => recordsOf(made.shipper.dir).length === 1);
+    const url = `http://127.0.0.1:${made.ports.metrics}`;
+    const probed = await answered(`${url}/read/v1`);
+    assert.deepEqual(await probed.json(), { door: 1 });
+    assert.equal((await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } })).status, 200);
+    assert.ok(posted.has("figures"), "the post reaches the collector's port through the door");
+  });
+
+  test("with no socket at the start, the post reaches the store's write-only port and a read fails", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const made = await world();
+    await startSshd(made.shipper.dir, made.shipper.sshd);
+    const posted = new Set<string>();
+    const collector = createServer((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        if (request.method === "POST") posted.add(body);
+        response.statusCode = request.method === "POST" ? 200 : 404;
+        response.end();
+      });
+    }).listen(made.receive.metrics, "127.0.0.1");
+    cleanups.push(() => { collector.closeAllConnections(); collector.close(); });
+    cleanups.push(() => endSessions(made.shipper.dir));
+    supervise(made.store, RETRY_MS);
+    const url = `http://127.0.0.1:${made.ports.metrics}`;
+    assert.equal((await answered(`${url}/read/v1`)).status, 404);
+    await fetch(`${url}/api/v1/write`, { method: "POST", body: "figures", headers: { connection: "close" } });
+    assert.ok(posted.has("figures"));
+  });
 
   test("the key runs no command of its holder's, opens no other port either way and reaches no Unix socket", { skip, timeout: 120 * SECOND_MS }, async () => {
     const made = await world();
