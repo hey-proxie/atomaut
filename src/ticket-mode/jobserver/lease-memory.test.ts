@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { lease } from "../board-figures/budget-figures.test.support.ts";
+import type { Sample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { bookedLine, leaseMemory } from "./lease-memory.ts";
 
@@ -12,7 +13,7 @@ const sample = hostSample({ scopes: [
   scopeSample({ unit: "u", scope: "run-cmd-21-break-check.scope", bytes: 2 * GB }),
 ] });
 
-const usedBy = (over: Parameters<typeof lease>[0], by = sample) => leaseMemory([lease(over)], by);
+const usedBy = (over: Parameters<typeof lease>[0], by: Sample = sample) => leaseMemory([lease(over)], by);
 
 test("HEY-560: a lease with a scope says what it booked and what that scope holds", () => {
   assert.deepEqual(usedBy({ scope: "run-cmd-1.scope", memoryBytes: 2 * GB }), [{ name: "build", unit: "u", bookedBytes: 2 * GB, usedBytes: GB }]);
@@ -37,4 +38,5 @@ test("HEY-560: the line of a lease says what it booked and what it uses, or that
   const booked = { name: "check:changed", unit: "agent-org-run-HEY_548", bookedBytes: 2.6 * GB };
   assert.equal(bookedLine({ ...booked, usedBytes: 2 * GB }), "booked: check:changed (agent-org-run-HEY_548) 2.6 GB, uses 2.0 GB");
   assert.equal(bookedLine({ ...booked, unit: null }), "booked: check:changed (a person's shell) 2.6 GB, use not seen");
+  assert.equal(bookedLine({ ...booked, unit: null, service: "x.service" }), "booked: check:changed (x.service) 2.6 GB, use not seen");
 });

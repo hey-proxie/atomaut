@@ -28,7 +28,7 @@ const isLeftOut = (device: string) => present(config.sources.host.disk, "the hos
 /** The names of the figures a board with a lease, a command that waits for cores and a readable host sends. */
 function boardSends(): string[] {
   const services = [{ service: "bookctx.service", bytes: 0, recentBytes: 1024 ** 3 }];
-  const sample = hostSample({ services, scopes: [scopeSample({ unit: null, scope: "build.scope", bytes: 1024 ** 3 })] });
+  const sample = hostSample({ services, scopes: [scopeSample({ unit: "u", scope: "build.scope", bytes: 1024 ** 3 })] });
   const host = { sample, state: null, ledger: [lease({ scope: "build.scope" })], peaks: {}, runs: 1, couldHold: { cores: { wide: 0, fixed: 0 }, seconds: { wide: 0, fixed: 0 } } };
   const reads = { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false, host, waits: [ask({ freeJobs: 0 })], earlier: new Map() };
   const flow = flowFigures("h", { own: null, github: null, repositories: [], limits: null, claude: null, deploy: { version: "v1.0.0", at: 0 }, now: 0 });

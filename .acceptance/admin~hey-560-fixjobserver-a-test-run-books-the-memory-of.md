@@ -5,5 +5,5 @@
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/lease-memory.test.ts src/ticket-mode/jobserver/socket.test.ts src/ticket-mode/jobserver/budget-command-booked.test.ts src/ticket-mode/jobserver/service.test.ts src/ticket-mode/board-figures/budget-figures.test.ts src/mcp/host-tools/budget-tool.test.ts src/monitoring/what-holds-us-back.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/lease-memory.test.ts src/ticket-mode/jobserver/socket.test.ts src/ticket-mode/jobserver/budget-command-booked.test.ts src/ticket-mode/jobserver/service.test.ts src/ticket-mode/jobserver/desk-suites-resumed.test.ts src/ticket-mode/board-figures/budget-figures.test.ts src/mcp/host-tools/budget-tool.test.ts src/monitoring/what-holds-us-back.test.ts
 ```
