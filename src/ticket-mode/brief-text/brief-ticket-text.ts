@@ -6,6 +6,7 @@ import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import { diffLines } from "../board-view/ticket-change.ts";
 import type { DiffLine } from "../board-view/ticket-change.types.ts";
+import type { PlanHeld } from "../held-plans/held-plans.types.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "../plan-claims/plan-stamp.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
@@ -120,10 +121,28 @@ export function replanText(replan: Replan | undefined): string {
   return `
 ## This is a re-plan
 
-${replan.refused === undefined ? "An earlier plan for this ticket was attached, and the board has detached it so that you can write a new one." : refusedText(replan.refused)}${files}${change}${findings}${movedText(replan.moved ?? [])}
+${replanReason(replan)}${files}${change}${findings}${movedText(replan.moved ?? [])}
 Plan from the ticket's text above, which is the latest. Keep what still holds from the earlier plan, change what the new text changes, and say in the plan what you changed and why. The board writes a \`## Planned against\` section into your plan before \`## Paths\`: do not write one.
 `;
 }
+
+/** Why the re-plan `replan` is asked: its plan was `held`, or `refused`, or else detached. PURE. */
+function replanReason({ held, refused }: Replan): string {
+  if (held !== undefined) return heldText(held);
+  return refused === undefined ? "An earlier plan for this ticket was attached, and the board has detached it so that you can write a new one." : refusedText(refused);
+}
+
+/**
+ * Why a re-plan is asked when the board held the earlier plan and a retry could not attach it (HEY-589), and that the planner amends that plan. PURE.
+ * @param held what the plan was held on, why it did not go through and the new Decision lines
+ */
+function heldText(held: PlanHeld): string {
+  const decisions = held.added.length === 0 ? "" : `\n\nNew in the ticket's Decisions since that plan:\n\n${held.added.map(quotedLine).join("\n")}`;
+  return `The board held an earlier plan of this ticket, and it was retried. It was held on:\n\n${quotedLine(held.heldOn)}\n\nIt did not go through:\n\n${quotedLine(held.why)}${decisions}\n\nAmend that plan: do not start again. Keep what it measured and found, and change only what the ticket and its Decisions ask.`;
+}
+
+/** `words` as one quoted line. PURE. */
+const quotedLine = (words: string): string => `> ${words.replaceAll(/\s+/g, " ").trim()}`;
 
 /** The part of a re-plan's section on the files a merged pull request moved since the earlier plan (HEY-444), in `moved`, or nothing. PURE. */
 function movedText(moved: readonly ReplanMove[]): string {

@@ -274,7 +274,7 @@ test("A11-492: a person's Retry gives the ticket its fresh planner again", async
   await run.writes({ [KEY]: GOOD });
   assert.equal(run.entry().outcome?.kind, "needs-human", "the fresh planner spent, it parks");
   run.set(KEY, (each) => ({ ...each, workspace: undefined, pane: undefined }));
-  run.pool.retry(KEY);
+  await run.pool.retry(KEY);
   await settled();
   assert.deepEqual([run.entry().phase, run.entry().fallbacks], ["queued", undefined], "the person's Retry clears the record");
   await run.startFresh();

@@ -18,7 +18,7 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { Answer, Answered, AnsweredEntry, AskedAnswer, AutomaticEntry, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { herdrRefusal } from "./pool-herdr.ts";
-import { runPlace, update } from "./pool-state.ts";
+import { isPlanning, runPlace, update } from "./pool-state.ts";
 
 export { isBadName } from "../decisions/answer-decision.ts";
 
@@ -200,7 +200,7 @@ async function writeDecisions(source: TicketSource, key: string, description: st
 function recordWrittenAnswer(context: PoolContext, written: WrittenAnswer): void {
   const { entry, fresh, description, at, after } = written;
   const key = entry.ticket.key;
-  const isLatest = hasReadLatest(context, entry, fresh);
+  const isLatest = !isToldNobody(context, entry) && hasReadLatest(context, entry, fresh);
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description, updatedAt: fresh.updatedAt }, at);
   const recorded = (queue: Queue): Queue => {
@@ -209,6 +209,12 @@ function recordWrittenAnswer(context: PoolContext, written: WrittenAnswer): void
   };
   update(context, (queue) => (isLatest ? move(recorded(queue), key, read) : recorded(queue)));
 }
+
+/**
+ * Whether an answer reaches no agent of the run `entry` of the pool `context`: a finished planning run with no workspace. What it was briefed with does not move then, so that a retry of its held plan sees the answer
+ * as new (HEY-589).
+ */
+const isToldNobody = (context: PoolContext, entry: Entry): boolean => entry.phase === "finished" && entry.workspace === undefined && isPlanning(context, entry);
 
 /**
  * Whether the run was briefed with the ticket's text as `fresh` holds it, the board's records aside.

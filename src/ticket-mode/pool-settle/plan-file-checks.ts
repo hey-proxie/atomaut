@@ -124,10 +124,10 @@ function oddPlanFileIn(planDirectory: string, names: readonly string[]): string 
   });
 }
 
-function planRungsOf(texts: readonly string[], { key, given = [], retried = [], claims = [], claimsProblem, claimsRetried = false, description, screen, closed = [] }: PlanChecks): PlanRungs {
+function planRungsOf(texts: readonly string[], { key, given = [], retried = [], claims = [], claimsProblem, claimsRetried = false, description, screen, closed = [], allowsStatedConflict = false }: PlanChecks): PlanRungs {
   const textRung = planTextRungs(texts, { screen, given, retried, closed });
   if (textRung !== null) return textRung;
-  const movesRung = planMovesRungs(texts, { description, screen });
+  const movesRung = planMovesRungs(texts, { description, screen, allowsStatedConflict });
   if ("refusal" in movesRung) return movesRung;
   return planClaimsRungs(texts, { key, claims, claimsProblem, claimsRetried }) ?? movesRung;
 }
@@ -163,10 +163,11 @@ function planTextRungs(texts: readonly string[], { screen, given, retried, close
  * @param checks what the plan is checked against
  * @param checks.description the ticket's text the planner read, when there is one
  * @param checks.screen the ticket's description and labels as the board holds them
+ * @param checks.allowsStatedConflict whether a stated conflict passes, as it does for a held plan a new Decision may have accepted (HEY-589)
  */
-function planMovesRungs(texts: readonly string[], { description, screen }: MovesRungChecks): PlanRungs {
+function planMovesRungs(texts: readonly string[], { description, screen, allowsStatedConflict }: MovesRungChecks): PlanRungs {
   const defect = description === undefined ? null : ticketDecisionsDefect(texts, description);
-  if (defect !== null) return isConflictDefect(defect) ? { refusal: decisionsRefusal(defect), contradicts: true } : fixableByPlanner(decisionsRefusal(defect));
+  if (defect !== null && !(allowsStatedConflict && isConflictDefect(defect))) return isConflictDefect(defect) ? { refusal: decisionsRefusal(defect), contradicts: true } : fixableByPlanner(decisionsRefusal(defect));
   const planned = description ?? screen?.description;
   const moved = planned === undefined ? { moves: [] } : plannedMoves(texts, planned);
   if ("refusal" in moved) return fixableByPlanner(moved.refusal);

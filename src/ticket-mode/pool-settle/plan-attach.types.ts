@@ -26,8 +26,8 @@ export type HandedBackOutcome = Extract<Outcome, { kind: "needs-human" }>;
 /** The files a planning run left to attach, the Before-merge lines the plan moves to After merge and the lines it narrows. */
 export type MovedFiles = Readonly<{ files: string[]; moves: Move[]; narrowings: Narrowing[] }>;
 
-/** The plan folder an attach takes its files from, and what the plan's narrowings are held to before it. */
-export type CheckedAttach = Readonly<{ directory: string; check: (context: PoolContext, key: string, narrowings: readonly Narrowing[]) => Promise<HandedBackOutcome | null> }>;
+/** The plan folder an attach takes its files from, what the plan's narrowings are held to before it, and whether a plan refused there is one a retry can attach (HEY-589). */
+export type CheckedAttach = Readonly<{ directory: string; check: (context: PoolContext, key: string, narrowings: readonly Narrowing[]) => Promise<HandedBackOutcome | null>; isHeldWhenRefused: boolean }>;
 
 /** An attach of the plan `found` in the folder `dir` of the ticket `key`, read as `read` says. */
 export type MovedPlanAt = Readonly<{ key: string; dir: string; found: MovedFiles; read: TicketRead | undefined }>;

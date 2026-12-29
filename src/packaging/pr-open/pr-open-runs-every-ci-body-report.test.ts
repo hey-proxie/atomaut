@@ -19,6 +19,7 @@ import { planInvocation } from "../../bin-program.ts";
 import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { checkBody, EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import type { MainRun, ReportScene } from "./pr-open-runs-every-ci-body-report.types.ts";
 
@@ -143,13 +144,16 @@ function assertMainSendsExactlyWhenBodyPasses(mode: "edit" | "create", text: str
   assert.equal(sent.length > 0, expected === 0, `${mode}: sends exactly when the body passes`);
 }
 
+/** What the `git` stand-in answers `arguments_` when it is neither the diff nor the branch: the origin, or the commit. */
+const originOrCommit = (arguments_: string[]) => (arguments_[0] === "remote" ? `https://github.com/${REPO}.git` : "deadbeef");
+
 /** Runs `main` on `argv` over stand-ins that read `text` as the acceptance file, and returns its exit code with what it sent and printed. */
 function runMain(argv: string[], text: string): MainRun {
   const sent: string[][] = [];
   const error: string[] = [];
   const code = main({ argv, dependencies: {
     run: (arguments_) => { sent.push(arguments_); },
-    git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : (arguments_.includes("--abbrev-ref") ? "agent/x" : "deadbeef")),
+    git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : (arguments_.includes("--abbrev-ref") ? "agent/x" : originOrCommit(arguments_))),
     readFile: () => text,
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
     runAcceptance: () => 0,

@@ -70,6 +70,6 @@ function listedIssues(reply: unknown, path: string): ListedIssue[] {
  * @param options.count how many closings are wanted
  * @param options.lastUpdated the `updated_at` of the last issue read
  */
-function isNothingUnreadCanDisplace({ closed, count, lastUpdated }: DisplaceInput) {
-  return closed.length >= count && Date.parse(lastUpdated ?? "") < closedAt(newestFirst(closed)[count - 1]);
+function isNothingUnreadCanDisplace({ closed, count, lastUpdated = "" }: DisplaceInput) {
+  return closed.length >= count && Date.parse(lastUpdated) < closedAt(newestFirst(closed)[count - 1]);
 }
