@@ -8,7 +8,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { attributed, DIRECT_RECORD_FILE } from "../../sessions/prompt-session-program.ts";
+import { DIRECT_RECORD_FILE } from "../../prompt-session/order-records.ts";
+import { attributed } from "../../prompt-session/sender-identity.ts";
 import { HANDOFF_QUEUE_FILE } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { TraceEvent } from "../../trace/store.ts";
 import { countedHours, ghCommandsOf, hourOf, openTraceIndex, OUTCOME_QUIET_MS, outcomeSplit, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes } from "../../trace/store.ts";

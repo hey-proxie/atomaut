@@ -1,4 +1,4 @@
-import type { Stance } from "./prompt-session-program.ts";
+import type { Stance } from "../prompt-session/stance-declaration.types.ts";
 
 /** One case of the allowance tests: the seat, its status and stance, and the allowance and transcript a case gives it. */
 export type Case = {
