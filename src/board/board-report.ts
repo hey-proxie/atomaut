@@ -15,7 +15,7 @@ import { isShaped } from "../trace/shaped.ts";
 import { conflictMetrics, countable, daysUntil, gh, git, HOURS_MS, issues, mergeState, MILESTONE, milestone, misAuthored, READ_SET_PATHS, readSetIsNotMain, readyRows, REPO, reported } from "./board-data.ts";
 import type { GhRun } from "./board-data.types.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
-import type { EditionPostedOptions, OtherTrackersOptions, ReportFacts, Thrown, ToolVersionReader, TrackerReading, TrackerReadRequest } from "./board-report.types.ts";
+import type { EditionPostedOptions, OtherTrackersOptions, QueueFacts, ReportFacts, Thrown, ToolVersionReader, TrackerReading, TrackerReadRequest } from "./board-report.types.ts";
 export { filedAndClosedPerDay, FLOW_DAYS, FLOW_LIST_LIMIT, flowReadings, mergeFlowRows, openRowAges, readyToClaimWaits } from "../board-report/queue-flow-readings.ts";
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
 export { conflictMetricsSection, fleetHoursSection, lastGate } from "../board-report/recorded-figure-sections.ts";
@@ -285,7 +285,7 @@ const AUTHORSHIP_CAUSE = "Cause, measured: a test spawned git with `cwd: tmpdir`
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function queue(editionFacts: Pick<ReportFacts, "open" | "ready" | "awaiting">, lines: string[]) {
+export function queue(editionFacts: QueueFacts, lines: string[]) {
   const { open, ready, awaiting } = editionFacts;
   lines.push("## Queue", `**Ready ${ready.length}** · **Awaiting merge ${awaiting.length}** · **Open ${open.length}**`);
   if (ready.length > 0) {

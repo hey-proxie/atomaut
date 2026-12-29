@@ -11,7 +11,13 @@ export type TouchedItemsDependencies = { request: GhRequest; };
 export type TouchedItemsReading = { items: BoardItem[]; notOnBoard: number[]; };
 
 /** The item of one touched issue on the Project, as GraphQL names it: its id. */
-export type ProjectItemNode = { id?: unknown };
+export type ProjectItemNode = { id?: unknown; project?: { number?: unknown } } & Partial<{ fieldValueByName: { name?: unknown } | null }>;
 
 /** A page of the Project's items for one issue: its nodes, and how many items the Project holds for it. */
 export type ProjectItemsPage = { nodes: unknown[]; totalCount: number };
+
+/** The issue node of one touched issue's answer, after its shape was checked. */
+export type TouchedIssue = { number: number; title?: unknown; state?: unknown; projectItems: ProjectItemsPage };
+
+/** The answer for one touched issue, as far as it is read. */
+export type TouchedAnswer = { data?: { organization?: { projectV2?: { id?: unknown } }; repository?: { issue?: { number?: unknown; title?: unknown; state?: unknown; projectItems?: Partial<ProjectItemsPage> } } } };

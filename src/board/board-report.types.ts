@@ -28,3 +28,6 @@ export type ReportFacts = Omit<ReturnType<typeof facts>, "all" | "otherTrackers"
 
 /** A thrown value, as far as its message is read. */
 export type Thrown = { message?: unknown };
+
+/** The rows the Queue section counts. */
+export type QueueFacts = { open: IssueRow[]; ready: IssueRow[]; awaiting: IssueRow[] };
