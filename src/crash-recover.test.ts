@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import type { Ports, PortsFixture, PortsOverrides, ResumeAction, SeenEntry } from "./crash-recover.types.ts";
 import { layCheckout, memoryRepairGit } from "./crash-recover/repair-git-memory.test.support.ts";
@@ -11,6 +12,8 @@ import {
   resumeCommand, withLaunchFlags, writeFileAtomic,
 } from "./crash-recover-program.ts";
 import { withoutKeys } from "./lib/values/without-keys.ts";
+import { seatStartFlags } from "./ticket-mode/liaison/seat-launch.ts";
+import { agentArguments, HAIKU_AUTOCOMPACT_WINDOW_TOKENS } from "./worker-profile.ts";
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
@@ -127,6 +130,18 @@ test("the production launch wiring takes the host path from host-config.ts, so a
   const wired = withLaunchFlags(ports({ checkouts: [tool] }).deps, tool);
   await wired.prepare();
   assert.equal(wired.hostPath(), "/fixture/tool/host.json", "the path comes from the tool's own host-config.ts, not a second copy of the resolution");
+});
+
+test("a resumed worker and a resumed seat get their flags from the tool's own modules, by the names those have today", async () => {
+  const [seat, worker] = planPaneActions({
+    agents: [agent("ceo"), agent("worker-5127")], seatProfiles: new Map([["ceo", { model: "opus" }]]),
+    traced: new Map([["11111111-2222-3333-4444-555555555555", { model: "haiku", effort: "low" }]]),
+  }) as ResumeAction[];
+  const tool = fileURLToPath(new URL("..", import.meta.url));
+  const wired = withLaunchFlags(ports({ checkouts: [tool] }).deps, tool);
+  await wired.prepare();
+  assert.deepEqual(wired.flagsFor(worker), agentArguments({ kind: "claude", model: "haiku", effort: "low", autocompactWindow: HAIKU_AUTOCOMPACT_WINDOW_TOKENS }));
+  assert.deepEqual(wired.flagsFor(seat), seatStartFlags({ model: "opus" }));
 });
 
 test("recover on an unclean boot restores, resumes with role flags, closes reviewers, resets failed units and announces once", async () => {
