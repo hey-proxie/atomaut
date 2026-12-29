@@ -70,7 +70,7 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
     const { provider, result: refused } = await replyOver(closedRow, "#3542 token 123456:fixture-token");
     assert.equal(refused.outcome, "refused");
     assert.equal(refused.corrected, undefined);
-    assert.ok(refused.problems.some((problem: any) => /"123456" is a number outside a placeholder/.test(problem.reason)));
+    assert.ok(refused.problems.some((problem) => /"123456" is a number outside a placeholder/.test(problem.reason)));
     assert.deepEqual(provider.sent, []);
   });
 

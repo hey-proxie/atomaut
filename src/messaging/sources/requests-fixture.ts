@@ -70,9 +70,11 @@ export function readOnlyFixture(reads: ReadsByName) {
   return { github: (github), touched };
 }
 
+/** A read nobody may make. */
+const refuse = async () => { throw new Error("the fixture answers no read"); };
+
 /** A GitHub that answers no read: what a run that must not ask it is handed. */
 export function unreadGithub(): WatchReader {
-  const refuse = async () => { throw new Error("the fixture answers no read"); };
   return { api: refuse, issuesLabelled: refuse, mergedPullsSince: refuse, redPulls: refuse };
 }
 

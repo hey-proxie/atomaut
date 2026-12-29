@@ -8,8 +8,10 @@ import { after, describe, test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
+import type { Accepted } from "./inbound.types.ts";
 import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, press, PRIVATE_KEY_HEADER, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 import { createLedger } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { parseChairmanOptions } from "./sources/requests.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
@@ -36,7 +38,7 @@ function assertIgnored(handled: ReturnType<ReturnType<typeof harness>["handle"]>
   assert.equal(handled.action === "ignore" && handled.reason, reason, why);
 }
 
-function assertDroppedWithHash(line: Record<string, any>) {
+function assertDroppedWithHash(line: LedgerLine) {
   assert.equal(line.verdict, "drop");
   assert.equal(line.reason, "unknown-callback-data");
   assert.match(line.sha256, /^[0-9a-f]{64}$/, "logged with a hash");
@@ -155,7 +157,7 @@ describe("identity (done-when 1)", () => {
  * The value an update is minted into when it is forwarded; a refusal fails the test.
  * @param payload the update as the provider sends it
  */
-const minted = (payload: unknown): Record<string, any> => {
+const minted = (payload: unknown): Accepted => {
   const handled = harness().handle(payload);
   assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
   return handled.action === "forward" ? handled.accepted : {};

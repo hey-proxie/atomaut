@@ -1,6 +1,7 @@
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 import type { LinePrinter } from "./index.types.ts";
+import type { PostedBody } from "./wire.types.ts";
 
 /** The Telegram user and private chat that proved a pairing code. */
 export type ChairmanIds = { userId: number; chatId: number; };
@@ -86,3 +87,6 @@ export type MainRun = { code: number; requested: string[]; out: string[]; err: s
 
 /** Runs the pairing command with the given arguments and says what it did. */
 export type MainRunner = (argv: string[]) => Promise<MainRun>;
+
+/** One `getUpdates` request a test's fake was sent: its URL and what was posted. */
+export type RecordedPoll = PostedBody & { url: string };

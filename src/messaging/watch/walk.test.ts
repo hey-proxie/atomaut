@@ -7,14 +7,16 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createAnswers } from "../answers.ts";
+import type { RowRef } from "../answers.types.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 import { actionData, createInbound } from "../inbound.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { createForwarder } from "../listen-program.ts";
 import { NEEDS_CHAIRMAN, parseSteps, readWalk, requestEvent } from "../sources/requests.ts";
+import type { RequestRow } from "../sources/requests.types.ts";
 import { runWatch } from "../watch-program.ts";
 import { walkPosition } from "./walk.ts";
-import type { HarnessOptions, OutgoingMessage, SentMessage } from "./walk.types.ts";
+import type { ChatAction, HarnessOptions, OutgoingMessage, SentMessage } from "./walk.types.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const REPO = "a11ign/a11ign";
@@ -80,7 +82,7 @@ async function harness({ body = BRIEF, readers }: HarnessOptions = {}) {
   const cleared: string[] = [];
   const conversation: string[] = [];
   const ledger = () => createLedger({ path, now });
-  const send = (message: any) => provider.send(message);
+  const send = (message: OutgoingMessage) => provider.send(message);
   const build = () => {
     const answers = createAnswers({
       ledger: ledger(), github, chairman: CHAIRMAN, answerLabel: "answer:ceo", now, readers: readers === null ? undefined : (readers ?? fixture.readers),
@@ -120,7 +122,7 @@ async function harness({ body = BRIEF, readers }: HarnessOptions = {}) {
 }
 
 /** @param body @returns {any} a row as `gh issue list` returns it, labelled and holding one org brief */
-function row(body: string = BRIEF): any {
+function row(body: string = BRIEF): RequestRow {
   return { number: ROW, title: "worker-6 is off", url: `https://github.com/${REPO}/issues/${ROW}`, comments: [{ body, createdAt: "2026-10-05T08:00:00Z", authorAssociation: "OWNER" }] };
 }
 
@@ -140,8 +142,8 @@ function fixtureGithub(body: string) {
     labels, writes, failOnce,
     async readRow() { return { state: "OPEN", labels: [...labels], comments: row(body).comments }; },
     async comment() { attempt("comment"); },
-    async removeLabel(_row: any, label: string) { attempt("remove-label"); labels.splice(0, labels.length, ...labels.filter((name) => name !== label)); },
-    async addLabel(_row: any, label: string) { attempt("set-answer"); labels.push(label); },
+    async removeLabel(_row: RowRef, label: string) { attempt("remove-label"); labels.splice(0, labels.length, ...labels.filter((name) => name !== label)); },
+    async addLabel(_row: RowRef, label: string) { attempt("set-answer"); labels.push(label); },
   };
 }
 
@@ -171,7 +173,7 @@ function press(id: number, data: string, messageId: number) {
 }
 
 /** @param actions @returns {string[]} the words of a keyboard, in order */
-const wordsOf = (actions: any[] = []): string[] => actions.map((action) => action.data.replace(/^act:/, ""));
+const wordsOf = (actions: ChatAction[] = []): string[] => actions.map((action) => action.data.replace(/^act:/, ""));
 
 describe("the brief's steps are read (the walk's input)", () => {
   test("a Steps: list yields its steps, each with the Verify that follows it, and the Unblocks line", () => {

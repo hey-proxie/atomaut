@@ -120,3 +120,6 @@ export type PostInput = { wire: PostWire; method: string; payload: Record<string
 
 /** The address and token of a Telegram chat: the chat and the optional announcements channel, with the bot's token. */
 export type ChatSettingsWithToken = ChatIds & { token: Secret };
+
+/** What a rejected Telegram call throws, as the tests read it. */
+export type ThrownError = Error & { status?: number };

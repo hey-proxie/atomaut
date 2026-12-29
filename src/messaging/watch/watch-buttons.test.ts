@@ -7,10 +7,12 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { createAnswers } from "../answers.ts";
+import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
+import type { OutgoingMessage } from "../providers/fake-provider.types.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import type { RequestRow } from "../sources/requests.types.ts";
 import { runWatch } from "../watch-program.ts";
@@ -33,7 +35,7 @@ const WITH_OPTIONS = [...REQUIRED, "Recommend: A, publish now", "Trade-off: A co
 function numericProvider() {
   const inner = createFakeProvider({ capabilities: { edit: false, pin: false } });
   let next = 500;
-  return { ...inner, async send(message: any) { await inner.send(message); next += 1; return { messageRef: String(next), silent: false }; } };
+  return { ...inner, async send(message: OutgoingMessage) { await inner.send(message); next += 1; return { messageRef: String(next), silent: false }; } };
 }
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-buttons-"));
@@ -55,7 +57,7 @@ const press = (id: number, data: string, messageId: string) => ({
  * @param github the GitHub writer the answers are written through
  * @returns the listener's half, over the same ledger
  */
-function listener(rig: ReturnType<typeof watcher>, github: Record<string, any>): ListenerHalf {
+function listener(rig: ReturnType<typeof watcher>, github: GithubWriter): ListenerHalf {
   const inbound = createInbound({ ledger: rig.ledger(), chairman: CHAIRMAN });
   const answers = createAnswers({ ledger: rig.ledger(), github: (github), chairman: CHAIRMAN, answerLabel: "answer:ceo", now: rig.now });
   return {
@@ -89,11 +91,11 @@ function watcher({ rows, provider }: WatcherInput) {
 }
 
 /** @returns a writer over one row that is asking, recording nothing it must not */
-function rowWriter(): Record<string, any> {
+function rowWriter(): GithubWriter {
   const labels = new Set(["ready", NEEDS_CHAIRMAN]);
   return {
     readRow: async () => ({ state: "OPEN", labels: [...labels], comments: row().comments }),
-    comment: async () => {}, removeLabel: async (_row: any, label: string) => { labels.delete(label); }, addLabel: async (_row: any, label: string) => { labels.add(label); },
+    comment: async () => {}, removeLabel: async (_row: RowRef, label: string) => { labels.delete(label); }, addLabel: async (_row: RowRef, label: string) => { labels.add(label); },
   };
 }
 

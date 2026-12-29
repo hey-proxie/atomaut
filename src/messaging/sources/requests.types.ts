@@ -89,3 +89,6 @@ export type ReadAsk = { path: string; run: (argv: string[]) => Promise<string> }
 
 /** A row that carries its number. */
 export type NumberedRow = { number: number; };
+
+/** One row as a test hands it to be read: its number, its comments, and any other field. */
+export type ObservedInput = { number?: number; comments?: unknown[] } & Record<string, unknown>;

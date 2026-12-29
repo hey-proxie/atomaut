@@ -9,7 +9,7 @@ import { createMessenger } from "../core.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { localClock, observeSummary, SUMMARY_LIST_LIMIT, summaryDue, summaryKey } from "./summary.ts";
-import type { CallRecord, NextNumber, ReadOverrides } from "./summary.types.ts";
+import type { AnyReadQuery, CallRecord, IssuesLabelledQuery, NextNumber, ReadOverrides } from "./summary.types.ts";
 
 const REPO = "a11ign/a11ign";
 /**
@@ -78,7 +78,7 @@ function reader(overrides: ReadOverrides = {}, nowMs = at("2026-10-02T07:00:00Z"
   const fresh = new Date(nowMs - 2 * HOUR).toISOString();
   const calls: CallRecord[] = ([]);
   const base = {
-    issuesLabelled: async (query: any) => {
+    issuesLabelled: async (query: IssuesLabelledQuery) => {
       if (query.label === "needs:chairman") return rows(2);
       if (query.label === "ready") return rows(3);
       return [...rows(4, { updatedAt: stale }), ...rows(2, { updatedAt: fresh })];
@@ -86,8 +86,8 @@ function reader(overrides: ReadOverrides = {}, nowMs = at("2026-10-02T07:00:00Z"
     mergedPullsSince: async () => rows(7),
     redPulls: async () => rows(1),
   };
-  const merged: Record<string, any> = { ...base, ...overrides };
-  const wrapped = Object.fromEntries(Object.entries(merged).map(([name, function_]) => [name, async (query: any) => { calls.push({ name, query }); return function_(query); }]));
+  const merged = { ...base, ...overrides };
+  const wrapped = Object.fromEntries(Object.entries(merged).map(([name, function_]) => [name, async (query: AnyReadQuery) => { calls.push({ name, query }); return function_(query); }]));
   return { github: (wrapped), calls };
 }
 

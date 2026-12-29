@@ -109,7 +109,8 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
     const result = await run.converse.forward(run.accept(chairmanUpdate(7)));
     assert.equal(result.outcome, "rerouted-to-ceo");
     assert.deepEqual(run.delivered().map((sent) => sent.label), [FALLBACK_RECIPIENT]);
-    assert.match(present(converseLineOf(run.ledgerLines()).refusals, "the refusals of the line")[0], /not in the queue file/);
+    const { refusals } = converseLineOf(run.ledgerLines());
+    assert.match(present(refusals, "the refusals of the line")[0], /not in the queue file/);
   });
 
   test("a BUSY ceo cannot take what the liaison's queue refused: nothing is queued for it, and the chairman is asked to send the message again", async () => {

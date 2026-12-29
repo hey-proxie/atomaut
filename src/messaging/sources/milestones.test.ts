@@ -13,6 +13,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { normalizeEvent } from "../watch/event.ts";
 import { assertReadOnlyGh, MILESTONES, runWatch } from "../watch-program.ts";
+import type { IssueAnswer } from "./answers.types.ts";
 import { BASELINE_KEY, milestoneKey, MilestonesRefusal, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 import type { NextNumber, NumberQuery, ReadersWorld, RepositoryQuery } from "./milestones.types.ts";
 
@@ -191,7 +192,7 @@ describe("the first run records what is already true and tells none of it (accep
     const path = join(scratch, "watch.jsonl");
     const ledger = createLedger({ path, now: () => Date.now() });
     const github = githubOverWorld();
-    const run = (issues: Record<number, Record<string, any>>) => {
+    const run = (issues: Record<number, Partial<IssueAnswer>>) => {
       github.hold(Object.fromEntries(Object.entries(issues).map(([number, row]) => [`repos/${TRACKER}/issues/${number}`, row])));
       return runWatch({ failureLogPath: null, github, provider, ledger, now: () => Date.now(), repo: TRACKER, summary: null, milestonesPath: file, sources: [MILESTONES] });
     };

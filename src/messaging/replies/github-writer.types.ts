@@ -13,3 +13,9 @@ export type ListenRun = { events: string[]; rows: FakeRowsWorld["rows"]; };
 
 /** A message that carries only its text, as `send` is handed it. */
 export type TextMessage = { text: string; };
+
+/** What a write of the fake code host is asked, cut to what a test records. */
+export type RowAsk = { number: number; label?: string };
+
+/** A write of the fake code host, as a test calls it on. */
+export type RowWrite = (request: RowAsk) => unknown;

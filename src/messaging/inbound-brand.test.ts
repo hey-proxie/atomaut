@@ -33,7 +33,7 @@ async function mintingNamesOf(name: string, brand: symbol, native: NativeModule)
   return minters;
 }
 
-function assertMintsNothing({ name, exportName, value }: ExportedValue, brand: symbol, native: any) {
+function assertMintsNothing({ name, exportName, value }: ExportedValue, brand: symbol, native: NativeModule) {
   assert.notEqual(value, brand, `${name} exports the brand as ${exportName}`);
   assert.ok(!(value instanceof WeakSet), `${name} exports a WeakSet (${exportName})`);
   assert.ok(!native.isAccepted(value, CHAIRMAN), `${name} exports an accepted value (${exportName})`);

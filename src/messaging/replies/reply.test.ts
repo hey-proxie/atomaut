@@ -92,7 +92,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   test("EVERY failed placeholder is named, in one refusal, and the ones that read fine are not", async () => {
     const { reply } = harness({ overrides: { pr: async () => { throw new Error("no"); }, ready: async () => { throw new Error("no"); } } });
     const refusal = (await reply.send("{{pr:1.state}} {{issue:2.state}} {{ready.count}}"));
-    assert.deepEqual(refusal.problems.map((problem: any) => problem.placeholder), ["{{pr:1.state}}", "{{ready.count}}"]);
+    assert.deepEqual(refusal.problems.map((problem) => problem.placeholder), ["{{pr:1.state}}", "{{ready.count}}"]);
     assert.equal(refusal.sendable, "Could not check, so not stated: {{unchecked:pr:1.state}}, {{unchecked:ready.count}}.");
   });
 

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { classifyText } from "./classify.ts";
 import { createLedger } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 import { formatReport, measure } from "./selftest/measure-program.ts";
 import type { CommandPlace, FreshQueueOptions, PlaceOptions, ScanResult, SecretRefusalCase } from "./session-queue.types.ts";
@@ -144,7 +145,7 @@ describe("(4) list and take write lastRead, and the status line says `never read
 
 describe("(5) done records the result, and --hand-fix raises the measure's count by one", () => {
   const window = { since: START - 3_600_000, until: START + 3_600_000 };
-  const handFixes = (lines: Record<string, any>[]): number => (measure(lines, window)).handFixes;
+  const handFixes = (lines: LedgerLine[]): number => (measure(lines, window)).handFixes;
 
   test("a plain done leaves the count, a hand-fix raises it by one, and the same id cannot be done twice", () => {
     const { queue, ledger } = freshQueue({ press: "90" });
