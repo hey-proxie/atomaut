@@ -6,7 +6,7 @@
  *
  * WHAT CAME BACK IS OWED (HEY-560): a lease of a fixed size keeps its `startBytes`, is booked up to that at once when it grows, with room or without, and `ledger.ts` holds the largest such difference out of the free memory.
  *
- * WHAT IT KEEPS is the most its scopes held together in the last {@link IDLE_WINDOW_MS} and a margin (HEY-560): a test run's lint and typecheck peak in its first minutes, which its tests do not need. Until that long is watched, and for an elastic lease, whose figure is for each job, it is the most they ever held. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, as far as memory is free.
+ * WHAT IT KEEPS is the most its scopes held together in the last {@link IDLE_WINDOW_MS} and a margin (HEY-560): a test run's lint and typecheck peak in its first minutes, which its tests do not need. Until that long is watched, and for an elastic lease, whose figure is for each job, it is the most they ever held. Half of what is booked above that goes back each {@link RETURN_EVERY_MS}; a command that grows is booked up at the next look, past its start booking only as far as memory is free.
  */
 import { MARGIN } from "./booking.ts";
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
@@ -140,5 +140,5 @@ export function restartedWhenGrown(resized: Lease, lease: Lease, now: number): L
 /** The figure the holder of a lease raises its cap by: its `allowedBytes` once its booking may have given memory back, as `givesBack` says, else its `memoryBytes`. PURE. */
 export const capFigure = ({ givesBack, memoryBytes, allowedBytes = memoryBytes }: Lease): number => (givesBack === true ? allowedBytes : memoryBytes);
 
-/** What the running rule knows of a lease, its `givesBack`, `peakBytes` and `stepAt`, and its `startBytes`, for the lease that is made again in its place. PURE. */
+/** What the running rule knows of a lease, its `givesBack`, `peakBytes`, `startBytes` and `stepAt`, for the lease that is made again in its place. PURE. */
 export const returnKept = ({ givesBack, peakBytes, startBytes, stepAt }: Lease): Pick<Lease, "givesBack" | "peakBytes" | "startBytes" | "stepAt"> => ({ ...(givesBack !== undefined && { givesBack }), ...(peakBytes !== undefined && { peakBytes }), ...(startBytes !== undefined && { startBytes }), ...(stepAt !== undefined && { stepAt }) });
