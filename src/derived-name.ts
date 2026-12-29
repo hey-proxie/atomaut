@@ -7,7 +7,7 @@ import type { NameRule } from "./derived-name.types.ts";
 export const HERDR_AGENT_RULE: NameRule = { chars: "a-z0-9_-", startsWithLetter: true, trailingNumber: true, maxLength: 32 };
 
 /**
- * The rule of a reviewer's repository key (`review-attribution.ts` `reviewerInstance`): lowercase letters, digits and hyphens, not ending in `-<digits>`, because a seat label `reviewer-<key>-<n>` is read
+ * The rule of a reviewer's repository key (`review-attribution/reviewer-instance.ts` `reviewerInstance`): lowercase letters, digits and hyphens, not ending in `-<digits>`, because a seat label `reviewer-<key>-<n>` is read
  * back from the right. It has no length limit: the seat label's own herdr name is shortened by `herdrAgentName`.
  */
 export const REVIEWER_KEY_RULE: NameRule = { chars: "a-z0-9-", tidy: true, trailingNumber: false };

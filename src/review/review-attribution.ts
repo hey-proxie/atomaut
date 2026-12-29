@@ -46,8 +46,9 @@
  * meaning (a review by a session that is not the pull request's instance is a violation), and the row's
  * own Open-check calls the first by that name. "Parity" now reads as "the owner matches".
  */
-import { isReviewerKey } from "../derived-name.ts";
-import type { AttributedReview, AttributionStatus, CommitParityInput, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
+import type { AttributedReview, AttributionStatus, CommitParityInput, ReviewParityInput } from "./review-attribution.types.ts";
+import { RETIRED_REVIEWERS } from "./review-attribution/reviewer-instance.ts";
+import { seatName } from "./review-attribution/seat-names.ts";
 
 /** A commit status whose context starts with this is a review attribution; nothing else is. */
 export const ATTRIBUTION_CONTEXT_PREFIX = "review/";
@@ -60,14 +61,6 @@ export const PARITY = Object.freeze({
   /** A retired standing reviewer, stamped before the cutover: valid history, judged by no rule. */
   retired: "retired",
 });
-
-/**
- * The two standing panes #2401 retires as the review path. Their names stay VALID ON HISTORY: a status
- * naming one on a commit stamped before {@link PER_PR_REVIEWERS_FROM} is what the org did under the rule
- * then in force, and reading it as a violation of today's would make every merged pull request's record
- * accuse a reviewer of obeying the previous rule.
- */
-export const RETIRED_REVIEWERS = Object.freeze(["reviewer", "reviewer-2"]);
 
 /**
  * The instant the per-PR path landed; a status stamped BEFORE it may name a retired reviewer.
@@ -86,84 +79,6 @@ export const PER_PR_REVIEWERS_FROM = "2026-09-25T00:00:00Z";
  */
 export function attributionContext(session: string) {
   return `${ATTRIBUTION_CONTEXT_PREFIX}${session}`;
-}
-
-/** @param key @returns {boolean} */
-const isPrimary = (key: RepositoryKey): boolean => key === undefined || key === "";
-
-/**
- * How a session or a person is TOLD about the subject: `#7`, or `agent-org#7`.
- * @param subject @returns {string}
- * @param subject.repoKey the RepositoryKey
- * @param subject.number the number or string
- */
-export function subjectMention(subject: RepositorySubject): string {
-  return isPrimary(subject.repoKey) ? `#${Number(subject.number)}` : subjectRef(subject.repoKey, subject.number);
-}
-
-/**
- * The token a ledger, marker or queue key carries for subject `number` of repository `key`: `7`, or `agent-org#7`.
- * @param key @param {number | string} number @returns {string}
- */
-export function subjectRef(key: RepositoryKey, number: number | string): string {
-  return isPrimary(key) ? String(Number(number)) : `${key}#${Number(number)}`;
-}
-
-/**
- * The reviewing session of pull request `pr.number` in repository `pr.repoKey`: `reviewer-<n>` for the primary project
- * and `reviewer-<key>-<n>` for any other, so PR 7 in two repositories is two seats.
- * @param pr @returns {string}
- * @param pr.repoKey the RepositoryKey
- * @param pr.number the number or string
- */
-export function reviewerSeat(pr: RepositorySubject): string {
-  return seatName("reviewer", pr.repoKey, pr.number);
-}
-
-/**
- * A session name: `<role>-<n>` for the empty key, `<role>-<key>-<n>` otherwise.
- * @param role The role the session plays, such as `reviewer`.
- * @param key The repository's key, empty for the primary project.
- * @param number The pull request number.
- * @returns
- */
-export function seatName(role: string, key: RepositoryKey, number: number | string): string {
-  return isPrimary(key) ? `${role}-${Number(number)}` : `${role}-${key}-${Number(number)}`;
-}
-
-/**
- * The pull request number of a PRIMARY-project reviewer instance label, or `null` for anything else -- including
- * `reviewer-agent-org-12`, whose number alone would name the wrong pull request. A caller that must act on the
- * pull request asks {@link reviewerInstance}, which says which repository it is in.
- * @param label The reviewer instance label to read.
- * @returns
- */
-export function reviewerInstanceNumber(label: string): number | null {
-  const instance = reviewerInstance(label);
-  return instance === null || instance.key !== "" ? null : instance.number;
-}
-
-/**
- * The repository key and pull request a reviewer INSTANCE label belongs to, or `null` when the label is not one.
- * The key is read FROM THE RIGHT -- a name is `reviewer-<key>-<n>` and a key never ends in `-<digits>` -- so
- * `reviewer-agent-org-12` is key `agent-org`, number 12 and never anything else.
- *
- * `reviewer-2` IS NOT ONE, though it matches the shape: it is the retired standing pane (`RETIRED_REVIEWERS`,
- * `sessions.json`'s `retired`), and treating it as PR 2's instance would let the teardown close a pane this
- * row promises to leave running and would count it against the ceiling. Pull request 2 closed long ago. The
- * retirement is of that ONE name: `reviewer-agent-org-2` is an ordinary instance.
- *
- * A key that ends in `-<digits>` would make this name parse two ways (`project-config.ts` refuses one at the only place a key
- * enters), so a label of that shape is no instance of any declared repository.
- * @param label The reviewer instance label to read.
- * @returns
- */
-export function reviewerInstance(label: string): ReviewerInstance | null {
-  const match = /^reviewer-(?:(.+)-)?([1-9][0-9]*)$/.exec(label);
-  if (match === null || RETIRED_REVIEWERS.includes(label)) return null;
-  const key = match[1] ?? "";
-  if (key !== "" && !isReviewerKey(key)) return null;
-  return { key, number: Number(match[2]) };
 }
 
 /**

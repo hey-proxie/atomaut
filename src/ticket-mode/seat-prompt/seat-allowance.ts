@@ -18,7 +18,7 @@ import { firstLine } from "../../agents/herdr-agents.ts";
 import type { SessionOption } from "../../agents/herdr-agents.types.ts";
 import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
 import { ORG_SESSION } from "../../herdr-agents/org-session.ts";
-import { reviewerInstance } from "../../review/review-attribution.ts";
+import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync/reviewer-start.ts";
 import { machineryFlagOn } from "./canary-state.ts";
 import type { CanaryState } from "./canary-state.types.ts";
