@@ -1,9 +1,9 @@
-# The budget and Grafana show what each lease booked and what it uses (HEY-560, step 2 of 2)
+# A test run books a base and so much a worker (HEY-560, step 1 of 2)
 
-`atomaut budget` prints a line for each lease that is not parked, with what it booked and what its scope holds, or `use not seen`; `--json`, `GET /api/budget` and the `budget` tool carry the same. The board sends `atomaut_memory_lease_used_bytes{name}` and `atomaut_memory_waits`, and the panel Booked and used memory draws booked beside used.
+A test run that names no memory, with a history that says its jobs, is booked at each kept peak with 20% over and 0.25 GB for each worker that peak had fewer, the largest of them and never under 2 GB. Its scope's limit is that booking. A running booking follows what the scope used in the last 3 minutes. The largest amount one running lease could grow back is not lent on, a run that grows is booked up to its start booking at once, and the reserve is not lent while any booking has come down.
 
 Acceptance:
 
 ```bash
-node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/lease-memory.test.ts src/ticket-mode/jobserver/socket.test.ts src/ticket-mode/jobserver/budget-command-booked.test.ts src/ticket-mode/jobserver/service.test.ts src/ticket-mode/jobserver/desk-suites-resumed.test.ts src/ticket-mode/board-figures/budget-figures.test.ts src/mcp/host-tools/budget-tool.test.ts src/monitoring/what-holds-us-back.test.ts
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/jobserver/worker-memory.test.ts src/ticket-mode/jobserver/memory-recent.test.ts src/ticket-mode/jobserver/budget-command-limit.test.ts
 ```
