@@ -10,7 +10,10 @@ export type PageAnswer = { data?: { organization?: { projectV2?: { items?: Parti
 export type ItemsNode = { nodes: unknown[]; pageInfo: { hasNextPage?: unknown; endCursor?: unknown } };
 
 /** One item as the page carries it, each field still to be checked. A draft's content is null. */
-export type ItemAnswer = { id?: unknown; fieldValues?: { nodes?: unknown } } & Partial<{ content: { number?: unknown; title?: unknown; state?: unknown } | null }>;
+export type ItemAnswer = { id?: unknown; fieldValues?: { nodes?: unknown }; content?: unknown };
+
+/** What is read of the content of an item. */
+export type ItemContent = { number?: unknown; title?: unknown; state?: unknown };
 
 /** One field value of an item, or one option of the Status field. */
 export type NamedValue = { name?: unknown; field?: { name?: unknown } };

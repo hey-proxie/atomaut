@@ -10,7 +10,6 @@ import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { readRepository } from "./dora.ts";
 import type { ReadAncestryInput } from "./dora-ancestry-from-the-clone.e2e.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 
 const MIN_RELEASES = 150;
 const RELEASES = 160;
@@ -41,8 +40,8 @@ const NEWEST = 3;
 
 function read({ clone, releases, merged, calls }: ReadAncestryInput) {
   const range = () => { calls.push("range"); throw new Error("the range reader must not be asked when the clone answers"); };
-  const readers = { releases: () => releases, mergedPrs: () => merged, regressions: () => [], range } as UntypedFixture;
-  return readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones: { clones: { frequent: clone } } }) as UntypedFixture;
+  const readers = { releases: () => releases, mergedPrs: () => merged, regressions: () => [], range };
+  return readRepository({ repository: REPOSITORY, readers, now: NOW, clones: { clones: { frequent: clone } } });
 }
 
 test("the fixture is a repository that releases on every merge: at least 150 releases, a change in each, in a real clone", () => {

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { latestVerdictGate } from "../board/board-gates.ts";
 import type { RecordedGate } from "../board/board-gates.types.ts";
+import { presentFields } from "../lib/received.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isShaped } from "../trace/shaped.ts";
 import type { AchievementEntry, AchievementFinding, AchievementsInput, EntryFindingInput, EntryWithIssueState, IssueState, RecordedNumbers,StaleFindingInput } from "./recorded-entries.types.ts";
@@ -104,14 +105,14 @@ export function reported() {
   const isFresh = (entry: RecordedGate) => Date.now() - Date.parse(entry.at ?? "") < staleMs;
   const gates = (raw.gates ?? []).filter((g) => g.at && Number.isFinite(Date.parse(g.at)));
   const latest = latestVerdictGate(gates);
-  return { latestGate: latest, gateIsFresh: latest !== null && isFresh(latest), fleetHours: raw.fleetHours ?? null,
+  return { latestGate: latest, gateIsFresh: latest !== null && isFresh(latest), ...(raw.fleetHours !== undefined && { fleetHours: raw.fleetHours }),
     gates, achievements: raw.achievements ?? [] };
 }
 
 function recordedNumbers(metaPath: string): RecordedNumbers {
   const meta: unknown = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
   const entries = Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)]));
-  return { ...(isShaped<RecordedNumbers>(meta) && meta), ...entries };
+  return { ...(isShaped<RecordedNumbers>(meta) && presentFields<RecordedNumbers>(meta)), ...entries };
 }
 
 /**

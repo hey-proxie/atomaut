@@ -374,7 +374,7 @@ export function facts(since: string, sinceLabel: string) {
   const { open, blockers, ready, awaiting } = openRowSets(all);
 
   return { since, sinceLabel, all, ms, merges, unpushed, strays, latestGate, gateIsFresh,
-    fleetHours, closed: closedSince(all, since), open, blockers, ready, awaiting, conflict, flow: readFlow(Date.now()),
+    ...(fleetHours !== undefined && { fleetHours }), closed: closedSince(all, since), open, blockers, ready, awaiting, conflict, flow: readFlow(Date.now()),
     otherTrackers: readOtherTrackers({ trackers: homeProjectDeclaration().tracker, since }) };
 }
 

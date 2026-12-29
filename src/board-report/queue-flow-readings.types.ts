@@ -5,7 +5,7 @@ import type { LabelEvent } from "../claims/claim-provenance.types.ts";
 export type NumberedRow = { number: number };
 
 /** An issue row as the flow readings count it: when it was filed, and its close state. */
-export type FlowIssueRow = { state?: string; createdAt?: string } & Partial<{ closedAt: string | null }>;
+export type FlowIssueRow = { state?: string; createdAt?: string; closedAt?: string };
 
 /** The options of the flow readings: the rows, the listing's cap and where it was read from, and the label events, or why they were not read. */
 export type FlowReadingsInput = { rows: FlowListedRow[]; listLimit?: number; source?: string; capped?: boolean; events: Map<number, LabelEvent[]> | null; eventsError?: string; now: number; };

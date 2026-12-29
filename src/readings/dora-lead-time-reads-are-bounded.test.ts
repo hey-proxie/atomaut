@@ -20,9 +20,10 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import type { Readers } from "../dora/index.types.ts";
 import { readRepository } from "./dora.ts";
 import type { LimitsFake } from "./dora-lead-time-reads-are-bounded.types.ts";
-import type { RangeArguments, UntypedFixture } from "./index.types.ts";
+import type { RangeArguments } from "./index.types.ts";
 const MIN_RELEASES = 150;
 const RELEASES = 160;
 const COMPARE_MS = 1000;
@@ -90,11 +91,11 @@ function fixtureReaders({ refused = new Set<string>(), shipped = releases, merge
         const status = isAhead ? "ahead" : (to === from ? "identical" : "behind");
         return { status, commits: status === "ahead" ? [...chain.slice(from + 1, to + 1), ...(cutFrom === undefined ? [] : [head])] : [] };
       },
-    } as UntypedFixture,
+    },
   };
 }
 
-const read = (readers: UntypedFixture, limits?: LimitsFake) => readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, limits: limits ?? { repositoryMs: BUDGET_MS } }) as UntypedFixture;
+const read = (readers: Readers, limits?: LimitsFake) => readRepository({ repository: REPOSITORY, readers, now: NOW, limits: limits ?? { repositoryMs: BUDGET_MS } });
 
 test("the fixture is a repository that releases on every merge: at least 150 releases, a change in each, more of them than the budget buys reads of", () => {
   assert.ok(releases.length >= MIN_RELEASES, `${releases.length} releases`);

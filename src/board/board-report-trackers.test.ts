@@ -11,11 +11,13 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import type { IssueRow } from "../board-data/issue-listing.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "./board-data.ts";
 import * as report from "./board-report.ts";
+import type { ReportFacts, TrackerReading } from "./board-report.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -43,22 +45,23 @@ const readOthers = () => report.readOtherTrackers({ trackers: TRACKERS, since: S
 
 const MINIMAL_FACTS = {
   since: SINCE, sinceLabel: `commits and closures since ${SINCE}`, ms: null, merges: [], unpushed: null, strays: [], latestGate: null, gateIsFresh: true,
-  fleetHours: null, closed: [], open: [], blockers: [], ready: [], awaiting: [],
+  closed: [], open: [], blockers: [], ready: [], awaiting: [],
   conflict: { since: SINCE, method: "fixture", opened: 0, merged: 0, closedUnmerged: 0, lifetimeMinutes: { count: 0, medianMinutes: null, p90Minutes: null },
     reconciliation: { neededReconciliation: 0, of: 0, unresolvable: 0 }, hotspotFiles: [] },
   flow: report.flowReadings({ rows: [], events: new Map(), now: NOW }),
 };
 
 /** The home tracker's open row #7, as `facts()` hands it to `render`; the Blockers table is where the home rows are printed by title. */
-const homeSeven = { number: 7, title: "home seven", url: "https://github.com/a11ign/a11ign/issues/7", labelNames: ["ready"], state: "OPEN" };
-const render = (d: any) => report.render(d, new Date(NOW), () => "atomaut vTEST");
+const homeSeven = { number: 7, title: "home seven", url: "https://github.com/a11ign/a11ign/issues/7", labelNames: ["ready"], state: "OPEN",
+  createdAt: SINCE, closedAt: null, milestone: null, labels: [{ name: "ready" }] };
+const render = (d: ReportFacts) => report.render(d, new Date(NOW), () => "atomaut vTEST");
 
 /**
  * The edition printed with the other trackers' rows, and the given rows printed as ready.
  * @param otherTrackers the rows the other trackers hold, as `readOtherTrackers` gives them
  * @param ready the rows printed as ready, none by default
  */
-const edition =(otherTrackers: any[], ready: any[] = []) => render({ ...MINIMAL_FACTS, open: ready, ready, blockers: ready, otherTrackers });
+const edition =(otherTrackers: TrackerReading[], ready: IssueRow[] = []) => render({ ...MINIMAL_FACTS, open: ready, ready, blockers: ready, otherTrackers });
 
 test("a row that exists only in the SECOND tracker appears in the edition", () => {
   trackers([[12, "only in the org tracker"]]);

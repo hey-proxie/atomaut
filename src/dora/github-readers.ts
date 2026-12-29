@@ -1,6 +1,7 @@
 /**
  * The readers that fetch a repository's releases, merged pull requests, regression rows and promotion records from GitHub and the npm registry.
  */
+import { presentFields } from "../lib/received.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
@@ -172,6 +173,12 @@ function resolveCommit({ publishedAt, since, known, lookups }: ResolveCommitOpti
 }
 
 /**
+ * The GitHub Releases of a repository, a `null` of the answer left out.
+ * @param repository the repository whose Releases are read
+ */
+const releaseListingsOf = (repository: string) => rows().releasesOf({ repo: repository, run: ghText }).map((release: unknown) => presentFields<ReleaseListing>(release));
+
+/**
  * The `v*` tags that have a published GitHub Release.
  * @param repository the repository whose tags are read
  * @param window the read's window
@@ -180,7 +187,7 @@ function resolveCommit({ publishedAt, since, known, lookups }: ResolveCommitOpti
  * @returns the releases in the window
  */
 function tagReleases(repository: Repository, { since, tagCommit }: ReleaseWindow): Release[] {
-  const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
+  const releases = releaseListingsOf(repository.repo);
   return tagReleasesFrom({ rows: releases, repository, since, commits: { commitOf, ...(tagCommit !== undefined && { tagCommit }) } });
 }
 
@@ -216,7 +223,7 @@ const isTagged = (release: ReleaseListing): release is TaggedRelease => typeof r
 /** @param repository @returns {PromotionRecords} */
 function promotionRecords(repository: NpmRepository): PromotionRecords {
   const npmPackage = repository.release.package;
-  const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
+  const releases = releaseListingsOf(repository.repo);
   return promotionRecordsFrom({ releases, latest: latestTag(npmPackage), npmPackage });
 }
 
@@ -275,7 +282,8 @@ function regressionRows(repository: string, since: string): Regression[] {
 function regressionRowsOf(repository: string): RegressionRow[] {
   const select = "number createdAt closedAt closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
   const asked = { label: "regression", select, run: ghText, repo: repository };
-  const rows = shapedItems<RegressionListing>([...readRowsByLabel({ ...asked, state: "OPEN" }), ...readRowsByLabel({ ...asked, state: "CLOSED", newest: REGRESSION_ROWS_LIMIT })]);
+  const listed = [...readRowsByLabel({ ...asked, state: "OPEN" }), ...readRowsByLabel({ ...asked, state: "CLOSED", newest: REGRESSION_ROWS_LIMIT })];
+  const rows = shapedItems<RegressionListing>(listed).map((row) => presentFields<RegressionListing>(row));
   return rows.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, REGRESSION_ROWS_LIMIT)
     .map((row) => ({ ...row, closedByPullRequestsReferences: row.closedByPullRequestsReferences?.nodes ?? [] }));
 }
@@ -291,7 +299,8 @@ const MERGED_PRS_LIMIT = 1000;
 function mergedPullRequestsOf(repository: string, since: string | null): MergedListing[] {
   const select = "number mergeCommit{oid} files(first:100){nodes{path}} body";
   const asked = { repo: repository, select, run: ghText };
-  return shapedItems<MergedListing>(readMergedPullRequests({ ...asked, window: since === null ? { newest: MERGED_PRS_LIMIT } : { since, maxPages: MERGED_PRS_LIMIT / sincePageSize() } }));
+  const window = since === null ? { newest: MERGED_PRS_LIMIT } : { since, maxPages: MERGED_PRS_LIMIT / sincePageSize() };
+  return shapedItems<MergedListing>(readMergedPullRequests({ ...asked, window })).map((pr) => presentFields<MergedListing>(pr));
 }
 
 const isNpm = (repository: Repository): repository is NpmRepository => repository.release.kind === "npm";

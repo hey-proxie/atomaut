@@ -20,10 +20,14 @@ import {
 } from "./wakes-per-row.ts";
 
 
-const user = (timestamp: any, content: any, extra = {}) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content }, ...extra });
-const wakeText = (session: any, body: any) => `<pasted_content id="f277">\nYou are \`${session}\` -- ${body}\n</pasted_content>`;
+const wakesOf = (transcript: ReturnType<typeof parseTranscript>) => {
+  assert.ok(transcript.ok, "the transcript parsed");
+  return transcript.wakes;
+};
+const user = (timestamp: string, content: unknown, extra = {}) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content }, ...extra });
+const wakeText = (session: string, body: string) => `<pasted_content id="f277">\nYou are \`${session}\` -- ${body}\n</pasted_content>`;
 const FIRST_ORDER = `\n\n${wakeText("worker-3390", "an org session in this repository.")}`;
-const toolResult = (timestamp: any) => user(timestamp, [{ type: "tool_result", tool_use_id: "toolu_1", content: "ok" }]);
+const toolResult = (timestamp: string) => user(timestamp, [{ type: "tool_result", tool_use_id: "toolu_1", content: "ok" }]);
 
 const NON_WAKES = {
   "/compact": user("2026-10-04T11:07:30.000Z", "/compact"),
@@ -101,7 +105,7 @@ test("worker-3390: the two wakes that named a cause already false when typed are
 
 test("bytes per wake is the delivered text, measured per wake", () => {
   const transcript = parseTranscript(worker3390Transcript(), "w3390.jsonl");
-  const expected = (transcript as any).wakes.reduce((sum: any, wake: any) => sum + wake.bytes, 0) / 3;
+  const expected = wakesOf(transcript).reduce((sum, wake) => sum + wake.bytes, 0) / 3;
   assert.equal(run().bytesPerWake, expected);
   assert.ok(expected > 0);
 });
@@ -110,8 +114,8 @@ const WORKER_ONE_WAKE = user("2026-10-04T12:00:00Z", wakeText("worker-1", "order
 
 for (const [name, line] of Object.entries(NON_WAKES)) {
   test(`${name} is not a wake`, () => {
-    assert.equal((parseTranscript(line, "x.jsonl") as any).wakes.length, 0);
-    assert.equal((parseTranscript(`${line}\n${WORKER_ONE_WAKE}`, "x.jsonl") as any).wakes.length, 1, "positive control: the real wake beside it is counted");
+    assert.equal(wakesOf(parseTranscript(line, "x.jsonl")).length, 0);
+    assert.equal(wakesOf(parseTranscript(`${line}\n${WORKER_ONE_WAKE}`, "x.jsonl")).length, 1, "positive control: the real wake beside it is counted");
   });
 }
 
@@ -188,7 +192,7 @@ test("a remainder wake outside the window is not counted in it", () => {
   assert.equal(run({ transcripts }).remainder.total, 0);
 });
 
-const followUpHeader = (session: any) => user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f278">\n[order:wake:${session}:1791110269175 session:${session} cause:blocker-cleared]\n\na follow-up order.\n</pasted_content>`);
+const followUpHeader = (session: string) => user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f278">\n[order:wake:${session}:1791110269175 session:${session} cause:blocker-cleared]\n\na follow-up order.\n</pasted_content>`);
 const NAMELESS = user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f279">\nan order that names nobody.\n</pasted_content>`);
 
 test("#4083 a transcript whose only wake is a follow-up header is named, and so is one on the old phrase", () => {
@@ -221,7 +225,7 @@ test("an unreadable transcript is reported unreadable and its row UNMEASURED, ne
   assert.equal(reading.measuredRows, 0);
   assert.equal(reading.wakesPerRow.mean, null);
   assert.equal(reading.rows[0].measured, false);
-  assert.match((reading.unmeasured[0].reason as any), /worker-3390: a transcript is unreadable/);
+  assert.match(String(reading.unmeasured[0].reason), /worker-3390: a transcript is unreadable/);
   assert.equal(reading.unreadableTranscripts.length, 1);
 });
 
@@ -243,8 +247,8 @@ test("HEY-562: a cut line that could not be a wake is skipped and counted; one t
 });
 
 test("a claimant with no transcript at all is UNMEASURED, and a row nobody is recorded as holding is too", () => {
-  assert.match((run({ transcripts: [] }).unmeasured[0].reason as any), /no transcript found/);
-  assert.match((run({ instances: [] }).unmeasured[0].reason as any), /no claimant recorded/);
+  assert.match(String(run({ transcripts: [] }).unmeasured[0].reason), /no transcript found/);
+  assert.match(String(run({ instances: [] }).unmeasured[0].reason), /no claimant recorded/);
 });
 
 test("an UNMEASURED row stays out of the mean and median of the measured ones", () => {
@@ -294,7 +298,7 @@ test("a pull request merged outside the window closes no row in it", () => {
 
 test("dailyMeans groups by UTC merge day", () => {
   const days = dailyMeans([
-    { mergedAt: at("2026-10-01T10:00:00Z"), wakes: 2 } as any, { mergedAt: at("2026-10-01T23:00:00Z"), wakes: 4 } as any, { mergedAt: at("2026-10-02T01:00:00Z"), wakes: 6 } as any,
+    { mergedAt: at("2026-10-01T10:00:00Z"), wakes: 2 }, { mergedAt: at("2026-10-01T23:00:00Z"), wakes: 4 }, { mergedAt: at("2026-10-02T01:00:00Z"), wakes: 6 },
   ]);
   assert.deepEqual(days, [{ day: "2026-10-01", rows: 2, mean: 3 }, { day: "2026-10-02", rows: 1, mean: 6 }]);
 });

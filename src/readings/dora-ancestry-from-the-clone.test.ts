@@ -3,8 +3,9 @@ import { test } from "node:test";
 
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
+import type { DeclaredClones,Readers } from "../dora/index.types.ts";
 import { readRepository, renderDora } from "./dora.ts";
-import type { RangeArguments, UntypedFixture } from "./index.types.ts";
+import type { RangeArguments } from "./index.types.ts";
 
 const RELEASES = 160;
 const MS_PER_MINUTE = 60_000;
@@ -39,14 +40,14 @@ const merged = chain.slice(1).map((commit, offset) => ({ number: offset + 1, mer
  * @param calls the list the reader records its calls in
  * @param range an optional range reader to use instead of the throwing one
  */
-const readers = (calls: string[], range?: UntypedFixture) => ({
+const readers = (calls: string[], range?: Readers["range"]) => ({
   releases: () => releases,
   mergedPrs: () => merged,
   regressions: () => [],
   range: range ?? (() => { calls.push("range"); throw new Error("the range reader must not be asked when the clone answers"); }),
-}) as UntypedFixture;
+});
 
-const read = (calls: string[], clones: UntypedFixture, range?: UntypedFixture) => readRepository({ repository: REPOSITORY as UntypedFixture, readers: readers(calls, range), now: NOW, clones }) as UntypedFixture;
+const read = (calls: string[], clones: DeclaredClones, range?: Readers["range"]) => readRepository({ repository: REPOSITORY, readers: readers(calls, range), now: NOW, clones });
 
 test("with a clone declared the lead time is a number, from a `range` reader that was never called, and the reading says the clone answered", () => {
   const calls: string[] = [];
@@ -91,9 +92,9 @@ test("a clone that LACKS the newest release's commit falls back, says which comm
 test("a change merged after the only release is unreleased, answered by the clone (the reader is never called)", () => {
   const calls: string[] = [];
   const reading = readRepository({
-    repository: REPOSITORY as UntypedFixture, now: NOW, clones: cloneDirectory,
-    readers: { ...readers(calls), releases: () => [{ ...releases[10] }], mergedPrs: () => [merged[50]] } as UntypedFixture,
-  }) as UntypedFixture;
+    repository: REPOSITORY, now: NOW, clones: cloneDirectory,
+    readers: { ...readers(calls), releases: () => [{ ...releases[10] }], mergedPrs: () => [merged[50]] },
+  });
   assert.equal(reading.leadTime.unreleased, 1, "a change merged after the only release is unreleased, read from the clone");
   assert.deepEqual(calls, []);
 });
@@ -101,9 +102,9 @@ test("a change merged after the only release is unreleased, answered by the clon
 test("a release cut from history that does NOT contain the change is `diverged` in the clone, so the change reads unreleased and is never counted as shipped", () => {
   const calls: string[] = [];
   const reading = readRepository({
-    repository: REPOSITORY as UntypedFixture, now: NOW, clones: cloneDirectory,
-    readers: { ...readers(calls), releases: () => [{ id: "side", publishedAt: new Date(minute(60)).toISOString(), commit: SIDE, deprecated: false }], mergedPrs: () => [merged[50]] } as UntypedFixture,
-  }) as UntypedFixture;
+    repository: REPOSITORY, now: NOW, clones: cloneDirectory,
+    readers: { ...readers(calls), releases: () => [{ id: "side", publishedAt: new Date(minute(60)).toISOString(), commit: SIDE, deprecated: false }], mergedPrs: () => [merged[50]] },
+  });
   assert.equal(reading.leadTime.unreleased, 1);
   assert.deepEqual(calls, []);
 });

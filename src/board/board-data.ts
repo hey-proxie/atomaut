@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { IssueNode } from "../board-data/issue-listing.types.ts";
 import { changedFiles } from "../lib/changed-files.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { presentFields } from "../lib/received.ts";
 import { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { shapedItems } from "../trace/shaped.ts";
 import type { DatedPull, GhRun, IssuesDependencies, LabelledRow, ListingDependencies, MergedPull, Milestone, MilestonedRow, PullRow, TouchingPull } from "./board-data.types.ts";
@@ -197,7 +198,7 @@ function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: G
   const from = Date.parse(since);
   const read = readRowsSince({ run, ask: { kind: "pullRequests", states: states[qualifier], repo: REPO, select, since,
     orderBy: qualifier === "created" ? "CREATED_AT" : "UPDATED_AT", maxPages: PR_WINDOW_LIMIT / sincePageSize() } });
-  return shapedItems<PullRow>(read.map(asListJson)).filter((pr) => Date.parse(pr[field[qualifier]] ?? "") >= from);
+  return shapedItems<PullRow>(read.map(asListJson)).map((pr) => presentFields<PullRow>(pr)).filter((pr) => Date.parse(pr[field[qualifier]] ?? "") >= from);
 }
 
 function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: GhRun | undefined): asserts run is GhRun {
@@ -387,8 +388,10 @@ function closedSince(all: ReturnType<typeof issues>, since: string) {
     && Date.parse(i.closedAt) >= Date.parse(since));
 }
 
+const listedMilestones = () => rows().allMilestonesOf({ repo: REPO, run: gh }).map((answered: unknown) => presentFields<Milestone>(answered));
+
 function trackerFacts(since: string) {
-  const milestones = rows().allMilestonesOf({ repo: REPO, run: gh });
+  const milestones = listedMilestones();
   const release = milestone();
   return {
     milestones,
@@ -399,7 +402,7 @@ function trackerFacts(since: string) {
 }
 
 export function milestone(): Milestone | null {
-  const all = rows().allMilestonesOf({ repo: REPO, run: gh });
+  const all = listedMilestones();
   return all.find((m) => m.title === MILESTONE) ?? null;
 }
 

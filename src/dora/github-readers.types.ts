@@ -49,7 +49,7 @@ export type NpmDocument = { versions?: Record<string, NpmVersion>; time?: Record
 export type NpmVersion = { deprecated?: unknown; gitHead?: string };
 
 /** One GitHub Release as the list reads it. */
-export type ReleaseListing = { tag_name?: string; draft?: boolean; published_at?: string } & Partial<{ body: string | null }>;
+export type ReleaseListing = { tag_name?: string; draft?: boolean; published_at?: string; body?: string };
 
 /** The registry's attestations of one version. */
 export type Attestations = { attestations?: unknown };
@@ -64,13 +64,13 @@ export type ProvenanceStatement = { predicate?: { buildDefinition?: { resolvedDe
 export type ResolvedDependency = { digest?: { gitCommit?: unknown } };
 
 /** A `regression` row as the label read answers it. */
-export type RegressionListing = { number: number; createdAt: string; closedByPullRequestsReferences?: { nodes?: ClosingReference[] } } & Partial<{ closedAt: string | null }>;
+export type RegressionListing = { number: number; createdAt: string; closedByPullRequestsReferences?: { nodes?: ClosingReference[] }; closedAt?: string };
 
 /** A `regression` row with its closing pull requests as a list. */
 export type RegressionRow = Omit<RegressionListing, "closedByPullRequestsReferences"> & { closedByPullRequestsReferences: ClosingReference[] };
 
 /** A merged pull request as the list read answers it. */
-export type MergedListing = { number: number; mergedAt: string; files?: { path: string }[] } & Partial<{ mergeCommit: { oid?: string } | null; body: string | null }>;
+export type MergedListing = { number: number; mergedAt: string; files?: { path: string }[]; mergeCommit?: { oid?: string }; body?: string };
 
 /** One page of a comparison of two commits. */
 export type ComparedPage = { status: string; commits: { sha: string }[] };

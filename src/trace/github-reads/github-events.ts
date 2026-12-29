@@ -1,4 +1,5 @@
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
+import { presentFields } from "../../lib/received.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { isShaped, shapedItems } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
@@ -57,7 +58,7 @@ export function readGithubEvents({ rows, prs, repo, gh }: GithubEventsInput): Tr
  */
 function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
   const issue = issueOf(gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]));
-  const timeline = shapedItems<TimelineEvent>(readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply));
+  const timeline = timelineOf(readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply));
   const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue.created_at, `#${subject.number}`), actor: issue.user?.login ?? undefined,
     ...(subject.isPull && { draft: openedAsDraft({ pull: issue, timeline }) ?? undefined }) } });
   const events = [born, ...eventsOfTimeline({ subject, repo, timeline })];
@@ -68,9 +69,11 @@ function eventsOfSubject({ subject, repo, gh }: SubjectRead) {
   return events;
 }
 
-const checkRunsAt = (gh: Gh, repository: string, sha: string) => shapedItems<CheckRun>(readPages(gh, `repos/${repository}/commits/${sha}/check-runs`, checkRunsOf));
+const checkRunsAt = (gh: Gh, repository: string, sha: string) => shapedItems<CheckRun>(readPages(gh, `repos/${repository}/commits/${sha}/check-runs`, checkRunsOf)).map((run) => presentFields<CheckRun>(run));
 
-const issueOf = (reply: unknown): Partial<IssueReply> => (isShaped<IssueReply>(reply) ? reply : {});
+const issueOf = (reply: unknown): IssueReply => (isShaped<IssueReply>(reply) ? presentFields<IssueReply>(reply) : {});
+
+const timelineOf = (items: unknown[]) => shapedItems<TimelineEvent>(items).map((raw) => presentFields<TimelineEvent>(raw));
 
 const checkRunsOf: PageItems = (reply) => (isShaped<CheckRunsReply>(reply) ? reply.check_runs : undefined);
 
@@ -182,8 +185,8 @@ function fromMergeEvent(raw: TimelineEvent, actor: string | undefined, mergedAt:
  * @param raw the timeline event of the review
  */
 function reviewedRecord(raw: TimelineEvent): MadeRecord {
-  return { kind: "reviewed", key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? undefined,
-    state: String(raw.state).toUpperCase(), headSha: raw.commit_id ?? undefined } };
+  return { kind: "reviewed", key: `${raw.id}:${raw.commit_id ?? null}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? undefined,
+    state: String(raw.state).toUpperCase(), headSha: raw.commit_id } };
 }
 
 /**
@@ -195,11 +198,11 @@ function committedRecord(raw: TimelineEvent): MadeRecord {
 }
 
 function forcePushRecord(raw: TimelineEvent, actor?: string): MadeRecord {
-  return { kind: "head_moved", key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, "head_ref_force_pushed"), actor, headSha: raw.commit_id ?? undefined } };
+  return { kind: "head_moved", key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, "head_ref_force_pushed"), actor, headSha: raw.commit_id } };
 }
 
 function mergedRecord(raw: TimelineEvent, actor?: string): MadeRecord {
-  return { kind: "merged", key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id ?? undefined } };
+  return { kind: "merged", key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id } };
 }
 
 /**

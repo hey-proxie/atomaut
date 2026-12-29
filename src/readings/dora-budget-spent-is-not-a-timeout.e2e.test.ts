@@ -8,11 +8,11 @@ import { test } from "node:test";
 
 import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { childMakingADirectory, cloneNoTags, cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
+import type { ReleaseWindow,Repository } from "../dora/index.types.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { readRepository, tagReleasesFrom } from "./dora.ts";
-import type { UntypedFixture } from "./index.types.ts";
 
 
 const MIN_TAGS = 100;
@@ -46,13 +46,13 @@ test("END TO END: a real clone with no tags fetches them and places every releas
   const rows = chain.map((_, index) => ({ tag_name: `v${index}`, published_at: new Date(FIRST_RELEASE_AT + index * MS_PER_MINUTE).toISOString(), draft: false }));
   const asked: string[] = [];
   let placed: (string | null)[] = [];
-  const releases = (repository: UntypedFixture, window: UntypedFixture) => {
+  const releases = (repository: Repository, window: ReleaseWindow) => {
     const listed = tagReleasesFrom({ rows, repository, since: window.since, commits: { commitOf: (_repository: string, ref: string) => { asked.push(ref); return null; }, tagCommit: window.tagCommit } });
     placed = listed.map((release) => release.commit);
     return listed;
   };
-  const readers = { releases, mergedPrs: () => [], regressions: () => [], range: () => null } as UntypedFixture;
-  const reading = readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones: { clones: { frequent: bare } } }) as UntypedFixture;
+  const readers = { releases, mergedPrs: () => [], regressions: () => [], range: () => null };
+  const reading = readRepository({ repository: REPOSITORY, readers, now: NOW, clones: { clones: { frequent: bare } } });
   assert.deepEqual(asked, []);
   assert.deepEqual(placed, chain);
   assert.equal(reading.deploymentFrequency.value, TAGS);

@@ -1,6 +1,7 @@
 /**
  * What a run reads of GitHub for the merged rows and pull requests, the open rows, the moves and the subjects the wakes name, within the call budget.
  */
+import { presentFields } from "../../lib/received.ts";
 import { toolRepositoryIn } from "../../project/project-config.ts";
 import type { ProjectDeclaration } from "../../project/project-config.types.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
@@ -57,7 +58,7 @@ const repositoryOfNamed = ({ subject, rowRepo }: NamedPath) => (subject.repo ===
  */
 const recordPathOf = ({ subject, rowRepo }: NamedPath) => `repos/${repositoryOfNamed({ subject, rowRepo })}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`;
 
-const issueOf = (reply: unknown): Partial<IssueReply> => (isShaped<IssueReply>(reply) ? reply : {});
+const issueOf = (reply: unknown): IssueReply => (isShaped<IssueReply>(reply) ? presentFields<IssueReply>(reply) : {});
 
 /**
  * The time each package's move row closed (#3967), from the row itself: one counted call each, made with `gh`. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.

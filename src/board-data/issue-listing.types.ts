@@ -15,7 +15,8 @@ export type IssueNode = {
   closedAt: string | null;
   url: string;
   labels: { totalCount: number; nodes: { name: string }[] };
-} & Partial<{ milestone: { number?: number; title: string } | null }>;
+  milestone: { number?: number; title: string } | null;
+};
 
 /** One issue in the shape every consumer of the listing reads: its labels as a list, and their names. */
 export type IssueRow = Omit<IssueNode, "labels"> & { labels: { name: string }[]; labelNames: string[] };

@@ -11,7 +11,10 @@ export type TouchedItemsDependencies = { request: GhRequest; };
 export type TouchedItemsReading = { items: BoardItem[]; notOnBoard: number[]; };
 
 /** The item of one touched issue on the Project, as GraphQL names it: its id. */
-export type ProjectItemNode = { id?: unknown; project?: { number?: unknown } } & Partial<{ fieldValueByName: { name?: unknown } | null }>;
+export type ProjectItemNode = { id?: unknown; project?: { number?: unknown }; fieldValueByName?: unknown };
+
+/** What is read of the value of an item's Status field. */
+export type StatusValue = { name?: unknown };
 
 /** A page of the Project's items for one issue: its nodes, and how many items the Project holds for it. */
 export type ProjectItemsPage = { nodes: unknown[]; totalCount: number };

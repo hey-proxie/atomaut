@@ -6,6 +6,7 @@ import { editionDay } from "../board/board-discussion.ts";
 import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims/claim-provenance.ts";
 import type { LabelEvent } from "../claims/claim-provenance.types.ts";
 import { present } from "../lib/present.ts";
+import { presentFields } from "../lib/received.ts";
 import { rows } from "../plugins/rows.ts";
 import { BACKLOG_LABEL, READY_LABEL } from "../project/project-vocabulary.ts";
 import { shapedItems } from "../trace/shaped.ts";
@@ -43,7 +44,7 @@ export function readFlow(now: number) {
 
 function readFlowRows(now: number) {
   const shape = "number,state,createdAt,closedAt,labels";
-  const openRows = rows().rowsListedIn({ repo: REPO, state: "open", limit: FLOW_LIST_LIMIT, fields: shape, run: gh });
+  const openRows = rows().rowsListedIn({ repo: REPO, state: "open", limit: FLOW_LIST_LIMIT, fields: shape, run: gh }).map((row: unknown) => presentFields<FlowListedRow>(row));
   const since = new Date(now - (FLOW_DAYS + 1) * DAY_MS).toISOString();
   const windowRows = jsonLines(rows().windowRowsTextOf({ repo: REPO, since, run: gh }));
   return { rows: mergeFlowRows(openRows, windowRows), capped: openRows.length >= FLOW_LIST_LIMIT,
@@ -63,7 +64,7 @@ export function mergeFlowRows<Row extends NumberedRow>(openRows: Row[], windowRo
 /** @param raw one JSON object per line, as `--paginate` with a `--jq` that emits objects prints them */
 function jsonLines(raw: string) {
   const listed: unknown[] = raw.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
-  return shapedItems<FlowListedRow>(listed);
+  return shapedItems<FlowListedRow>(listed).map((row) => presentFields<FlowListedRow>(row));
 }
 
 /**

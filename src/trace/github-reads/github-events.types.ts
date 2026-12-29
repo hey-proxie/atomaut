@@ -23,22 +23,22 @@ export type SubjectRead = { subject: Subject; repo: string; gh: Gh; };
 export type Login = { login?: string; };
 
 /** What is read of a row's or a pull request's own record. `body` is the text that names the rows a pull request closes. */
-export type IssueReply = { created_at?: string; closed_at: string | null; user: Login | null; draft?: boolean; body: string | null; };
+export type IssueReply = { created_at?: string; closed_at?: string; user?: Login; draft?: boolean; body?: string; };
 
 /** One event of a timeline, with the fields of every kind that is read. */
 export type TimelineEvent = {
-  event?: string; id?: number; created_at?: string; submitted_at?: string; commit_id: string | null; sha?: string; state?: string; body: string | null;
-  actor: Login | null; user: Login | null; label?: { name?: string }; committer?: { date?: string }; author?: { date?: string };
+  event?: string; id?: number; created_at?: string; submitted_at?: string; commit_id?: string; sha?: string; state?: string; body?: string;
+  actor?: Login; user?: Login; label?: { name?: string }; committer?: { date?: string }; author?: { date?: string };
 };
 
 /** One check run of a head. */
-export type CheckRun = { id?: number; name?: string; status?: string; conclusion: string | null; started_at?: string; completed_at: string | null; head_sha?: string; };
+export type CheckRun = { id?: number; name?: string; status?: string; conclusion?: string; started_at?: string; completed_at?: string; head_sha?: string; };
 
 /** One page of the check runs of a head. */
 export type CheckRunsReply = { check_runs?: unknown; };
 
 /** The fields a store record is written with: its time, and the others of the event it carries. `draft` is whether a pull request was opened as one. */
-export type RecordFields = Partial<TraceEvent> & { at: number; draft?: boolean; };
+export type RecordFields = Partial<Omit<TraceEvent, "row" | "pr" | "repo" | "cause" | "causeKey" | "wakeId">> & { at: number; draft?: boolean; };
 
 /** The inputs of making one store record from GitHub's view of a row or pull request. */
 export type RecordInput = { subject: Subject; repo: string; kind: GithubKind; key: string; fields: RecordFields; };
@@ -56,7 +56,7 @@ export type TimelineInput = { subject: Subject; repo: string; timeline: Timeline
 export type CheckRunsInput = { subject: Subject; repo: string; checkRuns: CheckRun[]; };
 
 /** The inputs of whether a pull request was opened as a draft: the pull request as it reads now, and its timeline. */
-export type DraftInput = { pull: Partial<IssueReply>; timeline: TimelineEvent[]; };
+export type DraftInput = { pull: IssueReply; timeline: TimelineEvent[]; };
 
 /** Picks the list out of one page of a GitHub reply. */
 export type PageItems = (reply: unknown) => unknown;

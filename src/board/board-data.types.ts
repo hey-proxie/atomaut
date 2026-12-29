@@ -19,16 +19,16 @@ export type LabelledRow = { labelNames?: string[]; labels?: { name: string }[] }
 export type MilestonedRow = LabelledRow & { milestone?: unknown };
 
 /** The times of a pull request that its lifetime is measured between. */
-export type DatedPull = Partial<{ createdAt: string | null; mergedAt: string | null }>;
+export type DatedPull = { createdAt?: string; mergedAt?: string };
 
 /** A pull request with the files it changed. */
 export type TouchingPull = { number: number; files?: { path: string }[] };
 
 /** A pull request of a window read, as the conflict metrics read it. */
-export type PullRow = MergedPull & DatedPull & TouchingPull & { updatedAt?: string } & Partial<{ closedAt: string | null }>;
+export type PullRow = MergedPull & DatedPull & TouchingPull & { updatedAt?: string; closedAt?: string };
 
 /** A milestone as the code host states it. */
-export type Milestone = { number?: number; title: string; open_issues?: number; closed_issues?: number } & Partial<{ description: string | null; due_on: string | null }>;
+export type Milestone = { number?: number; title: string; open_issues?: number; closed_issues?: number; description?: string; due_on?: string };
 
 /** Everything the board document reads, as `collect` gathers it. */
 export type BoardData = ReturnType<typeof collect>;

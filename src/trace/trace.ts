@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { presentFields } from "../lib/received.ts";
 import { levelLine } from "../lib/text/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
@@ -228,7 +229,7 @@ function closingSourceOf(event: CrossReference, rowRepository: string) {
 function askPull(number: number, rowRepository: string, gh: GhApiReader) {
   try {
     const reply = gh([`repos/${rowRepository}/pulls/${number}`]);
-    return isShaped<IssueReply>(reply) ? reply : null;
+    return isShaped<IssueReply>(reply) ? presentFields<IssueReply>(reply) : null;
   } catch (error) {
     if (!/404|Not Found/.test(String((error as GhFailure).stderr ?? error))) throw error;
     return null;

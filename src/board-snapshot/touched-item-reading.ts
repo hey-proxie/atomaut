@@ -6,7 +6,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { isShaped, shapedItems } from "../trace/shaped.ts";
 import { describeGraphqlErrors, graphqlErrorFromFailedRun, graphqlErrors } from "./graphql-error-reading.ts";
-import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, TouchedAnswer, TouchedIssue, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
+import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, StatusValue, TouchedAnswer, TouchedIssue, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
 
 /**
  * The board is the organization's Project, not a user's: a user-level Project stays behind when a repository moves.
@@ -61,9 +61,14 @@ function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
     itemId: itemIdOf(node, issueNumber),
     number: issue.number,
     title: typeof issue.title === "string" ? issue.title : null,
-    status: typeof node.fieldValueByName?.name === "string" ? node.fieldValueByName.name : null,
+    status: statusOf(node),
     state: typeof issue.state === "string" ? issue.state : null,
   };
+}
+
+function statusOf(node: ProjectItemNode): string | null {
+  const value = isShaped<StatusValue>(node.fieldValueByName) ? node.fieldValueByName : {};
+  return typeof value.name === "string" ? value.name : null;
 }
 
 function itemIdOf(node: ProjectItemNode, issueNumber: number): string {

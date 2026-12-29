@@ -3,7 +3,7 @@
  */
 import { type BoardItem, describeGraphqlErrors, graphqlErrors } from "../board/board-snapshot-scope.ts";
 import { isShaped, shapedItems } from "../trace/shaped.ts";
-import type { ItemAnswer, ItemsNode, ItemWithId, NamedValue, PageAnswer, PageReading } from "./item-page-parsing.types.ts";
+import type { ItemAnswer, ItemContent, ItemsNode, ItemWithId, NamedValue, PageAnswer, PageReading } from "./item-page-parsing.types.ts";
 
 /**
  * One page of `gh api graphql`'s response, parsed into `BoardItem[]` plus pagination state. It throws on any shape it does not recognise, because a snapshot that silently records fewer items than the board holds looks complete.
@@ -58,12 +58,13 @@ function projectOf(parsed: unknown) {
 
 function boardItemOf(node: unknown, index: number): BoardItem {
   const item = itemWithId(node, index);
+  const content = isShaped<ItemContent>(item.content) ? item.content : {};
   return {
     itemId: item.id,
-    number: typeof item.content?.number === "number" ? item.content.number : null,
-    title: typeof item.content?.title === "string" ? item.content.title : null,
+    number: typeof content.number === "number" ? content.number : null,
+    title: typeof content.title === "string" ? content.title : null,
     status: statusNameOf(item.fieldValues?.nodes),
-    state: typeof item.content?.state === "string" ? item.content.state : null,
+    state: typeof content.state === "string" ? content.state : null,
   };
 }
 

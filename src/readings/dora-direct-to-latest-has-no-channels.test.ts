@@ -13,11 +13,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Repository } from "../dora/index.types.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { dora, measureRepository, renderDora } from "./dora.ts";
 import type { DistributionTagsRead, MeasureFakes } from "./dora-direct-to-latest-has-no-channels.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 
 const NOW = Date.parse("2026-10-08T00:00:00Z");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -33,8 +33,8 @@ const DIST_TAGS: Record<string, Record<string, string>> = {
 const DIRECT_TO_LATEST = ["@a11ign/screenreader-worker", "@a11ign/screenreader-fleet", "@a11ign/documents", "@a11ign/toolchain"];
 const WITH_NEXT = "a11ign";
 
-const npmEntries = (): UntypedFixture[] => (homeProjectDeclaration().dora as UntypedFixture[]).filter((entry) => entry.release.kind === "npm");
-const packageOf = (repository: UntypedFixture): string => repository.release.package;
+const npmEntries = (): Repository[] => (homeProjectDeclaration().dora).filter((entry) => entry.release.kind === "npm");
+const packageOf = (repository: Repository): string => repository.release.package;
 
 /**
  * One version in the window, published two days ago, with no GitHub Release: the shape every one of the five was read in.
@@ -42,7 +42,7 @@ const packageOf = (repository: UntypedFixture): string => repository.release.pac
  */
 const release = (id: string) => ({ id, publishedAt: "2026-10-06T00:00:00Z", commit: null, deprecated: false });
 
-const fromRegistry = (repository: UntypedFixture) => DIST_TAGS[packageOf(repository)];
+const fromRegistry = (repository: Repository) => DIST_TAGS[packageOf(repository)];
 /**
  * Orders two strings by their code units, which is the order the default sort uses.
  * @param left the first string
@@ -50,23 +50,23 @@ const fromRegistry = (repository: UntypedFixture) => DIST_TAGS[packageOf(reposit
  */
 const compareCodeUnits = (left: string, right: string) => (left < right ? -1 : Number(left > right));
 
-const measure = (repository: UntypedFixture, options: MeasureFakes) => measureRepository(repository, readersOf(options), { now: NOW }) as UntypedFixture;
+const measure = (repository: Repository, options: MeasureFakes) => measureRepository(repository, readersOf(options), { now: NOW });
 function readersOf(options: MeasureFakes) {
   return {
-    releases: (repository: UntypedFixture) => options.releases ?? [release(DIST_TAGS[packageOf(repository)]?.latest ?? "1.0.0")],
+    releases: (repository: Repository) => options.releases ?? [release(DIST_TAGS[packageOf(repository)]?.latest ?? "1.0.0")],
     mergedPrs: () => [],
     regressions: () => [],
     range: () => null,
-    promotions: (repository: UntypedFixture) => {
+    promotions: (repository: Repository) => {
       options.calls?.push(`promotions ${repository.repo}`);
       return options.promotions ?? { latest: null, notes: {} };
     },
-    ...(options.distTags !== undefined && { distTags: (repository: UntypedFixture) => {
+    ...(options.distTags !== undefined && { distTags: (repository: Repository) => {
       options.calls?.push(`distTags ${repository.repo}`);
       if (Error.isError(options.distTags)) throw options.distTags;
       return typeof options.distTags === "function" ? options.distTags(repository) : options.distTags;
     } }),
-  } as UntypedFixture;
+  };
 }
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 

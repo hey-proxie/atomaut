@@ -12,9 +12,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Repository } from "../dora/index.types.ts";
 import { dora, DORA_METRICS, measureRepository, metricState, promotionRecordsFrom, promotionTimeFrom, renderDora } from "./dora.ts";
 import type { MeasureOptions, ReaderOptions } from "./dora-channels.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 const NOW = Date.parse("2026-10-06T00:00:00Z");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
@@ -39,19 +39,19 @@ const WORLD = {
 };
 
 const measure = (promotions: unknown, { repository = WIDGETS, ...extra }: MeasureOptions = {}) =>
-  measureRepository(repository, readersOf({ promotions, ...extra }), { now: NOW }) as UntypedFixture;
+  measureRepository(repository, readersOf({ promotions, ...extra }), { now: NOW });
 function readersOf(options: ReaderOptions) {
   return {
     releases: () => options.releases ?? VERSIONS,
     mergedPrs: () => [],
     regressions: () => [],
     range: () => null,
-    ...(options.promotions !== undefined && { promotions: (repository: UntypedFixture) => {
+    ...(options.promotions !== undefined && { promotions: (repository: Repository) => {
       options.calls?.push(repository.repo);
       if (Error.isError(options.promotions)) throw options.promotions;
       return options.promotions;
     } }),
-  } as UntypedFixture;
+  };
 }
 
 test("(1) next to latest: promoted versions at the wait the record gives, the unpromoted one at its CURRENT age", () => {
@@ -61,7 +61,7 @@ test("(1) next to latest: promoted versions at the wait the record gives, the un
   assert.equal(promotionLeadTime.maxMinutes, 24 * 60, "1.2.0 was published 24 hours before NOW and never promoted");
   assert.equal(promotionLeadTime.unpromoted, 1);
   assert.equal(promotionLeadTime.oldestUnpromotedMinutes, 24 * 60);
-  const printed = renderDora(dora({ repositories: [WIDGETS] as UntypedFixture, readers: readersOf({ promotions: WORLD }), now: NOW })).join("\n");
+  const printed = renderDora(dora({ repositories: [WIDGETS], readers: readersOf({ promotions: WORLD }), now: NOW })).join("\n");
   assert.match(printed, /Lead time, next to latest .*: median 6h00m, max 1d00h over 3 versions, 1 UNPROMOTED \(counted at current age; oldest 1d00h\)/);
 });
 
@@ -78,7 +78,7 @@ test("(1b) the positive control refuses a reader that gives every version a numb
 test("(2) the share of versions qualified: those `latest` has pointed at over those published, with the few-versions caveat the failure rate has", () => {
   const { qualified } = measure(WORLD);
   assert.deepEqual({ value: qualified.value, qualified: qualified.qualified, published: qualified.published, fewVersions: qualified.fewVersions }, { value: 67, qualified: 2, published: 3, fewVersions: true });
-  const printed = renderDora(dora({ repositories: [WIDGETS] as UntypedFixture, readers: readersOf({ promotions: WORLD }), now: NOW })).join("\n");
+  const printed = renderDora(dora({ repositories: [WIDGETS], readers: readersOf({ promotions: WORLD }), now: NOW })).join("\n");
   assert.match(printed, /Versions qualified: 67% \(2 of 3 versions have been `latest`\); ONLY 3 versions, fewer than 5: a count of events, not a trend \(higher is better\)/);
 });
 
@@ -88,7 +88,7 @@ test("(3) the targets print beside the numbers, from the one table: next under 3
     deploymentFrequency: null, leadTimeMedianMinutes: 30, leadTimeMaxMinutes: null, promotionLeadTimeMedianMinutes: 24 * 60,
     qualifiedSharePercent: null, changeFailureRatePercent: null, timeToRestoreMedianMinutes: null,
   });
-  const lines = renderDora(dora({ repositories: [WIDGETS] as UntypedFixture, readers: readersOf({ promotions: WORLD }), now: NOW })).filter((line) => line.startsWith(" ".repeat(4)));
+  const lines = renderDora(dora({ repositories: [WIDGETS], readers: readersOf({ promotions: WORLD }), now: NOW })).filter((line) => line.startsWith(" ".repeat(4)));
   assert.ok(lines.some((line) => line.startsWith("    Lead time for changes (target under 30m): ")), lines.join("\n"));
   assert.ok(lines.some((line) => line.startsWith("    Lead time, next to latest (target under 1d00h): ")), lines.join("\n"));
   assert.ok(lines.every((line) => /\((higher|lower) is better\)$/.test(line)), "every line still ends with its direction");
@@ -99,9 +99,9 @@ function assertChannelsUnknown(name: string, promotions: unknown): void {
   const reading = measure(promotions);
   assert.equal(reading.promotionLeadTime, null, name);
   assert.equal(reading.qualified, null, name);
-  const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as UntypedFixture);
+  const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent"));
   assert.equal(state.state, "unknown", name);
-  const leadState = metricState(reading, DORA_METRICS.find((metric) => metric.id === "promotionLeadTimeMedianMinutes") as UntypedFixture);
+  const leadState = metricState(reading, DORA_METRICS.find((metric) => metric.id === "promotionLeadTimeMedianMinutes"));
   assert.equal(leadState.state, "unknown", name);
 }
 
@@ -120,7 +120,7 @@ test("(4) a record that cannot be read is `unknown`, never 0 and never the reada
 });
 
 test("(4b) a reader with no `promotions` leaves the channels `unknown` and costs the rest of the reading nothing", () => {
-  const reading = measureRepository(WIDGETS as UntypedFixture, readersOf({}), { now: NOW }) as UntypedFixture;
+  const reading = measureRepository(WIDGETS, readersOf({}), { now: NOW });
   assert.equal(reading.qualified, null);
   assert.equal(reading.reasons.qualified, "its promotion records could not be read");
   assert.equal(reading.deploymentFrequency.value, 3, "the unrelated metrics are still read");
@@ -133,7 +133,7 @@ test("(5) a tag repository has no channels and an empty window has nothing to as
   const empty = measure(WORLD, { repository: WIDGETS, releases: [], calls });
   assert.match(empty.promotionLeadTime.undefinedBecause, /no version published in the last 14 days/);
   assert.deepEqual(calls, [], "no call for either");
-  assert.equal(metricState(empty, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as UntypedFixture).state, "undefined");
+  assert.equal(metricState(empty, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent")).state, "undefined");
   measure(WORLD, { repository: WIDGETS, calls });
   assert.deepEqual(calls, ["acme/widgets"], "the ordinary case does call it: the skips above are not skips that always fire");
 });
@@ -163,6 +163,6 @@ test("(7) the records of a package: its own Releases only, drafts left out, keye
 test("(8) a reading kept before the metric existed is `unknown`, and does not throw", () => {
   const { promotionLeadTime, qualified, ...old } = measure(WORLD);
   assert.ok(promotionLeadTime !== undefined && qualified !== undefined);
-  const state = metricState(old, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as UntypedFixture);
+  const state = metricState(old, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent"));
   assert.deepEqual(state, { state: "unknown", reason: "this reading was taken before the metric existed" });
 });
