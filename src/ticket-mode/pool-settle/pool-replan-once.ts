@@ -85,7 +85,7 @@ export function requeueFreshPlanner(queue: Queue, key: string, { copies, refusal
 }
 
 /**
- * The plan files in `from` (ticket `key`'s plan folder, under the pool `context`'s state, when not given), copied into the ticket's `previous-plan` folder (emptied first), where a fresh planner reads them: its own plan folder
+ * The plan files in `from` (ticket `key`'s plan folder, under the pool `context`'s state, when not given), copied into the ticket's `previous-plan` folder where a fresh planner reads them: its own plan folder
  * is emptied as it starts. Returns the copies. The unattended planner made `from` and everything in it, so only a plain folder is read, and only its plain markdown files of 1 MB or less are copied: a link is never followed.
  * A planner that wrote nothing has nothing copied.
  * @param context the pool's context, which gives the settings
@@ -97,7 +97,7 @@ export function copyRefusedPlan(context: PoolContext, key: string, from: string 
 }
 
 /**
- * The plain plan files of the folder `copy` names as `from`, when it is a plain folder, copied into its `to`, which is emptied first. Returns the copies. A folder the board cannot read or write, or a file it cannot copy,
+ * The plain plan files of the folder `copy` names as `from`, when it is a plain folder, copied into its `to`, over a file of the same name there. Returns the copies. A folder the board cannot read or write, or a file it cannot copy,
  * gives the copies made before it failed, and the log says so: the fresh planner is still briefed with the board's words, which name the folder, and the run is never left settling the same plan on every pass.
  * @param copy the folder to copy from, the folder to copy into and the ticket's key
  * @param copy.key the ticket's key
@@ -122,6 +122,7 @@ function copyPlainFiles(copy: PlanCopy): string[] {
  * @param name the file's name in the folder `from`
  */
 function copied({ from, to }: PlanCopy, name: string): string {
+  rmSync(join(to, name), { force: true });
   copyFileSync(join(from, name), join(to, name));
   return join(to, name);
 }
@@ -140,13 +141,12 @@ function partOf({ key, from }: PlanCopy, copies: string[], error: unknown): stri
 }
 
 /**
- * The names of the plain plan files in the folder `from`, none when it is no plain folder, with the folder `to` emptied for their copies.
- * @param copy the folder to read from and the folder to empty for the copies
+ * The names of the plain plan files in the folder `from`, none when it is no plain folder, with the folder `to` made for their copies.
+ * @param copy the folder to read from and the folder to make for the copies
  * @param copy.from the folder to read from
- * @param copy.to the folder to empty for the copies
+ * @param copy.to the folder to make for the copies
  */
 function planFilesIn({ from, to }: PlanCopy): string[] {
-  rmSync(to, { recursive: true, force: true });
   mkdirSync(to, { recursive: true });
   return isPlainFolder(from) ? readdirSync(from).toSorted((left, right) => Number(left > right) - Number(left < right)).filter((name) => isPlainPlanFile(join(from, name))) : [];
 }

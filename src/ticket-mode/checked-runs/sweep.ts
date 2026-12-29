@@ -160,7 +160,8 @@ function planLeft(context: PoolContext, run: CheckedRun): string | null {
  * @param context the pool whose queue, settings and code host are used
  */
 function stepsAfter(context: PoolContext, run: CheckedRun): string | null {
-  const planned = [...plannedStepsOf(context, run.ticket.key), ...(run.plannedSteps ?? [])].map(({ n }) => n);
+  const onDisk = plannedStepsOf(context, run.ticket.key);
+  const planned = (onDisk.length > 0 ? onDisk : run.plannedSteps ?? []).map(({ n }) => n);
   const total = Math.max(...planned, ...(run.steps ?? []).map(({ of }) => of), run.planSteps ?? 0);
   const current = currentStepOf(run) ?? 1;
   return total > current ? `the plan steps after step ${current} of ${total}` : null;

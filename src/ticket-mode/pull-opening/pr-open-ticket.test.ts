@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
@@ -6,14 +8,17 @@ import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
+import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main, runFromCli } from "../../pulls/pr-open.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
+import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
+import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
-import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
+import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, ticketPaperworkOf, treeKeyUnder } from "./pr-open-ticket.ts";
 import type { NamedReport } from "./pr-open-ticket.types.ts";
 import { ACCEPTANCE, ACCEPTANCE_FILE, BODY, BRANCH, CHANGED, FOLDER, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
 
@@ -388,4 +393,22 @@ test("HEY-527: a create for step 2 with a file of step 1 is refused by name, and
   const sent = open(["--body", `${body}Outside-Region: src/one.ts — the step needs it\n`, "--title", "fix: the thing"], seams);
   assert.equal(sent.code, 0, sent.refused);
   assert.match(sent.said, /1 cleared by an Outside-Region line\. The Region is read from step 2's paths in the plan\./);
+});
+
+/** A plan of one step whose paths carry `word`, stamped as read at `ticketRead`. */
+const regionPlanSaying = (word: string, ticketRead: string) => stampedPlan(`# Plan\n\n## Step 1: ${word}\n\n### Paths\n\n- \`agent-org:src/${word}-step.ts\`\n\n## Paths\n\n- \`agent-org:src/${word}.ts\`\n`,
+  { updatedAt: ticketRead, ticketRead, hash: descriptionHash("Fit."), files: [], description: "Fit." });
+
+/** A download of two plans of one ticket into `directory`, the one of the later stamp second. */
+const downloadTwoPlans = async (_ticket: Ticket, directory: string) => [["a", "2026-12-29T14:42:00.000Z"], ["b", "2026-12-29T14:50:00.000Z"]].map(([name, at]) => {
+  const path = join(directory, `attachment-1-plan-${name}.md`);
+  writeFileSync(path, regionPlanSaying(name === "b" ? "new" : "old", at));
+  return path;
+});
+
+test("HEY-587: pr:open reads the Region, the step paths and the After-merge lines of the current plan alone", async () => {
+  const source = { assigned: async () => [], download: downloadTwoPlans, read: async () => ({ key: KEY, description: "" }) } as unknown as TicketSource;
+  const facts = await ticketPaperworkOf(KEY, parseTicketSettings({ clones: { "agent-org": TREE }, tickets: { plan: "plan-" } }), () => Promise.resolve(source));
+  assert.ok(facts.regionText.includes("src/new.ts") && !facts.regionText.includes("src/old.ts"), facts.regionText);
+  assert.ok(JSON.stringify(facts.stepPaths).includes("new-step") && !JSON.stringify(facts.stepPaths).includes("old-step"), JSON.stringify(facts.stepPaths));
 });

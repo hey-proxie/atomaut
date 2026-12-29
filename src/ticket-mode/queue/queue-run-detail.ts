@@ -30,3 +30,16 @@ export function recordCurrentStep(queue: Queue, key: string, step: number): Queu
   if (entry === undefined || !isLive(entry) || entry.currentStep === step) return queue;
   return replace(queue, key, (live) => ({ ...live, currentStep: step }));
 }
+
+/**
+ * Replace the steps run `key` recorded at its start with those of its current plan (HEY-587), or remove them when that plan numbers none. The step the run is on is kept. A run with none recorded, and one that already holds
+ * these, is left as it is. PURE.
+ * @param queue the queue the change is made on
+ * @param key the ticket's key
+ * @param plannedSteps the current plan's numbered steps, in order
+ */
+export function refreshPlannedSteps(queue: Queue, key: string, plannedSteps: readonly PlannedStep[]): Queue {
+  const entry = find(queue, key);
+  if (entry?.plannedSteps === undefined || JSON.stringify(entry.plannedSteps) === JSON.stringify(plannedSteps)) return queue;
+  return replace(queue, key, ({ plannedSteps: _superseded, ...kept }) => (plannedSteps.length === 0 ? kept : { ...kept, plannedSteps }));
+}

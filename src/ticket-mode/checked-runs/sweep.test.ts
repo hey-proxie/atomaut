@@ -110,6 +110,16 @@ test("HEY-273: the plan file's steps count too, and a run on the last step close
   assert.match(board.items()[0].reason, /the plan steps after step 1 of 2/);
 });
 
+test("HEY-587: a run that recorded more steps than its current plan numbers closes its ticket, and one with no plan goes by what it recorded", async () => {
+  const { tracker, source } = trackerOf("A-1", "A-2");
+  const recorded = [1, 2, 3].map((n) => ({ n, title: `old ${n}` }));
+  const run = (key: string) => runOf(key, { outcome: FINISHED, steps: [{ step: 1, of: 2, prs: [] }], plannedSteps: recorded });
+  const board = boardOver(source, [run("A-1"), run("A-2")], { plan: String.raw`plan\.md$` });
+  writeTwoStepPlan(board.ctx, "A-1");
+  await board.sweep();
+  assert.deepEqual(await statesOf(tracker, "A-1", "A-2"), ["completed", "unstarted"]);
+});
+
 test("HEY-273: a finished run whose pull request was declared partial does not close its ticket", async () => {
   const { source } = trackerOf("A-1");
   await assertStaysOpen(source, runOf("A-1", { outcome: FINISHED, partial: "the docs remain" }), { left: /declared it partial: the docs remain/ });

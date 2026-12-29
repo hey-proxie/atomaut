@@ -257,6 +257,9 @@ Ticket mode is two services, both on `127.0.0.1`:
   filed nothing again with its own text, not counted against `tickets.filing.dailyCap`, once; a full tracker still holds it. `dismiss` takes a
   request id as `key`, or a list as `requests`.
   The run's Timeline says "Queued again — an automatic fallback instead of a stop for a person".
+- **One plan is the current one (HEY-587).** A ticket planned again under another file name is read from the current plan alone: the one the board stamped
+  last (`## Planned against`), else the newest file. When the plan files are downloaded, the superseded plan and any file the ticket no longer holds are
+  moved from the ticket's `paths` folder to its `previous-plan` folder, which is never emptied, and a re-plan detaches a superseded plan the tracker still holds.
 - **One fresh planner before a plan that could not be attached waits for you (A11-492).** A planning run whose plan the tracker refused, or failed to
   attach 4 times, a planner that wrote no plan, and a plan the board refused past the send-backs, or whose planner could not be prompted, are not Needs
   you at once: the board copies the plan the run left (plain markdown files only) into the ticket's `previous-plan` folder, closes the planner's

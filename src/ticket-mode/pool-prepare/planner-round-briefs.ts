@@ -2,7 +2,7 @@
  * The briefs of the planner's rounds a run starts as (a stand-off's, a run at the round cap's and a wait cycle's), written beside the run's plan folder.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
@@ -10,7 +10,7 @@ import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
-import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
+import { currentPlanOf, planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { CycleRound } from "../queue/queue-cycle.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -35,14 +35,15 @@ export async function writeStandoffPlanBrief(context: PoolContext, entry: Entry,
 }
 
 /**
- * The plan files the board last downloaded, by name: the plain files that match the machine's plan pattern. None when this machine names no plan or none is there.
+ * The current plan the board last downloaded, by name, as the list the brief takes. None when this machine names no plan or none is there.
  * @param context The pool context.
  * @param pathsDirectory The folder of the plan's paths.
  */
 function planNamesIn(context: PoolContext, pathsDirectory: string): string[] {
   const { plan } = context.settings;
   if (plan === null || !existsSync(pathsDirectory)) return [];
-  return readdirSync(pathsDirectory).filter((name) => new RegExp(plan).test(name)).toSorted(compareCodeUnits);
+  const current = currentPlanOf(readdirSync(pathsDirectory).map((name) => join(pathsDirectory, name)), plan);
+  return current === null ? [] : [basename(current)];
 }
 
 /**

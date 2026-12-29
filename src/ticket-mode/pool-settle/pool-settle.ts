@@ -15,6 +15,8 @@ import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } fro
 import { underWay } from "../pool/work-under-way.ts";
 import { cloneOrNull, isMovable, wrongRepositoryTarget } from "../pool-prepare/pool-org-repos.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
+import { settlePlanFolder } from "../pool-ticket-text/plan-file-reading.ts";
+import { claimPlanFolder } from "../pool-ticket-text/plan-folder.ts";
 import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry, Outcome, WorkingOutcome, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -330,7 +332,14 @@ async function readPlanBack(context: PoolContext, entry: Entry, planDirectory: s
 function keepPlannerFiles(context: PoolContext, key: string, planDirectory: string): void {
   const pathsDirectory = join(ticketDirectory(context.settings, key), "paths");
   mkdirSync(pathsDirectory, { recursive: true });
-  for (const name of readdirSync(planDirectory)) copyFileSync(join(planDirectory, name), join(pathsDirectory, name));
+  const directory = ticketDirectory(context.settings, key);
+  claimPlanFolder(directory);
+  const returned = readdirSync(planDirectory).map((name) => {
+    copyFileSync(join(planDirectory, name), join(pathsDirectory, name));
+    return join(pathsDirectory, name);
+  });
+  const { plan } = context.settings;
+  if (plan !== null) settlePlanFolder({ directory, returned, plan, drops: "plans" });
 }
 
 /**

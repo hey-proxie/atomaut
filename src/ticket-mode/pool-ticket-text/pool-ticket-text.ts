@@ -28,6 +28,7 @@ import { isAskingForWork, isPlanKept } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { movesNow } from "../moved-paths/read.ts";
 import { stampForMoves } from "../moved-paths/stamp.ts";
+import { isPlanFile, titleOfDownload } from "../plan-claims/current-plan.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
@@ -49,11 +50,12 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { saveFindings } from "./findings-file.ts";
-import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
+import { currentPlanOf, downloadPlanFolder, plannedAgainstIn } from "./plan-file-reading.ts";
+import type { PreviousPlan } from "./plan-folder.types.ts";
 import { doesFollowDecisions, doesHoldSessionDecisions, followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, ReplanningContext, Staleness, StaleReason, UndeclaredPull } from "./pool-ticket-text.types.ts";
-export { isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, planStepSection, planTexts, planUnreadableWords } from "./plan-file-reading.ts";
+export { currentPlanOf, currentPlanText, isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, planStepSection, planUnreadableWords, readPlanFile } from "./plan-file-reading.ts";
 
 /**
  * What a queued run's planner is given of its blockers' merged pull requests, as the brief names it. PURE.
@@ -429,16 +431,15 @@ async function copyAndDetachPlan(context: ReplanningContext, entry: Entry, stamp
 }
 
 /**
- * The file that carries the stamp goes last, so an attempt cut off part way leaves the stamp and the next start plans again.
- * @param context the pool's context
- * @param entry the queued run
- * @param stamp the plan's stamp, which lists the files the plan was attached as
+ * Copy the stale plan of the run `entry` for its planner, and detach on the tracker of `context` the files its `stamp` lists and every other stamped plan it holds, such as an amended plan's original (HEY-587), which would
+ * end the re-plan on the old plan. An unstamped plan is a person's and is left. The current plan goes last, so an attempt cut off part way leaves the stamp and the next start plans again.
  */
 async function copyThenDetach(context: ReplanningContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
   const { settings, source } = context;
-  const copies = await copyPreviousPlan(context, entry.ticket, stamp.files);
-  const isPlan = (title: string): boolean => settings.plan !== null && new RegExp(settings.plan).test(title);
-  await source.detachPlan(entry.ticket.key, [...stamp.files.filter((title) => !isPlan(title)), ...stamp.files.filter(isPlan)]);
+  const { copies, superseded, current } = await copyPreviousPlan(context, entry.ticket, stamp.files);
+  const isPlan = (title: string): boolean => settings.plan !== null && isPlanFile(title, settings.plan);
+  const plans = [...new Set([...superseded, ...stamp.files.filter(isPlan)])].toSorted((left, right) => Number(left === current) - Number(right === current));
+  await source.detachPlan(entry.ticket.key, [...stamp.files.filter((title) => !isPlan(title)), ...plans]);
   return copies;
 }
 
@@ -476,20 +477,24 @@ function isDescriptionStale(entry: Entry, now: string, records: readonly string[
   return !(isOnlyDecisions && isPlanKept(changeApartFromRecords(stamp.description, now, records), mergedSteps));
 }
 
-/**
- * The plan files of `ticket` the stale stamp lists, copied into the run's `previous-plan` folder under the names they were attached as. Returns the copies.
- * @param context the pool's context
- * @param ticket the ticket whose plan files are copied
- * @param titles the titles of the plan files the stamp lists
- */
-async function copyPreviousPlan(context: PoolContext, ticket: Ticket, titles: readonly string[]): Promise<string[]> {
-  const downloaded = await planFiles(context, ticket);
+/** The plan files of `ticket` in `context` that the stale stamp lists by `titles`, copied into the run's `previous-plan` folder under the names they were attached as, beside the superseded stamped plans the tracker still holds. */
+async function copyPreviousPlan(context: PoolContext, ticket: Ticket, titles: readonly string[]): Promise<PreviousPlan> {
+  const { plan } = context.settings;
+  const { kept, superseded } = await downloadPlanFolder(context, ticket);
   const directory = join(ticketDirectory(context.settings, ticket.key), PREVIOUS_PLAN_DIR);
-  rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
-  return downloaded.filter((path) => titles.includes(titleOfDownload(path))).map((path) => {
-    const copy = join(directory, titleOfDownload(path));
-    copyFileSync(path, copy);
-    return copy;
-  });
+  const stamped = superseded.filter((path) => plannedAgainstIn([path], plan) !== null).map((path) => copyInto(directory, path));
+  const listed = kept.filter((path) => titles.includes(titleOfDownload(path))).map((path) => copyInto(directory, path));
+  const current = plan === null ? null : currentPlanOf(kept, plan);
+  return { copies: [...new Set([...stamped, ...listed])], superseded: stamped.map(titleOfDownload), current: current === null ? null : titleOfDownload(current) };
 }
+
+/** `path` copied into `directory` under its title, in place of what is there, a link included; a file already there is left. */
+function copyInto(directory: string, path: string): string {
+  const copy = join(directory, titleOfDownload(path));
+  if (copy === path) return copy;
+  rmSync(copy, { force: true });
+  copyFileSync(path, copy);
+  return copy;
+}
+

@@ -84,12 +84,12 @@ test("A11-125: a plan with only a Paths section is the Region pr:open checks, re
   assert.equal(noPaths.regionFrom, "the ticket's `## Region`");
 }));
 
-test("HEY-527: the step paths are read from the attached plans, the first plan that lists a step giving them, for pr:open and for the paperwork check", () => withScratchDirectory("pr-open-ticket-steps-", async (directory) => {
+test("HEY-527, HEY-587: the step paths are read from the current plan alone, for pr:open and for the paperwork check", () => withScratchDirectory("pr-open-ticket-steps-", async (directory) => {
   const settings = planHost(directory);
   const tracker = createFakeTracker([{ key: KEY, title: "t", description: "Fix the thing.", url: "https://linear.app/x", branch: BRANCH, status: "Todo", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null }]);
   tracker.attach(KEY, `attachment-1-${KEY}-0001-plan-x.md`, step(1, "first"));
   tracker.attach(KEY, `attachment-2-${KEY}-0002-plan-x.md`, `${step(1, "later")}\n${step(2, "second")}`);
-  const expected = { "1": ["agent-org:src/first.ts"], "2": ["agent-org:src/second.ts"] };
+  const expected = { "1": ["agent-org:src/later.ts"], "2": ["agent-org:src/second.ts"] };
 
   const read = await readTicketContext({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH }, { settings, git: gitFor(), exists: () => false, source: () => tracker });
   assert.deepEqual(read.stepPaths, expected);
