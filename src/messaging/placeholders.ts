@@ -6,7 +6,10 @@ import { rows } from "../plugins/rows.ts";
 import { describeError } from "./ledger/ledger.ts";
 import type { FleetFiles, GhReadersOptions, GithubApi, NoteSite, Parsed, Placeholder, PlaceholderFailure, PlaceholderReads, PollStamp, QuoteSource, Readers, ReadSite, ReadTally, RunStatus, ThingOutcome, TypedEntry, VocabularyEntry } from "./placeholders.types.ts";
 import type { IssueAnswer } from "./sources/answers.types.ts";
-import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";
+import { readFleetRoster } from "./sources/readers/fleet-roster.ts";
+import { readLastTick } from "./sources/readers/gate-unit.ts";
+import { readLastMerge } from "./sources/readers/last-merge.ts";
+import { readWaitingRows } from "./sources/readers/waiting-rows.ts";
 import { answerOf, isCommentAnswer, isIssueAnswer, isPullAnswer, isReleaseAnswer, isRunAnswer, labelName } from "./sources/stall.ts";
 
 /** Stands in for a placeholder while the free text around it is judged. NUL cannot be typed into a chat message and never matches a word or a digit. */
@@ -277,7 +280,7 @@ async function readThing(thing: string, readers: Readers): Promise<ThingOutcome>
 
 /**
  * The real reads. `gh` takes an argv and resolves to what it printed; `systemctl` the same for `--user show`. Both are the caller's, so a test owns them
- * and so does the host (which decides which account `gh` is). `readLastMerge` and `readWaitingRows` are `sources/readers.ts`'s, so "the last merge" and "ready"
+ * and so does the host (which decides which account `gh` is). `readLastMerge` and `readWaitingRows` are `sources/readers/`'s, so "the last merge" and "ready"
  * mean here what they mean to the watch's readers.
  *
  * `fleet` and `gate` read FILES, not GitHub, so the host that has them names them (`fleet`: the two files `fleet-watch` writes; `gateRecordPath`: the record

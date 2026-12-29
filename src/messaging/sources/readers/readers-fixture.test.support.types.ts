@@ -1,4 +1,4 @@
-import type { Github } from "../readers.types.ts";
+import type { Github } from "./repository.types.ts";
 
 /** The answers a healthy host gives, and the ones a test replaces: the merge, the trunk runs, the waiting rows and the CI runs. */
 export type HealthyAnswers = Partial<{ merged: string; trunk: unknown; waiting: unknown; ci: unknown; }>;

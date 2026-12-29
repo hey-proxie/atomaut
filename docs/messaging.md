@@ -377,7 +377,7 @@ asks to the chairman. Only this disabled watch sent them, their inputs (herdr se
 `deliberateHold` (A11-472) and `board_status` and `needs_attention` (A11-473). `sources/stall.ts` keeps the helpers the other sources share (`observe`,
 `instant`, `span`, `requireReader`, `withMeaning`). A `stall` line on an old ledger is history: the event door refuses the kind now, and nothing new is sent.
 
-`sources/incidents.ts` decides; `sources/readers.ts` reads. Each reader throws on a failed call and the source turns the
+`sources/incidents.ts` decides; `sources/readers/` reads. Each reader throws on a failed call and the source turns the
 throw into `cannot-ask`: no event, one log line, never a "cleared".
 
 **A source the project does not have is "not applicable" (HEY-340)**, not `cannot-ask`: `trunk.yml` answering 404 while the repository's runs can be read, and a

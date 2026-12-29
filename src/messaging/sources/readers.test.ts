@@ -9,77 +9,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { assertReadOnlyGh, createGhReader, HOST_SOURCES, main, runWatch } from "../watch-program.ts";
-import { ORG_ACCOUNT_LOGINS, ORG_APP_SLUGS, ORG_LOGINS, readLastMerge, readTrunkRuns, readWaitingRows } from "./readers.ts";
-import type { RedMainCase } from "./readers.types.ts";
-import { closedPulls, failingGithub, fakeGithub, freshDirectory, healthy, iso, linesLoggedByWatch, MINUTE, NOW, PULLS, readersFor, REPO, stateFileAged, TRUNK_RUNS, trunkRun, WAITING, waitingRow } from "./readers/readers-fixture.test.support.ts";
+import { freshDirectory, healthy, linesLoggedByWatch, NOW, readersFor, REPO, stateFileAged, waitingRow } from "./readers/readers-fixture.test.support.ts";
 import { unreadGithub } from "./requests-fixture.ts";
-
-describe("readLastMerge", () => {
-  test("is the newest merged_at, ignoring a closed-unmerged pull request that was updated more recently", async () => {
-    const github = fakeGithub({ [PULLS]: closedPulls(null, "2026-10-02T09:00:00Z", "2026-10-02T11:30:00Z", "2026-10-01T08:00:00Z") });
-    assert.equal(await readLastMerge({ github, repo: REPO }), Date.parse("2026-10-02T11:30:00Z"));
-    assert.match(github.calls[0], /^repos\/example\/project\/pulls\?state=closed&base=main&sort=updated&direction=desc&per_page=30$/);
-  });
-
-  test("a failing call throws, and so does a window with no merge in it (no merge time is not 'a very old merge')", async () => {
-    await assert.rejects(readLastMerge({ github: failingGithub(), repo: REPO }), /502/);
-    const unmerged = fakeGithub({ [PULLS]: closedPulls(null, null) });
-    await assert.rejects(readLastMerge({ github: unmerged, repo: REPO }), /no merge time is known/);
-    await assert.rejects(readLastMerge({ github: fakeGithub({ [PULLS]: { message: "Not Found" } }), repo: REPO }), /array was expected/);
-  });
-});
-
-describe("readWaitingRows (the `ready` placeholder's count)", () => {
-  test("a ready row with no hold is waiting; a held, blocked or answer-awaiting row and a pull request are not", async () => {
-    const github = healthy({ waiting: [
-      waitingRow(1), waitingRow(2, ["ready", "blocked"]), waitingRow(3, ["ready", "hold:worker-9"]), waitingRow(4, ["ready", "answer:ceo"]), { ...waitingRow(5), pull_request: {} }, waitingRow(6, ["ready", "hold"]),
-    ] });
-    assert.deepEqual(await readWaitingRows({ github, repo: REPO }), [{ number: 1 }], "only row 1, the positive control, is waiting");
-  });
-
-  test("a failing call throws, and so does an answer that is not a list (no rows read is not 'none waiting')", async () => {
-    await assert.rejects(readWaitingRows({ github: failingGithub(), repo: REPO }), /502/);
-    await assert.rejects(readWaitingRows({ github: fakeGithub({ [WAITING]: { message: "Not Found" } }), repo: REPO }), /array was expected/);
-  });
-});
-
-describe("readTrunkRuns", () => {
-  test("is the workflow's runs on main, as the source reads them", async () => {
-    const runs = [trunkRun({ id: 2, conclusion: "failure" }), trunkRun({ id: 1 })];
-    const github = fakeGithub({ [TRUNK_RUNS]: { total_count: 2, workflow_runs: runs } });
-    assert.deepEqual(await readTrunkRuns({ github, repo: REPO }), runs);
-    assert.equal(github.calls.length, 1);
-  });
-
-  test("a failing call and a body with no runs both throw", async () => {
-    await assert.rejects(readTrunkRuns({ github: failingGithub(), repo: REPO }), /502/);
-    await assert.rejects(readTrunkRuns({ github: fakeGithub({ [TRUNK_RUNS]: { message: "Not Found" } }), repo: REPO }), /array was expected/);
-  });
-
-  test("DONE-WHEN 2 through the real core: a red main at 29 minutes sends nothing and at 31 sends ONE, and a green main sends nothing", async () => {
-    const redSince = NOW - 30 * MINUTE;
-    const red = [trunkRun({ id: 5, conclusion: "failure", updated_at: iso(redSince) }), trunkRun({ id: 4, updated_at: iso(redSince - 20 * MINUTE) })];
-    const cases: [number, unknown[], number][] = [[29, red, 0], [31, red, 1], [31, [trunkRun({ id: 6, updated_at: iso(redSince) })], 0]];
-    for (const [minutes, trunk, expected] of cases) {
-      await assertRedMainMessages({ redSince, minutes, trunk, expected });
-    }
-  });
-});
-
-async function assertRedMainMessages({ redSince, minutes, trunk, expected }: RedMainCase) {
-  let now = redSince + minutes * MINUTE;
-  const { readers } = readersFor({ github: healthy({ trunk }) });
-  const provider = createFakeProvider();
-  const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => now });
-  const base = { github: unreadGithub(), provider, ledger, now: () => now, repo: REPO, milestonesPath: null, failureLogPath: null, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES };
-  await runWatch(base);
-  const trunkMessages = provider.sent.filter((message) => /main is red/.test(message.text));
-  assert.equal(trunkMessages.length, expected, `${minutes} minutes, ${trunk.length} run(s)`);
-  if (expected === 0) return;
-  now += MINUTE;
-  await runWatch(base);
-  assert.equal(provider.sent.filter((message) => /main is red/.test(message.text)).length, 1, "a second pass sends nothing more");
-}
 
 describe("the read-only gh allowlist covers `gh api`", () => {
   const READS = [
@@ -181,10 +112,4 @@ describe("what one run costs and what `main` does with the readers", () => {
     await main({ root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/x/gh" }, github: reads, readers: {}, now: () => NOW, providers: { telegram: () => createFakeProvider() }, out: () => {}, err: (line) => { asked.push(line); } });
     assert.ok(asked.some((line) => /cannot-ask incident:trunk-red/.test(line)), "POSITIVE CONTROL: with readers handed over the host sources ARE asked");
   });
-});
-
-test("the org's logins are its three accounts and its three Apps, each App in all three spellings -- `<slug>[bot]`, `<slug>` and `app/<slug>` -- and no lookalike", () => {
-  assert.deepEqual([...ORG_ACCOUNT_LOGINS], ["a11ign-ai-workers", "a11ign-ai-leads", "a11ign-bot"], "the three accounts, pinned");
-  assert.deepEqual([...ORG_APP_SLUGS], ["a11ign-scheduler", "a11ign-workers", "a11ign-managers"], "the three Apps, pinned");
-  assert.deepEqual([...ORG_LOGINS], [...ORG_ACCOUNT_LOGINS, ...ORG_APP_SLUGS.flatMap((slug) => [`${slug}[bot]`, slug, `app/${slug}`])]);
 });

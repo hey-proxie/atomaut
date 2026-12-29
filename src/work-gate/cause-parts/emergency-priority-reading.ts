@@ -20,7 +20,7 @@ import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, 
  */
 export const EMERGENCY_PRIORITY_LABEL = "priority:emergency";
 
-/** The label an incident item carries, as `messaging/sources/readers.ts` lists them (`readFixRow`). */
+/** The label an incident item carries, as `messaging/sources/readers/fix-rows.ts` lists them (`readFixRow`). */
 const INCIDENT_ITEM_LABEL = "incident";
 
 /**

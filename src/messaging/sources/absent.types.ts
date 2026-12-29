@@ -1,4 +1,4 @@
-import type { Repository } from "./readers.types.ts";
+import type { Repository } from "./readers/repository.types.ts";
 
 /** Reads a project's file, and throws when it cannot be read. */
 export type ProjectFileRead<T> = () => T;
