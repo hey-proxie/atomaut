@@ -8,10 +8,10 @@ import type { Reading, Wait } from "../wait-on/index.types.ts";
 import { KEPT_KIND, waitKey } from "../wait-on/wait-types.ts";
 import { waitText } from "../wait-on/wait-text.ts";
 import { judgeWaits } from "../wait-on/wait-verdict.ts";
-import { shouldRead } from "../wait-on/wait-watch.ts";
+import { judgedWithKept, shouldRead } from "../wait-on/wait-watch.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { BoxAsk } from "./give-way.types.ts";
+import type { BoxAsk, FilledJudging } from "./give-way.types.ts";
 
 /**
  * The waits of the run of `entry` that have not ended.
@@ -65,4 +65,17 @@ export function withFleetKept(asks: readonly BoxAsk[], judged: Judged, now: numb
   const readings = judged.readings.map((reading): Reading => ("held" in reading && reading.wait.kind === "fleetFree" ? { wait: reading.wait, status: "pending", held } : reading));
   if (readings.every((reading, index) => reading === judged.readings[index])) return judged;
   return { readings, readAt: judged.readAt, verdict: judgeWaits(readings), text: waitText(readings, now) };
+}
+
+/**
+ * A filled run's wait as judged with what it may not have taken away: the boxes other runs were `given`, and those `asks` keep. A box both name is the one it was given to.
+ * @param judged the latest reading of the filled run's wait
+ * @param judging what is kept from it, and the board's clock
+ * @param judging.given the boxes other runs were given
+ * @param judging.asks what the people's runs ask
+ * @param judging.at the time now, in ms
+ */
+export function judgedForFilled(judged: Judged, { given, asks, at }: FilledJudging): Judged | null {
+  const kept = new Map([...keptForPeople(asks, judged), ...given].map((each) => [each.box, each]));
+  return judgedWithKept(withFleetKept(asks, judged, at), [...kept.values()], at);
 }

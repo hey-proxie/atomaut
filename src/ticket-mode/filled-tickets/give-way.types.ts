@@ -1,6 +1,7 @@
 import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import type { Ledger, WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { KeptBox } from "../wait-on/box-wait.types.ts";
 
 /** What the host is short of for a start. */
 export type Short = "cores" | "memory";
@@ -19,3 +20,6 @@ export type GiveWayPass = Readonly<{ world: GiveWayWorld; leases: ReadonlySet<st
 
 /** A person's run that waits for boxes: its name, and the boxes it names, or null when any box may be the one it takes. */
 export type BoxAsk = Readonly<{ who: string; boxes: readonly string[] | null }>;
+
+/** What a filled run's wait is judged with: the boxes other runs were given, what the people's runs ask, and the time. */
+export type FilledJudging = Readonly<{ given: readonly KeptBox[]; asks: readonly BoxAsk[]; at: number }>;

@@ -4,7 +4,7 @@
 import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
-import { boxAsksOf, keptForPeople, withFleetKept } from "../filled-tickets/box-ask.ts";
+import { boxAsksOf, judgedForFilled } from "../filled-tickets/box-ask.ts";
 import { filledRunsOf } from "../filled-tickets/filled.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
@@ -79,9 +79,7 @@ function judgedForRun(context: PoolContext, { name, note, members, at }: JudgedF
   const isFilled = filledRunsOf(queue);
   if (judged === null || !isFilled(members[0])) return judgedWithKept(judged, given, at);
   const asks = boxAsksOf(queue.entries, isFilled, (entry, job) => isReadAsOver(context, entry, job));
-  const taken = new Set(given.map(({ box }) => box));
-  const kept = [...given, ...keptForPeople(asks, judged).filter(({ box }) => !taken.has(box))];
-  return judgedWithKept(withFleetKept(asks, judged, at), [...new Map(kept.map((each) => [each.box, each])).values()], at);
+  return judgedForFilled(judged, { given, asks, at });
 }
 
 /** Whether the latest read of `entry`'s wait found the item `job` ended, well or not. */

@@ -8,7 +8,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Reading } from "../wait-on/index.types.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
-import { boxAsksOf, keptForPeople, withFleetKept } from "./box-ask.ts";
+import { boxAsksOf, judgedForFilled, keptForPeople, withFleetKept } from "./box-ask.ts";
 
 const entryOf = (key: string, working: Record<string, unknown> | undefined, more: Record<string, unknown> = {}): Entry => ({ ticket: { key }, phase: "running", working, ...more }) as unknown as Entry;
 const job = { kind: "fleetJob", id: "fj-1" };
@@ -71,4 +71,10 @@ testEach("HEY-572: a reading with nothing to hold is left as it is", [
 ], ({ asks, reading }) => {
   const judged = judgedOf(reading);
   assert.equal(withFleetKept(asks, judged, 1), judged);
+});
+
+test("HEY-572: a box given to another run is said to be kept for it, though a person's run asks for it too", () => {
+  const taken = { ...boxReading, wait: { kind: "fleetFree", boxes: 2 } } as Reading;
+  const judged = judgedForFilled(judgedOf(taken), { given: [{ box: "w1", who: "F-9" }], asks: [{ who: "P-1", boxes: null }], at: 1 });
+  assert.equal(judged?.text, "Waiting on 2 free boxes (2 free, kept for F-9, P-1)");
 });
