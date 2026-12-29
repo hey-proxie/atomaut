@@ -11,13 +11,16 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
+import { REPO } from "../board/board-data.ts";
+import { render as renderReport } from "../board/board-report.ts";
 import type { IssueRow } from "../board-data/issue-listing.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { REPO } from "./board-data.ts";
-import * as report from "./board-report.ts";
-import type { ReportFacts, TrackerReading } from "./board-report.types.ts";
+import { readOtherTrackers } from "./edition-facts.ts";
+import type { ReportFacts, TrackerReading } from "./edition-facts.types.ts";
+import { flowReadings } from "./queue-flow-readings.ts";
+import { trackerRowName } from "./tracker-sections.ts";
 
 afterEach(() => forgetActivation());
 
@@ -41,20 +44,20 @@ function trackers(rows: [number, string, Record<string, unknown>?][], refuse: st
   substituteCodeHost(host);
   return host;
 }
-const readOthers = () => report.readOtherTrackers({ trackers: TRACKERS, since: SINCE });
+const readOthers = () => readOtherTrackers({ trackers: TRACKERS, since: SINCE });
 
 const MINIMAL_FACTS = {
   since: SINCE, sinceLabel: `commits and closures since ${SINCE}`, ms: null, merges: [], unpushed: null, strays: [], latestGate: null, gateIsFresh: true,
   closed: [], open: [], blockers: [], ready: [], awaiting: [],
   conflict: { since: SINCE, method: "fixture", opened: 0, merged: 0, closedUnmerged: 0, lifetimeMinutes: { count: 0, medianMinutes: null, p90Minutes: null },
     reconciliation: { neededReconciliation: 0, of: 0, unresolvable: 0 }, hotspotFiles: [] },
-  flow: report.flowReadings({ rows: [], events: new Map(), now: NOW }),
+  flow: flowReadings({ rows: [], events: new Map(), now: NOW }),
 };
 
 /** The home tracker's open row #7, as `facts()` hands it to `render`; the Blockers table is where the home rows are printed by title. */
 const homeSeven = { number: 7, title: "home seven", url: "https://github.com/a11ign/a11ign/issues/7", labelNames: ["ready"], state: "OPEN",
   createdAt: SINCE, closedAt: null, milestone: null, labels: [{ name: "ready" }] };
-const render = (d: ReportFacts) => report.render(d, new Date(NOW), () => "atomaut vTEST");
+const render = (d: ReportFacts) => renderReport(d, new Date(NOW), () => "atomaut vTEST");
 
 /**
  * The edition printed with the other trackers' rows, and the given rows printed as ready.
@@ -77,8 +80,8 @@ test("the same row number in both trackers stays TWO rows, `agent-org#7` and `#7
   assert.match(out, /\[agent-org#7\]\([^)]*\) org seven/);
   assert.match(out, /home seven/, "the home tracker's #7 is still reported");
   assert.match(out, /\| \[#7\]/, "as #7, not as the org tracker's row");
-  assert.equal(report.trackerRowName("", 7), "#7");
-  assert.equal(report.trackerRowName("agent-org", 7), "agent-org#7");
+  assert.equal(trackerRowName("", 7), "#7");
+  assert.equal(trackerRowName("agent-org", 7), "agent-org#7");
 });
 
 test("a read that fails on the second tracker NAMES that tracker, and the first tracker's rows are still reported", () => {
@@ -103,8 +106,8 @@ test("a closed row in the window is listed, one outside it is not, and a meta ro
 
 test("with ONE declared tracker the edition equals today's: nothing is read for a second and nothing is printed", () => {
   trackers([[7, "org seven"]], [REPO, OTHER]);
-  assert.deepEqual(report.readOtherTrackers({ trackers: TRACKERS.slice(0, 1), since: SINCE }), [], "no second read is made: both repositories refuse every read, and nothing was refused");
-  assert.equal(report.readOtherTrackers({ trackers: TRACKERS, since: SINCE })[0].unread?.includes("502"), true, "CONTROL: asked for the second tracker, the same world refuses");
+  assert.deepEqual(readOtherTrackers({ trackers: TRACKERS.slice(0, 1), since: SINCE }), [], "no second read is made: both repositories refuse every read, and nothing was refused");
+  assert.equal(readOtherTrackers({ trackers: TRACKERS, since: SINCE })[0].unread?.includes("502"), true, "CONTROL: asked for the second tracker, the same world refuses");
   assert.equal(edition([]), render(MINIMAL_FACTS), "an empty list prints what a fact set without the field prints");
   const out = render(MINIMAL_FACTS);
   const headings = out.split("\n").filter((line) => line.startsWith("## "));

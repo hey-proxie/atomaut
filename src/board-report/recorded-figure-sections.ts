@@ -2,7 +2,7 @@
  * The sections of the report that state a figure read from the record: the last conformance gate, the fleet hours and the conflict metrics, each with its refusal when it cannot be read. They read nothing themselves; the figures come in through `editionFacts`.
  */
 import type { RecordedGate } from "../board/board-gates.types.ts";
-import type { ReportFacts } from "../board/board-report.types.ts";
+import type { ReportFacts } from "./edition-facts.types.ts";
 import type { Conflict, FleetReading, Lifetime } from "./recorded-figure-sections.types.ts";
 
 export function lastGate(editionFacts: Pick<ReportFacts, "latestGate" | "gateIsFresh">, lines: string[]) {
