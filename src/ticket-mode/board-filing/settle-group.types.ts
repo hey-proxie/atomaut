@@ -1,3 +1,5 @@
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { Covering } from "./covering.types.ts";
 import type { Placement } from "./descent/placement.types.ts";
 import type { PendingDetector, PendingFinding, PendingGroup } from "./pending.types.ts";
@@ -23,5 +25,11 @@ export type RelatedFinding = Readonly<{ id: string; runKey: string }>;
 /** What an error a tracker threw may carry to say a ticket of the write is archived. */
 export type TicketArchivedFlag = { ticketArchived?: unknown };
 
+/** A tracker that can relate two tickets. */
+export type Linking = Offering<TicketSource, "link">;
+
+/** The two tickets of a relation: the one it is made on, and the other. */
+export type TicketPair = Readonly<{ from: string; to: string }>;
+
 /** A link from one ticket to another that the tracker refused, and what it threw. */
-export type Refusal = Readonly<{ from: string; to: string; error: unknown }>;
+export type Refusal = TicketPair & Readonly<{ error: unknown }>;

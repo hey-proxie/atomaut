@@ -22,6 +22,7 @@
  * merge named as the target, is filed past the daily cap (not past the tracker's room), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
  * What a pass knows and writes is `pass-state.ts`.
  */
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
@@ -33,7 +34,7 @@ import { runOf } from "./held-pass.ts";
 import { isFiled, withFiled } from "./ledger.ts";
 import { isTicketKey } from "./marks.ts";
 import { PassState } from "./pass-state.ts";
-import type { Say } from "./pass-state.types.ts";
+import type { FilingContext, Say } from "./pass-state.types.ts";
 import { groupsOf } from "./pending.ts";
 import { compareHeld, fileInOrder, holdGroup, isRelated } from "./settle-group.ts";
 export { QUIET_MS } from "./pass-state.ts";
@@ -52,9 +53,12 @@ const said = new WeakMap<PoolContext, Set<string>>();
  * @param owning how the board that owns a moved repository is found and reached
  */
 export async function syncBoardFiling(context: PoolContext, say: Say = log, owning: OwningBoardDependencies = owningBoardOf(context)): Promise<void> {
-  if (context.source.createTicket === undefined || context.source.search === undefined || running.has(context)) return;
+  if (!canFile(context) || running.has(context)) return;
   await passGuarded(context, say, owning);
 }
+
+/** Whether the tracker of `context` can file a ticket and search. */
+const canFile = (context: PoolContext): context is FilingContext => hasFeatures(context.source, "createTicket", "search");
 
 /**
  * One pass of `context`'s board, marked running while it lasts; a failure is said, and the board is unmarked either way.
@@ -62,7 +66,7 @@ export async function syncBoardFiling(context: PoolContext, say: Say = log, owni
  * @param say where a line is said
  * @param owning how the board that owns a moved repository is found and reached
  */
-async function passGuarded(context: PoolContext, say: Say, owning: OwningBoardDependencies): Promise<void> {
+async function passGuarded(context: FilingContext, say: Say, owning: OwningBoardDependencies): Promise<void> {
   try {
     running.add(context);
     await runPass(context, once(context, say), owning);
@@ -85,7 +89,7 @@ const owningBoardOf = (context: PoolContext): OwningBoardDependencies => owningB
  * @param say where a line is said
  * @param owning how the board that owns a moved repository is reached
  */
-async function runPass(context: PoolContext, say: Say, owning: OwningBoardDependencies): Promise<void> {
+async function runPass(context: FilingContext, say: Say, owning: OwningBoardDependencies): Promise<void> {
   const state = new PassState(context, say, owning);
   try {
     await drain(state);
@@ -137,7 +141,7 @@ async function retireParked(state: PassState): Promise<void> {
   const { entries, runLog = {} } = state.ctx.store.get();
   const { source } = state.ctx;
   const onBoard = new Set([...entries.map(({ ticket }) => ticket.key), ...Object.keys(runLog)]);
-  const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(source.stateTypes !== undefined && { stateTypes: (keys) => source.stateTypes!(keys) }) });
+  const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(hasFeatures(source, "stateTypes") && { stateTypes: (keys) => source.stateTypes(keys) }) });
   state.record(() => next);
 }
 

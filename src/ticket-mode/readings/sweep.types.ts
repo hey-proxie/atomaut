@@ -1,4 +1,6 @@
 // @ts-check
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Reading } from "./reading.ts";
 
@@ -7,6 +9,9 @@ export type SayLine = (line: string) => void;
 
 /** A file `reading:put` queued: its path, for a log line, and its text, or null when it could not be read. */
 export type QueuedFile = Readonly<{ source: string; text: string | null }>;
+
+/** A code host that reads artifacts: every recent one, or the newest alone. */
+export type ArtifactHost = Offering<CodeHost, "readArtifactFiles"> | Offering<CodeHost, "readArtifactFile">;
 
 /** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), the readings queued on the host, what tells the chairman, and where a line is said. A test gives its own. */
 export type ReadingReads = Readonly<{

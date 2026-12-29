@@ -1,6 +1,7 @@
 // @ts-check
 import { isDeepStrictEqual } from "node:util";
 
+import { present } from "../../lib/present.ts";
 import type { Edit, FirstMemberCall, InsertionCall, Layout, Member, Node, ReplacementCall, SetInChange, Target } from "./json-edit.types.ts";
 
 const WHITESPACE = " \t\r\n";
@@ -32,7 +33,7 @@ function applied(root: Record<string, unknown>, edit: Edit): Record<string, unkn
   const holder = holderOf(copy, edit);
   if (holder === undefined) return copy;
   const { path } = edit;
-  const last = path.at(-1)!;
+  const last = present(path.at(-1), "the last key of the edit's path");
   if ("remove" in edit) Reflect.deleteProperty(holder, last);
   else holder[last] = edit.value;
   return copy;
@@ -103,7 +104,7 @@ function stepInto(node: Node, path: readonly string[], index: number): Target {
 function setIn(change: SetInChange): string {
   const { text, object, edit, layout } = change;
   const { path } = edit;
-  const last = path.at(-1)!;
+  const last = present(path.at(-1), "the last key of the edit's path");
   const member = memberNamed(object, last, path);
   if (member === undefined || "remove" in edit) refuseListChange(object, path);
   if ("remove" in edit) return member === undefined ? text : removeMember(text, object, member);
@@ -265,7 +266,8 @@ function memberNamed(node: Node, key: string, path: readonly string[]): Member |
  */
 function indentAt(text: string, at: number): string {
   const lineStart = text.lastIndexOf("\n", at - 1) + 1;
-  return /^[ \t]*/.exec(text.slice(lineStart))![0];
+  const line = text.slice(lineStart);
+  return line.slice(0, line.search(/[^ \t]|$/));
 }
 
 /**
@@ -293,8 +295,8 @@ function addMember(insertion: InsertionCall): string {
   const [head, ...rest] = entry.path;
   const held = rest.length === 0 ? entry.value : nest(rest, entry.value);
   const members = object.members ?? [];
-  if (members.length === 0) return addFirstMember({ text, object, head, held, layout });
-  const last = members.at(-1)!;
+  const last = members.at(-1);
+  if (last === undefined) return addFirstMember({ text, object, head, held, layout });
   const isInline = !text.slice(object.start, last.keyStart).includes("\n");
   const indent = indentAt(text, isInline ? object.start : last.keyStart);
   const member = `,${isInline ? " " : `${layout.eol}${indent}`}${JSON.stringify(head)}: ${renderAt(held, indent, layout)}`;

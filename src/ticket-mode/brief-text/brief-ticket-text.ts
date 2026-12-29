@@ -90,7 +90,10 @@ function pullLine({ url, state, title, finding }: Listed["pulls"][number]): stri
 function listed(blockers: readonly Blocker[], findings: readonly Finding[]): Listed[] {
   const byUrl = new Map(findings.map((finding) => [finding.url, finding]));
   const rows = blockers.map(({ key, status, pulls, titles }): Listed => ({ key, status,
-    pulls: Object.entries(pulls).map(([url, state]) => ({ url, state, title: titles?.[url] ?? byUrl.get(url)?.title ?? NO_TITLE, ...(byUrl.has(url) && { finding: byUrl.get(url)! }) })) }));
+    pulls: Object.entries(pulls).map(([url, state]) => {
+      const finding = byUrl.get(url);
+      return { url, state, title: titles?.[url] ?? finding?.title ?? NO_TITLE, ...(finding !== undefined && { finding }) };
+    }) }));
   const shown = new Set(rows.flatMap(({ pulls }) => pulls.map(({ url }) => url)));
   const unlinked = findings.filter(({ url }) => !shown.has(url));
   return [...rows, ...unlinked.map((finding): Listed => ({ key: finding.key, status: "no longer linked by the tracker", pulls: [{ url: finding.url, state: "merged", title: finding.title, finding }] }))];

@@ -270,7 +270,7 @@ function hasNothingOwed(seams: PluginStanding): boolean {
  * The tag every step for `plugin` is run and said at: `newest` when the plugin is behind it, else the plugin's own release tag, which is `newest` or one ahead of it when a tag was taken down upstream. A plugin is
  * never moved back.
  */
-const stepTag = (plugin: InstalledPlugin, newest: string): string => (isBehind(plugin, newest) ? newest : plugin.ref!);
+const stepTag = (plugin: InstalledPlugin, newest: string): string => (plugin.ref === null || isBehind(plugin, newest) ? newest : plugin.ref);
 
 /**
  * The newest release tag of `repository`, read with `remoteTags`, or why it cannot be read.

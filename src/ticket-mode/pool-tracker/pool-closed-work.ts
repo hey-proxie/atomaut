@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf } from "../brief-text/closed-work.ts";
 import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
@@ -17,7 +18,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { ClosedFiles, CodeHostAnswer, Held } from "./pool-closed-work.types.ts";
+import type { ClosedFiles, ClosedWorkContext, CodeHostAnswer, CommentingContext, Held, RecordedPull } from "./pool-closed-work.types.ts";
 
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;
@@ -40,6 +41,15 @@ const filesOf = (context: PoolContext, key: string, url: string): ClosedFiles =>
  */
 const isSettled = (entry: Entry, url: string): boolean => entry.pullStates?.[url] === "merged" || SETTLED.has(entry.trackerState ?? "");
 
+/** Whether the code host of `context` reads what a closed pull request held. */
+const canReadClosedWork = (context: PoolContext): context is ClosedWorkContext => hasFeatures(context.codeHost, "readClosedWork");
+
+/** Whether the tracker of `context` can post a comment. */
+const canComment = (context: PoolContext): context is CommentingContext => hasFeatures(context.source, "comment");
+
+/** Whether the work of the held pull request `pull` is on record. PURE. */
+const isRecorded = (pull: Held): pull is RecordedPull => pull.record !== null;
+
 /** The pools whose sweep is running now: two refreshes that overlap must not both post a pull request's comment. */
 const sweeping = new WeakSet<PoolContext>();
 
@@ -49,7 +59,7 @@ const sweeping = new WeakSet<PoolContext>();
  * @param context the pool's context, which gives the code host, the store and the board's state folder
  */
 export async function recordClosedWork(context: PoolContext): Promise<void> {
-  if (context.codeHost.readClosedWork === undefined || sweeping.has(context)) return;
+  if (!canReadClosedWork(context) || sweeping.has(context)) return;
   sweeping.add(context);
   const swept = await attemptAsync(() => sweepHeldPulls(context));
   if (swept.ok) readAnswered(context, "closed-work");
@@ -61,11 +71,11 @@ export async function recordClosedWork(context: PoolContext): Promise<void> {
  * Post the comments still owed for held pull requests, then keep the work of the closed ones.
  * @param context the pool's context, whose store, settings and code host the sweep reads
  */
-async function sweepHeldPulls(context: PoolContext): Promise<void> {
+async function sweepHeldPulls(context: ClosedWorkContext): Promise<void> {
   const held = heldPulls(context);
   const guard = boardGuard(context.settings.stateDir, context.now);
-  const unposted = held.filter(({ key, record: kept }) => kept !== null && !isGone(guard, key)).slice(0, MAX_PER_REFRESH);
-  for (const pull of unposted) await post(context, pull, pull.record!);
+  const unposted = held.filter(isRecorded).filter(({ key }) => !isGone(guard, key)).slice(0, MAX_PER_REFRESH);
+  for (const pull of unposted) await post(context, pull, pull.record);
   const closed = await closedAmong(context, held.filter(({ record: kept }) => kept === null));
   for (const pull of closed.slice(0, MAX_PER_REFRESH)) await keepClosedWork(context, pull);
 }
@@ -97,7 +107,7 @@ async function closedAmong(context: PoolContext, held: readonly Held[]): Promise
  * @param record the record whose comment is posted
  */
 async function post(context: PoolContext, held: Held, record: ClosedWorkRecord): Promise<void> {
-  if (context.source.comment === undefined) return;
+  if (!canComment(context)) return;
   if (await isCommentPosted(context, held, record)) writeRecord(context, held, { ...record, posted: true });
 }
 
@@ -107,9 +117,9 @@ async function post(context: PoolContext, held: Held, record: ClosedWorkRecord):
  * @param held the pull request, with its ticket's key
  * @param record the record whose comment is posted
  */
-async function isCommentPosted(context: PoolContext, held: Held, record: ClosedWorkRecord): Promise<boolean> {
+async function isCommentPosted(context: CommentingContext, held: Held, record: ClosedWorkRecord): Promise<boolean> {
   try {
-    const posted = await postOnTicket(boardGuard(context.settings.stateDir, context.now), held.key, () => context.source.comment!(held.key, commentOf(record)));
+    const posted = await postOnTicket(boardGuard(context.settings.stateDir, context.now), held.key, () => context.source.comment(held.key, commentOf(record)));
     return posted !== GONE;
   } catch (error) {
     log(errorLine(`${held.key}: the work of closed pull request #${record.number} could not be posted as a comment, and is posted again at the next refresh: ${messageOf(error)}`, { code: "tracker-comment-failed", ticket: held.key }));
@@ -137,14 +147,14 @@ function writeRecord(context: PoolContext, { key, url }: Held, record: ClosedWor
  * @param context the pool's context, which gives the code host and the ticket's folder
  * @param held the closed pull request, with its ticket's key
  */
-async function keepClosedWork(context: PoolContext, held: Held): Promise<void> {
+async function keepClosedWork(context: ClosedWorkContext, held: Held): Promise<void> {
   const { key, url } = held;
   const work = await readWork(context, key, url);
   if (work === null) return;
   const made = recordOf(work);
   writeRecord(context, held, made);
   log(`${key}: ${url} closed without merging; ${made.kind === "unique" ? `${made.commits.length} commit(s) are not on ${made.base}` : `everything it held is on ${made.base}`}`);
-  if (context.source.comment === undefined) log(`${key}: this tracker cannot post a comment, so the closed pull request's work is in ${filesOf(context, key, url).md} alone`);
+  if (!canComment(context)) log(`${key}: this tracker cannot post a comment, so the closed pull request's work is in ${filesOf(context, key, url).md} alone`);
   await post(context, held, made);
 }
 
@@ -154,7 +164,7 @@ async function keepClosedWork(context: PoolContext, held: Held): Promise<void> {
  * @param key the ticket's key, for the log line
  * @param url the closed pull request's address
  */
-async function readWork(context: PoolContext, key: string, url: string): Promise<ClosedWork | null> {
+async function readWork(context: ClosedWorkContext, key: string, url: string): Promise<ClosedWork | null> {
   const { work, why } = await askCodeHost(context, url);
   const read = `closed-work ${url}`;
   if (work === null) readMissed(context, { key: read, service: "github", words: `${key}: what closed pull request ${url} held could not be read, and is asked again at the next refresh: ${why}`, undone: "the work of closed pull requests is not kept" });
@@ -167,9 +177,9 @@ async function readWork(context: PoolContext, key: string, url: string): Promise
  * @param context the pool's context, which gives the code host
  * @param url the closed pull request's address
  */
-async function askCodeHost(context: PoolContext, url: string): Promise<CodeHostAnswer> {
+async function askCodeHost(context: ClosedWorkContext, url: string): Promise<CodeHostAnswer> {
   try {
-    return { work: await context.codeHost.readClosedWork!(url), why: "the code host did not answer" };
+    return { work: await context.codeHost.readClosedWork(url), why: "the code host did not answer" };
   } catch (error) {
     return { work: null, why: messageOf(error) };
   }

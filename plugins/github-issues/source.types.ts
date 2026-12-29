@@ -47,8 +47,11 @@ export type TicketReadInputs = { at: Repository; numberFor: NumberFor };
 /** One call the fake GitHub received, and whether it was made once only. */
 export type CallAttempt = { once: boolean };
 
+/** The optional operations the tests of the source call. */
+type CalledOperations = "attachPlan" | "blockers" | "comment" | "complete" | "detachPlan" | "moveToWorkingState" | "pullStates" | "readComments" | "restoreState" | "search" | "texts" | "undoAutomaticCompletion";
+
 /** The source a test reads, with the fake GitHub it talks to. */
-export type SourceWithFake = { source: TicketSource; github: ReturnType<typeof fakeGitHub> };
+export type SourceWithFake = { source: Offering<TicketSource, CalledOperations>; github: ReturnType<typeof fakeGitHub> };
 
 /** The marker a missing ticket's error carries, which the board reads to say the ticket is gone. */
 export type MissingTicketFailure = { ticketMissing?: unknown };

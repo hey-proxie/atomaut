@@ -7,7 +7,7 @@ import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, 
 import { callGitHub, fetchAllPages, PAGE_SIZE } from "./client.ts";
 import type { IssueJson, Repository } from "./index.types.ts";
 import { attachmentBody, attachmentIn, CLAIM_PREFIX, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
-import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
+import { branchOf, DONE, isOpenType, keyOf, numberOf, priorityOf } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
 import type { BlockerLink, Call, CloseEvent, IssueReader, IssueSearchPage, IssuesSource, IssuesSourceOptions, LoginReader, LookupInputs, Milestone, NumberFor, PlanTicket, Scope, TicketReadInputs, UserAnswer } from "./source.types.ts";
 
@@ -114,7 +114,7 @@ function completeOperation(scope: Scope): Required<TicketSource>["complete"] {
     const issue = await scope.issueOf(key);
     if (issue.state !== "open") return null;
     await scope.postComment(issue.number, comment);
-    await writeState(scope.at, issue, stateNamed("Done")!);
+    await writeState(scope.at, issue, DONE);
     return null;
   };
 }
@@ -383,8 +383,8 @@ function ticketReadsOf({ at, numberFor }: TicketReadInputs) {
 
 async function claimantOf(at: Repository, number: number): Promise<string | null> {
   const comments = await fetchComments(at, number);
-  const claims = comments.filter((comment) => (comment.body ?? "").startsWith(CLAIM_PREFIX));
-  return claims.length === 0 ? null : claims.at(-1)!.body!.slice(CLAIM_PREFIX.length).trim();
+  const latest = comments.map(({ body }) => body ?? "").findLast((body) => body.startsWith(CLAIM_PREFIX));
+  return latest === undefined ? null : latest.slice(CLAIM_PREFIX.length).trim();
 }
 
 function fetchByKeyOf(at: Repository, numberFor: NumberFor) {

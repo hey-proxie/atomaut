@@ -26,8 +26,8 @@ export function sizedByAsk(waiter: Waiter, look: Look, peaks: Peaks): Wanted {
 /** What `ask` is given as a whole on what `sizing` says; null for one sized by its jobs. PURE. */
 export function wholeCommand(ask: Ask, sizing: Sizing): Wanted | null {
   if (ask.single === true) return { jobs: 1, ...singleBooking(ask, sizing) };
-  if (!isTakingLearntTotal(sizing.peaks, ask)) return null;
-  const total = learntTotal(sizing.peaks, ask)!;
+  const total = isTakingLearntTotal(sizing.peaks, ask) ? learntTotal(sizing.peaks, ask) : undefined;
+  if (total === undefined) return null;
   return { jobs: jobsBeside(total, sizing), ...learntBooking(total, sizing) };
 }
 

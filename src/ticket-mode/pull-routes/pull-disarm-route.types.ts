@@ -1,5 +1,7 @@
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord, PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { Holds } from "../merge-holds/decide.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Body, PullRef, PullRouteDependencies } from "./index.types.ts";
@@ -19,8 +21,11 @@ export type Disarmed = Readonly<{ url: string; head: string; queued: boolean; ar
 /** What a disarm that had nothing to do answers: a hand hold is on it, whole. */
 export type AlreadyDisarmed = Readonly<{ url: string; already: true }>;
 
+/** A code host that can hold a pull request out of the merge queue, and read it. */
+export type HoldingHost = Offering<CodeHost, "readPullRecord" | "holdFromQueue">;
+
 /** Everything a disarm has read, on a board that can make one. */
-export type Disarming = Readonly<{ dependencies: PullDisarmDependencies & Required<Pick<PullDisarmDependencies, "stateDir" | "queue">>; body: Body; pull: PullRef; record: PullRecord; held: Holds }>;
+export type Disarming = Readonly<{ dependencies: PullDisarmDependencies & Required<Pick<PullDisarmDependencies, "stateDir" | "queue">> & Readonly<{ codeHost: HoldingHost }>; body: Body; pull: PullRef; record: PullRecord; held: Holds }>;
 
 /** The record of holds, or why it cannot be read. */
 export type HeldRead = Readonly<{ held: Holds }> | Readonly<{ error: string }>;

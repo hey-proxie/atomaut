@@ -14,6 +14,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attempt } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { readKept, writeKept } from "../../lib/state-files/kept-writes.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
@@ -64,7 +65,7 @@ export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => newest
 function newestCommands(peaks: Peaks): Peaks {
   const commands = Object.keys(peaks).filter((key) => key.startsWith(LEARNT_PREFIX));
   if (commands.length <= COMMANDS_KEPT) return peaks;
-  const newestOf = (key: string): number => peaks[key].at(-1)!.at;
+  const newestOf = (key: string): number => present(peaks[key].at(-1), "the newest peak of a command").at;
   const dropped = new Set(commands.toSorted((a, b) => newestOf(a) - newestOf(b)).slice(0, commands.length - COMMANDS_KEPT));
   return Object.fromEntries(Object.entries(peaks).filter(([key]) => !dropped.has(key)));
 }

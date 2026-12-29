@@ -3,6 +3,7 @@
  * and none is stopped. It also notes how long each run of the tests waited, and which ran beside more copies than cores.
  */
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
+import { present } from "../lib/present.ts";
 import type { Ending, Look } from "./copy-use.types.ts";
 import type { Crowding, Leave, RunWait, ScopeWatch, WatchSetup } from "./copy-watch.types.ts";
 import type { Cover } from "./held-cores.types.ts";
@@ -54,7 +55,7 @@ export class CopyWatch implements ScopeWatch {
 
   /** Whether a further copy may go on: the copies wait, and no more run than may. */
   isWanted(): boolean {
-    return this.#isWaiting() && this.#team!.live() <= this.#mayRun;
+    return this.#isWaiting() && present(this.#team, "the team whose copies are watched").live() <= this.#mayRun;
   }
 
   started(scope: string, files: readonly string[]): void {

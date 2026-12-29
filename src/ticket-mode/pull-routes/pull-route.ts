@@ -2,6 +2,7 @@
 import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
@@ -14,7 +15,7 @@ import { waitSentences } from "../unacquired-jobs/words.ts";
 import type { Answer, Body, PullRef, PullResolution, PullRouteDependencies } from "./index.types.ts";
 import { closeDecisionOf } from "./pull-close-decision.ts";
 import { pullReviewRoute } from "./pull-review-route.ts";
-import type { CarryOverResult, CloseInput, CloseSaid, DescriptionRead, OpenWork, PaperworkHoldField, PullRouteRequest, RecordedHeading, ShownCounts, WaitsForRunnerField } from "./pull-route.types.ts";
+import type { CarryOverResult, CloseInput, CloseSaid, ClosingDependencies, ClosingHost, DescriptionRead, OpenWork, PaperworkHoldField, PullRouteRequest, RecordedHeading, ShownCounts, WaitsForRunnerField } from "./pull-route.types.ts";
 import { queueRunAsked } from "./queue-run.ts";
 import { oldEnough } from "./unchecked-head.ts";
 import { unqueuedRoute } from "./unqueued-route.ts";
@@ -27,6 +28,9 @@ const ADDRESS = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/;
 const OWNER_REPO = /^([\w.-]+)\/([\w.-]+)#(\d+)$/;
 const REPO_ONLY = /^([\w.-]+)#(\d+)$/;
 const FORMS = "a pull request's address (https://github.com/owner/repo/pull/5740), owner/repo#5740, or repo#5740";
+
+/** What the code host must be able to do for a close. */
+const CLOSE_FEATURES = ["readPullRecord", "readOpenWork", "closePull"] as const;
 
 /** The most characters of the decision line a close's comment quotes, and of a commit's subject in a carry-over. */
 const QUOTED_CHARS = 300;
@@ -77,9 +81,21 @@ export async function pullRoute(dependencies: PullRouteDependencies, method: str
  * @param body the request's body, as parsed
  */
 async function closeSalvaged(dependencies: PullRouteDependencies, body: Body): Promise<Answer> {
-  const refusal = closeRequestRefusal(dependencies, body);
+  const refusal = closeRequestRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
-  const key = body.key as string;
+  const { codeHost, source } = dependencies;
+  if (!hasFeatures(codeHost, ...CLOSE_FEATURES)) return refuse(400, cannotClose(codeHost));
+  if (source.updateTicketText === undefined) return refuse(400, "this instance's tracker cannot edit a ticket's text, so the carry-over cannot be recorded: nothing was closed");
+  return closeNamed({ ...dependencies, codeHost }, body, body.key as string);
+}
+
+/**
+ * The close of the pull request `body` names, for the ticket `key`, once the request and the operations it needs are checked.
+ * @param dependencies what the routes read and write through, with a code host that can close
+ * @param body the request's body, as parsed
+ * @param key the ticket's key
+ */
+async function closeNamed(dependencies: ClosingDependencies, body: Body, key: string): Promise<Answer> {
   const named = await resolved(dependencies, body.pull);
   if ("error" in named) return refuse(400, named.error);
   const successor = await successorOf(dependencies, body.successor);
@@ -123,9 +139,9 @@ async function recordCarryOver(input: CloseInput): Promise<Answer | CarryOverRes
   return { work: held.work, heading };
 }
 
-async function closeOnHost(codeHost: CodeHost, pull: PullRef, said: CloseSaid): Promise<Answer | null> {
+async function closeOnHost(codeHost: ClosingHost, pull: PullRef, said: CloseSaid): Promise<Answer | null> {
   try {
-    await codeHost.closePull!(pull.url, closeComment(said));
+    await codeHost.closePull(pull.url, closeComment(said));
     return null;
   } catch (error) {
     return refuse(502, `the carry-over was recorded in ${said.key}'s Decisions under "${said.heading}", but the code host did not close ${pull.short}: ${firstLine(error)}`);
@@ -221,19 +237,23 @@ function quotedDecision(line: string): string {
 }
 
 /**
- * Why a close request is refused before anything is read: `confirm`, `who`, the key, and the operations the code host and tracker must have. Null when none.
- * @param dependencies what the routes read and write through
+ * Why a close request is refused before anything is read: `confirm`, `who` and the key. Null when none. PURE.
  * @param body the request's body, as parsed
  */
-function closeRequestRefusal(dependencies: PullRouteDependencies, body: Body): string | null {
+function closeRequestRefusal(body: Body): string | null {
   const refusal = commonRefusal(body, "closing a pull request");
   if (refusal !== null) return refusal;
   if (typeof body.key !== "string" || !TICKET_KEY.test(body.key)) return "key must be the ticket's key, such as A11-477, whose Decisions hold the decision to close";
-  const missing = [dependencies.codeHost.readPullRecord === undefined ? "readPullRecord" : null, dependencies.codeHost.readOpenWork === undefined ? "readOpenWork" : null, dependencies.codeHost.closePull === undefined ? "closePull" : null]
-    .filter((name): name is string => name !== null);
-  if (missing.length > 0) return `this instance's code host cannot ${missing.join(", ")} (code host contract 4.4): nothing was recorded or closed`;
-  if (dependencies.source.updateTicketText === undefined) return "this instance's tracker cannot edit a ticket's text, so the carry-over cannot be recorded: nothing was closed";
   return null;
+}
+
+/**
+ * The refusal that names the operations of a close that `codeHost` lacks. PURE.
+ * @param codeHost a code host that cannot close a pull request
+ */
+function cannotClose(codeHost: CodeHost): string {
+  const missing = CLOSE_FEATURES.filter((name) => codeHost[name] === undefined);
+  return `this instance's code host cannot ${missing.join(", ")} (code host contract 4.4): nothing was recorded or closed`;
 }
 
 /**
@@ -256,11 +276,11 @@ export async function descriptionOf(source: TicketSource, key: string, then = "n
  * @param codeHost the code host the pull request is read through
  * @param pull the pull request to read
  */
-async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<OpenWork | Answer> {
-  const record = await codeHost.readPullRecord!(pull.url);
+async function openWorkOf(codeHost: ClosingHost, pull: PullRef): Promise<OpenWork | Answer> {
+  const record = await codeHost.readPullRecord(pull.url);
   if (record === null) return refuse(503, `could not read ${pull.short} from the code host: nothing was recorded or closed`);
   if (record.state !== "open") return refuse(409, `${pull.short} is already ${record.state}: nothing was recorded or closed`);
-  const work = await codeHost.readOpenWork!(pull.url);
+  const work = await codeHost.readOpenWork(pull.url);
   return work === null ? refuse(503, `could not list what ${pull.short} holds: nothing was recorded or closed`) : { work };
 }
 

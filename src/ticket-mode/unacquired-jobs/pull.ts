@@ -81,9 +81,9 @@ function runsOfPull(context: LookContext, url: string, read: PullFeedback): Read
 /** Add the check at `detailsUrl` to its run among `runs`, when it names one. */
 function addAddress(runs: Map<string, SeenRun>, detailsUrl: string | null): void {
   const run = runOf(detailsUrl);
-  if (run === null) return;
+  if (run === null || detailsUrl === null) return;
   const key = recordKey(run.repository, run.runId);
-  runs.set(key, { ...run, addresses: [...(runs.get(key)?.addresses ?? []), detailsUrl!] });
+  runs.set(key, { ...run, addresses: [...(runs.get(key)?.addresses ?? []), detailsUrl] });
 }
 
 /** `read` without the checks `hidden` names, by run: a required one taken out is pending, so it never reads as passed. */

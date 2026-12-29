@@ -1,4 +1,5 @@
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import type { MemoryCommit, MemoryRepositoryState, RuleRepository } from "./row-claim-stale-rule-memory.types.ts";
 
 const made = { count: 0 };
@@ -25,7 +26,7 @@ export function memoryRuleRepository(): RuleRepository {
 
 function commitOn(state: MemoryRepositoryState, path: string, text: string): string {
   const { commits } = state;
-  const parent = state.head === null ? null : commits.get(state.head)!;
+  const parent = state.head === null ? null : present(commits.get(state.head), "the commit the head is at");
   const sha = String(state.commits.size + 1).padStart(40, "0");
   state.commits.set(sha, { sha, parent, files: new Map([...(parent?.files ?? []), [path, text]]) });
   Object.assign(state, { head: sha });

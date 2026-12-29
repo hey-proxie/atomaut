@@ -18,6 +18,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Ticket,TicketText } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
@@ -51,7 +52,7 @@ import { saveFindings } from "./findings-file.ts";
 import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
 import { doesFollowDecisions, doesHoldSessionDecisions, followDecisionsOf, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
-import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, Staleness, StaleReason, UndeclaredPull } from "./pool-ticket-text.types.ts";
+import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, ReplanningContext, Staleness, StaleReason, UndeclaredPull } from "./pool-ticket-text.types.ts";
 export { isPlanUnreadable, planDecisions, planFiles, plannedAgainstIn, planStepSection, planTexts, planUnreadableWords } from "./plan-file-reading.ts";
 
 /**
@@ -65,8 +66,10 @@ export const findingsOf = (entry: Pick<Entry, "learned">): Finding[] =>
  * The pull requests the run has learned from that its stamped plan does not name: a plan written before the merge cannot say how each finding applies. PURE.
  * @param entry the queued run
  */
-export const unnamedFindings = (entry: Pick<Entry, "learned" | "plannedAgainst">): string[] =>
-  entry.plannedAgainst === undefined ? [] : Object.keys(entry.learned ?? {}).filter((url) => !entry.plannedAgainst!.named.includes(url));
+export const unnamedFindings = (entry: Pick<Entry, "learned" | "plannedAgainst">): string[] => {
+  const { plannedAgainst } = entry;
+  return plannedAgainst === undefined ? [] : Object.keys(entry.learned ?? {}).filter((url) => !plannedAgainst.named.includes(url));
+};
 
 /**
  * Give each queued run the findings of its blockers' merged pull requests (A11-167): for each merged pull request a run has not learned from, the code host is asked what it found, the answer is saved
@@ -202,7 +205,7 @@ const changeOf = (context: PoolContext, from: string, to: string): TicketChange 
  * Whether this machine can write a stale plan again: it has a planner, and the tracker detaches a plan.
  * @param context the pool's context
  */
-const canReplan = (context: PoolContext): boolean => context.settings.planner !== null && context.source.detachPlan !== undefined;
+const canReplan = (context: PoolContext): context is ReplanningContext => context.settings.planner !== null && hasFeatures(context.source, "detachPlan");
 
 /** Whether the reviewer waits on the ticket's Decisions for the head `read` found: it blocked it, or asks a decision on it (HEY-82), posted or not. PURE. */
 const isAwaitingDecisions = (read: PullRead | undefined): boolean => read?.verdict === "changes requested" || read?.verdict === "needs a decision" || read?.decision !== undefined;
@@ -404,19 +407,19 @@ async function promptChange({ context, entry, before, read }: PromptChange): Pro
  * @param fresh the ticket as it reads now
  */
 export async function replanStale(context: PoolContext, entry: Entry, fresh: Ticket): Promise<Entry> {
-  const { store } = context;
-  const moved = canReplan(context) && !doesResumeStoppedSession(entry) ? await movesNow(context, entry) : [];
+  if (!canReplan(context)) return entry;
+  const moved = doesResumeStoppedSession(entry) ? [] : await movesNow(context, entry);
   const stamp = entry.plannedAgainst ?? (await stampForMoves(context, entry, moved));
-  const why = canReplan(context) ? staleReason(entry, fresh, { records: boardRecordsOf(store.get(), entry.ticket.key), moved }) : null;
+  const why = staleReason(entry, fresh, { records: boardRecordsOf(context.store.get(), entry.ticket.key), moved });
   if (stamp === undefined || why === null) return entry;
   const copies = await copyAndDetachPlan(context, entry, stamp);
   const change = why === "description" ? changeOf(context, stamp.description, fresh.description) : undefined;
   update(context, (queue) => replan(queue, entry.ticket.key, { plan: entry.plannedWith ?? { model: entry.model, effort: entry.effort }, previous: copies, change, moved, now: context.now() }));
   log(`${entry.ticket.key}: its plan is stale (${STALE_WORDS[why]}), so it is planned again before it starts`);
-  return store.get().entries.find((candidate) => candidate.ticket.key === entry.ticket.key) ?? entry;
+  return context.store.get().entries.find((candidate) => candidate.ticket.key === entry.ticket.key) ?? entry;
 }
 
-async function copyAndDetachPlan(context: PoolContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
+async function copyAndDetachPlan(context: ReplanningContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
   try {
     const copies = await copyThenDetach(context, entry, stamp);
     return copies;
@@ -431,11 +434,11 @@ async function copyAndDetachPlan(context: PoolContext, entry: Entry, stamp: Plan
  * @param entry the queued run
  * @param stamp the plan's stamp, which lists the files the plan was attached as
  */
-async function copyThenDetach(context: PoolContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
+async function copyThenDetach(context: ReplanningContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
   const { settings, source } = context;
   const copies = await copyPreviousPlan(context, entry.ticket, stamp.files);
   const isPlan = (title: string): boolean => settings.plan !== null && new RegExp(settings.plan).test(title);
-  await source.detachPlan!(entry.ticket.key, [...stamp.files.filter((title) => !isPlan(title)), ...stamp.files.filter(isPlan)]);
+  await source.detachPlan(entry.ticket.key, [...stamp.files.filter((title) => !isPlan(title)), ...stamp.files.filter(isPlan)]);
   return copies;
 }
 

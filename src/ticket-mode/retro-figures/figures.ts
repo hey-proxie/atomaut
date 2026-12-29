@@ -52,9 +52,9 @@ const isWithin = (at: number, { since, until }: Window): boolean => at >= since 
 /** The figures of each repository of `samples` in the period of `windows`, beside the one before where `isCovered`. PURE. */
 function timeOf(samples: readonly Sample[], windows: Windows, isCovered: IsCovered): RetroAnswer["time"] {
   const inEither = Map.groupBy(samples.filter(({ at }) => isWithin(at, windows.window) || isWithin(at, windows.before)), ({ repository }) => repository);
-  const named = inEither.keys().toArray().toSorted((one, two) => one.localeCompare(two));
-  return named.flatMap((repository) => {
-    const figures = figuresOf(inEither.get(repository)!, windows, isCovered);
+  const named = inEither.entries().toArray().toSorted(([one], [two]) => one.localeCompare(two));
+  return named.flatMap(([repository, own]) => {
+    const figures = figuresOf(own, windows, isCovered);
     return figures.length === 0 ? [] : { repository, figures };
   });
 }

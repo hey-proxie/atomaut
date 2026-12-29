@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { holdersIn, lockFileOf, SLOT_COUNT } from "../../suite-slots/suite-slot-record.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
 import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
@@ -37,7 +38,9 @@ test("a holder with no lease is named, and one inside a live budget run is not",
   await hold(directory, "plain");
   await hold(directory, "leased", `${process.pid}:check:changed`);
   assert.deepEqual(namedIn(directory), [unleased("plain")]);
-  assert.deepEqual(liveDependencies(environment(directory)).unleasedHolders!().map((holder) => holder.label), ["ticket HEY-TEST · plain"]);
+  const live = liveDependencies(environment(directory));
+  assert.ok(hasFeatures(live, "unleasedHolders"));
+  assert.deepEqual(live.unleasedHolders().map((holder) => holder.label), ["ticket HEY-TEST · plain"]);
 });
 
 test("a holder whose budget run has ended has no lease", SKIP, async () => {

@@ -114,7 +114,10 @@ function namedSamples(sample: MakeSample, figure: NamedFigure, earlier: readonly
 /** The `values` of each name, put together by `add`. PURE. */
 function totals(values: readonly Named[], add: NamedFigure["add"]): Map<string, number> {
   const all = new Map<string, number>();
-  for (const { name, value } of values) all.set(name, all.has(name) ? add(all.get(name)!, value) : value);
+  for (const { name, value } of values) {
+    const held = all.get(name);
+    all.set(name, held === undefined ? value : add(held, value));
+  }
   return all;
 }
 

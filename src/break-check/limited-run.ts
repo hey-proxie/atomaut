@@ -6,6 +6,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { attemptAsync } from "../lib/attempt.ts";
+import { present } from "../lib/present.ts";
 import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { YIELDING_PROPERTIES } from "../ticket-mode/jobserver/yielding.ts";
@@ -31,21 +32,22 @@ async function runWatched(run: LimitedRun): Promise<LimitedEnd> {
   const child = started(run.command, run);
   const output = keptOutput(child);
   const [ended, stopped] = await Promise.all([exitOf(child), watched(run, child, Date.now())]);
-  killIfRunning(-child.pid!);
+  killIfRunning(-present(child.pid, "the process id of the ended command"));
   return { stopped, code: ended.code, output: await output() };
 }
 
-/** Look at `child`, started `since`, until it ends or passes a limit of `run`, and then kill it. */
+/** Look at `child`, started `since`, until it ends or passes a limit of `run`, and then kill it. A command that could not start has no process to look at: `exitOf` rejects for it. */
 async function watched(run: LimitedRun, child: ChildProcess, since: number): Promise<Stop | null> {
-  while (child.exitCode === null && child.signalCode === null) {
-    const stopped = await overLimit(run, child.pid!, since);
-    if (stopped !== null) return killed(child, stopped);
+  const { pid } = child;
+  while (pid !== undefined && child.exitCode === null && child.signalCode === null) {
+    const stopped = await overLimit(run, pid, since);
+    if (stopped !== null) return killed(pid, stopped);
   }
   return null;
 }
 
-async function killed(child: ChildProcess, why: Stop): Promise<Stop> {
-  await killTree(child.pid!);
+async function killed(pid: number, why: Stop): Promise<Stop> {
+  await killTree(pid);
   return why;
 }
 
@@ -86,7 +88,7 @@ async function exitUnder(signal: AbortSignal, child: ChildProcess, abort: OnAbor
 
 /** Kill `child`, which started the command of a run, and its scope `name`, through the run's `control`. */
 function killScoped({ control }: LimitedRun, name: string, child: ChildProcess): void {
-  killIfRunning(-child.pid!);
+  if (child.pid !== undefined) killIfRunning(-child.pid);
   void killScope(control, name);
 }
 

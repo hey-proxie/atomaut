@@ -12,6 +12,7 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import type { SpawnHelper } from "./tracker-writer-spawn-guard.types.ts";
 
 afterEach(() => forgetActivation());
@@ -62,6 +63,8 @@ test("#1053 (A11-160, step 8): board-data.ts's `gh` hands the code host's runner
   assert.equal(asked[0].maxBuffer, 32 * 1024 * 1024);
   assert.deepEqual(ran, [["issue", "list"]]);
   assert.equal(typeof asked[0].guard, "function", "the leak guard is handed to the runner");
-  assert.throws(() => asked[0].guard!(PROBE_ARGV), /REFUSING/, "and it refuses a leaking argv");
-  assert.doesNotThrow(() => asked[0].guard!(["issue", "list", "--repo", "a/b"]), "POSITIVE CONTROL: a clean argv passes the same guard");
+  const [request] = asked;
+  assert.ok(hasFeatures(request, "guard"));
+  assert.throws(() => request.guard(PROBE_ARGV), /REFUSING/, "and it refuses a leaking argv");
+  assert.doesNotThrow(() => request.guard(["issue", "list", "--repo", "a/b"]), "POSITIVE CONTROL: a clean argv passes the same guard");
 });

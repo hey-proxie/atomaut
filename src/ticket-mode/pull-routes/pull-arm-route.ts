@@ -25,6 +25,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isPending, isRed } from "../../mcp/check-state.ts";
 import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
@@ -37,7 +38,7 @@ import { REFUSAL_JOB } from "../pool-reviewers/held-review-checks.ts";
 import { reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import type { Answer, Body, HeadingField, PullRef, PullRouteDependencies } from "./index.types.ts";
-import type { AlreadyArmed, AlreadyFound, Approval, Armed, Arming, ConditionsInput, ConditionsMet, ConditionsRefused, ConditionsWaiting, DecisionOptions, HandHeld, HandHoldEnded, NamedItem, NamedPull, PullArmDependencies, PullArmRequest, ReviewVerdict, Unmet, UrlHead, Waiting } from "./pull-arm-route.types.ts";
+import type { AlreadyArmed, AlreadyFound, Approval, Armed, Arming, ArmingDependencies, ArmingHost, ConditionsInput, ConditionsMet, ConditionsRefused, ConditionsWaiting, DecisionOptions, HandHeld, HandHoldEnded, NamedItem, NamedPull, PullArmDependencies, PullArmRequest, ReviewVerdict, Unmet, UrlHead, Waiting } from "./pull-arm-route.types.ts";
 import { descriptionOf, resolved } from "./pull-route.ts";
 
 
@@ -53,6 +54,8 @@ const BOARD_HOLD_LABEL = `${HOLD_PREFIX}${BOARD_HOLDER}`;
 
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
 const NOTHING_DONE = "nothing was recorded or dispatched";
+/** What the code host must be able to do for an arm. */
+const ARM_FEATURES = ["readPullRecord", "stackMergeFactsOf", "requestStackMerge"] as const;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 const short = (sha: string): string => sha.slice(0, 7);
@@ -70,8 +73,16 @@ export async function pullArmRoute(dependencies: PullArmDependencies, request: P
 
 /** The arm `body` asks for, over `dependencies`, up to the read of the pull request: see the module's header. */
 async function armPull(dependencies: PullArmDependencies, body: Body): Promise<Answer> {
-  const refusal = armRequestRefusal(dependencies, body);
+  const refusal = armRequestRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
+  const { codeHost, source } = dependencies;
+  if (!hasFeatures(codeHost, ...ARM_FEATURES)) return refuse(400, cannotArm(codeHost));
+  if (source.updateTicketText === undefined) return refuse(400, `this instance's tracker cannot edit a ticket's text, so the decision cannot be recorded: ${NOTHING_DONE}`);
+  return armNamed({ ...dependencies, codeHost }, body);
+}
+
+/** The arm of the pull request `body` names, over `dependencies`, once the request and the operations it needs are checked. */
+async function armNamed(dependencies: ArmingDependencies, body: Body): Promise<Answer> {
   const named = await resolved(dependencies, body.pull);
   if ("error" in named) return refuse(400, named.error);
   const key = body.key as string;
@@ -80,13 +91,13 @@ async function armPull(dependencies: PullArmDependencies, body: Body): Promise<A
 }
 
 /** The arm `named` asks for (its pull request, for its ticket's key), over `dependencies`, from the read of the pull request on: already done, refused, or recorded and asked, with `body`'s `who` heading the decision. */
-async function armRead(dependencies: PullArmDependencies, named: NamedPull, body: Body): Promise<Answer> {
+async function armRead(dependencies: ArmingDependencies, named: NamedPull, body: Body): Promise<Answer> {
   const { key, pull } = named;
-  const record = await dependencies.codeHost.readPullRecord!(pull.url);
+  const record = await dependencies.codeHost.readPullRecord(pull.url);
   if (record === null) return refuse(503, `could not read ${pull.short} from the code host: ${NOTHING_DONE}`);
   const byHand = handHeldOf(dependencies, pull.url);
   const already = alreadyOf(record);
-  if (already !== null) return alreadyAnswer(dependencies.codeHost, { key, pull, already, byHand, head: record.head });
+  if (already !== null) return alreadyAnswer({ key, pull, already, byHand, head: record.head });
   const checked = await conditionsOf(dependencies.codeHost, pull, { record, byHand, asked: askRefusalOf(dependencies, pull.url) });
   if ("status" in checked) return refuse(checked.status, checked.error);
   if ("waitsFor" in checked) return recordThenEnd(dependencies, { key, pull, record, ...checked }, body);
@@ -95,9 +106,9 @@ async function armRead(dependencies: PullArmDependencies, named: NamedPull, body
 
 /** Why an ask holds the pull request at `url`, by the queue and the record now, so one declared since the last pass counts too; null when none does, or the board serves no `queue` and `stateDir`, or its `codeHost` can hold nothing. */
 function askRefusalOf({ stateDir, queue, codeHost }: PullArmDependencies, url: string): string | null {
-  if (stateDir === undefined || queue === undefined || codeHost.holdFromQueue === undefined) return null;
+  if (stateDir === undefined || queue === undefined || !hasFeatures(codeHost, "holdFromQueue")) return null;
   const held = recordedHolds(stateDir);
-  return held === null ? null : askLineOf({ stateDir, queue, held }, url);
+  return held === null ? null : askLineOf({ stateDir, queue, held, codeHost }, url);
 }
 
 /** {@link askRefusalOf} of `url` over the record `held` of `stateDir` and `queue`: the ask's line, or that the session's answers cannot be read. */
@@ -113,17 +124,17 @@ function askLineOf({ stateDir, queue, held }: HandHeld, url: string): string | n
 
 /** The hand hold on the pull request at `url` that can be ended: null when there is none, or the board has no `stateDir`, `queue` or `codeHost` operation to end one with. */
 function handHeldOf({ stateDir, queue, codeHost }: PullArmDependencies, url: string): HandHeld | null {
-  if (stateDir === undefined || queue === undefined || codeHost.holdFromQueue === undefined) return null;
+  if (stateDir === undefined || queue === undefined || !hasFeatures(codeHost, "holdFromQueue")) return null;
   const held = recordedHolds(stateDir);
-  return held?.[url]?.byHand === undefined ? null : { stateDir, queue, held };
+  return held?.[url]?.byHand === undefined ? null : { stateDir, queue, held, codeHost };
 }
 
-/** The answer for the pull request `found` that there is nothing to ask for, its hand hold ended first through `codeHost` unless it merged. */
-async function alreadyAnswer(codeHost: CodeHost, found: AlreadyFound): Promise<Answer> {
+/** The answer for the pull request `found` that there is nothing to ask for, its hand hold ended first unless it merged. */
+async function alreadyAnswer(found: AlreadyFound): Promise<Answer> {
   const { key, pull, already, byHand } = found;
   const answer: AlreadyArmed = { url: pull.url, key, already };
   if (byHand === null || already === "merged") return [200, answer];
-  const failure = await endHandHold(codeHost, byHand, { url: pull.url, head: found.head });
+  const failure = await endHandHold(byHand, { url: pull.url, head: found.head });
   if (failure !== null) return refuse(502, `${pull.short} is already ${already}, but the hold disarm placed could not be ended: ${failure}`);
   return [200, { ...answer, handHoldEnded: true } satisfies AlreadyArmed];
 }
@@ -140,7 +151,7 @@ async function recordThenEnd(dependencies: PullRouteDependencies, waiting: Waiti
   const now = unchangedHoldOf(byHand, pull.url);
   if (typeof now === "string") return stillHeldRefusal(waiting, heading, now);
   const stillHeld = stillHeldOf(waiting, now);
-  const failure = await endHandHold(dependencies.codeHost, now, { url: pull.url, head: record.head });
+  const failure = await endHandHold(now, { url: pull.url, head: record.head });
   if (failure !== null) return stillHeldRefusal(waiting, heading, failure);
   return [200, { url: pull.url, key, heading, head: record.head, handHoldEnded: true, waitsFor, stillHeld } satisfies HandHoldEnded];
 }
@@ -166,14 +177,14 @@ function unchangedHoldOf(seen: HandHeld, url: string): HandHeld | string {
   return { ...seen, held };
 }
 
-/** The hand hold on `url`, whose head is `head`, ended: the label lifted through `codeHost` and the record dropped, or, when something else wants the label, only `byHand` dropped. Why the host did not lift it, else null. */
-async function endHandHold(codeHost: CodeHost, byHand: HandHeld, { url, head }: UrlHead): Promise<string | null> {
+/** The hand hold on `url`, whose head is `head`, ended: the label lifted through its code host and the record dropped, or, when something else wants the label, only `byHand` dropped. Why the host did not lift it, else null. */
+async function endHandHold(byHand: HandHeld, { url, head }: UrlHead): Promise<string | null> {
   const { stateDir } = byHand;
   if (otherHolderOf(byHand, url, head) !== null) {
     amendHolds(stateDir, (holds) => (holds[url] === undefined ? holds : { ...holds, [url]: withoutKeys(holds[url], "byHand") }));
     return null;
   }
-  const failure = await liftRefusalOf(codeHost, url);
+  const failure = await liftRefusalOf(byHand, url);
   if (failure === null) amendHolds(stateDir, (holds) => lifted(holds, url, byHand.held));
   return failure;
 }
@@ -206,56 +217,58 @@ function otherHolderOf({ queue, held, stateDir }: HandHeld, url: string, head: s
   return `a round of ${other.key} has not answered`;
 }
 
-/** Why `codeHost` did not take `hold:board` off the pull request at `url`, or null once it has. */
-async function liftRefusalOf(codeHost: CodeHost, url: string): Promise<string | null> {
+/** Why `codeHost`, the one the hand hold is on, did not take `hold:board` off the pull request at `url`, or null once it has. */
+async function liftRefusalOf({ codeHost }: HandHeld, url: string): Promise<string | null> {
   try {
-    return (await codeHost.holdFromQueue!(url, false)) ? null : `${BOARD_HOLD_LABEL} is still on it on the read back`;
+    return (await codeHost.holdFromQueue(url, false)) ? null : `${BOARD_HOLD_LABEL} is still on it on the read back`;
   } catch (error) {
     return firstLine(error);
   }
 }
 
 /** The decision on `arming` recorded in its ticket's Decisions over `dependencies`, headed by `body`'s `who`, then the arm bot asked: what the decision route refused, else what {@link askArmBot} answers. */
-async function recordThenAsk(dependencies: PullRouteDependencies, arming: Arming, body: Body): Promise<Answer> {
+async function recordThenAsk(dependencies: ArmingDependencies, arming: Arming, body: Body): Promise<Answer> {
   const text = decisionText(arming.record, arming.facts, { approval: arming.approval, endsHandHold: arming.byHand !== null });
   const [status, written] = await recordDecision(dependencies, arming.key, { text, ...whoOf(body), recordOnly: true });
   if (status !== 200) return [status, written];
   const { heading } = written as HeadingField;
-  const held = arming.byHand === null ? null : await endUnchangedHold(dependencies.codeHost, arming.byHand, arming);
+  const held = arming.byHand === null ? null : await endUnchangedHold(arming.byHand, arming);
   if (held !== null) return stillHeldRefusal(arming, heading, held);
   return askArmBot(dependencies.codeHost, arming, heading);
 }
 
 /**
- * The hand hold `seen` when the conditions of the arm of `pull` were checked, ended through `codeHost`: left, with why, when it was disarmed again or something else came to hold it while the decision was written. `record` gives the head.
+ * The hand hold `seen` when the conditions of the arm of `pull` were checked, ended: left, with why, when it was disarmed again or something else came to hold it while the decision was written. `record` gives the head.
  */
-async function endUnchangedHold(codeHost: CodeHost, seen: HandHeld, { pull, record }: Arming): Promise<string | null> {
+async function endUnchangedHold(seen: HandHeld, { pull, record }: Arming): Promise<string | null> {
   const now = unchangedHoldOf(seen, pull.url);
   if (typeof now === "string") return now;
-  return otherHolderOf(now, pull.url, record.head) ?? endHandHold(codeHost, now, { url: pull.url, head: record.head });
+  return otherHolderOf(now, pull.url, record.head) ?? endHandHold(now, { url: pull.url, head: record.head });
 }
 
 /** The arm bot asked through `codeHost` for `arming`, whose decision stands under `heading`: what was done, or a 502 that says the decision was recorded. */
-async function askArmBot(codeHost: CodeHost, arming: Arming, heading: string): Promise<Answer> {
+async function askArmBot(codeHost: ArmingHost, arming: Arming, heading: string): Promise<Answer> {
   const { key, pull, record, facts, approval } = arming;
   try {
-    await codeHost.requestStackMerge!({ repo: pull.repository, number: pull.number });
+    await codeHost.requestStackMerge({ repo: pull.repository, number: pull.number });
     return [200, { url: pull.url, key, heading, head: record.head, stacked: facts.stacked, approval: approval.at } satisfies Armed];
   } catch (error) {
     return refuse(502, `the decision was recorded in ${key}'s Decisions under "${heading}", but the arm bot could not be asked: ${firstLine(error)}`);
   }
 }
 
-/** Why the arm `body` asks for is refused before anything is read: `confirm`, `who`, the key, and the operations `dependencies`' code host and tracker must have. Null when none. */
-function armRequestRefusal(dependencies: PullRouteDependencies, body: Body): string | null {
+/** Why the arm `body` asks for is refused before anything is read: `confirm`, `who` and the key. Null when none. PURE. */
+function armRequestRefusal(body: Body): string | null {
   const refusal = commonRefusal(body, "arming a pull request");
   if (refusal !== null) return refusal;
   if (typeof body.key !== "string" || !TICKET_KEY.test(body.key)) return "key must be the ticket's key, such as A11-506, whose Decisions receive the decision to arm";
-  const { codeHost } = dependencies;
-  const missing = (["readPullRecord", "stackMergeFactsOf", "requestStackMerge"] as const).filter((name) => codeHost[name] === undefined);
-  if (missing.length > 0) return `this instance's code host cannot ${missing.join(", ")} (code host contracts 1.16 and 4.4): ${NOTHING_DONE}`;
-  if (dependencies.source.updateTicketText === undefined) return `this instance's tracker cannot edit a ticket's text, so the decision cannot be recorded: ${NOTHING_DONE}`;
   return null;
+}
+
+/** The refusal that names the operations of an arm that `codeHost` lacks. PURE. */
+function cannotArm(codeHost: CodeHost): string {
+  const missing = ARM_FEATURES.filter((name) => codeHost[name] === undefined);
+  return `this instance's code host cannot ${missing.join(", ")} (code host contracts 1.16 and 4.4): ${NOTHING_DONE}`;
 }
 
 /** What the pull request `record` reads as already is, so there is nothing to ask: in the merge queue, merged, or armed with auto-merge; null when none. PURE. */
@@ -269,8 +282,8 @@ export function alreadyOf(record: PullRecord): AlreadyArmed["already"] | null {
  * Every condition the arm of `pull` needs, read through `codeHost` with its `record`, the hand hold `byHand` and why an ask holds it (`asked`), if either does: the stack facts and how the head is approved when all are met; else the refusal, which names every one that is not (409), or a stack read the host
  * could not make (503). Under a hand hold a head that is not approved is not refused for that, for its checks or for what else holds it: why it waits is answered instead. Nothing is written.
  */
-async function conditionsOf(codeHost: CodeHost, pull: PullRef, { record, byHand, asked }: ConditionsInput): Promise<ConditionsMet | ConditionsWaiting | ConditionsRefused> {
-  const facts = await codeHost.stackMergeFactsOf!(pull.url);
+async function conditionsOf(codeHost: ArmingHost, pull: PullRef, { record, byHand, asked }: ConditionsInput): Promise<ConditionsMet | ConditionsWaiting | ConditionsRefused> {
+  const facts = await codeHost.stackMergeFactsOf(pull.url);
   if (facts === null) return { status: 503, error: `could not read whether ${pull.short} is stacked: ${NOTHING_DONE}` };
   const approval = await approvalOf(codeHost, record);
   if (byHand !== null && "reason" in approval) return waitingConditions(pull, [openReason(record), baseReason(facts), labelsReason(record), answersReason(byHand)], { byHand, asked, waitsFor: approval.reason });

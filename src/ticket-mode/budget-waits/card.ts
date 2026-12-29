@@ -11,7 +11,7 @@ import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { askedWords, minutesWords } from "../jobserver/waiting.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { AskWaits, LaidCard, Line, QueueUpdate } from "./card.types.ts";
+import type { AskWaits, LaidCard, Line, QueueUpdate, RunAsk } from "./card.types.ts";
 
 /** What lays the lines of the asks that `waits` reads over a queue. With no reader, or nobody waiting, a queue is answered as it came. */
 export function budgetCard(waits: AskWaits | undefined): QueueUpdate {
@@ -27,9 +27,12 @@ export function budgetCard(waits: AskWaits | undefined): QueueUpdate {
 
 /** The line of each run that has a command among `waits`. PURE. */
 function linesOf(waits: readonly WaitingAsk[]): ReadonlyMap<string, Line> {
-  const inRuns = groupBy(waits.filter((ask) => ask.unit !== null), (ask) => ask.unit!);
+  const inRuns = groupBy(waits.filter(isInRun), ({ unit }) => unit);
   return new Map([...inRuns].map(([unit, asks]) => [unit, { text: textOf(asks[0], asks.length - 1), since: asks[0].since }]));
 }
+
+/** Whether `ask` was made by a run, whose unit it then names. PURE. */
+const isInRun = (ask: WaitingAsk): ask is RunAsk => ask.unit !== null;
 
 /** The line for the `first` of a run's commands that wait, and how many `more` do. PURE. */
 function textOf(first: WaitingAsk, more: number): string {
