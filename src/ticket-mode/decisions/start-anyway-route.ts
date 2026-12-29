@@ -3,7 +3,7 @@
 import { present } from "../../lib/present.ts";
 import { ANSWER_CHARS, isBadName } from "../pool/pool-answer.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { heldOverlap, startAnyway } from "../queue/queue-transitions.ts";
+import { heldOverlap, startAnywayWith } from "../queue/queue-transitions.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
 import { recordDecision } from "./decision-route.ts";
 import type { DecisionWritten } from "./decision-route.types.ts";
@@ -32,7 +32,7 @@ export async function startAnywayRoute(dependencies: StartAnywayDependencies, ke
 
 /** The overlap the queued run `key` would be started past now, by the queue of `dependencies`. THROWS the board's sentence when it may not be. */
 function overlapPassed(dependencies: StartAnywayDependencies, key: string): OverlapOverride {
-  const started = startAnyway(dependencies.queue(), key, dependencies.now()).entries.find(({ ticket }) => ticket.key === key);
+  const started = startAnywayWith(dependencies.queue(), key, { now: dependencies.now(), canUnlink: dependencies.source.unlink !== undefined }).entries.find(({ ticket }) => ticket.key === key);
   return present(started?.overlapOverride, "the overlap the run was started past");
 }
 

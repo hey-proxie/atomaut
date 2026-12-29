@@ -45,3 +45,6 @@ export type BatchPlanOptions = { repo: string | null; waitMerged?: readonly stri
 
 /** When a plan is done, and whether it ran unattended. */
 export type PlanDoneOptions = { unattended?: boolean; now?: number };
+
+/** When a run is started past its overlap, and whether the tracker can remove a relation, which a refusal offers. */
+export type StartAnywayOptions = Readonly<{ now: number; canUnlink: boolean }>;

@@ -147,3 +147,22 @@ test("HEY-248: the brief of a run let go from a wait on another ticket names the
   for (const brief of [work, round]) for (const part of said) assert.match(brief, part);
   assert.doesNotMatch(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr" }), /A wait you declared has ended/);
 });
+
+test("HEY-557: the brief of a run let go by its own deadline asks it to check what it needed, and does not send it to the Decisions", () => {
+  const released = [{ key: "A11-794", by: "deadline" as const, at: 1 }];
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr", released });
+  assert.match(work, /- A11-794: the deadline you gave has passed\./);
+  assert.match(work, /Check whether what you needed from A11-794 is there now\. Then go on, or declare a new wait with a new `until`\./);
+  assert.doesNotMatch(work, /Read the ticket's Decisions before you go on/);
+});
+
+test("HEY-557: waits ended two ways each get their own advice", () => {
+  const released = [{ key: "A11-794", by: "unlink" as const, at: 1 }, { key: "A11-800", by: "deadline" as const, at: 2 }];
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr", released });
+  assert.match(work, /Do not declare a wait on A11-794 again[^\n]*\n\nCheck whether what you needed from A11-800 is there now\./);
+});
+
+test("HEY-557: the worker's brief says its until ends a ticket wait, and that without one the wait lasts until the ticket is done", () => {
+  assert.match(briefWithOptions(), /`until` is optional here too: the one you write also ends a ticket wait, so your session is resumed once it passes although the ticket is not done, and without one a ticket wait lasts until the ticket is done/);
+});
+

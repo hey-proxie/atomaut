@@ -2,7 +2,7 @@
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { hasTicketWaitEnded, unlistedStops } from "../board-view/waits-on.ts";
 import { POLL_EVERY_MS } from "../wait-on/wait-watch.ts";
-import type { BlockerRequeueAt, BlockersRead, BlockerWait, Release, ReleasedWait, StoppedForBlocker, StoppedStatesAt } from "./queue-blocker-wait.types.ts";
+import type { BlockerRequeueAt, BlockersRead, BlockerWait, FreedKeys, MadeRelations, Release, ReleasedWait, StoppedForBlocker, StoppedRunChange, StoppedStatesAt } from "./queue-blocker-wait.types.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { replace } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
@@ -29,18 +29,49 @@ const doesIncludeKey = (keys: readonly string[] | undefined, key: string): boole
 
 /**
  * The queued stopped run of the ticket `release` names (or the run a cycle round holds back, `cycleRound.before`) no longer waits on the tickets it lists (HEY-248), or on every ticket it waits on when they are null: they leave its `keys` and are recorded in `released` with what ended the wait (`by`) and when (`now`). The record stays, even with
- * no keys left, so the run resumes its own session and is not planned again. A run's blockers are read afresh before it starts. When a decision ended the wait, each key whose relation the board made itself (`recorded`) is also broken on the
- * run's own record (`brokenBlockers`), since only a decision leaves that relation in the tracker; one a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
+ * no keys left, so the run resumes its own session and is not planned again. A run's blockers are read afresh before it starts. A released key whose relation the board made and the tracker still has is also broken on the run's own record (`brokenBlockers`): after a decision that is each
+ * key in `recorded`, since a decision removes no relation, and after a deadline each key in `unremoved` (HEY-557). An `unlink` leaves none. A relation a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
  * returned itself then. PURE.
  */
 export function releaseWait(queue: Queue, release: Release): Queue {
-  const own = queue.entries.find((entry) => isSameKey(entry.ticket.key, release.key));
+  return onStoppedRun(queue, release.key, (target) => withoutWaits(target, release));
+}
+
+/**
+ * Record on the stopped run `key` which of its keys' relations the board made (HEY-557), when it is still queued on the same stop (`at`). A key a decision released while the relation was being written is broken on the run, as {@link releaseWait} would have. PURE.
+ * @param queue the queue the stopped run is in
+ * @param key the ticket key of the stopped run
+ * @param made the stop's time, and the keys whose relation the board made
+ * @param made.at when the stop was recorded, in ms
+ * @param made.recorded the keys whose relation the board made
+ */
+export function recordRelations(queue: Queue, key: string, { at, recorded }: MadeRelations): Queue {
+  return onStoppedRun(queue, key, (target) => withRelations(target, { at, recorded }));
+}
+
+/** The queued stopped run `entry` with the relations `recorded` as made for its stop at `at`, or undefined when it is not queued on that stop. PURE. */
+function withRelations(entry: Omit<Entry, "cycleRound">, { at, recorded }: MadeRelations): Omit<Entry, "cycleRound"> | undefined {
+  const stopped = entry.stoppedForBlocker;
+  if (entry.phase !== "queued" || stopped?.at !== at) return undefined;
+  const decided = (stopped.released ?? []).filter(({ key, by }) => by === "decision" && doesIncludeKey(recorded, key));
+  const next = { ...entry, stoppedForBlocker: { ...stopped, recorded } };
+  const [first] = decided;
+  if (first === undefined) return next;
+  return { ...next, brokenBlockers: withBrokenRelations(next, { freed: decided.map(({ key }) => key), release: { key: entry.ticket.key, blockers: null, by: "decision", now: first.at } }) };
+}
+
+/** `queue` with `change` made to the run of `key`, or to the run a cycle round holds back in its place; `queue` itself when `change` answers undefined. PURE. */
+function onStoppedRun(queue: Queue, key: string, change: StoppedRunChange): Queue {
+  const own = queue.entries.find((entry) => isSameKey(entry.ticket.key, key));
   const round = own?.cycleRound;
   const target = round?.before ?? own;
-  const released = target === undefined ? undefined : withoutWaits(target, release);
-  if (own === undefined || released === undefined) return queue;
-  return replace(queue, own.ticket.key, () => (round === undefined ? released : { ...own, cycleRound: { ...round, before: released } }));
+  const changed = target === undefined ? undefined : change(target);
+  if (own === undefined || changed === undefined) return queue;
+  return replace(queue, own.ticket.key, () => (round === undefined ? changed : { ...own, cycleRound: { ...round, before: changed } }));
 }
+
+/** Why a key is broken on a run's own record, by what ended the wait. */
+const BROKEN_REASON: Readonly<Record<"decision" | "deadline", string>> = { decision: "a person's decision ended the wait", deadline: "the deadline its worker gave has passed" };
 
 /** The queued stopped run `entry` without its wait on the tickets `release` names, or undefined when it does not wait on one of them. See {@link releaseWait}. PURE. */
 function withoutWaits(entry: Entry, release: Release): Entry | undefined {
@@ -49,9 +80,18 @@ function withoutWaits(entry: Entry, release: Release): Entry | undefined {
   const freed = stopped?.keys.filter((waited) => blockers === null || blockers.some((named) => isSameKey(named, waited))) ?? [];
   if (stopped === undefined || freed.length === 0 || entry.phase !== "queued") return undefined;
   const kept = { ...stopped, keys: stopped.keys.filter((waited) => !freed.includes(waited)), released: [...(stopped.released ?? []), ...freed.map((freedKey): ReleasedWait => ({ key: freedKey, by, at: now }))] };
-  const broken = by === "decision" ? freed.filter((freedKey) => doesIncludeKey(stopped.recorded, freedKey)) : [];
-  const brokenBlockers = [...(entry.brokenBlockers ?? []).filter(({ key }) => !broken.includes(key)), ...broken.map((brokenKey) => ({ key: brokenKey, reason: "a person's decision ended the wait", since: now, by: "decision" as const }))];
+  const brokenBlockers = withBrokenRelations(entry, { freed, release });
   return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...(brokenBlockers.length > 0 && { brokenBlockers }) };
+}
+
+/** The broken blockers of the run `entry` after `release` let go of `freed`. PURE. */
+function withBrokenRelations(entry: Entry, { freed, release }: FreedKeys): NonNullable<Entry["brokenBlockers"]> {
+  const { by, now, unremoved } = release;
+  const before = entry.brokenBlockers ?? [];
+  if (by === "unlink") return before;
+  const left = by === "decision" ? entry.stoppedForBlocker?.recorded : unremoved;
+  const broken = freed.filter((freedKey) => doesIncludeKey(left, freedKey));
+  return [...before.filter(({ key }) => !broken.includes(key)), ...broken.map((key) => ({ key, reason: BROKEN_REASON[by], since: now, by }))];
 }
 
 /**
