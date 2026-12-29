@@ -1,16 +1,14 @@
 import type { claimsFromEvents } from "../claims/claim-provenance.ts";
+import type { LabelEvent } from "../claims/claim-provenance.types.ts";
 
 /** A row with a number, which the flow readings merge by. */
 export type NumberedRow = { number: number };
 
-/** The close state of an issue: its state, and when it closed (null for an open issue). */
-export type IssueCloseState = { state: string; closedAt: string | null; };
-
 /** An issue row as the flow readings count it: when it was filed, and its close state. */
-export type FlowIssueRow = IssueCloseState & { createdAt?: string; };
+export type FlowIssueRow = { state?: string; createdAt?: string } & Partial<{ closedAt: string | null }>;
 
 /** The options of the flow readings: the rows, the listing's cap and where it was read from, and the label events, or why they were not read. */
-export type FlowReadingsInput = { rows: any[]; listLimit?: number; source?: string; capped?: boolean; events: Map<number, any[]> | null; eventsError?: string; now: number; };
+export type FlowReadingsInput = { rows: FlowListedRow[]; listLimit?: number; source?: string; capped?: boolean; events: Map<number, LabelEvent[]> | null; eventsError?: string; now: number; };
 
 /** The issues filed and closed on one London day. */
 export type DayCount = { day: string; filed: number; closed: number };
@@ -26,3 +24,6 @@ export type MeasureClaimInput = { claim: ClaimOf; priorClaims: ClaimOf[]; readyA
 
 /** An open row as the age reading counts it: when it was filed, and its label names. */
 export type OpenRowAgeInput = { createdAt?: string; labelNames: string[]; };
+
+/** An issue row as the flow readings list it: its number, and its labels or their names. */
+export type FlowListedRow = FlowIssueRow & NumberedRow & { labels?: { name: string }[]; labelNames?: string[] };

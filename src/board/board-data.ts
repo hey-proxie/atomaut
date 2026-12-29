@@ -5,10 +5,12 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import type { IssueNode } from "../board-data/issue-listing.types.ts";
 import { changedFiles } from "../lib/changed-files.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
-import type { GhRun, IssuesDependencies, ListingDependencies, MergedPull } from "./board-data.types.ts";
+import { shapedItems } from "../trace/shaped.ts";
+import type { DatedPull, GhRun, IssuesDependencies, LabelledRow, ListingDependencies, MergedPull, Milestone, MilestonedRow, PullRow, TouchingPull } from "./board-data.types.ts";
 export {OUT_OF_RELEASE_LABEL} from "../project/project-vocabulary.ts";
 import path from "node:path";
 
@@ -58,8 +60,8 @@ export const META_LABEL = "meta";
  *
  * @param list the rows to test, as issues() returns them
  */
-export function outOfRelease(list: any[]) {
-  return list.filter((i: any) => labelsOf(i).includes(OUT_OF_RELEASE_LABEL));
+export function outOfRelease<Row extends LabelledRow>(list: Row[]) {
+  return list.filter((i) => labelsOf(i).includes(OUT_OF_RELEASE_LABEL));
 }
 
 /** Open rows carrying NEITHER a milestone nor `out-of-release`, the state the rule forbids.
@@ -68,12 +70,12 @@ export function outOfRelease(list: any[]) {
  * tolerating it would rebuild the disagreement this pair of functions exists to end.
  * @param list the open rows to test
  */
-export function unclassified(list: any[]) {
-  return list.filter((i: any) => !i.milestone && !labelsOf(i).includes(OUT_OF_RELEASE_LABEL));
+export function unclassified<Row extends MilestonedRow>(list: Row[]) {
+  return list.filter((i) => !i.milestone && !labelsOf(i).includes(OUT_OF_RELEASE_LABEL));
 }
 
-function labelsOf(i: any) {
-  return i.labelNames ?? i.labels?.map((label: any) => label.name) ?? [];
+function labelsOf(i: LabelledRow) {
+  return i.labelNames ?? i.labels?.map((label) => label.name) ?? [];
 }
 
 /**
@@ -86,7 +88,7 @@ function labelsOf(i: any) {
  *
  * @param list the rows to filter, as issues() returns them
  */
-export function readyRows(list: any[]) {
+export function readyRows<Row extends LabelledRow>(list: Row[]) {
   return list.filter((i) => labelsOf(i).includes(READY_LABEL));
 }
 
@@ -165,7 +167,7 @@ function reconciliationFiguresOf(merged: ReturnType<typeof prsMerged>) {
 }
 
 function distinctPullsOf(...lists: ReturnType<typeof prsMerged>[]) {
-  return new Map(lists.flat().map((pr: any) => [pr.number, pr])).values().toArray();
+  return new Map(lists.flat().map((pr) => [pr.number, pr])).values().toArray();
 }
 
 
@@ -187,15 +189,15 @@ export function prsOpened(since: string, { run }: ListingDependencies = {}) { re
  * @param since the window's start, as an ISO date/time
  * @param run the gh call, required: a defaulted one would be a live gh call from a test suite
  */
-function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: GhRun | undefined): any[] {
+function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: GhRun | undefined): PullRow[] {
   refuseWithoutRun(qualifier, run);
   const select = "number title createdAt mergedAt closedAt mergeCommit{oid} files(first:100){nodes{path additions deletions}}";
   const states = { created: ["OPEN", "CLOSED", "MERGED"], merged: ["MERGED"], closed: ["CLOSED"] } as const;
   const field = { created: "createdAt", merged: "mergedAt", closed: "closedAt" } as const;
   const from = Date.parse(since);
-  return readRowsSince({ run, ask: { kind: "pullRequests", states: states[qualifier], repo: REPO, select, since,
-    orderBy: qualifier === "created" ? "CREATED_AT" : "UPDATED_AT", maxPages: PR_WINDOW_LIMIT / sincePageSize() } })
-    .filter((pr) => Date.parse(pr[field[qualifier]]) >= from).map(asListJson);
+  const read = readRowsSince({ run, ask: { kind: "pullRequests", states: states[qualifier], repo: REPO, select, since,
+    orderBy: qualifier === "created" ? "CREATED_AT" : "UPDATED_AT", maxPages: PR_WINDOW_LIMIT / sincePageSize() } });
+  return shapedItems<PullRow>(read.map(asListJson)).filter((pr) => Date.parse(pr[field[qualifier]] ?? "") >= from);
 }
 
 function refuseWithoutRun(qualifier: "created" | "merged" | "closed", run: GhRun | undefined): asserts run is GhRun {
@@ -223,7 +225,7 @@ export function prsMerged(since: string, { run }: ListingDependencies = {}) { re
  * @param deps.run the gh listing, handed in
  */
 export function prsClosedUnmerged(since: string, { run }: ListingDependencies = {}) {
-  return prsBy("closed", since, run).filter((pr: any) => !pr.mergedAt);
+  return prsBy("closed", since, run).filter((pr) => !pr.mergedAt);
 }
 
 /**
@@ -240,10 +242,10 @@ function percentile(sortedAscending: number[], fraction: number): number | null 
  *
  * @param mergedPRs the merged pull requests
  */
-export function mergeLifetimeMinutes(mergedPRs: any[]) {
+export function mergeLifetimeMinutes(mergedPRs: DatedPull[]) {
   return mergedPRs
     .filter((pr) => pr.createdAt && pr.mergedAt)
-    .map((pr) => (Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)) / MINUTE_MS)
+    .map((pr) => (Date.parse(pr.mergedAt ?? "") - Date.parse(pr.createdAt ?? "")) / MINUTE_MS)
     .toSorted((a, b) => a - b);
 }
 
@@ -253,7 +255,7 @@ export function mergeLifetimeMinutes(mergedPRs: any[]) {
  * @param prs the pull requests, each with its changed files
  * @param limit how many files to return, five by default
  */
-export function hotspotFiles(prs: any[], limit: number = 5) {
+export function hotspotFiles(prs: TouchingPull[], limit: number = 5) {
   const touchedBy: Map<string, Set<number>> = new Map();
   for (const pr of prs) {
     const files = pr.files ?? [];
@@ -372,7 +374,7 @@ export function collect(since: string) {
   return {
     since,
     all,
-    open: countable(all.filter((i: any) => i.state === "OPEN")),
+    open: countable(all.filter((i) => i.state === "OPEN")),
     closed: closedSince(all, since),
     ...trackerFacts(since),
     foundByChairman: foundByChairman(all, new Date()),
@@ -381,7 +383,7 @@ export function collect(since: string) {
 }
 
 function closedSince(all: ReturnType<typeof issues>, since: string) {
-  return all.filter((i: any) => i.state === "CLOSED" && i.closedAt
+  return all.filter((i) => i.state === "CLOSED" && i.closedAt
     && Date.parse(i.closedAt) >= Date.parse(since));
 }
 
@@ -396,9 +398,9 @@ function trackerFacts(since: string) {
   };
 }
 
-export function milestone() {
+export function milestone(): Milestone | null {
   const all = rows().allMilestonesOf({ repo: REPO, run: gh });
-  return all.find((m: any) => m.title === MILESTONE) ?? null;
+  return all.find((m) => m.title === MILESTONE) ?? null;
 }
 
 /**
@@ -406,8 +408,8 @@ export function milestone() {
  *
  * @param list the rows to filter
  */
-export function countable(list: any[]) {
-  return list.filter((i) => !(i.labelNames ?? i.labels?.map((label: any) => label.name) ?? []).includes(META_LABEL));
+export function countable<Row extends LabelledRow>(list: Row[]) {
+  return list.filter((i) => !labelsOf(i).includes(META_LABEL));
 }
 
 /** Every issue in the repository, open and closed, or a thrown refusal that names why it could not prove the listing complete.
@@ -420,7 +422,7 @@ export function countable(list: any[]) {
  * @param deps.repo the tracker asked, owner/name, which defaults to the home tracker
  */
 export function issues({ run = gh, repo: repository = REPO }: IssuesDependencies = {}) {
-  const nodes: any[] = [];
+  const nodes: IssueNode[] = [];
   const totalCount = walkedTotalOf({ run, repo: repository, nodes });
   const numbers = new Set(nodes.map((n) => n.number));
   if (nodes.length !== totalCount || numbers.size !== nodes.length) {

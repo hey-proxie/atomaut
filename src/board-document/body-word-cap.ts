@@ -1,3 +1,6 @@
+import type { BoardData } from "../board/board-data.types.ts";
+import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
+
 /**
  * The body's word cap: the two-page limit on sections one to five, and the refusal that names what to retire when it is over.
  */
@@ -32,7 +35,7 @@ const preview = (text: string) =>
  * @param editionFacts the facts the edition is built from
  * @param md the rendered document
  */
-export function requireBodyWithinCap(editionFacts: any, md: string) {
+export function requireBodyWithinCap(editionFacts: Pick<BoardData, "achievements">, md: string) {
   const refusal = bodyCapRefusal(editionFacts, md);
   if (!refusal) return;
   console.error(refusal);
@@ -45,7 +48,7 @@ export function requireBodyWithinCap(editionFacts: any, md: string) {
  * @param editionFacts the facts the edition is built from
  * @param md the rendered document
  */
-export function bodyCapRefusal(editionFacts: any, md: string) {
+export function bodyCapRefusal(editionFacts: Pick<BoardData, "achievements">, md: string) {
   const words = wordCount(bodyOnly(md));
   if (words <= BODY_WORD_CAP) return null;
   const over = words - BODY_WORD_CAP;
@@ -60,7 +63,7 @@ export function bodyCapRefusal(editionFacts: any, md: string) {
  * The lines that say what to retire: the achievements oldest first, or where the overflow is when there are none.
  * @param achievements the achievements on the record
  */
-function achievementRefusalLines(achievements: any[]) {
+function achievementRefusalLines(achievements: RecordedAchievement[]) {
   if (achievements.length === 0) {
     return ["No achievements are recorded to retire, so the overflow is in the other sections' prose "
       + "— cut repetition or move detail to the appendix."];
@@ -73,11 +76,11 @@ function achievementRefusalLines(achievements: any[]) {
  * One line per achievement, oldest first, with its position so a reader can name it.
  * @param achievements the achievements on the record
  */
-function oldestFirstLines(achievements: any[]) {
-  const oldestFirst = achievements.toSorted((a, b) => Date.parse(a.at ?? 0) - Date.parse(b.at ?? 0));
+function oldestFirstLines(achievements: RecordedAchievement[]) {
+  const oldestFirst = achievements.toSorted((a, b) => Date.parse(a.at ?? "0") - Date.parse(b.at ?? "0"));
   return oldestFirst.map((achievement, position) => {
     const text = achievement.boardClaim ?? achievement.claim;
-    return `  [${position}] "${preview(text)}"   written ${dateLabel(achievement.at)}, ${wordCount(text)} words`;
+    return `  [${position}] "${preview(text ?? "")}"   written ${dateLabel(achievement.at)}, ${wordCount(text ?? "")} words`;
   });
 }
 

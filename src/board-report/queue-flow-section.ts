@@ -5,7 +5,7 @@ import { MEDIAN, MINUTE_MS } from "../board/board-data.ts";
 import { READY_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { AGING_DAYS, FLOW_DAYS, londonDay, YOUNG_DAYS } from "./queue-flow-readings.ts";
 import type { DayCount } from "./queue-flow-readings.types.ts";
-import type { CapNoteInput, Latency } from "./queue-flow-section.types.ts";
+import type { CapNoteInput, FlowFacts, Latency } from "./queue-flow-section.types.ts";
 
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
@@ -21,7 +21,7 @@ const LATENCY_FLOOR_NOTE = "**The row listing is at its cap, so a claim on a row
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flow(editionFacts: any, lines: string[]) {
+export function flow(editionFacts: FlowFacts, lines: string[]) {
   lines.push("", "## Queue flow", "**This report sets no threshold and proposes no ceiling.** It prints three readings so a ceiling on "
     + "open rows, if one is ever ruled, is ruled by `ceo` from two weeks of them and not from a feeling.", "");
   flowPerDay(editionFacts, lines);
@@ -33,12 +33,12 @@ export function flow(editionFacts: any, lines: string[]) {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flowAges(editionFacts: any, lines: string[]) {
+export function flowAges(editionFacts: FlowFacts, lines: string[]) {
   const { ages, now } = editionFacts.flow;
   lines.push(`### Age of open rows — from \`createdAt\` to ${new Date(now).toISOString()}`, "Meta rows excluded, as in the Queue section, so the three groups sum to its **Open** count.");
   if (editionFacts.flow.capped) lines.push(AGES_FLOOR_NOTE);
   lines.push("", `| group | under ${YOUNG_DAYS} days | ${YOUNG_DAYS} to ${AGING_DAYS} days | over ${AGING_DAYS} days |`, "|---|---|---|---|");
-  for (const [name, a] of Object.entries(ages) as [string, any][]) lines.push(`| ${name} | ${a.young} | ${a.aging} | ${a.old} |`);
+  for (const [name, a] of Object.entries(ages)) lines.push(`| ${name} | ${a.young} | ${a.aging} | ${a.old} |`);
   lines.push("");
 }
 
@@ -46,7 +46,7 @@ export function flowAges(editionFacts: any, lines: string[]) {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flowLatency(editionFacts: any, lines: string[]) {
+export function flowLatency(editionFacts: FlowFacts, lines: string[]) {
   const { latency, capped } = editionFacts.flow;
   lines.push(`### Ready-to-claim latency — claims that began in the last ${FLOW_DAYS} days`, latencyStatement(latency));
   if (capped && latency.status === "read") lines.push(LATENCY_FLOOR_NOTE);
@@ -99,7 +99,7 @@ function duration(ms: number) {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function flowPerDay(editionFacts: any, lines: string[]) {
+export function flowPerDay(editionFacts: FlowFacts, lines: string[]) {
   const { perDay, listed, capped, source } = editionFacts.flow;
   lines.push(`### Filed and closed per day — last ${FLOW_DAYS} London days, today partial`,
     `Read from ${source}, which returned **${listed}** rows. `

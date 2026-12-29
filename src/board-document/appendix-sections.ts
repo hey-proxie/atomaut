@@ -2,7 +2,11 @@
  * The appendix: every figure the body states, with its source, the evidence for each achievement, and the gate's own result.
  */
 import { MILESTONE, outOfRelease, realPageCaptureAge, unclassified, worstVerdict } from "../board/board-data.ts";
+import type { BoardData } from "../board/board-data.types.ts";
+import type { GateVerdict, RecordedGate } from "../board/board-gates.types.ts";
+import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 import { foundByChairmanLine } from "../decisions/found-by-chairman.ts";
+import { present } from "../lib/present.ts";
 import { throughputBackground } from "./appendix-background.ts";
 import type { GateHeadlineOptions } from "./appendix-sections.types.ts";
 import { inBody, longDate } from "./edition-body-sections.ts";
@@ -11,7 +15,7 @@ import { inBody, longDate } from "./edition-body-sections.ts";
  * The appendix does not filter, because a retired achievement is still a thing the product can do, so the heading carries the total.
  * @param editionFacts the facts the edition is built from
  */
-export function appendix(editionFacts: any) {
+export function appendix(editionFacts: BoardData) {
   const lines = [...APPENDIX_OPENING, ...sourceTable(editionFacts), ""];
   throughputBackground(lines);
   if (editionFacts.achievements.length > 0) {
@@ -47,7 +51,7 @@ function generatedNote() {
  * The evidence for every achievement on the record, with the count that is in the body.
  * @param achievements the achievements on the record
  */
-function evidenceLines(achievements: any[]) {
+function evidenceLines(achievements: RecordedAchievement[]) {
   const lines = [`### Evidence for every achievement to date: ${achievements.length}.`, "",
     `The ${inBody(achievements).length} listed in section 3 are the most recent; the rest were `
     + "carried in earlier editions and are kept here.", ""];
@@ -63,7 +67,7 @@ function evidenceLines(achievements: any[]) {
  * It sits in the appendix rather than the body, because sections one to five are capped in words.
  * @param editionFacts the facts the edition is built from
  */
-function sourceTable(editionFacts: any) {
+function sourceTable(editionFacts: BoardData) {
   return [
     ...issueSourceRows(editionFacts),
     ...gitSourceRows(editionFacts),
@@ -90,7 +94,7 @@ function sourceRow(what: string, value: string, source: string) {
  * The rows about the release and the issue tracker.
  * @param editionFacts the facts the edition is built from
  */
-function issueSourceRows(editionFacts: any) {
+function issueSourceRows(editionFacts: BoardData) {
   return [
     releaseRow(editionFacts),
     blockerRow(editionFacts),
@@ -102,7 +106,7 @@ function issueSourceRows(editionFacts: any) {
 /**
  * @param editionFacts the facts the edition is built from
  */
-function releaseRow(editionFacts: any) {
+function releaseRow(editionFacts: Pick<BoardData, "release">) {
   return sourceRow("First public release, planned date", editionFacts.release?.due_on ? longDate(editionFacts.release.due_on) : "no date",
     "the project's issue tracker, on the release milestone; every change of this date is logged against "
     + "it (GitHub milestone `v0.1.0 — first publish`)");
@@ -111,16 +115,16 @@ function releaseRow(editionFacts: any) {
 /**
  * @param editionFacts the facts the edition is built from
  */
-function blockerRow(editionFacts: any) {
+function blockerRow(editionFacts: Pick<BoardData, "open">) {
   return sourceRow("Pieces of work blocking that release",
-    String(editionFacts.open.filter((i: any) => i.milestone?.title === MILESTONE).length),
+    String(editionFacts.open.filter((i) => i.milestone?.title === MILESTONE).length),
     "the project's issue tracker (GitHub Issues API)");
 }
 
 /**
  * @param editionFacts the facts the edition is built from
  */
-function openTotalRow(editionFacts: any) {
+function openTotalRow(editionFacts: Pick<BoardData, "open">) {
   return sourceRow("Open work items in total", String(editionFacts.open.length),
     "the project's issue tracker, excluding rows marked as containers rather than work — the daily "
     + "report's own issue is one of these, and counting it would inflate this figure for ever. "
@@ -131,14 +135,14 @@ function openTotalRow(editionFacts: any) {
  * The rows about merges, unpublished changes and the wrong author.
  * @param editionFacts the facts the edition is built from
  */
-function gitSourceRows(editionFacts: any) {
+function gitSourceRows(editionFacts: Pick<BoardData, "merges" | "since" | "unpushed" | "strays">) {
   return [mergesRow(editionFacts), unpushedRow(editionFacts), strayRow(editionFacts)];
 }
 
 /**
  * @param editionFacts the facts the edition is built from
  */
-function mergesRow(editionFacts: any) {
+function mergesRow(editionFacts: Pick<BoardData, "merges" | "since">) {
   return sourceRow("Saved changes merged in this period", String(editionFacts.merges.length),
     "the project's own version history, over the stated window — two correct counts over different "
     + `windows read as a disagreement, so the window is named (\`git log main --merges --since=${editionFacts.since}\`)`);
@@ -147,7 +151,7 @@ function mergesRow(editionFacts: any) {
 /**
  * @param editionFacts the facts the edition is built from
  */
-function unpushedRow(editionFacts: any) {
+function unpushedRow(editionFacts: Pick<BoardData, "unpushed">) {
   return sourceRow("Unpublished local changes",
     editionFacts.unpushed === null ? "could not be compared" : `${editionFacts.unpushed} change(s)`,
     "compared directly against the published copy, checked rather than assumed "
@@ -157,7 +161,7 @@ function unpushedRow(editionFacts: any) {
 /**
  * @param editionFacts the facts the edition is built from
  */
-function strayRow(editionFacts: any) {
+function strayRow(editionFacts: Pick<BoardData, "strays" | "since">) {
   return sourceRow("Changes carrying the wrong author", String(editionFacts.strays.length),
     `the project's own version history, over the SAME window as the merge count above (since `
     + `${editionFacts.since}); the cause is diagnosed and the record is kept by decision`);
@@ -166,7 +170,7 @@ function strayRow(editionFacts: any) {
 /**
  * @param editionFacts the facts the edition is built from
  */
-function foundByChairmanRow(editionFacts: any) {
+function foundByChairmanRow(editionFacts: Pick<BoardData, "foundByChairman">) {
   return sourceRow("Rows the chairman found, last seven UTC days", foundByChairmanLine(editionFacts.foundByChairman),
     "the project's issue tracker: rows labelled `found-by-chairman`, counted in the week their opening falls in. The label is applied by hand "
     + "from the chairman's own message or answer, so a row whose origin is not shown is not counted; the target is zero");
@@ -180,7 +184,7 @@ const NO_GATE_SOURCE = "no result has been recorded. This report does not run th
 /**
  * @param editionFacts the facts the edition is built from
  */
-function conformanceRow(editionFacts: any) {
+function conformanceRow(editionFacts: Pick<BoardData, "latestGate" | "gateIsFresh">) {
   const captureAge = editionFacts.latestGate ? realPageCaptureAge(editionFacts.latestGate.output) : null;
   const worst = editionFacts.latestGate ? worstVerdict(editionFacts.latestGate.output) : null;
   return sourceRow("Most recent conformance check result",
@@ -195,14 +199,14 @@ function conformanceRow(editionFacts: any) {
 /**
  * @param editionFacts the facts the edition is built from
  */
-function fleetRow(editionFacts: any) {
+function fleetRow(editionFacts: Pick<BoardData, "fleetHours">) {
   const isNotInstrumented = editionFacts.fleetHours?.status === "not instrumented";
   return sourceRow("Machine time consumed by the capture fleet",
-    isNotInstrumented ? "**not instrumented**" : String(editionFacts.fleetHours.total),
+    isNotInstrumented ? "**not instrumented**" : String(present(editionFacts.fleetHours, "the fleet-hours entry").total),
     isNotInstrumented
       ? "printed rather than estimated. The report refuses a total that cannot name the finished run it "
         + "came from, so no figure appears until one does"
-      : `measured from ${editionFacts.fleetHours.run}`);
+      : `measured from ${editionFacts.fleetHours?.run}`);
 }
 
 /** Why the open-items total exceeds the blocker count, in buckets that add up on the page.
@@ -217,11 +221,11 @@ function fleetRow(editionFacts: any) {
  * than printing a total that hides it.
  * @param editionFacts the facts the edition is built from
  */
-function reconciliation(editionFacts: any) {
-  const onRelease = editionFacts.open.filter((i: any) => i.milestone?.title === MILESTONE).length;
+function reconciliation(editionFacts: Pick<BoardData, "open">) {
+  const onRelease = editionFacts.open.filter((i) => i.milestone?.title === MILESTONE).length;
   const out = outOfRelease(editionFacts.open).length;
   const none = unclassified(editionFacts.open).length;
-  const later = editionFacts.open.filter((i: any) => i.milestone && i.milestone.title !== MILESTONE
+  const later = editionFacts.open.filter((i) => i.milestone && i.milestone.title !== MILESTONE
     && outOfRelease([i]).length === 0).length;
   const sum = onRelease + later + out + none;
   return `It reconciles with the figure above: ${onRelease} block this release, ${later} sit on a later `
@@ -265,7 +269,7 @@ function disagreementOf(sum: number, total: number) {
  * @param given the options
  * @param given.fresh whether the gate result is inside this report's window
  */
-function gateHeadline(gate: any, worst: any, { fresh }: GateHeadlineOptions) {
+function gateHeadline(gate: RecordedGate, worst: GateVerdict | null, { fresh }: GateHeadlineOptions) {
   const explained = worst && worst.verdict !== "PASS" && gate.note ? ", explained below" : "";
   const verdict = worst ? `**${worst.verdict}**${explained} — ` : "";
   return `${verdict}${gate.command}${fresh ? "" : " — older than this report's window"}`;
@@ -283,7 +287,7 @@ function gateHeadline(gate: any, worst: any, { fresh }: GateHeadlineOptions) {
  * @param captureAge the gate's own capture spread, or null
  * @param worst the gate's worst verdict, or null when it printed none
  */
-function gateSource(gate: any, captureAge: string | null, worst: any) {
+function gateSource(gate: RecordedGate, captureAge: string | null, worst: GateVerdict | null) {
   const spread = captureAge ? `; the gate's own capture spread: ${captureAge}` : "";
   const said = worst ? `; the gate's own words: "${worst.line}"` : "; the gate printed no verdict line";
   const meaning = !worst || worst.verdict === "PASS" ? ""

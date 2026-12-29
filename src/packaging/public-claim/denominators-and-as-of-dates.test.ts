@@ -86,7 +86,7 @@ test("the most recently recorded gate entry keeps the capture spread it printed,
   const { latestGate } = reported();
   if (!latestGate || !REAL_PAGE_RESULT.test(latestGate.output ?? "")) return;
 
-  assert.ok(DATE_RANGE.test(latestGate.output),
+  assert.ok(DATE_RANGE.test(latestGate.output ?? ""),
     "the most recently recorded gate entry states a real-page result and has been trimmed past the date "
     + "range the gate itself printed, so a figure quoted from it later cannot say as of when (#128): "
     + `${latestGate.command}`);

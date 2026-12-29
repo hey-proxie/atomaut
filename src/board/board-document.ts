@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 import { requireBodyWithinCap } from "../board-document/body-word-cap.ts";
 import { document } from "../board-document/edition-document.ts";
 import { publishDiscussion, publishToDraftRelease, stampedForPublishing } from "../board-document/edition-publishing.ts";
@@ -159,7 +160,7 @@ function deliverEdition(md: string, argv: string[]) {
  * It compares when an issue closed as well as whether it did, because the moment it moved is part of the question.
  * @param achievements the achievements the edition cites
  */
-function refuseIfTheWorldMoved(achievements: any[]) {
+function refuseIfTheWorldMoved(achievements: RecordedAchievement[]) {
   const moved = movedAchievements(achievements);
   if (moved.length === 0) return;
   reportMoved(moved);
@@ -170,11 +171,11 @@ function refuseIfTheWorldMoved(achievements: any[]) {
  * The achievements whose written claim has outlived the issue it cites, or none when nothing is cited.
  * @param achievements the achievements the edition cites
  */
-function movedAchievements(achievements: any[]) {
-  const cited = achievements.map((a) => a.issue).filter((n: any) => n !== undefined);
+function movedAchievements(achievements: RecordedAchievement[]) {
+  const cited = achievements.map((a) => a.issue).filter((n) => n !== undefined);
   if (cited.length === 0) return [];
   const issueState = Object.fromEntries(
-    issues().map((i: any) => [String(i.number), { state: i.state, closedAt: i.closedAt ?? null }]));
+    issues().map((i) => [String(i.number), { state: i.state, closedAt: i.closedAt ?? null }]));
   return achievementsWhoseWorldMoved({ achievements, issueState });
 }
 

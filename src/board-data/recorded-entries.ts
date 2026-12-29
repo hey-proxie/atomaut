@@ -5,8 +5,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { latestVerdictGate } from "../board/board-gates.ts";
+import type { RecordedGate } from "../board/board-gates.types.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import type { AchievementEntry, AchievementFinding, AchievementsInput, EntryFindingInput, EntryWithIssueState, IssueState, StaleFindingInput } from "./recorded-entries.types.ts";
+import { isShaped } from "../trace/shaped.ts";
+import type { AchievementEntry, AchievementFinding, AchievementsInput, EntryFindingInput, EntryWithIssueState, IssueState, RecordedNumbers,StaleFindingInput } from "./recorded-entries.types.ts";
 
 export const HOURS_MS = 3_600_000;
 
@@ -97,14 +99,19 @@ function staleFinding({ entry, index, claim, isEntryAffirmed, now, staleAfterHou
  */
 export function reported() {
   const metaPath = path.join(HOME_CHECKOUT, REPORTED_DIR, "meta.json");
-  const raw = { ...(existsSync(metaPath) && JSON.parse(readFileSync(metaPath, "utf8"))),
-    ...Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)])) };
+  const raw = recordedNumbers(metaPath);
   const staleMs = (raw.staleAfterHours ?? 24) * HOURS_MS;
-  const isFresh = (entry: any) => Date.now() - Date.parse(entry.at) < staleMs;
-  const gates = (raw.gates ?? []).filter((g: any) => g.at && Number.isFinite(Date.parse(g.at)));
+  const isFresh = (entry: RecordedGate) => Date.now() - Date.parse(entry.at ?? "") < staleMs;
+  const gates = (raw.gates ?? []).filter((g) => g.at && Number.isFinite(Date.parse(g.at)));
   const latest = latestVerdictGate(gates);
-  return { latestGate: latest, gateIsFresh: Boolean(latest) && isFresh(latest), fleetHours: raw.fleetHours,
+  return { latestGate: latest, gateIsFresh: latest !== null && isFresh(latest), fleetHours: raw.fleetHours ?? null,
     gates, achievements: raw.achievements ?? [] };
+}
+
+function recordedNumbers(metaPath: string): RecordedNumbers {
+  const meta: unknown = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
+  const entries = Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)]));
+  return { ...(isShaped<RecordedNumbers>(meta) && meta), ...entries };
 }
 
 /**
