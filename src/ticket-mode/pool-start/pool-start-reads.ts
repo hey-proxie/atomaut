@@ -18,7 +18,7 @@ import type { AwaitedWork } from "./index.types.ts";
 import { watchLinkWrites } from "./link-watch.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
-import type { BesideRead, DueReads, KeysReadFailure, ReadFailure, Release } from "./pool-start-reads.types.ts";
+import type { BesideRead, BlockersReader, DueReads, KeysReadFailure, ReadFailure, Release } from "./pool-start-reads.types.ts";
 
 /** What `reading` holds for the blockers of the run `key`, and for its plan. */
 const blockersReading = (key: string): string => `blockers:${key}`;
@@ -155,7 +155,7 @@ async function readThenWake(reading: Set<string>, beside: BesideRead): Promise<v
  * @param keys the keys of the runs whose blockers are read
  * @returns the keys whose blockers were read
  */
-async function readBlockersAndHeads(context: PoolContext, keys: readonly string[]): Promise<string[]> {
+export async function readBlockersAndHeads(context: PoolContext, keys: readonly string[]): Promise<string[]> {
   const read = await readBlockersRecorded(context, keys);
   const heads = await attemptAsync(async () => {
     if (isHeadsToRead(context, read)) await readHeads(context, read);
@@ -165,15 +165,16 @@ async function readBlockersAndHeads(context: PoolContext, keys: readonly string[
 }
 
 /**
- * Read the blockers of the queued run `key` now, and the heads of its stacked blockers' branches, not waiting for a pass. Its key is marked as being read, so a pass starts no second read beside it, and {@link startReadsSettled} waits for it. The mark is not counted: another read of the key that ends first clears it. Never throws.
+ * Read the blockers of the queued run `key` now with `readKeys`, not waiting for a pass. Its key is marked as being read, so a pass starts no second read beside it, and {@link startReadsSettled} waits for it. The mark is not counted: another read of the key that ends first clears it. Never throws.
  * @param context the pool
  * @param key the key of the run whose blockers are read
+ * @param readKeys the read: of the blockers alone, or of the heads of their branches too
  * @returns the keys whose blockers were read
  */
-export function readBlockersNow(context: PoolContext, key: string): Promise<string[]> {
+export function readBlockersNow(context: PoolContext, key: string, readKeys: BlockersReader): Promise<string[]> {
   const { pending, reading } = context.startReads;
   reading.add(blockersReading(key));
-  const read = readBlockersAndHeads(context, [key]);
+  const read = readKeys(context, [key]);
   const mine = heldUntilEnd(read, () => { reading.delete(blockersReading(key)); pending.delete(mine); });
   pending.add(mine);
   return read;

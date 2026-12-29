@@ -1,5 +1,6 @@
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
 import type { AwaitedWork } from "./index.types.ts";
@@ -9,6 +10,9 @@ export type StartReadsState = Readonly<{ pending: Set<Promise<void>>; reading: S
 
 /** Ends the noting of link writes, answering those noted while it lasted. */
 export type LinkWatchEnd = () => readonly LinkWrite[];
+
+/** A read of the blockers of the runs `keys`, answering the keys read. */
+export type BlockersReader = (context: PoolContext, keys: readonly string[]) => Promise<string[]>;
 
 /** Frees what a read held while it was out. */
 export type Release = () => void;

@@ -222,15 +222,19 @@ test("HEY-588: a key in lower case is read under the queued ticket's own key, an
   assert.deepEqual([state.reads, entry().blockers], [[["A11-2"]], []]);
 });
 
-test("HEY-588: the read after a link write reads where the blockers' branches are too, so a stacked start waits for no timer", async () => {
+testEach("HEY-588: the read after a link write reads where the blockers' branches are when a start could wait on that, and not for a newly linked blocker", [
+  { name: "a removal", made: false, blockers: [], head: "0123456789012345678901234567890123456789" },
+  { name: "a run whose blockers were never read", made: true, blockers: undefined, head: "0123456789012345678901234567890123456789" },
+  { name: "a new link on a run whose blockers were read", made: true, blockers: [], head: undefined },
+] as const, async ({ made: isMade, blockers, head }) => {
   const branch = "admin/nbf-9";
   const blocker: Blocker = { key: "NBF-9", state: "started", status: "In Progress", pulls: {}, branch };
-  const tracker = Object.assign(createFakeTracker(), { blockers: async () => new Map([["NBF-1", [blocker]]]) });
+  const tracker = Object.assign(createFakeTracker(), { blockers: async () => new Map([["NBF-1", [blocker]]]), projectSummaries: undefined });
   const made = poolFixture({ keys: ["NBF-1"], max: 0, source: tracker, clones: { demo: temporaryDirectory("link-reread-clone-") } });
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((each) => ({ ...each, ticket: { ...each.ticket, projectSummary: "https://github.com/o/demo" } })) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((each) => ({ ...each, blockers: blockers && [...blockers], ticket: { ...each.ticket, projectSummary: "https://github.com/o/demo" } })) });
   const git = async () => `0123456789012345678901234567890123456789\trefs/heads/${branch}\n`;
-  await made.restart({ git, source: Object.assign(tracker, { projectSummaries: undefined }) }).rereadBlockers({ blocker: "NBF-9", waiter: "NBF-1", made: true });
-  assert.equal(made.entry("NBF-1").blockers?.[0].head, "0123456789012345678901234567890123456789");
+  await made.restart({ git }).rereadBlockers({ blocker: "NBF-8", waiter: "NBF-1", made: isMade });
+  assert.equal(made.entry("NBF-1").blockers?.[0].head, head);
 });
 
 test("HEY-588: a read overtaken by a link write marks no ticket it was not asked about as out of date", async () => {

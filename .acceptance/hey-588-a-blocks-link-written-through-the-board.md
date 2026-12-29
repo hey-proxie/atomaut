@@ -1,4 +1,4 @@
-A `blocks` link written or removed by the board's `link` and `unlink` tools is known to the board at once (HEY-588): the route tells the pool, which marks the blocked run's stored blockers out of date, reads them (and the blockers' branch heads) again, and wakes the pool. A read that was out while the link was written is made once more. A failed read is answered in the tool's text, with status 200.
+A `blocks` link written or removed by the board's `link` and `unlink` tools is known to the board at once (HEY-588): the route tells the pool, which marks the blocked run's stored blockers out of date, reads them again (with the blockers' branch heads on a removal, or where they were never read), and wakes the pool. A read that was out while the link was written is made once more. A failed read is answered in the tool's text, with status 200.
 
 Acceptance:
 ```bash
