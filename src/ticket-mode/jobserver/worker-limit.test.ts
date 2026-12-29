@@ -10,6 +10,7 @@ import { oneThatDoesNotFit } from "./desk-whole.ts";
 import type { Lease } from "./index.types.ts";
 import { freeMemory } from "./ledger.ts";
 import { returnKept } from "./memory-return.ts";
+import { wideSized } from "./wide.ts";
 import { isSizedByWorkers } from "./worker-memory.ts";
 
 const PEAKS = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
@@ -58,4 +59,11 @@ test("HEY-560: a test run given the one job that does not fit is still limited t
 
 test("HEY-560: a lease made again keeps what it booked before it came down", () => {
   assert.deepEqual(returnKept(lease(GB, { givesBack: true, startBytes: 4 * GB })), { givesBack: true, startBytes: 4 * GB });
+});
+
+test("HEY-560: on a busy host a test run is given no workers past what its share holds", () => {
+  const sample = hostSample({ availableBytes: FLOOR + 10 * GB });
+  const look = { ledger: [lease(0, { pid: 2 })], sample, state: { state: "busy" as const, why: "made up" }, runCores: 0 };
+  const waiter = { ask: { pid: 1, name: "sw", wide: true as const }, asker: { unit: null, pid: 1 }, reply: () => true, since: 0, service: null, patience: { from: 0, shortMs: 0 } };
+  assert.equal(wideSized(waiter, look, PEAKS).workers, 2);
 });

@@ -152,7 +152,8 @@ test("HEY-560: a wide run comes down on its recent use too, and owes what it gav
   const made = running({ wide: true });
   looks(made, 1, { gigabytes: 3.3 });
   looks(made, 14, { gigabytes: 0.9 });
-  assert.ok(first(made).memoryBytes < (first(made).startBytes ?? 0), JSON.stringify(first(made)));
+  assert.ok(first(made).memoryBytes < 3 * GB, JSON.stringify(first(made)));
+  assert.ok((first(made).startBytes ?? 0) > first(made).memoryBytes);
 });
 
 test("HEY-560: a use of less than 3 minutes ago holds the booking, though longer than that has been watched", () => {
