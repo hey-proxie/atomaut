@@ -21,7 +21,8 @@ import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.suppo
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { directRecordPath, EXIT, promptOrQueue, STANCE } from "../../sessions/prompt-session-program.ts";
 import { foldFyis, holdsAsFyi } from "../../ticket-mode/seat-prompt/handoff-batch/fyi-fold.ts";
-import { FYI_STALE_MS, isLeadSeat, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { FYI_STALE_MS, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import { isLeadSeat } from "../../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
 import type { StderrCapture } from "../index.types.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { InDirectoryBody, QuietBody, SavedWrites, SendOptions } from "./fyi-does-not-wake-a-seat.types.ts";

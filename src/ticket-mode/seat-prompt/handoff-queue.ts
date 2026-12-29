@@ -1,5 +1,5 @@
 /**
- * The handoff queue a prompt falls back to (HEY-91): the orders queued for a session that cannot take one now, the lead seat that reads it, and what is waiting.
+ * The handoff queue a prompt falls back to (HEY-91): the orders queued for a session that cannot take one now, and what is waiting. Which seat is a lead one is `handoff-queue/lead-seats.ts`'s.
  *
  * `prompt:session` and the chairman's `converse.ts` write it, and the chat listener's drain (`seat/seat-drain.ts`) delivers from it and drops what it delivered.
  *
@@ -7,15 +7,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync,readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { stateEntryPath } from "../../host/host-config.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
-import { roleBriefPath } from "../../project/project-roles.ts";
-import type { BacklogHandoff, BacklogRow, DropHandoffOptions, FileReader, HandoffEntry, QueuedFields, QueuedLine, QueueHandoffOptions, QueueLineRead, RosterFile } from "./handoff-queue.types.ts";
+import type { BacklogHandoff, BacklogRow, DropHandoffOptions,FileReader, HandoffEntry, QueuedFields, QueuedLine, QueueHandoffOptions, QueueLineRead } from "./handoff-queue.types.ts";
 
 /**
  * HOW LONG AN FYI WAITS FOR A REAL ORDER BEFORE IT IS DROPPED (chairman, 2026-10-04, #3562): an order that asks nothing of a lead seat never wakes
@@ -275,32 +272,6 @@ export function handoffId(session: string, prompt: string): string {
 
 export function handoffQueuePath(ledgerPath: string): string {
   return `${dirname(ledgerPath)}/${HANDOFF_QUEUE_FILE}`;
-}
-
-/**
- * IS THIS ADDRESS A LEAD SEAT -- a roster role that is not an engineer (`ceo`, `product-manager`, `orchestrator`, `liaison`)? Read from the file,
- * as {@link isPersistentRole} is, so a role added there is covered with no edit here. AN ENGINEER AND A REVIEWER ARE NOT: an unflagged
- * `prompt:session` to `reviewer-<n>` is the re-review request the routing rule tells an author to send after a push, and holding it as an FYI
- * would stall the one order that seat exists to receive.
- * @param label the seat address, checked against the roster
- *  @param [path] the roster file, for a test
- */
-export function isLeadSeat(label: string, path: string | URL = sessionsFile()) {
-  const { live } = (JSON.parse(readFileSync(path, "utf8")) as RosterFile);
-  return live.some((s) => s.name === label && s.role !== "engineer" && s.family === undefined);
-}
-
-/** The roster a ticket-only host uses, shipped with the tool: such a host has no project to hold one (HEY-104). */
-const TICKET_HOST_ROSTER = fileURLToPath(new URL("../liaison/sessions.json", import.meta.url));
-
-/**
- * The roster file the seat questions of this process read: the project's `sessions.json`, or on a ticket-only host (its checkout is the blank {@link TICKET_ONLY_CHECKOUT}) the roster the tool ships.
- *
- * A FUNCTION AND NOT A CONSTANT (HEY-104): the project's path is read from its declaration, and a ticket-only host has none, so a constant made `prompt-session.ts` and the listener's real queue
- * throw `ProjectDeclarationRefusal` when they were imported. Every default parameter that names it calls it per call, so a project host reads exactly the file it read before.
- */
-export function sessionsFile(): string {
-  return HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? TICKET_HOST_ROSTER : roleBriefPath("sessions.json").absolute;
 }
 
 /**

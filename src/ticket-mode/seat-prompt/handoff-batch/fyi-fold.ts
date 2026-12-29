@@ -4,7 +4,8 @@
  *
  * @module
  */
-import { declaresDecision,FYI_STALE_MS, isLeadSeat } from "../handoff-queue.ts";
+import { declaresDecision, FYI_STALE_MS } from "../handoff-queue.ts";
+import { isLeadSeat } from "../handoff-queue/lead-seats.ts";
 import type { FoldedFyis, FoldedHandoff, FoldFyisOptions, FyiFacts, LeadTest } from "./fyi-fold.types.ts";
 
 /**
