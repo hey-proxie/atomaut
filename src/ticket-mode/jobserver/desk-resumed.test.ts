@@ -161,6 +161,16 @@ test("HEY-576: a suite that named its jobs and held 1 core starts on the 1 that 
   assert.equal(leaseOf(made, 1).jobs, 1);
 });
 
+test("HEY-576: a lease that comes back keeps what was known of the cores it used", () => {
+  const made = madeUpDesk();
+  leased(made, { pid: 1, name: "check", jobs: 11 });
+  Object.assign(leaseOf(made, 1), { coresUsed: { jobs: 11, last: 1 } });
+  made.desk.park(1, {});
+  leave(made, 6);
+  back(made, "resume");
+  assert.deepEqual(leaseOf(made, 1).coresUsed, { jobs: 11, last: 1, wasFixed: true });
+});
+
 /** By `op`, the lease that `ask` got is booked again on the 6 cores that are free, with its memory. */
 function assertStartsOnSix(ask: Partial<Ask>, op: BackOp): void {
   const made = parked(ask);
