@@ -174,7 +174,7 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
   assert.equal(none.includes("@@"), false, "every placeholder the wrapper carries has a value");
   const some = textFor({ managers: SCHEDULER_APP, scheduler: SCHEDULER_APP });
   assert.deepEqual(wrapperRoles(some), ["scheduler", "managers"]);
-  assert.match(some, /^ {2}app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/\.cache\/atomaut\/app-tokens\}$/m, "undeclared stateDir: the directory the units have always used");
+  assert.match(some, /^ {2}app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/\.local\/state\/atomaut\/app-tokens\}$/m, "undeclared stateDir: the one default state directory");
   assert.match(some, /^ {2}app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/home\/h\/p\/packages\/agent-org\/plugins\/github\/app-token\.ts\}$/m, "the minter is the plugin's, under the primary project's tool");
   const installed = textFor({}, { binDir: "/home/h/bin", tool: "/home/h/agent-org", checkout: "/home/h/p", stateEntry: (name) => `/home/h/state/${name}` });
   assert.match(installed, /app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/state\/app-tokens\}/);

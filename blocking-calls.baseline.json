@@ -69,7 +69,7 @@
     "src/install/herdr/herdr-program.ts": 2,
     "src/install/host-file/host-install-units.ts": 1,
     "src/install/listener-switch.ts": 1,
-    "src/install/migration/folder-move.ts": 13,
+    "src/install/migration/folder-move.ts": 8,
     "src/install/migration/standing-facts.ts": 2,
     "src/install/paths.ts": 1,
     "src/install/programs/bun.ts": 1,

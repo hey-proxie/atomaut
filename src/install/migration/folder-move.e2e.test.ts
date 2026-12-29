@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
@@ -35,4 +35,17 @@ test("HEY-280: a run live in a git worktree of the old state directory writes, r
   git(worktree, "commit", "--quiet", "-m", "after the move");
   assert.equal(git(clone, "log", "-1", "--format=%s", "hey-1").trim(), "after the move");
   assert.equal(readFileSync(join(home, ".local", "state", "atomaut", "tickets", "worktrees", "HEY-1", "atomaut", "made-after.txt"), "utf8"), "work");
+});
+
+test("HEY-569: a process that holds a moved file open, and one that appends by its old path, both write to the file at its new path", () => {
+  const home = temporaryDirectory("folder-move-entry-");
+  const old = join(home, ".cache", "atomaut", "tick-cost.jsonl");
+  mkdirSync(dirname(old), { recursive: true });
+  writeFileSync(old, "before\n");
+  const held = openSync(old, "a");
+  assert.equal(migrateStateDirectories({ home, hostPath: join(home, "host.json"), warn: assert.fail }).length, 1);
+  writeSync(held, "held\n");
+  closeSync(held);
+  appendFileSync(old, "by the old path\n");
+  assert.equal(readFileSync(join(home, ".local", "state", "atomaut", "tick-cost.jsonl"), "utf8"), "before\nheld\nby the old path\n");
 });

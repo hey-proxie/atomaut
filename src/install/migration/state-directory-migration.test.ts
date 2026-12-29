@@ -1,20 +1,12 @@
-/** The state-dir migration: `~/.cache/a11ign` moves into `~/.cache/atomaut` for a host that declares no `stateDir`, and stays put for one that does */
+/** The state-dir migration: the old defaults move to their new names, for a host that declares no `stateDir`. The entry moves that follow are `state-entry-migration.test.ts`'s. */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { COMMANDS } from "../../commands.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
+import { machine, markerOf, serviceManager } from "./state-directory-migration.test.support.ts";
 import { migrateStateDirectories } from "./state-directory-migration.ts";
-
-/**
- * The marker a test lays in a state directory, read back.
- * @param directory the state directory that holds the marker
- */
-const markerOf = (directory: string): string => readFileSync(join(directory, "marker"), "utf8");
 
 /** A host that moved before a link was left, whose live run then recreated `path` under the old ticket directory. */
 function recreatedByARun(path: string) {
@@ -26,63 +18,11 @@ function recreatedByARun(path: string) {
   return { ...host, file };
 }
 
-/**
- * A temporary home with a host file and the lines `migrateStateDirs` says on `warn`. `putState` lays a marker file under one of the cache
- * state directories and `putTicketState` under one of the ticket-mode ones, so a move has something to carry and a test can read it back at
- * the new home. `putLabJobRecord` lays a record as the lab's playbook does, under the old cache directory, and returns its path.
- * @param host the host file's content, or null for no host file at all
- */
-function machine(host: Record<string, unknown> | null = {}) {
-  const home = temporaryDirectory("state-dir-migration-");
-  const hostPath = join(home, "host.json");
-  if (host !== null) writeFileSync(hostPath, `${JSON.stringify(host)}\n`);
-  const warned: string[] = [];
-  const seams = { home, hostPath, warn: (line: string) => { warned.push(line); } };
-  const cacheDirectory = (name: string) => join(home, ".cache", name);
-  const putState = (name: string) => {
-    mkdirSync(cacheDirectory(name), { recursive: true });
-    writeFileSync(join(cacheDirectory(name), "marker"), name);
-  };
-  const ticketDirectory = (name: string) => join(home, ".local", "state", name);
-  const putTicketState = (name: string) => {
-    mkdirSync(ticketDirectory(name), { recursive: true });
-    writeFileSync(join(ticketDirectory(name), "marker"), name);
-  };
-  const putLabJobRecord = () => {
-    const directory = join(cacheDirectory("a11ign"), "lab-jobs");
-    mkdirSync(directory, { recursive: true });
-    const record = join(directory, "record.json");
-    writeFileSync(record, "{}");
-    return record;
-  };
-  return { home, hostPath, seams, warned, cacheDir: cacheDirectory, putState, ticketDirectory, putTicketState, putLabJobRecord };
-}
-
-/**
- * The machine `migrateInstall` runs over: the fixture's real home, a service manager whose every call succeeds and is recorded, and the host
- * file at `hostPath`. `migrateInstall` needs a full `ServiceDependencies` even to reach the state-dir move, so the choke-point tests stand one up.
- * @param home the fixture's home
- * @param hostPath the host file the migration's gate reads
- */
-function serviceManager(home: string, hostPath: string): ServiceDependencies {
-  const binDirectory = join(home, "bin");
-  mkdirSync(binDirectory, { recursive: true });
-  mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
-  return {
-    platform: "linux", env: { PATH: `${binDirectory}:/usr/bin`, ATOMAUT_HOST: hostPath }, home, uid: 1000, node: "/opt/node/bin/node",
-    toolRoot: join(home, ".agent-org", "tool", "current"), commands: COMMANDS, user: "alice",
-    exists: existsSync,
-    read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-    write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
-    run: () => ({ status: 0, stdout: "", stderr: "" }),
-  };
-}
-
 test("a host that declares no stateDir has its old directory moved into the new one", () => {
   const host = machine({});
   host.putState("a11ign");
   const lines = migrateStateDirectories(host.seams);
-  assert.deepEqual(lines, [`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`]);
+  assert.deepEqual(lines, [`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`, host.movedEntry("marker")]);
   assert.equal(readlinkSync(host.cacheDir("a11ign")), host.cacheDir("atomaut"), "the old path is a link to the new one");
   assert.equal(markerOf(host.cacheDir("atomaut")), "a11ign", "the state came with it");
   assert.deepEqual(host.warned, []);
@@ -98,16 +38,19 @@ test("the ticket-mode directory moves into the new one for the same host", () =>
   assert.deepEqual(host.warned, []);
 });
 
-test("one update moves both the cache and the ticket-mode directory", () => {
+test("HEY-569: from the two oldest directories alone, one update ends with all state in the ticket-mode default", () => {
   const host = machine({});
   host.putState("a11ign");
+  renameSync(join(host.cacheDir("a11ign"), "marker"), join(host.cacheDir("a11ign"), "wake-ledger"));
   host.putTicketState("agent-org");
   const lines = migrateStateDirectories(host.seams);
   assert.deepEqual(lines, [
     `moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`,
     `moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`,
+    host.movedEntry("wake-ledger"),
   ]);
-  assert.equal(markerOf(host.cacheDir("atomaut")), "a11ign");
+  const movedLedger = join(host.ticketDirectory("atomaut"), "wake-ledger");
+  assert.equal(readFileSync(movedLedger, "utf8"), "a11ign", "all of it is in the one state directory");
   assert.equal(markerOf(host.ticketDirectory("atomaut")), "agent-org");
 });
 
@@ -117,7 +60,7 @@ test("a pair left standing does not hold the other pair's move back", () => {
   host.putState("atomaut");
   host.putTicketState("agent-org");
   const lines = migrateStateDirectories(host.seams);
-  assert.deepEqual(lines, [`moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`]);
+  assert.equal(lines[0], `moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`);
   assert.equal(host.warned.length, 1, "the cache pair's refusal is still said");
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
 });
@@ -126,7 +69,7 @@ test("a second run finds only links at the old paths and moves nothing", () => {
   const host = machine({});
   host.putState("a11ign");
   host.putTicketState("agent-org");
-  assert.equal(migrateStateDirectories(host.seams).length, 2, "the first run moves both");
+  assert.equal(migrateStateDirectories(host.seams).length, 3, "the first run moves both, and the cache's marker entry, which is at both paths");
   assert.deepEqual(migrateStateDirectories(host.seams), [], "the second is silent");
   assert.deepEqual(host.warned, []);
 });
@@ -152,11 +95,11 @@ test("a host that declares the old default by name keeps the directory it declar
   assert.equal(existsSync(declared), true, "the move would strand a host that declares the old default, so it is skipped");
 });
 
-test("when both cache directories are there, neither is touched and the refusal is said on warn", () => {
+test("when both cache directories are there, the old one is not touched and the refusal is said on warn", () => {
   const host = machine({});
   host.putState("a11ign");
   host.putState("atomaut");
-  assert.deepEqual(migrateStateDirectories(host.seams), []);
+  assert.deepEqual(migrateStateDirectories(host.seams), [host.movedEntry("marker")]);
   assert.equal(host.warned.length, 1);
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
   assert.equal(existsSync(host.cacheDir("a11ign")), true, "neither directory is removed");
@@ -178,7 +121,7 @@ test("HEY-254: an old cache directory that holds only the playbook's lab-jobs is
   const host = machine({});
   const record = host.putLabJobRecord();
   host.putState("atomaut");
-  assert.deepEqual(migrateStateDirectories(host.seams), []);
+  assert.deepEqual(migrateStateDirectories(host.seams), [host.movedEntry("marker")]);
   assert.deepEqual(host.warned, []);
   assert.equal(readFileSync(record, "utf8"), "{}", "the record stays where the playbook wrote it");
   assert.equal(markerOf(host.cacheDir("atomaut")), "atomaut", "the new directory is untouched");
@@ -187,9 +130,9 @@ test("HEY-254: an old cache directory that holds only the playbook's lab-jobs is
 test("HEY-254: updates after the playbook recreates lab-jobs say nothing", () => {
   const host = machine({});
   host.putState("a11ign");
-  assert.equal(migrateStateDirectories(host.seams).length, 1, "the first run moves the old directory");
+  assert.equal(migrateStateDirectories(host.seams).length, 2, "the first run moves the old directory and its entry");
   host.putLabJobRecord();
-  assert.deepEqual(migrateStateDirectories(host.seams), []);
+  assert.deepEqual(migrateStateDirectories(host.seams), [host.movedEntry("lab-jobs")], "the record is written through the link, so it is an entry like any other");
   assert.deepEqual(migrateStateDirectories(host.seams), []);
   assert.deepEqual(host.warned, []);
 });
@@ -199,10 +142,10 @@ test("HEY-254: lab-jobs beside other state still warns", () => {
   const record = host.putLabJobRecord();
   host.putState("a11ign");
   host.putState("atomaut");
-  assert.deepEqual(migrateStateDirectories(host.seams), []);
+  assert.deepEqual(migrateStateDirectories(host.seams), [host.movedEntry("marker")]);
   assert.equal(host.warned.length, 1);
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
-  assert.equal(existsSync(record), true, "neither directory is touched");
+  assert.equal(existsSync(record), true, "the old directory is not touched");
   assert.equal(markerOf(host.cacheDir("a11ign")), "a11ign");
   assert.equal(markerOf(host.cacheDir("atomaut")), "atomaut");
 });
@@ -222,7 +165,7 @@ test("HEY-254: an empty old directory is nothing to warn about, and the ticket-m
   mkdirSync(host.ticketDirectory("agent-org"), { recursive: true });
   host.putState("atomaut");
   host.putTicketState("atomaut");
-  assert.equal(migrateStateDirectories(host.seams).length, 1);
+  assert.equal(migrateStateDirectories(host.seams).length, 2, "the ticket-mode directory's link, and the cache's marker entry");
   assert.equal(readlinkSync(host.ticketDirectory("agent-org")), host.ticketDirectory("atomaut"));
   assert.deepEqual(host.warned, []);
 });
@@ -249,7 +192,7 @@ test("HEY-254: an old directory that cannot be listed still warns", () => {
   const host = machine({});
   host.putState("atomaut");
   writeFileSync(host.cacheDir("a11ign"), "a file, so listing it fails for any user");
-  assert.deepEqual(migrateStateDirectories(host.seams), []);
+  assert.deepEqual(migrateStateDirectories(host.seams), [host.movedEntry("marker")]);
   assert.equal(host.warned.length, 1);
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
 });
@@ -277,6 +220,7 @@ test("a move the filesystem refuses is said on warn and leaves the old directory
 test("the update that carries the move runs it: migrateInstall moves the directories for a host that declares no stateDir", () => {
   const host = machine({});
   host.putState("a11ign");
+  renameSync(join(host.cacheDir("a11ign"), "marker"), join(host.cacheDir("a11ign"), "wake-ledger"));
   host.putTicketState("agent-org");
   const tool = join(host.home, ".agent-org", "tool");
   const lines = migrateInstall({
@@ -286,7 +230,8 @@ test("the update that carries the move runs it: migrateInstall moves the directo
   assert.ok(lines.includes(`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`), "the update says the cache directory moved");
   assert.ok(lines.includes(`moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`), "and the ticket-mode directory");
   assert.equal(readlinkSync(host.cacheDir("a11ign")), host.cacheDir("atomaut"), "the old cache path leads to it");
-  assert.equal(markerOf(host.cacheDir("atomaut")), "a11ign", "the state came with it");
+  const movedLedger = join(host.ticketDirectory("atomaut"), "wake-ledger");
+  assert.equal(readFileSync(movedLedger, "utf8"), "a11ign", "the state came with it");
   assert.equal(readlinkSync(host.ticketDirectory("agent-org")), host.ticketDirectory("atomaut"), "the old ticket-mode path leads to it");
   assert.equal(markerOf(host.ticketDirectory("atomaut")), "agent-org", "its state came with it");
 });

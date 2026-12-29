@@ -16,7 +16,7 @@ StartLimitBurst=20
 Type=simple
 WorkingDirectory=@@checkout@@
 
-# SAME REASON EVERY OTHER SHIPPED SERVICE DECLARES THEM: a systemd unit gets no login shell's PATH and no HOME. HOME is where the store is (`~/.cache/atomaut/trace`).
+# SAME REASON EVERY OTHER SHIPPED SERVICE DECLARES THEM: a systemd unit gets no login shell's PATH and no HOME. HOME is where the store is (`~/.local/state/atomaut/trace`).
 Environment=PATH=@@binDir@@:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=HOME=@@home@@
 

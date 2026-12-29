@@ -11,4 +11,6 @@ export type MovableFolder = FolderPaths & Readonly<{
   isLeftover: (directory: string) => boolean;
   /** Whether `directory` is known to be written by an outside process, so it is left where it is without a word. */
   isWrittenOutside: (directory: string) => boolean;
+  /** Where what is set aside from the old path goes; without it, a name of its own inside the new one, which must then be a folder. */
+  asideIn?: () => string;
 }>;

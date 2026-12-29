@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * It refuses a missing or bad value and never defaults one: a reader that answered a home directory when the file was absent would hide the missing file.
- * A leaf, like `project-config.ts`: it imports only `node:fs`, `node:os`, `node:path`, that module and the readers of `host-config/`, which import nothing of this file.
+ * A leaf, like `project-config.ts`: it imports only `node:fs`, `node:os`, `node:path`, that module, `default-state-directory.ts` and the readers of `host-config/`, which import nothing of this file.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -19,6 +19,7 @@ import { readTriage } from "../host-config/triage-declaration.ts";
 import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 import { testRunStateDirectory as testRunStateDirectory } from "../lib/test-runs/test-run-state.ts";
 import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
+import { defaultStateDirectory } from "./default-state-directory.ts";
 import type { AssembledParts, CheckoutFields, HomeHostCache, HostConfig, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 
 export type { GhDirectories, LeadsWorkspace } from "../host-config/code-host-reading.types.ts";
@@ -125,23 +126,13 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
 }
 
 /**
- * The state directory of a host whose `host.json` declares no `stateDir`: the one the running unit has always used (#2799, child 5c of
- * #2623). It is the DOCUMENTED DEFAULT and the only spelling of it -- `stateFilePath` refuses without a `stateDir`, so the four readers
- * that predate it (the drain marker, the reviewer state, the shadow gate's live directory, the wake ledger) reach it through
- * `stateEntryPath`, which is the difference between "a host that says nothing keeps working" and "a host that says something is read".
- * It took the tool's name (`~/.cache/atomaut`); the `~/.cache/a11ign` it replaces is moved by the state-dir migration, so a host that
- * declares none keeps the state it had.
- */
-const UNDECLARED_STATE_DIR = ".cache/atomaut";
-
-/**
  * Where one state entry lives on THIS host for a reader that ran before `stateDir` existed. A host that declares a `stateDir` gets
- * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/atomaut`, the one spelling of the default the state-dir migration
- * moves the old `~/.cache/a11ign` into, so the running unit keeps its state until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
+ * `stateFilePath`'s answer; a host that declares none gets `defaultStateDirectory` (`${HOME}/.local/state/atomaut`, ticket mode's too), which the state-dir migration
+ * moves the older defaults into. `stateFilePath` refuses without a `stateDir`, so a reader that predates it reaches the default through here. `name` is `""` for the directory itself.
  * A host with NO `host.json` declares none; one that is there and cannot be read or parsed is REFUSED. With `HOME` unset the home is the account's.
  * A host with no project (ticket-only or bare, HEY-384) declares it in the host file `$ATOMAUT_HOST` names.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
- * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/atomaut` (`lib/test-runs/test-run-state.ts`, HEY-96).
+ * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's default (`lib/test-runs/test-run-state.ts`, HEY-96).
  * @param name the entry's name, or "" for the directory itself
  * @param where the host, home and environment the entry is looked up in
  * @param where.host the host whose `stateDir` is used, else the declared host
@@ -153,7 +144,7 @@ export function stateEntryPath(name: string, { host, home = process.env.HOME, en
   if (copy !== undefined) return name === "" ? copy : join(copy, name);
   const declared = host ?? declaredHomeHost();
   if (declared?.stateDir !== undefined) return name === "" ? declared.stateDir : stateFilePath(declared, name);
-  const directory = testRunStateDirectory(home, environment) ?? `${home ?? homedir()}/${UNDECLARED_STATE_DIR}`;
+  const directory = testRunStateDirectory(home, environment) ?? defaultStateDirectory(home ?? homedir());
   return name === "" ? directory : `${directory}/${name}`;
 }
 
@@ -331,7 +322,7 @@ export function hostConfigPath({ env: environment = process.env, root = HOME_CHE
 
 /**
  * Where one of the org's state entries lives on THIS host: under `host.json`'s `stateDir`. REFUSED when the host declares none, and
- * never answered with the default `~/.cache/atomaut` -- the directory a host uses is a value of its `host.json`, not a fact of the tool.
+ * never answered with the default `~/.local/state/atomaut` -- the directory a host uses is a value of its `host.json`, not a fact of the tool.
  * @param host the host whose `stateDir` holds the file
  * @param name a file name in the state directory, as its writer spells it
  */

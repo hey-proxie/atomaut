@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { defaultStateDirectory } from "../host/default-state-directory.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { classifyText, VERDICT } from "./classify.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
@@ -306,5 +307,5 @@ function exitCodeFor(error: Error): number {
  * @param home the home directory the queue is under
  */
 export function defaultQueuePath(home: string): string {
-  return join(home, ".local", "state", "atomaut", "messaging", QUEUE_FILE);
+  return join(defaultStateDirectory(home), "messaging", QUEUE_FILE);
 }

@@ -1,13 +1,13 @@
 /** HEY-280: a folder moves with a link left at its old path, is safe for a run that is live in it, and is finished by the next run when it was cut short. */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { moveFolder } from "./folder-move.ts";
+import { finishMove, moveFolder, moveWhole, placeLink } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
@@ -119,4 +119,73 @@ test("HEY-280: when the tool home's move was killed before its link, the host fi
   assert.equal(readlinkSync(home.old), home.next);
   assert.equal(lstatSync(state.old).isDirectory(), true, "a declared state directory stays");
   assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state.old);
+});
+
+test("HEY-569: a file a live run writes at the old path before the link is there is set aside, not replaced by the link", () => {
+  const root = temporaryDirectory("folder-move-race-");
+  const [old, next, aside] = [join(root, "old"), join(root, "next"), join(root, "aside")];
+  writeFileSync(next, "moved");
+  writeFileSync(old, "written since the rename");
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  placeLink({ old, next, what: "file", isLeftover: () => false, isWrittenOutside: () => false, asideIn: () => aside }, `${old}.moved-link`);
+  assert.equal(readFileSync(aside, "utf8"), "written since the rename");
+  assert.equal(readlinkSync(old), next);
+  assert.equal(existsSync(`${old}.moved-link`), false);
+});
+
+test("HEY-569: a prepared link beside a folder that stands at both paths is dropped, and no link is tried over the old one", () => {
+  const folder = oldFolder();
+  mkdirSync(folder.next);
+  symlinkSync(folder.next, `${folder.old}.moved-link`, "dir");
+  folder.move();
+  assert.equal(existsSync(`${folder.old}.moved-link`), false);
+  assert.doesNotMatch(folder.warned.join("\n"), /was not made/);
+});
+
+/** A file `old` to move to `next`, set aside at `aside` when it must be. */
+function oldFile() {
+  const root = temporaryDirectory("folder-move-file-");
+  const [old, next, aside] = [join(root, "old"), join(root, "next"), join(root, "aside")];
+  writeFileSync(old, "old");
+  const folder: MovableFolder = { old, next, what: "file", isLeftover: () => true, isWrittenOutside: () => false, asideIn: () => aside };
+  return { old, next, aside, folder };
+}
+
+test("HEY-569: a file written at the new path after it was found empty is not replaced, and the old one is set aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  writeFileSync(next, "written by the new release");
+  moveWhole(folder, assert.fail);
+  assert.equal(readFileSync(next, "utf8"), "written by the new release");
+  assert.equal(readFileSync(aside, "utf8"), "old");
+  assert.equal(readlinkSync(old), next);
+});
+
+test("HEY-569: the old name of a file that is linked at its new path is taken away, and nothing is set aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  linkSync(old, next);
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  placeLink(folder, `${old}.moved-link`);
+  assert.equal(readlinkSync(old), next);
+  assert.equal(existsSync(aside), false);
+});
+
+test("HEY-569: a move killed after a file was linked at its new path is finished, and nothing is set aside", () => {
+  const { old, next, aside, folder } = oldFile();
+  linkSync(old, next);
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  moveFolder(folder, assert.fail);
+  assert.equal(readlinkSync(old), next);
+  assert.equal(existsSync(aside), false);
+});
+
+test("HEY-569: a file that both paths reach through a linked folder is not removed as its own second name", () => {
+  const root = temporaryDirectory("folder-move-linked-");
+  const [directory, linked] = [join(root, "next"), join(root, "old")];
+  mkdirSync(directory);
+  symlinkSync(directory, linked, "dir");
+  const [old, next] = [join(linked, "file"), join(directory, "file")];
+  writeFileSync(next, "only copy");
+  symlinkSync(next, `${old}.moved-link`, "dir");
+  finishMove({ old, next }, assert.fail);
+  assert.equal(readFileSync(next, "utf8"), "only copy");
 });

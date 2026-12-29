@@ -38,12 +38,12 @@ test("HEY-384: a declared stateDir with a trailing slash is accepted, as ticket 
 
 test("HEY-384: a ticket-only host that declares no stateDir keeps the default", () => {
   const home = temporaryDirectory("ticket-only-home-");
-  assert.equal(entryOn(JSON.stringify({ tickets: {} }), home), `${home}/.cache/atomaut/lab-jobs`);
+  assert.equal(entryOn(JSON.stringify({ tickets: {} }), home), `${home}/.local/state/atomaut/lab-jobs`);
 });
 
 test("HEY-384: with no host file named, or none there, the default stands", () => {
   const home = temporaryDirectory("ticket-only-home-");
-  for (const path of [undefined, "", join(home, "absent.json")]) assert.equal(entryUnder(path, home), `${home}/.cache/atomaut/lab-jobs`, String(path));
+  for (const path of [undefined, "", join(home, "absent.json")]) assert.equal(entryUnder(path, home), `${home}/.local/state/atomaut/lab-jobs`, String(path));
 });
 
 test("HEY-384: a stateDir that is not an absolute path is refused, naming the file and the field", () => {

@@ -1,7 +1,7 @@
 // @ts-check
 import { homedir } from "node:os";
-import { join } from "node:path";
 
+import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import { realPluginDependencies } from "../../plugins/active.ts";
 import { importPlugin } from "../../plugins/loader.ts";
 import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSettings } from "../../plugins/manifest.types.ts";
@@ -81,7 +81,7 @@ export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}
  * @param context.home the home folder, the user's own by default
  */
 export function messagingPluginDependencies({ fetch: fetchImpl, sleep, log, env: environment = process.env, home = homedir() }: MessagingContext = {}): PluginDependencies {
-  const base = realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: join(home, ".local", "state", "atomaut"), pick: "assigned" });
+  const base = realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: defaultStateDirectory(home), pick: "assigned" });
   return { ...base, fetch: fetchImpl ?? base.fetch, log: log ?? base.log, messaging: messagingHelpers(sleep) };
 }
 

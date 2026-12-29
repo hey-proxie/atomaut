@@ -15,7 +15,7 @@ import type { Both, LazyBoth } from "./host-state-dir-wiring.e2e.types.ts";
 import { FIXTURE_CHECKOUT, FIXTURE_HOME, FIXTURE_STATE_DIR, fixtureHost, SRC } from "./host-state-directory-wiring.test.support.ts";
 
 /** Spelled here and not in the support file: the guard against spelling the state directory (HEY-127) reads a support file as product source. */
-const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
+const DEFAULT_STATE = `${FIXTURE_HOME}/.local/state/atomaut`;
 
 const REAL_CHECKOUT = HOME_CHECKOUT;
 const STDERR_EXCERPT = 400;
@@ -102,7 +102,7 @@ test("#2799: with a fixture `stateDir` each of the two resolves under it, and th
   });
   for (const name of BOTH) {
     assert.notEqual(declared[name], undeclared[name], `POSITIVE CONTROL: ${name} differs between the two hosts, so "equal" above is not one text compared with itself`);
-    assert.ok(!declared[name].includes(".cache/atomaut"), `${name} still names the default directory under a host that declares its own`);
+    assert.ok(!declared[name].includes(".local/state/atomaut"), `${name} still names the default directory under a host that declares its own`);
   }
   assert.equal(new Set(BOTH.map((name) => declared[name])).size, DISTINCT_PATHS, "POSITIVE CONTROL: the two are two distinct paths, not one string repeated");
 });

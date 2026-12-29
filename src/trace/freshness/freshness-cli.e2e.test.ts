@@ -16,8 +16,8 @@ const TRACE = fileURLToPath(new URL("../../commands/trace/trace-cli.ts", import.
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
   const directory = temporaryDirectory("freshness-cli-home-");
-  mkdirSync(join(directory, ".cache", "atomaut"), { recursive: true });
-  writeFileSync(join(directory, ".cache", "atomaut", "wake-ledger"), "");
+  mkdirSync(join(directory, ".local", "state", "atomaut"), { recursive: true });
+  writeFileSync(join(directory, ".local", "state", "atomaut", "wake-ledger"), "");
   mkdirSync(join(directory, ".claude", "projects", "-proj"), { recursive: true });
   const transcript = join(directory, ".claude", "projects", "-proj", "worker.jsonl");
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
