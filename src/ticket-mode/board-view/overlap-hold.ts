@@ -90,7 +90,7 @@ export const ENDED_TICKETS: ReadonlySet<string> = new Set(["completed", "cancele
  * ended. That is a finished run, a draft too, or a queued review round, which keeps the pull requests it continues.
  * @param entry the run
  */
-const isHolding = (entry: ViewEntry): boolean => {
+export const isHolding = (entry: ViewEntry): boolean => {
   if (entry.phase === "starting" || entry.phase === "running") return true;
   const isPullsOpen = entry.phase === "finished" || entry.review !== undefined;
   return isPullsOpen && openPulls(entry).length > 0 && !ENDED_TICKETS.has(entry.trackerState ?? "");
@@ -210,7 +210,16 @@ function isMeetingInRepository(query: MeetingQuery): boolean {
 }
 
 /** What `entry` holds against the runs queued behind it: the files of its reservation where it stands in for one (`reservedFiles`, HEY-319), else what its work holds ({@link workClaimOf}). PURE. */
-export const holderClaimOf = (entry: ViewEntry): Claim => (entry.reservedFiles === undefined ? workClaimOf(entry) : { paths: entry.reservedFiles, repoWide: null });
+export const holderClaimOf = (entry: ViewEntry): Claim => (entry.reservedFiles === undefined ? afterRelease(entry, workClaimOf(entry)) : { paths: entry.reservedFiles, repoWide: null });
+
+/** `claim` as the run `entry` holds it after what it gave up (HEY-595): released, only its unmerged files; else without the paths others hold. PURE. */
+function afterRelease(entry: ViewEntry, claim: Claim): Claim {
+  const { released, unmerged = [], out = [] } = entry.fileRelease ?? {};
+  if (released !== undefined) return { paths: unmerged.filter((path) => isCountingForOverlap(entry, path)), repoWide: null };
+  const gone = new Set(out.map(({ path }) => path));
+  if (claim.repoWide !== null && gone.has(`${claim.repoWide}:`)) return { paths: unmerged.filter((path) => isCountingForOverlap(entry, path)), repoWide: null };
+  return gone.size === 0 ? claim : { paths: claim.paths.filter((path) => !gone.has(path)), repoWide: claim.repoWide };
+}
 
 /**
  * What a run that holds its footprint holds (A11-374): its footprint and the files its worktree has committed (`committedFiles`, A11-452), else, for a run at work, the paths its ticket's Region names, else its whole repository, since the files it
@@ -220,7 +229,7 @@ export const holderClaimOf = (entry: ViewEntry): Claim => (entry.reservedFiles =
  * paths, and holds its repository for none of the committed ones (HEY-297). A run with a pull request holds that pull request's files, which are exact: the committed files read before it opened are no longer its own.
  * @param entry the run
  */
-function workClaimOf(entry: ViewEntry): Claim {
+export function workClaimOf(entry: ViewEntry): Claim {
   const committedFiles = openPulls(entry).length > 0 ? [] : (entry.committedFiles ?? []);
   const committed = committedFiles.filter((path) => isCountingForOverlap(entry, path));
   const written = committedFiles.filter((path) => isWrittenByWork(entry, path));

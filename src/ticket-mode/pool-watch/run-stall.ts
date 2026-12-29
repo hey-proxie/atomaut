@@ -4,6 +4,7 @@
 import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import { holderOfFile } from "../file-release/holder.ts";
 import { boxAsksOf, judgedForFilled } from "../filled-tickets/box-ask.ts";
 import { filledRunsOf } from "../filled-tickets/filled.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -153,7 +154,7 @@ function waitSeamsOf(context: PoolContext, entry: Entry, note: WorkingNote): Wai
   const { codeHost, source, deps, settings, fleetReads } = context;
   const keys = runMembers(context, entry).map((member) => member.ticket.key);
   return {
-    codeHost, source, now: context.now, ownKeys: keys, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
+    codeHost, source, now: context.now, ownKeys: keys, fileHolder: (path) => holderOfFile(runMembers(context, entry), path), stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
     sessionResult: sessionResultsFrom(settings.stateDir, keys, { at: note.at, since: ciSinceOf(entry) }),
     ...(deps.waitSeams?.readTimeoutMs !== undefined && { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };

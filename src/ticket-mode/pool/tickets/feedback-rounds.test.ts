@@ -215,7 +215,7 @@ test("A11-82: a run waits on a path a live run holds and starts once that run's 
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase, entry("NBF-3").phase], ["running", "queued", "running"], "NBF-2 shares src/ with NBF-1; NBF-3 shares no path");
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts; a folder claim, not a shared file: narrow NBF-2's `src/` in its plan");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts; a folder claim, not a shared file: narrow NBF-2's `src/` in its plan; still held: it is at work");
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDirectory(planned.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await pool.tick();
@@ -239,7 +239,7 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
   await pool.watchFeedback();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "NBF-1's pull request changes the file NBF-2 changes, so NBF-2 is held");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool/pool.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool/pool.ts; still held: its pull request is not merged");
   store.set(recordPullStates(store.get(), new Map([["NBF-1", { [approvedPr.url]: "closed" }]])));
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "a pull request closed unmerged frees the path too");
@@ -259,7 +259,7 @@ test("A11-125: a run that has just finished with an open pull request holds that
   assert.equal(entry("NBF-1").phase, "finished", "NBF-1 ended");
   assert.deepEqual(entry("NBF-1").pullFiles, { [approvedPr.url]: ["src/ticket-mode/server.ts", "src/ticket-mode/pool/pool.ts"] }, "its files are recorded at once");
   assert.equal(entry("NBF-2").phase, "queued", "NBF-2 shares one of them, so it waits from the moment NBF-1 ends");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool/pool.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool/pool.ts; still held: its pull request is not merged");
 });
 
 test("A11-125: when a run's pull request files cannot be read at its end, the run holds its repository until a watch reads them, and then only what it changes", async () => {
@@ -273,7 +273,7 @@ test("A11-125: when a run's pull request files cannot be read at its end, the ru
   await pool.tick();
   assert.equal(entry("NBF-1").pullFiles, undefined, "its files could not be read at its end, so none are recorded");
   assert.equal(entry("NBF-2").phase, "queued", "NBF-2 shares a repository with the unread pull request, so it waits");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: its changed files are not read yet");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: its changed files are not read yet; still held: its pull request is not merged");
   pulls[1] = feedbackPull({ files: ["README.md"] });
   await pool.watchFeedback();
   await pool.tick();
@@ -311,5 +311,5 @@ test("A11-82: tickets queued and planned together whose plans share a path, with
   const { entry, store } = present(ran, "the fixture of the shared-path tickets");
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["running", "queued"], "two slots free, one shared file: the second waits");
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts; still held: it is at work");
 });

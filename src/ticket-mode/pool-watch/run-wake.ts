@@ -2,7 +2,9 @@
 // @ts-check
 
 import { levelLine } from "../../lib/text/level-line.ts";
+import type { OutPath } from "../board-view/file-release.types.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
+import { takeBackFiles } from "../file-release/take-back.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { sendToAgentAsync, SENT_AGAIN, SENT_ONCE } from "../pool-resume/pool-resume.ts";
@@ -47,10 +49,17 @@ export async function wakeWorker(context: PoolContext, { entry, note, woke, judg
   const handed = handOver(waking);
   const sender = senderOf(note);
   const refusal = "refusal" in handed ? handed.refusal
-    : await sender.send(context, runPlace(context, entry), wakePrompt(woke, verdict, { deadline: deadlineOf(note), answers: handed.answers.filter(({ ask }) => !worded.includes(ask)) }));
+    : await sender.send(context, runPlace(context, entry), wakePrompt(woke, verdict, { deadline: deadlineOf(note), held: stillOutAfterTakingBack(context, entry), answers: handed.answers.filter(({ ask }) => !worded.includes(ask)) }));
   if (refusal !== null && "answers" in handed) takeBack(waking, handed.answers);
   recordWake(context, entry, { note, woke, refusal });
   sayWake(entry, { woke, refusal, sender });
+}
+
+/** The files the run of `entry` gave up that others still hold, once it has taken back the rest through `context` (HEY-595): settled before its wake prompt is worded. */
+function stillOutAfterTakingBack(context: PoolContext, entry: Entry): OutPath[] {
+  takeBackFiles(context);
+  const keys = new Set(runMembers(context, entry).map(({ ticket }) => ticket.key));
+  return context.store.get().entries.filter(({ ticket }) => keys.has(ticket.key)).flatMap((member) => member.fileRelease?.out ?? []);
 }
 
 /** How the wake of `note` is sent: its last try is not offered again, so its refusal is never info (HEY-426). PURE. */
