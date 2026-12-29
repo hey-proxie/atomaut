@@ -49,7 +49,7 @@ function watched() {
   const screen = { status: "done", pane: ROW, at: 1_000_000 };
   const port = portFor({ status: "done" }, { seams: { now: () => screen.at }, screen }).port;
   const isIdle = async (): Promise<boolean> => {
-    const read = await port.progress!(REF);
+    const read = await port.progress(REF);
     return read !== null && "idle" in read;
   };
   return { screen, isIdle };

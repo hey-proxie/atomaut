@@ -178,9 +178,11 @@ async function isBusyAfterAppending({ viewport, into, html }: Appended): Promise
   await reportNumber(sizedReports, 1, page);
   const busy = await page.evaluate(
     ([target, markup]) => {
-      const host = document.querySelector(target as string)!;
+      const host = document.querySelector(target as string);
+      if (host === null) throw new Error(`expected ${target} on the page, and there is none`);
       host.insertAdjacentHTML("beforeend", markup as string);
-      const added = host.lastElementChild!;
+      const added = host.lastElementChild;
+      if (added === null) throw new Error("expected the markup just added, and there is none");
       const draw = (globalThis as unknown as DrawGlobal).__atomautDraw;
       const result = draw.busy();
       added.remove();
