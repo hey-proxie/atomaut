@@ -66,7 +66,7 @@ export function unfinishedVerdict(text: string, files: readonly string[]): strin
   if (missing.length === 0) return null;
   const more = missing.length - NAMED_FILES_CAP;
   const named = `${missing.slice(0, NAMED_FILES_CAP).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
-  return `VERDICT fail: ${missing.length} of ${files.length} files ${missing.length === 1 ? "has" : "have"} no result: ${named}`;
+  return `VERDICT fail: ${missing.length} of ${files.length} file${files.length === 1 ? "" : "s"} ${missing.length === 1 ? "has" : "have"} no result: ${named}`;
 }
 
 /** What `selection` leaves to run once `reuse` has skipped what it may. */

@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 
 import { stagesOf, suiteEnvironment } from "../../../scripts/check-changed-program.ts";
 import type { CheckPlan } from "../../../scripts/check-plan-program.ts";
@@ -62,6 +63,10 @@ testEach("HEY-577: the test stage of a run that exits 0", [
   const ran = testStage(tests, reported);
   assert.equal(ran.status, status);
   assert.match(ran.said, says);
+});
+
+test("HEY-577: the line of a run asked for one file says file, not files", () => {
+  assert.equal(unfinishedVerdict('{"files":[]}', ["src/a.test.ts"]), "VERDICT fail: 1 of 1 file has no result: src/a.test.ts");
 });
 
 testEach("HEY-577: the line names at most 20 files and counts the rest", [
