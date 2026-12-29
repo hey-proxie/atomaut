@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import type { Readers } from "../dora/index.types.ts";
-import { readRepository } from "./dora.ts";
+import { readRepository } from "./dora/repository-reading.ts";
 import type { LimitsFake } from "./dora-lead-time-reads-are-bounded.types.ts";
 import type { RangeArguments } from "./index.types.ts";
 const MIN_RELEASES = 150;
