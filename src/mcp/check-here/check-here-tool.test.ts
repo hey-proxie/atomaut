@@ -135,6 +135,8 @@ test("HEY-580: check_in says nothing of checks when there are none, and why when
   assert.deepEqual(partOf([{ id: "h8", from: "A11-8", check: "c", minutes: 10, askedAt: 0, state: "running" }]), ["Checks run here for other tickets:", "Not shown whole:\n- h8 for A11-8: running, with 10 minutes from its start"]);
   assert.deepEqual(checksHerePart({ value: null, failure: "no route" }, 0), ["Checks run here: not read (no route)"]);
   assert.deepEqual(checksHerePart({ value: null, failure: null }, 0), ["Checks run here: not read (not served)"]);
+  const [cut] = checksHerePart({ value: null, failure: "y".repeat(500) }, 0);
+  assert.ok(cut.length < 200, String(cut.length));
 });
 
 test("HEY-580: the lines of older results are cut to their room", () => {
