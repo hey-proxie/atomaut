@@ -1,3 +1,4 @@
+import type { PrLabel } from "../pulls/red-pr.types.ts";
 import type { NpmWait, ReadableWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.types.ts";
 /** A wait that stands although its condition is true. */
 export type StaleWait = { item: WaitItem, wait: ReadableWait | NpmWait | TagWait, setter: string, remove: string[], resolvedAt: number | null };
@@ -24,6 +25,20 @@ export type WaitFacts = { items: Record<string, RefFact>, releases?: Record<stri
  * One open row or pull request as the wait readers see it. `blockers` are the numbers of the OPEN rows its native `blockedBy` edge names. `updatedAt` is epoch ms and the QUIET SINCE of the item, `null` when it was not read. `repoKey` and `repo` are set for an item of a repository other than the first (`owner/repo`, as the gate tagged it).
  */
 export type WaitItem = { kind: "pr" | "row", number: number, repoKey?: string, repo?: string, labels: string[], body: string, comments: { body: string, createdAt: number }[], openBlockers: number, blockers?: number[], updatedAt: number | null };
+
+/** An open row or pull request as `gh` prints it, as far as the wait readers look. `repoKey` and `repo` are stamped by the gate on an item of another repository. */
+export type RawWaitRow = {
+  number?: number | string; repoKey?: string; repo?: string; labels?: PrLabel[]; body?: string; comments?: RawComment[]; blockedBy?: RawBlockedBy; updatedAt?: string;
+};
+
+/** A comment as `gh` prints it. */
+export type RawComment = { body?: string; createdAt?: string };
+
+/** The rows a row is blocked by, as `gh` nests them. */
+export type RawBlockedBy = { nodes?: RawBlocker[] };
+
+/** One blocking row, open unless its state says otherwise. */
+export type RawBlocker = { number?: number; state?: string };
 
 /** A comment as the wait reads it: its body, and when it was made in milliseconds. */
 export type CommentFact = { body: string; createdAt: number; };

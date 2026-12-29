@@ -1,3 +1,4 @@
+import { thrownFields } from "../lib/thrown.ts";
 import type { CommandFailureOutput } from "./herdr-refusals.types.ts";
 /**
  * The words a failed herdr call is reported in: the first line of a thrown failure, herdr's own reason for a refusal, and the sentence a refused agent start is reported in.
@@ -67,7 +68,7 @@ export function herdrStartRefusalReason(refusal: string): string | null {
  * @param max the most characters to quote
  */
 export function herdrReason(error: unknown, max: number = REFUSAL_EXCERPT) {
-  const stderr = (error as any)?.stderr;
+  const stderr = thrownFields(error).stderr;
   const line = (typeof stderr === "string" || Buffer.isBuffer(stderr) ? String(stderr) : "")
     .split("\n").map((stderrLine) => stderrLine.trim()).find((stderrLine) => stderrLine !== "");
   return line === undefined ? firstLine(error, max) : line.slice(0, max);
@@ -83,5 +84,5 @@ export function herdrReason(error: unknown, max: number = REFUSAL_EXCERPT) {
  * @param max the most characters to quote
  */
 export function firstLine(error: unknown, max: number = REFUSAL_EXCERPT) {
-  return String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, max);
+  return String(thrownFields(error).message ?? error).split("\n", 1)[0].slice(0, max);
 }

@@ -32,7 +32,7 @@ export function unmetWaitingFor(body: string | null, repository: string, readRef
  * @param path the file to read
  * @param read the reader of the file, defaulting to `readFileSync`
  */
-export function readJsonObject(path: string, read: typeof readFileSync = readFileSync): Record<string, any> {
+export function readJsonObject(path: string, read: typeof readFileSync = readFileSync): Record<string, unknown> {
   try {
     const parsed = JSON.parse(String(read(path, "utf8")));
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};

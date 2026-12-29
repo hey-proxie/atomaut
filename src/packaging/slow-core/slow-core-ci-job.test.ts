@@ -6,11 +6,14 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { needsOf, runOf } from "../../lib/workflow-file.test.support.ts";
+import type { WorkflowFile, WorkflowStep } from "../../lib/workflow-file.types.ts";
+
 const CI_YML = fileURLToPath(new URL("../../../.github/workflows/ci.yml", import.meta.url));
-const ci = parse(readFileSync(CI_YML, "utf8"));
+const ci: WorkflowFile = parse(readFileSync(CI_YML, "utf8"));
 const job = ci.jobs["slow-core"];
-const stepRunning = (text: string): any => job.steps.find((step: any) => step.run?.includes(text));
-const installOf = (steps: any[]): string[] => steps.flatMap((step) => step.run?.split("\n") ?? []).map((text: string) => text.trim()).filter((text: string) => /^(?:npm|pnpm) install\b/.test(text));
+const stepRunning = (text: string) => job.steps.find((step) => step.run?.includes(text));
+const installOf = (steps: WorkflowStep[]): string[] => steps.flatMap((step) => step.run?.split("\n") ?? []).map((text: string) => text.trim()).filter((text: string) => /^(?:npm|pnpm) install\b/.test(text));
 
 test("the job has no `if:`, so it is never skipped, and is limited to 5 minutes beside the other jobs", () => {
   assert.equal(job.if, undefined);
@@ -19,17 +22,17 @@ test("the job has no `if:`, so it is never skipped, and is limited to 5 minutes 
 });
 
 test("gate needs the job and reads its result", () => {
-  assert.ok(ci.jobs.gate.needs.includes("slow-core"));
-  assert.ok(ci.jobs.gate.steps.at(-1).run.includes("needs.slow-core.result"));
+  assert.ok(needsOf(ci.jobs.gate).includes("slow-core"));
+  assert.ok(runOf(ci.jobs.gate.steps.at(-1)).includes("needs.slow-core.result"));
 });
 
 test("files are chosen before anything is installed, and nothing is installed or run for a change that affects none", () => {
-  const chosenAt = job.steps.findIndex((step: any) => step.id === "chosen");
-  assert.match(job.steps[chosenAt].run, /slow-core\.ts --base HEAD\^1 --choose-only/);
+  const chosenAt = job.steps.findIndex((step) => step.id === "chosen");
+  assert.match(runOf(job.steps[chosenAt]), /slow-core\.ts --base HEAD\^1 --choose-only/);
   const later = job.steps.slice(chosenAt + 1);
   assert.ok(later.length > 0);
   for (const step of later) assert.equal(step.if, "steps.chosen.outputs.files", step.name);
-  assert.equal(stepRunning("--files").env.FILES, "${{ steps.chosen.outputs.files }}");
+  assert.equal(stepRunning("--files")?.env?.FILES, "${{ steps.chosen.outputs.files }}");
 });
 
 test("the job installs what `suite` installs", () => {
@@ -39,6 +42,6 @@ test("the job installs what `suite` installs", () => {
 
 test("a draft pull request, a merge queue and a push check nothing out and choose nothing", () => {
   assert.equal(job.steps[0].if, "github.event_name != 'pull_request' || github.event.pull_request.draft");
-  const onReady = job.steps.filter((step: any) => step.if === "github.event_name == 'pull_request' && !github.event.pull_request.draft");
-  assert.deepEqual(onReady.map((step: any) => step.id ?? step.uses), ["checkout", "actions/setup-node@v7", "chosen"]);
+  const onReady = job.steps.filter((step) => step.if === "github.event_name == 'pull_request' && !github.event.pull_request.draft");
+  assert.deepEqual(onReady.map((step) => step.id ?? step.uses), ["checkout", "actions/setup-node@v7", "chosen"]);
 });

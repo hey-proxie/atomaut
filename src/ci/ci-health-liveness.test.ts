@@ -203,7 +203,7 @@ test("the line the gate prints for a SILENT week", () => {
 test("the declaration names the workflow and the issue beside each tracker's repo, and refuses what is absent or malformed", () => {
   const good = { tracker: [{ repo: "a11ign/a11ign" }], units: { ciHealthWorkflow: "ci-health.yml", ciHealthIssue: 928 } };
   assert.deepEqual(declarationFrom(JSON.stringify(good)), { declared: [{ key: "", repo: "a11ign/a11ign", workflow: "ci-health.yml", issue: 928 }] });
-  const refused = [
+  const refused: [unknown, RegExp][] = [
     [{ ...good, tracker: [] }, /`repo` for every entry of `tracker`/],
     [{ ...good, tracker: [{ repo: "a11ign/a11ign" }, { key: "agent-org" }] }, /`repo` for every entry of `tracker`/],
     [{ ...good, units: { ciHealthIssue: 928 } }, /units\.ciHealthWorkflow/],
@@ -213,7 +213,7 @@ test("the declaration names the workflow and the issue beside each tracker's rep
   ];
   for (const [declaration, why] of refused) {
     const result = declarationFrom(JSON.stringify(declaration));
-    assert.ok("refusal" in result && (why as any).test(result.refusal), JSON.stringify(declaration));
+    assert.ok("refusal" in result && why.test(result.refusal), JSON.stringify(declaration));
   }
   assert.ok("refusal" in declarationFrom("{not json"));
   assert.equal(readCiHealth({ refusal: "the project declaration (it does not declare units.ciHealthIssue)" }, AFTER_GRACE).verdict, VERDICT.CANNOT_TELL);

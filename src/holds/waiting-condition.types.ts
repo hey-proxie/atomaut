@@ -18,7 +18,7 @@ export type LabelOrName = string | { name?: string; };
 export type NotBeforeRow = { body?: string; comments?: { body?: string }[] };
 
 /** An open row as the prose check reads it: its number, body and blocking rows. */
-export type ProseIssue = { number?: number; body?: string; blockedBy?: { totalCount?: number; }; };
+export type ProseIssue = AnswerRow & { number?: number; body?: string; blockedBy?: { totalCount?: number; }; };
 
 /** A row whose prose names a blocker, with the quote that names it. */
 export type ProseBlocker = { number: number; quote: string; };

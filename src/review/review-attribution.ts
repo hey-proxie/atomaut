@@ -47,7 +47,7 @@
  * own Open-check calls the first by that name. "Parity" now reads as "the owner matches".
  */
 import { isReviewerKey } from "../derived-name.ts";
-import type { CommitParityInput, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
+import type { AttributedReview, AttributionStatus, CommitParityInput, RepositoryKey, RepositorySubject, ReviewerInstance, ReviewParityInput } from "./review-attribution.types.ts";
 
 /** A commit status whose context starts with this is a review attribution; nothing else is. */
 export const ATTRIBUTION_CONTEXT_PREFIX = "review/";
@@ -172,9 +172,9 @@ export function reviewerInstance(label: string): ReviewerInstance | null {
  * Accepting both here is the same choice `NO_VERDICT` made for its two cases in `work-gate.ts`.
  * @param status The commit status, as REST or GraphQL spells it.
  */
-const targetUrlOf = (status: any) => String(status?.target_url ?? status?.targetUrl ?? "");
+const targetUrlOf = (status: AttributionStatus) => String(status?.target_url ?? status?.targetUrl ?? "");
 
-const reviewUrlOf = (review: any) => String(review?.html_url ?? review?.htmlUrl ?? "");
+const reviewUrlOf = (review: AttributedReview) => String(review?.html_url ?? review?.htmlUrl ?? "");
 
 /**
  * Does this review obey the owner rule?
@@ -210,7 +210,7 @@ export function parityOfReview({ prNumber, review, statuses }: ReviewParityInput
  * @param status The commit status.
  * @returns
  */
-export function attributedSession(status: any): string | null {
+export function attributedSession(status: AttributionStatus): string | null {
   const context = String(status?.context ?? "");
   if (!context.startsWith(ATTRIBUTION_CONTEXT_PREFIX)) return null;
   const session = context.slice(ATTRIBUTION_CONTEXT_PREFIX.length);
@@ -223,7 +223,7 @@ export function attributedSession(status: any): string | null {
  * @param statuses The commit statuses on the review's commit.
  * @returns
  */
-function statusesNaming(review: any, statuses: any[]): any[] {
+function statusesNaming(review: AttributedReview, statuses: AttributionStatus[]): AttributionStatus[] {
   const url = reviewUrlOf(review);
   return url === "" ? [] : statuses.filter((status) => targetUrlOf(status) === url);
 }
@@ -240,7 +240,7 @@ function statusesNaming(review: any, statuses: any[]): any[] {
  * @param statuses the commit statuses on that review's commit
  * @returns
  */
-export function reviewingSession(review: any, statuses: any[]): string | null {
+export function reviewingSession(review: AttributedReview, statuses: AttributionStatus[]): string | null {
   const named = sessionsNamedBy(statusesNaming(review, statuses));
   return named.length === 1 ? named[0] : null;
 }
@@ -250,7 +250,7 @@ export function reviewingSession(review: any, statuses: any[]): string | null {
  * @param statuses The commit statuses to read.
  * @returns
  */
-function sessionsNamedBy(statuses: any[]): string[] {
+function sessionsNamedBy(statuses: AttributionStatus[]): string[] {
   const named: string[] = [];
   for (const status of statuses) {
     const session = attributedSession(status);
@@ -263,7 +263,7 @@ function sessionsNamedBy(statuses: any[]): string[] {
  * Is this status valid history rather than a violation: a retired standing reviewer, stamped before the cutover.
  * @param status The commit status.
  */
-function isRetiredHistory(status: any) {
+function isRetiredHistory(status: AttributionStatus) {
   const session = attributedSession(status);
   const at = statusTime(status);
   return session !== null && RETIRED_REVIEWERS.includes(session)
@@ -276,7 +276,7 @@ function isRetiredHistory(status: any) {
  * @param status The commit status.
  * @returns
  */
-function statusTime(status: any): number | null {
+function statusTime(status: AttributionStatus): number | null {
   const at = Date.parse(String(status?.created_at ?? status?.createdAt ?? ""));
   return Number.isNaN(at) ? null : at;
 }

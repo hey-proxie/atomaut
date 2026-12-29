@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { Roots, Turn, TurnKey, TurnReader, TurnsOfText, TurnTotals } from "./token-audit.types.ts";
+import type { Roots, TranscriptRecord, Turn, TurnKey, TurnReader, TurnsOfText, TurnTotals, UsageFields } from "./token-audit.types.ts";
 
 /** `0` a report was produced; `2` nothing could be read, which is NOT an org that spent nothing. */
 export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
@@ -190,7 +190,7 @@ export function codexTurns(text: string, session: string): Turn[] {
  * @param session the session name the turn is reported under
  * @param seen the response ids already counted in this file, updated in place
  */
-function codexTurn(record: any, session: string, seen: Set<string>): Turn | null {
+function codexTurn(record: TranscriptRecord, session: string, seen: Set<string>): Turn | null {
   if (record?.type !== "token_usage_record") return null;
   const payload = record.payload ?? {};
   if (alreadyCounted(seen, String(payload.response_id ?? payload.turn_id ?? ""))) return null;
@@ -230,7 +230,7 @@ function alreadyCounted(seen: Set<string>, id: string) {
  * @param usage the usage object a record carries
  * @param key the field's name in it
  */
-function numberField(usage: any, key: string) {
+function numberField(usage: UsageFields | undefined, key: string) {
   const value = usage?.[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
@@ -256,11 +256,13 @@ function turnsOf(text: string, turnOf: TurnReader): Turn[] {
   const turns: Turn[] = [];
   const seen: Set<string> = new Set();
   for (const record of records(text)) {
-    const turn = turnOf(record, seen);
+    const turn = isTranscriptRecord(record) ? turnOf(record, seen) : null;
     if (turn) turns.push(turn);
   }
   return turns;
 }
+
+const isTranscriptRecord = (record: unknown): record is TranscriptRecord => typeof record === "object" && record !== null;
 
 /**
  * The JSONL records of a transcript, skipping blanks and anything unparseable.
@@ -306,7 +308,7 @@ export function claudeTurns(text: string, fallbackSession: string = "unattribute
  * @param session the session name the turn is reported under
  * @param seen the response ids already counted in this file, updated in place
  */
-function claudeTurn(record: any, session: string, seen: Set<string>): Turn | null {
+function claudeTurn(record: TranscriptRecord, session: string, seen: Set<string>): Turn | null {
   const message = record?.message;
   const usage = message?.usage;
   if (!usage || typeof usage !== "object" || alreadyCounted(seen, String(message?.id ?? record?.requestId ?? ""))) return null;

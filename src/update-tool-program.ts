@@ -64,6 +64,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
+import { thrownFields } from "./lib/thrown.ts";
 import { chooseReleaseTag, isReleaseTag, LATEST } from "./lib/versions/release-tag.ts";
 import { gitIn } from "./lib/versions/tool-version.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
@@ -108,7 +109,7 @@ export function installPendingFindings({ tool, toolVersion, binDir, prefix, inst
   try {
     return pendingFindingsOf({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run });
   } catch (error) {
-    process.stderr.write(`CANNOT TELL whether a host install is pending (${String((error as any)?.message ?? error).split("\n", 1)[0]}).\n`);
+    process.stderr.write(`CANNOT TELL whether a host install is pending (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}).\n`);
     return [];
   }
 }
@@ -157,7 +158,7 @@ export function readProgramHolders({ installedDir, prefix, launcher }: Installed
   try {
     return [...units, { holder: "the atomaut launcher", text: String(read(launcher, "utf8")) }];
   } catch (error) {
-    if ((error as any)?.code === "ENOENT") return units;
+    if (thrownFields(error).code === "ENOENT") return units;
     throw new Error(`cannot read the installed launcher ${launcher}`, { cause: error });
   }
 }
@@ -354,7 +355,7 @@ async function longRunningUnits(): Promise<string[]> {
     const names = await renderedLongRunningNames();
     return names;
   } catch (error) {
-    console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String((error as any)?.message ?? error).split("\n", 1)[0]}): none will be restarted if the checkout moves.`);
+    console.error(`CANNOT NAME THE LONG-RUNNING UNITS (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}): none will be restarted if the checkout moves.`);
     return [];
   }
 }
@@ -375,7 +376,7 @@ async function installedProgramHolders(): Promise<ProgramHolder[]> {
     const { homeHostConfig, readUnitsDeclaration } = await import("./host/host-config.ts");
     return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "atomaut") });
   } catch (error) {
-    console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((error as any)?.message ?? error).split("\n", 1)[0]}): the checkout moves without checking them.`);
+    console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}): the checkout moves without checking them.`);
     return [];
   }
 }
@@ -404,10 +405,10 @@ function restartUnit({ unit, exec, out }: RestartUnitOptions): void {
     exec("systemctl", ["--user", "try-restart", unit], { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] });
     out.log(`restarted ${unit} (try-restart) so it runs the version above`);
   } catch (error) {
-    if ((error as any)?.status === NOT_INSTALLED) {
+    if (thrownFields(error).status === NOT_INSTALLED) {
       out.log(`${unit} is not installed; nothing to restart`);
       return;
     }
-    out.error(`COULD NOT RESTART ${unit}: ${String((error as any)?.message ?? error)}. It still runs the PREVIOUS atomaut version.`);
+    out.error(`COULD NOT RESTART ${unit}: ${String(thrownFields(error).message ?? error)}. It still runs the PREVIOUS atomaut version.`);
   }
 }

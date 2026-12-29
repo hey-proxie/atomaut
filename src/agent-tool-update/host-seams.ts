@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { herdrAgentName, readAgents } from "../agents/herdr-agents.ts";
 import { present } from "../lib/present.ts";
-import type { CloseWorkspaceOptions, CodexCaller, CodexOnceOptions, DaemonSettingsOff, HostPaths, HostSeamsOptions, OpenScratchPaneOptions, ReadVersion, ScratchWorkspace, SeamContext, StartOutcome, StartScratchOptions, StderrCause } from "./host-seams.types.ts";
+import type { CloseWorkspaceOptions, CodexCaller, CodexOnceOptions, DaemonSettings,DaemonSettingsOff, HostPaths, HostSeamsOptions, OpenScratchPaneOptions, ReadVersion, ScratchWorkspace, SeamContext, StartOutcome, StartScratchOptions, StderrCause } from "./host-seams.types.ts";
 import type { HerdrRunner, ProgramRunner, SmokeEntry, SmokeKind, SmokeRaw, Tool, Versions } from "./index.types.ts";
 
 export const TOOLS = ["codex-cli", "codex-daemon", "claude-code"] as const;
@@ -439,7 +439,7 @@ function runCodexOnce({ candidate, args, timeout, runProgram }: CodexOnceOptions
  * The daemon's settings file as an object, `{}` when it is missing. Throws when the file is not a JSON object.
  * @param file the daemon's settings file
  */
-function readDaemonSettings(file: string): Record<string, any> {
+function readDaemonSettings(file: string): DaemonSettings {
   if (!existsSync(file)) return {};
   const parsed = JSON.parse(readFileSync(file, "utf8"));
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`${file} is not a JSON object`);

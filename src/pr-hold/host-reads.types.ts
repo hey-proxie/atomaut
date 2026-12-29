@@ -1,4 +1,4 @@
-import type { RefFact } from "../holds/wait-condition.types.ts";
+import type { RawWaitRow, RefFact } from "../holds/wait-condition.types.ts";
 import type { PullRequestRef } from "../pulls/pr-hold-state.ts";
 
 /**
@@ -13,7 +13,7 @@ export type AimedRequest = { repo?: string };
 export type RowTarget = { repo: string; number: number; };
 
 /** What a target row reads as: its fact, the open pull requests that name it, and the raw row. */
-export type TargetFacts = { fact: RefFact; openPullRequests: PullRequestRef[]; row: any; };
+export type TargetFacts = { fact: RefFact; openPullRequests: PullRequestRef[]; row: RawWaitRow; };
 
 /** What a held pull request's auto-merge read gives: its auto-merge request, when it has one. */
 export type AutoMergeReadout = { autoMergeRequest?: unknown; };

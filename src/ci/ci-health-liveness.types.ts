@@ -29,3 +29,12 @@ export type NoRunCase = { slotAt: Date; graceEndsAt: Date; graceHours: number; s
 export type ReadThunk<T> = () => T;
 /** What the pipeline test reads back of the script's report: its name. */
 export type PipelineReport = { name: string };
+
+/** A `tracker` entry as the declaration has it, before its `repo` is checked. */
+export type UncheckedTracker = { repo?: unknown; key?: unknown };
+
+/** A `tracker` entry that names its repository. */
+export type NamedTracker = UncheckedTracker & { repo: string };
+
+/** The project declaration's parsed text, as far as the workflow and the issue are read from it. */
+export type ProjectText = { tracker?: (UncheckedTracker | null)[]; units?: { ciHealthWorkflow?: unknown; ciHealthIssue?: unknown } };

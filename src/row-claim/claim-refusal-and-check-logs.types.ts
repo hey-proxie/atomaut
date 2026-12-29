@@ -18,3 +18,6 @@ export type CheckReachability = { code: number | null; output: string; };
 
 /** A `check` verdict, as it is appended to the check log. */
 export type CheckEntry = { issueNumber: number; tracker?: string; claimed: boolean; started: boolean; sessions: string[]; reachability: CheckReachability | null; };
+
+/** A `check` line of the log: what `recordCheck` wrote, stamped with its time. */
+export type LoggedCheck = CheckEntry & { kind: "check"; at: string };

@@ -16,6 +16,7 @@ import { afterEach, test } from "node:test";
 
 import { parseCheck } from "../../decisions/ruling-check.ts";
 import { recordRuling, RULINGS_FILE } from "../../decisions/ruling-record.ts";
+import type { RecordRulingInput, RecordRulingResult } from "../../decisions/ruling-record.types.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
 import type { ScratchWork } from "./ruling-check.types.ts";
@@ -32,19 +33,21 @@ function scratch<T>(work: ScratchWork<T>): T {
     rmSync(directory, { recursive: true, force: true });
   }
 }
-const record = (directory: string, overrides: Record<string, unknown> = {}) =>
-  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: [ROW_CHECK, PR_CHECK], at: RULED_AT, ...overrides } as any);
+const record = (directory: string, overrides: Partial<RecordRulingInput> = {}) =>
+  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: [ROW_CHECK, PR_CHECK], at: RULED_AT, ...overrides });
+
+const whyOf = (result: RecordRulingResult) => String(result.ok ? undefined : result.why);
 
 test("#2997 REFUSED: a ruling with no check, a predicate outside the vocabulary, an uncompilable regex, no recorder", () => scratch((directory) => {
   const none = record(directory, { checks: [] });
   assert.equal(none.ok, false);
-  assert.match((none as any).why, /a ruling is a claim about state; name the state/);
+  assert.match(whyOf(none), /a ruling is a claim about state; name the state/);
   const outside = record(directory, { checks: ["the freeze is over"] });
   assert.equal(outside.ok, false);
-  assert.match((outside as any).why, /not in the vocabulary: closed #n, merged #n/);
-  assert.match((record(directory, { checks: ["no-open-row-body-matches (unclosed"] }) as any).why, /does not compile/);
-  assert.match((record(directory, { by: undefined }) as any).why, /--session=<name> is required/);
-  assert.match((record(directory, { checks: ["manual"] }) as any).why, /not in the vocabulary/);
+  assert.match(whyOf(outside), /not in the vocabulary: closed #n, merged #n/);
+  assert.match(whyOf(record(directory, { checks: ["no-open-row-body-matches (unclosed"] })), /does not compile/);
+  assert.match(whyOf(record(directory, { by: undefined })), /--session=<name> is required/);
+  assert.match(whyOf(record(directory, { checks: ["manual"] })), /not in the vocabulary/);
   assert.equal(existsSync(join(directory, RULINGS_FILE)), false, "a refusal writes nothing");
 }));
 

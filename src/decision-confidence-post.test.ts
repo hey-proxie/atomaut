@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-import type { Answer, ChatOptions, Delivery, MessengerDelivery, PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
+import type { Answer, ChatOptions, Delivery, MessengerDelivery, MessengerProvider,PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
 import {
   CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, postConfidenceReading, questionsOverTheLine, renderConfidencePost, TRACKER_EPIC,
 } from "./decision-confidence-post-program.ts";
@@ -57,7 +57,7 @@ function chats({ channel }: ChatOptions) {
   return { provider, requests: provider.sent };
 }
 
-const messenger = (provider: any, config?: MessengerDelivery["config"]): MessengerDelivery =>
+const messenger = (provider: MessengerProvider, config?: MessengerDelivery["config"]): MessengerDelivery =>
   ({ via: "messenger", provider, ledger: createLedger({ path: ledgerPath(), now: () => NOW }), config });
 
 const run = (): string => { throw new Error("the fake code host runs nothing"); };
@@ -85,7 +85,7 @@ function posted(result: PostResult) {
  * THE DESTINATION ASSERTION the control turns: the one message went to the channel and not to the chairman's chat.
  * @param requests the messages the provider was sent
  */
-function assertWentToTheChannel(requests: Record<string, any>[]): void {
+function assertWentToTheChannel(requests: Record<string, unknown>[]): void {
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.destination, AUDIENCE.announcement, "the reading was not sent to the announcements channel");
 }

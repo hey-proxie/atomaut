@@ -3,12 +3,13 @@ import { describe, test } from "node:test";
 
 import { drainedReboot, isReadBackOwed, kernelFindings, readBack, rebootReport, stillOlderFinding } from "../host-kernel-program.ts";
 import { BOOT, cleanHost, host, HOUR, NOW, ORG, sudoCalls, TICKETS } from "./fake-host.test.support.ts";
+import type { RebootRecord } from "./reboot-record.types.ts";
 
 /** A reboot record that is `hoursAgo` old, from the previous kernel to the newer one unless `to` says otherwise. */
 const last = (hoursAgo: number) => ({ at: NOW - hoursAgo * HOUR, from: "7.0.0-34-generic", to: "7.0.0-38-generic" });
 
 /** A record store that answers `record` and takes no writes. */
-const store = (record: any) => () => ({ read: () => record, write: () => {} });
+const store = (record: RebootRecord | null) => () => ({ read: () => record, write: () => {} });
 
 /** A read that refuses with a permission error, as an unreadable file does. */
 const refused = () => { throw new Error("EACCES: /proc/uptime"); };
@@ -26,7 +27,7 @@ describe("it cannot loop: a second reboot inside 24 hours is refused and the fin
 
   test("a reboot 2 h ago, the note still true: REFUSED, with the finding, and nothing is stopped or run", async () => {
     const rig = host({ record: last(2) });
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "refused-loop");
     assert.equal(result.finding?.problem, "REBOOTED INSIDE 24 H, NEWER KERNEL STILL NOT RUNNING");
     assert.match(String(result.finding?.detail), /the boot loader chose the old kernel again/);
@@ -36,7 +37,7 @@ describe("it cannot loop: a second reboot inside 24 hours is refused and the fin
 
   test("the twin: the same record 25 h old does not refuse, and the host reboots", async () => {
     const rig = host({ record: last(25) });
-    const { outcome } = await drainedReboot((rig.deps as any));
+    const { outcome } = await drainedReboot(rig.deps);
     assert.equal(outcome, "rebooted");
     assert.equal(sudoCalls(rig.calls).length, 1);
   });
@@ -53,7 +54,7 @@ describe("it cannot loop: a second reboot inside 24 hours is refused and the fin
 
   test("a record that cannot be read refuses the reboot (absence is not proof) and host:check raises it", async () => {
     const rig = host({ unreadableRecord: true });
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "not-read");
     assert.equal(rig.calls.length, 0);
     const [finding] = kernelFindings({ uname: () => "7.0.0-34-generic", bootEntries: () => BOOT, reads: cleanHost(), store: () => ({ read: () => { throw new Error("not JSON"); }, write: () => {} }) });

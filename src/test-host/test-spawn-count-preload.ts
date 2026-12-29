@@ -9,7 +9,7 @@ import childProcess from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 
-import type { SpawningPrototype, Start, State, Told } from "./test-spawn-count-preload.types.ts";
+import type { SpawnedOptions, SpawningPrototype, Start, State, Told } from "./test-spawn-count-preload.types.ts";
 
 /** `1` asks for the count; the globalSetup replaces it with the run root it counts, so that no run started from inside this one counts again. */
 export const SPAWN_LIMIT_ENV = "ATOMAUT_SPAWN_LIMIT";
@@ -70,7 +70,14 @@ function record(state: State, file: unknown, argv: unknown): void {
 /** Counts the asynchronous starts into `state`'s file; `options.args` begins with `argv0`, which is the program again. */
 function countAsynchronous(state: State): void {
   const prototype = childProcess.ChildProcess.prototype as unknown as SpawningPrototype;
-  prototype.spawn = counting(prototype.spawn, ([options]) => record(state, options?.file, options?.args?.slice(1)));
+  prototype.spawn = counting(prototype.spawn, ([options]) => recordSpawned(state, options));
+}
+
+const isSpawnedOptions = (options: unknown): options is SpawnedOptions => typeof options === "object" && options !== null;
+
+function recordSpawned(state: State, options: unknown): void {
+  const { file, args } = isSpawnedOptions(options) ? options : {};
+  record(state, file, Array.isArray(args) ? args.slice(1) : undefined);
 }
 
 const into = new URL(import.meta.url).searchParams.get("into");

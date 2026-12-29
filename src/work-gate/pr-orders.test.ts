@@ -19,11 +19,11 @@ test("A11-175: settledGreenOf counts only the required checks, and every check w
   assert.equal(isSettledGreenOf(LAB_144), false, "the list defaults to none read");
   assert.equal(isSettledGreenOf(LAB_144, []), false, "a branch that requires nothing counts every check, as the board's failing checks do");
   assert.equal(isSettledGreenOf(LAB_144, LAB_REQUIRED), true, "the required checks are green and the red one is not required");
-  const running = { statusCheckRollup: [green("gate"), { name: "checks (own)", status: "IN_PROGRESS", conclusion: null }, red("checks (cross-repo)")] };
+  const running = { statusCheckRollup: [green("gate"), { name: "checks (own)", status: "IN_PROGRESS" }, red("checks (cross-repo)")] };
   assert.equal(isSettledGreenOf(running, ["gate", "checks (own)"]), false, "a required check still running has not settled");
   assert.equal(isSettledGreenOf({ statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }, green("checks (own)")] }, LAB_REQUIRED.slice(0, 1)), false, "a required check that failed holds it");
   assert.equal(isSettledGreenOf({ statusCheckRollup: [green("gate")] }, LAB_REQUIRED), false, "a required check that has not reported is not settled");
-  assert.equal(isSettledGreenOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS", conclusion: null }, red("checks (cross-repo)")] }, ["checks (own)"]), false, "none of the required checks has reported");
+  assert.equal(isSettledGreenOf({ statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS" }, red("checks (cross-repo)")] }, ["checks (own)"]), false, "none of the required checks has reported");
   const rerun = { statusCheckRollup: [{ ...red("checks (own)"), completedAt: new Date(NOW - 5 * HOUR).toISOString() }, green("checks (own)"), green("gate")] };
   assert.equal(isSettledGreenOf(rerun, ["checks (own)", "gate"]), true, "the newest run of a required check is the one that counts");
 });
@@ -32,7 +32,7 @@ test("A11-175: unrequiredRedOf names the checks that failed and are not required
   assert.deepEqual(unrequiredRedOf(LAB_144, LAB_REQUIRED), ["checks (cross-repo)"]);
   assert.deepEqual(unrequiredRedOf(LAB_144, null), [], "with no list every check counts, so none is left out");
   assert.deepEqual(unrequiredRedOf(LAB_144, []), []);
-  assert.deepEqual(unrequiredRedOf({ statusCheckRollup: [green("gate"), { name: "checks (cross-repo)", status: "IN_PROGRESS", conclusion: null }] }, ["gate"]), [], "an unrequired check still running is not red");
+  assert.deepEqual(unrequiredRedOf({ statusCheckRollup: [green("gate"), { name: "checks (cross-repo)", status: "IN_PROGRESS" }] }, ["gate"]), [], "an unrequired check still running is not red");
   assert.deepEqual(unrequiredRedOf({ statusCheckRollup: [red("gate"), green("lint")] }, ["lint"]), ["gate"]);
   const twice = { statusCheckRollup: [red("checks (cross-repo)"), red("checks (cross-repo)"), green("gate")] };
   assert.deepEqual(unrequiredRedOf(twice, ["gate"]), ["checks (cross-repo)"]);

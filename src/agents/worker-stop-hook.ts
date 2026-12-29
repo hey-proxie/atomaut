@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { rows } from "../plugins/rows.ts";
 import { lastDeliveredTo } from "../worker-state/declaration-reading.ts";
 import { readDeclarations, WORKER_STATE_DIR } from "../worker-state/declaration-store.ts";
@@ -61,8 +62,8 @@ export async function main(stdin: string, options: MainOptions = {}): Promise<Ho
 async function askSeams({ payload, argv, env, seams }: StopAsk): Promise<HookResult> {
   try {
     return runHook(payload, await seams(argv, env));
-  } catch (error: any) {
-    return { code: 0, say: [`worker:stop-hook: could not ask (${String(error?.message ?? error).split("\n", 1)[0]}), so the stop is ALLOWED.`] };
+  } catch (error) {
+    return { code: 0, say: [`worker:stop-hook: could not ask (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}), so the stop is ALLOWED.`] };
   }
 }
 
@@ -153,8 +154,8 @@ export function pullsOfRepository(repository: string, gh: Gh): StopPr[] {
 export function parsePayload(text: string): PayloadReading {
   try {
     return payloadOf(JSON.parse(text));
-  } catch (error: any) {
-    return { unreadable: String(error?.message ?? error).split("\n", 1)[0] };
+  } catch (error) {
+    return { unreadable: String(thrownFields(error).message ?? error).split("\n", 1)[0] };
   }
 }
 
@@ -220,7 +221,7 @@ function decideAfterElsewhere(bound: RefusalStopBound, isOwnedByRow: PrPredicate
 function prsOrFailure(repository: string, seams: Seams): StopPr[] | string {
   try {
     return seams.prs(repository);
-  } catch (error: any) {
+  } catch (error) {
     return errorText(error);
   }
 }
@@ -235,7 +236,7 @@ function prsOrFailure(repository: string, seams: Seams): StopPr[] | string {
 function otherRegionRepos(claim: RegionClaim, seams: Seams): string[] | string {
   try {
     return seams.regionRepos(claim).filter((repository) => repository !== claim.repo);
-  } catch (error: any) {
+  } catch (error) {
     return errorText(error);
   }
 }
@@ -303,8 +304,8 @@ function boundAllowance({ session, stateDir, claim, seams }: RefusalStopBound, r
  * The first line of `error`'s stderr or message, for an allowance that says a read failed.
  * @param error whatever a seam threw
  */
-function errorText(error: any): string {
-  return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
+function errorText(error: unknown): string {
+  return String(thrownFields(error).stderr ?? thrownFields(error).message ?? error).split("\n", 1)[0];
 }
 
 /**
@@ -350,8 +351,8 @@ function readRefusals(path: string, row: string): number | null {
 function readCountFile(path: string): CountFile {
   try {
     return { text: readFileSync(path, "utf8") };
-  } catch (error: any) {
-    return { refusals: error?.code === "ENOENT" ? 0 : null };
+  } catch (error) {
+    return { refusals: thrownFields(error).code === "ENOENT" ? 0 : null };
   }
 }
 
@@ -379,8 +380,8 @@ function writeRefusals(path: string, count: Count): string | null {
   try {
     writeCountFile(path, count);
     return null;
-  } catch (error: any) {
-    return String(error?.message ?? error).split("\n", 1)[0];
+  } catch (error) {
+    return String(thrownFields(error).message ?? error).split("\n", 1)[0];
   }
 }
 

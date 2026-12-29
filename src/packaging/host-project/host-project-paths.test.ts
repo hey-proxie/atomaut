@@ -13,6 +13,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { testEach } from "../../lib/test-each.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
 import type { ClassifiedEntry, HostCheckFixture, HostEdit, ParseAttempt, ProblemFinding, UnclassifiedFixture, UnitNamed } from "./host-project-paths.types.ts";
@@ -282,7 +283,7 @@ function fieldRefusedBy(parse: ParseAttempt) {
     return null;
   } catch (error) {
     assert.ok(error instanceof HostConfigRefusal, String(error));
-    return (error as any).field;
+    return thrownFields(error).field;
   }
 }
 

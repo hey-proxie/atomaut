@@ -28,6 +28,7 @@ import type { LaunchProfile } from "./crash-recover/pane-plan.types.ts";
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { sandboxGitEnvironment } from "./lib/git-environment.ts";
+import { present } from "./lib/present.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 
 export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
@@ -69,7 +70,7 @@ export function withLaunchFlags(ports: Ports, tool: string): Ports {
   return {
     ...ports,
     prepare: () => importLaunchModules(modules, tool),
-    hostPath: () => modules.hostConfig.hostConfigPath(),
+    hostPath: () => present(modules.hostConfig, "the tool's host-config module").hostConfigPath(),
     flagsFor: (action) => launchFlags(modules, action),
   };
 }

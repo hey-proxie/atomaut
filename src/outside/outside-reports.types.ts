@@ -38,3 +38,6 @@ export type ScheduleEntry = { cron: string };
 
 /** Writes one line of diagnostic output. */
 export type SayLine = (line: string) => void;
+
+/** The project declaration's parsed text, as far as a report is read from it. */
+export type ReportsDeclaration = { units?: { reports?: Record<string, { script?: unknown; args?: unknown } | undefined> } };

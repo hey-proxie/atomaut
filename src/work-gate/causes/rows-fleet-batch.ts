@@ -1,3 +1,4 @@
+import type { RawWaitRow } from "../../holds/wait-condition.types.ts";
 import { labelsOf } from "../vocabulary.ts";
 
 /**
@@ -16,5 +17,5 @@ import { labelsOf } from "../vocabulary.ts";
 export const FLEET_GATED_SELECTOR = Object.freeze({
   label: "fleet-gated",
   listArgs: Object.freeze(["--label", "fleet-gated"]),
-  matches: (row: any) => labelsOf(row).includes("fleet-gated"),
+  matches: (row: RawWaitRow) => labelsOf(row).includes("fleet-gated"),
 });

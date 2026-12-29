@@ -11,3 +11,6 @@ export type FailedRunOutput = {stdout?: string};
 
 /** The GraphQL pool, read from the `rateLimit` field of an answer the caller was sending anyway. */
 export type GraphqlPoolReading = { account: string | null; resource: string; remaining: number; limit: number; resetAt: string | null; };
+
+/** A GraphQL response's `data`, as far as the account and its budget are read from it. */
+export type RateLimitAnswer = { viewer?: { login?: unknown }; rateLimit?: { limit?: unknown; remaining?: unknown; resetAt?: unknown } };

@@ -6,7 +6,7 @@ import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { declaredRegionFiles, extractRegionSection, regionCovers, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 export { declaredClosedRows, lookupBlockersOf, lookupOpenPrFiles } from "./open-pr-file-reads.ts";
-import type { Asking, ClaimedOverlapGiven, ClaimedRegion, ClaimedRegionOptions, ClaimedRegionsLookupOptions, ClaimedRow, ClosedRowsFacts, HeldPrFacts, IncomparablePr, NamedPr, OtherPr, OverlapOptions, OverlapVerdict, OwnPrFacts, PathPredicate, RootFilesOption } from "./file-overlap-rule.types.ts";
+import type { Asking, ClaimedOverlapGiven, ClaimedRegion, ClaimedRegionOptions, ClaimedRegionsLookupOptions, ClaimedRow, ClosedRowsFacts, HeldPrFacts, IncomparablePr, LooselyLabelled, NamedLabel,NamedPr, OtherPr, OverlapOptions, OverlapVerdict, OwnPrFacts, PathPredicate, RegionRow, RootFilesOption } from "./file-overlap-rule.types.ts";
 import type { BlockersOf } from "./open-pr-file-reads.types.ts";
 import type { RowsLookupSeams } from "./own-pr-health-rule.types.ts";
 
@@ -307,7 +307,9 @@ function areBlockedOnEachOther(asker: number | null, claimed: number, blockersOf
  */
 export const NO_CODE_LEFT_LABEL = "no-code-left";
 
-const hasLabel = (row: any, name: string) => (row?.labels ?? []).some((label: any) => String(label?.name ?? label) === name);
+const isNamed = (label: unknown): label is NamedLabel => typeof label === "object" && label !== null && "name" in label;
+
+const hasLabel = (row: LooselyLabelled, name: string) => (row?.labels ?? []).some((label) => String((isNamed(label) ? label.name : undefined) ?? label) === name);
 
 const FENCE_LINE = /^\s*(?:```|~~~)/;
 
@@ -339,13 +341,13 @@ export function lookupClaimedRegions({ run = gh, repo: repository = REPO, rootFi
  * @param options passed to `declaredRegionFiles`, so a test can name its own tree
  * @param options.rootFiles the tree's root files root-level Region entries are anchored to
  */
-export function claimedRegionsOf(rows: any[] | null, options?: RootFilesOption): ClaimedRegion[] | null {
+export function claimedRegionsOf(rows: RegionRow[] | null, options?: RootFilesOption): ClaimedRegion[] | null {
   if (!Array.isArray(rows)) return null;
   return rows
     .filter((row) => hasLabel(row, CLAIM_LABEL) && !hasLabel(row, NO_CODE_LEFT_LABEL))
     .flatMap((row) => {
       const files = claimedRegionFiles(String(row?.body ?? ""), options) ?? [];
-      const blockedBy = (row?.blockedBy?.nodes ?? []).map((n: any) => Number(n.number));
+      const blockedBy = (row?.blockedBy?.nodes ?? []).map((n) => Number(n.number));
       return files.length === 0 ? [] : { number: Number(row.number), files, blockedBy };
     });
 }

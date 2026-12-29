@@ -11,14 +11,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { PromotionRecords, Readers, Release, Repository } from "../../dora/index.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { present } from "../../lib/present.ts";
 import { dora, measureRepository, renderDora, waitOf } from "../../readings/dora.ts";
-import type { Any } from "../index.types.ts";
+import { numbersOf } from "../../readings/dora-reading.test.support.ts";
 
 const NOW = Date.parse("2026-10-07T00:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
+const WIDGETS: Repository = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 
 /**
  * The line `release.yml`'s `promotion-record` job appends.
@@ -41,15 +43,15 @@ const WORLD = {
 };
 const OVERTAKEN = ["1.0.0", "1.9.0", "1.2.1"];
 
-const measure = (releases: unknown[], records: unknown, now = NOW) =>
-  measureRepository(WIDGETS as Any, readersOf(releases, records), { now: now }) as Any;
-function readersOf(releases: unknown[], records: unknown): Any {
+const measure = (releases: Release[], records: PromotionRecords, now = NOW) =>
+  measureRepository(WIDGETS, readersOf(releases, records), { now: now });
+function readersOf(releases: Release[], records: PromotionRecords): Readers {
   return { releases: () => releases, mergedPrs: () => [], regressions: () => [], range: () => null, promotions: () => records };
 }
 const atOf = (r: ReturnType<typeof release>) => ({ ...r, at: Date.parse(r.publishedAt) });
 
 test("(1) each version is classed by version order: overtaken ones superseded, the newer one waiting, the promoted one promoted", () => {
-  const states = Object.fromEntries(VERSIONS.map((v) => [v.id, waitOf({ release: atOf(v), records: WORLD as Any, now: NOW }).state]));
+  const states = Object.fromEntries(VERSIONS.map((v) => [v.id, waitOf({ release: atOf(v), records: WORLD, now: NOW }).state]));
   const overtaken = Object.keys(states).filter((id) => states[id] === "superseded");
   const waiting = Object.keys(states).filter((id) => states[id] === "unpromoted");
   assert.ok(overtaken.length > 0, "the fixture must hold an overtaken version");
@@ -60,35 +62,36 @@ test("(1) each version is classed by version order: overtaken ones superseded, t
 });
 
 test("(2) the median and max of the wait leave the overtaken versions out; the waiting one is counted at its current age", () => {
-  const { promotionLeadTime } = measure(VERSIONS, WORLD);
+  const promotionLeadTime = numbersOf(measure(VERSIONS, WORLD).promotionLeadTime);
   assert.equal(promotionLeadTime.versions, 5);
   assert.equal(promotionLeadTime.superseded, 3, "1.0.0, 1.9.0 and 1.2.1 are overtaken by 1.10.0");
   assert.equal(promotionLeadTime.unpromoted, 1, "only 1.11.0 is waiting");
   assert.equal(promotionLeadTime.oldestUnpromotedMinutes, 48 * 60, "1.11.0 was published 2026-10-05T00:00Z and NOW is 2026-10-07T00:00Z");
   assert.equal(promotionLeadTime.medianMinutes, (60 + 48 * 60) / 2, "median of the promoted 60 minutes and the waiting 2880 minutes");
   assert.equal(promotionLeadTime.maxMinutes, 48 * 60, "a superseded 1.0.0 counted at its age would read 6 days here");
-  const printed = renderDora(dora({ repositories: [WIDGETS] as Any, readers: readersOf(VERSIONS, WORLD), now: NOW })).join("\n");
+  const printed = renderDora(dora({ repositories: [WIDGETS], readers: readersOf(VERSIONS, WORLD), now: NOW })).join("\n");
   assert.match(printed, /Lead time, next to latest .*: median 1d00h, max 2d00h over 5 versions, 1 UNPROMOTED \(counted at current age; oldest 2d00h\), 3 superseded/);
 });
 
 test("(3) aging: an overtaken version does not move the median or max as the calendar moves on", () => {
   const settled = VERSIONS.filter((v) => v.id !== "1.11.0");
   const settledWorld = { latest: "1.10.0", notes: Object.fromEntries(Object.entries(WORLD.notes).filter(([id]) => id !== "1.11.0")) };
-  const now = measure(settled, settledWorld, NOW).promotionLeadTime;
-  const aged = measure(settled, settledWorld, NOW + 3 * DAY).promotionLeadTime;
+  const now = numbersOf(measure(settled, settledWorld, NOW).promotionLeadTime);
+  const aged = numbersOf(measure(settled, settledWorld, NOW + 3 * DAY).promotionLeadTime);
   assert.equal(aged.medianMinutes, now.medianMinutes, "the promoted version is the only wait and does not age");
   assert.equal(aged.maxMinutes, now.maxMinutes);
   assert.equal(aged.superseded, now.superseded, "the overtaken versions are still overtaken three days on");
 
-  const withWaiting = measure(VERSIONS, WORLD, NOW).promotionLeadTime;
-  const agedWithWaiting = measure(VERSIONS, WORLD, NOW + 3 * DAY).promotionLeadTime;
-  assert.equal(agedWithWaiting.maxMinutes - withWaiting.maxMinutes, 3 * 24 * 60);
+  const withWaiting = numbersOf(measure(VERSIONS, WORLD, NOW).promotionLeadTime);
+  const agedWithWaiting = numbersOf(measure(VERSIONS, WORLD, NOW + 3 * DAY).promotionLeadTime);
+  assert.equal(present(agedWithWaiting.maxMinutes, "the later longest wait") - present(withWaiting.maxMinutes, "the longest wait"), 3 * 24 * 60);
 });
 
 test("(4) a window of overtaken versions only: the median is undefined, with the reason, and not a number built from nothing", () => {
   const inWindow = VERSIONS.filter((v) => OVERTAKEN.includes(v.id));
-  const reading = measure(inWindow, { latest: "1.10.0", notes: Object.fromEntries(OVERTAKEN.map((id) => [id, notes()])) });
-  assert.equal(reading.promotionLeadTime.superseded, 3);
-  assert.equal(reading.promotionLeadTime.medianMinutes, null);
-  assert.match(reading.promotionLeadTime.undefinedBecause, /overtaken by `latest`: none is promoted or waiting/);
+  const records = { latest: "1.10.0", notes: Object.fromEntries(OVERTAKEN.map((id) => [id, notes()])) };
+  const promotionLeadTime = numbersOf(measure(inWindow, records).promotionLeadTime);
+  assert.equal(promotionLeadTime.superseded, 3);
+  assert.equal(promotionLeadTime.medianMinutes, null);
+  assert.match(present(promotionLeadTime.undefinedBecause, "the reason"), /overtaken by `latest`: none is promoted or waiting/);
 });

@@ -14,6 +14,7 @@ import { homeHostConfig, HostConfigRefusal, parseBeforeTick, parseHostConfig, re
 import { unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes/gh-spawn-reach.ts";
 import { identityDrift } from "../../host-units/host-drift-findings-and-notes/unit-identity-findings.ts";
 import { REPO_ROOT, SHIPPED_DIR, shippedUnitText, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
@@ -78,7 +79,7 @@ test("#2793: a malformed `tool` or `stateDir` is REFUSED NAMING THE FIELD", () =
   ];
   assert.ok(cases.length >= 10, "POSITIVE CONTROL: the table is not empty");
   for (const [what, extra, field] of cases) {
-    assert.equal((refusal(() => parse(acmeHost(extra))) as any).field, field, `${what} must be refused, naming \`${field}\``);
+    assert.equal(thrownFields(refusal(() => parse(acmeHost(extra)))).field, field, `${what} must be refused, naming \`${field}\``);
   }
 });
 
@@ -98,9 +99,9 @@ test("#2793: a project's `beforeTick` is read, ABSENT is null, and a malformed o
     ["a newline", String.raw`{"beforeTick":"npm run x\nrm y"}`],
   ];
   for (const [what, text] of bad) {
-    assert.equal((refusal(() => parseBeforeTick(text, "project.json")) as any).field, "beforeTick", `${what} must be refused, naming \`beforeTick\``);
+    assert.equal(thrownFields(refusal(() => parseBeforeTick(text, "project.json"))).field, "beforeTick", `${what} must be refused, naming \`beforeTick\``);
   }
-  assert.equal((refusal(() => parseBeforeTick("{not json")) as any).field, "(file)");
+  assert.equal(thrownFields(refusal(() => parseBeforeTick("{not json"))).field, "(file)");
 });
 
 /**
@@ -177,9 +178,9 @@ test("#2793: a primary project whose declaration is missing or is not JSON refus
     const declaration = join(directories.widgets, ".agent-org/project.json");
     assert.notEqual(pruneOf(host), "", "POSITIVE CONTROL: with its declaration it renders");
     writeFileSync(declaration, "{not json");
-    assert.equal((refusal(() => pruneOf(host)) as any).field, "(file)");
+    assert.equal(thrownFields(refusal(() => pruneOf(host))).field, "(file)");
     rmSync(declaration);
-    assert.equal((refusal(() => pruneOf(host)) as any).field, "(file)");
+    assert.equal(thrownFields(refusal(() => pruneOf(host))).field, "(file)");
   });
 });
 
@@ -254,7 +255,7 @@ test("#2974: a repository that is not owner/name is refused naming the field, be
   withProjects((directories) => {
     for (const bad of ["acme", "acme/widgets extra", "acme/widgets\nExecStartPre=/bin/false", "", 7]) {
       declareRepository(directories.widgets, bad);
-      assert.equal((refusal(() => pruneOf(hostAt(directories, { tool: directories.tool }))) as any).field, "code[0].repo", `${JSON.stringify(bad)} must be refused`);
+      assert.equal(thrownFields(refusal(() => pruneOf(hostAt(directories, { tool: directories.tool })))).field, "code[0].repo", `${JSON.stringify(bad)} must be refused`);
     }
   });
 });
@@ -290,5 +291,5 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
 });
 
 test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, never a11ign's directory", () => {
-  assert.equal((refusal(() => stateFilePath(parse(acmeHost()), "wake-ledger")) as any).field, "stateDir");
+  assert.equal(thrownFields(refusal(() => stateFilePath(parse(acmeHost()), "wake-ledger"))).field, "stateDir");
 });
