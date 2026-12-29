@@ -5,8 +5,10 @@ import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Repair } from "../../plugins/manifest.ts";
-import { agentOrgRepair, editHostFile, realRepairSeams, repairAll } from "./doctor-repair.ts";
+import { repairAll } from "./doctor-repair.ts";
 import type { RecordingOptions, RepairableRow, RepairSeams } from "./doctor-repair.types.ts";
+import { editHostFile, realRepairSeams } from "./doctor-repair/real-repair-seams.ts";
+import { agentOrgRepair } from "./doctor-repair/repair-makers.ts";
 
 /**
  * A repair that records its name in `ran` when it runs, and answers `answer`.

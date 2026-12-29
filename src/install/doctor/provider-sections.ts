@@ -19,8 +19,8 @@ import { PROVIDER_BLOCKS, providersOfText } from "../../ticket-mode/providers/pr
 import { enableReviewerCommand } from "../../ticket-mode/reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
+import { agentOrgRepair, guardedRepair } from "./doctor-repair/repair-makers.ts";
 import type { BlockSummariser, ConcernSummary, PlaceAsk, PluginSectionsInput, ProviderRowInput, RowsSummary, SectionsAsk } from "./provider-sections.types.ts";
 import { failed, ok } from "./rows/check-row.ts";
 import type { Check } from "./rows/check-row.types.ts";
