@@ -25,7 +25,7 @@ export type RequestOf = () => string;
 export type WorldOptions = { writer?: boolean; merged?: Record<string, readonly RunEvent[]> };
 
 /** A verdict that leaves its check open, and the time it is recorded at. */
-export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome, { kind: "cannot-run-here" | "read-again" | "needs-work" }>; now: number; runners: readonly CheckRunner[] }>;
+export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome, { kind: "cannot-run-here" | "read-again" | "needs-work" }>; now: number; runnersFor: (capability: string) => readonly CheckRunner[] }>;
 
 /** What the checks are scheduled by: whether a change is installed, the time, and the runners parked checks are routed to. */
 export type Scheduling = Readonly<{ isInstalled: InstalledTest; now: number; runners: readonly CheckRunner[] }>;

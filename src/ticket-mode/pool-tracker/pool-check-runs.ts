@@ -117,7 +117,7 @@ function closeCheckRun(context: PoolContext, run: WriterRun): void {
  */
 function closeVerified(context: PoolContext, id: string, verdict: VerifyOutcome): void {
   if (isLeftOpen(verdict)) {
-    changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => leftOpen(file, { id, verdict, now: context.now(), runners: verdictRunnersOf(context, verdict.kind === "cannot-run-here" ? verdict.needs : "") }));
+    changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => leftOpen(file, { id, verdict, now: context.now(), runnersFor: (capability) => verdictRunnersOf(context, capability) }));
     return;
   }
   const [status, body] = afterMergeRoute({ stateDir: context.settings.stateDir, now: context.now }, { method: "POST", path: `/api/after-merge/${id.replace("#", "/")}`, body: { result: verdict.kind, evidence: verdict.evidence, by: "agent" } }) ?? [500, "no route"];
@@ -136,10 +136,10 @@ const isLeftOpen = (verdict: VerifyOutcome): verdict is OpenVerdict["verdict"] =
  * @param given.id the check's id
  * @param given.verdict the outcome the run gave
  * @param given.now the time
- * @param given.runners the runners a parked check is routed to
+ * @param given.runnersFor the runners a check parked on a capability is judged by
  */
-function leftOpen(file: ChecksFile, { id, verdict, now, runners }: OpenVerdict): ChecksFile {
-  if (verdict.kind === "cannot-run-here") return parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence, now, runners });
+function leftOpen(file: ChecksFile, { id, verdict, now, runnersFor }: OpenVerdict): ChecksFile {
+  if (verdict.kind === "cannot-run-here") return parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence, now, runners: runnersFor(verdict.needs) });
   if (verdict.kind === "read-again") return readAgain(file, { id, ...verdict }, now);
   return sendToWork(file, id, { title: verdict.ticket, why: verdict.evidence, now });
 }
