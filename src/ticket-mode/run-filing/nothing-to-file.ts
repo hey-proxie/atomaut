@@ -78,7 +78,6 @@ async function isLacking(context: PoolContext, key: string): Promise<boolean> {
  */
 function askersOf(context: PoolContext, run: WriterRun): readonly string[] {
   const { agent } = run;
-  // A request a ticket's run made has that ticket's key as its `agent`; `mcp` is not a key.
   if (agent !== "board") return agent !== undefined && TICKET_KEY.test(agent) ? [agent] : [];
   const read = attempt(() => loadChecks(afterMergeChecksPath(context.settings.stateDir)));
   if (read.ok) return checkTicketsOf(read.value, run);
