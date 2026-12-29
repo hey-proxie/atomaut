@@ -13,7 +13,7 @@ import { noArmBecause, rearmStep } from "./merge-queue-removals/rearm.ts";
 import { headOf } from "./merge-queue-removals/removal-reading.ts";
 import { HOLD_AFTER, MAX_REARMS, RETRY_WAIT_MS } from "./merge-queue-types.ts";
 import type { FailedRead, On, QueuePull, QueueStep, ReadJob } from "./merge-queue-types.types.ts";
-import { RERUN_SETTLE_MS } from "./red-check-transitions.ts";
+import { RERUN_SETTLE_MS } from "./red-check-transitions/watch-step.ts";
 
 /**
  * The start of the card's line for a pull request the queue removed for the jobs `names` (A11-371). PURE.

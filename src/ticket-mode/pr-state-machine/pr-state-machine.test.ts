@@ -11,8 +11,9 @@ import { cancelledStep, MAX_CANCELLED_RERUNS } from "./cancelled-run-transitions
 import type { CancelledTries } from "./cancelled-run-transitions.types.ts";
 import type { Random, Restore } from "./index.types.ts";
 import type { Check } from "./pr-state-machine.types.ts";
-import { checkStep, RED_RERUNS_PER_HEAD, takenRerun } from "./red-check-transitions.ts";
+import { checkStep, takenRerun } from "./red-check-transitions.ts";
 import type { CheckStep, ReadCheck } from "./red-check-transitions.types.ts";
+import { RED_RERUNS_PER_HEAD } from "./red-check-transitions/head-records.ts";
 
 const MINUTE = 60_000;
 const TICKET_MODE = fileURLToPath(new URL("../", import.meta.url));
