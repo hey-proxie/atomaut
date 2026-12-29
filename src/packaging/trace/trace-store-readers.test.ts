@@ -10,7 +10,9 @@ import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { costBy, costOf, duplicateIds, PRICES, repriceEvents, type TraceEvent } from "../../trace/store.ts";
+import { costOf, duplicateIds, PRICES, type TraceEvent } from "../../trace/store.ts";
+import { costBy } from "../../trace/store/spend/cost-report.ts";
+import { repriceEvents } from "../../trace/store/spend/reprice.ts";
 import { mainOrReportStop } from "../../trace/trace.ts";
 import type { RawStoreRead } from "./trace-store-readers.types.ts";
 

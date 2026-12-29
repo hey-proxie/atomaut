@@ -3,7 +3,7 @@
  *
  * THE RULE, WHAT IS OWED (a11ign/agent-org#1570, metrics-outage repeat of 2026-10-16). STALE is not "no turn anywhere for ten minutes": a long tool call is a session that writes no
  * message for ten minutes and is healthy, and the store's newest turn is then ten minutes old with nothing owed. The ingest is OWED a turn for a message it has had two runs to turn:
- * the hold-back (`QUIET_MS`, store.ts) keeps a message out of the run that reads it, so it is turned on the run after, one interval (five minutes, the unit's timer) later. A message
+ * the hold-back (`QUIET_MS`, `store/transcript/settled-boundary.ts`) keeps a message out of the run that reads it, so it is turned on the run after, one interval (five minutes, the unit's timer) later. A message
  * is owed once it was past the hold-back at the PREVIOUS run, i.e. `QUIET_MS + INGEST_EVERY_MS` (ten minutes) old now. The store is STALE when a transcript's newest owed message has
  * NO turn of its own in the store. Only a turn-producing message is one: a Claude `assistant` line with its `message.usage` (the store builds a turn from it), or a Codex
  * `token_usage_record`. A tool call's result is a `user` line that produces no turn, so a call that runs for ten minutes owes nothing until its own turn is due.
@@ -17,7 +17,7 @@ import { basename } from "node:path";
 
 import { rolloutId } from "../../../ticket-mode/outcomes/codex-turns.ts";
 import type { TranscriptRecord } from "../../../ticket-mode/outcomes/jsonl-records.types.ts";
-import { QUIET_MS } from "../../store.ts";
+import { QUIET_MS } from "../../store/transcript/settled-boundary.ts";
 import { MS_PER_MINUTE, STALE_AFTER_MS } from "../freshness-reading.ts";
 import type { Owed } from "../freshness-reading.types.ts";
 import type { OwedTurnsInput } from "./owed-turns.types.ts";

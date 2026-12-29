@@ -6,7 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
 import { aggregate } from "../aggregate/report.ts";
 import type { TraceEvent } from "../store.ts";
-import { repriceEvents } from "../store.ts";
+import { repriceEvents } from "../store/spend/reprice.ts";
 import { buildMap, processMap } from "./map.ts";
 import type { DrawnEdge, EventBase, MapFilter, PrEventOptions, PullOptions, TurnOptions } from "./map.types.ts";
 import type { MapModel } from "./map/across-rows.types.ts";

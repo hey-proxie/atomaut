@@ -4,9 +4,10 @@
 import { mergedRows, type PullRequest, rowsClosedBy } from "../../readings/wakes-per-row.ts";
 import { readGithubEvents } from "../github-reads/github-events.ts";
 import { readGithubOf } from "../github-reads/trace-github-reading.ts";
-import { eventsForRow, openTraceIndex } from "../store.ts";
+import { openTraceIndex } from "../store.ts";
 import { eachStoredEvent, eventsAbout, eventsOfKinds, mapEvents } from "../store/report-queries.ts";
 import type { Subjects } from "../store/report-queries.types.ts";
+import { eventsForRow } from "../store/subjects/events-for-row.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
 import type { TimeWindow } from "./map.types.ts";
 import type { ReportSelection, RowStoreRead, SourcesStoreRead } from "./report-reading.types.ts";

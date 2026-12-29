@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { QUIET_MS } from "../../store.ts";
+import { QUIET_MS } from "../../store/transcript/settled-boundary.ts";
 import { STALE_AFTER_MS } from "../freshness-reading.ts";
 import type { SessionsWorkingInput } from "./sessions-working.types.ts";
 import { newestLineAt } from "./transcript-tail.ts";

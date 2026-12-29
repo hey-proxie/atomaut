@@ -1,4 +1,4 @@
-import type { CostBy, CostRow } from "../store.types.ts";
+import type { CostBy, CostRow } from "../store/spend/cost-report.types.ts";
 
 /** The rows of a cost table, and their total. */
 export type CostRows = { rows: CostRow[]; total: CostRow; };

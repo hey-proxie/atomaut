@@ -24,8 +24,10 @@ import type { TraceJob } from "./reports/memory-share.types.ts";
 import { ofAggregate, ofMap, readRowStore, readSourcesStore } from "./reports/report-reading.ts";
 import { renderWakeCache, wakeCache } from "./reports/wake-cache.ts";
 import { ingestGhCalls } from "./shell-commands/gh-calls.ts";
-import { compactStore, costBy, duplicateIds, openTraceIndex, outcomeSplit, repriceEvents } from "./store.ts";
+import { compactStore, duplicateIds, openTraceIndex, outcomeSplit } from "./store.ts";
 import { costEvents, wakeCacheEvents, wakeOutcomeEvents } from "./store/report-queries.ts";
+import { costBy } from "./store/spend/cost-report.ts";
+import { repriceEvents } from "./store/spend/reprice.ts";
 import { storedFormOf } from "./store/stored-form.ts";
 
 export { PROMPT_LOG_FILES } from "./ingest/trace-host-files.ts";
