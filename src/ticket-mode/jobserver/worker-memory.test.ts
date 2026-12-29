@@ -118,3 +118,13 @@ test("HEY-560: a test run with no history that is stopped is told the next one i
   assert.ok(told.ok);
   assert.equal(told.isLimitBooked, true);
 });
+
+test("HEY-560: a suite's test run raised to its least cores is booked, and limited, for that many workers", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = history([3, 1]);
+  const answer = present(asked(desk, { pid: 1, name: "sw", wide: true, suite: true, jobs: 1 }).answers[0], "the desk's answer");
+  assert.ok(answer.ok, JSON.stringify(answer));
+  const lease = leased(history([3, 1]), { suite: true });
+  assert.deepEqual([tenths(answer.lease.memoryBytes), answer.lease.isLimitBooked, lease.isLimitBooked], [3.6, true, true]);
+  assert.equal(tenths(lease.memoryBytes), tenths(3 * GB * 1.2 + (workers(lease) - 1) * GB / 4));
+});
