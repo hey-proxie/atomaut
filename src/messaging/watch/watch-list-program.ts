@@ -15,7 +15,7 @@ import { checkMessage } from "../ledger/record-program.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "../ledger/state.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import type { Readers } from "../placeholders.types.ts";
-import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli-program.ts";
+import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli/read-only-commands.ts";
 import { stateFingerprint } from "./event.ts";
 import type { ReadDependencies } from "./walk.types.ts";
 import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, ThingLine, Watch, WatchableKind, WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
