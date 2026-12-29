@@ -1,7 +1,7 @@
 import type { readFileSync } from "node:fs";
 
+import type { DecisionUse } from "../decision-provider/decision-uses.ts";
 import type { Described, TriageDependencies } from "../routes/triage-provider.types.ts";
-import type { DecisionUse } from "./decision-provider.ts";
 
 /** The five descriptions of a `score`'s levels, level 1 first: what the API is sent as `criteria`, where a description's position is its score. A level is text or structure. */
 export type ScoreLevels = readonly [Described, Described, Described, Described, Described];

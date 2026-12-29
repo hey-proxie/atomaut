@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider/project-files.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";

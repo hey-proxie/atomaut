@@ -5,7 +5,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision-provider.ts";
+import { decisionLogPathFrom } from "../decision-provider/decision-log-writing.ts";
+import { decisionSwitchesPath } from "../decision-provider/project-files.ts";
 import type { Question } from "../decisions/decision-provider.types.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

@@ -18,7 +18,7 @@ export async function hostFacts(): Promise<HostFacts> {
 /** The decision log's path on this host. */
 async function hostLogPath(): Promise<string> {
   const { stateEntryPath } = await import("../../host/host-config.ts");
-  const { decisionLogPathFrom } = await import("../../decisions/decision-provider.ts");
+  const { decisionLogPathFrom } = await import("../../decision-provider/decision-log-writing.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 
