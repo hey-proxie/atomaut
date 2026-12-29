@@ -233,7 +233,7 @@ test("HEY-562: a cut line that could not be a wake is skipped and counted; one t
   assert.equal("skippedLines" in parseTranscript(wake, "b.jsonl"), false);
   for (const cut of ["{\"type\":\"user\",\"message\":\"cut", "{\"message\":{\"role\":"]) {
     const refused = parseTranscript(`${wake}\n${cut}\n${wake}`, "c.jsonl");
-.*JSON/);
+    assert.match(refused.ok ? "" : refused.reason, /^line 2 is not JSON \(.*JSON/);
   }
   const most = parseTranscript(`${wake}\n${other}\n${other}`, "d.jsonl");
   assert.match(most.ok ? "" : most.reason, /^line 2 is not JSON \(/);
