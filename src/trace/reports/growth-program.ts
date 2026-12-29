@@ -2,7 +2,8 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
+import { transcriptFiles } from "../../accounts/token-audit.ts";
+import { sessionOf } from "../../accounts/token-audit/transcript-turns.ts";
 import { flagValue, refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { isWake } from "../../readings/wakes-per-row.ts";
