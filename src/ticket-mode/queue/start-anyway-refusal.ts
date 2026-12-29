@@ -25,13 +25,15 @@ export function startAnywayRefusal(entry: Entry, entries: readonly Entry[], fact
 
 /** How `blocker` holds the run `entry`, and the call that ends it, which a tracker with no `canUnlink` lacks. PURE. */
 function ticketHold(entry: Entry, blocker: ViewBlocker, { canUnlink }: RefusalFacts): string {
-  const how = isStoppedFor(entry, blocker) ? `its worker waits on ${blocker.key}, ${untilDone(entry)}` : `${blocker.key} blocks it in the tracker`;
+  const how = isStoppedFor(entry, blocker) ? `its worker waits on ${blocker.key}, ${untilOver(entry, blocker.key)}` : `${blocker.key} blocks it in the tracker`;
   const remove = canUnlink ? unlinkCall(blocker.key, entry.ticket.key) : "remove the relation in the tracker itself, since the board cannot with this tracker";
   return `${how}. To end the wait now: ${remove}`;
 }
 
-/** Until when a stopped run's wait lasts, read from its `stoppedForBlocker`. PURE. */
-function untilDone({ stoppedForBlocker }: Entry): string {
+/** Until when a stopped run's wait on ticket `key` lasts, read from its `stoppedForBlocker`. PURE. */
+function untilOver({ stoppedForBlocker }: Entry, key: string): string {
+  const awaited = stoppedForBlocker?.pullWaits?.[key]?.until;
+  const over = awaited === undefined ? "it is done" : `it ${awaited === "opened" ? "opens" : "merges"} a pull request`;
   const until = stoppedForBlocker?.until;
-  return until === undefined ? "until it is done" : `until it is done or ${new Date(until).toISOString().slice(0, 16)}Z passes`;
+  return until === undefined ? `until ${over}` : `until ${over} or ${new Date(until).toISOString().slice(0, 16)}Z passes`;
 }

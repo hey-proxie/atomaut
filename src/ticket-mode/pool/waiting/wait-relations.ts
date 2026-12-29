@@ -3,9 +3,10 @@
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
 import { isSameKey } from "../../queue/queue-blocker-wait.ts";
+import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
-import type { BlockedTicket, WaitRelation } from "./pool-ticket-wait.types.ts";
+import type { BlockedTicket, ExpiredWait, WaitRelation } from "./pool-ticket-wait.types.ts";
 
 /** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own. PURE. */
 const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => (listed ?? []).every((blocker) => !isSameKey(blocker.key, waited)));
@@ -88,8 +89,23 @@ async function addBlockers(context: PoolContext, key: string, keys: readonly str
   return recorded.ok;
 }
 
+/**
+ * Remove from the tracker the relations of `keys` that the board made itself (`recorded`), and answer those that are still there. A relation a person made is not among them.
+ * @param context the pool's context
+ * @param wait the run's key, the tickets it stops waiting on, and those whose relation the board made
+ */
+export async function removeOwnRelations(context: PoolContext, wait: ExpiredWait): Promise<string[]> {
+  const { key, keys, recorded } = wait;
+  const own = keys.filter((waited) => recorded.some((made) => isSameKey(made, waited)));
+  const unremoved: string[] = [];
+  for (const blocker of own) {
+    if (!await wasRemoved(context, { blocker, waiter: key })) unremoved.push(blocker);
+  }
+  return unremoved;
+}
+
 /** Remove from the tracker of `context` the relation that `blocker` blocks `waiter`, and answer whether it is gone; when the tracker cannot or will not remove it, the log says so. */
-export async function wasRemoved(context: PoolContext, { blocker, waiter }: WaitRelation): Promise<boolean> {
+async function wasRemoved(context: PoolContext, { blocker, waiter }: WaitRelation): Promise<boolean> {
   const { source } = context;
   const left = `so the relation "${blocker} blocks ${waiter}" is still in the tracker`;
   if (source.unlink === undefined) {
@@ -100,3 +116,7 @@ export async function wasRemoved(context: PoolContext, { blocker, waiter }: Wait
   if (!removed.ok) log(`${waiter}: the tracker refused to remove a relation (${messageOf(removed.error)}), ${left}`);
   return removed.ok;
 }
+
+/** What a queued run waits for of each ticket of `keys`, as the log and the cycle comment say it: done, or the pull request `pullWaits` names. PURE. */
+export const awaitedWords = ({ keys, pullWaits }: Pick<BlockerWait, "keys" | "pullWaits">): string =>
+  keys.map((waited) => (pullWaits?.[waited] === undefined ? `${waited} is done` : `${waited} has ${pullWaits[waited].until} a pull request`)).join(" and ");

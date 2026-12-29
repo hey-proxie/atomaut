@@ -10,8 +10,14 @@ export type CiRunWait = Readonly<{ kind: "ciRun"; repository: string; runId: num
 /** A pull request, by its address, until it has merged or until a review has landed on its current head. */
 export type PullRequestWait = Readonly<{ kind: "pullRequest"; url: string; until: "merged" | "reviewed" }>;
 
-/** A ticket, by its key, until the tracker has it done. */
-export type TicketWait = Readonly<{ kind: "ticket"; key: string; until: "done" }>;
+/** What of another ticket a wait can end on: the ticket done, or one of its pull requests opened or merged (HEY-557). */
+export type TicketUntil = "done" | "opened" | "merged";
+
+/** A ticket, by its key, until the tracker has it done, or until one of its pull requests is opened or merged. */
+export type TicketWait = Readonly<{ kind: "ticket"; key: string; until: TicketUntil }>;
+
+/** The pull request of a ticket that ended a wait on it, by its address, and where it stood then. */
+export type TicketPull = Readonly<{ url: string; state: "open" | "merged" }>;
 
 /** A fleet lease, by its exact holder (`fleet-jobs:<job id>`) or its exact label (a job's label is its ticket key), until no lease in the list has it. */
 export type FleetLeaseWait = Readonly<{ kind: "fleetLease"; name: string }>;
@@ -55,11 +61,11 @@ export type Settled = "pending" | "finished" | "failed";
  * false alarm, and the card says why it could not be read.
  */
 export type Reading =
-  | Readonly<{ wait: Wait; status: "unreadable"; why: string }>
+  | Readonly<{ wait: Wait; status: "unreadable"; why: string; mergedBefore?: readonly string[] }>
   | Readonly<{ wait: FleetJobWait; status: Settled; job: JobFacts }>
   | Readonly<{ wait: CiRunWait; status: Settled; run: CiRun; facts?: CiFacts }>
   | Readonly<{ wait: PullRequestWait; status: Settled; pull: PullFacts }>
-  | Readonly<{ wait: TicketWait; status: Settled; stateType: string }>
+  | Readonly<{ wait: TicketWait; status: Settled; stateType: string; mergedBefore?: readonly string[]; endedBy?: TicketPull }>
   | Readonly<{ wait: SessionWait; status: "pending" | "finished"; result: string | null }>
   | Readonly<{ wait: FleetLeaseWait | FleetFreeWait; status: "pending" | "finished"; held: readonly HeldLease[] }>
   | Readonly<{ wait: BoxWait; status: Settled; rows: readonly BoxRow[]; kept: readonly KeptBox[]; given: readonly string[]; why?: string }>;
