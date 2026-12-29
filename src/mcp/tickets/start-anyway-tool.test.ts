@@ -48,3 +48,8 @@ test("HEY-297: start_anyway sends who, so an agent's act is not recorded under t
   const { calls } = await call({ key: "HEY-2", reason: "idle", who: "the managing agent", confirm: true });
   assert.deepEqual(calls.map((each) => ("body" in each ? each.body : null)), [{ reason: "idle", who: "the managing agent" }]);
 });
+
+test("HEY-557: start_anyway's description says a refusal names what holds the run and the unlink call", () => {
+  assert.match(startAnywayTools({ board: fakeBoard({}) })[0].description, /its answer says what holds the run, and for a ticket the unlink call that ends the wait/);
+});
+

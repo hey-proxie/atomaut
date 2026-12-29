@@ -100,8 +100,8 @@ function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic, isL
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */
 function heldAsBoardGave(ask: Ask, lease: Lease): HoldAsk {
   const { pid, command, scope } = ask;
-  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack } = lease;
-  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }) };
+  const { name, jobs, memoryBytes, allowedBytes, at, asked, single, elastic, baselineBytes, givesBack, suite } = lease;
+  return { pid, name, ...(command !== undefined && { command }), ...(scope !== undefined && { scope }), jobs, memoryBytes, ...(allowedBytes !== undefined && { allowedBytes }), at, ...(asked !== undefined && { asked }), ...(single !== undefined && { single }), ...(elastic !== undefined && { elastic }), baselineBytes, ...(givesBack !== undefined && { givesBack }), ...(suite !== undefined && { suite }) };
 }
 
 /** The board's answer to `ask` through `seams`, on the connection that holds it, telling `onWaiting` when it says the ask waits. REJECTS when the board does not answer, its connection closed: left open it would keep this process alive, and hold a late grant. */

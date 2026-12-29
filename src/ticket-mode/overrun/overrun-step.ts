@@ -6,7 +6,7 @@
  * so it holds over a restart of the board.
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { FailingCheck, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
+import type { CheckProgress, FailingCheck, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
 import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/cancelled-run-transitions.ts";
@@ -17,13 +17,16 @@ import type { OverrunFound, OverrunHead, StopRead, StopStep } from "./overrun-st
 
 const MINUTE_MS = 60_000;
 
-/** How many times its usual duration a check runs before it is too long. */
-export const OVERRUN_FACTOR = 3;
+/** How many times its longest healthy run a check runs before it is too long. */
+export const OVERRUN_FACTOR = 1.5;
 
-/** The least a check runs before it is too long, whatever it usually takes: a slow runner makes a job of seconds take minutes. */
+/** How long a finished step shows that a check still makes progress. */
+export const QUIET_MS = 5 * MINUTE_MS;
+
+/** The least a check runs before it is too long, whatever its longest run took: a slow runner makes a job of seconds take minutes. */
 export const OVERRUN_FLOOR_MS = 10 * MINUTE_MS;
 
-/** The fewest past durations that say what is usual. */
+/** The fewest past durations that say how long a check takes. */
 export const MIN_DURATIONS = 5;
 
 /** How long a run may go on after the code host took its cancel before the card asks a person. */
@@ -35,19 +38,17 @@ export const overrunAt = (known: CheckHead | undefined, head: string | null): Ov
 /** The record `known` when it holds an overrun at `head`, else undefined. PURE. */
 export const overrunHead = (known: CheckHead | undefined, head: string | null): OverrunHead | undefined => (overrunAt(known, head) === undefined ? undefined : (known as OverrunHead));
 
-/** The middle of `durations`, or null when there are fewer than {@link MIN_DURATIONS}, which say nothing. PURE. */
-export function usualOf(durations: readonly number[]): number | null {
-  if (durations.length < MIN_DURATIONS) return null;
-  const sorted = durations.toSorted((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
+/** The longest of `durations`, or null when there are fewer than {@link MIN_DURATIONS}, which say nothing. PURE. */
+export const longestOf = (durations: readonly number[]): number | null => (durations.length < MIN_DURATIONS ? null : Math.max(...durations));
 
-/** Whether a check that has run for `ranMs` is late enough to ask how long it usually takes. PURE. */
+/** Whether a check that has run for `ranMs` is late enough to ask how long it has taken before. PURE. */
 export const isLate = (ranMs: number): boolean => ranMs > OVERRUN_FLOOR_MS;
 
-/** Whether `ranMs` is too long for a check that usually takes `usualMs`. PURE. */
-export const isOverlong = (ranMs: number, usualMs: number): boolean => isLate(ranMs) && ranMs > OVERRUN_FACTOR * usualMs;
+/** Whether `ranMs` is too long for a check whose longest healthy run took `longestMs`. PURE. */
+export const isOverlong = (ranMs: number, longestMs: number): boolean => isLate(ranMs) && ranMs > OVERRUN_FACTOR * longestMs;
+
+/** Whether a check with `progress` shows none at `now`: no step of it has finished lately, or the host could not say (null). PURE. */
+export const isQuiet = (progress: CheckProgress | null, now: number): boolean => progress === null || progress.finishedAt === null || now - progress.finishedAt > QUIET_MS;
 
 /** A record of a rerun at time `at` with nothing to record as a flake. PURE. */
 const bareRerun = (at: number): RerunRecord => ({ for: "code", at, candidates: [] });
