@@ -164,7 +164,7 @@ function doesWriteByProgram(given: Given, names: Names): boolean {
   if ([...lockFile(words), ...optionOutputs(program, words)].some(names.isPath)) return true;
   if (program === "sed") return doesSedWrite(words, names);
   if (program === "uniq") return uniqOutput(words).some(names.isPath);
-  return canAct(given) && pathsGiven(given).some(names.isPath);
+  return canAct(given) && isGivenPath(given, names);
 }
 
 /** The file `flock` creates to lock on: its first operand in `words`, which the reader takes for an argument of a wrapper. */
@@ -194,11 +194,21 @@ function doesSedWrite(words: readonly string[], { isPath, named }: Names): boole
 /** The second file `uniq` is given in `words` is its output. */
 const uniqOutput = (words: readonly string[]): readonly string[] => words.slice(programAt(words) + 1).filter((word) => !word.startsWith("-")).slice(1);
 
-/** The `words` a program is given as its own, not as a script it hands on; through `xargs`, what `seen` has piped to it too. */
-function pathsGiven({ words, seen }: Given): readonly string[] {
-  const handed = handedScripts(words).map(({ text }) => text);
-  const own = words.filter((word) => handed.every((text) => !text.includes(word)));
-  return words.some((word) => baseName(word) === "xargs") ? [...own, ...seen.upstream().flatMap((before) => before.words)] : own;
+/** Whether a program is given a path of the board's, as `isPath` tells one, as its own: among its `words` and in no script it hands on, or, through `xargs`, among what `seen` has piped to it. */
+function isGivenPath({ words, seen }: Given, { isPath }: Names): boolean {
+  const isPiped = words.some((word) => baseName(word) === "xargs") && seen.upstream().some((before) => before.words.some(isPath));
+  return isPiped || hasOwnWord(words, words.filter(isPath));
+}
+
+/** Whether one of `paths` is in no script `words` hands on. The scripts are asked for only while a path is left, so no more of them are built than it takes. */
+function hasOwnWord(words: readonly string[], paths: readonly string[]): boolean {
+  if (paths.length === 0) return false;
+  let left = paths;
+  for (const { text } of handedScripts(words)) {
+    left = left.filter((path) => !text.includes(path));
+    if (left.length === 0) return false;
+  }
+  return true;
 }
 
 /** Whether a program of `given` that may run it is given text that has one of the board's `names`, is no plain path and is not among the `scripts` read. What is piped to a command is walked only when some command holds such text: the walk grows with the square of a pipeline's length. */

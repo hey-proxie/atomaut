@@ -68,7 +68,7 @@ testEach("an -o of a wrapper after time is not taken for the file time writes", 
   assert.deepEqual(written(command), []));
 
 /** What `command`'s words hand on, each script once, a remote one marked. */
-const handed = (command: string): string[] => [...new Set(handedScripts(command.split(" ")).map(({ text, remote }) => (remote ? `remote: ${text}` : text)))];
+const handed = (command: string): string[] => [...new Set([...handedScripts(command.split(" "))].map(({ text, remote }) => (remote ? `remote: ${text}` : text)))];
 
 testEach("HEY-539: the scripts handed on by the program, its wrappers and their arguments", [
   { name: "env -S", command: "env -S true", expected: ["true"] },
@@ -84,7 +84,7 @@ testEach("HEY-539: the scripts handed on by the program, its wrappers and their 
 ], ({ command, expected }) => assert.deepEqual(handed(command), expected));
 
 test("HEY-539: a script that several wrappers lead to is handed on once", () => {
-  assert.deepEqual(handedScripts("env A=1 env env -S true".split(" ")), [{ text: "true", remote: false }]);
+  assert.deepEqual([...handedScripts("env A=1 env env -S true".split(" "))], [{ text: "true", remote: false }]);
 });
 
 /** How often `read` reads a word of `words` by its index. */
@@ -103,8 +103,13 @@ const SHAPES: readonly CommandShape[] = [
 ];
 
 testEach("HEY-539: twice the words take at most about twice the reads, so a long command does not stall the hook",
-  SHAPES.flatMap(({ name, of }) => [{ name: `handedScripts, ${name}`, of, read: handedScripts }, { name: `programAt, ${name}`, of, read: programAt }]),
+  SHAPES.flatMap(({ name, of }) => [{ name: `handedScripts, ${name}`, of, read: (words: readonly string[]) => [...handedScripts(words)] }, { name: `programAt, ${name}`, of, read: programAt }]),
   ({ of, read }) => {
     const [once, twice] = [100, 200].map((times) => wordReads(of(times).split(" "), read)) as [number, number];
     assert.ok(once > 0 && twice <= once * 2.2, `${once} reads for 100 repeats, ${twice} for 200`);
   });
+
+test("HEY-564: the first script handed on costs no more than the words, however many runners follow it", () => {
+  const [once, twice] = [100, 200].map((times) => wordReads(`${"env -a eval ".repeat(times)}true`.split(" "), (words) => handedScripts(words).next())) as [number, number];
+  assert.ok(once > 0 && twice <= once * 2.2, `${once} reads for 100 repeats, ${twice} for 200`);
+});

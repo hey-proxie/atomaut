@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
+import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
 import { toolVerdict } from "../hook.ts";
 import { canWriteBoardFile } from "./board-file-writes.ts";
 
@@ -186,4 +187,28 @@ test("every board file is refused a write, and let be read", () => {
     assert.equal(toolVerdict("Bash", { command: `touch /t/${file}` }).code, 2, file);
     assert.equal(toolVerdict("Bash", { command: `cat /t/${file}` }).code, 0, file);
   }
+});
+
+testEach("HEY-564: a board file in no script the command hands on is a path it is given", named([
+  "cp ready-run eval true",
+  "cp ready-run waiting.json eval cat waiting.json",
+  "echo ready-run | xargs cp a",
+  "echo ready-run | xargs env -a eval cp a",
+]), ({ command }) => assert.equal(doesWrite(command), true));
+
+testEach("HEY-564: a board file only in a script the command hands on is judged by that script", named([
+  "env -a eval cat ready-run",
+  "nice -n 5 eval cat ready-run",
+  "echo ready-run | cp a eval true",
+]), ({ command }) => assert.equal(doesWrite(command), false));
+
+/** The less CPU of two judgements of a command with `times` runners before a board file. */
+function leastCpuMs(times: number): number {
+  const command = `${"env -a eval ".repeat(times)}cp a b ready-run`;
+  return Math.min(...[0, 1].map(() => threadCpuMs(() => { doesWrite(command); })));
+}
+
+test("HEY-564: twice the runners before a board file take about twice the time to judge, not four times or more", () => {
+  const [once, twice] = [leastCpuMs(600), leastCpuMs(1200)];
+  assert.ok(twice < once * 3.5, `${once} ms of CPU for 600 runners, ${twice} for 1200`);
 });

@@ -14,7 +14,7 @@ import { isAbsolute, resolve } from "node:path";
 import type { Budget, Call, Follower, Place, Push, ReadyCall, Scope } from "./git-commands.types.ts";
 import { ScopedMap } from "./scoped-map.ts";
 import { move, settle, UNREADABLE_MOVE } from "./shell-directory.ts";
-import { fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
+import { doesHandOn, fedScripts, GIT, gitScripts, handedScripts, pipedReaderAt } from "./shell-handoffs.ts";
 import type { Given } from "./shell-handoffs.types.ts";
 import { closeScope, enterSpans, leaveSpans, openScope } from "./shell-scope-stack.ts";
 import { CLOSERS, GROUP_OPENERS, scopesOf } from "./shell-scopes.ts";
@@ -156,8 +156,7 @@ function callsOfCommand(command: ShellCommand, outer: Scope, { reader, upstream 
   const scope = command.words.some((word) => SUPPLIES_ARGUMENTS.test(word)) ? { ...outer, fed: true } : outer;
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
   scope.follower.command(command, upstream, { remote: scope.remote || scope.contained === true });
-  const handed = handedScripts(command.words);
-  const own = handed.length > 0 ? callsGiven(handed, containedBy(command, scope)) : ownCalls(command, scope);
+  const own = doesHandOn(command.words) ? callsGiven(handedScripts(command.words), containedBy(command, scope)) : ownCalls(command, scope);
   return [...substituted, ...own, ...callsGiven(fedScripts(command, reader), containedBy(reader ?? command, scope))];
 }
 
@@ -166,16 +165,23 @@ function containedBy({ words }: ShellCommand, scope: Scope): Scope {
   return words.some((word) => CONTAINERS.test(word)) ? { ...scope, contained: true } : scope;
 }
 
-/** The calls of the scripts `given` to be run under `scope`. */
-function callsGiven(given: readonly Given[], scope: Scope): Call[] {
-  return given.flatMap(({ text, remote }) => {
+/** The calls of the scripts `given` to be run under `scope`. Once no more may be read, no more is asked for: each script of `given` is built as it is asked for. */
+function callsGiven(given: Iterable<Given>, scope: Scope): Call[] {
+  const found: Call[][] = [];
+  for (const each of given) {
     if (!scope.mayRead()) {
       scope.follower.gaveUp();
-      return [];
+      break;
     }
-    scope.follower.script(text);
-    return callsIn(parseShell(text), { ...scope, remote: scope.remote || remote });
-  });
+    found.push(callsOfGiven(each, scope));
+  }
+  return found.flat();
+}
+
+/** The calls of the script `text`, given to be run under `scope`; `remote` says it runs on another machine. */
+function callsOfGiven({ text, remote }: Given, scope: Scope): Call[] {
+  scope.follower.script(text);
+  return callsIn(parseShell(text), { ...scope, remote: scope.remote || remote });
 }
 
 /** The calls the words of `command` name themselves, adding to `scope` the directory it moves to for the commands after it. */
