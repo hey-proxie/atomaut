@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { defaultStore } from "../otel-receiver-program.ts";
+import { isShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import { readStore } from "../store.ts";
 import { allocate } from "./triage-allocation.ts";
-import type { Arguments, Bar, BarVerdict, ClassCounts, CostText, Figures, FlagsAndCauses, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
+import type { Arguments, Bar, BarVerdict, ClassCounts, CostText, Figures, FlagsAndCauses, KeyOf, LabelRow, LabelSheet, Prediction, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
 export { allocate } from "./triage-allocation.ts";
 
 /** The seats whose wakes would be routed through a small model. */
@@ -155,18 +156,20 @@ function predictedBy(rows: LabelRow[], predictions: unknown): Map<number, string
   if (!Array.isArray(predictions)) throw new TypeError("predictions must be a JSON array of { position, label }");
   if (predictions.length !== rows.length) throw new Error(`${predictions.length} predictions for ${rows.length} rows: a partial file is not scored`);
   const known = new Set(rows.map((row) => row.position));
-  const predicted = new Map();
+  const predicted = new Map<number, string>();
   for (const entry of predictions) {
-    refuseBadPrediction(entry, known, predicted);
-    predicted.set(entry.position, entry.label);
+    const { position, label } = acceptedPrediction(entry, known, predicted);
+    predicted.set(position, label);
   }
   return predicted;
 }
 
-function refuseBadPrediction(entry: any, known: Set<number>, predicted: Map<number, string>) {
-  if (!known.has(entry?.position)) throw new Error(`position ${entry?.position} is not a row of the sheet`);
-  if (predicted.has(entry.position)) throw new Error(`position ${entry.position} is predicted twice`);
-  if (!LABELS.includes(entry.label)) throw new Error(`position ${entry.position}: label ${JSON.stringify(entry.label)} is not one of ${LABELS.join(" | ")}`);
+function acceptedPrediction(entry: unknown, known: Set<number>, predicted: Map<number, string>): Prediction {
+  const { position, label }: Partial<Prediction> = isShaped<Prediction>(entry) ? entry : {};
+  if (position === undefined || !known.has(position)) throw new Error(`position ${position} is not a row of the sheet`);
+  if (predicted.has(position)) throw new Error(`position ${position} is predicted twice`);
+  if (label === undefined || !LABELS.includes(label)) throw new Error(`position ${position}: label ${JSON.stringify(label)} is not one of ${LABELS.join(" | ")}`);
+  return { position, label };
 }
 
 export function renderScore(score: ReturnType<typeof scoreTriage>): string {

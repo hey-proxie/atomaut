@@ -11,10 +11,7 @@ export type ClockSubject = { repo: string; kind: "pr" | "row"; number: number };
 export type ClaimFlags = { released?: boolean };
 
 /** One claim record of a fixture item: when it was written, and by which session. */
-export type FixtureClaim = { at: any; released: boolean; session: any };
+export type FixtureClaim = { at: number; released: boolean; session: string };
 
 /** One fixture item, a pull request or a row, with its creation and close times, and its claims. */
 export type FixtureItem = { kind: string; number: number; createdAt: number; closedAt?: undefined; claims?: undefined; } | { kind: string; number: number; createdAt: number; closedAt: number; claims?: undefined; } | { kind: string; number: number; createdAt: number; claims: FixtureClaim[]; closedAt?: undefined; } | { kind: string; number: number; createdAt: number; claims: FixtureClaim[]; closedAt: number; };
-
-/** A fixture item, found by its number. */
-export type NumberedFixture = { number: any };

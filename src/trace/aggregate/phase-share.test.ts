@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { waterfall } from "../waterfall/waterfall.ts";
 import { assertNear, github, HELD_FROM, NOW, present, pull, ROW_REPO, turn, WEEK_B, weekOf } from "./aggregate-fixture.ts";
 import { DEFINITIONS } from "./definitions.ts";
-import type { DearestRow, DollarShareOf, NamedPhase, PhasedTimeline, WallShareOf } from "./phase-share.types.ts";
+import type { PhasedTimeline } from "./phase-share.types.ts";
 import { dearestPhase, phaseShares } from "./phases.ts";
 import { renderAggregate } from "./render.ts";
 import { aggregate } from "./report.ts";
@@ -53,7 +53,7 @@ test("PHASE SHARE: each phase's share of the week's wall-clock and dollars, from
   assert.deepEqual([phases.rows, phases.noRecord], [2, 1], "row 603 has a turn and no GitHub record: counted apart, in no share");
   assert.equal(phases.wallClockMs, 210 * MIN, "120 + 90");
   assertNear(phases.dollars, 11);
-  const share = (name: string) => phases.shares.find((one: NamedPhase) => one.phase === name);
+  const share = (name: string) => present(phases.shares.find((one) => one.phase === name));
   const minutes = { spec: 15, claim: 15, build: 80, verify: 0, review: 50, CI: 0, queue: 30, merge: 0, between: 20 };
   for (const [name, expected] of Object.entries(minutes)) {
     assert.equal(share(name).exclusiveMs, expected * MIN, `${name}: exclusive minutes`);
@@ -62,8 +62,8 @@ test("PHASE SHARE: each phase's share of the week's wall-clock and dollars, from
   assertNear(share("build").dollarShare, 10 / 11);
   assertNear(share("review").dollarShare, 1 / 11);
   assert.equal(share("review").unpriced, 1, "the unpriced turn is counted apart in its phase, and is not zero dollars");
-  assertNear(phases.shares.reduce((sum: any, one: WallShareOf) => sum + one.wallShare, 0), 1);
-  assertNear(phases.shares.reduce((sum: any, one: DollarShareOf) => sum + one.dollarShare, 0), 1);
+  assertNear(phases.shares.reduce((sum, one) => sum + present(one.wallShare), 0), 1);
+  assertNear(phases.shares.reduce((sum, one) => sum + present(one.dollarShare), 0), 1);
 });
 
 test("PHASE SHARE POSITIVE CONTROL: a share that does not sum to the whole is RED, and a table that leaves a part out is never printed", () => {
@@ -80,10 +80,10 @@ test("PHASE SHARE POSITIVE CONTROL: a share that does not sum to the whole is RE
 
 test("DEAREST PHASE: each of the dearest rows names the phase that cost most and the phase with the most wall-clock to itself", () => {
   const dearest = phasedWeek().dearest;
-  assert.deepEqual(dearest.map((row: DearestRow) => row.row), [602, 601, 603]);
-  assert.deepEqual([dearest[0].phase.costliest.phase, dearest[0].phase.costliest.share, dearest[0].phase.costliest.floor], ["build", 1, true], "row 602: all $6 are build, and its unpriced turn makes that a floor");
-  assert.deepEqual([dearest[1].phase.costliest.phase, dearest[1].phase.costliest.share, dearest[1].phase.costliest.floor], ["build", 0.8, false], "row 601: $4 of $5");
-  assert.deepEqual([dearest[1].phase.longest.phase, dearest[1].phase.longest.ms], ["build", 40 * MIN]);
+  assert.deepEqual(dearest.map((row) => row.row), [602, 601, 603]);
+  assert.deepEqual([present(present(dearest[0].phase).costliest).phase, present(present(dearest[0].phase).costliest).share, present(present(dearest[0].phase).costliest).floor], ["build", 1, true], "row 602: all $6 are build, and its unpriced turn makes that a floor");
+  assert.deepEqual([present(present(dearest[1].phase).costliest).phase, present(present(dearest[1].phase).costliest).share, present(present(dearest[1].phase).costliest).floor], ["build", 0.8, false], "row 601: $4 of $5");
+  assert.deepEqual([present(present(dearest[1].phase).longest).phase, present(present(dearest[1].phase).longest).ms], ["build", 40 * MIN]);
   assert.deepEqual(dearest[2].phase, { costliest: null, longest: null }, "row 603 has no phase record: none is invented, and its $2 are not called `between`");
   const row603 = PHASED_EVENTS.filter((event) => event.row === 603);
   assert.deepEqual(dearestPhase(waterfall({ events: row603, now: NOW })), { costliest: null, longest: null }, "no waterfall, no figure");

@@ -119,7 +119,7 @@ export function mean(values: number[]) {
  * Mean wakes per row for each UTC day by merge time: the day-to-day spread a before/after difference is read against.
  * @param measured the readings of the measured rows
  */
-export function dailyMeans(measured: RowReading[]): DailyMean[] {
+export function dailyMeans(measured: Pick<RowReading, "mergedAt" | "wakes">[]): DailyMean[] {
   const days: Map<string, number[]> = new Map();
   for (const reading of measured) {
     const day = new Date(Math.floor(reading.mergedAt / MS_PER_DAY) * MS_PER_DAY).toISOString().slice(0, "YYYY-MM-DD".length);

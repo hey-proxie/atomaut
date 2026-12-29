@@ -73,7 +73,7 @@ export type Positions = Map<string, Point>;
 export type MoneyOptions = { floor?: boolean };
 
 /** A label function for the values of a tally. */
-export type ValueLabel = (value: any) => string;
+export type ValueLabel<Value> = (value: Value) => string;
 
 /** The times of the build and the verify of a row, from its commits. */
 export type CommitTimes = { build?: number; verify?: number };

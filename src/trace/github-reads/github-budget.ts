@@ -3,6 +3,7 @@
  */
 import { rows } from "../../plugins/rows.ts";
 import { conditionalReader } from "../publish-program.ts";
+import { isShaped } from "../shaped.ts";
 import { MS_PER_SECOND } from "../trace-time.ts";
 import type { Ask } from "./conditional-github-reads.types.ts";
 import type { AskOptions, BudgetCall, BudgetedGh, BudgetedGhCounters, BudgetedOptions, BudgetLineInput, BudgetState, FailedCall, GithubSummaryInput, KeepRate, MeteredGh, MeteredOptions, RateReading, ReplyOptions, RetryAttempt } from "./github-budget.types.ts";
@@ -51,11 +52,11 @@ const pauseMs = (ms: number) => void Atomics.wait(new Int32Array(new SharedArray
 
 const spent = (message: string, reason: "budget" | "floor" | "failure") => Object.assign(new Error(message), { code: BUDGET_SPENT, reason });
 
-export const isSpent = (error: any) => error?.code === BUDGET_SPENT;
+export const isSpent = (error: unknown) => isShaped<FailedCall>(error) && error.code === BUDGET_SPENT;
 
 const STOP_LABEL: Record<string, string> = { floor: "FLOOR", budget: "BUDGET", failure: "GITHUB ERROR" };
 
-export function ghApi(commandArguments: string[]) {
+export function ghApi(commandArguments: string[]): unknown {
   return JSON.parse(runGhApi(commandArguments));
 }
 
@@ -169,7 +170,7 @@ function replyFrom(commandArguments: string[], call: BudgetCall) {
 }
 
 function replyAfterRetries(commandArguments: string[], call: BudgetCall) {
-  let reply: any;
+  let reply: unknown;
   for (let tried = 1; reply === undefined; tried += 1) {
     try {
       reply = attemptCall(commandArguments, call);
@@ -219,8 +220,9 @@ function stopWith(state: BudgetState, message: string, reason: "budget" | "floor
  * on stdout opens with `HTTP/2.0 500`.
  * @param error the error a failed gh api call threw
  */
-export function httpStatusOf(error: any): number | null {
-  const named = /\bHTTP(?:\/[\d.]+)? (\d{3})\b/.exec(`${error?.stderr ?? ""}\n${error?.message ?? ""}\n${String(error?.stdout ?? "").split("\n", 1)[0]}`);
+export function httpStatusOf(error: unknown): number | null {
+  const failure: FailedCall = isShaped<FailedCall>(error) ? error : {};
+  const named = /\bHTTP(?:\/[\d.]+)? (\d{3})\b/.exec(`${failure.stderr ?? ""}\n${failure.message ?? ""}\n${String(failure.stdout ?? "").split("\n", 1)[0]}`);
   return named === null ? null : Number(named[1]);
 }
 

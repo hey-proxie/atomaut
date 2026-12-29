@@ -3,6 +3,7 @@
  */
 import { isUnreadable } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
+import type { PromotionBlock, QualifiedBlock } from "./index.types.ts";
 import { median } from "./median-of.ts";
 import type { ChannelBlocks, ChannelBlocksOptions, UndefinedChannels, UnknownWait, UnreadableChannels, Wait, WaitOptions } from "./promotion-waits.types.ts";
 import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
@@ -59,7 +60,7 @@ function unreadableRecords(unknown: UnknownWait[]): UnreadableChannels {
  * @param waits the versions of the window
  * @returns the share of them `latest` has pointed at
  */
-function qualifiedShare(waits: Wait[]): object {
+function qualifiedShare(waits: Wait[]): QualifiedBlock {
   const qualified = waits.filter((wait) => wait.state === "promoted").length;
   return { value: Math.round((PERCENT * qualified) / waits.length), qualified, published: waits.length, fewVersions: waits.length < MIN_RELEASES_FOR_A_RATE, undefinedBecause: null };
 }
@@ -70,7 +71,7 @@ function qualifiedShare(waits: Wait[]): object {
  * @returns `next` -> `latest`: the median and maximum over the promoted and the waiting (the waiting at their current age), the waiting counted apart, and the
  * superseded counted apart and in neither (#1669). Nothing to measure is `undefined` with the reason, never a 0 or a `-Infinity` maximum.
  */
-function promotionLeadTime(waits: Wait[]): object {
+function promotionLeadTime(waits: Wait[]): PromotionBlock {
   const minutes = waits.flatMap((wait) => (wait.state === "promoted" || wait.state === "unpromoted" ? [wait.minutes] : []));
   const unpromoted = waits.flatMap((wait) => (wait.state === "unpromoted" ? [wait.minutes] : []));
   const superseded = waits.filter((wait) => wait.state === "superseded").length;

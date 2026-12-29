@@ -26,10 +26,10 @@ export type TurnOptions = { end: string; costUsd: number|null; extra?: object };
 export type WakeOptions = { causeKey: string; extra?: object };
 
 /** The waterfall as a test reads it. */
-export type PhaseOfInput = { start: number | null; end: number | null; open?: boolean; whole?: { wallClockMs: number; workingMs: number; waits: Wait[]; unexplainedMs: number; }; phases: any; between?: Phase; spend?: Spend&{ bySession: Record<string,Spend>; }; repeats?: Repeat[]; rows?: number[]; };
+export type PhaseOfInput = { start: number | null; end: number | null; open?: boolean; whole?: { wallClockMs: number; workingMs: number; waits: Wait[]; unexplainedMs: number; }; phases: Phase[]; between?: Phase; spend?: Spend&{ bySession: Record<string,Spend>; }; repeats?: Repeat[]; rows?: number[]; };
 
 /** The events a test builds a phase from. */
 export type BuildEvents = { id: string; kind: "turn"|"wake"|"compaction"|"gh_call"|"deferral"|GithubKind; source: "transcript"|"wake-ledger"|"github"|"gh-ledger"|"deferral-log"; at: number; session: string; row: number|null; pr: number|null; repo: string|null; cause: string|null; causeKey: string|null; wakeId: string|null; model?: string; tokens?: Tokens; costUsd?: number; toolRead?: ToolRead|"none"; transcript?: string; wallClockMs?: number; deliveryLagMs?: number; bytes?: number; sidechain?: boolean; harness?: "codex"; rows?: number[]; prs?: number[]; touchedRows?: number[]; touchedPrs?: number[]; actor?: string; seq?: number; claimant?: string; name?: string; state?: string; status?: string; headSha?: string; mergeSha?: string; startedAt?: number; completedAt?: number; how?: "delivered"|"gone"; outcome?: "merged"|"unmerged"; account?: string; resource?: string; cost?: number; exit?: number; command?: string; workspace?: string; script?: string; sessionId?: string; keyedBy?: "session"|"time"|"none"; unkeyed?: "script"|"no-turn"; }[];
 
 /** The events a test runs the waterfall over. */
-export type RecordedEvents = { actor: string; repo: null; cause: null; causeKey: null; wakeId: null; id: string; kind: any; source: string; session: string; at: number; row: number|null; pr: number; }[];
+export type RecordedEvents = { actor: string; repo: null; cause: null; causeKey: null; wakeId: null; id: string; kind: TraceEvent["kind"]; source: string; session: string; at: number; row: number|null; pr: number; }[];

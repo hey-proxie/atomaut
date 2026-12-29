@@ -15,7 +15,7 @@ export type KeepRate = (rate: RateReading) => void;
 export type MeteredOptions = { held?: Validators; now?: number; run?: GhRunner; };
 
 /** A metered `gh api`: called with the arguments, it answers with the reply, and keeps what it read of the rate limit and the validators. */
-export type MeteredGh = ((commandArguments: string[]) => any) & { rate: RateReading; first: RateReading; validators: { unchanged: (path: string) => boolean; forget: (path: string) => void; }; };
+export type MeteredGh = Gh & { rate: RateReading; first: RateReading; validators: { unchanged: (path: string) => boolean; forget: (path: string) => void; }; };
 
 /** The inputs of one reply: the conditional reader, the runner, and the keeper of the rate reading. */
 export type ReplyOptions = { reader: ReturnType<typeof conditionalReader>; run: GhRunner; keep: KeepRate; };
@@ -24,16 +24,16 @@ export type ReplyOptions = { reader: ReturnType<typeof conditionalReader>; run: 
 export type AskOptions = { run: GhRunner; answered304: Set<string>; keep: KeepRate; };
 
 /** A failed `gh api` call as it is thrown: its standard output, when it had one. */
-export type FailedCall = { stdout?: string; };
+export type FailedCall = { stdout?: string; stderr?: string; message?: string; code?: string; };
 
 /** A `gh` that also says the rate limit of its last reply. */
-export type RatedGh = ((commandArguments: string[]) => any) & { rate?: RateReading; };
+export type RatedGh = Gh & { rate?: RateReading; };
 
 /** A budgeted `gh`: the counts of its calls, and the stop that ended it, if one did. */
 export type BudgetedGhCounters = { calls: number; stopped: BudgetStop; };
 
 /** The budgeted `gh`: called with the arguments, and counting its calls and its stop. */
-export type BudgetedGh = ((commandArguments: string[]) => any) & BudgetedGhCounters;
+export type BudgetedGh = Gh & BudgetedGhCounters;
 
 /** The inputs of a budgeted `gh`: the reader of its replies, the budget, the floor, the pacing, the pause and the clock. */
 export type BudgetedOptions = { gh: RatedGh; budget: number; floor?: number; gapMs?: number; pause?: (ms: number) => void; clock?: () => number; };

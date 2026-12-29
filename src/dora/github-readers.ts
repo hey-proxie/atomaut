@@ -1,10 +1,12 @@
 /**
  * The readers that fetch a repository's releases, merged pull requests, regression rows and promotion records from GitHub and the npm registry.
  */
+import { presentFields } from "../lib/received.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { readMergedPullRequests, sincePageSize } from "../ticket-port/rows-since.ts";
-import type { ClosingReference, CommitRead, FixByReferenceOptions, FixedBy, FixOutcome, MergeReader, NpmReleasesFromOptions, NpmRepository, PromotionRecordsOptions, ResolveCommitOptions, TagReleasesFromOptions } from "./github-readers.types.ts";
+import { everyItemShaped, isShaped, onlyShapedItems } from "../trace/shaped.ts";
+import type { Attestation, Attestations, ClosingReference, CommitRead, ComparedPage, FixByReferenceOptions, FixedBy, FixOutcome, MergedListing, MergeReader, NpmDocument, NpmReleasesFromOptions, NpmRepository, PromotionRecordsOptions, ProvenanceStatement, RegressionListing, RegressionRow, ReleaseListing, ResolveCommitOptions, ResolvedDependency, TaggedRelease, TagReleasesFromOptions } from "./github-readers.types.ts";
 import type { PromotionRecords, Readers, Regression, Release, ReleaseWindow, Repository } from "./index.types.ts";
 import { attempt, ghText, READ_TIMEOUT_SECONDS, run } from "./read-budget.ts";
 import { NEVER_PUBLISHED } from "./reading-rules.ts";
@@ -78,7 +80,13 @@ function npmReleases(repository: NpmRepository, { since, tagCommit }: ReleaseWin
   const status = answer.slice(split + 1);
   if (status === HTTP_NOT_FOUND) throw neverPublished(repository.release.package);
   if (status !== HTTP_OK) throw new Error(`the registry answered HTTP ${status} for ${repository.release.package}`);
-  return npmReleasesFrom({ document: JSON.parse(answer.slice(0, split)), repository, since, commits: { commitOf: (repositoryName, ref) => tagCommit?.(ref) ?? commitOf(repositoryName, ref), attestedCommit } });
+  return npmReleasesFrom({ document: registryDocument(answer.slice(0, split), repository.release.package), repository, since, commits: { commitOf: (repositoryName, ref) => tagCommit?.(ref) ?? commitOf(repositoryName, ref), attestedCommit } });
+}
+
+function registryDocument(text: string, npmPackage: string): NpmDocument {
+  const document: unknown = JSON.parse(text);
+  if (!isShaped<NpmDocument>(document)) throw new Error(`the registry's document for ${npmPackage} is not an object`);
+  return document;
 }
 
 /**
@@ -92,27 +100,37 @@ function attestedCommit(npmPackage: string, version: string): string | null {
 }
 
 /** @param url the registry's attestations address @returns the document it answers with */
-const attestationDocument = (url: string) => JSON.parse(run("curl", ["-sSf", "--max-time", String(READ_TIMEOUT_SECONDS), "-H", "Accept: application/json", url]));
+const attestationDocument = (url: string): unknown => JSON.parse(run("curl", ["-sSf", "--max-time", String(READ_TIMEOUT_SECONDS), "-H", "Accept: application/json", url]));
 
 /**
  * The commit a version's provenance attestation says it was built from. Reads only the `slsa.dev/provenance/v1` statement and only a 40-character
  * `gitCommit`, so a malformed or absent one is `null` (unplaced, i.e. `unknown`), never a guess.
  * @param document the registry's `attestations` document for one version @returns {string | null}
  */
-export function commitFromAttestations(document: any): string | null {
-  const payload = document?.attestations?.find((a: any) => a?.predicateType === PROVENANCE_PREDICATE)?.bundle?.dsseEnvelope?.payload;
+export function commitFromAttestations(document: unknown): string | null {
+  const payload = provenancePayload(document);
   if (typeof payload !== "string") return null;
-  const statement = attempt(() => JSON.parse(Buffer.from(payload, "base64").toString("utf8")));
-  const source = statement?.predicate?.buildDefinition?.resolvedDependencies?.find((dependency: any) => dependency?.digest?.gitCommit);
-  const commit = source?.digest?.gitCommit;
+  const statement: unknown = attempt(() => JSON.parse(Buffer.from(payload, "base64").toString("utf8")));
+  const commit = dependenciesOf(statement).find((dependency) => dependency.digest?.gitCommit)?.digest?.gitCommit;
   return isGitCommitSha(commit) ? commit : null;
+}
+
+function provenancePayload(document: unknown): unknown {
+  const attestations = isShaped<Attestations>(document) ? document.attestations : undefined;
+  const provenance = Array.isArray(attestations) ? onlyShapedItems<Attestation>(attestations).find((a) => a.predicateType === PROVENANCE_PREDICATE) : undefined;
+  return provenance?.bundle?.dsseEnvelope?.payload;
+}
+
+function dependenciesOf(statement: unknown): ResolvedDependency[] {
+  const resolved = isShaped<ProvenanceStatement>(statement) ? statement.predicate?.buildDefinition?.resolvedDependencies : undefined;
+  return Array.isArray(resolved) ? onlyShapedItems<ResolvedDependency>(resolved) : [];
 }
 
 /**
  * Whether a string is a full lowercase git commit SHA, the shape a provenance `gitCommit` must have to be trusted as a placement.
  * @param commit the candidate string read from the statement
  */
-function isGitCommitSha(commit: unknown): boolean {
+function isGitCommitSha(commit: unknown): commit is string {
   return typeof commit === "string" && commit.length === SHA_LENGTH && /^[0-9a-f]+$/.test(commit);
 }
 
@@ -128,8 +146,8 @@ function isGitCommitSha(commit: unknown): boolean {
 export function npmReleasesFrom({ document, repository, since, commits }: NpmReleasesFromOptions): Release[] {
   const npmPackage = repository.release.package;
   return Object.entries(document.versions ?? {}).filter(([version]) => !isNameReservation(version)).map(([version, meta]) => ({
-    id: version, publishedAt: document.time?.[version], deprecated: Boolean((meta as any).deprecated),
-    commit: resolveCommit({ publishedAt: document.time?.[version], since, known: (meta as any).gitHead,
+    id: version, publishedAt: document.time?.[version] ?? "", deprecated: Boolean(meta.deprecated),
+    commit: resolveCommit({ publishedAt: document.time?.[version], since, known: meta.gitHead,
       lookups: [() => commits.commitOf(repository.repo, `v${version}`), () => commits.attestedCommit(npmPackage, version)] }),
   }));
 }
@@ -155,6 +173,12 @@ function resolveCommit({ publishedAt, since, known, lookups }: ResolveCommitOpti
 }
 
 /**
+ * The GitHub Releases of a repository, a `null` of the answer left out.
+ * @param repository the repository whose Releases are read
+ */
+const releaseListingsOf = (repository: string) => rows().releasesOf({ repo: repository, run: ghText }).map((release: unknown) => presentFields<ReleaseListing>(release));
+
+/**
  * The `v*` tags that have a published GitHub Release.
  * @param repository the repository whose tags are read
  * @param window the read's window
@@ -163,7 +187,7 @@ function resolveCommit({ publishedAt, since, known, lookups }: ResolveCommitOpti
  * @returns the releases in the window
  */
 function tagReleases(repository: Repository, { since, tagCommit }: ReleaseWindow): Release[] {
-  const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
+  const releases = releaseListingsOf(repository.repo);
   return tagReleasesFrom({ rows: releases, repository, since, commits: { commitOf, ...(tagCommit !== undefined && { tagCommit }) } });
 }
 
@@ -179,16 +203,27 @@ function tagReleases(repository: Repository, { since, tagCommit }: ReleaseWindow
  * @param input.commits the commit readers: THAT COMMIT IS READ FROM THE CLONE (`tagCommit`, one `for-each-ref` for every tag) and only a tag the clone does not hold is asked of GitHub, its own `commits/<tag>` call.
  */
 export function tagReleasesFrom({ rows, repository, since, commits }: TagReleasesFromOptions): Release[] {
-  return rows.filter((r: any) => !r.draft && typeof r.tag_name === "string" && r.tag_name.startsWith("v")).map((release: any) => ({
-    id: release.tag_name, publishedAt: release.published_at, deprecated: false,
+  return publishedUnder(rows, "v").map((release) => ({
+    id: release.tag_name, publishedAt: release.published_at ?? "", deprecated: false,
     commit: resolveCommit({ publishedAt: release.published_at, since, known: undefined, lookups: [() => commits.tagCommit?.(release.tag_name) ?? null, () => commits.commitOf(repository.repo, release.tag_name)] }),
   }));
 }
 
+/**
+ * The Releases that are not drafts and whose tag starts with `prefix`.
+ * @param releases the Releases of a repository
+ * @param prefix what the tag begins with
+ */
+function publishedUnder(releases: ReleaseListing[], prefix: string): TaggedRelease[] {
+  return releases.filter(isTagged).filter((release) => !release.draft && release.tag_name.startsWith(prefix));
+}
+
+const isTagged = (release: ReleaseListing): release is TaggedRelease => typeof release.tag_name === "string";
+
 /** @param repository @returns {PromotionRecords} */
 function promotionRecords(repository: NpmRepository): PromotionRecords {
   const npmPackage = repository.release.package;
-  const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
+  const releases = releaseListingsOf(repository.repo);
   return promotionRecordsFrom({ releases, latest: latestTag(npmPackage), npmPackage });
 }
 
@@ -201,8 +236,8 @@ function latestTag(npmPackage: string): string | null {
 /** @param npmPackage @returns {Record<string, string>} the package's dist-tags; throws when the registry cannot say */
 function distributionTagsOf(npmPackage: string): Record<string, string> {
   const url = `https://registry.npmjs.org/-/package/${npmPackage.replace("/", "%2f")}/dist-tags`;
-  const tags = JSON.parse(run("curl", ["-sSf", "--max-time", String(READ_TIMEOUT_SECONDS), "-H", "Accept: application/json", url]));
-  if (tags === null || typeof tags !== "object" || Array.isArray(tags)) throw new Error(`the registry's dist-tags for ${npmPackage} are not a map`);
+  const tags: unknown = JSON.parse(run("curl", ["-sSf", "--max-time", String(READ_TIMEOUT_SECONDS), "-H", "Accept: application/json", url]));
+  if (!isShaped<Record<string, string>>(tags)) throw new Error(`the registry's dist-tags for ${npmPackage} are not a map`);
   return tags;
 }
 
@@ -216,7 +251,7 @@ function distributionTagsOf(npmPackage: string): Record<string, string> {
  */
 export function promotionRecordsFrom({ releases, latest, npmPackage }: PromotionRecordsOptions): PromotionRecords {
   const prefix = `${npmPackage}@`;
-  const named = releases.filter((release) => !release.draft && typeof release.tag_name === "string" && release.tag_name.startsWith(prefix));
+  const named = publishedUnder(releases, prefix);
   return { latest, notes: Object.fromEntries(named.map((release) => [release.tag_name.slice(prefix.length), release.body ?? ""])) };
 }
 
@@ -232,7 +267,7 @@ const REGRESSION_ROWS_LIMIT = 200;
  */
 function regressionRows(repository: string, since: string): Regression[] {
   if (!rows().hasIssuesEnabled({ repo: repository, run: ghText })) return [];
-  return regressionRowsOf(repository).map((row: any) => ({
+  return regressionRowsOf(repository).map((row) => ({
     number: row.number, openedAt: row.createdAt, closedAt: row.closedAt ?? null,
     ...(row.closedAt && row.closedAt >= since ? fixOf(repository, row.closedByPullRequestsReferences ?? []) : { fixCommit: null, fixMergedAt: null }),
   }));
@@ -244,10 +279,11 @@ function regressionRows(repository: string, since: string): Regression[] {
  * A read that fails THROWS, which `regressions` already turns into `unknown`.
  * @param repository @returns {any[]}
  */
-function regressionRowsOf(repository: string): any[] {
+function regressionRowsOf(repository: string): RegressionRow[] {
   const select = "number createdAt closedAt closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
   const asked = { label: "regression", select, run: ghText, repo: repository };
-  const rows = [...readRowsByLabel({ ...asked, state: "OPEN" }), ...readRowsByLabel({ ...asked, state: "CLOSED", newest: REGRESSION_ROWS_LIMIT })];
+  const listed = [...readRowsByLabel({ ...asked, state: "OPEN" }), ...readRowsByLabel({ ...asked, state: "CLOSED", newest: REGRESSION_ROWS_LIMIT })];
+  const rows = everyItemShaped<RegressionListing>(listed, `the regression rows of ${repository}`).map((row) => presentFields<RegressionListing>(row));
   return rows.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, REGRESSION_ROWS_LIMIT)
     .map((row) => ({ ...row, closedByPullRequestsReferences: row.closedByPullRequestsReferences?.nodes ?? [] }));
 }
@@ -260,24 +296,27 @@ const MERGED_PRS_LIMIT = 1000;
  * which GitHub sends as a SEARCH. A window of more than {@link MERGED_PRS_LIMIT} merges THROWS, so a count is never a quiet undercount.
  * @param repository @param {string | null} since @returns {any[]}
  */
-function mergedPullRequestsOf(repository: string, since: string | null): any[] {
+function mergedPullRequestsOf(repository: string, since: string | null): MergedListing[] {
   const select = "number mergeCommit{oid} files(first:100){nodes{path}} body";
   const asked = { repo: repository, select, run: ghText };
-  return readMergedPullRequests({ ...asked, window: since === null ? { newest: MERGED_PRS_LIMIT } : { since, maxPages: MERGED_PRS_LIMIT / sincePageSize() } });
+  const window = since === null ? { newest: MERGED_PRS_LIMIT } : { since, maxPages: MERGED_PRS_LIMIT / sincePageSize() };
+  return everyItemShaped<MergedListing>(readMergedPullRequests({ ...asked, window }), `the merged pull requests of ${repository}`).map((pr) => presentFields<MergedListing>(pr));
 }
 
+const isNpm = (repository: Repository): repository is NpmRepository => repository.release.kind === "npm";
+
 export const githubReaders: Readers = {
-  releases: (repository, window) => (repository.release.kind === "npm" ? npmReleases((repository as any), window) : tagReleases(repository, window)),
-  mergedPrs: (repository, { since }) => mergedPullRequestsOf(repository.repo, since).map((pr: any) => ({
-    number: pr.number, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit?.oid ?? null, paths: Array.isArray(pr.files) ? pr.files.map((f: any) => f.path) : null, body: pr.body ?? null,
+  releases: (repository, window) => (isNpm(repository) ? npmReleases(repository, window) : tagReleases(repository, window)),
+  mergedPrs: (repository, { since }) => mergedPullRequestsOf(repository.repo, since).map((pr) => ({
+    number: pr.number, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit?.oid ?? null, paths: Array.isArray(pr.files) ? pr.files.map((f) => f.path) : null, body: pr.body ?? null,
   })),
   regressions: (repository, { since }) => regressionRows(repository.repo, since),
-  promotions: (repository) => (repository.release.kind === "npm" ? promotionRecords((repository as any)) : null),
+  promotions: (repository) => (isNpm(repository) ? promotionRecords(repository) : null),
   distTags: (repository) => (repository.release.kind === "npm" ? distributionTagsOf(repository.release.package) : null),
   parentOf: (repository, commit) => parentOf(repository.repo, commit),
   range: (repository, { base, head }) => {
-    const pages = rows().compareRangeOf({ repo: repository.repo, base, head, run: ghText });
-    return { status: pages[0].status, commits: pages.flatMap((page: any) => page.commits.map((commit: any) => commit.sha))};
+    const pages = everyItemShaped<ComparedPage>(rows().compareRangeOf({ repo: repository.repo, base, head, run: ghText }), `the comparison ${base}...${head} of ${repository.repo}`);
+    return { status: pages[0].status, commits: pages.flatMap((page) => page.commits.map((commit) => commit.sha))};
   },
 };
 

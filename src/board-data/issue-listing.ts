@@ -3,7 +3,7 @@
  */
 import type { GhRun } from "../board/board-data.types.ts";
 import { rows } from "../plugins/rows.ts";
-import type { IssueWalk, IssueWalkSource } from "./issue-listing.types.ts";
+import type { IssueNode, IssueRow, IssueWalk, IssueWalkSource } from "./issue-listing.types.ts";
 
 /**
  * A backstop against a cursor that never ends, not a cap on the tracker: 500 pages is 50,000 issues.
@@ -62,10 +62,10 @@ function issuePage(run: GhRun, after: string | null, repository: string) {
  *
  * @param node one issue as the page query returned it
  */
-export function issueRow(node: any) {
+export function issueRow(node: IssueNode): IssueRow {
   if (node.labels.totalCount > node.labels.nodes.length) {
     throw new Error(`#${node.number} carries ${node.labels.totalCount} labels and only ${node.labels.nodes.length} were read`);
   }
   const { labels, ...rest } = node;
-  return { ...rest, labels: labels.nodes, labelNames: labels.nodes.map((label: any) => label.name) };
+  return { ...rest, labels: labels.nodes, labelNames: labels.nodes.map((label) => label.name) };
 }

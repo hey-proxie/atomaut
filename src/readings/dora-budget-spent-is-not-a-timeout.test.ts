@@ -9,12 +9,12 @@ import { afterEach, test } from "node:test";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
+import type { ReleaseWindow,Repository } from "../dora/index.types.ts";
 import { removeAll, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
 import type { PlacedRelease, ReadTagsInput } from "./dora-budget-spent-is-not-a-timeout.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 const MIN_TAGS = 100;
 const TAGS = 120;
 const MS_PER_MINUTE = 60_000;
@@ -49,9 +49,17 @@ function frequentRepository(tags: number) {
 test("the fixture is a repository that releases on every merge: at least 100 tags, each of them a call of its own when no clone answers", () => {
   assert.ok(TAGS >= MIN_TAGS);
   const { asked } = frequentRepository(TAGS);
-  const reading = readRepository({ repository: REPOSITORY as UntypedFixture, readers: githubReaders, now: NOW, clones: { clones: {} } }) as UntypedFixture;
+  const reading = readRepository({ repository: REPOSITORY, readers: githubReaders, now: NOW, clones: { clones: {} } });
   assert.equal(reading.status, "read");
   assert.deepEqual(asked, releaseRows(TAGS).map((row) => row.tag_name), "the commit of every tag is asked of the code host, once, in the order the releases are listed");
+});
+
+test("a `null` node in the merged pull requests fails the read by name: the figures are `unknown`, never counted without it", () => {
+  const host = createFakeCodeHost();
+  const listed = [{ number: 1, mergedAt: new Date(FIRST_RELEASE_AT).toISOString() }, null] as Record<string, unknown>[];
+  host.rows.readMergedPullRequests = () => listed;
+  substituteCodeHost(host);
+  assert.throws(() => githubReaders.mergedPrs(REPOSITORY, { since: null }), /^NotAnObjectError: position 1 of the merged pull requests of a11ign\/frequent holds no object/);
 });
 
 const chain = Array.from({ length: TAGS }, (_, index) => (index + 1).toString(16).padStart(40, "0"));
@@ -70,7 +78,7 @@ function readTags({ clones, rows = releaseRows(TAGS) }: ReadTagsInput) {
   const asked: string[] = [];
   let placed: PlacedRelease[] = [];
   const readers = {
-    releases: (repository: UntypedFixture, window: UntypedFixture) => {
+    releases: (repository: Repository, window: ReleaseWindow) => {
       const listed = tagReleasesFrom({ rows, repository, since: window.since, commits: { commitOf: (_repository: string, ref: string) => { asked.push(ref); return SHA; }, tagCommit: window.tagCommit } });
       placed = listed.map((release) => ({ id: release.id, commit: release.commit }));
       return listed;
@@ -78,8 +86,8 @@ function readTags({ clones, rows = releaseRows(TAGS) }: ReadTagsInput) {
     mergedPrs: () => [],
     regressions: () => [],
     range: () => null,
-  } as UntypedFixture;
-  const reading = readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones }) as UntypedFixture;
+  };
+  const reading = readRepository({ repository: REPOSITORY, readers, now: NOW, clones });
   return { asked, placed, reading };
 }
 

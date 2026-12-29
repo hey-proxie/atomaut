@@ -12,7 +12,7 @@ const SINCE = "2026-10-03T00:00:00.000Z";
 
 const FACTS = {
   since: SINCE, sinceLabel: `commits and closures since ${SINCE}`, ms: null, merges: [], unpushed: null, strays: [], latestGate: null,
-  gateIsFresh: true, fleetHours: null, closed: [], open: [], blockers: [], ready: [], awaiting: [],
+  gateIsFresh: true, closed: [], open: [], blockers: [], ready: [], awaiting: [],
   conflict: {
     since: SINCE, method: "test fixture", opened: 0, merged: 0, closedUnmerged: 0,
     lifetimeMinutes: { count: 0, medianMinutes: null, p90Minutes: null },

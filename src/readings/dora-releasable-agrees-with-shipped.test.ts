@@ -13,13 +13,13 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { Repository } from "../dora/index.types.ts";
 import { isShipped } from "../trunk/release-behind-main.ts";
 import { measureRepository } from "./dora.ts";
 import type { PullRequestFacts } from "./dora-releasable-agrees-with-shipped.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const MERGED = "2026-10-09T03:27:00Z";
-const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasablePaths: ["src/"] } as UntypedFixture;
+const REPOSITORY: Repository = { repo: "acme/widgets", release: { kind: "tag" }, releasablePaths: ["src/"] };
 
 /**
  * How many releasable changes the DORA reading counted for ONE merged pull request, a repository with no release yet.
@@ -30,11 +30,11 @@ const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasableP
 function countedFor(pr: PullRequestFacts): number {
   const readers = {
     releases: () => [],
-    mergedPrs: () => [{ number: 13, mergedAt: MERGED, mergeCommit: "a".repeat(40), ...pr }],
+    mergedPrs: () => [{ number: 13, mergedAt: MERGED, mergeCommit: "a".repeat(40), body: null, ...pr }],
     regressions: () => [],
     range: () => ({ status: "ahead", commits: [] }),
-  } as UntypedFixture;
-  const reading = measureRepository(REPOSITORY, readers, { now: NOW }) as UntypedFixture;
+  };
+  const reading = measureRepository(REPOSITORY, readers, { now: NOW });
   return JSON.stringify(reading).includes("\"changes\":1") ? 1 : 0;
 }
 

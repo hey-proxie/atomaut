@@ -3,8 +3,11 @@
  */
 import { PRODUCT_HOME_SOURCE, productHome } from "@hey-proxie/toolchain/lib/product-home";
 
+import type { BoardData } from "../board/board-data.types.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { isShaped } from "../trace/shaped.ts";
 import { numberWord, STAGES } from "./edition-body-sections.ts";
+import type { ArmReading } from "./index.types.ts";
 
 /**
  * The heading and the claim come from the same facts as the body, and the claim comes before its caveats, so a reader meets the recommendation first.
@@ -12,7 +15,7 @@ import { numberWord, STAGES } from "./edition-body-sections.ts";
  * The home is read from the project config rather than typed here, because a typed domain once reached the board without resolving.
  * @param editionFacts the facts the edition is built from
  */
-export function fleetAskSection(editionFacts: any) {
+export function fleetAskSection(editionFacts: Pick<BoardData, "gates" | "fleetHours">) {
   const scaling = scalingArms(editionFacts);
   return [
     ...fleetAskHeading(scaling),
@@ -64,7 +67,7 @@ function measuredScalingLines(scaling: NonNullable<ReturnType<typeof scalingArms
 /**
  * @param fh the fleet hours the edition read, or undefined
  */
-function fleetHoursLines(fh: any) {
+function fleetHoursLines(fh: BoardData["fleetHours"]) {
   if (fh && fh.status !== "not instrumented") {
     return [`**The capture machines consumed ${fh.total} on their most recent full run.** That counts `
       + "only time spent actively reading a page: not waiting between pages, setup, restarts or "
@@ -103,13 +106,14 @@ function homeLines() {
  * saying it is missing while the record holds it.
  * @param editionFacts the facts the edition is built from
  */
-export function scalingArms(editionFacts: any) {
-  const gate = (editionFacts.gates ?? []).find((g: any) => /medianSeconds/.test(g.output ?? ""));
+export function scalingArms(editionFacts: Pick<BoardData, "gates">) {
+  const gate = (editionFacts.gates ?? []).find((g) => /medianSeconds/.test(g.output ?? ""));
   if (!gate) return null;
-  const ten = armReading(gate.output, "arm-ten");
-  const five = armReading(gate.output, "arm-five");
+  const output = gate.output ?? "";
+  const ten = armReading(output, "arm-ten");
+  const five = armReading(output, "arm-five");
   if (!ten || !five) return null;
-  const ratio = wallRatio(gate.output);
+  const ratio = wallRatio(output);
   return ratio ? { ten, five, ratio } : null;
 }
 
@@ -118,11 +122,12 @@ export function scalingArms(editionFacts: any) {
  * @param output the gate's printed output
  * @param name the arm's name at the start of its line
  */
-function armReading(output: string, name: string) {
-  const line = (output.split("\n").find((outputLine: string) => outputLine.trim().startsWith(name)) ?? "");
+function armReading(output: string, name: string): ArmReading | null {
+  const line = (output.split("\n").find((outputLine) => outputLine.trim().startsWith(name)) ?? "");
   const json = line.slice(line.indexOf("{"));
   try {
-    return JSON.parse(json);
+    const reading: unknown = JSON.parse(json);
+    return isShaped<ArmReading>(reading) ? reading : null;
   } catch {
     return null;
   }

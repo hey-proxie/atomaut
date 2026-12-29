@@ -1,9 +1,11 @@
 /**
  * The sections of the report that state a figure read from the record: the last conformance gate, the fleet hours and the conflict metrics, each with its refusal when it cannot be read. They read nothing themselves; the figures come in through `editionFacts`.
  */
-import type { Conflict, FleetReading, GateReading, Lifetime } from "./recorded-figure-sections.types.ts";
+import type { RecordedGate } from "../board/board-gates.types.ts";
+import type { ReportFacts } from "../board/board-report.types.ts";
+import type { Conflict, FleetReading, Lifetime } from "./recorded-figure-sections.types.ts";
 
-export function lastGate(editionFacts: any, lines: string[]) {
+export function lastGate(editionFacts: Pick<ReportFacts, "latestGate" | "gateIsFresh">, lines: string[]) {
   const { latestGate, gateIsFresh } = editionFacts;
   const staleNote = gateIsFresh ? "" : STALE_GATE_NOTE;
   lines.push("## Last conformance gate result (`rules-real-pages`)");
@@ -23,7 +25,7 @@ const NOT_REPORTED_GATE = "**Not reported.** No gate output has been recorded in
   + "— one measured here was 89 hours old and answered cleanly having examined a corpus that no "
   + "longer existed.";
 
-function gateLines(latestGate: GateReading, staleNote: string): string[] {
+function gateLines(latestGate: RecordedGate, staleNote: string): string[] {
   return [
     `\`${latestGate.command}\` — run by **${latestGate.reportedBy}** at ${latestGate.at}${staleNote}.`,
     "",
@@ -39,7 +41,7 @@ function gateLines(latestGate: GateReading, staleNote: string): string[] {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function fleetHoursSection(editionFacts: any, lines: string[]) {
+export function fleetHoursSection(editionFacts: Pick<ReportFacts, "fleetHours">, lines: string[]) {
   const { fleetHours } = editionFacts;
   lines.push("## Fleet hours");
   if (!fleetHours || fleetHours.status === "not instrumented") {
@@ -82,7 +84,7 @@ function measuredFleetHours(fleetHours: FleetReading): string[] {
  * @param editionFacts the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
  */
-export function conflictMetricsSection(editionFacts: any, lines: string[]) {
+export function conflictMetricsSection(editionFacts: Pick<ReportFacts, "conflict" | "since">, lines: string[]) {
   const { conflict, since } = editionFacts;
   lines.push("## Conflict metrics", ...conflictCounts(conflict, since), ...lifetimeLines(conflict.lifetimeMinutes), "",
     ...reconciliationLines(conflict.reconciliation), "", ...hotspotLines(conflict.hotspotFiles), "");

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { eventsOfTranscript } from "../store.ts";
+import type { Phase } from "./index.types.ts";
 import { BETWEEN, duration, PHASES, renderWaterfall, waterfall } from "./waterfall.ts";
 import type { BuildEvents, PhaseOfInput, RecordedEvents, RecordOptions, ReviewOptions, RunOptions, TurnOptions, WakeOptions } from "./waterfall.types.ts";
 
@@ -84,7 +86,7 @@ const ROW = [
 
 const phaseOf = (wf: PhaseOfInput, name: string) => wf.phases.find((phase) => phase.phase === name);
 const iso = (ms: string|number|Date) => new Date(ms).toISOString().slice(11, 19);
-const bounds = (phase: any) => phase.runs.map((one: any) => `${iso(one.from)}-${iso(one.end)}`);
+const bounds = (phase: Phase | undefined) => present(phase).runs.map((one) => `${iso(one.from)}-${iso(one.end)}`);
 
 test("PHASES: the eight, in order, each bounded by the records the definition names", () => {
   const wf = waterfall({ events: ROW, now: NOW });

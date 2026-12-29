@@ -210,7 +210,7 @@ const assertResetsOnlyItsThread = (name: string, marker: Parameters<typeof run>[
   assert.deepEqual([parents.m1.growth, parents.m1.reason], [null, why], name);
 };
 
-const sum = (rows: any[], field: string) => rows.reduce((total: any, row: Record<string, any>) => total + row[field], 0);
+const sum = <Field extends string>(rows: readonly Record<Field, number>[], field: Field) => rows.reduce((total, row) => total + row[field], 0);
 
 const requestWithCommands = (commands: string[]) => ({ commands });
 

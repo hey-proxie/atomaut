@@ -5,9 +5,12 @@ import { countable, gh, HOURS_MS, REPO } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
 import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims/claim-provenance.ts";
 import type { LabelEvent } from "../claims/claim-provenance.types.ts";
+import { present } from "../lib/present.ts";
+import { presentFields } from "../lib/received.ts";
 import { rows } from "../plugins/rows.ts";
 import { BACKLOG_LABEL, READY_LABEL } from "../project/project-vocabulary.ts";
-import type { DayCount, FlowIssueRow, FlowReadingsInput, IssueCloseState, MeasureClaimInput, NumberedRow, OpenRowAgeInput, ReadyToClaimWaits } from "./queue-flow-readings.types.ts";
+import { everyItemShaped } from "../trace/shaped.ts";
+import type { DayCount, FlowIssueRow, FlowListedRow, FlowReadingsInput, MeasureClaimInput, NumberedRow, OpenRowAgeInput, ReadyToClaimWaits } from "./queue-flow-readings.types.ts";
 
 export const FLOW_DAYS = 14;
 /** The listing's cap. A listing of exactly this many rows may be TRUNCATED, and is printed as a floor. */
@@ -41,7 +44,7 @@ export function readFlow(now: number) {
 
 function readFlowRows(now: number) {
   const shape = "number,state,createdAt,closedAt,labels";
-  const openRows = rows().rowsListedIn({ repo: REPO, state: "open", limit: FLOW_LIST_LIMIT, fields: shape, run: gh });
+  const openRows = rows().rowsListedIn({ repo: REPO, state: "open", limit: FLOW_LIST_LIMIT, fields: shape, run: gh }).map((row: unknown) => presentFields<FlowListedRow>(row));
   const since = new Date(now - (FLOW_DAYS + 1) * DAY_MS).toISOString();
   const windowRows = jsonLines(rows().windowRowsTextOf({ repo: REPO, since, run: gh }));
   return { rows: mergeFlowRows(openRows, windowRows), capped: openRows.length >= FLOW_LIST_LIMIT,
@@ -60,7 +63,8 @@ export function mergeFlowRows<Row extends NumberedRow>(openRows: Row[], windowRo
 
 /** @param raw one JSON object per line, as `--paginate` with a `--jq` that emits objects prints them */
 function jsonLines(raw: string) {
-  return raw.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
+  const listed: unknown[] = raw.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
+  return everyItemShaped<FlowListedRow>(listed, "the issues updated in the window").map((row) => presentFields<FlowListedRow>(row));
 }
 
 /**
@@ -78,12 +82,12 @@ function jsonLines(raw: string) {
 export function flowReadings({ rows, listLimit = FLOW_LIST_LIMIT, source, capped = rows.length >= listLimit, events, eventsError, now }: FlowReadingsInput) {
   const sinceMs = now - FLOW_DAYS * DAY_MS;
   const open = rows.filter((r) => r.state === "OPEN")
-    .map((r) => ({ ...r, labelNames: r.labelNames ?? r.labels.map((label: any) => label.name) }));
+    .map((r) => ({ ...r, labelNames: r.labelNames ?? present(r.labels, "a listed row's labels").map((label) => label.name) }));
   const perDay = filedAndClosedPerDay(rows, now);
   const issueNumbers = new Set(rows.map((r) => r.number));
   const rowEvents = events && new Map([...events].filter(([n]) => issueNumbers.has(n)));
   const latency = latencyReading(rowEvents, eventsError, sinceMs);
-  const oldestListed = rows.map((r) => r.createdAt).filter(Boolean).toSorted(compareCodeUnits)[0] ?? null;
+  const oldestListed = rows.flatMap((r) => (r.createdAt ? [r.createdAt] : [])).toSorted(compareCodeUnits)[0] ?? null;
   return { now, listed: rows.length, capped, listLimit, oldestListed, perDay, latency,
     source: source ?? `\`gh issue list --state all --limit ${listLimit}\``, ages: openRowAges(countable(open), now) };
 }
@@ -114,7 +118,7 @@ function countFiled(createdAt: string | undefined, byDay: Map<string, DayCount>)
   if (filed) filed.filed += 1;
 }
 
-function countClosed(row: IssueCloseState, byDay: Map<string, DayCount>): void {
+function countClosed(row: FlowIssueRow, byDay: Map<string, DayCount>): void {
   const closed = row.state === "CLOSED" && row.closedAt ? byDay.get(londonDay(row.closedAt) ?? "") : undefined;
   if (closed) closed.closed += 1;
 }

@@ -1,6 +1,7 @@
 // @ts-check
 import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import { gh, REPO } from "../board/board-data.ts";
+import { messageOf } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { allowanceRead, clearThenPrompt, PROMPT_REFUSED_PREFIX, promptable } from "../sessions/prompt-session-program.ts";
@@ -87,9 +88,9 @@ export function performFiring({ herdrRun = defaultHerdrRun, stateDir: stateDirec
 function listFleetGatedOrMessage(): FleetGatedListing {
   try {
     return { issues: fleetGatedRows() };
-  } catch (error: any) {
+  } catch (error) {
     return { message: `CANNOT ASK: could not list fleet-gated rows `
-      + `(${error?.message ?? error}). Nothing was examined and nothing was posted.` };
+      + `(${messageOf(error)}). Nothing was examined and nothing was posted.` };
   }
 }
 
@@ -105,9 +106,9 @@ function postExaminedComment(comment: string): string | null {
   try {
     rows().commentOnIssue({ repo: REPO, issue: STANDING_ROW, body: comment, run: gh });
     return null;
-  } catch (error: any) {
+  } catch (error) {
     return `CANNOT ASK: could not post the examined-count comment on `
-      + `#${STANDING_ROW} (${error?.message ?? error}).`;
+      + `#${STANDING_ROW} (${messageOf(error)}).`;
   }
 }
 

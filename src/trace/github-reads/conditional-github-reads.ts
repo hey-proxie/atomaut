@@ -4,8 +4,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import type { BodyReducer, ConditionalReaderInput, HeadReader, KeptAnswer, ReadCounts, Reply, ReplyText, UnvalidatedRead, ValidatedRead, Validators, ValidatorSave } from "./conditional-github-reads.types.ts";
+import { isShaped } from "../shaped.ts";
+import type { BodyReducer, BranchReply, ConditionalReaderInput, HeadReader, KeptAnswer, ReadCounts, Reply, ReplyText, UnvalidatedRead, Validated, ValidatedRead, Validators, ValidatorSave } from "./conditional-github-reads.types.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
@@ -23,7 +25,9 @@ type Read = ReturnType<typeof conditionalReader>["read"];
  *
  * @param read the conditional reader the branch is read with
  */
-export const headReader = (read: Read): HeadReader => (repository) => read(`repos/${repository}/branches/main`, (branch) => branch.commit.sha);
+export const headReader = (read: Read): HeadReader => (repository) => String(read(`repos/${repository}/branches/main`, headShaOf));
+
+const headShaOf = (branch: unknown) => present(isShaped<BranchReply>(branch) ? branch.commit : null, "the branch's head commit").sha;
 
 /**
  * GETs that send the ETag they were last given and answer a 304 from the value kept with it. `read` takes the path and `reduce`, which turns a body into the small thing worth keeping (a head's sha, a list page's four fields), so the
@@ -40,7 +44,7 @@ export function conditionalReader({ held, ask, now }: ConditionalReaderInput) {
     reads[field] += 1;
   };
   const read = (path: string, reduce: BodyReducer) => readWithKeptValidator({ held, ask, now, tally, path, reduce });
-  const readFresh = (path: string, reduce: BodyReducer) => readUnvalidated({ ask, tally, path, reduce });
+  const readFresh = <Kept>(path: string, reduce: BodyReducer<Kept>) => readUnvalidated({ ask, tally, path, reduce });
   return { read, readFresh, reads };
 }
 
@@ -62,7 +66,7 @@ function answerFromKept({ path, kept, now, tally }: KeptAnswer) {
   return kept.value;
 }
 
-function readUnvalidated({ ask, tally, path, reduce }: UnvalidatedRead) {
+function readUnvalidated<Kept>({ ask, tally, path, reduce }: UnvalidatedRead<Kept>): Kept {
   tally("asked");
   return reduce(ask(path, null).body);
 }
@@ -80,13 +84,15 @@ export function readValidators(out: string): Validators {
 
 function parseValidators(path: string): Validators {
   try {
-    const held = JSON.parse(readFileSync(path, "utf8"));
-    return new Map(Object.entries<any>(held).filter(([, one]) => typeof one?.etag === "string" && one.value !== undefined && Number.isFinite(one.used)));
+    const held: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return new Map(Object.entries(present(held, "the kept validators")).filter((entry): entry is [string, Validated] => isValidated(entry[1])));
   } catch (error) {
     console.error(`publish: ${path} is unreadable (${(error as Error).message}); asking GitHub without validators`);
     return new Map();
   }
 }
+
+const isValidated = (one: unknown): one is Validated => isShaped<Validated>(one) && typeof one.etag === "string" && one.value !== undefined && Number.isFinite(one.used);
 
 /**
  * Write the validators beside the pages: a temporary file and a rename, so a run killed mid-write leaves the old store and not half of one. Entries unused for two days are left out.

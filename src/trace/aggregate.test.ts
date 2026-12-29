@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
 import { assertNear, report, WEEK_A, WEEK_B, weekOf } from "./aggregate/aggregate-fixture.ts";
+import type { ReportWeek } from "./aggregate/aggregate-fixture.types.ts";
 import { DEFINITIONS } from "./aggregate/definitions.ts";
 import type { TrackerClass } from "./aggregate/index.types.ts";
 import { renderAggregate } from "./aggregate/render.ts";
@@ -28,14 +29,14 @@ test("TRACKER SPLIT: a merged row's turns go to its tracker, the standing seats 
 });
 
 const WEEK_B_FIGURES = [
-  { name: "the merged rows: one product, one unclassified", check: (week: any) => assert.deepEqual(week.mergedBy, { product: 1, org: 0, unclassified: 1 }) },
-  { name: "product: three turns", check: (week: any) => assert.equal(week.spend.byTracker.product.turns, 3) },
-  { name: "product: $10", check: (week: any) => assertNear(week.spend.byTracker.product.dollars, 10) },
-  { name: "org: no turns", check: (week: any) => assert.equal(week.spend.byTracker.org.turns, 0) },
-  { name: "unclassified: three turns", check: (week: any) => assert.equal(week.spend.byTracker.unclassified.turns, 3) },
-  { name: "unclassified: $120", check: (week: any) => assertNear(week.spend.byTracker.unclassified.dollars, 120) },
-  { name: "standing seats: four turns", check: (week: any) => assert.equal(week.spend.overhead.standingSeats.turns, 4) },
-  { name: "standing seats: $0.724", check: (week: any) => assertNear(week.spend.overhead.standingSeats.dollars, 0.724) },
+  { name: "the merged rows: one product, one unclassified", check: (week: ReportWeek) => assert.deepEqual(week.mergedBy, { product: 1, org: 0, unclassified: 1 }) },
+  { name: "product: three turns", check: (week: ReportWeek) => assert.equal(week.spend.byTracker.product.turns, 3) },
+  { name: "product: $10", check: (week: ReportWeek) => assertNear(week.spend.byTracker.product.dollars, 10) },
+  { name: "org: no turns", check: (week: ReportWeek) => assert.equal(week.spend.byTracker.org.turns, 0) },
+  { name: "unclassified: three turns", check: (week: ReportWeek) => assert.equal(week.spend.byTracker.unclassified.turns, 3) },
+  { name: "unclassified: $120", check: (week: ReportWeek) => assertNear(week.spend.byTracker.unclassified.dollars, 120) },
+  { name: "standing seats: four turns", check: (week: ReportWeek) => assert.equal(week.spend.overhead.standingSeats.turns, 4) },
+  { name: "standing seats: $0.724", check: (week: ReportWeek) => assertNear(week.spend.overhead.standingSeats.dollars, 0.724) },
 ];
 
 testEach("TRACKER SPLIT: week B's open row 301 has no Region read, so its turn is UNCLASSIFIED with row 202's, and the standing seats are four turns", WEEK_B_FIGURES, (c) => {

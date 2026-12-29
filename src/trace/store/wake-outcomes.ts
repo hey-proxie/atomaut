@@ -2,10 +2,11 @@
  * Rules on each wake's outcome (wrote, no-op, escalated, or not told) from its turns, the ledger's gh calls and the sends in its window, and splits the wakes by cause.
  */
 import { attempt } from "../../lib/attempt.ts";
+import { isShaped } from "../shaped.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { WakeOutcome } from "./index.types.ts";
 import { GH_WRITE_VERBS } from "./turn-reading.ts";
-import type { CountedHoursInput, Evidence, HourNamer, OutcomeOfWakeInput, OutcomeRow, OutcomeSplit, OutcomeSplitInput, OutcomeWindow, PromptRecord, Send, SenderOf, SentBy, WakeOutcomesInput, WakeWindowInput } from "./wake-outcomes.types.ts";
+import type { CountedHoursInput, Evidence, HourNamer, LoggedSend,OutcomeOfWakeInput, OutcomeRow, OutcomeSplit, OutcomeSplitInput, OutcomeWindow, PromptRecord, Send, SenderOf, SentBy, WakeOutcomesInput, WakeWindowInput } from "./wake-outcomes.types.ts";
 
 const MS_PER_SECOND = 1000;
 const HOUR_CHARS = "2026-10-08T13".length;
@@ -33,20 +34,24 @@ export function sendsOfLogs(texts: string[]): Send[] {
 
 function sendsOfLine(line: string): Send[] {
   const parsed = attempt(() => JSON.parse(line));
-  if (!parsed.ok || typeof parsed.value?.session !== "string") return [];
+  if (!parsed.ok || !isLogged(parsed.value)) return [];
   const record = parsed.value;
   const sender = senderOf(record);
   return sender.isSend ? sendOf(sender, record.session) : [];
 }
+
+const isLogged = (line: unknown): line is LoggedSend => isShaped<LoggedSend>(line) && typeof line.session === "string";
+
+const isPrompted = (record: LoggedSend): record is LoggedSend & PromptRecord => typeof record.prompt === "string";
 
 function sendOf({ from, at }: SentBy, session: string): Send[] {
   return typeof at === "number" && from !== session ? [{ from, at }] : [];
 }
 
 /** Who sent a logged `record` and when, from either log's shape, or that it is no send. */
-function senderOf(record: any): SenderOf {
+function senderOf(record: LoggedSend): SenderOf {
   if ("sender" in record) return { isSend: true, from: typeof record.sender === "string" && record.sender !== "" ? record.sender : null, at: record.sentAt };
-  return typeof record.prompt === "string" ? senderOfPrompt(record) : { isSend: false };
+  return isPrompted(record) ? senderOfPrompt(record) : { isSend: false };
 }
 
 function senderOfPrompt({ prompt, queuedAt }: PromptRecord): SenderOf {

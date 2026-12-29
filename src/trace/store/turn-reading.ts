@@ -9,6 +9,7 @@ import type { Previous } from "../ingest/ingest-state.types.ts";
 import { commandHead } from "../shell-commands/command-head.ts";
 import type { TraceEvent } from "./event-types.ts";
 import type { ToolCall, ToolRead } from "./index.types.ts";
+import type { ContentBlock, TranscriptRecord } from "./transcript-record.types.ts";
 import type { CallBefore, CallsBeforeInput, CallsBeforeResult, ClosedThreadInput, CommandCall, EffortField, GhWrite, ListedSubjects, MessageGroup, MessagePosition, NamedCall, ReadAndAdvanceInput, RecordRange, Threads, ThreadState, TouchedSubjects, TurnRead, TurnsReadInput, TurnWindow, TypedBlock } from "./turn-reading.types.ts";
 
 /**
@@ -103,7 +104,7 @@ export function ghCommandsOf(blocks: Rec[]): number {
  * The `gh` commands a tool call of one block names, or 0 when the block is no command.
  * @param block one block of a message's content
  */
-function commandMatchesOf(block: any): number {
+function commandMatchesOf(block: ContentBlock): number {
   if (block?.type !== "tool_use" || typeof block.input?.command !== "string") return 0;
   return block.input.command.match(GH_COMMAND)?.length ?? 0;
 }
@@ -115,9 +116,9 @@ function commandMatchesOf(block: any): number {
  * @param blocks the records of one API message
  */
 export function repositoryWriteOf(blocks: Rec[]): boolean {
-  return blocks.some(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : []).some((block: any) => {
+  return blocks.some(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : []).some((block: ContentBlock) => {
     if (block?.type !== "tool_use") return false;
-    if (FILE_TOOLS.has(block.name)) return !SCRATCH_PATH.test(String(block.input?.file_path ?? block.input?.notebook_path ?? ""));
+    if (FILE_TOOLS.has(block.name ?? "")) return !SCRATCH_PATH.test(String(block.input?.file_path ?? block.input?.notebook_path ?? ""));
     return typeof block.input?.command === "string" && GIT_WRITES.test(block.input.command);
   }));
 }
@@ -129,13 +130,13 @@ export function repositoryWriteOf(blocks: Rec[]): boolean {
  * @param rowRepository the name of the primary repository
  */
 export function touchesOf(blocks: Rec[], rowRepository: string): TouchedSubjects {
-  const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: any) => ghWritesOf(block, rowRepository));
+  const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: ContentBlock) => ghWritesOf(block, rowRepository));
   const rows = new Set(writes.filter(({ noun }) => noun === "issue").map(({ number }) => number));
   const prs = new Set(writes.filter(({ noun }) => noun === "pr").map(({ number }) => number));
   return { ...(rows.size > 0 && { touchedRows: [...rows].toSorted((a, b) => a - b) }), ...(prs.size > 0 && { touchedPrs: [...prs].toSorted((a, b) => a - b) }) };
 }
 
-function ghWritesOf(block: any, rowRepository: string): GhWrite[] {
+function ghWritesOf(block: ContentBlock, rowRepository: string): GhWrite[] {
   const command = block?.type === "tool_use" && typeof block.input?.command === "string" ? block.input.command : "";
   if (OTHER_CLONE.test(command)) return [];
   const here = (command as string).matchAll(GH_WRITES).filter((match) => namesNoOtherRepository(match[3], rowRepository)).toArray();
@@ -152,8 +153,8 @@ function namesNoOtherRepository(rest: string, rowRepository: string) {
  * every one of 43,000+ assistant records and neither is on a record an older client wrote. Present only when the record carried one: an absent effort is unknown, never `low`.
  * @param record the transcript record of the turn
  */
-function effortOf(record: any): EffortField {
-  const named = [record?.perTurnEffort, record?.effort].find((value) => typeof value === "string" && value !== "");
+function effortOf(record: TranscriptRecord): EffortField {
+  const named = [record?.perTurnEffort, record?.effort].find((value): value is string => typeof value === "string" && value !== "");
   return named === undefined ? {} : { effort: named };
 }
 
@@ -245,7 +246,7 @@ function onlyToolResults(records: Rec[], { from, to, side }: RecordRange) {
   });
 }
 
-export const doesHoldToolResult = (record: any): boolean => Array.isArray(record.message?.content) && record.message.content.some((block: TypedBlock) => block?.type === "tool_result");
+export const doesHoldToolResult = (record: TranscriptRecord): boolean => Array.isArray(record.message?.content) && record.message.content.some((block: TypedBlock) => block?.type === "tool_result");
 
 /**
  * What the message before a turn read, when it called a read tool.

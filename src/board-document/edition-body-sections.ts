@@ -3,6 +3,9 @@
  * The fixed lists they count (`DECISIONS`, `STAGES`, `RISKS`) live here too, so each sentence that counts them reads the same list.
  */
 import { HOURS_MS, MILESTONE } from "../board/board-data.ts";
+import type { BoardData, Milestone } from "../board/board-data.types.ts";
+import type { IssueRow } from "../board-data/issue-listing.types.ts";
+import type { RecordedAchievement } from "../board-data/recorded-entries.types.ts";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
   "October", "November", "December"];
@@ -101,7 +104,7 @@ const RELEASE_DATE_STEPS = [
  * A date is never stated without its reason and its confidence, because the board reads every edition as the answer to "when" and a bare date reads as a promise.
  * @param editionFacts the facts the edition is built from
  */
-export function releaseDateSection(editionFacts: any) {
+export function releaseDateSection(editionFacts: Pick<BoardData, "release" | "open">) {
   const { word, days, unbounded } = trackStatus(editionFacts.release, editionFacts.open);
   const due = editionFacts.release?.due_on ? longDate(editionFacts.release.due_on) : "no date";
   return [
@@ -131,9 +134,9 @@ function releaseDaysLine(count: number, days: number | undefined, unbounded = 0)
  * @param release the edition's release milestone
  * @param open the open issues
  */
-function trackStatus(release: any, open: any[]) {
+function trackStatus(release: Milestone | null, open: IssueRow[]) {
   if (!release?.due_on) return { word: "has no date", why: "no date has been set." };
-  const unbounded = open.filter((i: any) => i.milestone?.title === MILESTONE
+  const unbounded = open.filter((i) => i.milestone?.title === MILESTONE
     && /INCONCLUSIVE|hypothesis|unbounded|not yet known/i.test(i.title));
   const days = Math.ceil((Date.parse(release.due_on) - Date.now()) / (24 * HOURS_MS));
   if (days < 0) return { word: "has slipped", why: "the date has passed and work remains open." };
@@ -152,7 +155,7 @@ export function outsideUserSection() {
  * The count is taken from the same filtered list as the bullets, so the sentence cannot disagree with them.
  * @param editionFacts the facts the edition is built from
  */
-export function demonstrableSection(editionFacts: any) {
+export function demonstrableSection(editionFacts: Pick<BoardData, "achievements">) {
   const shown = inBody(editionFacts.achievements);
   const lines = [demonstrableHeading(shown.length), ""];
   if (shown.length === 0) {
@@ -174,7 +177,7 @@ function demonstrableHeading(count: number) {
 /**
  * @param shown the achievements shown in the body
  */
-function demonstrableListLines(shown: any[]) {
+function demonstrableListLines(shown: RecordedAchievement[]) {
   const lines = ["These are capabilities rather than activity, and the evidence for each is in the "
     + "appendix.", ""];
   for (const a of shown) {
@@ -199,8 +202,8 @@ function demonstrableListLines(shown: any[]) {
  * explicit `inBody: false` retires one.
  * @param achievements the achievements on the record
  */
-export function inBody(achievements: any[]) {
-  return achievements.filter((a: any) => a.inBody !== false);
+export function inBody(achievements: RecordedAchievement[]) {
+  return achievements.filter((a) => a.inBody !== false);
 }
 
 /** Small counts read as words in prose; the number still comes from the data. Exported so
@@ -215,8 +218,8 @@ export function numberWord(n: number) {
  * The decisions section: how many are asked, the table of them, the one rule seen only on some pages, and the live risks.
  * @param editionFacts the facts the edition is built from
  */
-export function decisionsSection(editionFacts: any) {
-  const blockers = editionFacts.open.filter((i: any) => i.milestone?.title === MILESTONE);
+export function decisionsSection(editionFacts: Pick<BoardData, "open">) {
+  const blockers = editionFacts.open.filter((i) => i.milestone?.title === MILESTONE);
   return [
     ...decisionsIntro(blockers.length),
     ...decisionsTableLines(),

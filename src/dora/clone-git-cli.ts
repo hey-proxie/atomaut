@@ -1,8 +1,10 @@
 /**
  * The one file of the DORA reading that runs git: every question `CloneGit` asks of a clone, under the repository's read limits (`runGit`).
  */
+import { isShaped } from "../trace/shaped.ts";
 import type { CloneGit } from "./clone-git.types.ts";
 import { runGit } from "./read-budget.ts";
+import type { Thrown } from "./read-budget.types.ts";
 
 const TAG_REF_PREFIX = "refs/tags/";
 
@@ -47,8 +49,8 @@ function isGitExitZero(clone: string, arguments_: string[]): boolean {
   try {
     runGit(clone, arguments_);
     return true;
-  } catch (error: any) {
-    if (error?.status === 1) return false;
+  } catch (error) {
+    if (isShaped<Thrown>(error) && error.status === 1) return false;
     throw error;
   }
 }

@@ -41,6 +41,7 @@ import type { CodeRepository, DrawnRow, IndexPageInput, Page, PageHoldsInput, Pa
 import { leaseTrace } from "./reports/memory-share.ts";
 import type { Held } from "./reports/memory-share.types.ts";
 import { esc } from "./reports/swimlane.ts";
+import { isShaped } from "./shaped.ts";
 export { conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators, VALIDATORS_FILE } from "./github-reads/conditional-github-reads.ts";
 export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
 
@@ -65,7 +66,9 @@ const TRACE = fileURLToPath(new URL("../commands/trace/trace-cli.ts", import.met
 export const defaultOut = () => stateEntryPath("trace-pages");
 
 /** A stamp's rows, or none: a stamp from before row pages were remembered has no `rows`, and none means every row is drawn again. */
-const stampedRows = (rows: any): Record<string, DrawnRow> => Object.fromEntries(Object.entries<any>(rows ?? {}).filter(([, row]) => typeof row?.input === "string" && Number.isFinite(row.at)));
+const stampedRows = (rows: unknown): Record<string, DrawnRow> => Object.fromEntries(Object.entries(rows ?? {}).filter((entry): entry is [string, DrawnRow] => isDrawnRow(entry[1])));
+
+const isDrawnRow = (row: unknown): row is DrawnRow => isShaped<DrawnRow>(row) && typeof row.input === "string" && Number.isFinite(row.at);
 
 /**
  * A page that is on disk and not empty: a renderer that exits 0 having written nothing is the empty directory this module exists to refuse.

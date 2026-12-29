@@ -1,6 +1,7 @@
 /**
  * What a run reads of GitHub for the merged rows and pull requests, the open rows, the moves and the subjects the wakes name, within the call budget.
  */
+import { presentFields } from "../../lib/received.ts";
 import { toolRepositoryIn } from "../../project/project-config.ts";
 import type { ProjectDeclaration } from "../../project/project-config.types.ts";
 import type { PullRequest } from "../../readings/wakes-per-row.ts";
@@ -9,11 +10,13 @@ import { rowTracker } from "../../row-tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import type { Move, TrackerClass } from "../aggregate/index.types.ts";
 import { MOVES } from "../aggregate/moves.ts";
+import { everyItemShaped, requireShaped } from "../shaped.ts";
 import type { TraceEvent } from "../store.ts";
 import { subjectOf, subjectsOf as subjectsOfKey } from "../store.ts";
 import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
 import { readGithubEvents } from "./github-events.ts";
-import type { KeptValidators, ListedRowsInput, ListingsInput, ListingStop, MergedInput, MergedPullsInput, MergedReading, MovesInput, Named, NamedEventsInput, NamedFailure, NamedFailureInput, NamedOutcome, NamedPath, NamedRead, OpenRowsInput, PagedList, PagedListInput, Pending, PendingPullInput, PendingRowsInput, PendingSink, PullEventsInput, PullRead, ReplayOptions, TrackersInput } from "./github-merged-reads.types.ts";
+import type { IssueReply } from "./github-events.types.ts";
+import type { KeptValidators, ListedPull, ListedRowsInput, ListingsInput, ListingStop, MergedInput, MergedPullsInput, MergedReading, MergeWindow, MovesInput, Named, NamedEventsInput, NamedFailure, NamedFailureInput, NamedOutcome, NamedPath, NamedRead, OpenIssue, OpenRowsInput, PagedList, PagedListInput, Pending, PendingPullInput, PendingRowsInput, PendingSink, PullEventsInput, PullRead, ReplayOptions, TrackersInput } from "./github-merged-reads.types.ts";
 
 const LIST_PAGE = 100;
 export const LIST_MAX_PAGES = 30;
@@ -55,6 +58,8 @@ const repositoryOfNamed = ({ subject, rowRepo }: NamedPath) => (subject.repo ===
  */
 const recordPathOf = ({ subject, rowRepo }: NamedPath) => `repos/${repositoryOfNamed({ subject, rowRepo })}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`;
 
+const issueOf = (reply: unknown, path: string): IssueReply => presentFields<IssueReply>(requireShaped<IssueReply>(reply, `the reply of gh api ${path}`));
+
 /**
  * The time each package's move row closed (#3967), from the row itself: one counted call each, made with `gh`. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
  * The rows are those of the one project the packages left, which declares both of them in `code`. Any other project has no row of those numbers in `rowRepo`: nothing is asked and no move is reported (HEY-8).
@@ -63,7 +68,7 @@ export function readMoves({ rowRepo, code, gh }: MovesInput): Move[] {
   const declaresBoth = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
   return (declaresBoth ? MOVES : []).map((move) => {
     try {
-      const closedAt = gh([`repos/${rowRepo}/issues/${move.row}`]).closed_at;
+      const closedAt = issueOf(gh([`repos/${rowRepo}/issues/${move.row}`]), `repos/${rowRepo}/issues/${move.row}`).closed_at;
       return { ...move, at: closedAt ? Date.parse(closedAt) : null };
     } catch (error) {
       if (isSpent(error)) return { ...move, at: null };
@@ -89,7 +94,10 @@ export function readTrackers(asked: TrackersInput): Map<number, TrackerClass> {
 
 function fillTrackers(trackerOf: Map<number, TrackerClass>, { rows, rowRepo, declaration, gh }: Parameters<typeof readTrackers>[0]) {
   try {
-    for (const row of rows) trackerOf.set(row, trackerClassOf(gh([`repos/${rowRepo}/issues/${row}`]).body, declaration));
+    for (const row of rows) {
+      const reply = gh([`repos/${rowRepo}/issues/${row}`]);
+      trackerOf.set(row, trackerClassOf(issueOf(reply, `repos/${rowRepo}/issues/${row}`).body ?? null, declaration));
+    }
   } catch (error) {
     if (!isSpent(error)) throw error;
   }
@@ -135,11 +143,24 @@ export function readListings({ repos, rowRepo, window, gh, budget }: ListingsInp
  * @param listing.gh the budgeted gh reader
  */
 export function listMergedPulls({ repo, window, gh }: MergedPullsInput): PullRequest[] {
-  const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, parameters: ["state=closed", "sort=updated", "direction=desc"], done: (page) => page.some((pull) => Date.parse(pull.updated_at) < window.from) });
+  const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, parameters: ["state=closed", "sort=updated", "direction=desc"], done: (page) => everyItemShaped<ListedPull>(page, `a page of the closed pull requests of ${repo}`).some((pull) => Date.parse(pull.updated_at ?? "") < window.from) });
   if (!reached) throw new Error(`${repo} has more than ${LIST_MAX_PAGES * LIST_PAGE} closed pull requests updated since ${new Date(window.from).toISOString()}; a list cut short would print smaller weeks, so narrow --since`);
-  const inWindow = items.filter((pull) => pull.merged_at && Date.parse(pull.merged_at) >= window.from && Date.parse(pull.merged_at) <= window.to);
-  inWindow.sort((a, b) => Date.parse(a.merged_at) - Date.parse(b.merged_at) || a.number - b.number);
-  return inWindow.map((pull) => ({ repo, number: pull.number, createdAt: pull.created_at, mergedAt: pull.merged_at, body: pull.body ?? "" }));
+  const inWindow = everyItemShaped<ListedPull>(items, `the closed pull requests of ${repo}`).flatMap((pull) => mergedIn(pull, { repo, window }));
+  return inWindow.toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
+}
+
+const isWithin = (at: number, { from, to }: MergeWindow) => at >= from && at <= to;
+
+/**
+ * The pull request as the store keeps it, in an array of one, or none when it was not merged in the window.
+ * @param pull one entry of the pull requests list
+ * @param listing the repository listed, and the merge window
+ * @param listing.repo the repository whose pull requests are listed
+ * @param listing.window the start and end of the merge window
+ */
+function mergedIn(pull: ListedPull, { repo, window }: Omit<MergedPullsInput, "gh">): PullRequest[] {
+  if (!pull.merged_at || !isWithin(Date.parse(pull.merged_at), window)) return [];
+  return [{ repo, number: pull.number, createdAt: pull.created_at, mergedAt: pull.merged_at, body: pull.body ?? "" }];
 }
 
 /**
@@ -152,7 +173,7 @@ export function listMergedPulls({ repo, window, gh }: MergedPullsInput): PullReq
  * @param list.done whether a page reached what was wanted, which stops the reading
  */
 export function pagedList({ gh, path, parameters = [], done = () => false }: PagedListInput): PagedList {
-  const items: any[] = [];
+  const items: unknown[] = [];
   for (let page = 1; page <= LIST_MAX_PAGES; page += 1) {
     const reply = appendPage(items, gh(["-X", "GET", path, ...parameters.flatMap((parameter) => ["-f", parameter]), "-f", `per_page=${LIST_PAGE}`, "-f", `page=${page}`]), path);
     if (reply.length < LIST_PAGE || done(reply)) return { items, reached: true };
@@ -160,7 +181,7 @@ export function pagedList({ gh, path, parameters = [], done = () => false }: Pag
   return { items, reached: false };
 }
 
-function appendPage(items: any[], reply: unknown, path: string): any[] {
+function appendPage(items: unknown[], reply: unknown, path: string): unknown[] {
   if (!Array.isArray(reply)) throw new TypeError(`gh api ${path}: the reply carried no list where one was expected`);
   items.push(...reply);
   return reply;
@@ -198,7 +219,7 @@ function openRowsWithin({ rowRepo, gh }: OpenRowsInput): number[] | null {
 export function listOpenRows({ rowRepo, gh }: ListedRowsInput): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, parameters: ["state=open"] });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues: more than ${LIST_MAX_PAGES} pages; refusing to call a row open on part of the list`);
-  return items.filter((item) => !item.pull_request).map((item) => item.number);
+  return everyItemShaped<OpenIssue>(items, `the open issues of ${rowRepo}`).filter((item) => !item.pull_request).map((item) => item.number);
 }
 
 /**

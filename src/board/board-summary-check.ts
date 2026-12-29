@@ -9,6 +9,7 @@ import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rows } from "../plugins/rows.ts";
+import { isShaped } from "../trace/shaped.ts";
 import { gh, REPO, REPORTED_KINDS, ROOT } from "./board-data.ts";
 import { editionDay } from "./board-discussion.ts";
 import { directoryOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
@@ -337,8 +338,8 @@ function entriesOnlyOnOrigin(section: string, mine: Map<string, unknown>, theirs
 function indexEntries(section: string, items: unknown[]): Map<string, unknown> {
   const key = ARRAY_IDENTITY[section];
   const named = (item: unknown) => {
-    const hasKey = key && item && typeof item === "object" && (item as any)[key] !== undefined;
-    return hasKey ? String((item as any)[key]) : canonical(item);
+    const value = key && isShaped<Record<string, unknown>>(item) ? item[key] : undefined;
+    return value === undefined ? canonical(item) : String(value);
   };
   return new Map(items.map((item) => [named(item), item]));
 }

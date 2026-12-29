@@ -41,3 +41,6 @@ export type OutcomeSplit = { window: OutcomeWindow; total: OutcomeRow; byCause: 
 
 /** Turns a time into its hour's name, remembering each distinct hour. */
 export type HourNamer = (ms: number) => string;
+
+/** A line of one of the two send logs: the session sent to, and the fields either log writes about the sender. */
+export type LoggedSend = { session: string; sender?: unknown; sentAt?: unknown; prompt?: unknown; queuedAt?: unknown };

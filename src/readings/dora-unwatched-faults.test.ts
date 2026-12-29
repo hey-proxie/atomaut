@@ -8,42 +8,42 @@ import { cloneReader } from "../dora/clone-ancestry.ts";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { fixOf } from "../dora/github-readers.ts";
+import type { ReleaseWindow,Repository } from "../dora/index.types.ts";
 import { deploymentFrequency } from "../dora/metric-measures.ts";
 import { LOOKBACK_DAYS, npmReleasesFrom, readRepository, tagReleasesFrom } from "./dora.ts";
 import type { ReadFaultsInput } from "./dora-unwatched-faults.types.ts";
-import type { UntypedFixture } from "./index.types.ts";
 const NOW = Date.parse("2026-10-07T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const SINCE = new Date(NOW - LOOKBACK_DAYS * DAY).toISOString();
 const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
 const sha = (index: number) => String(index).padStart(40, "0");
 const release = (id: string, at: number, commit: string | null) => ({ id, publishedAt: new Date(at).toISOString(), commit, deprecated: false });
-const change = (mergedAt: number, paths: string[]) => ({ number: 1, mergedAt: new Date(mergedAt).toISOString(), mergeCommit: sha(1), paths });
+const change = (mergedAt: number, paths: string[]) => ({ number: 1, mergedAt: new Date(mergedAt).toISOString(), mergeCommit: sha(1), paths, body: null });
 
-const isCounted = (length: number) => read({ releases: [release("v1", NOW - DAY, sha(2))], merged: [change(NOW - 2 * DAY, paths(length))] }).reading.leadTime.changes;
+const isCounted = (length: number) => read({ releases: [release("v1", NOW - DAY, sha(2))], merged: [change(NOW - 2 * DAY, paths(length))] }).reading.leadTime?.changes;
 const paths = (length: number) => Array.from({ length }, (_, index) => `docs/${index}.md`);
 const closedBy = (name: string, number: number) => ({ number, repository: { name, owner: { login: "a11ign" } } });
 
 function read({ releases, merged }: ReadFaultsInput) {
   const asked: string[] = [];
   const readers = {
-    releases: (_repository: UntypedFixture, window: UntypedFixture) => { asked.push(window.since); return releases; },
+    releases: (_repository: Repository, window: ReleaseWindow) => { asked.push(window.since); return releases; },
     mergedPrs: () => merged,
     regressions: () => [],
     range: () => ({ status: "ahead", commits: [sha(2)] }),
-  } as UntypedFixture;
-  return { reading: readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones: { clones: {} } }) as UntypedFixture, asked };
+  };
+  return { reading: readRepository({ repository: REPOSITORY, readers, now: NOW, clones: { clones: {} } }), asked };
 }
 
 /** A clone of two commits and a merge of them. */
 function mergedClone() {
   const state: MemoryCloneState = { ...linearHistory([sha(1), sha(2)]), fetches: [] };
   state.commits.set(sha(3), [sha(1), sha(2)]);
-  return cloneReader({ repository: REPOSITORY as UntypedFixture, clones: { clones: { frequent: "/clones/frequent" }, open: () => memoryClone(state) } });
+  return cloneReader({ repository: REPOSITORY, clones: { clones: { frequent: "/clones/frequent" }, open: () => memoryClone(state) } });
 }
 
 test("a merge commit has no only parent, so a release is never placed by one side of it", () => {
-  assert.equal(mergedClone().parentOf(sha(3)), null);
+  assert.equal(mergedClone().parentOf?.(sha(3)), null);
   assert.equal(mergedClone().parentOf(sha(2)), sha(1), "control: an ordinary commit has one");
 });
 
@@ -79,10 +79,10 @@ test("a file list cut at its page cannot show a change was not releasable, so th
 
 test("a draft release and a name reservation are no releases", () => {
   const rows = [{ tag_name: "v1", published_at: SINCE, draft: false }, { tag_name: "v2", published_at: SINCE, draft: true }];
-  assert.deepEqual(tagReleasesFrom({ rows, repository: REPOSITORY as UntypedFixture, since: SINCE, commits: { commitOf: () => sha(1) } }).map(({ id }) => id), ["v1"]);
+  assert.deepEqual(tagReleasesFrom({ rows, repository: REPOSITORY, since: SINCE, commits: { commitOf: () => sha(1) } }).map(({ id }) => id), ["v1"]);
   const npm = { ...REPOSITORY, release: { kind: "npm" as const, package: "@a11ign/frequent" } };
   const document = { versions: { "0.0.0-reserved.0": {}, "1.0.0": { gitHead: sha(1) } }, time: { "1.0.0": SINCE } };
-  assert.deepEqual(npmReleasesFrom({ document, repository: npm as UntypedFixture, since: SINCE, commits: { commitOf: () => null, attestedCommit: () => null } }).map(({ id }) => id), ["1.0.0"]);
+  assert.deepEqual(npmReleasesFrom({ document, repository: npm, since: SINCE, commits: { commitOf: () => null, attestedCommit: () => null } }).map(({ id }) => id), ["1.0.0"]);
 });
 
 test("a pull request of another repository that closed a regression row is no fix, though this repository has one of the same number", () => {
