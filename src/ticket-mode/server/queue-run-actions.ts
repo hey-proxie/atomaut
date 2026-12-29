@@ -52,7 +52,7 @@ async function removeRun({ board, key, body }: RemoveGiven): Promise<[number, un
   const isOnBoard = () => store.get().entries.some(({ ticket }) => ticket.key === key);
   const wasOnBoard = isOnBoard();
   const refused = await refusalOf(() => pool.remove(key));
-  if (refused === undefined && wasOnBoard && !isOnBoard()) store.set(recordRemoval(store.get(), key, { at: now(), who }));
+  if (wasOnBoard && !isOnBoard()) store.set(recordRemoval(store.get(), key, { at: now(), who }));
   return refused;
 }
 

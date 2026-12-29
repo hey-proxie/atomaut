@@ -50,8 +50,7 @@ export async function filedUnqueued(reads: FiledReads): Promise<Filed> {
  * @param found the items of the tickets the search found open
  */
 async function unblockedOf(reads: FiledReads, found: readonly FiledItem[]): Promise<Filed> {
-  const isAsked = found.length > 0 && reads.tracker.blockers !== undefined;
-  return isAsked ? checkBlockers(reads, found) : { items: [...found], failures: [] };
+  return found.length > 0 ? checkBlockers(reads, found) : { items: [], failures: [] };
 }
 
 /** What `unblockedOf` answers once there is something to ask the tracker of `reads` about the `found` items, or the failure that says why it could not be asked. */

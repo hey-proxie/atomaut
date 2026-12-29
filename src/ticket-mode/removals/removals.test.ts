@@ -10,13 +10,13 @@ import { healthOf, HOUR, NOW } from "../../mcp/board/board-cases.test.support.ts
 import { fakeBoard } from "../../mcp/board/fake-board.test.support.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import { operatorSweep } from "../operator/sweep.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { createQueueStore } from "../queue-store/store.ts";
 import { DEFAULT_OPERATOR } from "../settings/setting-defaults.ts";
-import { clearRemovals, recordRemoval, removalsOf } from "./removals.ts";
+import { clearRemovals, recordRemoval, removalsOf, settleRemovals } from "./removals.ts";
 
 const opened = (directory: string) => {
   const files = openQueueFiles({ path: join(directory, "tickets", "queue.json"), max: 2, log: () => {} });
@@ -59,4 +59,13 @@ test("the first record or clear writes the older removals with its own change, a
   assert.deepEqual(clearRemovals(emptyQueue(2), []).removals, {}, "a clear with nothing to clear still sets the record");
   const cleared = clearRemovals(logged(), ["A11-1"]);
   assert.deepEqual(removalsOf(cleared), {});
+});
+
+test("a ticket with a run on the queue is not counted as removed, whatever its log ends in", () => {
+  const entry = { ticket: { key: "A11-1" }, phase: "queued" } as Entry;
+  assert.deepEqual(removalsOf({ ...logged(), entries: [entry] }), {});
+});
+
+test("writing the record out before the board takes a run off keeps the older removals", () => {
+  assert.deepEqual(settleRemovals(logged()).removals, { "A11-1": { at: 10, who: "a person" } });
 });
