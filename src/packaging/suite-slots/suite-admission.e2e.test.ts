@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,7 +17,7 @@ import { connectJobserver } from "../../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import type { JobserverClient } from "../../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
-import { environment, freshIn, killAll, overruns, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { environment, freshIn, killAll, logRows, overruns, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import type { Asked, Board, End, NamedEnd, Running, Suite } from "./suite-admission.e2e.types.ts";
 import { noBoard, pressureOn } from "./suite-board.test.support.ts";
 
@@ -43,8 +43,6 @@ async function board(): Promise<Board> {
   closedAfter(async () => { for (const end of ends) await end(); });
   return { ...made, ...pressureOn(made), slots: fresh("slots"), hostFile, socket, order: [], ends };
 }
-
-const idleEnds = (directory: string): string[][] => readFileSync(join(directory, IDLE_ENDS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
 
 const slotFiles = (directory: string): string[] => readdirSync(directory).filter((name) => /^slot-\d+\.lock$/.test(name)).toSorted((a, b) => a.localeCompare(b));
 
@@ -179,7 +177,7 @@ setTimeout(() => {}, 60_000);
 }
 
 /** What a failed assertion says of a run that ended with `code` or `signal` and wrote `stderr`. */
-const told = ({ code, signal, stderr }: NamedEnd): string => `the run ended with code ${code} and signal ${signal}; its stderr:\n${stderr}`;
+const endMessage = ({ code, signal, stderr }: NamedEnd): string => `the run ended with code ${code} and signal ${signal}; its stderr:\n${stderr}`;
 
 /** The process and the slot of each line of the end log `rows`. */
 const endedRuns = (rows: string[][]): string[][] => rows.map((fields) => [fields[1], fields[3]]);
@@ -187,21 +185,21 @@ const endedRuns = (rows: string[][]): string[][] => rows.map((fields) => [fields
 test("a run of named files is still ended at the ceiling", { timeout: 30_000 }, async () => {
   const directory = fresh("ceiling");
   const end = await namedRun(directory, { maxHoldMs: 2000, graceMs: 500 });
-  assert.notEqual(end.signal, null, told(end));
-  assert.deepEqual(endedRuns(overruns(directory)), [[String(end.pid), NAMED_RUN]], told(end));
+  assert.notEqual(end.signal, null, endMessage(end));
+  assert.deepEqual(endedRuns(overruns(directory)), [[String(end.pid), NAMED_RUN]], endMessage(end));
 });
 
 test("a run of named files that does nothing is still ended", { timeout: 30_000 }, async () => {
   const directory = fresh("idle");
   const end = await namedRun(directory, { idleMs: 2000, graceMs: 500 });
-  assert.notEqual(end.signal, null, told(end));
-  assert.deepEqual(endedRuns(idleEnds(directory)), [[String(end.pid), NAMED_RUN]], told(end));
+  assert.notEqual(end.signal, null, endMessage(end));
+  assert.deepEqual(endedRuns(logRows(directory, IDLE_ENDS_LOG)), [[String(end.pid), NAMED_RUN]], endMessage(end));
 });
 
 test("a run of named files that is refused at its start says its code and why", { timeout: 30_000 }, async () => {
   const bin = fresh("bin");
   writeFileSync(join(bin, "ionice"), '#!/bin/sh\necho "stub ionice refuses" >&2; exit 1\n', { mode: 0o755 });
   const end = await namedRun(fresh("refused"), {}, { PATH: `${bin}${delimiter}${process.env.PATH}` });
-  assert.deepEqual([end.code, end.signal], [1, null], told(end));
-  assert.match(told(end), /code 1 and signal null[\s\S]*`ionice` failed \(stub ionice refuses\)/);
+  assert.deepEqual([end.code, end.signal], [1, null], endMessage(end));
+  assert.match(endMessage(end), /code 1 and signal null[\s\S]*`ionice` failed \(stub ionice refuses\)/);
 });
