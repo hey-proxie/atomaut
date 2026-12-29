@@ -12,47 +12,25 @@ import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
-import { checkRepository, describe, isObject, ProjectDeclarationRefusal, requiredField, requiredString } from "../project-config/declaration-field-reads.ts";
-import { readDora } from "../project-config/dora-reading.ts";
-import { readLeakPatterns } from "../project-config/leak-pattern-reading.ts";
-import { ABSENT_ROUTING, readRouting } from "../project-config/routing-reading.ts";
+import { undeclaredInstalledRefusal, unresolvedCheckoutRefusal } from "../project-config/checkout-refusals.ts";
+import { isObject, ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
+import { HOST_ENV, parseProjectDeclaration, PROJECT_DECLARATION_PATH } from "../project-config/declaration-parsing.ts";
+import { oneFolder, primaryEntryFolders } from "../project-config/host-primary-reading.ts";
+import { TICKET_ONLY_DECLARATION } from "../project-config/ticket-only-declaration.ts";
 import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
-import type { CodeRepository, DeclarationParts, DeclarationSubstitution, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, KeyedEntry, ListEntrySource, ListSource, ProjectDeclaration, Tracker } from "./project-config.types.ts";
+import type { CodeRepository, DeclarationSubstitution, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, ProjectDeclaration } from "./project-config.types.ts";
 export { SETTINGS_FOLDER } from "../lib/state-files/settings-root.ts";
 export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
+export { HOST_ENV, parseProjectDeclaration, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA } from "../project-config/declaration-parsing.ts";
 export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.types.ts";
+export { oneFolder } from "../project-config/host-primary-reading.ts";
 export type { LeakPattern } from "../project-config/leak-pattern-reading.types.ts";
 export type { RouteName } from "../project-config/routing-reading.ts";
 export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
 export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";
+export { toolRepositoryIn as toolRepoIn,toolRepositoryIn } from "../project-config/tool-repository.ts";
 export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { CodeRepository, HomeProject, HomeWhere, ProjectDeclaration, Tracker } from "./project-config.types.ts";
-
-
-export const PROJECT_DECLARATION_PATH = ".agent-org/project.json";
-
-/** The only `schema` this reader understands. An unknown one REFUSES: it is the one version coupling (ADR 0040, decision 3). */
-export const SUPPORTED_SCHEMA = 1;
-
-const KEY_PATTERN = /^[a-z0-9-]*$/;
-const ENDS_IN_DIGITS = /-\d+$/;
-
-/**
- * The variable that names the host file. `host-config.ts` owns it (`HOST_CONFIG_ENV`) and imports THIS module, so this one
- * cannot import it back: the name is written here too, and `standalone-candidate.test.ts` pins that the two agree.
- */
-export const HOST_ENV = "ATOMAUT_HOST";
-
-
-/**
- * The declaration a ticket-only run reads: one blank tracker and one blank repository, and no leak patterns of its own. Modules the row path owns read
- * `tracker[0]` and `code[0]` when they load, so an empty list would stop `pr:open` before it ran. Nothing a ticket worker does reads those blanks:
- * the ticket checks name the ticket's own repository, and a row's reads are skipped (A11-74).
- */
-const TICKET_ONLY_DECLARATION: Readonly<ProjectDeclaration> = Object.freeze({
-  schema: SUPPORTED_SCHEMA, tracker: [{ key: "", repo: "", board: { owner: "", number: 0 } }], code: [{ key: "", repo: "" }], leakPatterns: [], dora: [],
-  offerMilestones: [], routing: ABSENT_ROUTING, repo: "", boardOwner: "", boardNumber: 0,
-});
 
 /**
  * Is the tool running from a package manager's `node_modules`? That is the INSTALLED layout (`pnpm add -D github:a11ign/agent-org#...`), and the
@@ -105,25 +83,13 @@ export function resolveHomeProject(where: HomeWhere = {}): HomeProject {
   if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return oneFolder(beside);
   const top = gitToplevel(cwd);
   if (top !== null && existsSync(join(top, PROJECT_DECLARATION_PATH))) return oneFolder(top);
-  throw unresolvedCheckoutRefusal(host, beside, cwd);
+  throw unresolvedCheckoutRefusal({ host, beside, cwd, named: hostDeclaringClone(cwd) });
 }
 
 function hostProject(host: string): HomeProject {
   if (isTicketOnlyHost(host) || isHostFileShaped(host, hasBareShape)) return oneFolder(TICKET_ONLY_CHECKOUT);
   return primaryProject(host);
 }
-
-function unresolvedCheckoutRefusal(host: string | undefined, beside: string, cwd: string): ProjectDeclarationRefusal {
-  const named = hostDeclaringClone(cwd);
-  return new ProjectDeclarationRefusal({ field: HOST_ENV, reason: `it is ${host === undefined ? "unset" : "empty"}, and the checkout it would have guessed, \`${beside}\`, holds no \`${PROJECT_DECLARATION_PATH}\``
-    + ` (the tool is not inside a project, and \`${cwd}\` is not inside a repository that holds one).`
-    + " Set it in the unit (`Environment=ATOMAUT_HOST=<checkout>/.agent-org/host.json`, which `host:install` writes), or in the shell that runs the tool"
-    + (named === null ? "" : ` (this repository is a clone that the host declaration \`${named}\` names in its \`clones\`, so set \`${HOST_ENV}=${named}\`)`), source: "the tool's checkout resolution" });
-}
-
-
-/** A project whose settings sit inside its `checkout`, as every project's did before HEY-2. */
-export const oneFolder = (checkout: string): HomeProject => ({ checkout, settings: checkout });
 
 /**
  * The host declaration whose `clones` map names THIS repository's checkout, or `null` (#1433). It is read only to NAME the file: nothing is resolved from
@@ -200,9 +166,7 @@ function installedProject(cwd: string): string {
   const top = gitToplevel(cwd);
   const looked = top ?? cwd;
   if (existsSync(join(looked, PROJECT_DECLARATION_PATH))) return looked;
-  const where = top === null ? `\`${cwd}\`, which is not inside a git repository` : `\`${top}\`, the git repository \`${cwd}\` is in`;
-  throw new ProjectDeclarationRefusal({ field: PROJECT_DECLARATION_PATH, reason: `the tool is installed, so the project is the repository it is run in, and ${where}, holds no \`${PROJECT_DECLARATION_PATH}\``
-    + " (declare the project there, or set `ATOMAUT_HOST` to a host file whose primary is the project)", source: "the tool's checkout resolution" });
+  throw undeclaredInstalledRefusal(cwd, top);
 }
 
 /**
@@ -246,26 +210,6 @@ function readHostFile(hostPath: string): unknown {
   }
 }
 
-/** The two folders the primary entry of the parsed host file `host` names, each refused by field name when it is not an absolute path; `hostPath` is the file's path, for the refusal. */
-function primaryEntryFolders(host: unknown, hostPath: string): HomeProject {
-  if (!isObject(host)) throw new ProjectDeclarationRefusal({ field: "primary", reason: `the host file must be a JSON object, not ${describe(host)}`, source: hostPath });
-  const primary = requiredString({ holder: host, name: "primary", path: "", source: hostPath });
-  const entry = primaryEntryOf(host, primary, hostPath);
-  const checkout = requiredString({ holder: entry, name: "checkout", path: `projects[${primary}].`, source: hostPath });
-  if (!isAbsolute(checkout)) throw new ProjectDeclarationRefusal({ field: "checkout", reason: `it must be an absolute path, not ${JSON.stringify(checkout)}`, source: hostPath });
-  if (!Object.hasOwn(entry, "settings")) return oneFolder(checkout);
-  const settings = requiredString({ holder: entry, name: "settings", path: `projects[${primary}].`, source: hostPath });
-  if (!isAbsolute(settings)) throw new ProjectDeclarationRefusal({ field: "settings", reason: `it must be an absolute path, not ${JSON.stringify(settings)}`, source: hostPath });
-  return { checkout, settings };
-}
-
-function primaryEntryOf(host: Record<string, unknown>, primary: string, hostPath: string): Record<string, unknown> {
-  const projects = Array.isArray(host.projects) ? host.projects : [];
-  const entry = projects.find((project) => isObject(project) && project.id === primary);
-  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: "primary", reason: `\`${primary}\` is not one of \`projects\``, source: hostPath });
-  return entry;
-}
-
 /** The project this process serves, resolved once at import (see `resolveHomeProject`). */
 export const HOME_PROJECT: Readonly<HomeProject> = Object.freeze(resolveHomeProject());
 /** The checkout this process serves: the repository its work, its git and its repository files are in. */
@@ -305,15 +249,6 @@ export function declaredCodeOrNone(): readonly CodeRepository[] {
   }
 }
 
-/**
- * The tool's own repository as `entries` (a declaration's `tracker` or `code` list) declare it under the key `agent-org`, or null when they do not: a project without that entry, or a ticket-only run, whose one
- * entry is blank (HEY-8). A caller does nothing with null, and never puts another project's repository in its place. The list is an argument, so an operation given a declaration reads that one and no other.
- */
-export function toolRepositoryIn(entries: readonly CodeRepository[]): string | null {
-  const repository = entries.find((entry) => entry.key === "agent-org")?.repo;
-  return repository === undefined || repository === "" ? null : repository;
-}
-
 const substitution: DeclarationSubstitution = { declaration: null };
 
 /** Puts `declaration` where {@link homeProjectDeclaration} answers it, for a test that runs a command over another project in this process; `null` puts the read one back. */
@@ -346,148 +281,3 @@ function readDeclarationText(path: string): string {
     throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
   }
 }
-
-/**
- * Parse one declaration's text. PURE: no file is read, so a test drives every refusal with a string.
- * The FIRST tracker and the FIRST code repository are the project's own (decision 2: the empty key belongs to the primary
- * project's first of each), so `repo`, `boardOwner` and `boardNumber` are those entries' values.
- * @param text the declaration's JSON text
- * @param source what to call it in a refusal, the file's path by default
- */
-export function parseProjectDeclaration(text: string, source: string = PROJECT_DECLARATION_PATH): Readonly<ProjectDeclaration> {
-  const parsed = parseDeclarationJson(text, source);
-  if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: source });
-  const schema = requiredField({ holder: parsed, name: "schema", path: "", source });
-  if (schema !== SUPPORTED_SCHEMA) {
-    throw new ProjectDeclarationRefusal({ field: "schema", reason: `${JSON.stringify(schema)} is not a schema this reader knows (${SUPPORTED_SCHEMA})`, source: source });
-  }
-  const tracker = readList({ declaration: parsed, listName: "tracker", source, readEntry: (entry, at) => readTracker(entry, at, source) });
-  const code = readList({ declaration: parsed, listName: "code", source, readEntry: (entry, at) => readCode(entry, at, source) });
-  return declarationFrom({ parsed, source, tracker, code });
-}
-
-function declarationFrom({ parsed, source, tracker, code }: DeclarationParts): Readonly<ProjectDeclaration> {
-  return Object.freeze({
-    schema: SUPPORTED_SCHEMA,
-    tracker,
-    code,
-    leakPatterns: readLeakPatterns(parsed, source),
-    dora: readDora(parsed, source),
-    offerMilestones: readOfferMilestones(parsed, source),
-    routing: readRouting(parsed, source),
-    ...primaryFieldsOf(tracker, code),
-  });
-}
-
-function primaryFieldsOf(tracker: Tracker[], code: CodeRepository[]) {
-  return { repo: code[0].repo, boardOwner: tracker[0].board.owner, boardNumber: tracker[0].board.number };
-}
-
-function parseDeclarationJson(text: string, source: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: source, options: { cause: error } });
-  }
-}
-
-/**
- * The entries of one list, each read by `readEntry`, with every key checked and unique WITHIN the list. (A tracker and a
- * code repository may share a key -- a11ign's are both empty -- because they are different lists of different things.)
- * @template T
- * @param options the list to read, and how each entry is read
- * @param options.declaration the Record
- * @param options.listName the name of the list read from the declaration
- * @param options.source what to call the declaration in a refusal
- * @param options.readEntry reads one entry, given where it sits in the declaration
- * @returns
- */
-function readList<T>({ declaration, listName, source, readEntry }: ListSource<T>): Array<T & KeyedEntry> {
-  const list = requiredField({ holder: declaration, name: listName, path: "", source });
-  if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: listName, reason: `it must be a list, not ${describe(list)}`, source: source });
-  if (list.length === 0) throw new ProjectDeclarationRefusal({ field: listName, reason: "it is empty; a project has at least one", source: source });
-  const seen: Set<string> = new Set();
-  return list.map((entry, index) => readListEntry({ entry, index, listName, source, readEntry, seen }));
-}
-
-function readListEntry<T>({ entry, index, listName, source, readEntry, seen }: ListEntrySource<T>): T & KeyedEntry {
-  const at = `${listName}[${index}]`;
-  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
-  const read = readEntry(entry, at);
-  checkKey(`${at}.key`, read.key, source);
-  if (seen.has(read.key)) {
-    const which = read.key === "" ? "the EMPTY key is declared twice" : `key \`${read.key}\` is declared twice`;
-    throw new ProjectDeclarationRefusal({ field: `${at}.key`, reason: `${which} in \`${listName}\``, source: source });
-  }
-  seen.add(read.key);
-  return read;
-}
-
-/**
- * Refuses a key outside `[a-z0-9-]` or one ending in `-<digits>`. A name is `<role>-<key>-<n>`, so a key ending in digits would let one name parse two ways (decision 2),
- * and refusing it where every key enters lets every later reader trust the key.
- * @param field the path of the key in the declaration, which a refusal names
- * @param key the key to check
- * @param source what to call the declaration in a refusal
- */
-function checkKey(field: string, key: string, source: string) {
-  if (!KEY_PATTERN.test(key)) {
-    throw new ProjectDeclarationRefusal({ field: field, reason: `key \`${key}\` must be [a-z0-9-] or empty`, source: source });
-  }
-  if (ENDS_IN_DIGITS.test(key)) {
-    throw new ProjectDeclarationRefusal({ field: field, reason: `key \`${key}\` ends in -<digits>, so a name built from it would parse two ways`, source: source });
-  }
-}
-
-/**
- * @param entry the entry as the declaration wrote it
- * @param at where the entry sits in the declaration, such as `code[0]`, for a refusal
- * @param source what to call the declaration in a refusal
- */
-function readCode(entry: Record<string, unknown>, at: string, source: string) {
-  const key = requiredString({ holder: entry, name: "key", path: `${at}.`, source });
-  const repository = requiredString({ holder: entry, name: "repo", path: `${at}.`, source });
-  checkRepository(`${at}.repo`, repository, source);
-  return { key, repo: repository };
-}
-
-/**
- * @param entry the entry as the declaration wrote it
- * @param at where the entry sits in the declaration, such as `tracker[0]`, for a refusal
- * @param source what to call the declaration in a refusal
- */
-function readTracker(entry: Record<string, unknown>, at: string, source: string) {
-  const { key, repo } = readCode(entry, at, source);
-  const board = requiredField({ holder: entry, name: "board", path: `${at}.`, source });
-  if (!isObject(board)) throw new ProjectDeclarationRefusal({ field: `${at}.board`, reason: `it must be an object, not ${describe(board)}`, source: source });
-  const owner = requiredString({ holder: board, name: "owner", path: `${at}.board.`, source });
-  if (owner === "") throw new ProjectDeclarationRefusal({ field: `${at}.board.owner`, reason: "it is empty", source: source });
-  const number = requiredField({ holder: board, name: "number", path: `${at}.board.`, source });
-  if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) {
-    throw new ProjectDeclarationRefusal({ field: `${at}.board.number`, reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source: source });
-  }
-  return { key, repo, board: { owner, number } };
-}
-
-/**
- * #4524: THE CHAIRMAN'S MILESTONE RANKING for the gate's offer hierarchy, primary milestone first: each entry names a milestone by its number or its title
- * (a string either way, so a later tracker's project identifier fits the same list). An ABSENT field reads as an empty list, for the reason `leakPatterns` does: it
- * orders offers and answers no question about WHICH project this is, and with no ranking every row is in the same tier as before. A PRESENT field is held to the
- * rule of every other: a list of non-empty strings, none twice, since a milestone ranked twice has no single rank.
- * @param declaration the parsed declaration object
- * @param source what to call it in a refusal
- */
-function readOfferMilestones(declaration: Record<string, unknown>, source: string): string[] {
-  if (!Object.hasOwn(declaration, "offerMilestones")) return [];
-  const list = declaration.offerMilestones;
-  if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `it must be a list, not ${describe(list)}`, source: source });
-  for (const [index, entry] of list.entries()) {
-    if (typeof entry !== "string" || entry === "") throw new ProjectDeclarationRefusal({ field: `offerMilestones[${index}]`, reason: "it must be a non-empty string naming a milestone", source: source });
-  }
-  const repeated = list.find((entry, index) => list.indexOf(entry) !== index);
-  if (repeated !== undefined) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `\`${repeated}\` is ranked twice`, source: source });
-  return list;
-}
-
-/** The name other projects import {@link toolRepositoryIn} by. */
-export { toolRepositoryIn as toolRepoIn };
