@@ -243,7 +243,7 @@ async function postedVerdictClosesInTime({ kind, offset }: Pick<EndedTurn, "kind
   const run = await board({ kind });
   await run.work();
   const endedAt = run.lastLookAt() + offset;
-  const pull = run.host.pullAt(run.url)!;
+  const pull = present(run.host.pullAt(run.url), "the board's pull request");
   pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state: kind === "first review" ? "APPROVED" : "CHANGES_REQUESTED", commit: HEAD, at: endedAt, body: "Review of #11: again" }];
   const closedAt: number[] = [];
   const { close } = run.reviewer;
@@ -266,7 +266,7 @@ test("HEY-559: a review whose verdict is posted and whose pane is gone already h
   const run = await board({ runScopes: (session) => scopesOf({ scope, session, stopped }) });
   Object.assign(run.reviewer, { live: async () => false, seatLabelOf: () => "reviewer-11" });
   await run.work();
-  const pull = run.host.pullAt(run.url)!;
+  const pull = present(run.host.pullAt(run.url), "the board's pull request");
   pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: run.lastLookAt() }];
   for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
   assert.deepEqual(stopped, [scope]);
@@ -287,7 +287,7 @@ test("HEY-559: the sweep leaves the reviewer of a merged pull request to its ret
   let asked = 0;
   Object.assign(run.reviewer, { close: async () => { asked += 1; return { state: "busy" }; } });
   await run.work();
-  const pull = run.host.pullAt(run.url)!;
+  const pull = present(run.host.pullAt(run.url), "the board's pull request");
   Object.assign(pull, { state: "MERGED", reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: run.lastLookAt() }] });
   for (let each = 0; each < 6; each += 1) await run.look("done", IDLE);
   assert.equal(asked, 0);

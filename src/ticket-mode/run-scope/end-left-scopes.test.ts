@@ -97,7 +97,9 @@ function entriesOf(runs: readonly string[], { waiting = [] }: ScopesBoardSetup) 
 
 /** The end of the reviewer's review on the board of `context`, when the setup's `reviewEnds` says one ends. */
 async function endOneReview(context: PoolContext, { reviewEnds }: ScopesBoardSetup): Promise<void> {
-  if (reviewEnds) await endReviewerScopes(context, new Set([nameOf(REVIEWER)!.unit]));
+  if (!reviewEnds) return;
+  const { unit } = present(nameOf(REVIEWER), "the reviewer's scope name");
+  await endReviewerScopes(context, new Set([unit]));
 }
 
 test("a run's scope with no open pane's shell, a command's scope of a run with no pane, and a command's scope older than the run's current scope are stopped", async () => {

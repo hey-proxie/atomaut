@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -28,7 +29,7 @@ const FAILURE = { result: "oom-kill", peakBytes: 2, capBytes: 2 };
 async function board() {
   await reviewerPostsAs(REVIEWER_LOGIN);
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false } });
-  const repository = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repository = present(reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox")), "the reviewed repository");
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(repository, 11, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
@@ -44,7 +45,7 @@ async function board() {
   const scopeSeams: ScopeSeams = {
     ...fakeHost({}).seams,
     isLoaded: async () => false,
-    read: (path) => (path.endsWith("/cgroup") ? `0::${SLICE}/${[...panes][Number(/\d+/.exec(path)![0]) - 4000]}\n` : inHerdr().cgroup),
+    read: (path) => (path.endsWith("/cgroup") ? `0::${SLICE}/${[...panes][Number(present(/\d+/.exec(path), "the pid in the path")[0]) - 4000]}\n` : inHerdr().cgroup),
     busctl: async (commandArguments) => {
       const at = commandArguments.indexOf("StopUnit");
       if (at === -1) return;
@@ -70,7 +71,7 @@ async function board() {
   const pool = fixture.restart({ codeHost: host, reviewer, runScopes: scopeSeams, herdrAsync, reviewerHeads: heads });
   await pool.review(url, { restart: false });
   const ref = { pr: url, head: HEAD };
-  const pull = host.pullAt(url)!;
+  const pull = present(host.pullAt(url), "the seeded pull request");
   const posted = () => Object.assign(pull, { reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: pull.head, at: Date.now() }] });
   const turnEnds = () => reviewer.wrote(ref, null);
   const { close } = reviewer;

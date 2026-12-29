@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import type { Ending } from "./end-scope.test.types.ts";
 import { endScope, STOP_GRACE_MS } from "./end-scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
@@ -31,7 +32,7 @@ async function ended({ loaded, refuses }: Ending) {
 
 /** The next of `answers`, the last of which stays. */
 function nextOf(answers: boolean[]): boolean {
-  return answers.length > 1 ? answers.shift()! : answers[0];
+  return answers.length > 1 ? present(answers.shift(), "an answer") : answers[0];
 }
 
 test("a scope still loaded after the grace has all of its processes sent SIGKILL, which is said", async () => {
