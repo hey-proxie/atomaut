@@ -10,8 +10,8 @@ export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedU
 /** The two queries of one ask: the failed units, and the repeated errors. */
 export type QueryPair = Readonly<{ failedUnits: string; errors: string }>;
 
-/** A range the store reads: its address, the time the lines start at, and the signal that gives up the read. */
-export type Reading = Readonly<{ logs: string; sinceMs: number; signal: AbortSignal }>;
+/** A range the store reads: its address, the time the lines start at, the time they end at when not now, and the signal that gives up the read. */
+export type Reading = Readonly<{ logs: string; sinceMs: number; untilMs?: number; signal: AbortSignal }>;
 
 /** One try's answer from the store: the response, and its text. */
 export type AskedResponse = { response: Response; text: string };

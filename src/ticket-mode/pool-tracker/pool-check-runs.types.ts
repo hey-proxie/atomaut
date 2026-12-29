@@ -1,3 +1,4 @@
+import type { CheckRunner } from "../after-merge/capability.types.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import type { EvidenceSettings } from "../after-merge/evidence-places.types.ts";
 import type { VerifyOutcome } from "../after-merge/verify.types.ts";
@@ -24,7 +25,10 @@ export type RequestOf = () => string;
 export type WorldOptions = { writer?: boolean; merged?: Record<string, readonly RunEvent[]> };
 
 /** A verdict that leaves its check open, and the time it is recorded at. */
-export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome, { kind: "cannot-run-here" | "read-again" | "needs-work" }>; now: number }>;
+export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome, { kind: "cannot-run-here" | "read-again" | "needs-work" }>; now: number; runners: readonly CheckRunner[] }>;
+
+/** What the checks are scheduled by: whether a change is installed, the time, and the runners parked checks are routed to. */
+export type Scheduling = Readonly<{ isInstalled: InstalledTest; now: number; runners: readonly CheckRunner[] }>;
 
 /** A new-ticket request the board queues for itself, with the ticket writer the machine names for it. */
 export type BoardRequest = Readonly<{ id: string; writer: NonNullable<TicketSettings["writer"]>; requestOf: RequestOf; queueAfter?: QueueAfter }>;

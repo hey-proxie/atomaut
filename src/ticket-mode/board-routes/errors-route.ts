@@ -18,7 +18,7 @@ const HOUR_MS = 3_600_000;
 /** For a caller that asked for exactly the limit, a moment before this clock was read. */
 const SLACK_MS = 300_000;
 /** The store keeps 30 days. */
-const STORE_REACH: SourceReach = { backMs: 30 * 24 * HOUR_MS + SLACK_MS, refusal: "since must be a time in milliseconds since the epoch, at most 30 days back" };
+export const STORE_REACH: SourceReach = { backMs: 30 * 24 * HOUR_MS + SLACK_MS, refusal: "since must be a time in milliseconds since the epoch, at most 30 days back" };
 /** A host's own journal is read while the client waits, so only a day of it. */
 const JOURNAL_REACH: SourceReach = { backMs: 24 * HOUR_MS + SLACK_MS,
   refusal: "since must be at most 24 hours back on a board that reads its host's own journal: ask on the store host's board for more (docs/guide/monitoring.md)" };

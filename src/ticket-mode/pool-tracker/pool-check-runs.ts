@@ -6,6 +6,7 @@ import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated } from "../after-merge/checks.ts";
 import { evidencePlaces } from "../after-merge/evidence-places.ts";
 import { isFollowUpDecided } from "../after-merge/follow-up.ts";
+import { checkRunnersOf, isJournalUnread } from "../after-merge/journal-runners.ts";
 import { readAgain } from "../after-merge/read-again.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
@@ -25,7 +26,7 @@ import { isTicketWriter } from "../queue/writer-modes.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { endWriter } from "./pool-board-runs.ts";
-import type { BoardRequest, CapabilityRequest, CloseResult, InstalledTest, OpenVerdict, ReadyRun, VerifyBrief } from "./pool-check-runs.types.ts";
+import type { BoardRequest, CapabilityRequest, CloseResult, InstalledTest, OpenVerdict, ReadyRun, Scheduling, VerifyBrief } from "./pool-check-runs.types.ts";
 
 /** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's. */
 const BOARD_ASKS = "board";
@@ -116,7 +117,7 @@ function closeCheckRun(context: PoolContext, run: WriterRun): void {
  */
 function closeVerified(context: PoolContext, id: string, verdict: VerifyOutcome): void {
   if (isLeftOpen(verdict)) {
-    changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => leftOpen(file, { id, verdict, now: context.now() }));
+    changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => leftOpen(file, { id, verdict, now: context.now(), runners: checkRunnersOf(context) }));
     return;
   }
   const [status, body] = afterMergeRoute({ stateDir: context.settings.stateDir, now: context.now }, { method: "POST", path: `/api/after-merge/${id.replace("#", "/")}`, body: { result: verdict.kind, evidence: verdict.evidence, by: "agent" } }) ?? [500, "no route"];
@@ -135,9 +136,10 @@ const isLeftOpen = (verdict: VerifyOutcome): verdict is OpenVerdict["verdict"] =
  * @param given.id the check's id
  * @param given.verdict the outcome the run gave
  * @param given.now the time
+ * @param given.runners the runners a parked check is routed to
  */
-function leftOpen(file: ChecksFile, { id, verdict, now }: OpenVerdict): ChecksFile {
-  if (verdict.kind === "cannot-run-here") return parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence, now });
+function leftOpen(file: ChecksFile, { id, verdict, now, runners }: OpenVerdict): ChecksFile {
+  if (verdict.kind === "cannot-run-here") return parkCheck(file, id, { capability: verdict.needs, why: verdict.evidence, now, runners });
   if (verdict.kind === "read-again") return readAgain(file, { id, ...verdict }, now);
   return sendToWork(file, id, { title: verdict.ticket, why: verdict.evidence, now });
 }
@@ -167,10 +169,9 @@ const withVerifier = (file: ChecksFile, id: string, verifier: CheckRecord["verif
 /**
  * The file with the checks closed failed before their window could end opened again, the checks parked on a capability routed to a runner that has it, and each check with a delay due that long after its change is installed. PURE.
  * @param file the checks file
- * @param isInstalled says whether a check's change is installed on this host
- * @param now the current time, in milliseconds
+ * @param by whether a check's change is installed, the time, and the runners parked checks are routed to
  */
-const scheduled = (file: ChecksFile, isInstalled: InstalledTest, now: number): ChecksFile => scheduleWindows(routeParked(reopenClosedTooSoon(file)), isInstalled, now);
+const scheduled = (file: ChecksFile, by: Scheduling): ChecksFile => scheduleWindows(routeParked(reopenClosedTooSoon(file), by.runners), by.isInstalled, by.now);
 
 /**
  * One pass over the checks the board runs by agents (A11-302). `isInstalled` says whether a check's change is in a release installed on this host: an `agent` check is given to a verifier run only then. A check whose run ended with no result is
@@ -185,7 +186,7 @@ const scheduled = (file: ChecksFile, isInstalled: InstalledTest, now: number): C
  */
 export function queueCheckRuns(context: PoolContext, isInstalled: InstalledTest): void {
   const path = afterMergeChecksPath(context.settings.stateDir);
-  changeChecks(path, (file) => scheduled(file, isInstalled, context.now()));
+  changeChecks(path, (file) => scheduled(file, { isInstalled, now: context.now(), runners: checkRunnersOf(context) }));
   settleEndedVerifiers(context, path);
   handOverSpentMigrations(context, path);
   queueOldestFirst(context, [...migrationRuns(context, path), ...verifierRuns(context, path, isInstalled)]);
@@ -480,7 +481,7 @@ function sayOnce(said: Set<string>, key: string, message: string): void {
  */
 export function fileCapabilityRequests(context: PoolContext, said: Set<string>): void {
   const path = afterMergeChecksPath(context.settings.stateDir);
-  const missing = missingCapabilities(loadChecks(path));
+  const missing = [...missingCapabilities(loadChecks(path), checkRunnersOf(context))].filter(([capability]) => !isJournalUnread(context, capability));
   for (const [capability, checks] of missing) {
     if (!hasFreeTicketPlace(context)) return;
     fileCapabilityRequest(context, said, { capability, checks });

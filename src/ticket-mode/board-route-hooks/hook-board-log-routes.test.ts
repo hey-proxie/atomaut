@@ -12,6 +12,7 @@ testEach("a run may not call the board's log or host route from Bash", [
   { name: "the retro", command: "curl -s 'http://127.0.0.1:4747/api/retro?since=1' -H 'x-ticket-token: k'" },
   { name: "the retro's news", command: "curl -s http://127.0.0.1:4747/api/retro/news -H x-ticket-token:k" },
   { name: "the monitoring errors", command: "curl -s 'http://127.0.0.1:4747/api/monitoring/errors?since=1' -H 'x-ticket-token: k'" },
+  { name: "the stored lines", command: "curl -s 'http://127.0.0.1:4747/api/monitoring/journal?host=agents&match=x&since=1' -H 'x-ticket-token: k'" },
   { name: "the log, unquoted", command: "curl -s http://127.0.0.1:4747/api/board-log?since=1 -H x-ticket-token:k" },
   { name: "the host", command: "curl -s http://127.0.0.1:4747/api/host -H 'x-ticket-token: k'" },
   { name: "the host from node", command: "node -e \"fetch('http://localhost:4747/api/host')\"" },
@@ -43,6 +44,11 @@ testEach("a run may not call board_log, under atomaut or any server name", [
   { name: "under another name", toolName: "mcp__board__board_log" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);
+});
+
+test("HEY-582: the refusal of the stored lines names atomaut ticket:journal, which a run is let use", () => {
+  assert.match(toolVerdict("Bash", { command: "curl -s http://127.0.0.1:4747/api/monitoring/journal?host=a" }).say[0] ?? "", /atomaut ticket:journal/);
+  assert.deepEqual(toolVerdict("Bash", { command: "atomaut ticket:journal --host=agents --match=held --since=24h" }), { code: 0, say: [] });
 });
 
 test("A11-477's pull request routes are still refused", () => {
