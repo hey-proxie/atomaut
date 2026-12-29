@@ -2,6 +2,9 @@ import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 
+/** Removes an earlier round's files from a run's folder. */
+export type ClearRun = () => void;
+
 /** What `stack-base.json` holds. */
 export type StackBaseFile = Readonly<{ repo: string; branch: string; sha: string }>;
 

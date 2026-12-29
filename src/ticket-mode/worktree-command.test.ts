@@ -141,6 +141,22 @@ test("A11-116: a worktree made from a stacked branch records the commit it was b
   assert.equal(existsSync(join(settings.stateDir, "tickets", "NBF-4", "stack-base.json")), false, "no --from, no record");
 });
 
+test("HEY-567: --from on a worktree an earlier run made records the base, and a later one keeps the commit first recorded", async () => {
+  const { settings, remote, env } = stepOne();
+  const record = join(settings.stateDir, "tickets", "NBF-9", "stack-base.json");
+  const recorded = () => JSON.parse(readFileSync(record, "utf8"));
+  assert.equal(await codeOf(["repo-a"], env, { settings: () => settings }), 0);
+  const base = { repo: "repo-a", branch: "develop" };
+  const first = remote.head("develop");
+  assert.equal(await codeOf(["repo-a", "--from", "develop"], env, { settings: () => settings }), 0);
+  assert.deepEqual(recorded(), { ...base, sha: first });
+  remote.commit("develop", {}, { message: "moved" });
+  assert.equal(await codeOf(["repo-a", "--from", "develop"], env, { settings: () => settings }), 0);
+  assert.deepEqual(recorded(), { ...base, sha: first }, "the record says what the tree holds");
+  assert.equal(await codeOf(["repo-a", "--from", "nbf-9"], env, { settings: () => settings }), 0);
+  assert.deepEqual(recorded(), { repo: "repo-a", branch: "nbf-9", sha: remote.head("nbf-9") }, "another base replaces it");
+});
+
 test("A11-557: --from <branch> --step 2 makes <branch>-step-2 from the remote's <branch>, and records what it was branched at", async () => {
   const { settings, remote, env, path } = stepOne();
   const made = await main(["repo-a", "--from", "nbf-9", "--step", "2"], env, { settings: () => settings });

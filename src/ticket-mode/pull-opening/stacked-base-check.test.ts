@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -10,6 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
+import { clearedRunFolder } from "../pool-prepare/pool-prepare.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
 import type { GitSync } from "./index.types.ts";
@@ -166,4 +167,49 @@ async function assertRecordCarried(directory: string): Promise<void> {
   assert.deepEqual(await carried(), { branch: BASE_BRANCH, sha: BASE_SHA, pulls: unused });
   writeStackBase(path, { repo: "another", branch: BASE_BRANCH, sha: BASE_SHA });
   assert.equal(await carried(), undefined, "another repository's record");
+}
+
+test("HEY-567: a round that starts keeps the record while the worktree it names is there, and drops it once that is gone", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "stacked-base-round-"));
+  try {
+    await assertRoundKeepsRecord(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A round's clearing of a run's folder, without and then with the worktree the record names.
+ * @param directory the folder the run's state and worktrees are kept in
+ */
+async function assertRoundKeepsRecord(directory: string): Promise<void> {
+  const settings = parseTicketSettings({ clones: { "agent-org": TREE }, stateDir: join(directory, "state"), tickets: { worktreeRoot: join(directory, "tickets"), linearKey: { path: "/keys/linear" } } });
+  const context = { settings, deps: { pluginRecord: join(directory, "none.json") } } as Parameters<typeof clearedRunFolder>[0];
+  const record = stackBaseFile(settings, KEY);
+  const isKeptByARound = async () => {
+    writeStackBase(record, { repo: "agent-org", branch: BASE_BRANCH, sha: BASE_SHA });
+    await clearedRunFolder(context, fakeTicket(KEY));
+    return existsSync(record);
+  };
+  assert.equal(await isKeptByARound(), false, "no worktree of the record's repository");
+  mkdirSync(join(directory, "tickets", KEY, "agent-org"), { recursive: true });
+  assert.equal(await isKeptByARound(), true);
+}
+
+test("HEY-567: reading a ticket does not load the project's identity, which a host with a broken declaration cannot, until a stacked base needs it", () => {
+  const reached = staticallyImported(resolve(import.meta.dirname, "pr-open-ticket.ts"));
+  assert.ok(reached.has(resolve(import.meta.dirname, "pr-base-rule.ts")), "CONTROL: the walk follows imports");
+  assert.equal(reached.has(resolve(import.meta.dirname, "../../project/project-identity.ts")), false);
+});
+
+/**
+ * Every module `path` loads when it is loaded: its value imports and re-exports, at any depth.
+ * @param path the module's path
+ * @param reached the modules already followed
+ */
+function staticallyImported(path: string, reached = new Set<string>()): Set<string> {
+  if (reached.has(path)) return reached;
+  reached.add(path);
+  for (const [, specifier] of readFileSync(path, "utf8").matchAll(/^(?:import|export)\s+(?!type\b)[^";]*?"(\.[^"\n]+\.ts)";/gm)) staticallyImported(resolve(dirname(path), specifier), reached);
+  return reached;
 }

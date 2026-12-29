@@ -46,7 +46,7 @@ import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../round-limits/standoff-files.ts";
-import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
+import { keepingStackBase, STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
@@ -103,7 +103,7 @@ export async function gatherRun(context: PoolContext, entry: Entry) {
   const ticket = await current(context, entry.ticket);
   const read = ticketReadOf(ticket, context.now());
   const findings = findingsOf(entry);
-  const { dir: directory, folder, closed: isClosed } = clearedRunFolder(context, ticket);
+  const { dir: directory, folder, closed: isClosed } = await clearedRunFolder(context, ticket);
   const attachments = await context.source.download(ticket, directory);
   const parent = await parentOf(context, ticket, directory);
   const notes = notesFile(context.settings.brief, "tickets.brief");
@@ -112,12 +112,13 @@ export async function gatherRun(context: PoolContext, entry: Entry) {
   return { ticket, read, findings, dir: directory, folder, closed: isClosed, attachments, parent, notes, connectors: context.settings.connectors, replaced, resume };
 }
 
-function clearedRunFolder(context: PoolContext, ticket: Ticket) {
+/** The folders of a round of `ticket`, cleared of the earlier run's files, and the work pull requests it closed. A stacked base is kept while `context` still holds its worktree (HEY-567). */
+export async function clearedRunFolder(context: PoolContext, ticket: Ticket) {
   const { settings } = context;
   const directory = ticketDirectory(settings, ticket.key);
   const isClosed = closedWorkOf(directory);
   const folder = ticketFolder(settings, ticket.key);
-  clearRunDirectory(context, folder, directory);
+  await keepingStackBase(join(directory, STACK_BASE_FILE), folder, () => clearRunDirectory(context, folder, directory));
   return { dir: directory, folder, closed: isClosed };
 }
 
@@ -298,8 +299,8 @@ const hasStartedSteps = (entries: readonly Entry[], { ticket }: Entry): boolean 
  * not load in the folder its agent starts in, or a plugin's declared contract does not match the host's keys.
  * A worker without its plugins runs without the skills and guards its brief counts on, so it is not started at all. Nor is one whose plugin declares a
  * contract this machine does not meet: the Settings page reads the same rows. An earlier run's outcome and stop count would end this run before it began,
- * and an earlier review or publish run's mark would lift a refusal for it. The files of an earlier run's pre-PR review log (A11-86) and its stacked branch
- * (A11-116) are not this run's either, nor are the pull requests and paths its planning brief and retries recorded (A11-207, A11-212), the count of
+ * and an earlier review or publish run's mark would lift a refusal for it. The files of an earlier run's pre-PR review log (A11-86) are not this run's either, nor is its stacked branch
+ * (A11-116), nor are the pull requests and paths its planning brief and retries recorded (A11-207, A11-212), the count of
  * After-merge refusals sent back to its planner (A11-288), or the one send-back of a refused outcome (A11-489).
  * @param context The pool context.
  * @param folder The run's agent folder.
