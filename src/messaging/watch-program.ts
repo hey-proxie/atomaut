@@ -13,18 +13,21 @@ import { doesTicketHostSetMessaging, MessagingConfigRefusal, PROJECT_FILE, readM
 import { createMessenger, REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "./core.ts";
 import { hostReaders } from "./host-readers.ts";
 import { createLedger, describeError, redact } from "./ledger/ledger.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.types.ts";
 import { pluginProviders } from "./providers/plugin.ts";
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { createGhReader } from "./replies/gh-reader.ts";
 import { observeIncidents } from "./sources/incidents.ts";
+import type { IncidentReaders } from "./sources/incidents.types.ts";
 import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sources/milestones.ts";
 import { observeReleases, seenKeys } from "./sources/releases.ts";
 import type { Observation } from "./sources/stall.types.ts";
 import { observeSummary } from "./sources/summary.ts";
 import { observeWatched } from "./sources/watched.ts";
-import type { BuildProviderInput, ConfiguredWatch, Decision, ErrorClass, ExitCodeInput, ExitSignal, Gathered, IssueRef, LineWriter, MainDependencies, Note, Observed, ProviderTable, ProviderToStartInput, ReaderAndRefuses, ReaderAndRefusesInput, Reading, RecordNotesInput, RefusalInput, RepositoryRef, Source, SourceContext, SourcesInput, StartedProvider, StartRefusal, TickNeeds, WatchArgumentsInput, WatchNeeds, WatchResult, WatchSite } from "./watch.types.ts";
+import type { BuildProviderInput, ConfiguredWatch, Decision, ErrorClass, ExitCodeInput, ExitSignal, Gathered, IssueRef, LineWriter, MainDependencies, Note, Observed, ProviderTable, ProviderToStartInput, ReaderAndRefuses, ReaderAndRefusesInput, Reading, RecordNotesInput, RefusalInput, RepositoryRef, Source, SourceContext, SourcesInput, StartedProvider, StartRefusal, TickNeeds, WatchArgumentsInput, WatchNeeds, WatchReader, WatchResult, WatchSite } from "./watch.types.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
 export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
 export { createGhReader } from "./replies/gh-reader.ts";
@@ -141,7 +144,7 @@ const RELEASES_PER_PAGE = 100;
  * and NOT `process.cwd()` (#3485): the unit in tool form runs from the TOOL's checkout, which holds no `.agent-org/`, so a cwd root exited 2 on the project declaration.
  */
 const DEFAULT_DEPS = () => ({
-  root: HOME_CHECKOUT, env: process.env, home: homedir(), now: Date.now, github: undefined as any, readers: undefined as any,
+  root: HOME_CHECKOUT, env: process.env, home: homedir(), now: Date.now, github: undefined as WatchReader | undefined, readers: undefined as IncidentReaders | undefined,
   watchReaders: undefined as Readers | undefined,
   providers: pluginProviders() as ProviderTable, fetch: globalThis.fetch,
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
@@ -253,7 +256,7 @@ async function watchArguments({ refuses, reader, provider, root, config, github,
  * @param need.fetch the fetch the provider uses
  * @param need.err says a line
  */
-async function buildProvider({ config, providers, fetch: fetchImpl, err }: BuildProviderInput): Promise<unknown | null> {
+async function buildProvider({ config, providers, fetch: fetchImpl, err }: BuildProviderInput): Promise<MessagingProvider | null> {
   try {
     return await providers[config.provider](config, { fetch: fetchImpl, log: err });
   } catch (error) {
@@ -427,7 +430,7 @@ function recordNotes({ notes, ledger, history, log }: RecordNotesInput) {
  * @param history the ledger lines read at the start of the pass
  * @param note the note being checked
  */
-function isAlreadyNoted(history: Record<string, any>[], note: Note): boolean {
+function isAlreadyNoted(history: LedgerLine[], note: Note): boolean {
   return history.some((line) => line.status === "invalid" && line.kind === "source-note" && line.key === note.key && line.error === redact(note.reason));
 }
 

@@ -1,3 +1,4 @@
+import type { LedgerHandle } from "../ledger/ledger.types.ts";
 import type { Readers } from "../placeholders.types.ts";
 import type { Walk } from "../sources/requests.types.ts";
 
@@ -18,7 +19,7 @@ export type WalkReply = { reason: string; text: string; buttons?: readonly strin
 
 /** The ledger, the readers and the clock a walk is given. */
 export type WalkDependencies = {
-  ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
+  ledger: Pick<LedgerHandle, "append" | "read">;
   readers: Readers; now: () => number;
 };
 
@@ -56,10 +57,13 @@ export type StaleStepInput = {
 export type FinishInput = { request: string; ref: string; walk: Walk; verdict: Verdict; finish: () => Promise<string | null>; confirm: () => void; };
 
 /** The options a test harness for a walk is built with. */
-export type HarnessOptions = { body?: string; readers?: any; };
+export type HarnessOptions = Partial<{ body: string; readers: Readers | null }>;
 
 /** A message the test provider recorded as sent. */
-export type SentMessage = { messageRef: string; text: string; actions: any[] | undefined; };
+export type SentMessage = { messageRef: string; text: string; actions: ChatAction[] | undefined; };
 
 /** A message the test provider is asked to send. */
-export type OutgoingMessage = { text: string; actions?: any[]; };
+export type OutgoingMessage = { text: string; actions?: ChatAction[]; };
+
+/** A button of a message, as the fake provider is handed it. */
+export type ChatAction = { label: string; data: string };

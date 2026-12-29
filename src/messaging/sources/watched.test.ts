@@ -1,5 +1,4 @@
 // @ts-check
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +10,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { normalizeEvent } from "../watch/event.ts";
 import { activeWatches, createWatchList } from "../watch/watch-list-program.ts";
 import { runWatch, WATCHED } from "../watch-program.ts";
+import { unreadGithub } from "./requests-fixture.ts";
 import { observeWatched } from "./watched.ts";
 import type { Clock, LedgerOptions, NextNumber } from "./watched.types.ts";
 
@@ -50,7 +50,7 @@ function setup(states: Record<string, string>) {
   const watches = createWatchList({ ledger, readers: fixture.readers, now });
   const tick = async () => {
     advance();
-    return runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now, repo: TRACKER, summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
+    return runWatch({ milestonesPath: null, failureLogPath: null, github: unreadGithub(), provider, ledger, now, repo: TRACKER, summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
   };
   return { fixture, ledger, provider, watches, tick };
 }
@@ -228,7 +228,7 @@ describe("the watcher constructs the source only when it is handed readers", () 
     await watches.add({ kind: "pr", id: "3333", ref: MESSAGE });
     fixture.states["pr:3333"] = "merged";
     fixture.asked.length = 0;
-    await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now, repo: TRACKER, summary: null, sources: [WATCHED] });
+    await runWatch({ milestonesPath: null, failureLogPath: null, github: unreadGithub(), provider, ledger, now, repo: TRACKER, summary: null, sources: [WATCHED] });
     assert.deepEqual([fixture.asked, provider.sent], [[], []]);
   });
 });

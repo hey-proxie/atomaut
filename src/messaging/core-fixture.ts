@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
+import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { createMessenger } from "./core.ts";
 import type { HarnessOptions } from "./core-fixture.types.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
@@ -54,7 +55,7 @@ export function harness({ config, capabilities, refuses = false }: HarnessOption
   const clock = manualClock();
   const path = nextLedgerPath();
   const provider = createFakeProvider({ capabilities: { edit: false, pin: false, ...capabilities } });
-  const misuses: any[] = [];
+  const misuses: FailureEvent[] = [];
   const build = () => createMessenger({
     provider, ledger: createLedger({ path, now: clock.now }), now: clock.now, config,
     refusesAskingAnnouncements: refuses, onMisuse: (event) => { misuses.push(event); },

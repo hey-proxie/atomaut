@@ -32,10 +32,10 @@ describe("later snoozes for 24 hours and is not an answer (done-when 4)", () => 
     const [line, ...others] = rig.lines().filter((entry) => entry.step === "snooze");
     assert.equal(others.length, 0);
     assert.equal(line.request, KEY);
-    assert.ok(Math.abs(Date.parse(line.until) - Date.parse(line.ts) - SNOOZE_MS) <= 5000, "24 hours from the press");
+    assert.ok(Math.abs(Date.parse(String(line.until)) - Date.parse(line.ts) - SNOOZE_MS) <= 5000, "24 hours from the press");
     assert.equal(stepsDone(rig.lines()).length, 0, "and it is not one of the answer's steps");
-    assert.equal(snoozedUntil(rig.lines(), KEY, Date.parse(line.ts) + 1000), Date.parse(line.until));
-    assert.equal(snoozedUntil(rig.lines(), KEY, Date.parse(line.until) + 1), null, "and it ends");
+    assert.equal(snoozedUntil(rig.lines(), KEY, Date.parse(line.ts) + 1000), Date.parse(String(line.until)));
+    assert.equal(snoozedUntil(rig.lines(), KEY, Date.parse(String(line.until)) + 1), null, "and it ends");
   });
 
   test("a second press while snoozed writes nothing more", async () => {
@@ -51,10 +51,10 @@ describe("later snoozes for 24 hours and is not an answer (done-when 4)", () => 
     await rig.hear(press(1, { data: actionData("later") }));
     const at = Date.now();
     const lastLine = rig.lines().at(-1);
-    assert.ok(snoozedUntil(rig.lines(), KEY, Date.parse(lastLine?.ts)) !== null, "control: the snooze holds");
-    const answered = [...rig.lines(), { direction: "answer", request: KEY, step: "set-answer", messageRef: ASK_REF }];
+    assert.ok(snoozedUntil(rig.lines(), KEY, Date.parse(String(lastLine?.ts))) !== null, "control: the snooze holds");
+    const answered = [...rig.lines(), { ts: "", direction: "answer", request: KEY, step: "set-answer", messageRef: ASK_REF }];
     assert.equal(snoozedUntil(answered, KEY, at), null);
-    const cleared = [...rig.lines(), { key: KEY, kind: "cleared", status: STATUS.sent }];
+    const cleared = [...rig.lines(), { ts: "", key: KEY, kind: "cleared", status: STATUS.sent }];
     assert.equal(snoozedUntil(cleared, KEY, at), null);
     assert.equal(snoozedUntil(rig.lines(), `request:${REPO}#1`, at), null, "another request's snooze is not this one's");
   });

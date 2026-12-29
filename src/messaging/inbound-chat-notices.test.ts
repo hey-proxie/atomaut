@@ -6,6 +6,7 @@ import { after, describe, test } from "node:test";
 
 import { acceptUpdate, chatsSeen, DROP_REASON } from "./inbound.ts";
 import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
+import type { LedgerLine } from "./ledger/ledger.types.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 
@@ -141,11 +142,11 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
   });
 
   test("chatsSeen reads only its own lines, the first sighting of each chat, and skips a line that is not one", () => {
-    const lines = [
+    const lines: LedgerLine[] = JSON.parse(JSON.stringify([
       { direction: "in", chatId: 1, type: "private" }, { direction: CHAT_SEEN, chatId: CHANNEL_ID, type: "channel", title: "first" },
       { direction: CHAT_SEEN, chatId: CHANNEL_ID, type: "channel", title: "renamed" }, { direction: CHAT_SEEN, chatId: "-100", type: "channel" },
       { direction: CHAT_SEEN, chatId: GROUP_ID }, { key: "row:1", status: "sent" },
-    ];
+    ]));
     assert.deepEqual(chatsSeen(lines), [{ chatId: CHANNEL_ID, type: "channel", title: "first" }]);
   });
 });

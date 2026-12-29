@@ -1,4 +1,6 @@
 import type { createMessenger } from "../core.ts";
+import type { LedgerLine } from "../ledger/ledger.types.ts";
+import type { MessagingProvider } from "../providers/provider-contract.types.ts";
 
 /** A message the asks module sent for one ask, with the first line it showed. */
 export type Message = { ref: string; firstLine: string };
@@ -19,32 +21,24 @@ export type AsksState = {
   list: { messageRef: string | null; pinnedRef: string | null; fingerprint: string | null };
 };
 
-/** A ledger line, read as a record: its fields depend on its kind. */
-export type Line = Record<string, any>;
-
 /** What a key's kind says its audience is: what a line written before `audience` existed is classified by. */
 export type AudienceOf = (key: string) => string | undefined;
 
 /** The messaging provider's surface the asks module uses: its capabilities and its send, edit and pin calls. */
-export type Provider = {
-  capabilities: Record<string, any>;
-  send: (message: Record<string, unknown>) => Promise<any>;
-  edit?: (message: { messageRef: string; text: string; audience?: string }) => Promise<any>;
-  pin?: (message: { messageRef: string; audience?: string }) => Promise<any>;
-};
+export type Provider = Pick<MessagingProvider, "capabilities" | "send" | "edit" | "pin">;
 
 /** The outcome of one step on the pinned list: the key it wrote and the action it took. */
 export type Decision = { key: string; action: string };
 
 /** The state and ports the effects of `createAsks` close over, handed to the effects that need them. */
 export type AsksEffects = {
-  provider: Provider; state: AsksState; kept: boolean; maxText: number; append: (fields: Record<string, unknown>) => Line;
+  provider: Provider; state: AsksState; kept: boolean; maxText: number; append: (fields: Record<string, unknown>) => LedgerLine;
   now: () => number; noteDelivered: () => void;
 };
 
 /** The injected ports and folded history `createAsks` is built from. */
 export type AsksDependencies = {
-  provider: Provider; history: Line[]; now: () => number; append: (fields: Record<string, unknown>) => Line;
+  provider: Provider; history: LedgerLine[]; now: () => number; append: (fields: Record<string, unknown>) => LedgerLine;
   noteDelivered: () => void; audienceOf: AudienceOf;
 };
 

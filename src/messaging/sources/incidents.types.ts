@@ -1,3 +1,4 @@
+import type { RunAnswer } from "./answers.types.ts";
 import type { FixRowReader } from "./stall.types.ts";
 /**
  * `failed` is the unit's own failed state and `failedAt` when it entered it; `lastRecordAt` is when a tick last COMPLETED (the record the tick writes at the
@@ -20,7 +21,7 @@ export type FleetDriftReading = {
 };
 
 /** Whether a run is bad, for the runs of one workflow. */
-export type RunPredicate = (run: Record<string, any>) => boolean;
+export type RunPredicate = (run: RunAnswer) => boolean;
 
 /** The fleet-watch state, as the down reading takes it: each worker's name to the time it went non-ready, and when the file was written. */
 export type FleetDownReading = { state: Record<string, number | string>; writtenAt?: number | string; };
@@ -39,10 +40,10 @@ export type Reading<T> = () => T | Promise<T>;
 
 /** One reader for each incident kind, and the two optional reads a message's words come from. */
 export type IncidentReaders = {
-  readTrunkRuns?: Reading<Record<string, any>[]>;
+  readTrunkRuns?: Reading<RunAnswer[]>;
   readGateUnit?: Reading<GateUnitReading>;
   readFleetState?: Reading<FleetDownReading>;
-  readCiRuns?: Reading<Record<string, any>[]>;
+  readCiRuns?: Reading<RunAnswer[]>;
   readFleetDrift?: Reading<FleetDriftReading>;
   readFixRow?: FixRowReader;
   readEpisodeStart?: (key: string) => Promise<number | null> | number | null;

@@ -8,6 +8,7 @@ import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagi
 import { createGithubWriter } from "../replies/github-writer.ts";
 import { requestKey } from "../sources/requests.ts";
 import { createLedger, describeError } from "./ledger.ts";
+import type { LedgerLine } from "./ledger.types.ts";
 import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecordCommentOptions, RecorderOptions, RowRead, StepFields } from "./record.types.ts";
 import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./state.ts";
 
@@ -119,7 +120,7 @@ function rowFrom(value: string | undefined, repository: string): RowRef {
 }
 
 function exitCodeFor(error: Error): number {
-  const isUsage = (error as any).code?.startsWith?.("ERR_PARSE_ARGS") === true;
+  const isUsage = (error as NodeJS.ErrnoException).code?.startsWith?.("ERR_PARSE_ARGS") === true;
   return isUsage || error instanceof Refusal || error instanceof MessagingConfigRefusal ? EXIT.refused : EXIT.failed;
 }
 
@@ -162,7 +163,7 @@ async function recordOnRow({ ledger, github }: RecorderOptions, { row, ref, text
  * @param input.text the words as he wrote them, or null when they are not his
  * @param input.unverified "accept" to take a message heard from a provider's identity
  */
-export function checkMessage(lines: Record<string, any>[], { ref, text, unverified }: MessageCheckInput): MessageCheck {
+export function checkMessage(lines: LedgerLine[], { ref, text, unverified }: MessageCheckInput): MessageCheck {
   const converse = lines.find((line) => line.direction === "in" && line.origin === "converse" && line.messageRef === ref);
   if (converse === undefined) return { ok: false, why: `no message from the chairman with ref ${ref} is in the ledger, so nothing can be recorded from it` };
   const from = typeof converse.from === "string" ? converse.from : null;
@@ -193,9 +194,9 @@ function wordsHashing(text: string, wanted: string): string | null {
  * @param job.request the row's request key
  * @param job.ref the chairman's message ref
  */
-export function stepsDone(lines: Record<string, any>[], { direction, request, ref }: Job): Set<string> {
+export function stepsDone(lines: LedgerLine[], { direction, request, ref }: Job): Set<string> {
   const mine = lines.filter((line) => line.direction === direction && line.request === request && line.messageRef === ref && line.step !== FAILED_STEP);
-  return new Set(mine.map((line) => line.step));
+  return new Set(mine.map((line) => String(line.step)));
 }
 
 /**

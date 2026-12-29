@@ -1,4 +1,5 @@
 import type { MessagingOn } from "../config.ts";
+import type { MessagingProvider } from "../providers/provider-contract.types.ts";
 import type { Prepared, PrepareOptions, SendOutcome } from "./reply.types.ts";
 import type { run } from "./reply-cli-fixture.ts";
 
@@ -6,7 +7,7 @@ import type { run } from "./reply-cli-fixture.ts";
 export type ProviderDependencies = { fetch?: typeof fetch; };
 
 /** Builds a messaging provider from its configuration and dependencies. */
-export type ProviderFactory = (config: MessagingOn, dependencies: ProviderDependencies) => any;
+export type ProviderFactory = (config: MessagingOn, dependencies: ProviderDependencies) => MessagingProvider | Promise<MessagingProvider>;
 
 /** The home directory and environment a host path is resolved from. */
 export type HostPathInput = { home: string; env: Record<string, string | undefined>; };

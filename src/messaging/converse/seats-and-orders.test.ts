@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 
+import { present } from "../../lib/present.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
 import { CEO_FREE, chairmanUpdate, converseLineOf, DEEP, delivered, fakeQueue, fillQueue, harness, IDLE_ROSTER, kitFor, NOT_QUEUED_PREFIX, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
 import type { CaseKit, PromptOrder } from "./converse-fixture.test.support.types.ts";
@@ -27,8 +28,8 @@ function promptingEdgeCases({ test, queue }: CaseKit): void {
     assert.equal(result.outcome, "refused");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, notReached()]);
     const line = converseLineOf(run.ledgerLines());
-    assert.deepEqual([line.verdict, line.delivery, line.refusals.length], ["refused", null, 2]);
-    assert.match(line.refusals[0], /spawn herdr ENOENT/);
+    assert.deepEqual([line.verdict, line.delivery, present(line.refusals, "the refusals of the line").length], ["refused", null, 2]);
+    assert.match(present(line.refusals, "the refusals of the line")[0], /spawn herdr ENOENT/);
   });
 
   test("done-when 7: a button's order to an idle liaison is delivered at once (`say` says so, `queued` means somebody took it), and to a busy one is queued", async () => {

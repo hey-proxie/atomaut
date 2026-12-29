@@ -1,6 +1,7 @@
 /**
  * The words a press is told, and the comment and quoted text a press writes to a row: what the chairman reads, and what the row keeps.
  */
+import type { SentRequest } from "../answers.types.ts";
 import { FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
 import { PROVENANCE } from "./answer-provenance.ts";
 import type { CommentFields } from "./answer-texts.types.ts";
@@ -38,7 +39,7 @@ export function quoted(text: string): string {
  * The ask as the chairman was shown it, on one line: what the order is about.
  * @param sent the SENT line the press sat under
  */
-export function askOf(sent: Record<string, any>): string {
+export function askOf(sent: SentRequest): string {
   const text = typeof sent.text === "string" ? sent.text : "";
   return text.replaceAll(/\s+/g, " ").trim().slice(0, MAX_ASK_QUOTED);
 }

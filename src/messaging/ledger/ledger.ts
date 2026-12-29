@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { DeliveryFields, KeyRecord, LedgerHandle, LedgerOptions, TokenShape } from "./ledger.types.ts";
+import type { DeliveryFields, KeyedLine, KeyRecord, LedgerHandle, LedgerLine, LedgerOptions, TokenShape } from "./ledger.types.ts";
 
 /**
  * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the digest
@@ -104,14 +104,14 @@ export function createLedger({ path, now }: LedgerOptions): LedgerHandle {
   };
 }
 
-function appendLine({ path, now }: LedgerOptions, entry: Record<string, unknown>): Record<string, any> {
-  const line: Record<string, any> = { ...entry, ts: new Date(now()).toISOString() };
+function appendLine({ path, now }: LedgerOptions, entry: Record<string, unknown>): LedgerLine {
+  const line: LedgerLine = { ...entry, ts: new Date(now()).toISOString() };
   if (typeof line.error === "string") line.error = redact(line.error);
   appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
   return line;
 }
 
-export function readLedgerLines(path: string): Record<string, any>[] {
+export function readLedgerLines(path: string): LedgerLine[] {
   return ledgerText(path).split("\n").flatMap((text, index) => (text.trim() === "" ? [] : [parsedLine(text, `ledger ${path}: line ${index + 1}`)]));
 }
 
@@ -129,7 +129,25 @@ function ledgerText(path: string): string {
  * @param text the line's text
  * @param where the line's place in the file, for the error
  */
-function parsedLine(text: string, where: string): Record<string, any> {
+function parsedLine(text: string, where: string): LedgerLine {
+  const parsed = parsedJson(text, where);
+  if (!isLedgerLine(parsed)) throw new Error(`${where} is not a ledger line`);
+  return parsed;
+}
+
+/**
+ * Whether a parsed line can be read as one. Only `null` cannot: every field of anything else reads as missing or as written.
+ * @param value what the line parsed to
+ */
+const isLedgerLine = (value: unknown): value is LedgerLine => value !== null;
+
+/**
+ * Whether a line is about one key.
+ * @param line the ledger line
+ */
+export const isKeyed = (line: LedgerLine): line is KeyedLine => typeof line.key === "string";
+
+function parsedJson(text: string, where: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
@@ -142,7 +160,7 @@ function parsedLine(text: string, where: string): Record<string, any> {
  * from the log, and `foldLedger` rebuilds what the core needs from the lines; an attempt the log does not hold did not happen.
  * @param lines the ledger's lines, oldest first
  */
-export function foldLedger(lines: Record<string, any>[]): Map<string, KeyRecord> {
+export function foldLedger(lines: LedgerLine[]): Map<string, KeyRecord> {
   const state = new Map();
   for (const line of lines) applyLine(state, line);
   return state;
@@ -154,19 +172,19 @@ export function foldLedger(lines: Record<string, any>[]): Map<string, KeyRecord>
  * @param state the fold so far, by key
  * @param line the ledger line to apply
  */
-export function applyLine(state: Map<string, KeyRecord>, line: Record<string, any>) {
-  if (line.direction === "in" || typeof line.key !== "string") return;
+export function applyLine(state: Map<string, KeyRecord>, line: LedgerLine) {
+  if (line.direction === "in" || !isKeyed(line)) return;
   const at = Date.parse(line.ts);
   if (line.kind === ASKS_LIST_KIND) return;
   if (line.kind === "digest") return applyDigestLine(state, line);
   applyStatus(recordFor(state, line.key), line, at);
 }
 
-function applyDigestLine(state: Map<string, KeyRecord>, line: Record<string, any>): void {
+function applyDigestLine(state: Map<string, KeyRecord>, line: KeyedLine): void {
   if (line.status === STATUS.sent) clearPending(state, line.covers ?? []);
 }
 
-function applyStatus(record: KeyRecord, line: Record<string, any>, at: number): void {
+function applyStatus(record: KeyRecord, line: KeyedLine, at: number): void {
   if (line.status === STATUS.sent || line.status === STATUS.digested) {
     applyNotification(record, line, at);
   } else if (line.status === STATUS.failed || line.status === STATUS.deferred) {
@@ -180,7 +198,7 @@ function applyStatus(record: KeyRecord, line: Record<string, any>, at: number): 
 
 const unsentNone = (): Pick<KeyRecord, "failedTries" | "firstUnsentAt" | "lastError"> => ({ failedTries: 0, firstUnsentAt: null, lastError: null });
 
-function applyNotification(record: KeyRecord, line: Record<string, any>, at: number): void {
+function applyNotification(record: KeyRecord, line: KeyedLine, at: number): void {
   const pending = line.status === STATUS.digested ? { kind: line.kind, text: line.text ?? line.key, audience: line.audience } : null;
   Object.assign(record, notificationFields(record, line, at), { pending }, unsentNone());
 }
@@ -191,7 +209,7 @@ function applyNotification(record: KeyRecord, line: Record<string, any>, at: num
  * @param line the failed or deferred line
  * @param at when the line was written, in epoch milliseconds
  */
-function noteUnsent(record: KeyRecord, line: Record<string, any>, at: number): void {
+function noteUnsent(record: KeyRecord, line: KeyedLine, at: number): void {
   const tried = line.status === STATUS.failed ? { failedTries: record.failedTries + 1, lastError: line.error ?? null } : {};
   Object.assign(record, { firstUnsentAt: record.firstUnsentAt ?? at, ...tried });
 }
@@ -218,7 +236,7 @@ function recordFor(state: Map<string, KeyRecord>, key: string): KeyRecord {
  * @param line the notification's ledger line
  * @param at when the line was written, in epoch milliseconds
  */
-function notificationFields(record: KeyRecord, line: Record<string, any>, at: number): Partial<KeyRecord> {
+function notificationFields(record: KeyRecord, line: KeyedLine, at: number): Partial<KeyRecord> {
   const changed = changedByKind(line, at);
   if (line.status !== STATUS.sent) return changed;
   const messageRefBefore = changed.messageRef === undefined ? record.messageRef : changed.messageRef;
@@ -230,10 +248,10 @@ function notificationFields(record: KeyRecord, line: Record<string, any>, at: nu
  * @param line the notification's ledger line
  * @param at when the line was written, in epoch milliseconds
  */
-function changedByKind(line: Record<string, any>, at: number): Partial<KeyRecord> {
+function changedByKind(line: KeyedLine, at: number): Partial<KeyRecord> {
   if (line.kind === "cleared") return { open: false, clearedAt: at };
-  if (line.kind === "reminder") return { reminders: line.reminder, lastNotifiedAt: at };
-  return { open: true, lastNotifiedAt: at, reminders: 0, stateHash: line.stateHash, messageRef: null };
+  if (line.kind === "reminder") return { reminders: line.reminder ?? 0, lastNotifiedAt: at };
+  return { open: true, lastNotifiedAt: at, reminders: 0, stateHash: line.stateHash ?? "", messageRef: null };
 }
 
 /**
@@ -241,6 +259,6 @@ function changedByKind(line: Record<string, any>, at: number): Partial<KeyRecord
  * `kind: "cleared"` look for exactly that) and `edited: true`, and it reached the chairman as a rewrite, not a message: it is not counted.
  * @param lines the ledger's lines
  */
-export function deliveredTimestamps(lines: Record<string, any>[]): number[] {
+export function deliveredTimestamps(lines: LedgerLine[]): number[] {
   return lines.filter((line) => line.direction !== "in" && line.status === STATUS.sent && line.edited !== true).map((line) => Date.parse(line.ts));
 }

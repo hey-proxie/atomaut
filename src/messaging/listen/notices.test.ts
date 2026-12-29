@@ -24,7 +24,7 @@ describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
     assert.ok(line, "no converse line was ledgered");
     assert.equal(line.verdict, "refused");
     assert.equal(line.handoff, null);
-    assert.match(line.error, /ATOMAUT_HOST/);
+    assert.match(String(line.error), /ATOMAUT_HOST/);
     assert.ok(!JSON.stringify(line).includes("are you there"), "the chairman's words are never in the ledger");
   });
 

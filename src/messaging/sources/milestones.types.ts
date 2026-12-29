@@ -1,5 +1,6 @@
 import type { readFileSync } from "node:fs";
 
+import type { IssueAnswer, PullAnswer, ReleaseAnswer } from "./answers.types.ts";
 import type { CannotAsk, LineLogger } from "./stall.types.ts";
 
 /** The reasons a declaration is refused, with the cause when there is one. */
@@ -25,8 +26,8 @@ export type RepositoryQuery = { repo: string };
 
 /** The three GitHub reads the milestone conditions use. */
 export type MilestoneReaders = {
-  readIssue: (query: NumberQuery) => Promise<Record<string, any>> | Record<string, any>;
-  readPull: (query: NumberQuery) => Promise<Record<string, any>> | Record<string, any>;
+  readIssue: (query: NumberQuery) => unknown;
+  readPull: (query: NumberQuery) => unknown;
   readReleases: (query: RepositoryQuery) => Promise<unknown> | unknown;
 };
 
@@ -58,4 +59,4 @@ export type BaselineOptions = { complete: boolean; };
 export type NextNumber = () => number;
 
 /** The world a fake reader answers from: the issues by number, the pulls by number and the releases. */
-export type ReadersWorld = { issues?: Record<number, Record<string, any>>; pulls?: Record<number, Record<string, any>>; releases?: Record<string, any>[]; };
+export type ReadersWorld = { issues?: Record<number, Partial<IssueAnswer>>; pulls?: Record<number, Partial<PullAnswer>>; releases?: Partial<ReleaseAnswer>[]; };

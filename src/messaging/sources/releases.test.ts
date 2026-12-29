@@ -12,6 +12,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { assertReadOnlyGh, declaredCodeRepos, RELEASES, runWatch } from "../watch-program.ts";
 import { baselineKey, firstSentence, observeReleases, releaseKey, seenKeys } from "./releases.ts";
 import type { NextNumber, ReadOf } from "./releases.types.ts";
+import { unreadGithub } from "./requests-fixture.ts";
 
 const REPO = "a11ign/agent-org";
 const OTHER = "a11ign/screenreader-worker";
@@ -87,7 +88,7 @@ function watcher(answers: Record<string, unknown>, repos = [REPO]) {
     set: (next: Record<string, unknown>) => github.hold(documentsOf(next)),
     pass: async () => {
       at += MINUTE;
-      return runWatch({ milestonesPath: null, failureLogPath: null, github, provider, ledger, now: () => at, repo: "a11ign/a11ign", summary: null, releaseRepos: repos, sources: [RELEASES], log: (line) => { logged.push(line); } });
+      return runWatch({ milestonesPath: null, failureLogPath: null, github: { ...unreadGithub(), api: github.api }, provider, ledger, now: () => at, repo: "a11ign/a11ign", summary: null, releaseRepos: repos, sources: [RELEASES], log: (line) => { logged.push(line); } });
     },
     ledgerKeys: () => ledger.read().map((line) => `${line.key}|${line.status}`),
   };

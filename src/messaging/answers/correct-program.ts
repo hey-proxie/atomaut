@@ -71,7 +71,7 @@ export function main(argv: string[], dependencies: CorrectMainDependencies = {})
     name: "chairman:correct", argv, deps: dependencies, options: { as: { type: "string" }, reason: { type: "string" } },
     perform: async ({ values, row, ref, text, ledger, github }) => createCorrector({
       ledger, github, now: dependencies.now ?? Date.now, rerouteLabel: dependencies.rerouteLabel ?? await vocabularyRerouteLabel(),
-    }).correct({ row, ref, as: String(values.as), reason: values.reason, text }),
+    }).correct({ row, ref, as: String(values.as), reason: typeof values.reason === "string" ? values.reason : undefined, text }),
   });
 }
 

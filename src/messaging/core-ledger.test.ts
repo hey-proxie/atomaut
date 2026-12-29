@@ -1,10 +1,10 @@
 // @ts-check
-
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import { harness, MINUTE, request, scratch, START } from "./core-fixture.ts";
 import { createLedger, describeError, readLedgerLines, redact } from "./ledger/ledger.ts";
 
@@ -45,7 +45,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
     run.provider.send = (async () => JSON.parse('{ "silent": false }'));
     const [decision] = await run.tick([request(702)]);
     assert.equal(decision.action, "failed");
-    assert.match(run.lines()[0].error, /no messageRef/);
+    assert.match(String(run.lines()[0].error), /no messageRef/);
   });
 
   test("a redacted error carries no token-shaped string, even through a cause chain", async () => {
@@ -56,10 +56,10 @@ describe("every attempt is one ledger line (done-when 4)", () => {
     await run.tick([request(801)]);
     const [line] = run.lines();
     assert.equal(line.status, "failed");
-    assert.ok(line.error.length > 0 && /fetch failed/.test(line.error), "the error is recorded, only its secret is not");
-    assert.equal(line.error.includes(token), false);
-    assert.equal(/\d{6,}:[A-Za-z0-9_-]{20,}/.test(line.error), false);
-    assert.match(line.error, /bot<redacted>/);
+    assert.ok(present(line.error, "the recorded error").length > 0 && /fetch failed/.test(String(line.error)), "the error is recorded, only its secret is not");
+    assert.equal(present(line.error, "the recorded error").includes(token), false);
+    assert.equal(/\d{6,}:[A-Za-z0-9_-]{20,}/.test(String(line.error)), false);
+    assert.match(String(line.error), /bot<redacted>/);
     assert.equal(readFileSync(run.path, "utf8").includes(token), false, "nor anywhere else in the file");
   });
 
@@ -73,7 +73,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
   test("the ledger redacts at its own boundary, so a caller that forgot is still covered", () => {
     const ledger = createLedger({ path: join(scratch, "boundary.jsonl"), now: () => START });
     const line = ledger.append({ key: "k", status: "failed", error: `Bearer ${"a".repeat(30)}` });
-    assert.equal(/a{30}/.test(line.error), false);
+    assert.equal(/a{30}/.test(String(line.error)), false);
     assert.equal(/a{30}/.test(readFileSync(ledger.path, "utf8")), false);
   });
 
@@ -100,7 +100,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
     const decisions = await run.tick([{ key: "request:bad", kind: "nonsense" }, request(901)]);
     assert.deepEqual(decisions.map((decision) => decision.action), ["invalid", "sent"]);
     assert.equal(run.lines()[0].status, "invalid");
-    assert.match(run.lines()[0].error, /event\.kind/);
+    assert.match(String(run.lines()[0].error), /event\.kind/);
   });
 });
 

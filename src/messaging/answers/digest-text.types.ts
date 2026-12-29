@@ -1,5 +1,5 @@
 /** One held-back notification: its kind, its text and the ledger key it is about. */
-export type DigestEntry = { kind: string; text: string; key: string; };
+export type DigestEntry = { kind?: string; text: string; key: string; };
 
 /** What one entry of the announcements' digest said, as its ledger line keeps it. */
 export type DigestPart = { key: string; text: string };

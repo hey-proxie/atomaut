@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { createFakeProvider, FULL_CAPABILITIES } from "./fake-provider.ts";
+import type { EditChange } from "./fake-provider.types.ts";
 import { ConformanceError, runProviderConformance } from "./provider-contract.ts";
 import type { BrokenOverride, ConformanceSkip } from "./provider-contract.types.ts";
 
@@ -77,14 +78,14 @@ test("a provider that declares neither edit nor pin passes, and their three chec
 
 test("FAILS a provider that declares edit and cannot, that says an edit changed nothing, or that names another message", async () => {
   assert.deepEqual(await failedChecks(broken(() => ({ edit: undefined }))), ["edit-changes-a-sent-message"]);
-  const neverChanged = broken((real) => ({ edit: async (arguments_: any) => ({ ...(await real.edit(arguments_)), unchanged: true }) }));
+  const neverChanged = broken((real) => ({ edit: async (arguments_: EditChange) => ({ ...(await real.edit?.(arguments_)), unchanged: true }) }));
   assert.deepEqual(await failedChecks(neverChanged), ["edit-changes-a-sent-message"]);
-  const wrongRef = broken((real) => ({ edit: async (arguments_: any) => ({ ...(await real.edit(arguments_)), messageRef: "elsewhere" }) }));
+  const wrongRef = broken((real) => ({ edit: async (arguments_: EditChange) => ({ ...(await real.edit?.(arguments_)), messageRef: "elsewhere" }) }));
   assert.deepEqual(await failedChecks(wrongRef), ["edit-changes-a-sent-message"]);
 });
 
 test("FAILS an edit that accepts empty or over-long text, and a pin that is missing or names another message", async () => {
-  const lax = broken((real) => ({ edit: async ({ messageRef, text }: any) => (text === "" || text.length > real.capabilities.maxText ? { messageRef, unchanged: false } : real.edit({ messageRef, text })) }));
+  const lax = broken((real) => ({ edit: async ({ messageRef, text }: EditChange) => (text === "" || text.length > real.capabilities.maxText ? { messageRef, unchanged: false } : real.edit?.({ messageRef, text })) }));
   assert.deepEqual(await failedChecks(lax), ["edit-refuses-empty-and-overlong-text"]);
   assert.deepEqual(await failedChecks(broken(() => ({ pin: undefined }))), ["pin-is-accepted"]);
   assert.deepEqual(await failedChecks(broken(() => ({ pin: async () => ({ messageRef: "elsewhere" }) }))), ["pin-is-accepted"]);

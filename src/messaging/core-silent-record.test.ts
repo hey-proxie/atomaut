@@ -43,7 +43,7 @@ describe("a sent ledger line records the silent flag the provider applied (#3385
   });
 
   test("a provider that returns no silent is recorded null, never false", async () => {
-    const [line] = await sendThrough([summary], { send: async () => ({ messageRef: "bare-1" }) });
+    const [line] = await sendThrough([summary], { send: async () => ({ messageRef: "bare-1", silent: undefined }) });
     assert.equal(line.status, "sent");
     assert.ok(Object.hasOwn(line, "silent"), "the key is present so a reader never has to tell absent from unrecorded");
     assert.equal(line.silent, null);

@@ -1,6 +1,8 @@
 // @ts-check
+import type { WatchReader } from "../watch.types.ts";
 import { READ_METHODS } from "../watch-program.ts";
-import type { BriefOptions, ReadsByName } from "./requests-fixture.types.ts";
+import type { BriefOptions, FixtureIssue, ReadsByName } from "./requests-fixture.types.ts";
+import type { IssuesLabelledQuery } from "./summary.types.ts";
 
 export const REPO = "a11ign/a11ign";
 
@@ -27,7 +29,7 @@ export const LINES = [...COMMON, NOT_HIS_CLAUDE].join("\n");
 export const OPTION_LINES = [...COMMON, RECOMMEND, TRADE_OFF].join("\n");
 
 export const goodReads = () => ({
-  issuesLabelled: async (query: any) => (query.label === "needs:chairman" ? [row(2885)] : []),
+  issuesLabelled: async (query: IssuesLabelledQuery) => (query.label === "needs:chairman" ? [row(2885)] : []),
   issueComments: async () => [],
   mergedPullsSince: async () => [],
   redPulls: async () => [],
@@ -38,7 +40,7 @@ export const goodReads = () => ({
  * @param number the row's issue number, used in its title and link
  * @param more fields spread over the row, such as `comments` or `labels`
  */
-export function row(number: number, more: Record<string, unknown> = {}) {
+export function row(number: number, more: Record<string, unknown> = {}): FixtureIssue {
   return { number, title: `Row ${number} needs a decision`, url: `https://github.com/${REPO}/issues/${number}`, comments: [brief("**ceo — BRIEF for the chairman: decide.**")], ...more };
 }
 
@@ -58,7 +60,7 @@ export function brief(body: string, { lines = /chairman-options/.test(body) ? OP
  */
 export function readOnlyFixture(reads: ReadsByName) {
   const touched: string[] = ([]);
-  const target = Object.fromEntries(Object.entries(reads).map(([name, read]) => [name, async (query: any) => { touched.push(name); return read(query); }]));
+  const target = notingReader(reads, touched);
   const github = new Proxy(target, {
     get(held, name) {
       if (typeof name === "string" && !READ_METHODS.includes(name)) throw new Error(`WRITE ATTEMPTED: github.${name} is not a read`);
@@ -66,4 +68,22 @@ export function readOnlyFixture(reads: ReadsByName) {
     },
   });
   return { github: (github), touched };
+}
+
+/** A GitHub that answers no read: what a run that must not ask it is handed. */
+export function unreadGithub(): WatchReader {
+  const refuse = async () => { throw new Error("the fixture answers no read"); };
+  return { api: refuse, issuesLabelled: refuse, mergedPullsSince: refuse, redPulls: refuse };
+}
+
+/** The reader over `reads`, which says in `touched` which read was asked. No read of a path is answered: `api` is not among the reads a fixture may be asked. */
+function notingReader(reads: ReadsByName, touched: string[]): WatchReader & Pick<ReadsByName, "issueComments"> {
+  const noted = (name: string) => { touched.push(name); };
+  return {
+    api: async (path) => { throw new Error(`the fixture answers no read of ${path}`); },
+    issuesLabelled: async (query) => { noted("issuesLabelled"); return reads.issuesLabelled(query); },
+    mergedPullsSince: async (query) => { noted("mergedPullsSince"); return reads.mergedPullsSince(query); },
+    redPulls: async (query) => { noted("redPulls"); return reads.redPulls(query); },
+    issueComments: async () => { noted("issueComments"); return reads.issueComments(); },
+  };
 }

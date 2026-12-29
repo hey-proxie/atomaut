@@ -1,9 +1,9 @@
 // @ts-check
-
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
+import { present } from "../lib/present.ts";
 import type { FullHour } from "./core-digest.types.ts";
 import { harness, HOUR, incident, MINUTE, request, START } from "./core-fixture.ts";
 
@@ -158,7 +158,7 @@ describe("what the cap held back goes in one digest for each audience (HEY-463)"
     assert.deepEqual([announced.text, announced.destination], [wholeText("one"), "announcement"]);
     assert.deepEqual(coversOfSentDigests(run), [["ask", ["request:a11ign/a11ign#950"]], ["announcement", ["summary:one"]]]);
     const keys = run.lines().filter((line) => line.kind === "digest").map((line) => line.key);
-    assert.deepEqual(keys.map((key) => key.replace(/\d{4}-.*$/, "")), ["digest:", "digest:announcement:"]);
+    assert.deepEqual(keys.map((key) => present(key, "the key of a digest").replace(/\d{4}-.*$/, "")), ["digest:", "digest:announcement:"]);
   });
 
   test("with room for one message the asks go, and the announcement waits without a digested line for the digest", async () => {
@@ -168,7 +168,7 @@ describe("what the cap held back goes in one digest for each audience (HEY-463)"
     assert.deepEqual(coversOfSentDigests(run).map(([audience]) => audience), ["ask"]);
     await nextHour(run);
     assert.deepEqual(coversOfSentDigests(run).map(([audience]) => audience), ["ask", "announcement"]);
-    assert.equal(run.lines().filter((line) => line.status === "digested" && line.key.startsWith("digest:")).length, 0);
+    assert.equal(run.lines().filter((line) => line.status === "digested" && present(line.key, "the key of a line").startsWith("digest:")).length, 0);
   });
 
   test("announcements that do not all fit go in successive digests, each once and whole", async () => {

@@ -1,9 +1,9 @@
 // @ts-check
-
 import { TimeLimitError, withinTime } from "../../install/time-limit.ts";
+import { present } from "../../lib/present.ts";
 import { spokenForm } from "../answers/spoken.ts";
 import { ProviderConformanceError } from "./provider-conformance-error.ts";
-import type { CheckAction, CheckAttempt, ConditionalCheck, ConformanceCondition, ConformanceFailure, ConformanceReport, ConformanceSkip, ConformanceTally, ConformanceTallyWithSkips, PollOutcome, PollReply, ProviderCheck, Settlement } from "./provider-contract.types.ts";
+import type { CheckAction, CheckAttempt, ConditionalCheck, ConformanceCondition, ConformanceFailure, ConformanceReport, ConformanceSkip, ConformanceTally, ConformanceTallyWithSkips, MessagingProvider, PollOutcome, PollReply, ProviderCheck, Settlement } from "./provider-contract.types.ts";
 export { ConformanceError } from "./conformance-error.ts";
 export type { ListenOptions } from "./provider-contract.types.ts";
 
@@ -33,7 +33,7 @@ export const AUDIENCES: readonly string[] = Object.freeze(Object.values(AUDIENCE
 const MAX_DESTINATIONS = AUDIENCES.length;
 
 /** Both directions for each probe of `provider`: the written text is refused, and what core would send in its place is taken. */
-async function checkSpokenForm(provider: any) {
+async function checkSpokenForm(provider: MessagingProvider) {
   await sendOk(provider, { text: CONTRACT_TEXT });
   for (const written of WRITTEN_PROBES) {
     expect({ condition: await isRejected(() => provider.send({ text: written })) }, `a spoken provider accepted ${JSON.stringify(written)}, which cannot be spoken`);
@@ -42,14 +42,14 @@ async function checkSpokenForm(provider: any) {
 }
 
 /** A send of `maxText` characters is the longest one `provider` can be in the middle of, so that is the one interrupted. */
-async function checkInterrupt(provider: any) {
+async function checkInterrupt(provider: MessagingProvider) {
   expect({ condition: typeof provider.interrupt === "function" }, "interrupt is declared and is not a function");
   const cut = settlement(() => provider.send({ text: "x".repeat(provider.capabilities.maxText) }), INTERRUPT_DEADLINE_MS);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const stopped = await settlement(() => provider.interrupt(), INTERRUPT_DEADLINE_MS);
+  const stopped = await settlement(async () => provider.interrupt?.(), INTERRUPT_DEADLINE_MS);
   expect({ condition: stopped === "resolved" }, `interrupt() with a send in flight ${stopped}, and must resolve within ${INTERRUPT_DEADLINE_MS} ms`);
   expect({ condition: await cut !== "timed-out" }, `a send of maxText characters had not settled ${INTERRUPT_DEADLINE_MS} ms after it was interrupted`);
-  const again = await settlement(() => provider.interrupt(), INTERRUPT_DEADLINE_MS);
+  const again = await settlement(async () => provider.interrupt?.(), INTERRUPT_DEADLINE_MS);
   expect({ condition: again === "resolved" }, `a second interrupt() with nothing in flight ${again}`);
   const next = await settlement(() => sendOk(provider, { text: CONTRACT_TEXT }), AFTER_INTERRUPT_DEADLINE_MS);
   expect({ condition: next === "resolved" }, `a send after an interrupt ${next}`);
@@ -83,7 +83,7 @@ async function isRejected(action: CheckAction): Promise<boolean> {
  * @param provider the provider to send through
  * @param message the message to send
  */
-async function sendOk(provider: any, message: Record<string, unknown>): Promise<any> {
+async function sendOk(provider: MessagingProvider, message: Parameters<MessagingProvider["send"]>[0]): Promise<Awaited<ReturnType<MessagingProvider["send"]>>> {
   const result = await provider.send(message);
   expect({ condition: result !== null && typeof result === "object" }, "send returned no result object");
   expect({ condition: typeof result.messageRef === "string" && result.messageRef !== "" }, "send returned no messageRef");
@@ -203,9 +203,9 @@ const CONDITIONAL: Record<string, ConditionalCheck> = {
     async run(provider) {
       expect({ condition: typeof provider.edit === "function" }, "capabilities.edit is declared and edit is not a function");
       const original = await sendOk(provider, { text: CONTRACT_TEXT });
-      const changed = await provider.edit({ messageRef: original.messageRef, text: `${CONTRACT_TEXT} edited` });
+      const changed = await provider.edit?.({ messageRef: original.messageRef, text: `${CONTRACT_TEXT} edited` });
       expect({ condition: changed?.messageRef === original.messageRef }, `edit reported messageRef ${JSON.stringify(changed?.messageRef)} for ${original.messageRef}`);
-      expect({ condition: changed.unchanged === false }, `an edit that changed the text reported unchanged=${JSON.stringify(changed.unchanged)}`);
+      expect({ condition: changed?.unchanged === false }, `an edit that changed the text reported unchanged=${JSON.stringify(changed?.unchanged)}`);
     },
   },
   "edit-refuses-empty-and-overlong-text": {
@@ -213,9 +213,9 @@ const CONDITIONAL: Record<string, ConditionalCheck> = {
     reason: "capabilities.edit is not declared",
     async run(provider) {
       const original = await sendOk(provider, { text: CONTRACT_TEXT });
-      expect({ condition: await isRejected(() => provider.edit({ messageRef: original.messageRef, text: "" })) }, "an edit to empty text was accepted");
+      expect({ condition: await isRejected(async () => present(provider.edit, "an edit function").call(provider, { messageRef: original.messageRef, text: "" })) }, "an edit to empty text was accepted");
       const overlong = "x".repeat(provider.capabilities.maxText + 1);
-      expect({ condition: await isRejected(() => provider.edit({ messageRef: original.messageRef, text: overlong })) }, `an edit to a text of maxText+1 (${overlong.length}) characters was accepted`);
+      expect({ condition: await isRejected(async () => present(provider.edit, "an edit function").call(provider, { messageRef: original.messageRef, text: overlong })) }, `an edit to a text of maxText+1 (${overlong.length}) characters was accepted`);
     },
   },
   "pin-is-accepted": {
@@ -224,7 +224,7 @@ const CONDITIONAL: Record<string, ConditionalCheck> = {
     async run(provider) {
       expect({ condition: typeof provider.pin === "function" }, "capabilities.pin is declared and pin is not a function");
       const original = await sendOk(provider, { text: CONTRACT_TEXT });
-      const pinned = await provider.pin({ messageRef: original.messageRef });
+      const pinned = await provider.pin?.({ messageRef: original.messageRef });
       expect({ condition: pinned?.messageRef === original.messageRef }, `pin reported messageRef ${JSON.stringify(pinned?.messageRef)} for ${original.messageRef}`);
     },
   },
@@ -259,9 +259,9 @@ const CONDITIONAL: Record<string, ConditionalCheck> = {
  * One call with a signal that is already aborted, since a real long poll would block this check for its whole timeout. Returning promptly once told to stop is the property the listener's shutdown depends on.
  * @param provider the provider whose poll is checked
  */
-async function checkPoll(provider: any) {
+async function checkPoll(provider: MessagingProvider) {
   expect({ condition: typeof provider.poll === "function" }, "capabilities.conversation is declared and poll is not a function");
-  const polling = provider.poll(undefined, AbortSignal.abort());
+  const polling = present(provider.poll, "a poll function").call(provider, undefined, AbortSignal.abort());
   expect({ condition: polling instanceof Promise }, "poll must answer a promise");
   let timer;
   const deadline = new Promise<PollOutcome>((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), POLL_DEADLINE_MS); });
@@ -284,31 +284,38 @@ async function pollOutcome(polling: Promise<PollReply>): Promise<PollOutcome> {
 }
 
 /**
+ * Whether there is a provider to check at all: everything else about it is what the checks are for.
+ * @param provider what was handed to the conformance run
+ */
+const isProviderObject = (provider: unknown): provider is MessagingProvider =>
+  typeof provider === "object" && provider !== null && "send" in provider && typeof provider.send === "function";
+
+/**
  * Runs every check, so one run reports EVERY way a provider is wrong rather than the first. Every provider's own test calls it, so a provider that fails it cannot be wired in. A check that does not apply is listed in `skipped` with its reason, never passed.
  * @param provider the provider under test
  *
  * @returns resolves only when nothing failed
  * @throws {ProviderConformanceError} listing each failed check
  */
-export async function runProviderConformance(provider: any): Promise<ConformanceReport> {
+export async function runProviderConformance(provider: unknown): Promise<ConformanceReport> {
   const failures: ConformanceFailure[] = [];
   const passed: string[] = [];
   const skipped: ConformanceSkip[] = [];
-  const shapeOk = await didPass("provider-object", () => expect({ condition: provider !== null && typeof provider === "object" && typeof provider.send === "function" }, "a provider is an object with a send function"), failures);
-  if (!shapeOk) throw new ProviderConformanceError(failures, passed, skipped);
+  const shapeOk = await didPass("provider-object", () => expect({ condition: isProviderObject(provider) }, "a provider is an object with a send function"), failures);
+  if (!shapeOk || !isProviderObject(provider)) throw new ProviderConformanceError(failures, passed, skipped);
   await runUnconditionalChecks(provider, { failures, passed });
   await runConditionalChecks(provider, { failures, passed, skipped });
   if (failures.length > 0) throw new ProviderConformanceError(failures, passed, skipped);
   return { passed, skipped };
 }
 
-async function runUnconditionalChecks(provider: unknown, { failures, passed }: ConformanceTally) {
+async function runUnconditionalChecks(provider: MessagingProvider, { failures, passed }: ConformanceTally) {
   for (const [check, run] of Object.entries(ALWAYS)) {
     if (await didPass(check, () => run(provider), failures)) passed.push(check);
   }
 }
 
-async function runConditionalChecks(provider: unknown, { failures, passed, skipped }: ConformanceTallyWithSkips) {
+async function runConditionalChecks(provider: MessagingProvider, { failures, passed, skipped }: ConformanceTallyWithSkips) {
   for (const [check, { applies, reason, run }] of Object.entries(CONDITIONAL)) {
     if (!(await didPass(`${check}:applicability`, () => applies(provider), failures))) continue;
     if (!applies(provider)) skipped.push({ check, reason });

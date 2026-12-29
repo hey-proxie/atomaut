@@ -1,3 +1,4 @@
+import type { LedgerLine } from "../ledger/ledger.types.ts";
 import type { Readers } from "../placeholders.types.ts";
 import type { Clock } from "../sources/watched.types.ts";
 import type { WalkDependencies } from "./walk.types.ts";
@@ -40,7 +41,10 @@ export type HostFilesInput = { root: string; err: LineSink };
 export type LineSink = (line: string) => void;
 
 /** A ledger line read for the fold, with the watches it has built so far. */
-export type WatchFold = { line: Record<string, any>; watches: Map<string, Watch>; };
+export type WatchFold<Line extends LedgerLine> = { line: Line; watches: Map<string, Watch>; };
+
+/** A line of the watch list's own: it names the thing it is about. */
+export type ThingLine = LedgerLine & { thing: string };
 
 /** What a `watch` command is performed with. */
 export type PerformInput = { watches: ReturnType<typeof createWatchList>; verb: string; positionals: string[]; ref: string | undefined; };

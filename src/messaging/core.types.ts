@@ -4,7 +4,8 @@ import type { createAsks } from "./asks/asks.ts";
 import type { resolveConfig } from "./core.ts";
 import type { GiveUpPlan } from "./give-up.types.ts";
 import type { createLedger, foldLedger } from "./ledger/ledger.ts";
-import type { KeyRecord } from "./ledger/ledger.types.ts";
+import type { KeyRecord, LedgerLine } from "./ledger/ledger.types.ts";
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import type { createRateLimiter } from "./rate-limit.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
 
@@ -27,7 +28,7 @@ export type Decision = { key: string; action: string };
 
 /** What a messenger is built from: the provider, the ledger, the clock and the overrides. */
 export type MessengerOptions = {
-  provider: any;
+  provider: MessagingProvider;
   ledger: ReturnType<typeof createLedger>;
   now: () => number;
   config?: Parameters<typeof resolveConfig>[0];
@@ -37,9 +38,9 @@ export type MessengerOptions = {
 
 /** What the messenger's effects close over, handed to the functions that make them: the provider, the ledger writer and its fold, the asks, the rate limiter and the config. */
 export type Effects = {
-  provider: any;
+  provider: MessagingProvider;
   limiter: ReturnType<typeof createRateLimiter>;
-  record: (fields: Record<string, unknown>) => Record<string, any>;
+  record: (fields: Record<string, unknown>) => LedgerLine;
   state: ReturnType<typeof foldLedger>;
   asks: ReturnType<typeof createAsks>;
   config: Config;
@@ -66,7 +67,7 @@ export type Observation = { raw: unknown; read: EventRead };
 export type ObservationTest = (observation: Observation) => boolean;
 
 /** What a send wrote: its status and the ledger line it wrote. */
-export type SendResult = { status: string; line: Record<string, any> };
+export type SendResult = { status: string; line: LedgerLine };
 
 /** What a message is sent for: the messenger's effects, the event, its plan, the spoken form of the event and its audience. */
 export type SendBound = Readonly<{ context: Effects; event: MessagingEvent; plan: SendPlan; told: MessagingEvent; audience: string }>;
@@ -119,3 +120,6 @@ export type TextLimits = { maxText: number; reminderMax: number };
 
 /** The overrides a messenger's config may take: each kind's policy, the reminder limits and the rate limits. */
 export type ConfigOverrides = { kinds?: Record<string, object>; reminders?: object; rate?: object };
+
+/** What a provider's `send` is handed. */
+export type OutgoingSend = Parameters<MessagingProvider["send"]>[0];

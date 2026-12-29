@@ -32,8 +32,8 @@ describe("the audience guard refuses an announcement that asks, before any send 
     const [line] = run.lines();
     assert.equal(line.status, "invalid");
     assert.equal(line.misuse, HALF.question);
-    assert.match(line.error, /needs:chairman/, "the refusal names the remedy");
-    assert.match(line.error, /#3409/);
+    assert.match(String(line.error), /needs:chairman/, "the refusal names the remedy");
+    assert.match(String(line.error), /#3409/);
   });
 
   testEach("an announcement that asks is refused, however the rest reads", [
