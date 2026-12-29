@@ -3,7 +3,7 @@
  * The CPU limit of each run's scope and each leased command's scope (HEY-477, `docs/adr/0036-a-scope-is-held-to-its-cores-by-a-quota.md`). PURE.
  *
  * A SCOPE'S LIMIT IS ITS SHARE AND AN EQUAL PART OF WHAT IS FREE. A leased command's share is its lease's jobs. A run's own scope, where a bare command runs, has one core, or the jobs of that run's leases that have
- * no scope when that is more. Nothing is free while an ask waits for a lease, and a lease keeps its cores while its command is quiet.
+ * no scope when that is more. Nothing is free while an ask that cores could help waits for a lease; one short of memory is not counted, since holding the others to their share gives it nothing. A lease keeps its cores while its command is quiet.
  *
  * A WIDE LEASE'S SCOPE GETS NO ANSWER FOR ITS FIRST {@link WIDE_START_MS} (HEY-528), so it keeps the quota of a core a worker that it started with while its runner sizes its pool.
  *
