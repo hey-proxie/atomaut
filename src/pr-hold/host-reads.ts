@@ -2,7 +2,7 @@
  * The code host reads of the hold command: the pull request a hold is about, how messages name it, the program that answers each
  * question, and the reads of a held pull request, its labels, its target row and its auto-merge state.
  */
-import type { RefFact } from "../holds/wait-condition.types.ts";
+import type { RawWaitRow, RefFact } from "../holds/wait-condition.types.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { HoldTargetRead } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
@@ -57,7 +57,7 @@ export function prLabels(number: number, repository: string = REPO): string[] | 
  * @param number the pull request's number
  * @param fields the comma-separated fields to read, such as `body,comments`
  */
-export function readPullRequest(repository: string, number: number, fields: string): Record<string, any> | null {
+export function readPullRequest(repository: string, number: number, fields: string): RawWaitRow | null {
   return rows().pullRequestFieldsOf({ repo: repository, number, fields, run: hostRun() });
 }
 
@@ -65,7 +65,7 @@ export function readPullRequest(repository: string, number: number, fields: stri
  * THE TARGET ROW'S STATE, LABELS, CLOSING PULL REQUESTS AND RAW ROW (its body and comments, for the waits it declares), in one `gh issue view`, or `null` when it could
  * not be had. `closedByPullRequestsReferences` lists a pull request that is open or MERGED (measured on #4641, closed by merged agent-org#556), and a merged one has closed
  * the row, so on an OPEN row every reference is an open pull request. A pull request number fails `gh issue view` and reads `null`, which is not a refusal.
- * @param target @returns {{ fact: RefFact, openPullRequests: PullRequestRef[], row: any } | null}
+ * @param target @returns {{ fact: RefFact, openPullRequests: PullRequestRef[], row: RawWaitRow } | null}
  * @param target.repo the string
  * @param target.number the number
  */

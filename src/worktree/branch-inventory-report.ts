@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { ProjectedIssue } from "../plugins/contracts/code-host-rows-readouts.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { branchFacts, reconcile, renderInventory, rowNumberFromBranch, sessionFromLabels }
@@ -109,7 +110,7 @@ function factsOf(unmerged: ReturnType<typeof unmergedBranches>, found: ReturnTyp
  */
 export function rowsFor(numbers: number[]) {
   const wanted = new Set(numbers);
-  const found = new Map<number, any>(numbers.map((n) => [n, null]));
+  const found = new Map<number, ProjectedIssue | null>(numbers.map((n) => [n, null]));
   const projections = rows().issueProjectionOf({ repo: REPO, run: ghRun });
   for (const issue of projections) {
     if (wanted.has(issue.number)) found.set(issue.number, issue);

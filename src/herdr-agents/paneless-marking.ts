@@ -1,3 +1,4 @@
+import { thrownFields } from "../lib/thrown.ts";
 import type { AsyncHerdrRun, HerdrRun, LineSink, ListedAgent, PanelessMarking, PanelessMarkingAsync } from "./paneless-marking.types.ts";
 /**
  * The listed agents whose pane herdr no longer has, which are ended rather than live, and the one line that says which labels were treated so.
@@ -105,5 +106,5 @@ async function isPaneNotFoundAsync(run: AsyncHerdrRun, pane: string, session: st
  *
  * @param error the thrown failure
  */
-const doesRefusePane = (error: unknown): boolean => `${(error as any)?.stderr ?? ""}${(error as any)?.stdout ?? ""}${(error as any)?.message ?? ""}`.includes("pane_not_found");
+const doesRefusePane = (error: unknown): boolean => `${thrownFields(error).stderr ?? ""}${thrownFields(error).stdout ?? ""}${thrownFields(error).message ?? ""}`.includes("pane_not_found");
 

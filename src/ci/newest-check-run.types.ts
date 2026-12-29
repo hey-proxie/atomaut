@@ -19,7 +19,7 @@ export type Named<T extends NameableRun> = T & { name: string };
 /** One check run as a cancelled-run filter reads it: its name and its conclusion or state. */
 export type CancellableCheck = { name?: string; conclusion?: unknown; state?: unknown; };
 /** One entry of a pull request's `statusCheckRollup` as a judge of its checks reads it: a check run by its `name`, a commit status by its `context` and `state`. */
-export type RollupEntry = RunStamp & { name?: string; context?: string; conclusion?: unknown; status?: unknown; state?: unknown };
+export type RollupEntry = RunStamp & { name?: string; context?: string; conclusion?: string; status?: string; state?: string };
 
 /** The address of a run, or null for an entry that has none: what the workflow run it belongs to is read from. */
 export type RunAddress = Readonly<{ detailsUrl: string | null }>;

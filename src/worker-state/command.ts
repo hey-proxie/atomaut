@@ -94,7 +94,7 @@ async function closeReadingRow({ declaration, resolved, repository, gh }: CloseR
   try {
     closeRowWithComment({ row: Number(declaration.row), repo: repository, comment: closingComment(declaration.session, resolved.items, resolved.declaration.met ?? []), run: gh });
     return null;
-  } catch (error: any) {
+  } catch (error) {
     process.stderr.write(`NOT CLOSED: #${declaration.row} of ${repository} could not be closed (${failureLine(error)}). No declaration is written, so the row is still open and the worker is not released: run it again.\n`);
     return 2;
   }
@@ -120,7 +120,7 @@ function labelBlockedReading({ declaration, blocked, gh }: LabelBlockedArguments
   try {
     const applied = applyBlocked(written, { gh, tracker: written.repo as string, answerPrefix: blocked.answerPrefix, writer: githubTicketAdapter({ run: gh, scope: written.repo as string }), comments: blocked.resolved.comments });
     return { lines: applied.lines, written: applied.declaration };
-  } catch (error: any) {
+  } catch (error) {
     process.stderr.write(`NOT DECLARED: could not label #${declaration.row} of ${written.repo} (${failureLine(error)}). Nothing was written.\n`);
     return { exit: 2 };
   }

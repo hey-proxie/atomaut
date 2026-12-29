@@ -12,7 +12,7 @@ import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
 import { privateTemporaryEnvironment, runTemporaryDirectory, TMPDIR_ENV } from "../test-host/session-temporary.ts";
 import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
-import type { AgentsAndPanes, AgentStartOptions, CreateAnswer, HerdrRun, HerdrRunAsync, LabelAndStatus, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusal, PaneRefusalCaused, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, ReadAgentsOptions, SessionOption } from "./herdr-agents.types.ts";
+import type { AgentsAndPanes, AgentStartOptions, CreateAnswer, HerdrRun, HerdrRunAsync, LabelAndStatus, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusal, PaneRefusalCaused, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, ReadAgentsOptions, SessionOption, WorkspaceCreated } from "./herdr-agents.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, herdrRunQuietlyAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
 export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
@@ -361,6 +361,8 @@ function paneCreateArguments({ label, env, cwd, session, tmpBase, memory }: Pane
  */
 const paneRefusal = (label: string, error: unknown) => ({ refusal: `herdr could not open a pane for "${label}" (${herdrReason(error)})`, cause: error });
 
+const isWorkspaceCreated = (answer: unknown): answer is WorkspaceCreated => typeof answer === "object" && answer !== null;
+
 /**
  * What `workspace create` answered: the pane and workspace, or a refusal. A WORKSPACE WITH NO PANE ID IS STILL A WORKSPACE, so the refusal names it (`workspace`) for the caller to close rather than leave behind: an
  * unreadable answer is the one case where the thing to clean up is the thing we cannot describe. PURE.
@@ -368,11 +370,13 @@ const paneRefusal = (label: string, error: unknown) => ({ refusal: `herdr could 
  * @param created herdr's answer, parsed
  * @param label the label the workspace was made for
  */
-function openedPane(created: any, label: string): OpenedPane | NamedWorkspaceRefusal {
-  const pane = created?.result?.root_pane?.pane_id;
-  const workspace = created?.result?.workspace?.workspace_id;
+function openedPane(created: unknown, label: string): OpenedPane | NamedWorkspaceRefusal {
+  const result = isWorkspaceCreated(created) ? created.result : undefined;
+  const pane = result?.root_pane?.pane_id;
+  const workspace = result?.workspace?.workspace_id;
   if (typeof pane !== "string" || typeof workspace !== "string") {
-    return { refusal: `herdr's workspace for "${label}" named no pane`, ...(workspace && { workspace: String(workspace) }) };
+    const left = workspace ? { workspace: String(workspace) } : {};
+    return { refusal: `herdr's workspace for "${label}" named no pane`, ...left };
   }
   return { pane, workspace };
 }

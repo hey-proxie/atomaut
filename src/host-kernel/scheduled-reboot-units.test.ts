@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { homeHostConfig } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import { unitDrift, unitState } from "../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { shippedUnits, shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
@@ -33,10 +34,10 @@ describe("the scheduled reboot: the shipped unit pair (#4053)", () => {
     writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ schema: 1 }));
   }
   const home = homeHostConfig();
-  const untooled = withoutKeys((home as unknown) as Record<string, unknown>, "tool");
-  const plainHost = (untooled as any);
-  const toolHost = ({ ...untooled, projects: [{ id: home.primary, checkout: project }], tool: "/tool" } as any);
-  const text = (unit: string, host: any = toolHost) => String(shippedUnitText(unit, { host }));
+  const untooled = withoutKeys(home, "tool");
+  const plainHost: HostConfig = untooled;
+  const toolHost: HostConfig = { ...untooled, projects: [{ id: home.primary, checkout: project }], tool: "/tool" };
+  const text = (unit: string, host: HostConfig = toolHost) => String(shippedUnitText(unit, { host }));
 
   test("both units ship and render, and the service is the name the drain excuses (the positive control for every pin below)", { skip: SKIP_FIXTURE }, () => {
     assert.deepEqual(shippedUnits().filter((u) => u.includes("kernel-reboot")).toSorted((a, b) => (a < b ? -1 : Number(a > b))), [SERVICE, TIMER]);

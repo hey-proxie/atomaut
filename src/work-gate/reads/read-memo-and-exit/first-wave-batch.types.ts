@@ -38,3 +38,9 @@ export type AskTogetherInput = { calls: ReadCall[]; batch: BatchRunner; waiting:
 
 /** The calls a first wave sends, and the folded calls answered from a list among them. */
 export type FoldedCalls = { send: ReadCall[]; derived: DerivedCalls; };
+
+/** A label of a listed row, by its name. */
+export type NamedLabel = { name?: string };
+
+/** One row of the whole open list as `gh` printed it: read by the field names a folded call asks for. */
+export type ListedRow = Readonly<Record<string, unknown>> & { labels?: (NamedLabel | null)[] };

@@ -1,7 +1,7 @@
-import type { Any } from "../index.types.ts";
+import type { MergedPr, Regression, Release } from "../../dora/index.types.ts";
 
 /** One fixture repository's world: its releases, merged pull requests, regressions and linear history, each null when it cannot be read. */
-export interface World { releases: Any[] | null; prs: Any[] | null; regressions: Any[] | null; history: string[] }
+export interface World { releases: Release[] | null; prs: MergedPr[] | null; regressions: Regression[] | null; history: string[] }
 
 /** The window merged pull requests are read from: the date they must be merged on or after, or null for all of them. */
 export interface MergedSince { since: string | null }

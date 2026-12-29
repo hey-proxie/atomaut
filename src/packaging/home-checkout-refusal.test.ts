@@ -20,6 +20,7 @@ import { test } from "node:test";
 
 import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import type { HostDirectoryInput } from "./home-checkout-refusal.types.ts";
 
 const scratchDirectories: string[] = [];
@@ -94,7 +95,7 @@ for (const [what, environment] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]]
     const beside = scratch();
     assert.throws(() => resolveHomeCheckout({ env: environment, beside, cwd: scratch() }), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal);
-      assert.equal((error as any).field, HOST_ENV);
+      assert.equal(thrownFields(error).field, HOST_ENV);
       assert.match(error.message, new RegExp(HOST_ENV));
       assert.ok(error.message.includes(beside), `the guessed path is not named:\n${error.message}`);
       assert.match(error.message, /host:install/);

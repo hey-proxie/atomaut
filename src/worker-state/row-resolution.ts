@@ -192,7 +192,7 @@ function addFound(found: FoundRow[], lookup: RowLookupArguments): Refusal | null
 function rowLookedUp({ look, tracker, number }: RowLookupArguments): RowLookupOutcome {
   try {
     return { row: look(tracker.repo, number) };
-  } catch (error: any) {
+  } catch (error) {
     return refusal("unreadable-row", `could not read #${number} of ${tracker.repo} (${failureLine(error)}), so nothing was labelled or written`);
   }
 }

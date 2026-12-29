@@ -30,7 +30,6 @@ import { testEach } from "../../lib/test-each.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { homeRolesDirectory, parseRolesDirectory, roleBriefPath } from "../../project/project-roles.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import type { Loose } from "./project-roles.types.ts";
 
 /** #1650: these subtests compare the cause lists with a11ign's project-declared causes (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so the list is the tool's own and lacks those causes (`fleet-batch-due` among them); the fixture test above pins the tool's 30. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
@@ -63,7 +62,7 @@ function writeProjectDeclaringMissingRoles(root: string) {
 testEach("a refusal is REFUSED naming what it refuses", [
   {
     name: "a cause declared with a missing or unknown GROUP is REFUSED naming it",
-    attempts: ([undefined, null, "", "action-ish"] as Loose[]).map((badGroup) => () => declareCause("x", badGroup, validProfile)),
+    attempts: [undefined, null, "", "action-ish"].map((badGroup) => () => Reflect.apply(declareCause, undefined, ["x", badGroup, validProfile])),
     refusal: CauseDeclarationRefusal,
     key: "subject",
     value: "x",
@@ -81,7 +80,7 @@ testEach("a refusal is REFUSED naming what it refuses", [
   for (const attempt of testCase.attempts) {
     assert.throws(attempt, (error: unknown) => {
       assert.ok(error instanceof testCase.refusal, `expected a ${testCase.refusal.name}, got ${String(error)}`);
-      assert.equal((error as any)[testCase.key], testCase.value);
+      assert.equal(Reflect.get(error, testCase.key), testCase.value);
       assert.match(error.message, testCase.pattern);
       return true;
     });
@@ -89,10 +88,10 @@ testEach("a refusal is REFUSED naming what it refuses", [
 });
 
 test("a cause declared with a missing PROFILE is REFUSED naming it", () => {
-  for (const badProfile of [undefined, null] as Loose[]) {
-    assert.throws(() => declareCause("y", GROUPS.JUDGMENT, badProfile), (error: unknown) => {
+  for (const badProfile of [undefined, null]) {
+    assert.throws(() => Reflect.apply(declareCause, undefined, ["y", GROUPS.JUDGMENT, badProfile]), (error: unknown) => {
       assert.ok(error instanceof CauseDeclarationRefusal);
-      assert.equal((error as any).subject, "y");
+      assert.equal(error.subject, "y");
       assert.match(error.message, /profile/);
       return true;
     });
@@ -116,7 +115,7 @@ test("declaredCauses combines lists and REFUSES a cause declared twice", () => {
   const collision = [declareCause("a", GROUPS.ACTION, { kind: "claude", model: "sonnet", effort: "high", why: "w" })];
   assert.throws(() => declaredCauses(FIXTURE, collision), (error: unknown) => {
     assert.ok(error instanceof CauseDeclarationRefusal);
-    assert.equal((error as any).subject, "a");
+    assert.equal(error.subject, "a");
     return true;
   });
 });
@@ -167,7 +166,7 @@ function assertProfileFilled(cause: string, profile: (typeof PROFILES)[keyof typ
 test("parseProjectCauseModule reads `causes.module`, ABSENT reads as none, and refuses a malformed one", () => {
   assert.equal(parseProjectCauseModule({ schema: 1 }), undefined, "no `causes` field: no plugin, no project cause");
   assert.equal(parseProjectCauseModule({ causes: { module: "plugins/causes.ts" } }), "plugins/causes.ts");
-  for (const bad of [{ causes: {} }, { causes: { module: "" } }, { causes: { module: 7 } }, { causes: [] }] as Loose[]) {
+  for (const bad of [{ causes: {} }, { causes: { module: "" } }, { causes: { module: 7 } }, { causes: [] }]) {
     assert.throws(() => parseProjectCauseModule(bad), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
       return true;
@@ -181,7 +180,7 @@ test("a11ign's declaration names `.agent-org/roles`, read through `homeRolesDir`
 
 test("parseRolesDir is PURE and refuses a missing or mistyped `roles`/`roles.dir`", () => {
   assert.equal(parseRolesDirectory({ roles: { dir: ".agent-org/roles" } }), ".agent-org/roles");
-  for (const bad of [{}, { roles: null }, { roles: [] }, { roles: {} }, { roles: { dir: "" } }, { roles: { dir: 7 } }] as Loose[]) {
+  for (const bad of [{}, { roles: null }, { roles: [] }, { roles: {} }, { roles: { dir: "" } }, { roles: { dir: 7 } }]) {
     assert.throws(() => parseRolesDirectory(bad), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
       return true;

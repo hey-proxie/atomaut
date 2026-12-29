@@ -10,7 +10,16 @@ export type ConnectionPage = { hasNextPage?: boolean; };
 export type AskingRowFixture = { number: number; region: string[]; };
 
 /** The fixture of `ghFor`: the asking row, the rows already claimed, the open pull requests, and whether the claimed read is refused. */
-export type GhForFixture = { own: AskingRowFixture; claimedRows: any[]; prs?: any[]; claimedRefused?: boolean; };
+export type GhForFixture = { own: AskingRowFixture; claimedRows: ClaimedRowFixture[]; prs?: PullFixture[]; claimedRefused?: boolean; };
+
+/** An already claimed row, in the `gh issue list --json` shape. */
+export type ClaimedRowFixture = { number: number; labels: LabelName[]; body: string; blockedBy: BlockingConnection };
+
+/** The rows a row is blocked by, as `gh` nests them. */
+export type BlockingConnection = { nodes: BlockingNumber[] };
+
+/** An open pull request of the second repository. */
+export type PullFixture = { number: number; body: string; headRefName: string; files: PullFile[] };
 
 /** A label of a fake row, by its name. */
 export type LabelName = { name: string; };

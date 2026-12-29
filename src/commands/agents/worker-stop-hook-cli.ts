@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { main, readStdin } from "../../agents/worker-stop-hook.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 
 /** Says what the hook has to say, and returns the code to exit with. */
 async function runHook(): Promise<number> {
@@ -11,7 +12,7 @@ async function runHook(): Promise<number> {
 
 try {
   process.exit(await runHook());
-} catch (error: any) {
-  process.stderr.write(`worker:stop-hook failed: ${String(error?.message ?? error)}\n`);
+} catch (error) {
+  process.stderr.write(`worker:stop-hook failed: ${String(thrownFields(error).message ?? error)}\n`);
   process.exit(0);
 }

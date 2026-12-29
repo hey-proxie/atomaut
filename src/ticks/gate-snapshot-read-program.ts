@@ -207,7 +207,7 @@ export function readOpenRows({ path, repo }: PathAndRepository): SnapshotRead {
   }
   const rows = parsed.kept?.[repo]?.rows;
   if (rows === undefined) return { ok: false, source: path, reason: `missing: no open rows kept for ${repo}` };
-  if (!Array.isArray(rows?.rows) || !Number.isFinite(rows.readAt)) return { ok: false, source: path, reason: `unreadable: the open rows kept for ${repo} are not a list with an instant` };
+  if (!Array.isArray(rows?.rows) || typeof rows.readAt !== "number" || !Number.isFinite(rows.readAt)) return { ok: false, source: path, reason: `unreadable: the open rows kept for ${repo} are not a list with an instant` };
   return { ok: true, source: path, readAtMs: rows.readAt, items: rows.rows.map(titled), stored: rows.rows.map(stored) };
 }
 

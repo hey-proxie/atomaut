@@ -66,3 +66,6 @@ export type PnpmCall = { file: string; args: string[]; cwd: string; path: string
 export type StubbedPnpmOptions = { fails?: boolean };
 /** A git sandbox a real-git test builds, and the scratch directory its clones are made in. */
 export type CloneScratch = { sandbox: GitSandbox; scratch: string };
+
+/** The body of a test that runs on a primary checkout, given its root directory. */
+export type RootBody<T> = (root: string) => T;

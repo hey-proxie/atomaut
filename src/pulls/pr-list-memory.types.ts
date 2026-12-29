@@ -17,3 +17,6 @@ export type FileRead = { repos: StoredRepos; error?: undefined; } | { repos?: un
 
 /** Why a memory file could not be read: it is missing, or it is unreadable, and what the reader saw. */
 export type UnreadableFile = { reason: "missing" | "unreadable"; detail: string; };
+
+/** One repository's memory as the file holds it, before it is checked. */
+export type HeldMemory = { readAtMs?: unknown; prs?: unknown };

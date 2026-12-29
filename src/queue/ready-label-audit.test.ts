@@ -52,8 +52,8 @@ function captureOutput<T>(body: CapturedBody<T>) {
 function redirectOutput() {
   const captured = { out: "", err: "" };
   const saved = { out: process.stdout.write, err: process.stderr.write };
-  process.stdout.write = (((text: string) => { captured.out += text; return true; }) as any);
-  process.stderr.write = (((text: string) => { captured.err += text; return true; }) as any);
+  process.stdout.write = (((text: string) => { captured.out += text; return true; }) as typeof process.stdout.write);
+  process.stderr.write = (((text: string) => { captured.err += text; return true; }) as typeof process.stdout.write);
   const restore = () => {
     process.stdout.write = saved.out;
     process.stderr.write = saved.err;

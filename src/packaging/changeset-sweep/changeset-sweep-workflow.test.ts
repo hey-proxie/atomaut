@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { WorkflowFile, WorkflowStep } from "../../lib/workflow-file.types.ts";
 import type { MintClaims } from "./changeset-sweep-workflow.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -25,8 +26,8 @@ const WORKFLOW = "hey-proxie/atomaut/.github/workflows/changeset-sweep.yml";
 const sub = (tail: string) => `${REPOSITORY_SUB}:${tail}`;
 
 const policy = parse(read(".github/chainguard/changeset-sweep.sts.yaml"));
-const workflow = parse(read(".github/workflows/changeset-sweep.yml"));
-const steps: any[] = workflow.jobs.sweep.steps;
+const workflow: WorkflowFile = parse(read(".github/workflows/changeset-sweep.yml"));
+const steps = workflow.jobs.sweep.steps;
 
 const doesMint = (claims: MintClaims) =>
   isFullMatch(policy.subject, claims.sub) && isFullMatch(policy.claim_pattern.job_workflow_ref, claims.job_workflow_ref) && isFullMatch(policy.claim_pattern.event_name, claims.event_name);
@@ -64,22 +65,22 @@ test("A11-540: the workflow holds nothing at the top, `id-token: write` and `con
  * A step's run text without the acceptance command the sweep writes into the pull request, which is the one command the job may run.
  * @param step the workflow step whose run text is read
  */
-const runWithoutTheWrittenAcceptanceCommand = (step: any) => (step.run ?? "").replaceAll("node scripts/changeset-sweep-gone.ts", "");
+const runWithoutTheWrittenAcceptanceCommand = (step: WorkflowStep) => (step.run ?? "").replaceAll("node scripts/changeset-sweep-gone.ts", "");
 
 test("A11-540: the token is minted before it is used, as the identity the policy sits under, and nothing falls back to GITHUB_TOKEN; the job runs no repository code", () => {
   const mint = steps.findIndex((step) => step.uses?.startsWith("octo-sts/action@"));
   const use = steps.findIndex((step) => step.env?.GH_TOKEN !== undefined);
   assert.ok(mint !== -1 && use > mint, "the mint step comes before the step that uses the token");
-  assert.equal(steps[mint].with.identity, "changeset-sweep", "the identity names the policy file `changeset-sweep.sts.yaml`");
-  assert.match(steps[mint].uses, /@[0-9a-f]{40}( |$)/, "the action is pinned by sha");
-  assert.equal(steps[use].env.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}");
+  assert.equal(steps[mint].with?.identity, "changeset-sweep", "the identity names the policy file `changeset-sweep.sts.yaml`");
+  assert.match(String(steps[mint].uses), /@[0-9a-f]{40}( |$)/, "the action is pinned by sha");
+  assert.equal(steps[use].env?.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}");
   assert.doesNotMatch(JSON.stringify(steps.map((step) => [step.env, step.with])), /secrets\.|github\.token/, "no stored secret and no GITHUB_TOKEN is handed to any step");
   for (const step of steps) assert.doesNotMatch(runWithoutTheWrittenAcceptanceCommand(step), /\b(pnpm|npm|npx|node|corepack)\b/, "no install and no node on the job that holds id-token");
   assert.ok(steps.every((step) => !step.uses || /^(octo-sts\/action@|actions\/checkout@)/.test(step.uses)), "the only actions are the mint and the checkout");
 });
 
 test("A11-540: the sweep takes what a release consumed from the newest tag's first parent, refuses a path that is not a changeset, and opens one dated pull request at a time", () => {
-  const run: string = steps.find((step) => step.env?.GH_TOKEN !== undefined).run;
+  const run = String(steps.find((step) => step.env?.GH_TOKEN !== undefined)?.run);
   assert.match(run, /git tag --list 'v\*' --sort=-v:refname/);
   assert.match(run, /git diff -z --name-only --diff-filter=D "\$\{tag\}\^1" "\$tag" -- \.changeset/);
   assert.match(run, /\^\\\.changeset\/\[\^\/\]\+\\\.md\$/, "the path rule is checked before anything is deleted");

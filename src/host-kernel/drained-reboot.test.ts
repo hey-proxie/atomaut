@@ -30,7 +30,7 @@ const heldOf = async (dependencies: Parameters<typeof drainedReboot>[0]) => {
 describe("the drained reboot: defer when busy, reboot once when idle", () => {
   test("an idle host with the note true calls the reboot EXACTLY ONCE, and stops and starts no unit", async () => {
     const rig = host();
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "rebooted");
     assert.deepEqual(sudoCalls(rig.calls), [[...REBOOT_ARGV]]);
     assert.deepEqual(unitStateCalls(rig.calls), []);
@@ -40,7 +40,7 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
 
   test("a seat mid-turn defers: the deferral is said, and no reboot is called", async () => {
     const rig = host({ agents: [{ label: "ceo", status: "idle" }, { label: "worker-9", status: "working" }] });
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "deferred");
     assert.deepEqual(result.held, ["seat worker-9 is mid-turn"]);
     assert.equal(sudoCalls(rig.calls).length, 0);
@@ -51,7 +51,7 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
 
   test("a running host job defers the same way", async () => {
     const rig = host({ jobs: "a11ign-tmp-prune.service loaded activating start start a11ign: remove old test fixtures\n" });
-    const { outcome, held } = await drainedReboot((rig.deps as any));
+    const { outcome, held } = await drainedReboot(rig.deps);
     assert.equal(outcome, "deferred");
     assert.deepEqual(held, ["host job a11ign-tmp-prune.service is running"]);
     assert.equal(sudoCalls(rig.calls).length, 0);
@@ -60,19 +60,19 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   test("the scheduled reboot's OWN service, which shows as `activating` while it runs, does not hold its own reboot (#4053); another job still does", async () => {
     const own = `${REBOOT_SERVICE} loaded activating start start a11ign: reboot onto a newer installed kernel\n`;
     const rig = host({ jobs: own });
-    assert.equal((await outcomeOf((rig.deps as any))), "rebooted");
+    assert.equal((await outcomeOf(rig.deps)), "rebooted");
     const other = host({ jobs: `${own}a11ign-tmp-prune.service loaded activating start start x\n` });
-    assert.deepEqual((await heldOf((other.deps as any))), ["host job a11ign-tmp-prune.service is running"]);
+    assert.deepEqual((await heldOf(other.deps)), ["host job a11ign-tmp-prune.service is running"]);
   });
 
   test("HEY-320: the compile cache janitor's run, which is safe to stop, holds no reboot", async () => {
     const rig = host({ jobs: "a11ign-compile-cache-prune.service loaded activating start start a11ign: keep Node's compile cache within its limit\n" });
-    assert.equal((await outcomeOf((rig.deps as any))), "rebooted");
+    assert.equal((await outcomeOf(rig.deps)), "rebooted");
   });
 
   test("a herdr that cannot be asked HOLDS the reboot: unknown is not idle", async () => {
     const rig = host({ agents: null });
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "deferred");
     assert.match(String(result.held?.[0]), /^NOT READ: herdr/);
     assert.equal(sudoCalls(rig.calls).length, 0);
@@ -84,7 +84,7 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   test("a busy seat that goes idle inside the bound lets the reboot through (the wait waits)", async () => {
     let polls = 0;
     const rig = host({ agents: () => [{ label: "worker-9", status: ++polls < 3 ? "working" : "idle" }] });
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "rebooted");
     assert.equal(rig.clock.t - NOW, 2 * DRAIN_POLL_MS);
     assert.equal(sudoCalls(rig.calls).length, 1);
@@ -92,29 +92,29 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
 
   test("the seat that runs the reboot is ignored when it names itself, and only then", async () => {
     const working = [{ label: "worker-4046", status: "working" }];
-    assert.equal((await outcomeOf((host({ agents: working, ignoreSeats: ["worker-4046"] }).deps as any))), "rebooted");
-    assert.equal((await outcomeOf((host({ agents: working }).deps as any))), "deferred");
+    assert.equal((await outcomeOf(host({ agents: working, ignoreSeats: ["worker-4046"] }).deps)), "rebooted");
+    assert.equal((await outcomeOf(host({ agents: working }).deps)), "deferred");
   });
 
   test("no note, no reboot, nothing run; an unreadable kernel is `not-read` and reboots nothing", async () => {
     const rig = host({ running: "7.0.0-38-generic" });
-    assert.equal((await outcomeOf((rig.deps as any))), "not-needed");
+    assert.equal((await outcomeOf(rig.deps)), "not-needed");
     assert.equal(rig.calls.length, 0);
     const blind = host({ boot: [] });
-    assert.equal((await outcomeOf((blind.deps as any))), "not-read");
+    assert.equal((await outcomeOf(blind.deps)), "not-read");
     assert.equal(blind.calls.length, 0);
   });
 
   test("an org host whose units cannot be stopped still reboots: the drain asks systemd to stop nothing", async () => {
     const rig = host({ facts: ORG, failStop: true });
-    assert.equal((await outcomeOf((rig.deps as any))), "rebooted");
+    assert.equal((await outcomeOf(rig.deps)), "rebooted");
     assert.equal(sudoCalls(rig.calls).length, 1);
   });
 
   test("a reboot command that fails puts the record back", async () => {
     const before = { at: NOW - 3 * 24 * HOUR, from: "7.0.0-30-generic", to: "7.0.0-34-generic", readBackAt: NOW - 2 * 24 * HOUR };
     const rig = host({ failReboot: true, record: before });
-    const result = await drainedReboot((rig.deps as any));
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "reboot-failed");
     assert.deepEqual(rig.stored.record, before);
   });
@@ -128,23 +128,23 @@ describe("HEY-344: the units carry the host's own prefix", () => {
       const facts: RebootHost = { prefix, mode: "org", servesTickets: false };
       const own = `${prefix}kernel-reboot.service loaded activating start start x\n${prefix}compile-cache-prune.service loaded activating start start x\n`;
       const rig = host({ facts, jobs: own, failReboot: true });
-      assert.equal((await outcomeOf(rig.deps as any)), "reboot-failed", "its own reboot service and the janitor held nothing");
+      assert.equal((await outcomeOf(rig.deps)), "reboot-failed", "its own reboot service and the janitor held nothing");
       assert.deepEqual(listed(rig.calls), [`${prefix}*.service`, "atomaut-auto-update.service"], "the tool's updater holds whatever the prefix");
       const other = host({ facts, jobs: `${own}${prefix}tmp-prune.service loaded activating start start x\n` });
-      assert.deepEqual((await heldOf(other.deps as any)), [`host job ${prefix}tmp-prune.service is running`]);
+      assert.deepEqual((await heldOf(other.deps)), [`host job ${prefix}tmp-prune.service is running`]);
     });
   }
 
   test("a unit systemd is about to restart does not hold; one that is starting does", async () => {
     const failing = host({ jobs: "a11ign-x.service loaded activating auto-restart x\n" });
-    assert.equal((await outcomeOf(failing.deps as any)), "rebooted");
+    assert.equal((await outcomeOf(failing.deps)), "rebooted");
     const starting = host({ jobs: "a11ign-x.service loaded activating start x\n" });
-    assert.deepEqual((await heldOf(starting.deps as any)), ["host job a11ign-x.service is running"]);
+    assert.deepEqual((await heldOf(starting.deps)), ["host job a11ign-x.service is running"]);
   });
 
   test("facts that cannot be read are `not-read`: nothing is stopped, held or rebooted", async () => {
     const rig = host({ facts: () => { throw new Error("units.prefix is missing"); } });
-    const result = await drainedReboot(rig.deps as any);
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "not-read");
     assert.match(rebootReport(result), /unit prefix and mode: units\.prefix is missing/);
     assert.deepEqual([rig.calls, rig.holds], [[], []]);
@@ -167,7 +167,7 @@ describe("HEY-344: the units carry the host's own prefix", () => {
 describe("HEY-344: a host that serves tickets", () => {
   test("in tickets mode an idle board reboots once, after two clear readings, and no call names the tick", async () => {
     const rig = host({ facts: TICKETS, agents: null });
-    const result = await drainedReboot(rig.deps as any);
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "rebooted", "the org session, which this host does not have, was not asked");
     assert.equal(sudoCalls(rig.calls).length, 1);
     assert.deepEqual(unitStateCalls(rig.calls), []);
@@ -179,7 +179,7 @@ describe("HEY-344: a host that serves tickets", () => {
 
   test("a live run defers, is named by its key, and the board's starts are released", async () => {
     const rig = host({ facts: TICKETS, tickets: idleReads({ queue: () => liveQueue("HEY-9") }) });
-    const result = await drainedReboot(rig.deps as any);
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "deferred");
     assert.deepEqual(result.held, ["live run HEY-9 (running)"]);
     assert.equal(sudoCalls(rig.calls).length, 0);
@@ -195,7 +195,7 @@ describe("HEY-344: a host that serves tickets", () => {
   ] as const) {
     test(`${what} defers`, async () => {
       const rig = host({ facts: TICKETS, tickets: idleReads(over) });
-      const result = await drainedReboot(rig.deps as any);
+      const result = await drainedReboot(rig.deps);
       assert.deepEqual([result.outcome, result.held], ["deferred", [held]]);
     });
   }
@@ -203,7 +203,7 @@ describe("HEY-344: a host that serves tickets", () => {
   test("a run that appears between the first and the second clear reading prevents the reboot", async () => {
     let reads = 0;
     const rig = host({ facts: TICKETS, tickets: idleReads({ queue: () => (++reads === 1 ? emptyQueue(3) : liveQueue("HEY-9")) }) });
-    assert.equal((await outcomeOf(rig.deps as any)), "deferred");
+    assert.equal((await outcomeOf(rig.deps)), "deferred");
     assert.equal(sudoCalls(rig.calls).length, 0);
   });
 
@@ -211,14 +211,14 @@ describe("HEY-344: a host that serves tickets", () => {
     const rig = host({ facts: TICKETS });
     const busy = rig.deps.ticketHolds;
     rig.deps.ticketHolds = (ignored) => (rig.clock.t - NOW < DRAIN_BOUND_MS ? ["live run HEY-9 (running)"] : busy(ignored));
-    const result = await drainedReboot(rig.deps as any);
+    const result = await drainedReboot(rig.deps);
     assert.deepEqual([result.outcome, result.held], ["deferred", ["idle for one reading only when the drain bound ended"]]);
   });
 
   test("an org host that serves tickets is held by a seat and by a run, and its starts are released", async () => {
     const facts: RebootHost = { ...ORG, servesTickets: true };
     const rig = host({ facts, agents: [{ label: "worker-9", status: "working" }], tickets: idleReads({ queue: () => liveQueue("HEY-9") }) });
-    const result = await drainedReboot(rig.deps as any);
+    const result = await drainedReboot(rig.deps);
     assert.deepEqual(result.held, ["seat worker-9 is mid-turn", "live run HEY-9 (running)"]);
     assert.equal(rig.holds.at(-1), "released");
     assert.match(rebootReport(result), /DEFERRED, the board's starts are released\./);
@@ -226,7 +226,7 @@ describe("HEY-344: a host that serves tickets", () => {
 
   test("a hold that cannot be written gives `starts-not-held`, with no reboot", async () => {
     const rig = host({ facts: { ...ORG, servesTickets: true }, failHold: true });
-    const result = await drainedReboot(rig.deps as any);
+    const result = await drainedReboot(rig.deps);
     assert.equal(result.outcome, "starts-not-held");
     assert.equal(sudoCalls(rig.calls).length, 0);
     assert.match(rebootReport(result), /starts could not be held \(EROFS\)/);
@@ -234,11 +234,11 @@ describe("HEY-344: a host that serves tickets", () => {
 
   test("a failed reboot command releases the board's starts, and so does a drain that throws", async () => {
     const failed = host({ facts: TICKETS, failReboot: true });
-    assert.equal((await outcomeOf(failed.deps as any)), "reboot-failed");
+    assert.equal((await outcomeOf(failed.deps)), "reboot-failed");
     assert.equal(failed.holds.at(-1), "released");
     const thrown = host({ facts: TICKETS });
     thrown.deps.sleep = async () => { throw new Error("interrupted"); };
-    await assert.rejects(drainedReboot(thrown.deps as any), /interrupted/);
+    await assert.rejects(drainedReboot(thrown.deps), /interrupted/);
     assert.equal(thrown.holds.at(-1), "released");
   });
 
@@ -246,13 +246,13 @@ describe("HEY-344: a host that serves tickets", () => {
     const rig = host({ facts: TICKETS });
     rig.deps.sleep = async () => { throw new Error("interrupted"); };
     rig.deps.hold.clear = () => { throw new Error("EACCES"); };
-    await assert.rejects(drainedReboot(rig.deps as any), /interrupted.*THE BOARD'S STARTS ARE STILL HELD/);
+    await assert.rejects(drainedReboot(rig.deps), /interrupted.*THE BOARD'S STARTS ARE STILL HELD/);
   });
 
   test("a hold that cannot be removed is said, and not claimed as released", async () => {
     const rig = host({ facts: TICKETS, failReboot: true });
     rig.deps.hold.clear = () => { throw new Error("EACCES"); };
-    const report = rebootReport(await drainedReboot(rig.deps as any));
+    const report = rebootReport(await drainedReboot(rig.deps));
     assert.match(report, /THE BOARD'S STARTS ARE STILL HELD/);
     assert.doesNotMatch(report, /are released/);
   });
@@ -261,7 +261,7 @@ describe("HEY-344: a host that serves tickets", () => {
 describe("HEY-378: the words", () => {
   test("an overdue report is one line, and its first 200 characters hold the release, the date and the first holder", async () => {
     const busy = Array.from({ length: 20 }, (_, i) => ({ label: `worker-${i}`, status: "working" }));
-    const result = await drainedReboot(host({ agents: busy }).deps as any);
+    const result = await drainedReboot(host({ agents: busy }).deps);
     const report = rebootReport(result, { overdueSince: NOW });
     assert.doesNotMatch(report, /\n/);
     assert.match(report.slice(0, 200), /^kernel: reboot to 7\.0\.0-38-generic DEFERRED since 2026-10-08, held by: seat worker-0 is mid-turn/);
@@ -276,7 +276,7 @@ describe("HEY-378: the words", () => {
 
 async function recordedFlowCalls(over: Parameters<typeof host>[0]) {
   const rig = host(over);
-  await drainedReboot((rig.deps as any));
+  await drainedReboot(rig.deps);
   return rig.calls;
 }
 

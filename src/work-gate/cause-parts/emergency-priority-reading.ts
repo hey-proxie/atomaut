@@ -4,7 +4,9 @@
  */
 import { readFileSync } from "node:fs";
 
+import type { RawWaitRow } from "../../holds/wait-condition.types.ts";
 import { hostConfigPath } from "../../host/host-config.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
@@ -45,8 +47,8 @@ const sayEmergency = (line: string) => process.stderr.write(`emergency-priority:
 export function readEmergencyPriorityOption(path: string = hostConfigPath()): EmergencyPriorityOption {
   try {
     return parseEmergencyPriorityOption(readFileSync(path, "utf8"));
-  } catch (error: any) {
-    if (error?.code !== "ENOENT") sayEmergency(`the host declaration could not be read (${String(error?.message ?? error).split("\n", 1)[0]}); the option is OFF`);
+  } catch (error) {
+    if (thrownFields(error).code !== "ENOENT") sayEmergency(`the host declaration could not be read (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}); the option is OFF`);
     return EMERGENCY_PRIORITY_OFF;
   }
 }
@@ -69,8 +71,8 @@ export function parseEmergencyPriorityOption(text: string): EmergencyPriorityOpt
 function emergencyBlockOf(text: string): EmergencyBlockReading {
   try {
     return { block: JSON.parse(text)?.emergencyPriority, error: null };
-  } catch (error: any) {
-    return { block: undefined, error: String(error?.message ?? error).split("\n", 1)[0] };
+  } catch (error) {
+    return { block: undefined, error: String(thrownFields(error).message ?? error).split("\n", 1)[0] };
   }
 }
 
@@ -99,7 +101,7 @@ function listOf(block: Record<string, unknown>, key: "setters" | "incidentKeys",
  * @param option the emergency option read from the host declaration
  * @param run runs a tracker command and returns its text
  */
-export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOption, run: GhRun = defaultRun): EmergencyReading {
+export function readEmergencyPriority(rows: RawWaitRow[], option: EmergencyPriorityOption, run: GhRun = defaultRun): EmergencyReading {
   const reading: EmergencyReading = { emergencyRows: new Set(), honoured: [], ignored: [], expired: [], unread: [] };
   if (!option.enabled) return reading;
   const labelled = rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL));
@@ -118,11 +120,11 @@ export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOpti
  * @param option the emergency option
  * @param run runs a tracker command and returns its text
  */
-function verdictOrUnread(row: any, option: EmergencyPriorityOption, run: GhRun): EmergencyVerdict | null {
+function verdictOrUnread(row: RawWaitRow, option: EmergencyPriorityOption, run: GhRun): EmergencyVerdict | null {
   try {
     return emergencyVerdict(row, option, run);
-  } catch (error: any) {
-    sayEmergency(`could not read #${row.number} or its incident (${String(error?.message ?? error).split("\n", 1)[0]}); its \`${EMERGENCY_PRIORITY_LABEL}\` is NOT honoured this tick, and NOT removed`);
+  } catch (error) {
+    sayEmergency(`could not read #${row.number} or its incident (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}); its \`${EMERGENCY_PRIORITY_LABEL}\` is NOT honoured this tick, and NOT removed`);
     return null;
   }
 }
@@ -141,7 +143,7 @@ function recordVerdict(reading: EmergencyReading, verdict: EmergencyVerdict): vo
  * @param option the emergency option
  * @param run runs a tracker command and returns its text
  */
-function emergencyVerdict(row: any, option: EmergencyPriorityOption, run: GhRun): EmergencyVerdict {
+function emergencyVerdict(row: RawWaitRow, option: EmergencyPriorityOption, run: GhRun): EmergencyVerdict {
   const number = Number(row.number);
   const actor = newestLabeller(number, run, EMERGENCY_PRIORITY_LABEL);
   if (actor === null || !option.setters.includes(actor)) {

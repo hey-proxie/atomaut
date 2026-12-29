@@ -274,7 +274,7 @@ async function postThroughMessenger({ delivery, key, text, now }: PostThroughMes
   const decisions = await messenger.tick([{ key, kind: POST_KIND, severity: "info", firstSeenAt: now, text }]);
   const action = decisions.find((decision) => decision.key === key)?.action ?? "none";
   if (action === "duplicate") return { posted: false, why: "already-posted" };
-  const line = ledger.read().findLast((entry: Record<string, any>) => entry.key === key && entry.status === "sent") as Record<string, any> | undefined;
+  const line = ledger.read().findLast((entry) => entry.key === key && entry.status === "sent");
   if (action !== "sent" || line === undefined) return { posted: false, why: "not-sent", detail: action };
   const isToChannel = line.audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= 2;
   return { posted: true, destination: isToChannel ? "channel" : "chairman-chat", ref: String(line.providerMessageId), key, text };

@@ -3,6 +3,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
+import { thrownFields } from "../lib/thrown.ts";
 import { DECLARED_STATES } from "./declaration-shapes.ts";
 import type { DeclarationFileArguments, DeclarationsOnDisk, ListedDirectory } from "./declaration-store.types.ts";
 import type { Declaration } from "./index.types.ts";
@@ -38,8 +39,8 @@ export function readDeclarations(directory: string): DeclarationsOnDisk | null {
 function listDirectory(directory: string): ListedDirectory {
   try {
     return { names: readdirSync(directory) };
-  } catch (error: any) {
-    return error?.code === "ENOENT" ? { absent: true } : null;
+  } catch (error) {
+    return thrownFields(error).code === "ENOENT" ? { absent: true } : null;
   }
 }
 

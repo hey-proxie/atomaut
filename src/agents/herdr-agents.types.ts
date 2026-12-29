@@ -72,3 +72,6 @@ export type PaneReadFaults = { gone: string[]; broken: string[] };
 
 /** A test's answer to a call that takes no arguments and returns herdr's text. */
 export type StringAnswer = () => string;
+
+/** What herdr answers to `workspace create`, as far as the new pane and workspace are read from it. */
+export type WorkspaceCreated = { result?: { root_pane?: { pane_id?: unknown }; workspace?: { workspace_id?: unknown } } };

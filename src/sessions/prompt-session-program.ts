@@ -5,6 +5,7 @@ import { herdrRun, ORG_SESSION, readAgents } from "../agents/herdr-agents.ts";
 import type { SessionOption } from "../agents/herdr-agents.types.ts";
 import { attempt } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { recordDirectDelivery, recordOrder } from "../prompt-session/order-records.ts";
 import { deepQueueRefusal, NOT_QUEUED_PREFIX, queueDepth, queueDepthNote } from "../prompt-session/queue-depth-refusals.ts";
 import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
@@ -309,7 +310,7 @@ function writeQueued({ label, text, why, path, sender, decision, fyi }: WriteQue
     return { entry: queueHandoff(path, { session: label, prompt: attributed(text, sender), decision, fyi }) };
   } catch (error) {
     process.stderr.write(`NOT PROMPTED, AND NOT QUEUED: ${why}; and the queue at ${path} could not be `
-      + `written (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)}). `
+      + `written (${String(thrownFields(error).message ?? error).split("\n", 1)[0].slice(0, 120)}). `
       + "THIS ORDER IS LOST -- nothing else holds a copy. Send it again.\n");
     return { code: EXIT.REFUSED };
   }

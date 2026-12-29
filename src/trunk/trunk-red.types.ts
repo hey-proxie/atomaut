@@ -9,9 +9,7 @@ export type TrunkSource = { repo: string, repoKey: string, workflow: string, tes
 export type VerdictRun = { id: number; head_sha: string; conclusion: string; html_url: string; event?: string; };
 
 /** The body of a runs read: its workflow runs, or nothing. */
-export type VerdictRunPayload = {
-    workflow_runs?: {
-        id: number; head_sha: string; status: string; conclusion: string | null;
-        html_url: string; created_at: string; event?: string;
-    }[];
-} | null;
+export type VerdictRunPayload = { workflow_runs?: RunRow[] } | null;
+
+/** One workflow run as the runs read lists it. */
+export type RunRow = { id: number; head_sha: string; status: string; conclusion: string | null; html_url: string; created_at: string; event?: string };

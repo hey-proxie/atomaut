@@ -3,6 +3,7 @@
  */
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { withoutNulls } from "../lib/received.ts";
+import type { SelectedRow } from "../plugins/contracts/code-host-rows/answer-shapes.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { ListedIssue, ListedPage } from "../plugins/contracts/code-host-rows-audit.types.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
@@ -318,7 +319,7 @@ function labelNamesOf(number: number, labels: unknown[]): string[] {
  * @param given.label the label the rows carry
  * @param given.select the GraphQL selection of each row
  */
-export function readLabelledRows({ what, label, select }: LabelledRowsRead): any[] {
+export function readLabelledRows({ what, label, select }: LabelledRowsRead): SelectedRow[] {
   try {
     return readRowsByLabel({ label, state: "OPEN", select, repo: trackerRepository(), run: ghRun() });
   } catch (error) {

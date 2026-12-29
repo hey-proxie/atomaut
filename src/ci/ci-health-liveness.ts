@@ -9,9 +9,7 @@ import { READY_LABEL } from "../claims/claim-labels.ts";
 import { homeHostConfig, primarySettingsOf } from "../host/host-config.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
-import type {
-  Attempt, Declared, DeclaredTracker, DeclaredTrackers, HealthOrder, LivenessFacts, NoRunCase, Reading, ReadThunk, RepositoryReading, Run, RunCase, Slot,
-} from "./ci-health-liveness.types.ts";
+import type { Attempt, Declared, DeclaredTracker, DeclaredTrackers, HealthOrder, LivenessFacts, NamedTracker, NoRunCase, ProjectText, Reading, ReadThunk, RepositoryReading, Run, RunCase, Slot, UncheckedTracker } from "./ci-health-liveness.types.ts";
 
 /**
  * CANNOT TELL is never reported as healthy: a rate limit must not read as "nothing to see here", and the gate raises no order for it, so the tick prints it instead.
@@ -100,22 +98,33 @@ function declarationAt(checkout: string): DeclaredTrackers {
   }
 }
 
+const isProjectText = (read: unknown): read is ProjectText => typeof read === "object" && read !== null;
+
 /**
  * The project's declaration of WHICH workflow and WHICH issue, beside `units.traceWeeklyIssue`'s own: `units.ciHealthWorkflow` and
  * `units.ciHealthIssue`, looked for in the repository of EVERY declared tracker, each answering for itself. An absent or malformed declaration is a reason, never a default.
  * @param text the project's `.agent-org/project.json`
  */
 export function declarationFrom(text: string): DeclaredTrackers {
-  const parsed: any = parseJsonOrUndefined(text);
+  const parsed = projectTextIn(text);
   if (parsed === undefined) return { refusal: "the project declaration (it is not valid JSON)" };
-  const trackers: any[] = Array.isArray(parsed?.tracker) ? parsed.tracker : [];
-  const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = parsed?.units ?? {};
-  if (trackers.length === 0 || trackers.some((tracker) => typeof tracker?.repo !== "string" || tracker.repo === "")) {
+  const trackers = Array.isArray(parsed.tracker) ? parsed.tracker : [];
+  const { ciHealthWorkflow: workflow, ciHealthIssue: issue } = parsed.units ?? {};
+  if (trackers.length === 0 || !trackers.every(isNamedTracker)) {
     return { refusal: "the project declaration (it does not declare a `repo` for every entry of `tracker`)" };
   }
   if (typeof workflow !== "string" || workflow === "") return { refusal: "the project declaration (it does not declare units.ciHealthWorkflow, the workflow file name)" };
-  if (!Number.isSafeInteger(issue) || issue <= 0) return { refusal: "the project declaration (it does not declare units.ciHealthIssue, the report issue as a positive integer)" };
+  if (typeof issue !== "number" || !Number.isSafeInteger(issue) || issue <= 0) return { refusal: "the project declaration (it does not declare units.ciHealthIssue, the report issue as a positive integer)" };
   return { declared: trackers.map((tracker) => ({ key: typeof tracker.key === "string" ? tracker.key : "", repo: tracker.repo, workflow, issue })) };
+}
+
+const isNamedTracker = (tracker: UncheckedTracker | null): tracker is NamedTracker => typeof tracker?.repo === "string" && tracker.repo !== "";
+
+/** The declaration's `text` as parsed, or `undefined` when it is not JSON. A value that is no object declares nothing. */
+function projectTextIn(text: string): ProjectText | undefined {
+  const read = parseJsonOrUndefined(text);
+  if (read === undefined) return undefined;
+  return isProjectText(read) ? read : {};
 }
 
 function parseJsonOrUndefined(text: string): unknown {

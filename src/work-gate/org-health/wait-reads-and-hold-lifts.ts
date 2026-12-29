@@ -7,7 +7,7 @@ import { REPO } from "../../project/project-identity.ts";
 import type { GhRun } from "../index.types.ts";
 import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
-import type { WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
+import type { RawRef,WaitRefLocation } from "./wait-reads-and-hold-lifts.types.ts";
 
 /**
  * ONE REFERENCED ITEM'S STATE, or `null` when it could not be read: NEVER "closed" -- a refused read says nothing about the item.
@@ -29,8 +29,8 @@ export function readWaitRef(ref: WaitRefLocation, run: GhRun = defaultRun) {
  * REQUEST's issue record only, and it is what tells a merge from a close.
  * @param raw the item's record as `gh api` returns it
  */
-export function refFactOf(raw: any): RefFact | null {
-  const labels = (raw?.labels ?? []).map((label: any) => String(label?.name ?? label));
+export function refFactOf(raw: RawRef | null): RefFact | null {
+  const labels = (raw?.labels ?? []).map((label) => String((typeof label === "string" ? undefined : label?.name) ?? label));
   const changedAt = epochOrNull(raw?.updated_at);
   if (raw?.state === "open") return { state: "open", labels, resolvedAt: null, changedAt };
   if (raw?.state !== "closed") return null;

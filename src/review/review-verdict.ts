@@ -1,4 +1,4 @@
-import type { CommentVerdict, OpenerFields } from "./review-verdict.types.ts";
+import type { CommentVerdict, OpenerFields, PatchedPull } from "./review-verdict.types.ts";
 
 /**
  * #1245: READ A REVIEW VERDICT, IN ONE PLACE.
@@ -168,7 +168,7 @@ function firstCapture(line: string, patterns: RegExp[]): string | null {
  *
  * @param pr @returns {string[]}
  */
-export function equivalentHeads(pr: any): string[] {
+export function equivalentHeads(pr: PatchedPull): string[] {
   const head = String(pr?.headRefOid ?? "");
   if (head === "") return [];
   const ids = pr?.patchIds ?? {};

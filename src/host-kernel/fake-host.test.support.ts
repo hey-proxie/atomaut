@@ -135,7 +135,7 @@ function hostStored(over: HostOptions): HostStored {
 
 function hostReads(over: HostOptions) {
   const idle = [{ label: "ceo", status: "idle" }, { label: "worker-1", status: "done" }, { label: "pm", status: "blocked" }];
-  const agents = "agents" in over ? over.agents : idle;
+  const agents = over.agents === undefined ? idle : over.agents;
   const facts = over.facts ?? ORG;
   return {
     host: typeof facts === "function" ? facts : () => facts,

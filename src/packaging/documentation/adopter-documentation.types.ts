@@ -1,8 +1,10 @@
-/** A stand-in for a fake or a declaration the tests build by hand, past the types the code under test declares. */
-export type Untyped = any;
+import type { Repository } from "../../dora/index.types.ts";
+
+/** A `dora` entry as these cases build it: the reading's repository, with the documents it declares for an adopter. */
+export type DocumentedRepository = Repository & { adopterDocs?: string[] };
 
 /** Counts a repository's merged change as the DORA reading does: 1 when the change is counted, 0 when it is not. */
-export type ReleaseCounter = (repository: Untyped, paths: string[]) => number;
+export type ReleaseCounter = (repository: DocumentedRepository, paths: string[]) => number;
 
 /** The repository and the counter one docs-only release assertion reads. */
-export type ReleaseCase = { repo: Untyped; countedFor: ReleaseCounter };
+export type ReleaseCase = { repo: DocumentedRepository; countedFor: ReleaseCounter };

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS, rowLabelsFromEnvironment, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import type { ClosedRow } from "../acceptance-commands/acceptance-report-and-closure.types.ts";
 import { connectionOf, readsRowsByLabel } from "../packaging/row-state/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -61,10 +62,10 @@ function assertMalformedRefused(line: string): void {
  * @param body the pull request body to open
  * @param dependencies the readers `pr-open` is given, the row labels reader by default
  */
-function openPr(body: any, dependencies?: Partial<OpenPrReaders>) {
-  const sent: any[] = [];
-  const error: any[] = [];
-  const out: any[] = [];
+function openPr(body: string, dependencies?: Partial<OpenPrReaders>) {
+  const sent: string[][] = [];
+  const error: string[] = [];
+  const out: string[] = [];
   const code = prOpen({ argv: ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], dependencies: {
     run: (a) => { sent.push(a); }, git: gitAddingAcceptance, readFile: () => body, prHead: () => ({ ref: "x", oid: "x" }),
     runAcceptance: () => 0, runMutation: () => 0, owner: () => "ceo", out: (line) => { out.push(line); }, err: (line) => { error.push(line); },
@@ -78,7 +79,7 @@ function openPr(body: any, dependencies?: Partial<OpenPrReaders>) {
  * @param body the pull request body the acceptance job reads
  * @param labelsOf reads a row's labels from its repository and number
  */
-const ciParse = (body: any, labelsOf = (row: any) => rowLabels(row.number, row.repo ?? "a11ign/a11ign")) =>
+const ciParse = (body: string, labelsOf = (row: ClosedRow) => rowLabels(row.number, row.repo ?? "a11ign/a11ign")) =>
   runCiBodyReports({ body, run: () => 0, diff: { ok: true, files: [ACCEPTANCE_FILE], added: [ACCEPTANCE_FILE] }, readFile: () => body, rowLabels: labelsOf }, CI_BODY_REPORTS.filter((r) => r.name === "class"));
 
 test("the parser reads both shapes and keeps what it cannot read (positive control for every refusal below)", () => {
@@ -142,7 +143,7 @@ test("a refused label read is UNKNOWN with a message and never a pass; a half-an
 });
 
 test("no reader at all is printed as NOT CHECKED, and a well-formed line passes without a label read", () => {
-  const unwired = openPr(bodyWith(), ({} as any));
+  const unwired = openPr(bodyWith(), {});
   assert.equal(unwired.code, 0, "the test deps of every other pr-open caller wire no reader");
   assert.match(unwired.said, /CLASS: NOT CHECKED -- no reader of #4107's labels here/);
   let reads = 0;
@@ -195,9 +196,9 @@ const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
  * @param given the options of the filing
  * @param given.labelsOnRow the labels the filed row reads back with, or `null` for the default set
  */
-function fileWith(extra: any, { labelsOnRow = null as string[] | null } = {}) {
-  const created: any[] = [];
-  const ensured: any[] = [];
+function fileWith(extra: string[], { labelsOnRow = null as string[] | null } = {}) {
+  const created: string[] = [];
+  const ensured: string[] = [];
   const said: string[] = [];
   const isWithKind = extra.length > 0;
   const restoreOutput = arrangeFiling(said);

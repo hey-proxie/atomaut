@@ -54,3 +54,12 @@ export type NamedPr = { number: number; repo?: string; };
 
 /** A pull request whose file list cannot be compared: its number, its files, the count GitHub reports, and its repository. */
 export type IncomparablePr = { number: number; files: string[]; changedFiles: number; repo?: string; };
+
+/** An open row as the claimed-row reservation reads it: its number, labels, body and the rows blocking it. */
+export type RegionRow = LooselyLabelled & { number?: unknown; body?: unknown; blockedBy?: { nodes?: { number?: unknown }[] } };
+
+/** Anything with labels, each a name or an object naming it, as the code host answers them. */
+export type LooselyLabelled = { labels?: readonly unknown[] };
+
+/** A label given as an object with its name. */
+export type NamedLabel = { name: unknown };

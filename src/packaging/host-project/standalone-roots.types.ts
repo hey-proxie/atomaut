@@ -6,8 +6,11 @@ export type InTree = { repository: string; snapshotDirectory: string };
 
 /** One module's root-derived value. `load` imports the module by a literal path, so a test runner gives the one instance a stand-in reaches; `read` is given the module imported; the end-to-end file prints it into a child, so it names nothing outside itself. */
 export type Module = {
-  name: string; file: string; load: () => Promise<unknown>; read: (loaded: any) => unknown; expectedInFixture: (checkout: string) => unknown; expectedInTree: (tree: InTree) => unknown;
+  name: string; file: string; load: () => Promise<unknown>; read(loaded: unknown): unknown; expectedInFixture: (checkout: string) => unknown; expectedInTree: (tree: InTree) => unknown;
 };
+
+/** A {@link Module} as it is written, where `read` is given the type `load` answers. */
+export type TypedModule<Loaded> = Omit<Module, "load" | "read"> & { load: () => Promise<Loaded>; read: (loaded: Loaded) => unknown };
 
 /** The part of a host file that says where its projects are. */
 export type HostProjects = { primary: string; projects: { id: string; checkout: string }[] };

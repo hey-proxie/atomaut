@@ -8,6 +8,7 @@ import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-led
 import { present } from "../lib/present.ts";
 import { forgetActivation, seeded as seededIn } from "../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
 import type { Seed } from "../plugins/fakes/pulls/approved-unqueued-world.types.ts";
+import { seenOf } from "./approved-unqueued.test.support.ts";
 import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
 import {
   approvalToQueueMinutes, APPROVED_UNQUEUED_KIND, approvedSince, countOf, incidentEvents, isFailingCheck, listingOf, MERGED_WINDOW, P90_TARGET_MINUTES, p90Of, parseKey,
@@ -221,7 +222,7 @@ test("the first post of the day creates ONE comment, and files nothing for a fir
   const directory = scratch();
   const gh = seeded({ prs: [pr()], merged: [merged(1, { approvedMin: 200, queuedMin: 196 })] });
   const result = postApprovedUnqueued({ prs: [pr()], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
-  assert.deepEqual([result.posted, (result as any).how, (result as any).count, result.incidents], [true, "created", 1, 0]);
+  assert.deepEqual([result.posted, seenOf(result).how, seenOf(result).count, result.incidents], [true, "created", 1, 0]);
   assert.equal(gh.writes().length, 1);
   assert.deepEqual([gh.writes()[0].op, gh.writes()[0].request.row, gh.writes()[0].request.repo], ["postRowComment", READING_ROW, REPO]);
   assert.match(gh.comments()[0].body, /\| o\/home \| 4\.0 \| 1 of 1 \| within \|/);
@@ -235,15 +236,15 @@ test("a re-run edits the day's comment and does not duplicate it; the tick's own
   postApprovedUnqueued({ prs: [pr({ number: 1 })], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath });
   const before = gh.calls.length;
   const again = postApprovedUnqueued({ prs: [pr({ number: 1 })], repos: [REPO], repo: REPO, now: NOW + 2 * MIN, run: gh.run, logPath });
-  assert.deepEqual([again.posted, (again as any).why], [false, "already-posted"]);
+  assert.deepEqual([again.posted, seenOf(again).why], [false, "already-posted"]);
   assert.deepEqual(gh.calls.slice(before).map((call) => call.op), ["keyedCommentsOf"], "only the comments read: no pull request, arming or merged read");
   const refreshed = postApprovedUnqueued({ prs: [pr({ number: 1 }), pr({ number: 2 })], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath, refresh: true });
-  assert.deepEqual([refreshed.posted, (refreshed as any).how], [true, "edited"]);
+  assert.deepEqual([refreshed.posted, seenOf(refreshed).how], [true, "edited"]);
   assert.equal(gh.comments().length, 1, "one comment for the day");
   assert.match(gh.comments()[0].body, /count=2/);
   assert.equal(gh.writes().filter((call) => call.op === "postRowComment").length, 1);
   const same = postApprovedUnqueued({ prs: [pr({ number: 1 }), pr({ number: 2 })], repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath, refresh: true });
-  assert.deepEqual([same.posted, (same as any).why], [false, "unchanged"]);
+  assert.deepEqual([same.posted, seenOf(same).why], [false, "unchanged"]);
 });
 
 test("two consecutive days above 0 file ONE incident through the failure ledger, once however often it runs", () => {
@@ -271,7 +272,7 @@ test("a refused open-pull-request list posts nothing: not a 0", () => {
   const directory = scratch();
   const gh = seeded();
   const result = postApprovedUnqueued({ prs: null, repos: [REPO], repo: REPO, now: NOW, run: gh.run, logPath: join(directory, FAILURE_LEDGER_FILE) });
-  assert.deepEqual([result.posted, (result as any).why], [false, "unread"]);
+  assert.deepEqual([result.posted, seenOf(result).why], [false, "unread"]);
   assert.deepEqual(gh.writes(), []);
 });
 

@@ -1,3 +1,4 @@
+import type { ExecFileSyncOptions } from "node:child_process";
 import type { readFileSync } from "node:fs";
 
 /** One dependency the release declares that `node_modules` does not hold: the range wanted and the version found there (`null` when none). */
@@ -13,7 +14,10 @@ export type DependencyInstall =
 export type GitRun = (commandArguments: string[]) => string;
 
 /** Runs a file with its arguments and options, as `execFileSync` does. */
-export type CommandExec = (file: string, commandArguments: string[], options: object) => unknown;
+export type CommandExec = (file: string, commandArguments: string[], options: InstallSpawnOptions) => unknown;
+
+/** The options the install is spawned with: always the fresh tree it runs in. */
+export type InstallSpawnOptions = ExecFileSyncOptions & { cwd: string };
 
 /** Gives the pnpm command and its arguments for a list of pnpm arguments. */
 export type PnpmInvocation = (commandArguments: string[]) => { command: string; args: string[] };

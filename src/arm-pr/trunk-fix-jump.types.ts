@@ -1,3 +1,4 @@
+import type { RunRow } from "../trunk/trunk-red.types.ts";
 import type { Run } from "./code-host-reads.types.ts";
 import type { redStreak } from "./trunk-fix-policy.ts";
 import type { JumpResult } from "./trunk-fix-policy.types.ts";
@@ -24,10 +25,10 @@ export type FrontReading = { position?: unknown; };
 export type RedStreakInput = { repo: string; shas: string[]; run?: Run; error: (line: string) => void; };
 
 /** The input of one pass over the trunk runs' pages, which also collects the runs into `runs`. */
-export type RedStreakPagesInput = RedStreakInput & { runs: any[]; };
+export type RedStreakPagesInput = RedStreakInput & { runs: RunRow[]; };
 
 /** The repository, shas and runs a red streak is read from, without the failure line. */
-export type RedStreakRuns = { repo: string; shas: string[]; run?: Run; runs: any[]; };
+export type RedStreakRuns = { repo: string; shas: string[]; run?: Run; runs: RunRow[]; };
 
 /** One page of the trunk runs a red streak is read from. */
 export type RedStreakPage = RedStreakRuns & { page: number; };

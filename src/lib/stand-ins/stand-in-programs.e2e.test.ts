@@ -4,7 +4,8 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
 
-import type { Attempt, CallbackStart } from "./stand-in-programs.e2e.test.types.ts";
+import { thrownFields } from "../thrown.ts";
+import type { Attempt, CallbackStart, Outcome } from "./stand-in-programs.e2e.test.types.ts";
 import { answeringPrograms, standInForFile } from "./stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "./stand-in-programs.test.support.types.ts";
 
@@ -36,15 +37,19 @@ async function outcome(call: Attempt): Promise<unknown> {
   }
 }
 
+const NO_OUTCOME: Outcome = {};
+
+const isOutcome = (got: unknown): got is Outcome => typeof got === "object" && got !== null;
+
 /** The fields of a result or a thrown error that the product reads, taken from `got`. */
-function read(got: any) {
-  const { status, signal, code, killed, stdout, stderr, message, error } = got ?? {};
+function read(got: unknown) {
+  const { status, signal, code, killed, stdout, stderr, message, error } = isOutcome(got) ? got : NO_OUTCOME;
   return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error && { error: { code: error.code, message: error.message } }) };
 }
 
 /** What `start` hands its callback, as one value. */
 const calledBack = (start: CallbackStart) => () => new Promise((resolve) => {
-  start((error, stdout, stderr) => resolve({ code: (error as any)?.code, killed: (error as any)?.killed, message: (error as any)?.message, stdout, stderr }));
+  start((error, stdout, stderr) => resolve({ code: thrownFields(error).code, killed: thrownFields(error).killed, message: thrownFields(error).message, stdout, stderr }));
 });
 
 test("spawnSync: a failing exit with and without an encoding, a program that is not there, and one that outlives its time limit", async () => {

@@ -5,6 +5,7 @@ import { afterEach, test } from "node:test";
 import yaml from "yaml";
 
 import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
+import type { WorkflowFile } from "../../lib/workflow-file.types.ts";
 import { withMachineryFlag } from "../../org-health.ts";
 import { emptyCanaryState, machineryFlagOn, STANDARD_MACHINERY_SIGNALS } from "../../org-health/fleet-build-readings.ts";
 import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
@@ -25,15 +26,15 @@ test("the flag is registered, OFF when absent, and the signal is one the tick re
 
 test("ci.yml retries every install's fetches, with the count named in the comment, and no job overrides it", () => {
   const text = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const workflow = yaml.parse(text);
+  const workflow: WorkflowFile = yaml.parse(text);
   const retries = workflow.env?.npm_config_fetch_retries;
   assert.equal(typeof retries, "number");
-  assert.ok(retries > 2, "above npm's default of 2, or it changes nothing");
+  assert.ok(Number(retries) > 2, "above npm's default of 2, or it changes nothing");
   assert.match(text, new RegExp(String.raw`RETRIES A FAILED FETCH ${retries} TIMES \(agent-org#1647\)`), "the comment names the same count the setting holds");
-  for (const [name, job] of Object.entries<any>(workflow.jobs)) {
+  for (const [name, job] of Object.entries(workflow.jobs)) {
     assert.equal(job.env?.npm_config_fetch_retries, undefined, `job ${name} must not override the workflow's count`);
-    assert.deepEqual((job.steps ?? []).filter((step: any) => step.env?.npm_config_fetch_retries !== undefined), [], `a step of ${name} must not override it`);
+    assert.deepEqual((job.steps ?? []).filter((step) => step.env?.npm_config_fetch_retries !== undefined), [], `a step of ${name} must not override it`);
   }
-  const installs = Object.values<any>(workflow.jobs).flatMap((job) => job.steps ?? []).filter((step: any) => /\b(npm install|pnpm install|npx pnpm)/.test(String(step.run ?? "")));
+  const installs = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []).filter((step) => /\b(npm install|pnpm install|npx pnpm)/.test(String(step.run ?? "")));
   assert.ok(installs.length >= 4, "this must not pass by finding no install step to cover");
 });
