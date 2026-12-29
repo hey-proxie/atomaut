@@ -10,7 +10,7 @@ import type { KeptAnswer, Window } from "../auto-answers/record.types.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
 import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
-import { isOverruling } from "../pool/pool-answer.ts";
+import { isOverruling } from "../pool/pool-answer/answer-refusals.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEventKind } from "../queue/run-log.types.ts";
 import { runLastEvent } from "../stalls/detect.ts";

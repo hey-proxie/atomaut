@@ -9,7 +9,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost, type FakePull, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import { ANSWER_CHARS } from "../pool/pool-answer/answer-refusals.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
