@@ -49,7 +49,7 @@ export function judgedWithKept(judged: Judged | null, kept: readonly KeptBox[], 
  *
  * @param note the working note that declares the waits
  */
-export const shouldRead = (note: WorkingNote): boolean => {
+export const isWaitRead = (note: WorkingNote): boolean => {
   if (note.waits === undefined || (note.wakeTries ?? 0) >= MAX_WAKE_TRIES) return false;
   return note.repeat === true ? note.stalled !== true : note.woke === undefined;
 };
@@ -94,7 +94,7 @@ function startedPoll(commandArguments: Readonly<DuePollOptions>): StartedPoll | 
   const { polls, name, note, clock } = commandArguments;
   const { waits } = note;
   if (waits === undefined) return void polls.delete(name);
-  if (!shouldRead(note)) return undefined;
+  if (!isWaitRead(note)) return undefined;
   const poll = pollFor(polls, name, note);
   const now = clock();
   if (isPollNotDue(poll, now)) return undefined;

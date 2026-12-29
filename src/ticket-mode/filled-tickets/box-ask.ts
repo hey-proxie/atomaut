@@ -10,7 +10,7 @@ import { waitText } from "../wait-on/wait-text.ts";
 import { KEPT_KIND, waitKey } from "../wait-on/wait-types.ts";
 import { judgeWaits } from "../wait-on/wait-verdict.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
-import { judgedWithKept, shouldRead } from "../wait-on/wait-watch.ts";
+import { isWaitRead, judgedWithKept } from "../wait-on/wait-watch.ts";
 import type { BoxAsk, FilledJudging, IsFilled, IsJobOver } from "./give-way.types.ts";
 
 /**
@@ -34,7 +34,7 @@ export function pendingWaitsOf(entry: Entry): readonly Wait[] {
 }
 
 /** Whether `entry` runs and the board still reads its wait. */
-const isAsking = (entry: Entry): boolean => entry.phase === "running" && entry.working !== undefined && shouldRead(entry.working);
+const isAsking = (entry: Entry): boolean => entry.phase === "running" && entry.working !== undefined && isWaitRead(entry.working);
 
 /** What the wait `wait` of the run `who` asks of the boxes: the ones it names; any of them for a number, the whole fleet or a fleet job, which may take any; none for another wait. */
 function askOf(who: string, wait: Wait): readonly BoxAsk[] {

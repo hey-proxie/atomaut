@@ -13,6 +13,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B, until } from "./desk.test.support.ts";
+import type { Ask } from "./index.types.ts";
 import { isProcessLive, Jobserver, serviceOfProcess, unitOfProcess } from "./service.ts";
 import type { Alive, Host } from "./service.types.ts";
 import { jobserverSocket } from "./socket.ts";
@@ -314,15 +315,6 @@ test("HEY-467: a run's peak is learnt, and a second run of the same command unde
 });
 
 
-/** A jobserver over `host` that keeps each look handed to the limits, settling for 5 s. */
-function withLimits(host: Host) {
-  const looks: LimitsLook[] = [];
-  const jobserver = new Jobserver({ stateDir: socketStateDirectory(), keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs: 5000,
-    limits: async (look) => void looks.push(look) });
-  closedAfter(() => jobserver.close());
-  return { jobserver, looks };
-}
-
 test("HEY-477: once settled, a look hands the leases, the waiting asks and the sample to the limits", async () => {
   const host = { some: 0, scopes: {}, clock: 0 };
   const { jobserver, looks } = withLimits(host);
@@ -334,6 +326,34 @@ test("HEY-477: once settled, a look hands the leases, the waiting asks and the s
   host.clock = 5000;
   await jobserver.tick();
   assert.deepEqual(looks.map(({ leases, waiting, sample }) => [leases.length, waiting, sample.at]), [[0, 0, 5000]]);
+});
+
+/** How many asks the limits are told of while a second ask, for `wanted`, waits behind one of 4 jobs on 8 cores and 24 GB. */
+async function waitingToldOf(wanted: Pick<Ask, "jobs" | "memoryBytes">): Promise<number[]> {
+  const { jobserver, looks, stateDirectory } = withLimits({ some: 0, scopes: {}, clock: 0 }, 0);
+  await jobserver.start();
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  closedAfter(() => client.close());
+  await client.acquire({ pid: 1, name: "suite", jobs: 4, memoryBytes: 1024 ** 3 }, () => {});
+  void client.acquire({ pid: 2, name: "check", wait: true, ...wanted }, () => {}).catch(() => {});
+  await until(() => jobserver.waiting().length === 1);
+  await jobserver.tick();
+  return [jobserver.waiting().length, present(looks.at(-1), "the look handed to the limits").waiting];
+}
+
+/** A jobserver over `host` that keeps each look handed to the limits, settling for `settleMs`. */
+function withLimits(host: Host, settleMs = 5000) {
+  const looks: LimitsLook[] = [];
+  const stateDirectory = socketStateDirectory();
+  const jobserver = new Jobserver({ stateDir: stateDirectory, keys: keysOfQueue, log: () => {}, seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true, settleMs,
+    limits: async (look) => void looks.push(look) });
+  closedAfter(() => jobserver.close());
+  return { jobserver, looks, stateDirectory };
+}
+
+test("an ask short of memory is not told to the limits, so the free cores go to what runs; one short of cores is", async () => {
+  assert.deepEqual(await waitingToldOf({ jobs: 1, memoryBytes: 23 * 1024 ** 3 }), [1, 0]);
+  assert.deepEqual(await waitingToldOf({ jobs: 3, memoryBytes: 1024 ** 3 }), [1, 1]);
 });
 
 test("HEY-477: nothing is handed to the limits for a host that cannot be read", async () => {

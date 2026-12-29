@@ -31,7 +31,7 @@ function openReads() {
     open.push(entry);
     counted.most = Math.max(counted.most, open.length);
   });
-  const raw: FleetReads = { fleetJobStatus: (id) => hold(id), fleetLeases: () => hold("leases") };
+  const raw: FleetReads = { fleetJobStatus: (id) => hold(id), fleetLeases: () => hold("leases"), fleetTrial: (trialArguments) => hold(trialArguments.join(" ")) };
   return { raw, asked, open, most: () => counted.most };
 }
 
@@ -120,6 +120,7 @@ function failingReads(...failures: string[]) {
       return "answer";
     },
     fleetLeases: async () => "",
+    fleetTrial: async () => "",
   };
   const reads = sharedFleetReads(raw, async (ms) => { counted.pauses.push(ms); });
   return { reads, counted };
@@ -146,6 +147,19 @@ test("HEY-401: with no pause given, the retry really waits about a second", asyn
     if (at.length === 1) throw new Error(DROPPED);
     return "answer";
   };
-  assert.equal(await sharedFleetReads({ fleetJobStatus: read, fleetLeases: async () => "" }).fleetJobStatus("fj-1"), "answer");
+  assert.equal(await sharedFleetReads({ fleetJobStatus: read, fleetLeases: async () => "", fleetTrial: async () => "" }).fleetJobStatus("fj-1"), "answer");
   assert.ok(at[1] - at[0] >= RETRY_PAUSE_MS - 50, `the retry came after ${at[1] - at[0]} ms`);
+});
+
+test("HEY-558: a trial command takes one of the same slots, and the same command already queued is not run twice", async () => {
+  const held = openReads();
+  const reads = sharedFleetReads(held.raw);
+  const jobs = ["fj-1", "fj-2", "fj-3"].map((id) => reads.fleetJobStatus(id));
+  const told = [reads.fleetTrial(["told", "ta-1"]), reads.fleetTrial(["told", "ta-1"]), reads.fleetTrial(["told", "ta-2"])];
+  await turn();
+  assert.deepEqual(held.asked, ["fj-1", "fj-2", "fj-3"], "no fourth program while three run");
+  await answerAll(held);
+  await Promise.all(jobs);
+  assert.deepEqual(await Promise.all(told), ["told ta-1", "told ta-1", "told ta-2"]);
+  assert.deepEqual(held.asked.slice(3), ["told ta-1", "told ta-2"]);
 });

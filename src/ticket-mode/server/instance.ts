@@ -16,6 +16,7 @@ import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureReader } from "../board-routes/host-route.types.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
 import { fleetStatusVia } from "../fleet-boxes/read.ts";
+import { fleetTrialVia } from "../fleet-trial-waits/call.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldLoadAfter } from "../host-pressure/state.ts";
 import { memoryPlaceOf } from "../memory-folder/place.ts";
@@ -165,7 +166,7 @@ export function pressureReaderOf({ jobserver, relief, forcedSaves }: PressurePar
 
 function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDependenciesRest {
   return {
-    git: defaultGit, originRun: realOriginRun, fleetStatus: fleetStatusVia({ command: inputs.fleetCommand }),
+    git: defaultGit, originRun: realOriginRun, fleetStatus: fleetStatusVia({ command: inputs.fleetCommand }), fleetTrial: fleetTrialVia({ command: inputs.fleetCommand }),
     ...(publisher !== undefined && { publisher }), ...(reviewer !== undefined && { reviewer }), reviewerHeads, reviewerSeen,
     paperwork: paperworkViaCommand, ...hostSeams(),
     ...hostReadings(inputs),
