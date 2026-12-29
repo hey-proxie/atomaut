@@ -6,7 +6,7 @@
  *
  * WHAT A RUNNING BOOKING GAVE BACK IS NOT ALL LENT ON (HEY-560): the largest difference between a start booking and the present one stays free, so that run can grow back while the host keeps its floor.
  *
- * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back.
+ * ONE TOKEN A CORE. THE LIVE RUNS HOLD TOGETHER WHAT THEY USE (`run-cores.ts`, HEY-446), and every heavy service outside the runs holds one (`host-pressure/services.ts`). The memory pool is the live `MemAvailable` less the floor the host keeps (`floor.ts`). A reservation its holder already uses is in that figure, so only the unused part of it is held back. What a lease uses is what its scope and its process tree hold ({@link leaseBytes}, HEY-584); one whose use is not seen is held back whole.
  */
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
@@ -78,9 +78,18 @@ export function lentBy(ledger: Ledger): Lent {
   };
 }
 
-/** The reserved memory of the leases of `ledger` that their scopes, among those of the `sample`, do not use yet. PURE. */
+/** The reserved memory of the leases of `ledger` with a scope that they do not use yet by `sample`. PURE. */
 function unusedInScopes(ledger: Ledger, sample: HostSample): number {
-  return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - (scopeBytes(lease.scope, sample) ?? 0))), 0);
+  return ledger.reduce((sum, lease) => sum + (lease.scope === undefined ? 0 : Math.max(0, lease.memoryBytes - (leaseBytes(lease, sample) ?? 0))), 0);
+}
+
+/** What the lease of `id` and `scope` uses by `sample`: its scope with its parts, and what its process tree holds beyond that (HEY-584); null when that is not seen. PURE. */
+export function leaseBytes({ id, scope }: Pick<Lease, "id" | "scope">, sample: Pick<HostSample, "scopes" | "leaseUses">): number | null {
+  const own = scope === undefined ? null : scopeBytes(scope, sample);
+  const use = sample.leaseUses?.[id];
+  if (use === undefined) return own;
+  if ("unread" in use) return null;
+  return use.isRunOnly === true ? own : (own ?? 0) + use.holder.bytes + use.outside.bytes;
 }
 
 /** What `scope`, with its parts, uses among the `scopes` sampled; null when none of it is seen. PURE. */
@@ -92,7 +101,21 @@ export function scopeBytes(scope: string, { scopes }: Pick<HostSample, "scopes">
 /** The reserved memory of the leases of `ledger` with no scope of their own that their holders do not use yet in `sample`, each holder's together. PURE. */
 function unusedByHolders(ledger: Ledger, sample: HostSample): number {
   const holders = groupBy(ledger.filter((lease) => lease.scope === undefined), (lease) => lease.service ?? holderOf(lease));
-  return holders.values().reduce((sum, leases) => sum + unusedOf(leases, grownInto(ledger, sample, leases[0])), 0);
+  return holders.values().reduce((sum, leases) => sum + unusedByHolder(ledger, sample, leases), 0);
+}
+
+/** What the `leases` of one holder of `ledger` reserve and do not use yet by `sample`: a person's shell by what each one's tree holds, a run or a service by what it has grown and what the trees hold outside it. PURE. */
+function unusedByHolder(ledger: Ledger, sample: HostSample, leases: Ledger): number {
+  const { service, unit } = leases[0];
+  if (service === undefined && unit === null) return leases.reduce((sum, lease) => sum + Math.max(0, lease.memoryBytes - (leaseBytes(lease, sample) ?? 0)), 0);
+  const outside = leases.reduce((sum, { id }) => sum + outsideBytes(sample, id), 0);
+  return Math.max(0, unusedOf(leases, grownInto(ledger, sample, leases[0])) - outside);
+}
+
+/** What the tree of the lease `id` holds, by `leaseUses`, outside its holder's cgroup. PURE. */
+function outsideBytes({ leaseUses }: Pick<HostSample, "leaseUses">, id: string): number {
+  const use = leaseUses?.[id];
+  return use === undefined || "unread" in use ? 0 : use.outside.bytes;
 }
 
 /** What the holder of a lease of `ledger` uses now, by `sample`: the memory of its `service`, else the scopes of its run `unit`. PURE. */

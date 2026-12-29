@@ -30,14 +30,14 @@ const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budg
 
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
- * another jobserver answers on it. An `acquire` that arrives in the first `settleMs` of listening is answered once they pass.
+ * another jobserver answers on it. An `acquire` that arrives in the first `settleMs` of listening is answered once they pass. `onAsk` is told of each `acquire` just before the desk sizes it.
  */
-export async function serveJobserver(path: string, desk: Desk, { onError = () => {}, settleMs = 0 }: Serving = {}): Promise<JobserverSocket> {
+export async function serveJobserver(path: string, desk: Desk, { onError = () => {}, settleMs = 0, onAsk }: Serving = {}): Promise<JobserverSocket> {
   if (await isServed(path)) throw new Error(`a jobserver already answers on ${path}`);
   rmSync(path, { force: true });
   const open = new Set<Socket>();
   const gate = new Gate(settleMs);
-  const server = createServer((socket) => serveConnection({ desk, gate }, tracked(socket, open)));
+  const server = createServer((socket) => serveConnection({ desk, gate, onAsk }, tracked(socket, open)));
   await listening(server, path);
   gate.opensLater();
   server.on("error", onError);
@@ -127,12 +127,12 @@ const closing = (server: Server, open: ReadonlySet<Socket>): Promise<void> => ne
   for (const socket of open) socket.destroy();
 });
 
-/** Answer the requests of one connection to `desk` over `socket`, keeping at `gate` those that must wait, and give back what it holds when it closes. */
-function serveConnection({ desk, gate }: Pick<Call, "desk" | "gate">, socket: Socket): void {
+/** Answer the requests of one connection to `desk` over `socket`, telling `onAsk` of each `acquire` and keeping at `gate` those that must wait, and give back what it holds when it closes. */
+function serveConnection({ desk, gate, onAsk }: Pick<Call, "desk" | "gate" | "onAsk">, socket: Socket): void {
   const held: Held = { leases: new Set(), pending: [], parked: new Set() };
   socket.on("error", () => socket.destroy());
   socket.on("close", () => giveBack(desk, held));
-  readLines(socket, (message) => answerRequest({ desk, gate, socket, held }, message));
+  readLines(socket, (message) => answerRequest({ desk, gate, socket, held, onAsk }, message));
 }
 
 /** Answer the `message` of the connection `to`. A request that throws is refused: nothing that is sent here may end the instance. */
@@ -239,10 +239,11 @@ function suite({ desk, socket, held, message }: Call): void {
   held.pending.push(desk.suite({ pid, by: held, ...(typeof askedAt === "number" && { askedAt }) }, (answer) => sendLine(socket, answer)));
 }
 
-/** Put the `acquire` of the `message` to the `desk`, answer on `socket`, and keep among what is `held` the lease it gives. */
-function acquire({ desk, socket, held, message }: Call): void {
+/** Put the `acquire` of the `message` to the `desk`, answer on `socket`, telling `onAsk` first, and keep among what is `held` the lease it gives. */
+function acquire({ desk, socket, held, message, onAsk }: Call): void {
   const ask = askOf(message);
   if (typeof ask === "string") return sendLine(socket, { ok: false, reason: ask });
+  onAsk?.(ask);
   held.pending.push(desk.acquire(ask, (answer) => {
     if (answer.ok && answer.lease.detached !== true) held.leases.add(answer.lease.id);
     sendLine(socket, answer);

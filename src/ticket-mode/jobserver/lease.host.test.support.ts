@@ -29,8 +29,13 @@ Object.assign(process.env, withSessionBus(process.env));
 
 /** Why a test on a real host cannot run here, or false. */
 export function whyNotOnHost(): string | false {
-  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and busy processes: set ATOMAUT_HOST_TESTS=1 to run it";
   if (cpus().length < MIN_CPUS) return `it needs at least ${MIN_CPUS} CPUs, and this machine has ${cpus().length}`;
+  return whyNoScopes();
+}
+
+/** Why a test that makes real scopes, however few CPUs it has, cannot run here, or false. */
+export function whyNoScopes(): string | false {
+  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and busy processes: set ATOMAUT_HOST_TESTS=1 to run it";
   return hasUserBus() ? false : "this machine has no user bus that busctl reaches";
 }
 
@@ -43,15 +48,15 @@ function hasUserBus(): boolean {
   }
 }
 
-/** A jobserver over a slice whose name starts with `named`, the slice of `RigNames`, for the run `unit`, with a client of its socket, its CPU limits written for real; all end with the test of `context`. */
-export async function rigOf(context: TestContext, { slice: named, unit }: RigNames): Promise<Rig> {
+/** A jobserver over a slice whose name starts with `named`, the slice of `RigNames`, for the run `unit`, whose holders are of that run too, unless `isShell` says they are a person's, with a client of its socket, its CPU limits written for real; all end with the test of `context`. */
+export async function rigOf(context: TestContext, { slice: named, unit, isShell }: RigNames): Promise<Rig> {
   const slice = `${named}-${process.pid}-${Date.now()}.slice`;
   context.after(() => void execFileSync("systemctl", ["--user", "stop", slice]));
   const first = busy(context, { slice, unit: `${unit}-cmd-${Date.now()}0.scope`, count: 0, seconds: 300, properties: [] });
   const directory = await directoryOf(first, slice);
   const stateDirectory = socketStateDirectory();
-  const jobserver = await startedJobserver(stateDirectory, { directory, unit });
-  return { jobserver, client: await clientOf(context, jobserver, stateDirectory), slice };
+  const jobserver = await startedJobserver(stateDirectory, { directory, unit: isShell === true ? null : unit });
+  return { jobserver, client: await clientOf(context, jobserver, stateDirectory), slice, stateDirectory };
 }
 
 /** A client of the socket of `jobserver` in `stateDirectory`; both close with the test of `context`. */

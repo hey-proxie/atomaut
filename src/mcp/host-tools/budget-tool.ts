@@ -53,7 +53,7 @@ function liveRunWords({ runs, runCores }: BudgetView): string {
   return `${live} hold${runs === 1 ? "s" : ""} ${runCores} core${runCores === 1 ? "" : "s"}`;
 }
 
-/** One `lease`: the `name` it is for, the `unit` or `service` that holds it, its `jobs`, the `memoryBytes` it booked and the `usedBytes` of its scope, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */
+/** One `lease`: the `name` it is for, the `unit` or `service` that holds it, its `jobs`, the `memoryBytes` it booked and the `usedBytes` its scope and process tree hold, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */
 const leaseLine = (lease: LeaseRead): string => {
   const { name, jobs, memoryBytes, usedBytes, heldMinutes, couldHold } = lease;
   const line = `${name} (${holderWords(lease)}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)} booked, ${useWords(usedBytes)}`;
