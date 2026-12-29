@@ -14,7 +14,8 @@ import type { LoopReadings } from "./loop-hour.types.ts";
 import { hourOf, MINUTE, NOW, readAt } from "./loop-hour-fixture.ts";
 import { parseObserve } from "./observe/spec-parsing.ts";
 import type { ObserveFacts, ObserveSpec } from "./observe/watch-model.types.ts";
-import { describeObserve, watchWindows } from "./observe/window-steps.ts";
+import { watchWindows } from "./observe/window-steps.ts";
+import { describeObserve } from "./observe/window-steps/spec-words.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 
