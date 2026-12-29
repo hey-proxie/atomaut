@@ -6,7 +6,7 @@
  * The path is one of the board's pull request routes, so the ticket hook refuses it to every run (`BOARD_PULL_ROUTE_REFUSAL`).
  */
 import { commonRefusal } from "../board-routes/tracker-write-route.ts";
-import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand/hand-refusal.ts";
 import type { Body } from "./index.types.ts";
 import type { ReviewByHand, ReviewDependencies, ReviewHow } from "./pull-review-route.types.ts";
 
