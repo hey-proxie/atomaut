@@ -3,6 +3,7 @@ import type { LinkKind, Priority } from "../../plugins/contracts/tracker-records
 import type { FiledTicket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
+import type { BlockersUnread, LinkWrite } from "../queue/queue-start-reads.types.ts";
 import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import type { Answer, Body } from "./index.types.ts";
@@ -19,6 +20,8 @@ export type TrackerWriteDependencies = Readonly<{
   recentlyArchived?: () => ClosedAt;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
   unlinked?: (blocker: string, waiter: string) => void;
+  /** A `blocks` link was made or removed on the tracker (HEY-588): answers why the board could not read the blocked ticket's blockers again, or null. It never rejects. */
+  linkWritten?: (write: LinkWrite) => Promise<BlockersUnread | null>;
   /** A comment was posted on `key` by hand: the tracker has the ticket, so the board posts on it again if it had given up (HEY-272). */
   commented?: (key: string) => void;
   /** `key` was moved to another state by hand: what the board last read of the ticket is out of date (HEY-206). */
@@ -55,8 +58,8 @@ export type RelationTarget = Readonly<{ other: string; kind: LinkKind }>;
 /** The two tickets of a relation: the one the request is for (`key`) and the `other` one. */
 export type RelationPair = Readonly<{ key: string; other: string }>;
 
-/** The tracker's source that can relate tickets. */
-export type LinkingSource = TicketSource & Offering<TicketSource, "link">;
+/** {@link TrackerWriteDependencies} whose tracker can relate tickets. */
+export type RelatingDependencies = TrackerWriteDependencies & Readonly<{ source: Offering<TicketSource, "link"> }>;
 
 /** A relation to make or to remove: the two tickets and the kind of the relation. */
 export type RelationChange = Readonly<{ key: string; other: string; kind: LinkKind }>;

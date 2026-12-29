@@ -1,6 +1,8 @@
 // @ts-check
 import { LINK_KINDS, PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
 import { LINK_WORDS } from "../../ticket-mode/board-routes/tracker-write-route.ts";
+import type { BlockersUnread } from "../../ticket-mode/queue/queue-start-reads.types.ts";
+import { retryTime } from "../../ticket-mode/queue/start-reads.ts";
 import { actionTool } from "../action-tools.ts";
 import { oneLine } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
@@ -96,7 +98,17 @@ async function unlink(dependencies: TrackerToolDependencies, arguments_: Argumen
   const unconfirmed = confirmRefusal(arguments_, `removing the relation ${said}`);
   if (unconfirmed !== null) return unconfirmed;
   const unlinked = (await dependencies.board.send(pathOf(key, "unlink"), withWho(arguments_, { other, kind, reason, confirm: true }), { accepts: true })) as Unlinked;
-  return { text: unlinked.removed ? `removed: ${said}; recorded the decision` : `no relation: ${said} was not in the tracker, so nothing was removed; recorded the decision` };
+  const done = unlinked.removed ? `removed: ${said}; recorded the decision` : `no relation: ${said} was not in the tracker, so nothing was removed; recorded the decision`;
+  return { text: `${done}${unreadWords(other, unlinked.blockersUnread)}` };
+}
+
+/** What a tool's answer adds after a link write when the board could not read `waiter`'s blockers again, as `unread` says: the error, when it asks again, and that the run is held until then. PURE. */
+function unreadWords(waiter: string, unread: BlockersUnread | undefined): string {
+  if (unread === undefined) return "";
+  const { error, retryAt, isHeld } = unread;
+  const held = isHeld === true ? `, and ${waiter} does not start before that read` : "";
+  const again = retryAt === undefined ? "" : `: it asks again at ${retryTime(retryAt)}${held}`;
+  return `; the board could not read ${waiter}'s blockers again (${error})${again}`;
 }
 
 /**
@@ -114,7 +126,7 @@ async function link(dependencies: TrackerToolDependencies, arguments_: Arguments
   if (unconfirmed !== null) return unconfirmed;
   const linked = (await dependencies.board.send(pathOf(key, "link"), withWho(arguments_, { other, kind, reason, confirm: true }), { accepts: true })) as Linked;
   if (linked.archived === true) return { text: "not linked: one of them is archived, so the tracker takes no relation; recorded the decision" };
-  return { text: linked.added ? `${said}; recorded the decision` : `already linked: ${said}; recorded the decision` };
+  return { text: `${linked.added ? "" : "already linked: "}${said}; recorded the decision${unreadWords(other, linked.blockersUnread)}` };
 }
 
 /**
