@@ -101,8 +101,13 @@ function poolOver({ settings, source, judge, herdr, root }: HeldWorld, store: Qu
 }
 
 function storeOver(world: HeldWorld, first: Queue): SavingStore {
-  return createQueueStore(first, { save: (queue) => saveQueue(world.queuePath, queue), err: (line) => { throw new Error(line); } });
+  return createQueueStore(first, { save: (queue) => saveQueue(world.queuePath, queue), err: (line) => { throw new Error(line); }, later: neverByTimer });
 }
+
+/** No save by timer: nothing waits for one, so it could write the queue into a folder that the end of the test had just removed. {@link restarted} flushes, so what a restart reads is saved. */
+const neverByTimer = () => callOffNothing;
+
+function callOffNothing(): void {}
 
 const entryOf = (state: BoardState, key = KEY): Entry => present(state.store.get().entries.find((each) => each.ticket.key === key), "the queue entry of a ticket key");
 
