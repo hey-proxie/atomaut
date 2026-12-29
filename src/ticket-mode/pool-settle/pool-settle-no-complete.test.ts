@@ -24,6 +24,7 @@ const DONE = { kind: "done", reason: "every Done-when line holds on main", evide
 const HOUR = 3_600_000;
 /** The pool's clock starts ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + HOUR;
+const refusedAsArchived = async (): Promise<never> => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); };
 const settled = () => poolWorkSettled();
 
 /**
@@ -140,7 +141,19 @@ test("A11-491: a comment the tracker took whose response was lost is not posted 
 
 test("HEY-555: a result comment refused because the ticket is archived is said as info, and the run ends done with no person asked", async () => {
   const { source } = noCompleteTracker();
-  const run = await doneRun({ ...source, comment: async () => { throw Object.assign(new Error("Linear answered 200: issue archived"), { ticketArchived: true }); } });
+  const run = await doneRun({ ...source, comment: refusedAsArchived });
   assert.deepEqual(run.entry(KEY).outcome, DONE);
   assert.match(run.said, new RegExp(`${KEY}: the ticket is archived and takes no comment, so none was posted level=info`));
+});
+
+test("HEY-555: the evidence comment of a ticket found completed on a retry, refused as archived, ends the run done", async () => {
+  const tracker = createFakeTracker([fakeTicket(KEY)]);
+  let hasMoved = false;
+  const source: TicketSource = { ...tracker, comment: refusedAsArchived,
+    complete: async () => { hasMoved = true; throw new TypeError("fetch failed"); },
+    read: async (key) => { const ticket = await tracker.read(key); return hasMoved && ticket !== null ? { ...ticket, statusType: "completed" } : ticket; } };
+  const run = await doneRun(source);
+  const said = await logged(() => run.tick(writeWait(1)));
+  assert.deepEqual(run.entry(KEY).outcome, DONE);
+  assert.match(said, new RegExp(`${KEY}: the ticket is archived and takes no comment`));
 });

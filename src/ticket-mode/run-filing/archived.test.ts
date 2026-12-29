@@ -43,10 +43,10 @@ function archivedWorld(refusal: Refusal = archivedRefusal): ArchivedWorld {
   const record = ({ id, key, input, team }: Recorded): void => {
     filed.set(id, key);
     descriptions.set(key, String(input.description));
-    parents.push(input.parent === null ? `none in ${team}` : String(input.parent));
+    parents.push(input.parent === null ? `"${String(input.title)}" under none in ${team}` : String(input.parent));
   };
   const runFiling: RunFiling = {
-    resolve: async (ticket) => ({ team: ticket.team ?? "PARENT-TEAM", input: { description: ticket.description, parent: ticket.parent } }),
+    resolve: async (ticket) => ({ team: ticket.team ?? (ticket.parent === null ? "DEFAULT-TEAM" : "PARENT-TEAM"), input: { title: ticket.title, description: ticket.description, parent: ticket.parent } }),
     create: async ({ input, team }, { id }) => {
       if (input.parent === ARCHIVED) need([ARCHIVED]);
       const key = filed.get(id) ?? `A11-${filed.size + 1}`;
@@ -96,7 +96,7 @@ test("HEY-555: one archived blocker does not cost the others", async () => {
 test("HEY-555: a ticket under an archived parent is filed once, without it, in the parent's team, and names it", async () => {
   const world = archivedWorld();
   assert.deepEqual(await file(world.source, { parent: ARCHIVED, relatedTo: [ARCHIVED] }), { keys: ["A11-1"], problem: null });
-  assert.deepEqual([world.filed.size, world.parents], [1, ["none in PARENT-TEAM"]]);
+  assert.deepEqual([world.filed.size, world.parents], [1, [`"A" under none in PARENT-TEAM`]]);
   assert.equal(world.descriptions.get("A11-1"), `What and why.\n\n${SECTION}${named("Part of")}\n${named("Related to")}\n`);
 });
 
@@ -112,10 +112,11 @@ test("HEY-555: a filing repeated after a restart files one ticket and names the 
 
 test("HEY-555: a line added to a section already there goes into it, before what follows", async () => {
   const world = archivedWorld();
-  const description = `Text.\n\n${SECTION}${named("Part of")}\n\n## Notes\n\nkept`;
+  const other = "- Related to [A11-7](https://tracker.example.invalid/A11-7)";
+  const description = `Text.\n\n${SECTION}${other}\n\n## Notes\n\nkept`;
   const filed = await file(world.source, { description, relatedTo: [ARCHIVED] });
   assert.equal(filed.problem, null);
-  assert.equal(world.descriptions.get("A11-1"), `Text.\n\n${SECTION}${named("Part of")}\n${named("Related to")}\n\n## Notes\n\nkept\n`);
+  assert.equal(world.descriptions.get("A11-1"), `Text.\n\n${SECTION}${other}\n${named("Related to")}\n\n## Notes\n\nkept\n`);
 });
 
 testEach("HEY-555: any other refusal still fails the filing", [
@@ -129,11 +130,23 @@ testEach("HEY-555: any other refusal still fails the filing", [
   assert.match(filed.problem ?? "", new RegExp(`^the board could not file its tickets: ${refusal}`));
 });
 
-test("HEY-555: a tracker that cannot edit a description fails with its refusal, after the files are attached", async () => {
+testEach("HEY-555: a tracker that cannot edit a description fails with its refusal, after the files are attached", [
+  { name: "a relation", over: { relatedTo: [ARCHIVED] } }, { name: "a blocker", over: { blockedBy: [ARCHIVED] } },
+], async ({ over }) => {
   const world = archivedWorld();
-  const filed = await file(withoutKeys(world.source, "updateTicketText"), { relatedTo: [ARCHIVED] });
+  const filed = await file(withoutKeys(world.source, "updateTicketText"), over);
   assert.match(filed.problem ?? "", /issue archived/);
   assert.deepEqual(world.attached, ["A11-1-plan.md"]);
+});
+
+testEach("HEY-555: a ticket the tracker no longer holds when it is to be named fails the filing and says which", [
+  { name: "the new ticket", gone: "A11-1", problem: /A11-1 was filed, and the tracker does not hold it/ },
+  { name: "the archived one", gone: ARCHIVED, problem: /the tracker has no ticket A11-90/ },
+], async ({ gone, problem }) => {
+  const world = archivedWorld();
+  const read = async (key: string) => (key === gone && world.filed.size > 0 ? null : world.source.read(key));
+  const filed = await file({ ...world.source, read }, { relatedTo: [ARCHIVED] });
+  assert.match(filed.problem ?? "", problem);
 });
 
 /** A writer run over `source` that leaves one ticket related to the archived one, with a request to queue it, run to its end. */
