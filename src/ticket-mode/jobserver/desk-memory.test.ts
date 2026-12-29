@@ -249,12 +249,19 @@ test("HEY-525: an elastic lease that grows has a minute for its new jobs before 
   assert.equal(figures(made)[0] < grown, true);
 });
 
-test("HEY-525: the peak is the most ever used, so a command that uses less again keeps its booking for that", () => {
+/** The highest use and the booking of a command of `over` that used 5 GB once, a `minutes` after, having used 0.4 GB since. */
+function peakedThenQuiet(over: Partial<Ask>, minutes: number): number[] {
   const made = madeUpDesk();
-  asked(made.desk, run({ jobs: 9 }));
+  asked(made.desk, run(over));
   look(made, { bytes: 5 * GB, minutes: 0 });
-  lookMinutes(made, 8);
-  assert.deepEqual([made.desk.leases()[0].peakBytes, tenths(figures(made)[0])], [5 * GB, 6]);
+  lookMinutes(made, minutes);
+  return [present(made.desk.leases()[0].peakBytes, "the highest use"), tenths(figures(made)[0])];
+}
+
+test("HEY-560: a booking is for the highest use for 3 minutes, and for good for an elastic lease", () => {
+  assert.deepEqual(peakedThenQuiet({ jobs: 9 }, 2), [5 * GB, 6]);
+  assert.ok(peakedThenQuiet({ jobs: 9 }, 8)[1] < 2);
+  assert.deepEqual(peakedThenQuiet({ jobs: 9, elastic: true }, 8), [5 * GB, 6]);
 });
 
 test("HEY-525: nothing moves on a host that cannot be read", () => {

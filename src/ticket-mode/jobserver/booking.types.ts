@@ -1,4 +1,5 @@
 import type { Peak } from "../host-pressure/peaks.types.ts";
+import type { Ask } from "./index.types.ts";
 
 /** A peak whose command's lease held jobs, so it can be judged by the job. */
 export type MeasuredPeak = Peak & Readonly<{ jobs: number }>;
@@ -17,3 +18,6 @@ export type TotalJobs = Readonly<{ total: number; jobs: number }>;
 
 /** The jobs asked about, and those a learnt total is shared over when the ask declared none. */
 export type JobsOf = Readonly<{ jobs: number; basis: number }>;
+
+/** The ask a command makes again, and the jobs it is for. */
+export type AskedAgain = Readonly<{ again: Ask; jobs: number }>;

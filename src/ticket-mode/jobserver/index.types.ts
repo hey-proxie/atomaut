@@ -5,6 +5,7 @@ import type { GivingBack } from "./called-back.types.ts";
 import type { CheckoutReads } from "./command-key.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { CoresUsed, IdleCores } from "./idle-cores.types.ts";
+import type { RecentUse } from "./memory-return.types.ts";
 import type { ParkedWords } from "./parking.types.ts";
 
 /** What `budget` was asked by its arguments: the flags, the words that are none, and the command after `--`. */
@@ -14,7 +15,7 @@ export type BudgetRequest = Readonly<{ wide?: boolean; name?: string; jobs?: num
 export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void; journal?: (line: string) => void; pause?: (ms: number) => Promise<unknown> }>;
 
 /** A share of the host: its figures, the lease it is held by, and how to give it back by closing. */
-export type Share = Readonly<{ lease: string; jobs: number; workers?: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; close: () => void }>;
+export type Share = Readonly<{ lease: string; jobs: number; workers?: number; memoryBytes: number; bookedBytes?: number; perJobBytes?: number; allowedPerJobBytes?: number; coreCut?: true; isLimitBooked?: true; close: () => void }>;
 
 /** What the command reads and does on the machine: its share seams, its unit control and its own process figures. */
 export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Readonly<{
@@ -54,8 +55,8 @@ export type Reserve = Readonly<{ tokens: number; memoryBytes: number }>;
 /** A look at a host that can be read. */
 export type ReadLook = Look & Readonly<{ sample: HostSample }>;
 
-/** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). `memoryBytes` is what is booked, and `allowedBytes` what the command is held to when that is more (HEY-446). `workers` is how many a wide ask starts, whose memory `memoryBytes` is (HEY-528). */
-export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number; added?: number }>;
+/** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). `memoryBytes` is what is booked, and `allowedBytes` what the command is held to when that is more (HEY-446). `workers` is how many a wide ask starts, whose memory `memoryBytes` is (HEY-528). `isLimitBooked` says the limit of its scope is that memory, with no headroom (HEY-560). */
+export type Wanted = Readonly<{ jobs: number; memoryBytes: number; allowedBytes?: number; coreCut?: true; workers?: number; added?: number; isLimitBooked?: true }>;
 
 /** The answer to a release: whether it was done, and the reason when it was not. */
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
@@ -97,8 +98,8 @@ export type HoldAsk = Readonly<{ pid: number; name: string; command?: string; sc
 /** What `budget run` tells of a command that was stopped at the cap of its scope (HEY-467). */
 export type StoppedAsk = Readonly<{ pid: number; scope: string; peakBytes: number; capBytes: number }>;
 
-/** What the next run that names no memory will be allowed. `isMost` says the host can give no more. */
-export type NextAllowed = Readonly<{ nextBytes: number; isMost: boolean }>;
+/** What the next run that names no memory will be allowed. `isMost` says the host can give no more, and `isLimitBooked` that it is stopped past just that (HEY-560). */
+export type NextAllowed = Readonly<{ nextBytes: number; isMost: boolean; isLimitBooked?: true }>;
 
 export type StoppedAnswer = (Readonly<{ ok: true }> & NextAllowed) | Readonly<{ ok: false; reason: string }>;
 
@@ -117,8 +118,8 @@ export type Message = Record<string, unknown>;
 /** A lease that holds far less than the host could give, with how long it has been held. */
 export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
 
-/** A lease on the ledger. `givesBack` marks one whose booking follows what its command uses (HEY-525), `peakBytes` is the most its scopes have held, and `stepAt` is when the minute before a part of its booking goes back began. `coresUsed` is what is known of the cores its scope uses (HEY-541). */
-export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; stepAt?: number; coresUsed?: CoresUsed; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
+/** A lease on the ledger. `givesBack` marks one whose booking follows what its command uses (HEY-525), `peakBytes` is the most its scopes have held, `recent` what they held of late (HEY-560), and `stepAt` is when the minute before a part of its booking goes back began. `coresUsed` is what is known of the cores its scope uses (HEY-541). */
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; command?: string; jobs: number; memoryBytes: number; allowedBytes?: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true; givesBack?: true; peakBytes?: number; recent?: RecentUse; stepAt?: number; coresUsed?: CoresUsed; isLimitBooked?: true; parked?: Readonly<{ jobs: number; memoryBytes: number }> }>;
 
 /** A lease that has booked far more than it ever used, as an ask that waits for memory is told of it (HEY-525). */
 export type UnusedBooking = Readonly<{ name: string; bookedBytes: number; peakBytes: number }>;

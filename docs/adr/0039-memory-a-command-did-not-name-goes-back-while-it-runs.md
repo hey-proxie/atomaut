@@ -13,3 +13,7 @@ A command that named no memory kept its whole booking to its end, and on 2026-12
 - Two commands can grow into memory that one of them gave back. The memory floor, the reserve and freezing under pressure then protect the host, as for any command that uses more than it booked.
 - A command that peaks late and must have its memory booked has to name it.
 - A lease with no scope of its own keeps its booking, since the board cannot see what it uses.
+
+## A booking follows what was used of late (HEY-560)
+
+A booking never went under the most the run had ever used, so a run kept the booking of its lint and typecheck to its end. It now follows the most the scope used in the last 3 minutes, the window in which idle cores are judged, with the margin of before. Until 3 minutes have been watched, which starts anew after a parked wait and after a look that did not see the scope, the highest use counts. An elastic lease keeps its highest use, since its figure is for each job. The scope's limit is still never lowered, and the floor and the reserve for short work are never lent.

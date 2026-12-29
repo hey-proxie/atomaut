@@ -9,15 +9,18 @@
  *
  * A COMMAND'S HISTORY is that of what it is ({@link historyKey}), whatever its run named it, and that of its name while it has none.
  *
+ * A TEST RUN with a history that says its jobs is booked, and allowed, a base and so much a worker ({@link bytesByWorkers}, HEY-560), and the rules above are not applied to it.
+ *
  * A HISTORY OF TOTALS ONLY is shared over the `basis`, the jobs the ask declared or the cores free to it, and not over the jobs tried: each would then be booked at the whole total.
  */
 import { present } from "../../lib/present.ts";
 import { commandKey, expectedPeak, expectedPerJob, learntKey } from "../host-pressure/peaks.ts";
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
-import type { Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
+import type { AskedAgain, Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
 import { BYTES_PER_GB, heldToHost } from "./budget.ts";
 import type { Ask, Elastic, Lease, NextAllowed, Wanted } from "./index.types.ts";
+import { isSizedByWorkers, workerBytes } from "./worker-memory.ts";
 
 /** The least peaks, each saying how many jobs made it, for a booking to be lowered. */
 export const BOOKED_FROM = 3;
@@ -64,21 +67,40 @@ function historyKey(peaks: Peaks, { name, command }: Pick<Ask, "name" | "command
   return command === undefined || peaks[learntKey(command)] === undefined ? commandKey(name) : learntKey(command);
 }
 
-/** Whether `ask` is given its command's learnt total whatever cores are free: it names no memory and no jobs, is not elastic, and `peaks` have a history of its command, or of its name while it has none. PURE. */
-export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memoryBytes === undefined && ask.jobs === undefined && !isElasticAsk(ask) && learntTotal(peaks, ask) !== undefined;
+/** Whether `ask` is given its command's learnt total whatever cores are free: it names no memory and no jobs, is not elastic nor sized by its workers, and `peaks` have a history of its command, or of its name while it has none. PURE. */
+export const isTakingLearntTotal = (peaks: Peaks, ask: Ask): boolean => ask.memoryBytes === undefined && ask.jobs === undefined && !isElasticAsk(ask) && bytesByWorkers(peaks, ask, 1) === null && learntTotal(peaks, ask) !== undefined;
+
+/** What `workers` workers of the test run `ask` take together by `peaks`; null for an ask that is not sized by its workers, or with no peak that says its jobs. PURE. */
+export function bytesByWorkers(peaks: Peaks, ask: Ask, workers: number): number | null {
+  if (!isSizedByWorkers(ask)) return null;
+  const kept = (peaks[historyKey(peaks, ask)] ?? []).filter(isMeasured);
+  return kept.length === 0 ? null : workerBytes(kept, workers, MARGIN);
+}
+
+/** What marks what is given to `ask` when `peaks` size it by its workers, as a test run: the limit of its scope is its booking, with no headroom. PURE. */
+export const limitedAt = (peaks: Peaks, ask: Ask): Pick<Wanted, "isLimitBooked"> => (bytesByWorkers(peaks, ask, 1) === null ? {} : { isLimitBooked: true });
+
+/** What `jobs` of `ask` are allowed together by `peaks`, a learnt total shared over `basis` jobs: a test run's workers what they are booked. PURE. */
+export const allowedBytes = (peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number => bytesByWorkers(peaks, ask, jobs) ?? jobs * allowedPerJob(peaks, ask, basis);
 
 /** What the next run of the command `lease` holds will be allowed when it names no memory, by `peaks`, on the host of `sample`: a wide one is asked for again as its workers (HEY-528), and one that was fixed until it gave cores back as the fixed one it was (HEY-541). PURE. */
 export function nextAllowed(peaks: Peaks, lease: Lease, sample: Sample): NextAllowed {
+  const { again, jobs } = askedAgain(lease);
+  const isTotal = lease.single === true || isTakingLearntTotal(peaks, again);
+  const wanted = isTotal ? present(learntTotal(peaks, again), "the peak learnt as the command was stopped") : allowedBytes(peaks, again, { jobs, basis: jobs });
+  const nextBytes = heldToHost(wanted, sample);
+  return { nextBytes: Math.round(nextBytes), isMost: nextBytes < wanted, ...limitedAt(peaks, again) };
+}
+
+/** The ask that the command of `lease` makes again when it names no memory, and the jobs it is for. PURE. */
+function askedAgain(lease: Lease): AskedAgain {
   const { pid, name, command, single, asked } = lease;
   const { elastic, jobs: started } = beforeGivingBack(lease);
   const declared = elastic?.workers === undefined ? asked : elastic.workers - (elastic.added ?? 0);
   const isAskedElastic = elastic !== undefined && elastic.workers === undefined;
-  const again: Ask = { pid, name, ...(command !== undefined && { command }), ...(single === true && { single }), ...(declared !== undefined && { jobs: declared }), ...(isAskedElastic && { elastic: true }) };
-  const jobs = declared ?? started;
-  const isTotal = single === true || isTakingLearntTotal(peaks, again);
-  const wanted = isTotal ? present(learntTotal(peaks, again), "the peak learnt as the command was stopped") : jobs * allowedPerJob(peaks, again, jobs);
-  const nextBytes = heldToHost(wanted, sample);
-  return { nextBytes: Math.round(nextBytes), isMost: nextBytes < wanted };
+  const isWide = elastic?.workers !== undefined;
+  const again: Ask = { pid, name, ...(command !== undefined && { command }), ...(single === true && { single }), ...(declared !== undefined && { jobs: declared }), ...(isAskedElastic && { elastic: true }), ...(isWide && { wide: true }) };
+  return { again, jobs: declared ?? started };
 }
 
 /** What a lease of `jobs`, with its `elastic` record and its `coresUsed`, is sized from: one that was fixed until it gave cores back is the fixed one of the jobs it started with (HEY-541). PURE. */
@@ -87,7 +109,7 @@ const beforeGivingBack = ({ jobs, elastic, coresUsed }: Lease): Pick<Lease, "job
 /** `jobs` of the `ask`: what they are booked at and allowed, by `peaks`, a learnt total shared over `basis` jobs. PURE. */
 export function cutTo(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): Wanted {
   const booked = isUnknownFixed(peaks, ask) ? Math.max(UNKNOWN_BOOKED_LEAST, jobs * UNKNOWN_BOOKED_PER_JOB) : bookedBytes(peaks, ask, { jobs, basis });
-  return { jobs, ...bookedAt(jobs * allowedPerJob(peaks, ask, basis), booked) };
+  return { jobs, ...bookedAt(allowedBytes(peaks, ask, { jobs, basis }), booked), ...limitedAt(peaks, ask) };
 }
 
 /** Whether `ask` is for a lease of a fixed size of which nothing is known: it names no memory, `peaks` have no history of it, its client caps by what it is allowed (`capsApart`), and it has a scope of its own, without which the booking could never follow what it uses. PURE. */
@@ -101,6 +123,8 @@ export function allowedPerJob(peaks: Peaks, ask: Ask, basis: number): number {
 
 /** What `jobs` of `ask` are booked at together by `peaks`, a learnt total shared over `basis` jobs: all that they are allowed, unless the `ask` named more than its command's history says it takes. One that is elastic keeps a figure for each job. PURE. */
 export function bookedBytes(peaks: Peaks, ask: Ask, { jobs, basis }: JobsOf): number {
+  const byWorkers = bytesByWorkers(peaks, ask, jobs);
+  if (byWorkers !== null) return byWorkers;
   const allowed = allowedPerJob(peaks, ask, basis);
   if (isElasticAsk(ask)) return jobs * bookedPerJob(peaks, ask, { allowed, declared: ask.jobs ?? basis });
   const worst = isBookedByPeak(ask) ? worstWithMargin(peaks, ask, jobs) : null;
