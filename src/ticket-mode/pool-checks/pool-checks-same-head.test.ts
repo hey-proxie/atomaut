@@ -164,6 +164,14 @@ test("HEY-583: replies are not marked read while a newer run is going, and each 
   assert.deepEqual([record()?.step, record()?.rerun?.for, record()?.reruns, made().reruns], ["rerun", "reply", 2, 2]);
 });
 
+test("HEY-583: once a round's replies are read, the host is not asked again whether a newer run is going", async () => {
+  const { host, watch } = world(ROUND_AT_12_43_17);
+  const failure = [...FIRST_FAILURE];
+  await watch("12:44:00", failure);
+  await watch("12:47:00", failure);
+  assert.equal(host.checksAndClaims.inProgressAsked.length, 1);
+});
+
 test("HEY-583: a named failure that went green keeps what it answered, so a later one is new", async () => {
   const named: CheckHead = { head: HEAD, step: "named", note: "a person decides", answeredTo: at("12:42:38"), reruns: 1 };
   const { watch, record, made } = world(named);

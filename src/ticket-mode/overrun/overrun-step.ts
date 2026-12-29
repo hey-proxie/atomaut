@@ -101,8 +101,12 @@ function endedStep(overrun: Overrun, read: StopRead["read"]): StopStep {
   return overrun.final === true ? "round" : "rerun";
 }
 
-/** Whether a check of `overrun` failed instead of being cancelled, and something the board answers is red in `read`. PURE. */
-const didFailByItself = (overrun: Overrun, read: StopRead["read"]): boolean => read.failing.length > 0 && isAmongFailures(overrun, read);
+/** Whether a check of `overrun` failed instead of being cancelled, in its own workflow run, and something the board answers is red in `read`: an older run's failure shows once the stopped run is cancelled (HEY-583), and is not its own. PURE. */
+const didFailByItself = (overrun: Overrun, read: StopRead["read"]): boolean =>
+  read.failing.length > 0 && overrun.checks.some((check) => read.failures.some((failure) => failure.name === check.name && isOfSameRun(check, failure.detailsUrl)));
+
+/** Whether `detailsUrl` is in the workflow run of `check`, or names none to tell by. PURE. */
+const isOfSameRun = (check: OverlongCheck, detailsUrl: string | null): boolean => detailsUrl === null || runIdOf(detailsUrl) === runIdOf(check.detailsUrl);
 
 /** Whether a check of `overrun` is red in `read`, also where nothing the board answers is: the pull request does not wait on such a check. PURE. */
 export const isAmongFailures = (overrun: Overrun, read: Pick<PullFeedback, "failures">): boolean => read.failures.some(({ name }) => overrun.checks.some((check) => check.name === name));

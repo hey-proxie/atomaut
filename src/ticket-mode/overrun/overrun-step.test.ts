@@ -93,6 +93,13 @@ test("HEY-583: at a head where a check ran too long, a later failure goes to the
   assert.deepEqual(records, [["round", 7, 1], ["name", 7, 1]]);
 });
 
+test("HEY-583: an older run's failure, shown once the stopped run is cancelled, is not the stopped check failing by itself", () => {
+  const { overrun } = found().rerun;
+  const older = { name: "ui", detailsUrl: "https://github.com/o/r/actions/runs/0/job/9" };
+  const stepFor = (failure: typeof older) => stopStep({ ...overrun, stoppedAt: 0 }, { read: { failing: ["ui"], failures: [failure], pendingRequired: [], running: [], cancelled: [UI] }, now: MINUTE, busy: false });
+  assert.deepEqual([stepFor(older), stepFor(UI)], ["rerun", "failed"]);
+});
+
 test("HEY-583: the round for an overrun says what it answered, and a hold that ends keeps the rerun count", () => {
   assert.equal(roundOn(found(), 9).answeredTo, 9);
   assert.equal(withoutHold({ head: HEAD, step: "not-ours", reruns: 2 }).reruns, 2);

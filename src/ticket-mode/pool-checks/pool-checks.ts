@@ -179,14 +179,15 @@ const unreadAnswer = (step: CheckStep, known: CheckHead | undefined, head: strin
  * The step a watch of the pull request comes to. Before a log or a reply is read, and only where a newer run would hold it, the code host is asked whether one of the failing checks' workflows has a run going at the head (HEY-583).
  * @param watch the pool's context, the open pull request with what the board read of it, and the record the board holds for it at its head
  * @param watch.ctx the pool's context: the code host and the clock
- * @param watch.pull the open pull request
- * @param watch.pull.read what the board read of the pull request
+ * @param watch.pull the open pull request, with what the board read of it
  * @param watch.known the record the board holds for the pull request at its head, if any
  * @param head the pull request's head commit
  */
-async function watchStep({ ctx: context, pull: { read }, known }: RedsWatch, head: string): Promise<CheckStep> {
+async function watchStep({ ctx: context, pull, known }: RedsWatch, head: string): Promise<CheckStep> {
+  const { read } = pull;
   const watched = { on: "watch", read, now: context.now() } as const;
   const step = checkStep(known, watched);
+  if (step.do === "read-replies" && context.repliesRead.has(repliesMark(pull, known))) return step;
   const held = checkStep(known, { ...watched, busy: true });
   if (JSON.stringify(held) === JSON.stringify(step)) return step;
   const jobs = failingJobsOf(read);
