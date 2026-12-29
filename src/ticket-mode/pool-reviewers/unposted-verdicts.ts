@@ -20,7 +20,10 @@ import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, standin
 import { closeReviewer } from "./end-reviewer.ts";
 import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
-import { bodyChangeSince, editedSince, forgetAttempts, isAnswered, keptAskSince, personAnsweredSince, repliesToQuote, sayOnce, sessionAnswersSince, startBriefedRereview, startRereview } from "./rereview-starts.ts";
+import { bodyChangeSince, editedSince, isAnswered, keptAskSince, personAnsweredSince, sessionAnswersSince } from "./rereview-starts/answers-since.ts";
+import { repliesToQuote } from "./rereview-starts/replies.ts";
+import { forgetAttempts, startBriefedRereview, startRereview } from "./rereview-starts/rereview-start.ts";
+import { sayOnce } from "./rereview-starts/say-once.ts";
 import { briefOf, decisionsChangeSince, rememberReviewers, startAgain, startOnLookingAgain } from "./reviewer-start-attempts.ts";
 import type { AnsweredBy, Answers, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
 import type { FreshStart, LastCheck, NoFileGivenUpRequest, PostedCheck, PostedFileRequest, RepostedGivenUpRequest, RepostRecorder, RestoreRetryRequest, RetryAtPart, VerdictCycle, VerdictRetryRequest } from "./unposted-verdicts.types.ts";

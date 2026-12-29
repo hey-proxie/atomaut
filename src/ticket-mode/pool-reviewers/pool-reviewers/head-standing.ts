@@ -6,7 +6,7 @@ import { heldBy } from "../../pool/standoff/pool-standoff.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { isReviewPostedAt } from "../../reviewer-port/reviewer-port.ts";
 import { refreshTicketText } from "../pool-held-text.ts";
-import { bodyChangeSince, decisionsLookOf } from "../rereview-starts.ts";
+import { bodyChangeSince, decisionsLookOf } from "../rereview-starts/answers-since.ts";
 import { decisionsChangeSince, isReviewBlocked } from "../reviewer-start-attempts.ts";
 import type { ReviewedHead } from "../reviewer-start-attempts.types.ts";
 import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "../unposted-verdicts.ts";

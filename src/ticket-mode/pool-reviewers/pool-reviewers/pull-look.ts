@@ -2,7 +2,7 @@
 /** One look at a pull request, taken alone, and the word of whether its reviewer could be checked. */
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
-import { oneLookAtATime } from "../rereview-starts.ts";
+import { oneLookAtATime } from "../rereview-starts/look-guard.ts";
 import { lookAt } from "../reviewer-look.ts";
 import type { PullLook, PullReading, ReviewerLookNote } from "./pull-look.types.ts";
 
