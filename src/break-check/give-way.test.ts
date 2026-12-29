@@ -50,7 +50,7 @@ test("HEY-575: a waiting run gets the slot and the lease after the runs under wa
 
 test("HEY-575: it says who it gives way to and how far it is, and the report says how often and how long", async () => {
   const { world, gate, run } = madeUp({ backMs: 74_000 });
-  assert.deepEqual(gaveWayNotes(gate.gaveWay()), []);
+  assert.deepEqual([gaveWayNotes(), gaveWayNotes(gate.gaveWay())], [[], []]);
   world.waiters = [WAITER];
   await run(REQUEST);
   assert.deepEqual(world.said, ["break-check: gives way to check:changed (HEY-557)", "break-check: goes on after 74 s, 3 of 60 done"]);
