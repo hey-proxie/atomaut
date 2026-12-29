@@ -4,13 +4,14 @@
  */
 import assert from "node:assert/strict";
 
+import { hasFeatures } from "../plugins/has-features.ts";
 import { CopyUse } from "./copy-use.ts";
 import type { Reading } from "./copy-use.types.ts";
 import { CopyWatch } from "./copy-watch.ts";
 import { heldBy } from "./held-cores.ts";
 import type { Every, Held } from "./held-cores.types.ts";
 import type { Fault, Helpers, Run, RunRequest, Team } from "./index.types.ts";
-import type { Ending, MadeUpHost, MadeUpTrial } from "./more-copies.test.support.types.ts";
+import type { Ending, LookedAtHost, MadeUpHost, MadeUpTrial } from "./more-copies.test.support.types.ts";
 import { runTrials } from "./trials.ts";
 
 const MB = 1024 ** 2;
@@ -99,15 +100,15 @@ async function ending<T>(trials: Promise<T>, state: Ending): Promise<T> {
 /** Move the clock of `host` to its next look, or to the end of the runs that end first. */
 function moveOn(host: MadeUpHost): void {
   const ends = Math.min(...host.pending.map(({ at }) => at));
-  if (host.look !== undefined && host.nextLook <= ends) return lookNext(host);
+  if (hasFeatures(host, "look") && host.nextLook <= ends) return lookNext(host);
   assert.ok(Number.isFinite(ends), "the trial waits for nothing");
   Object.assign(host, { now: ends });
   endRuns(host, ends);
 }
 
-function lookNext(host: MadeUpHost): void {
+function lookNext(host: LookedAtHost): void {
   Object.assign(host, { now: host.nextLook, nextLook: host.nextLook + LOOK_MS });
-  host.look!();
+  host.look();
 }
 
 function endRuns(host: MadeUpHost, at: number): void {

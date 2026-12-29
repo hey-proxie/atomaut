@@ -1,5 +1,6 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { ReleasesHolding } from "../../plugins/contracts/code-host-releases.types.ts";
+import type { Offering } from "../../plugins/has-features.types.ts";
 import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { Merge } from "./installed.types.ts";
 
@@ -20,6 +21,9 @@ export type ReleaseReads = Readonly<{
   reads: Pick<RepeatedReads, "missed" | "answered">;
   own: string | null;
 }>;
+
+/** {@link ReleaseReads} whose code host can say which commits a release holds. */
+export type ReleasesOffered = ReleaseReads & Readonly<{ codeHost: Offering<ReleaseReads["codeHost"], "readReleasesHolding"> }>;
 
 /** Whether a release holds a merge: true or false when the reading says, undefined when it says nothing and the hour decides. */
 export type Released = (merge: Merge) => boolean | undefined;

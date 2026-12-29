@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { ASK_USER, DANGEROUS_RM } from "../pane-screen/safety-prompt-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -140,7 +141,8 @@ test("HEY-281: a run is settled within 2 s while another is starting", async () 
   made.socket.emit(statusLine(PANE, "idle"));
   await within(2000, "the settle", () => made.run().phase === "finished");
   assert.equal(made.entry("NBF-2").phase, "starting", "the other run is still opening");
-  held.release!();
+  assert.ok(hasFeatures(held, "release"));
+  held.release();
   await pass;
 });
 

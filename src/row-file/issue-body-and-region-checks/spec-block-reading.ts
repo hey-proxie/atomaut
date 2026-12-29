@@ -3,6 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 
+import { present } from "../../lib/present.ts";
 import { projectRootOrRefuse } from "../../lib/state-files/settings-root.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import type { SpecMap, SpecValue } from "./index.types.ts";
@@ -73,7 +74,7 @@ const FENCE_OPENING = /^ {0,3}(`{3,})\s*([\w-]*)\s*$/;
 function nextFence(lines: string[], from: number): SpecFence | null {
   const start = lines.findIndex((line, index) => index >= from && FENCE_OPENING.test(line));
   if (start === -1) return null;
-  const [, ticks, info] = FENCE_OPENING.exec(lines[start])!;
+  const [, ticks, info] = present(FENCE_OPENING.exec(lines[start]), "the opening line of the fence");
   const close = new RegExp(`^ {0,3}\`{${ticks.length},}\\s*$`);
   const end = lines.findIndex((line, index) => index > start && close.test(line));
   return { start, info: info, end: end === -1 ? lines.length : end };

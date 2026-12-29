@@ -98,9 +98,13 @@ export const isSweepWatched = (file: ChecksFile): boolean => Object.values(file.
 
 /** The file with the dependency sweep's filed keys `filed` recorded on each open `sweep-ticket` check that has none yet, so only a ticket filed after it began to watch passes it. Returns `file` itself when none needs them. PURE. */
 export function withFiledBaselines(file: ChecksFile, filed: readonly string[]): ChecksFile {
-  const needing = Object.values(file.checks).filter((check) => check.state === "open" && check.observe?.spec.kind === "sweep-ticket" && check.observe.filed === undefined);
-  if (needing.length === 0) return file;
-  return { checks: { ...file.checks, ...Object.fromEntries(needing.map((check) => [check.id, { ...check, observe: { ...check.observe!, filed: [...filed] } }])) } };
+  const given = Object.values(file.checks).flatMap((check): CheckRecord[] => {
+    const { state, observe } = check;
+    const isNeeding = state === "open" && observe?.spec.kind === "sweep-ticket" && observe.filed === undefined;
+    return isNeeding ? [{ ...check, observe: { ...observe, filed: [...filed] } }] : [];
+  });
+  if (given.length === 0) return file;
+  return { checks: { ...file.checks, ...Object.fromEntries(given.map((check) => [check.id, check])) } };
 }
 
 /**

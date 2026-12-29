@@ -105,9 +105,12 @@ function isTicketNeeded(check: CheckRecord, runners: readonly CheckRunner[]): bo
  * @param request the writer run queued for it
  */
 export function recordCapabilityRequest(file: ChecksFile, capability: string, request: string): ChecksFile {
-  const parked = Object.values(file.checks).filter((check) => check.state === "open" && check.needs?.capability === capability && check.needs.request === undefined);
-  if (parked.length === 0) return file;
-  return { checks: { ...file.checks, ...Object.fromEntries(parked.map((check) => [check.id, { ...check, needs: { ...check.needs!, request } }])) } };
+  const asked = Object.values(file.checks).flatMap((check): CheckRecord[] => {
+    const { needs } = check;
+    const isUnasked = check.state === "open" && needs?.capability === capability && needs.request === undefined;
+    return isUnasked ? [{ ...check, needs: { ...needs, request } }] : [];
+  });
+  return asked.length === 0 ? file : { checks: { ...file.checks, ...Object.fromEntries(asked.map((check) => [check.id, check])) } };
 }
 
 /**

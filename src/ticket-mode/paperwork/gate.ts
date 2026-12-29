@@ -105,7 +105,7 @@ function hold(look: Look, key: string, misses: string[]): string {
 /** The blocked review a head with `misses` is kept as: since when (the start of the hold `repost` already has, else the time of `ctx`), the digest of the body of `state`, and when its worker was asked if it was. */
 function blockOf({ ctx, state }: Look, misses: string[], repost: Repost): Blocked {
   const asked = repost.blocked?.asked ?? repost.asked;
-  const since = isHeld(repost) ? repost.blocked!.at : ctx.now();
+  const since = isHeld(repost) ? repost.blocked.at : ctx.now();
   const reason = `${piecesWords(misses.length)} of paperwork missing`;
   return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked !== undefined && { asked }) };
 }

@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { mergesIn } from "../after-merge/installed.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
@@ -11,7 +12,7 @@ import { missingTicketsPath } from "../missing-tickets/record.ts";
 import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, type WaitKind } from "./detect.ts";
 import type { FiringWait } from "./detect.types.ts";
 import { caseComment, waitTicketRequest } from "./request.ts";
-import type { CaseCommentInput, KindTicket, PullsRead, RequestForInput, Settling, TicketRead } from "./settle.types.ts";
+import type { CaseCommentInput, CommentingSweep, KindTicket, PullsLister, PullsRead, RequestForInput, Settling, TicketRead } from "./settle.types.ts";
 import { loadWaitsState, saveWaitsState } from "./state.ts";
 import type { KindRecord } from "./state.types.ts";
 import type { KindSettler, WaitSweepDependencies } from "./sweep.types.ts";
@@ -111,23 +112,23 @@ async function openGeneration(settling: Settling, commandArguments: KindTicket, 
   settling.ask(requestFor({ dependencies: settling.dependencies, kind: commandArguments.kind, generation: next, cases: fresh, told: commandArguments.record.reported }));
 }
 
-async function commentNew({ dependencies, sayOnce }: Settling, { kind, record, ticket, cases }: KindTicket): Promise<void> {
+async function commentNew({ dependencies, dependencies: { source }, sayOnce }: Settling, { kind, record, ticket, cases }: KindTicket): Promise<void> {
   const fresh = cases.filter(({ id }) => !record.reported.includes(id));
   if (fresh.length === 0) return;
-  if (dependencies.source.comment === undefined) {
+  if (!hasFeatures(source, "comment")) {
     sayOnce(`${UNROUTED_WAIT_SIGNAL}: this tracker cannot post a comment, so ${ticket} is not told of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
     return;
   }
-  const posted = await postCaseComment(dependencies, { kind, ticket, fresh });
+  const posted = await postCaseComment({ ...dependencies, source }, { kind, ticket, fresh });
   if (posted === null) return;
   await setRecord(dependencies, kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
   if (posted !== GONE) dependencies.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
 }
 
-async function postCaseComment(dependencies: WaitSweepDependencies, commandArguments: CaseCommentInput): Promise<Awaited<ReturnType<typeof postOnTicket>> | null> {
+async function postCaseComment(dependencies: CommentingSweep, commandArguments: CaseCommentInput): Promise<Awaited<ReturnType<typeof postOnTicket>> | null> {
   try {
     const guard = { path: missingTicketsPath(dirname(dependencies.statePath)), now: dependencies.now, log: dependencies.log };
-    return await postOnTicket(guard, commandArguments.ticket, () => dependencies.source.comment!(commandArguments.ticket, caseComment(commandArguments.kind, commandArguments.fresh, dependencies.now())));
+    return await postOnTicket(guard, commandArguments.ticket, () => dependencies.source.comment(commandArguments.ticket, caseComment(commandArguments.kind, commandArguments.fresh, dependencies.now())));
   } catch (error) {
     dependencies.log(`${UNROUTED_WAIT_SIGNAL}: the comment on ${commandArguments.ticket} was not posted (${firstLine(error)}), so the next tick posts it again`);
     return null;
@@ -170,8 +171,9 @@ const mergeCommitOf = (dependencies: WaitSweepDependencies, key: string, url: st
  * @param closed the key of the ticket that is over
  */
 async function heldBy(dependencies: WaitSweepDependencies, closed: string): Promise<string | null> {
-  if (dependencies.source.pullStates === undefined) return null;
-  const read = await pullsOf(dependencies, closed);
+  const { source } = dependencies;
+  if (!hasFeatures(source, "pullStates")) return null;
+  const read = await pullsOf(source, closed);
   if ("why" in read) return cannotTell(closed, read.why);
   const merged = Object.keys(read.pulls).filter((each) => read.pulls[each] === "merged").toSorted(compareCodeUnits);
   for (const url of merged) {
@@ -181,9 +183,9 @@ async function heldBy(dependencies: WaitSweepDependencies, closed: string): Prom
   return null;
 }
 
-async function pullsOf(dependencies: WaitSweepDependencies, closed: string): Promise<PullsRead> {
+async function pullsOf(source: PullsLister, closed: string): Promise<PullsRead> {
   try {
-    const states = await dependencies.source.pullStates!([closed]);
+    const states = await source.pullStates([closed]);
     return { pulls: states.get(closed) ?? {} };
   } catch (error) {
     return { why: `its pull requests cannot be read: ${firstLine(error)}` };

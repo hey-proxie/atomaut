@@ -8,6 +8,7 @@
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
@@ -20,7 +21,7 @@ import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflo
 import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.ts";
 import { loadStartups, saveStartups } from "./state.ts";
 import type { StartupsRecord } from "./state.types.ts";
-import type { FileCheck, RepositoryRead, StartupReads, StuckReport } from "./sweep.types.ts";
+import type { FileCheck, HostedReads, RepositoryRead, StartupReads, StuckReport } from "./sweep.types.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -42,17 +43,18 @@ const running = new WeakSet<PoolContext>();
  * it, and the log says so. A read that fails as a whole (the repositories could not be listed, the record could not be read) rejects, which the board-signals sweep logs, and is tried again at the next refresh.
  */
 export async function syncWorkflowStartups(context: PoolContext, reads?: StartupReads): Promise<void> {
-  if (context.codeHost.recentWorkflowRuns === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
+  const { codeHost } = context;
+  if (!hasFeatures(codeHost, "recentWorkflowRuns") || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
   running.add(context);
-  await readMarkingRunning(context, reads ?? { repositories: servedRepositories, say: log });
+  await readMarkingRunning(context, { ...(reads ?? { repositories: servedRepositories, say: log }), codeHost });
 }
 
 /**
  * One read of the board, with the board marked as reading until the read ends, however it ends.
  * @param context the board's context
- * @param reads the repositories to read and the log the lines are said through
+ * @param reads the repositories to read, the log the lines are said through and the code host that lists the runs
  */
-async function readMarkingRunning(context: PoolContext, reads: StartupReads): Promise<void> {
+async function readMarkingRunning(context: PoolContext, reads: HostedReads): Promise<void> {
   try {
     await readAll(context, reads);
   } finally {
@@ -64,7 +66,7 @@ async function readMarkingRunning(context: PoolContext, reads: StartupReads): Pr
 const isDue = (last: number | undefined, now: number): boolean => last === undefined || now - last >= READ_EVERY_MS;
 
 /** One read of every repository of `context`'s board, through `reads`: the record and the signals written from it, and the time of the read kept. */
-async function readAll(context: PoolContext, reads: StartupReads): Promise<void> {
+async function readAll(context: PoolContext, reads: HostedReads): Promise<void> {
   const { settings: { stateDir }, now } = context;
   const at = now();
   const before = loadStartups(stateDir);
@@ -80,13 +82,13 @@ async function readAll(context: PoolContext, reads: StartupReads): Promise<void>
 /**
  * The workflows of `repository` stuck after its runs are read through the code host of `context`'s board, each checked against its workflow file as it is now on the default branch ({@link withoutUndeclaredFiles}): a trigger the file no longer
  * declares can create no run, so no run that started would ever clear it. When the runs could not be read, those the record held `before`, and the rule of repeated reads is told.
- * @param read the board's context (`ctx`), the log the lines are said through (`reads`) and the record as it was before this read (`before`)
+ * @param read the board's context (`ctx`), the code host and the log the lines are said through (`reads`) and the record as it was before this read (`before`)
  * @param repository the repository whose runs are read
  */
 async function readRepository(read: RepositoryRead, repository: string): Promise<readonly StuckWorkflow[]> {
   const { ctx, reads, before } = read;
   const previous = before[repository] ?? [];
-  const runs = await recentRunsOrNull(ctx, repository);
+  const runs = await recentRunsOrNull(reads.codeHost, repository);
   noteRunsRead(ctx, repository, runs);
   if (runs === null) return previous;
   const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));
@@ -101,10 +103,10 @@ function noteRunsRead(context: PoolContext, repository: string, runs: Awaited<Re
   readMissed(context, { key, service: "github", everyMs: READ_EVERY_MS, words: `workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`, undone: "workflows that do not start are not looked for" });
 }
 
-/** The recent workflow runs of `repository` through the code host of `context`, or null when they cannot be read. */
-async function recentRunsOrNull(context: PoolContext, repository: string) {
+/** The recent workflow runs of `repository` through `codeHost`, or null when they cannot be read. */
+async function recentRunsOrNull(codeHost: HostedReads["codeHost"], repository: string) {
   try {
-    return await context.codeHost.recentWorkflowRuns!(repository, RUNS_READ);
+    return await codeHost.recentWorkflowRuns(repository, RUNS_READ);
   } catch {
     return null;
   }

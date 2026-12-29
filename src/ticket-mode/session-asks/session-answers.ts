@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../../lib/present.ts";
 import { isRecord } from "../../lib/values/is-record.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
@@ -147,10 +148,17 @@ export function runsOf(queue: Queue): Entry[][] {
   const runs: Entry[][] = [];
   for (const entry of queue.entries) {
     const members = entry.batch === undefined ? undefined : batches.get(entry.batch);
-    if (members === undefined) {runs.push(entry.batch === undefined ? [entry] : batches.set(entry.batch, [entry]).get(entry.batch)!);}
+    if (members === undefined) {runs.push(runStarted(batches, entry));}
     else {members.push(entry);}
   }
   return runs;
+}
+
+/** A run of `entry` alone so far, noted in `batches` when it is a batch's, so that the batch's other tickets join it. */
+function runStarted(batches: Map<string, Entry[]>, entry: Entry): Entry[] {
+  const run = [entry];
+  if (entry.batch !== undefined) batches.set(entry.batch, run);
+  return run;
 }
 
 const ROUTE = /^\/api\/session-asks\/([A-Za-z0-9_-]+)\/answer$/;
@@ -216,7 +224,7 @@ function repeatReply(earlier: AnswerRecord, { key, note, result }: RepeatedAnswe
 
 /** The run that `key` is a ticket of: every ticket of it, and when it first started. The queue of `board` holds `key`. */
 function runNamed(board: SessionAnswersBoard, key: string): RunTickets {
-  const run = runsOf(board.queue()).find((members) => members.some((entry) => entry.ticket.key === key))!;
+  const run = present(runsOf(board.queue()).find((members) => members.some((entry) => entry.ticket.key === key)), "the run that holds the ticket");
   return { keys: run.map((entry) => entry.ticket.key), since: ciSinceOf(run[0]) };
 }
 

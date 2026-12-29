@@ -103,17 +103,15 @@ export function argumentEdits(node: ts.Node): Edit[] {
   if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return [];
   const given = node.arguments ?? ts.factory.createNodeArray<ts.Expression>();
   const last = given.at(-1);
-  if (last === undefined || !isDroppable(node, last)) return [];
-  const from = given.length === 1 ? last.getStart() : given.at(-2)!.end;
+  if (last === undefined || ts.isSpreadElement(last) || !isDroppable(node, given.length)) return [];
+  const before = given.at(-2);
+  const from = before === undefined ? last.getStart() : before.end;
   const words = `drop the argument \`${shown(last.getText())}\` of \`${shown(node.expression.getText())}\``;
   return [{ anchor: last, from, to: last.end, text: "", words }];
 }
 
-/** Whether `last`, the last argument of `call`, can be left out. */
-function isDroppable(call: ts.CallExpression | ts.NewExpression, last: ts.Expression): boolean {
-  if (ts.isSpreadElement(last)) return false;
-  return call.arguments!.length > 1 || hasOptionalFirst(call.getSourceFile(), call.expression.getText());
-}
+/** Whether the last of the `count` arguments of `call` can be left out. */
+const isDroppable = (call: ts.CallExpression | ts.NewExpression, count: number): boolean => count > 1 || hasOptionalFirst(call.getSourceFile(), call.expression.getText());
 
 /** Whether the function `name` of `source` declares its first parameter optional or with a default. */
 function hasOptionalFirst(source: ts.SourceFile, name: string): boolean {

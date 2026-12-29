@@ -39,6 +39,12 @@ export interface Walk {
   components: string[][];
 }
 
+/** A chain of imports: its files in order, and the last of them. */
+export interface Chain {
+  files: string[];
+  last: string;
+}
+
 export interface RoundTrip {
   from: readonly string[];
   via: ReadonlySet<string>;

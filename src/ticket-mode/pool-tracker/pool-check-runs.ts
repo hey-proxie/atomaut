@@ -429,9 +429,10 @@ export function fileFollowUps(context: PoolContext, said: Set<string>): void {
 }
 
 function fileFollowUp(context: PoolContext, said: Set<string>, check: CheckRecord): void {
-  if (context.settings.writer === null) return sayAndMark(said, check.id, `${check.key}: its After-merge check ${check.id} failed, and this machine names no tickets.writer to file its follow-up`);
+  const { writer } = context.settings;
+  if (writer === null) return sayAndMark(said, check.id, `${check.key}: its After-merge check ${check.id} failed, and this machine names no tickets.writer to file its follow-up`);
   const id = freshId(context, "f");
-  const failure = queueBoardRequest(context, { id, requestOf: () => followUpText(check) });
+  const failure = queueBoardRequest(context, { id, writer, requestOf: () => followUpText(check) });
   if (failure !== null) return sayAndMark(said, `${check.id}:queue`, `${check.key}: the follow-up of ${check.id} could not be queued, and is tried again at the next refresh: ${failure}`);
   changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => withFollowUp(file, check.id, id));
 }
@@ -441,13 +442,14 @@ function fileFollowUp(context: PoolContext, said: Set<string>, check: CheckRecor
  * @param context the pool's context
  * @param request the run to queue
  * @param request.id its id
+ * @param request.writer the ticket writer it is queued for
  * @param request.requestOf the request it is queued with, built once the board is updated
  * @param request.queueAfter how the tickets it files are queued; absent, they stay in the backlog
  */
-export function queueBoardRequest(context: PoolContext, { id, requestOf, queueAfter }: BoardRequest): string | null {
-  const { settings, now } = context;
+export function queueBoardRequest(context: PoolContext, { id, writer, requestOf, queueAfter }: BoardRequest): string | null {
+  const { now } = context;
   try {
-    update(context, (queue) => queueWriter(queue, { id, request: requestOf(), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS, ...(queueAfter !== undefined && { queueAfter }) }, now()));
+    update(context, (queue) => queueWriter(queue, { id, request: requestOf(), mode: "quick", placement: "auto", form: {}, model: writer.model, effort: writer.effort, agent: BOARD_ASKS, ...(queueAfter !== undefined && { queueAfter }) }, now()));
     return null;
   } catch (error) {
     return messageOf(error);
@@ -484,9 +486,10 @@ export function fileCapabilityRequests(context: PoolContext, said: Set<string>):
 }
 
 function fileCapabilityRequest(context: PoolContext, said: Set<string>, { capability, checks }: CapabilityRequest): void {
-  if (context.settings.writer === null) return sayAndMark(said, capability, `${checks.map(({ id }) => id).join(", ")}: cannot run on this host for want of ${capability}, and this machine names no tickets.writer to file the ticket for it`);
+  const { writer } = context.settings;
+  if (writer === null) return sayAndMark(said, capability, `${checks.map(({ id }) => id).join(", ")}: cannot run on this host for want of ${capability}, and this machine names no tickets.writer to file the ticket for it`);
   const id = freshId(context, "f");
-  const failure = queueBoardRequest(context, { id, requestOf: () => capabilityRequest(capability, checks) });
+  const failure = queueBoardRequest(context, { id, writer, requestOf: () => capabilityRequest(capability, checks) });
   if (failure !== null) return sayAndMark(said, `${capability}:queue`, `the ticket for the missing ${capability} could not be queued, and is tried again at the next refresh: ${failure}`);
   changeChecks(afterMergeChecksPath(context.settings.stateDir), (file) => recordCapabilityRequest(file, capability, id));
 }

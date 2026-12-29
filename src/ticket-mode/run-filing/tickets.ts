@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import type { Priority } from "../../plugins/contracts/tracker-records.ts";
 import { PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
-import type { NextTickets, WrittenTicket } from "./tickets.types.ts";
+import type { ListsAsRead, NextTickets, TicketLists, WrittenTicket } from "./tickets.types.ts";
 import { MAX_CREATED } from "./writer-limits.ts";
 
 /** The folder in a run's folder that holds the markdown files its tickets name under `attach`. */
@@ -86,12 +86,17 @@ function listedTicket(given: Record<string, unknown>, at: string): WrittenTicket
   if (project !== null && !isText(project)) return `${at}'s project is not a project's name`;
   if (parent !== null && !isText(parent)) return `${at}'s parent is not a ticket key or a ref`;
   const lists = { labels: textsOf(given.labels), blockedBy: textsOf(given.blockedBy), relatedTo: textsOf(given.relatedTo), attach: textsOf(given.attach) };
-  const bad = Object.entries(lists).find(([, list]) => list === null);
-  if (bad !== undefined) return `${at}'s ${bad[0]} is not a list of texts`;
-  const unplain = lists.attach!.find((name) => !ATTACHMENT.test(name));
+  if (!isEveryListRead(lists)) return `${at}'s ${unreadLists(lists)[0]} is not a list of texts`;
+  const unplain = lists.attach.find((name) => !ATTACHMENT.test(name));
   if (unplain !== undefined) return `${at} attaches ${JSON.stringify(unplain)}, which is not the name of a .md file in ${ATTACH_DIR}/`;
-  return { ref, title, description, priority, project, parent, ...(lists as Record<keyof typeof lists, readonly string[]>), attach: [...new Set(lists.attach)] };
+  return { ref, title, description, priority, project, parent, ...lists, attach: [...new Set(lists.attach)] };
 }
+
+/** Whether each of a ticket's `lists` was read as a list of texts. PURE. */
+const isEveryListRead = (lists: ListsAsRead): lists is TicketLists => unreadLists(lists).length === 0;
+
+/** The names of the `lists` that are no list of texts, in their order. PURE. */
+const unreadLists = (lists: ListsAsRead): string[] => Object.entries(lists).flatMap(([name, list]) => (list === null ? [name] : []));
 
 /**
  * What is wrong with how the tickets name one another: a repeated ref, a name that is no ticket, or a ring of parents or of blockers. PURE.

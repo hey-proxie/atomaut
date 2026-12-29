@@ -113,7 +113,10 @@ function passOver(source: TicketSource, memory: TicketMemory, { startedAt, isQue
 async function readChanged<T>(keys: readonly string[], reading: Reading<T>): Promise<ReadonlyMap<string, T>> {
   const { held, always } = reading;
   const asked = keys.filter((key) => always?.has(key) === true || !held.has(key));
-  const answers = new Map(keys.filter((key) => !asked.includes(key)).map((key) => [key, held.get(key)!]));
+  const answers = new Map(keys.flatMap((key): [string, T][] => {
+    const value = asked.includes(key) ? undefined : held.get(key);
+    return value === undefined ? [] : [[key, value]];
+  }));
   if (asked.length === 0) return answers;
   return new Map([...answers, ...(await readAndHold(asked, reading))]);
 }

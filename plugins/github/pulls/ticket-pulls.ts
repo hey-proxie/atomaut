@@ -72,10 +72,10 @@ function searchNaming(key: string, repositories: readonly string[], gh: Gh): rea
 function namingIn(text: string, key: string): readonly NamingPull[] | null {
   const found = JSON.parse(text);
   if (!Array.isArray(found) || found.length >= TICKET_PULLS_LIMIT) return null;
-  const pulls = found.map(pullOf);
-  if (pulls.includes(null)) return null;
+  const pulls = found.map(pullOf).filter((pull) => pull !== null);
+  if (pulls.length < found.length) return null;
   const names = new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(key)}(?![A-Za-z0-9])`, "i");
-  return found.flatMap((pull, index) => (names.test(`${pull.title}\n${pull.body ?? ""}`) ? [pulls[index]!] : []));
+  return pulls.filter((_, index) => names.test(`${found[index].title}\n${found[index].body ?? ""}`));
 }
 
 /**

@@ -8,6 +8,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import type { HoldReason } from "./figures.ts";
 import type { QueuedHold, TicketWaitCounts } from "./figures.types.ts";
+import type { EntryInWait } from "./ticket-waits.types.ts";
 
 /** What `atomaut_bottleneck` says: the dashboard has words for each. */
 export const BOTTLENECK = { nothing: 0, noWork: 1, cores: 2, slots: 3, tickets: 4, other: 5 } as const;
@@ -43,11 +44,11 @@ export function countTicketWaits(queue: Queue, blocked: ReadonlySet<Entry>): Tic
 }
 
 /** Whether `entry` is a run that sits in a wait. One on a dialog question is not: it is counted with the runs. */
-const isRunWaiting = (entry: Entry): boolean => entry.phase === "running" && entry.working?.waiting === true && entry.waiting !== true;
+const isRunWaiting = (entry: Entry): entry is EntryInWait => entry.phase === "running" && entry.working?.waiting === true && entry.waiting !== true;
 
 /** Whether the run of `entry` waits on a ticket, or on a pull request of another run of `queue`: the tickets of one batch share theirs. */
 function isRunOnTicket(entry: Entry, queue: Queue): boolean {
   if (!isRunWaiting(entry)) return false;
   const others = new Set(queue.entries.filter((other) => runOf(other) !== runOf(entry)).flatMap((other) => pullsOf(other).map(({ url }) => url)));
-  return (entry.working!.waits ?? []).some((wait) => wait.kind === "ticket" || (wait.kind === "pullRequest" && others.has(wait.url)));
+  return (entry.working.waits ?? []).some((wait) => wait.kind === "ticket" || (wait.kind === "pullRequest" && others.has(wait.url)));
 }

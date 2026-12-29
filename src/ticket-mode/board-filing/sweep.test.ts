@@ -7,6 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -62,10 +63,11 @@ function boardOf(options: Options = {}) {
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const calls: Calls = { created: [], moved: [], links: [] };
   const source = { ...tracker, ...options.over?.(tracker) } as TicketSource;
+  assert.ok(hasFeatures(source, "setState", "link"));
   const recorded: Partial<TicketSource> = {
-    createTicket: async (input) => { calls.created.push(input.title); return source.createTicket!(input); },
-    setState: async (key, state) => { calls.moved.push(`${key} ${state}`); return source.setState!(key, state); },
-    link: async (key, other, kind) => { calls.links.push(`${key} ${kind} ${other}`); return source.link!(key, other, kind); },
+    createTicket: async (input) => { calls.created.push(input.title); assert.ok(hasFeatures(source, "createTicket")); return source.createTicket(input); },
+    setState: async (key, state) => { calls.moved.push(`${key} ${state}`); return source.setState(key, state); },
+    link: async (key, other, kind) => { calls.links.push(`${key} ${kind} ${other}`); return source.link(key, other, kind); },
   };
   const wrapped: TicketSource = { ...source, ...(source.createTicket === undefined ? { ...recorded, createTicket: undefined } : recorded) };
   const clock = { ms: T0 };

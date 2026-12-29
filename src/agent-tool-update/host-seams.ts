@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { herdrAgentName, readAgents } from "../agents/herdr-agents.ts";
+import { present } from "../lib/present.ts";
 import type { CloseWorkspaceOptions, CodexCaller, CodexOnceOptions, DaemonSettingsOff, HostPaths, HostSeamsOptions, OpenScratchPaneOptions, ReadVersion, ScratchWorkspace, SeamContext, StartOutcome, StartScratchOptions, StderrCause } from "./host-seams.types.ts";
 import type { HerdrRunner, ProgramRunner, SmokeEntry, SmokeKind, SmokeRaw, Tool, Versions } from "./index.types.ts";
 
@@ -224,7 +225,7 @@ function revertClaudeCode(context: SeamContext, to: string): void {
  * @param startArguments the arguments the seat is started with
  */
 function smokeScratchPane(herdr: HerdrRunner, kind: SmokeKind, startArguments: string[]): SmokeRaw {
-  const product = SMOKES.find((s) => s.kind === kind)!.product;
+  const { product } = present(SMOKES.find((s) => s.kind === kind), "the smoke of the asked kind");
   const name = herdrAgentName(`smoke-${kind}-${Date.now().toString(36)}`);
   const { scratch, noteWorkspace } = scratchWorkspaceRecorder();
   try {

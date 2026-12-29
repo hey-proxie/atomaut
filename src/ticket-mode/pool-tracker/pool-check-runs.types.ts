@@ -3,6 +3,7 @@ import type { EvidenceSettings } from "../after-merge/evidence-places.types.ts";
 import type { VerifyOutcome } from "../after-merge/verify.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /** Says whether a check's change is installed on this host. */
 export type InstalledTest = (check: CheckRecord) => boolean;
@@ -25,8 +26,8 @@ export type WorldOptions = { writer?: boolean; merged?: Record<string, readonly 
 /** A verdict that leaves its check open, and the time it is recorded at. */
 export type OpenVerdict = Readonly<{ id: string; verdict: Extract<VerifyOutcome, { kind: "cannot-run-here" | "read-again" | "needs-work" }>; now: number }>;
 
-/** A new-ticket request the board queues for itself. */
-export type BoardRequest = Readonly<{ id: string; requestOf: RequestOf; queueAfter?: QueueAfter }>;
+/** A new-ticket request the board queues for itself, with the ticket writer the machine names for it. */
+export type BoardRequest = Readonly<{ id: string; writer: NonNullable<TicketSettings["writer"]>; requestOf: RequestOf; queueAfter?: QueueAfter }>;
 
 /** What a verifier run's brief is written from, besides its check. */
 export type VerifyBrief = Readonly<{ directory: string; settings: EvidenceSettings }>;

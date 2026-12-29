@@ -25,8 +25,9 @@ export function descriptionReadOf(codeHost: CodeHost): DescriptionRead | null {
 function oncePerUrl<T>(ask: PassReader<T>): PassReader<T> {
   const read = new Map<string, Ask<T | null>>();
   return (url) => {
-    if (!read.has(url)) read.set(url, answerOf(() => ask(url)));
-    return read.get(url)!();
+    const asked = read.get(url) ?? answerOf(() => ask(url));
+    read.set(url, asked);
+    return asked();
   };
 }
 

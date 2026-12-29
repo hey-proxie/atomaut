@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
+import { hasFeatures } from "../../../src/plugins/has-features.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import { create } from "../index.ts";
@@ -122,7 +123,11 @@ test("A11-282: the organisation's repositories are listed through execAsync as r
 
 test("A11-282: an asynchronous list is null for a failing call, an answer of another shape and a list at its limit, as the synchronous one is", async () => {
   const owner = { login: "acme", kind: "organisation" } as const;
-  const listing = (answer: ExecResult) => createRepositories(fakePluginDependencies({ execAsync: () => Promise.resolve(answer) })).readRepositoriesAsync!(owner);
+  const listing = (answer: ExecResult) => {
+    const repositories = createRepositories(fakePluginDependencies({ execAsync: () => Promise.resolve(answer) }));
+    assert.ok(hasFeatures(repositories, "readRepositoriesAsync"));
+    return repositories.readRepositoriesAsync(owner);
+  };
   assert.equal(await listing({ status: 1, stdout: "", stderr: "gh: not logged in" }), null);
   assert.equal(await listing(ok('{"not":"a list"}')), null);
   const atLimit = ok(JSON.stringify(Array.from({ length: REPOSITORY_LIST_LIMIT }, (_, at) => ({ name: `r${at}`, nameWithOwner: `acme/r${at}` }))));
@@ -152,7 +157,9 @@ const folderOf = (environment: Record<string, string>) => {
     seen.push(options?.env?.GH_CONFIG_DIR);
     return ok(arguments_[0] === "auth" ? "ghs_token\n" : "[]");
   };
-  create({ gh: { workers: "/home/agent/workers" } }, fakePluginDependencies({ exec, env: environment })).repositories.listRepositories!({ login: "acme", kind: "organisation" });
+  const { repositories } = create({ gh: { workers: "/home/agent/workers" } }, fakePluginDependencies({ exec, env: environment }));
+  assert.ok(hasFeatures(repositories, "listRepositories"));
+  repositories.listRepositories({ login: "acme", kind: "organisation" });
   return seen;
 };
 

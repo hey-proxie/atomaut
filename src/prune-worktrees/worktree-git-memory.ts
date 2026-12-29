@@ -6,6 +6,7 @@
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { MemoryCommit, MemoryState, MemoryTree, WorktreeGit } from "./index.types.ts";
 import type { AddTreeOptions, FileWrite, TreeAddRequest, UntypedCall } from "./worktree-git-memory.types.ts";
@@ -73,7 +74,7 @@ function treeSteps(state: MemoryState) {
     untracked: (path: string, file: string) => treeAt(state, path).changes.set(file, { content: "", untracked: true, intentToAdd: false }),
     intentToAdd: (path: string, file: string): void => intentToAdd(treeAt(state, path), file),
     ignore: (name: string) => state.ignored.add(name), stash: (path: string): void => stash(treeAt(state, path)),
-    stage: (path: string, file: string): void => { treeAt(state, path).changes.get(file)!.staged = true; },
+    stage: (path: string, file: string): void => { present(treeAt(state, path).changes.get(file), "the changed file to stage").staged = true; },
   };
 }
 
@@ -114,7 +115,7 @@ function historySteps(state: MemoryState) {
     commit: (path: string): string => commitTree(state, treeAt(state, path)),
     detach: (path: string): void => detach(state, treeAt(state, path)),
     mergeIntoMain: (commit: string): string => moveMain(state, { parents: [refSha(state, MAIN), commit], files: filesAt(state, commit), patch: "" }),
-    cherryPickIntoMain: (commit: string): string => moveMain(state, { parents: [refSha(state, MAIN)], files: filesAt(state, commit), patch: state.commits.get(commit)!.patch }),
+    cherryPickIntoMain: (commit: string): string => moveMain(state, { parents: [refSha(state, MAIN)], files: filesAt(state, commit), patch: present(state.commits.get(commit), "the commit to cherry-pick").patch }),
     setMain: (commit: string): void => { state.refs.set(MAIN, commit); },
     forgetMain: (): void => { state.refs.delete(MAIN); },
     deleteRef: (ref: string): void => deleteRef(state, ref),
@@ -136,7 +137,7 @@ function detach(state: MemoryState, tree: MemoryTree): void {
 }
 
 function commitTree(state: MemoryState, tree: MemoryTree): string {
-  const head = headOf(state, tree)!;
+  const head = present(headOf(state, tree), "the commit the tree is at");
   const changed = [...tree.changes].map(([file, { content }]): [string, string] => [file, content]);
   const made = commitIn(state, { parents: [head], files: { ...filesAt(state, head), ...Object.fromEntries(changed) }, patch: JSON.stringify(changed) });
   if (tree.branch === null) state.trees.set(tree.path, { ...tree, detachedAt: made });
@@ -158,9 +159,9 @@ function refReads(state: MemoryState) {
   return {
     sha: (refOrTree: string): string => {
       const tree = state.trees.get(refOrTree);
-      return tree === undefined ? refSha(state, refOrTree) : headOf(state, tree)!;
+      return tree === undefined ? refSha(state, refOrTree) : present(headOf(state, tree), "the commit the tree is at");
     },
-    parentOf: (commit: string): string => state.commits.get(commit)!.parents[0],
+    parentOf: (commit: string): string => present(state.commits.get(commit), "the commit whose parent is asked").parents[0],
     fileAt: (commit: string, file: string): string | undefined => filesAt(state, commit)[file],
     salvageRefs: (): string[][] => [...state.refs].filter(([ref]) => ref.startsWith("refs/salvage/")),
   };

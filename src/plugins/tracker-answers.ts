@@ -6,6 +6,8 @@
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
 import type { ScopePage, Ticket } from "./contracts/tracker-records.types.ts";
+import { hasFeatures } from "./has-features.ts";
+import type { Offering } from "./has-features.types.ts";
 
 /** The fields of a ticket a tracker may still answer as `null`. */
 const ABSENT_WHEN_NULL = ["projectSummary", "assignee"] as const;
@@ -49,17 +51,21 @@ function answersRead(plugin: TicketSource): TicketSource {
 
 /** The paged reads `source` has, their tickets read as answered. */
 function pagesRead(source: TicketSource): Partial<Pick<TicketSource, "scoped" | "projectPage">> {
-  const scoped: TicketSource["scoped"] = async (scope, after) => pageAsAnswered(await source.scoped!(scope, after));
-  const projectPage: TicketSource["projectPage"] = async (project, after) => pageAsAnswered(await source.projectPage!(project, after));
-  return { ...(source.scoped !== undefined && { scoped }), ...(source.projectPage !== undefined && { projectPage }) };
+  return { ...(hasFeatures(source, "scoped") && { scoped: scopedRead(source) }), ...(hasFeatures(source, "projectPage") && { projectPage: projectPageRead(source) }) };
 }
+
+const scopedRead = (source: Offering<TicketSource, "scoped">): Required<TicketSource>["scoped"] => async (scope, after) => pageAsAnswered(await source.scoped(scope, after));
+
+const projectPageRead = (source: Offering<TicketSource, "projectPage">): Required<TicketSource>["projectPage"] => async (project, after) => pageAsAnswered(await source.projectPage(project, after));
 
 /** The listing reads `source` has, their tickets read as answered. */
 function listsRead(source: TicketSource): Partial<Pick<TicketSource, "search" | "labelled">> {
-  const search: TicketSource["search"] = async (text, options) => ticketsAsAnswered(await source.search!(text, options));
-  const labelled: TicketSource["labelled"] = async (label) => ticketsAsAnswered(await source.labelled!(label));
-  return { ...(source.search !== undefined && { search }), ...(source.labelled !== undefined && { labelled }) };
+  return { ...(hasFeatures(source, "search") && { search: searchRead(source) }), ...(hasFeatures(source, "labelled") && { labelled: labelledRead(source) }) };
 }
+
+const searchRead = (source: Offering<TicketSource, "search">): Required<TicketSource>["search"] => async (text, options) => ticketsAsAnswered(await source.search(text, options));
+
+const labelledRead = (source: Offering<TicketSource, "labelled">): Required<TicketSource>["labelled"] => async (label) => ticketsAsAnswered(await source.labelled(label));
 
 /** Every member of the plugin's `source` and of its prototypes, each operation called on `source` itself, so a tracker written as a class works as one written as an object does. */
 function membersOf(source: object): Readonly<Record<string, unknown>> {

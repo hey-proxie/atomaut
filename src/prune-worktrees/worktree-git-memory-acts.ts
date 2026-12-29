@@ -4,6 +4,7 @@
 import { rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { present } from "../lib/present.ts";
 import type { MemoryState, MemoryTree, TreeActs } from "./index.types.ts";
 import { commitIn, filesAt, headOf, isUnlinked, refSha, touch, trackedFiles, treeAt, treeObject } from "./worktree-git-memory-state.ts";
 
@@ -17,7 +18,7 @@ function commitReads(state: MemoryState): Pick<TreeActs, "commitOfHead" | "commi
     commitOfRef: (rev) => (state.commits.has(rev) ? rev : refSha(state, rev)),
     treeOf: (commit) => treeObject(filesAt(state, commit)),
     refsMatching: (pattern) => [...state.refs].filter(([ref]) => ref.startsWith(pattern.replace(/\*$/, "")))
-      .map(([ref, commit]) => ({ ref, commit, tree: treeObject(filesAt(state, commit)), parent: state.commits.get(commit)!.parents[0] })),
+      .map(([ref, commit]) => ({ ref, commit, tree: treeObject(filesAt(state, commit)), parent: present(state.commits.get(commit), "the commit the ref is at").parents[0] })),
   };
 }
 
@@ -43,7 +44,7 @@ function stashCreate(state: MemoryState, path: string): string {
   const intended = [...tree.changes].find(([, change]) => change.intentToAdd);
   if (intended !== undefined) throw unpinnable(intended[0]);
   const isTracked = tree.changes.values().some((change) => !change.untracked);
-  return isTracked ? commitIn(state, { parents: [headOf(state, tree)!], files: trackedFiles(state, tree), patch: "" }) : "";
+  return isTracked ? commitIn(state, { parents: [present(headOf(state, tree), "the commit the stashed tree is at")], files: trackedFiles(state, tree), patch: "" }) : "";
 }
 
 function indexCommit(state: MemoryState, path: string, head: string): string {

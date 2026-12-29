@@ -1,5 +1,6 @@
 // @ts-check
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import { present } from "../../lib/present.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { coreRowsHelpers } from "../../plugins/active.ts";
 import type { Concern } from "../../plugins/concerns.ts";
@@ -79,7 +80,7 @@ const namedEntry = (concern: ConcernEntry): PluginEntry | undefined => concern.p
  */
 const under = (section: string, rows: readonly Check[]): Check[] => rows.map((row) => ({ ...row, section }));
 
-const concernOf = (health: PluginHealth, concern: Concern): ConcernEntry => health.concerns.find((entry) => entry.concern === concern)!;
+const concernOf = (health: PluginHealth, concern: Concern): ConcernEntry => present(health.concerns.find((entry) => entry.concern === concern), "the plugin health of the concern");
 
 /**
  * The registry's refusals, in a section of their own: they name no concern, so no plugin's section holds them.

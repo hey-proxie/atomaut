@@ -41,7 +41,11 @@ const liveReads: RoomReads = {
     const stats = fs.statfsSync(folder);
     return stats.bavail / stats.blocks;
   },
-  availableBytes: () => Number(/^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync("/proc/meminfo", "utf8"))![1]) * 1024,
+  availableBytes: () => {
+    const available = /^MemAvailable:\s+(\d+) kB/m.exec(fs.readFileSync("/proc/meminfo", "utf8"));
+    if (available === null) throw new Error("/proc/meminfo does not say how much memory is available");
+    return Number(available[1]) * 1024;
+  },
   isFull: (folder: string) => fs.existsSync(path.join(folder, FULL_MARKER)),
 };
 
@@ -300,8 +304,19 @@ function isDisposable(made: unknown): made is Disposable {
  */
 function linkFor(environment: Place["environment"], made: unknown): Link | null {
   const to = String(isDisposable(made) ? made.path : made);
-  if (path.dirname(to) !== path.resolve(environment.ATOMAUT_MEMORY_FOLDER!)) return null;
-  return { to, at: path.join(environment.ATOMAUT_SESSION_TMPDIR!, path.basename(to)) };
+  if (path.dirname(to) !== path.resolve(folderNamed(environment, "ATOMAUT_MEMORY_FOLDER"))) return null;
+  return { to, at: path.join(folderNamed(environment, "ATOMAUT_SESSION_TMPDIR"), path.basename(to)) };
+}
+
+/**
+ * The folder the session's variable `name` holds. THROWS when the program took the variable away while its folder was being made, which means the drive.
+ * @param environment the session's variables
+ * @param name the variable
+ */
+function folderNamed(environment: Place["environment"], name: string): string {
+  const folder = environment[name];
+  if (folder === undefined) throw new Error(`${name} is not set`);
+  return folder;
 }
 
 /**
@@ -338,7 +353,7 @@ function planFor(prefix: unknown, place: Place): Plan {
 function plannedIn(prefix: unknown, { environment, reads }: Place): Plan {
   const moved = movedPrefix(prefix, environment);
   if (moved === null) return { moved, reason: null };
-  const reason = roomRefusal(environment.ATOMAUT_MEMORY_FOLDER!, reads);
+  const reason = roomRefusal(folderNamed(environment, "ATOMAUT_MEMORY_FOLDER"), reads);
   return { moved: reason === null ? moved : null, reason };
 }
 

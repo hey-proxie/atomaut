@@ -5,5 +5,11 @@ export type WrittenTicket = Readonly<{
   parent: string | null; blockedBy: readonly string[]; relatedTo: readonly string[]; attach: readonly string[];
 }>;
 
+/** The lists of texts a ticket holds. */
+export type TicketLists = Pick<WrittenTicket, "labels" | "blockedBy" | "relatedTo" | "attach">;
+
+/** {@link TicketLists} as read from a run's file: null for one that is no list of texts. */
+export type ListsAsRead = Readonly<Record<keyof TicketLists, readonly string[] | null>>;
+
 /** The keys of the tickets a ticket is related to, as a ring is followed. */
 export type NextTickets = (ticket: WrittenTicket) => readonly string[];

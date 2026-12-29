@@ -4,6 +4,9 @@ import type { Clock } from "./index.types.ts";
 /** What one reading of a copy's scope says: the CPU time and the stalls it has counted since it started, in microseconds, and the memory it holds that the kernel cannot take back. */
 export type Reading = Readonly<{ cpuMicros: number; cpuStallMicros: number; ioStallMicros: number; heldBytes: number }>;
 
+/** The part of a reading that says how long the copy stalled. */
+export type Stalls = Pick<Reading, "cpuStallMicros" | "ioStallMicros">;
+
 /** The reading of the copy in the scope `scope`, or null where it cannot be read. */
 export type ReadCopy = (scope: string) => Promise<Reading | null>;
 

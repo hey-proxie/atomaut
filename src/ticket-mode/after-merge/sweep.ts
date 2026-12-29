@@ -6,6 +6,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { ciDaysPath, emptyLedger, loadLedger } from "../ci-spend/ledger.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
@@ -39,7 +40,7 @@ import { emptyReleaseMemory, releaseReading } from "./release-reading.ts";
 import type { Released } from "./release-reading.types.ts";
 import { stackSettlesSaid } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
-import type { CiWatch, DoctorRead, Installed, ReadRun, ReleaseWaits, RememberCiRunRequest, SweepMemory, SweepReadings } from "./sweep.types.ts";
+import type { CiWatch, CommentingContext, DoctorRead, Installed, ReadRun, ReleaseWaits, RememberCiRunRequest, SweepMemory, SweepReadings } from "./sweep.types.ts";
 import { awaitedReleases, dueByEvent, mergeAmong } from "./wait-event.ts";
 import type { EventFacts } from "./wait-event.types.ts";
 
@@ -453,17 +454,20 @@ function dependencyTickets(path: string): ObserveFacts["dependencyTickets"] {
  */
 async function postCloses(context: PoolContext, path: string, ids: readonly string[]): Promise<void> {
   for (const id of ids) {
-    if (context.source.comment === undefined) noteUnpostable(path, id);
-    else await claimAndPostClose(context, path, id);
+    if (canComment(context)) await claimAndPostClose(context, path, id);
+    else noteUnpostable(path, id);
   }
 }
+
+/** Whether the tracker of `context`'s board can post a comment. */
+export const canComment = (context: PoolContext): context is CommentingContext => hasFeatures(context.source, "comment");
 
 function noteUnpostable(path: string, id: string): void {
   const check = changeChecks(path, (before) => markUnpostable(before, id)).checks[id];
   log(`${check.key}: its After-merge check ${id} closed ${check.state} on the board; this tracker cannot post it as a comment`);
 }
 
-async function claimAndPostClose(context: PoolContext, path: string, id: string): Promise<void> {
+async function claimAndPostClose(context: CommentingContext, path: string, id: string): Promise<void> {
   const current = loadChecks(path);
   const claimed = claimPost(current, id);
   if (claimed === current) return;
@@ -478,10 +482,10 @@ async function claimAndPostClose(context: PoolContext, path: string, id: string)
  * @param path the checks file
  * @param check the claimed close to send
  */
-async function sendClose(context: PoolContext, path: string, check: CheckRecord): Promise<void> {
+async function sendClose(context: CommentingContext, path: string, check: CheckRecord): Promise<void> {
   const { source, settings, now } = context;
   try {
-    const post = () => source.comment!(check.key, closeComment(check));
+    const post = () => source.comment(check.key, closeComment(check));
     if ((await postOnTicket(boardGuard(settings.stateDir, now), check.key, post)) === GONE) changeChecks(path, (file) => markUnpostable(file, check.id));
   } catch (error) {
     changeChecks(path, (file) => releasePost(file, check.id));
