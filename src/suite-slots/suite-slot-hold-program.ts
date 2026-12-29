@@ -26,6 +26,8 @@ const MAX_NICE = 19;
 const MS_PER_HOUR = 3_600_000;
 const DEFAULT_REPORT_HOURS = 24;
 const NOTHING_HELD: SlotRelease = async () => {};
+/** Whether `release` gives up a slot that this process took: not where it is on a runner, or inside a slot already. */
+export const isOwnSlot = (release: SlotRelease): boolean => release !== NOTHING_HELD;
 const NOT_LINUX = "suite-slots: not on Linux, so no host suite slot is taken (A11-513)\n";
 const USAGE = "usage: node src/suite-slots/suite-slot-hold.ts low -- <command> [args...]   (at low priority, in no slot)\n"
   + "       node src/suite-slots/suite-slot-hold.ts report [--hours <n>]         (who held the slots)\n";
