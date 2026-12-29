@@ -7,14 +7,17 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { present } from "../../lib/present.ts";
+import { runOf } from "../../lib/workflow-file.test.support.ts";
+import type { WorkflowFile } from "../../lib/workflow-file.types.ts";
 import type { GateReading, GateRequest, NamedGateRequest } from "./ci-changeset-on-push.types.ts";
 
 const CI_YML = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".github", "workflows", "ci.yml");
-const ci = parse(readFileSync(CI_YML, "utf8"));
+const ci: WorkflowFile = parse(readFileSync(CI_YML, "utf8"));
 const EVENTS = ["push", "pull_request", "merge_group"];
 const RESULTS = ["success", "failure", "skipped", "cancelled"];
 
-const step = ci.jobs.gate.steps.find((candidate: any) => candidate.run);
+const step = present(ci.jobs.gate.steps.find((candidate) => candidate.run), "the step of `gate` that runs a script");
 const quoted = (text: string): string => `'${text.replaceAll("'", () => String.raw`'\''`)}'`;
 
 /**
@@ -44,10 +47,10 @@ function gates(requests: GateRequest[]): GateReading[] {
  * @param request.draft whether the pull request is a draft
  */
 function subshellOf({ event, results, draft = false }: GateRequest): string {
-  const values: Record<string, any> = { "github.event_name": event, "github.event.pull_request.draft": event === "pull_request" ? String(draft) : "" };
+  const values: Record<string, string> = { "github.event_name": event, "github.event.pull_request.draft": event === "pull_request" ? String(draft) : "" };
   for (const [job, result] of Object.entries(results)) values[`needs.${job}.result`] = result;
-  const exports = Object.entries(step.env ?? {}).map(([key, value]) => `export ${key}=${quoted(fill(value as any, values))}\n`).join("");
-  return `(\nset -eo pipefail\n${exports}${fill(step.run, values)}\n) 2>&1\nprintf '\\n%s\\0' "$?"\n`;
+  const exports = Object.entries(step.env ?? {}).map(([key, value]) => `export ${key}=${quoted(fill(value, values))}\n`).join("");
+  return `(\nset -eo pipefail\n${exports}${fill(runOf(step), values)}\n) 2>&1\nprintf '\\n%s\\0' "$?"\n`;
 }
 
 /**

@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
+import { thrownFields } from "../../lib/thrown.ts";
 import {
   HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal, readProjectDeclaration, SUPPORTED_SCHEMA,
 } from "../../project/project-config.ts";
@@ -44,7 +45,7 @@ const withEntries = (path: string, ...entries: unknown[]) => JSON.stringify(with
  */
 function assertRefusedFor(text: string, field: string): void {
   const refusal = refusalOf(text);
-  assert.equal((refusal as any).field, field, refusal.message);
+  assert.equal(thrownFields(refusal).field, field, refusal.message);
   assert.ok(refusal.message.includes(`\`${field}\``), `the message must name the field: ${refusal.message}`);
 }
 
@@ -126,7 +127,7 @@ test("a missing declaration is REFUSED naming the file, never answered with a11i
       () => readProjectDeclaration(directory),
       (error: unknown) => {
         assert.ok(error instanceof ProjectDeclarationRefusal);
-        assert.equal((error as any).field, "(file)");
+        assert.equal(thrownFields(error).field, "(file)");
         assert.ok(error.message.includes(join(directory, PROJECT_DECLARATION_PATH)), error.message);
         assert.ok(!error.message.includes(A11IGN_LITERAL), error.message);
         return true;
@@ -203,7 +204,7 @@ test("a refusal for one field is not a refusal for another (each mutation fires 
     withField("code[0].repo", "no-slash"),
     withField("tracker[0].board.number", 0),
     withField("code[0].key", "k-1"),
-  ].map((text) => (refusalOf(text) as any).field);
+  ].map((text) => thrownFields(refusalOf(text)).field);
   assert.deepEqual(fields, ["schema", "code[0].repo", "tracker[0].board.number", "code[0].key"]);
   assert.equal(new Set(fields).size, fields.length);
 });
