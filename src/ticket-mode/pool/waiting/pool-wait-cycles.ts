@@ -235,7 +235,7 @@ async function postComment(context: PoolContext, notice: Notice): Promise<string
   if (!hasFeatures(source, "comment")) return " (this tracker cannot post comments, so the board's log is all that says it)";
   const comment = () => source.comment(notice.on, notice.body);
   const posted = await postOnTicket(boardGuard(context.settings.stateDir, now), notice.on, comment);
-  return posted === GONE ? " (the tracker has no such ticket, so the board's log is all that says it)" : "";
+  return posted === GONE ? " (the tracker has no such ticket, or it is archived, so the board's log is all that says it)" : "";
 }
 
 /**

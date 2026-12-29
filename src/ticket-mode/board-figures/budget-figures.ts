@@ -6,7 +6,7 @@
  */
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
-import { serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
 import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
 import { runCores } from "../jobserver/run-cores.ts";
@@ -35,7 +35,7 @@ export function budgetSamples(sample: MakeSample, reads: BudgetReads): Sample[] 
   const forCores = waits.filter(isWaitingForCores);
   return [
     ...hostSamples(sample, host),
-    ...namedFigures(reads, forCores).flatMap((figure) => namedSamples(sample, figure, reads.earlier.get(figure.name) ?? [])),
+    ...[...namedFigures(reads, forCores), ...serviceFigures(reads)].flatMap((figure) => namedSamples(sample, figure, reads.earlier.get(figure.name) ?? [])),
     sample("atomaut_commands_waiting_otherwise", waits.length - forCores.length),
   ];
 }
@@ -81,6 +81,14 @@ function namedFigures({ host, teams }: BudgetReads, forCores: readonly WaitingAs
     { name: "atomaut_core_waits", values: asks.map(({ name }) => ({ name, value: 1 })), add: sum },
     { name: "atomaut_core_wait_longest_seconds", values: asks.map(({ name, seconds }) => ({ name, value: seconds })), add: longest },
   ];
+}
+
+/** The memory held for each service that no lease of the `host` covers, over what it uses, named by its unit less the ticket keys of `teams`; no figure for a host that cannot be read. PURE. */
+function serviceFigures({ host, teams }: BudgetReads): NamedFigure[] {
+  if (host === undefined || "unavailable" in host.sample) return [];
+  const held = heldByService(unleasedServices(host.ledger, host.sample.services));
+  const values = held.map(({ name, bytes }) => ({ name: cleanedName(name, teams), value: bytes }));
+  return [{ name: "atomaut_memory_services_bytes", values, add: sum }];
 }
 
 const sum = (one: number, other: number): number => one + other;

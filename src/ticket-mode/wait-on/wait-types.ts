@@ -118,13 +118,17 @@ function ciLabel(wait: CiRunWait): string {
   return `${wait.kind} ${wait.repository}#${wait.runId}${part === null ? "" : ` ${part}`}`;
 }
 
+/** The kind of what stands in a lease reading for the run the fleet is kept for (HEY-572): no lease of the fleet's has it. */
+export const KEPT_KIND = "board-kept";
+
 /**
- * The leases a lease reading holds, in words: `2 boxes held by A11-794`, `held by A11-794` when the listing gives no box count, or `held` when it names no label. PURE.
+ * The leases a lease reading holds, in words: `2 boxes held by A11-794`, `held by A11-794` when the listing gives no box count, or `held` when it names no label; `kept for HEY-12` when the board itself holds the fleet back for that run ({@link KEPT_KIND}). PURE.
  * @param held the leases held
  */
 export function heldWords(held: readonly HeldLease[]): string {
   const boxes = held.every((lease) => lease.boxes !== null) ? held.reduce((sum, lease) => sum + (lease.boxes ?? 0), 0) : null;
   const who = [...new Set(held.map((lease) => (lease.label === "" ? lease.holder : lease.label)))].join(", ");
+  if (held.length > 0 && held.every((lease) => lease.kind === KEPT_KIND)) return `kept for ${who}`;
   return `${boxes === null ? "" : `${boxes} ${boxes === 1 ? "box" : "boxes"} `}held${who === "" ? "" : ` by ${who}`}`;
 }
 

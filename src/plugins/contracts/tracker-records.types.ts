@@ -11,8 +11,8 @@ import type { Priority } from "./tracker-records.ts";
 export type TicketMissing = Error & Readonly<{ ticketMissing: true }>;
 
 /**
- * An error a tracker throws from `link` because one of the two tickets is archived, so no link can be made (HEY-465): the board says it once, as info, and does not try again. Structural and optional, as {@link TicketMissing}
- * is: a tracker that never marks an error has its refusals tried again. Core reads the marker and never the message.
+ * An error a tracker throws because a ticket the write needs is archived (HEY-465, HEY-555). It may come from any write, `link`, `addBlockers`, `comment`, `updateTicketText` and `RunFiling.create` (an archived parent) among them.
+ * For a relation, a comment or a filing the board treats it as final: it does not try again, says so once, and goes on. Structural and optional, as {@link TicketMissing} is: a tracker that never marks an error has its refusals treated as any other. Core reads the marker and never the message.
  */
 export type TicketArchived = Error & Readonly<{ ticketArchived: true }>;
 

@@ -25,10 +25,18 @@ async function operate<T>(client: Client, operation: Operation): Promise<T> {
   const response = await post(client, operation);
   const body = await answerBody<T>(response);
   if (body === null || !response.ok || body.errors?.length) {
-    throw answered(`Linear answered ${response.status}: ${body?.errors?.map((error) => error.message).join("; ") ?? "no JSON"}`, response.status);
+    throw markedIfArchived(answered(`Linear answered ${response.status}: ${body?.errors?.map((error) => error.message).join("; ") ?? "no JSON"}`, response.status));
   }
   return body.data as T;
 }
+
+/** Linear's whole answer when the only thing wrong with a write is that its ticket is archived. */
+const ISSUE_ARCHIVED = /^Linear answered \d+: issue archived$/i;
+
+/** `error`, marked `TicketArchived` when it is Linear's refusal of a write because its ticket is archived, and nothing else is wrong with it. Every mutation is refused here, so each carries the marker.
+ * @param error the refusal
+ */
+const markedIfArchived = (error: Error): Error => (ISSUE_ARCHIVED.test(error.message) ? Object.assign(error, { ticketArchived: true as const }) : error);
 
 /** The body of `response` as Linear's JSON answer, or null when it is not JSON. PURE-ish: reads the body once.
  * @param response the answer to read

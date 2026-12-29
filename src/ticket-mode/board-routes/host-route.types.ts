@@ -19,7 +19,7 @@ export type HeldStart = Readonly<{ run: string; reason: string; brief: string }>
 /** A frozen run: its ticket's key, or its unit for a run that is no ticket's (`runLabel`), since when, and what it used. */
 export type FrozenHost = Readonly<{ run: string; since: number; bytes: number }>;
 
-/** A service outside the runs that holds a token: its unit, what it uses now and the most it lately used. */
+/** A service outside the runs that holds a token: its unit, what it uses now and what it is held to (`services.ts`). */
 export type HostService = Readonly<{ service: string; bytes: number; recentBytes: number }>;
 
 /** A lease as `board_status` says it: its name, who holds it (a run's ticket key or its unit, a service's name, `a shell` for a person's), and what it holds. */

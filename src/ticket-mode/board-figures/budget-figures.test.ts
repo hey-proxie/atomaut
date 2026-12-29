@@ -112,3 +112,18 @@ test("HEY-528: the free cores that leases could hold and the age of the oldest l
   assert.deepEqual(sent("atomaut_cores_could_hold"), [["wide", 3], ["fixed", 0]]);
   assert.deepEqual(sent("atomaut_could_hold_seconds"), [["wide", 120], ["fixed", 0]]);
 });
+
+test("HEY-553: the memory held for each service no lease covers is sent by its name, adds up to what free memory loses, and closes with a 0", () => {
+  const held = (service: string, bytes: number): ServiceSample => ({ service, bytes: GB, recentBytes: GB + bytes });
+  const services = [held("atomaut-herdr.service", 8 * GB), held("atomaut-ticket-HEY-553-dev.service", GB), held("leased.service", 2 * GB), held("idle.service", 0)];
+  const ledger = [lease({ service: "leased.service", memoryBytes: 0 })];
+  const samples = figures({ host: view(ledger, { sample: hostSample({ services }) }) });
+  assert.deepEqual(valuesOf(samples, "atomaut_memory_services_bytes"), { "atomaut-herdr": 8 * GB, "atomaut-ticket-dev": GB });
+  const bare = figures({ host: view(ledger) });
+  const [without] = Object.values(valuesOf(bare, "atomaut_memory_free_bytes"));
+  assert.deepEqual(valuesOf(samples, "atomaut_memory_free_bytes"), { "": without - 9 * GB });
+  const next = figures({ earlier: sentNames(samples) });
+  assert.deepEqual(valuesOf(next, "atomaut_memory_services_bytes"), { "atomaut-herdr": 0, "atomaut-ticket-dev": 0 });
+  const unread = view([], { sample: { at: 0, unavailable: "no /proc", cores: 16, freeBytes: GB } });
+  assert.deepEqual(valuesOf(figures({ host: unread }), "atomaut_memory_services_bytes"), {});
+});

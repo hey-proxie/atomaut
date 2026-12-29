@@ -22,6 +22,8 @@
  * WHAT LIVES ON AFTER A PANE CLOSES: a ticket's declared process (`atomaut process start`), which runs in a `.service` unit of its own that the listing of run scopes never returns, until its ticket ends or its limit passes; the scopes
  * of a run the queue holds as live or parked (but for its command scopes older than the run's current one); a unit whose open pane's shell is in no scope yet; and a scope that cannot be shown to be this board's. A reviewer has no
  * declared process, so a finished reviewer's scope is ended whole.
+ *
+ * A REVIEWER THE BOARD HAS JUST CLOSED OR REPLACED does not wait for this pass (`end-reviewer-scopes.ts`, HEY-559).
  */
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -35,8 +37,9 @@ import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { isPaneGone, shellOf } from "./cap-pane.ts";
 import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
+import { endScope } from "./end-scope.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
-import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope } from "./scope.ts";
+import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName } from "./scope.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
 
 /** A run scope's name: its unit and the time (ms) it was made. */
@@ -257,16 +260,17 @@ export function currentScopeTimes(panes: OpenPanes): Map<string, number> {
 }
 
 /**
- * Stop the left scope `scope` of the board `context` through `seams`, and say so once, with its run and what it held; a refusal is said once too, and the scope is tried again at the next pass.
+ * End the left scope `scope` of the board `context` through `seams` (`end-scope.ts`), and say so once, with its run and what it held; a refusal is said once too, and the scope is tried again at the next pass.
  * Nothing is said of a scope that was gone before the stop: the board ended nothing.
  * @param context the board
  * @param seams the manager's seams
  * @param scope the left scope to stop
  */
-async function stopLeft(context: PoolContext, seams: ScopeSeams, scope: SliceScope): Promise<void> {
+export async function stopLeft(context: PoolContext, seams: ScopeSeams, scope: SliceScope): Promise<void> {
   const label = labelOf(scope.name);
+  const killed = (what: string): void => sayOnce(context, `killed ${scope.name}`, `${label}: its left scope ${scope.name} ${what}`);
   try {
-    if (await stopScope(seams, scope.name) === "gone") return;
+    if (await endScope(seams, scope.name, killed) === "gone") return;
     sayOnce(context, `ended ${scope.name}`, `${label}: ended its left scope ${scope.name}, which held ${heldBy(scope)}`);
   } catch (error) {
     sayOnce(context, scope.name, `${label}: its left scope ${scope.name} (${heldBy(scope)}) was not ended (${messageOf(error)}); tried again at the next pass`);

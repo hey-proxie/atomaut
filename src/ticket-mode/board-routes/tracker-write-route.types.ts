@@ -55,6 +55,9 @@ export type RelationTarget = Readonly<{ other: string; kind: LinkKind }>;
 /** The two tickets of a relation: the one the request is for (`key`) and the `other` one. */
 export type RelationPair = Readonly<{ key: string; other: string }>;
 
+/** The tracker's source that can relate tickets. */
+export type LinkingSource = TicketSource & Offering<TicketSource, "link">;
+
 /** A relation to make or to remove: the two tickets and the kind of the relation. */
 export type RelationChange = Readonly<{ key: string; other: string; kind: LinkKind }>;
 

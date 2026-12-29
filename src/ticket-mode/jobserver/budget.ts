@@ -15,7 +15,8 @@
  *
  * A HOST SHORT OF ITS MEMORY FLOOR GIVES NOTHING (HEY-249, `floor.ts`), to the first caller as to any other.
  */
-import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
+import type { HostSample, Sample, ServiceSample } from "../host-pressure/sample.types.ts";
+import { heldByService, unleasedServices } from "../host-pressure/services.ts";
 import type { Cores, TokensAndMemory } from "./budget.types.ts";
 import { ordinaryFloor, shortReason } from "./floor.ts";
 import type { Asker, Budget, Ledger, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
@@ -179,5 +180,22 @@ export const isShortOfMemoryWords = (reason: string): boolean => reason.startsWi
 /** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
 export function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
   const { memory } = leasable(look);
-  return memoryBytes > memory ? `${SHORT_OF_MEMORY}: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free` : null;
+  return memoryBytes > memory ? memoryWait(memoryBytes, memory, unleasedServices(look.ledger, look.sample.services)) : null;
+}
+
+/** The wait of a command that needs `neededBytes` with `freeBytes` free, naming what is kept for the `services` that no lease covers. PURE. */
+export function memoryWait(neededBytes: number, freeBytes: number, services: readonly ServiceSample[]): string {
+  return `${SHORT_OF_MEMORY}: needs about ${gigabytes(neededBytes)}, ${gigabytes(freeBytes)} free${servicesNote(services)}`;
+}
+
+/** The most services a wait names; the rest are counted. */
+const NAMED_SERVICES = 3;
+
+/** What is kept back for the heavy ones of `services`, which no lease covers, in words for a wait: the sum, then each by name, the most held first; nothing when nothing is. PURE. */
+export function servicesNote(services: readonly ServiceSample[]): string {
+  const held = heldByService(services);
+  if (held.length === 0) return "";
+  const named = held.slice(0, NAMED_SERVICES).map(({ name, bytes }) => `${name} ${gigabytes(bytes)}`);
+  if (held.length > NAMED_SERVICES) named.push(`and ${held.length - NAMED_SERVICES} more`);
+  return ` (${gigabytes(held.reduce((sum, { bytes }) => sum + bytes, 0))} kept for services outside runs: ${named.join(", ")})`;
 }

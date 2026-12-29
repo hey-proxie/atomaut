@@ -131,7 +131,7 @@ async function openStarts(context: PoolContext, starts: readonly Entry[], held: 
 async function chooseRuns({ context, load, cores, at, short }: ChosenRunsArguments): Promise<ChosenRuns> {
   let unfit = short.unfit;
   const chosen = await startsAfterLoginCheck(context, () => {
-    const gate = fitGate(context);
+    const gate = fitGate(context, short.deciders);
     const next = nextStarts(withStarting(context.store.get(), short.deciders), { load, cores, now: at, fits: gate.fits });
     unfit = new Map([...short.unfit, ...gate.waiting]);
     return next;

@@ -15,8 +15,8 @@ export type FiledOnOwner = Readonly<{ key: string; url: string; board: string; m
 /** What the board answers to an unlink: whether a relation was removed, and the decision heading it was recorded under. */
 export type Unlinked = Readonly<{ removed: boolean; heading?: string }>;
 
-/** What the board answers to a link: whether the relation was added, and the decision heading it was recorded under. */
-export type Linked = Readonly<{ added: boolean; heading?: string }>;
+/** What the board answers to a link: whether the relation was added, whether it was not because a ticket is archived, and the decision heading it was recorded under. */
+export type Linked = Readonly<{ added: boolean; archived?: boolean; heading?: string }>;
 
 /** What the board answers to a move: the state it came from and went to, and the decision heading it was recorded under. */
 export type Moved = Readonly<{ from: string; to: string; heading?: string }>;
