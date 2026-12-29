@@ -4,13 +4,14 @@ import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import { isWake, matchLedger } from "../readings/wakes-per-row.ts";
 import type { Tokens } from "../ticket-mode/outcomes/index.types.ts";
 import { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
-import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
+import type { Rec, TranscriptRecord } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import { COST_PRECISION, costOf } from "../ticket-mode/outcomes/prices.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
 import type { Carry } from "./ingest/ingest-state.types.ts";
 import type { Boundary, BoundaryInput, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
 import type { TraceEvent } from "./store/event-types.ts";
 import { NO_USAGE_RECORD } from "./store/event-types.ts";
+import type { MessageRecord } from "./store/transcript-record.types.ts";
 import { callsBeforeOf, doesHoldToolResult, listedBy, turnsOf } from "./store/turn-reading.ts";
 import type { MessageGroup } from "./store/turn-reading.types.ts";
 export type { Tokens } from "../ticket-mode/outcomes/index.types.ts";
@@ -313,11 +314,12 @@ function pulledBackBy(records: Rec[], groups: MessageGroup[], pulled: number): n
 function messageGroups(records: Rec[]): MessageGroup[] {
   const byMessage: Map<string, MessageGroup> = new Map();
   for (const [position, { record }] of records.entries()) {
-    const id = record?.type === "assistant" ? record.message?.id : null;
-    if (id && record.message?.usage) byMessage.set(id, { id, first: byMessage.get(id)?.first ?? position, last: position, record });
+    if (isMessageRecord(record)) byMessage.set(record.message.id, { id: record.message.id, first: byMessage.get(record.message.id)?.first ?? position, last: position, record });
   }
   return byMessage.values().toArray();
 }
+
+const isMessageRecord = (record: TranscriptRecord): record is MessageRecord => record?.type === "assistant" && Boolean(record.message?.id) && Boolean(record.message?.usage);
 
 
 /**

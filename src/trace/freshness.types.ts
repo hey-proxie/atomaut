@@ -1,8 +1,8 @@
+import type { TranscriptRecord } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Episode } from "./freshness/episode-record.types.ts";
 import type { Freshness } from "./freshness/freshness-reading.types.ts";
 import type { Deferral } from "./freshness/freshness-run.types.ts";
 import type { LogLine } from "./index.types.ts";
-import type { TranscriptRecord } from "./store/transcript-record.types.ts";
 
 /** A directory of transcripts, read `depth` directories down; an optional one that is absent holds none. */
 export type TranscriptRoot = { dir: string; depth: number; optional?: boolean };

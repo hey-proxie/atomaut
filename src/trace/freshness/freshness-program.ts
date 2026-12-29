@@ -33,12 +33,12 @@ import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
 import { rolloutId } from "../../ticket-mode/outcomes/codex-turns.ts";
+import type { TranscriptRecord } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { CheckInput, CheckResult, Chunk, IncidentEffectsInput, IncidentEffectsResult, IngestThenCheckInput, IngestThenCheckResult, OwedTurnsInput, SessionsWorkingInput, SplitLines, StoredTurn, StoreFreshnessInput, TimedRecord, TranscriptRoot, Wanted } from "../freshness.types.ts";
 import type { LogLine } from "../index.types.ts";
 import { leaseTrace } from "../reports/memory-share.ts";
 import { isShaped } from "../shaped.ts";
 import { QUIET_MS } from "../store.ts";
-import type { TranscriptRecord } from "../store/transcript-record.types.ts";
 import { episodeFileFor, isLanded, NO_EPISODE, readEpisode, writeEpisode } from "./episode-record.ts";
 import type { Episode } from "./episode-record.types.ts";
 import { hostEffects, INCIDENT_ROW, OWNER_SEAT } from "./freshness-effects.ts";

@@ -6,10 +6,10 @@ import { sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
 import { flagValue, refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { isWake } from "../../readings/wakes-per-row.ts";
+import type { ContentBlock, TranscriptRecord } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
 import { baseName, ENV_ASSIGNMENT, segmentsOf, SETUP_COMMANDS, unquote } from "../shell-commands/shell-segments.ts";
 import type { Rec } from "../store.ts";
 import { readRecords, tokensOf } from "../store.ts";
-import type { ContentBlock, TranscriptRecord } from "../store/transcript-record.types.ts";
 import type { Growth, GrowthRead, GrowthReading, Message, PositionedRecord, Query, Request, RequestKey, StepInput, StepResult, Tally, ThreadSpan, ThreadState, ThreadStates, WindowRead, Writer, WriterInput } from "./growth.types.ts";
 
 /**
