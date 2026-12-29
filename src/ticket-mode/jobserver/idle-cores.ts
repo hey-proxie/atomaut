@@ -15,9 +15,10 @@ import { SCOPE_WINDOW_MS } from "../host-pressure/scope-use.ts";
 import { holderLabel } from "./called-back.ts";
 import { isHeld } from "./held-back.ts";
 import type { ClosedLease, ClosedWindow, CoresUsed, IdleCores, LeaseSeen, UseSeen, WatchableLease, Watched, WideRoom } from "./idle-cores.types.ts";
-import type { Elastic, Lease, Ledger } from "./index.types.ts";
+import type { Lease, Ledger } from "./index.types.ts";
 import { BREAK_CHECK_LEASE, isPartOfLease } from "./lease-parts.ts";
 import { isWide } from "./ledger.ts";
+import { wideOf } from "./resumed-lease.ts";
 
 /** How long a lease's use is watched before cores go back. */
 export const IDLE_WINDOW_MS = 180_000;
@@ -72,13 +73,16 @@ function looked(lease: Lease, seen: LeaseSeen): Lease {
 /** Whether the command of the lease whose own scope is `scope` made a scope of its own among `scopes`. PURE. */
 const hasParts = ({ scope }: WatchableLease, scopes: readonly ScopeSample[]): boolean => scopes.some((each) => isPartOfLease(each.scope, scope));
 
-/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked waits until it resumes. PURE. */
+/** `lease` once its command made scopes of its own, which hold their own quotas: what it gave back, or came back without, is booked to it again at once, since its command divides what it was told at the start, and it is not watched. One that is parked is only marked, so it comes back whole (`resumed-lease.ts`), and gets the rest once it has resumed. PURE. */
 function leftToParts(lease: WatchableLease): Lease {
   const { elastic, jobs, parked, coresUsed } = lease;
-  if (parked !== undefined) return lease;
+  if (parked !== undefined) return { ...lease, coresUsed: { ...coresUsed, jobs: coresUsed?.jobs ?? jobs, hasParts: true } };
   const left = { ...lease, coresUsed: { jobs, hasParts: true as const, ...fixedMarkOf(coresUsed) } };
   if (elastic === undefined) return left;
-  return { ...left, jobs: Math.max(jobs, coresUsed?.gaveBack?.of ?? jobs), elastic: { ...elastic, most: elastic.workers } };
+  const { workers } = elastic;
+  const isFixed = coresUsed?.wasFixed === true;
+  const had = isFixed ? workers : (coresUsed?.gaveBack?.of ?? jobs);
+  return { ...left, jobs: Math.max(jobs, had), elastic: { ...elastic, most: workers, ...(isFixed && { startedJobs: workers }) } };
 }
 
 /** What says of a `record` that its lease was fixed. PURE. */
@@ -153,9 +157,6 @@ function narrowed(lease: ClosedLease, released: number, seen: LeaseSeen): Lease 
   const mark = lease.elastic === undefined ? { wasFixed: true as const } : {};
   return { ...lease, elastic, mostJobs: lease.mostJobs ?? jobs, coresUsed: { ...record, gaveBack, ...mark } };
 }
-
-/** The `elastic` record of a fixed lease of `jobs` and `memoryBytes` as a wide one: its workers, and what it started with, are its jobs. PURE. */
-const wideOf = ({ jobs, memoryBytes }: Lease): Elastic => ({ startedJobs: jobs, perJobBytes: memoryBytes / jobs, workers: jobs });
 
 /** The leases of `ledger` that gave cores back, and those that named their jobs and are mostly idle. PURE. */
 export const idleLeases = (ledger: Ledger): IdleCores[] => ledger.flatMap(idleLease);

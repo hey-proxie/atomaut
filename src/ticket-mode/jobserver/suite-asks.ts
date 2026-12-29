@@ -20,6 +20,7 @@ import { holderWords } from "./elastic.ts";
 import type { Ask, Lease, Look, WaitingAsk,Wanted } from "./index.types.ts";
 import { isWide } from "./ledger.ts";
 import { bookedAgain } from "./parking.ts";
+import { resumedAs, resumedSize, resumption } from "./resumed-lease.ts";
 import type { LeaseNeeds, Rank, SuiteAsked, SuiteSizing, WaiterTest } from "./suite-asks.types.ts";
 import { minutesWords } from "./waiting.ts";
 
@@ -111,17 +112,18 @@ export const leaseLeast = ({ asked, single, elastic }: Lease, sample: Sample): n
 
 /**
  * The ask that books the parked `lease` again as a suite's, made `since` then, which `reply` is told of: what it had, raised to the least where its command named no cores, by the `peaks` on the host of `sample`.
- * Only a wide one may take fewer cores than that, down to its least: the command of a fixed one runs as many processes as it was told (HEY-546). It is not put in front as a resume is: it waits its turn. PURE.
+ * It may take fewer cores than that, down to its least, unless it comes back whole (`resumed-lease.ts`, HEY-576). It is not put in front as a resume is: it waits its turn. PURE.
  */
 export function suiteWaiter(lease: Lease, reply: Reply, { since, sample, peaks }: SuiteAsked): Waiter {
   const { pid, name, command, unit, service = null, asked, single } = lease;
-  const { jobs: had, memoryBytes: hadBytes } = present(lease.parked, "what the parked lease had");
+  const { memoryBytes: hadBytes } = present(lease.parked, "what the parked lease had");
+  const had = resumedSize(lease);
   const least = leaseLeast(lease, sample);
   const isRaised = had < least && asked === undefined && single !== true;
   const jobs = isRaised ? least : had;
   const ask: Ask = { pid, name, ...(command !== undefined && { command }), suite: true, wide: true };
   const needed = isRaised && !isWide(lease) ? cutTo(peaks, ask, { jobs, basis: jobs }).memoryBytes : hadBytes;
-  const resumes = { id: lease.id, wanted: { jobs, memoryBytes: Math.max(hadBytes, needed) }, ...(isWide(lease) && { least: Math.min(least, jobs) }) };
+  const resumes = resumption(lease, { jobs, memoryBytes: Math.max(hadBytes, needed) }, least);
   return { ask, asker: { unit, pid }, reply, since, service, patience: { from: since }, resumes };
 }
 
@@ -134,11 +136,13 @@ export function besideWaiter({ pid, name, unit, service }: Lease, reply: Reply, 
 export function bookedAsSuite(lease: Lease, { jobs, memoryBytes }: Wanted, least: number): Lease {
   const booked = { ...bookedAgain(lease), jobs, memoryBytes };
   const allowed = booked.allowedBytes === undefined ? {} : { allowedBytes: Math.max(booked.allowedBytes, memoryBytes) };
-  return lentAbove({ ...booked, ...allowed }, Math.min(least, jobs));
+  const resumed = resumedAs({ ...booked, ...allowed }, { had: resumedSize(lease), least });
+  return lentAbove(resumed, Math.min(least, jobs));
 }
 
-/** `lease` as a suite's that starts on `least` cores: what it holds above them is lent. PURE. */
+/** `lease` as a suite's that starts on `least` cores: what it holds above them is lent, unless its command made scopes of its own, which keeps all its cores. PURE. */
 export function lentAbove(lease: Lease, least: number): Lease {
   const suite = { ...lease, suite: least };
-  return lease.elastic === undefined ? suite : { ...suite, elastic: { ...lease.elastic, startedJobs: least, least } };
+  if (lease.elastic === undefined || lease.coresUsed?.hasParts === true) return suite;
+  return { ...suite, elastic: { ...lease.elastic, startedJobs: least, least } };
 }

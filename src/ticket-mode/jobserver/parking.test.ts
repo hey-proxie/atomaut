@@ -20,11 +20,10 @@ test("a parked lease stays with nothing booked, is listed by what it gave back, 
   assert.deepEqual(made.desk.small(), []);
 });
 
-test("resume waits for all its jobs, goes ahead of an ask that came before it, and books exactly what the lease had", () => {
+test("resume waits while fewer than its least are free, goes ahead of a later ask, and books the free cores with its memory whole", () => {
   const made = holding();
   made.desk.park(1, {});
-  const other = asked(made.desk, { pid: 2, jobs: 12, wait: true });
-  assert.equal(other.answers[0].ok, true);
+  const [other] = [10, 2].map((jobs) => asked(made.desk, { pid: 2, jobs, wait: true }).answers[0]);
   const later = asked(made.desk, { pid: 3, jobs: 4, wait: true });
   const answers: boolean[] = [];
   const note = (answer: Answer): void => {
@@ -32,9 +31,10 @@ test("resume waits for all its jobs, goes ahead of an ask that came before it, a
   };
   made.desk.resume(1, note);
   assert.deepEqual(answers, [false]);
-  made.desk.release(other.answers[0].ok ? other.answers[0].lease.id : "");
+  made.desk.release(other.ok ? other.lease.id : "");
   assert.deepEqual(answers, [false, true]);
-  assert.equal(present(made.desk.leases().find((lease) => lease.pid === 1), "the lease of process id 1").jobs, 8);
+  const resumed = present(made.desk.leases().find((lease) => lease.pid === 1), "the lease of process id 1");
+  assert.deepEqual([resumed.jobs, resumed.memoryBytes], [8, 1024 ** 3]);
   assert.equal(parkedIn(made.desk.leases()).length, 0);
   later.withdraw();
 });
@@ -137,18 +137,20 @@ test("HEY-546: it waits while fewer are free than the least it named, and then t
   assert.equal(made.desk.leases()[0].jobs, 8);
 });
 
-test("HEY-546: a wide lease that named no least, and a break check's, wait for all they had", () => {
-  for (const ask of [{}, { wide: undefined, elastic: true, minJobs: 1 }]) assertWaitsForAll(ask);
+test("HEY-576: a wide lease that named no least comes back with the 3 that are free", () => {
+  const { made, answers, note } = parkedWide({});
+  made.desk.resume(1, note);
+  assert.deepEqual(answers.map(({ ok }) => ok), [true]);
+  assert.deepEqual([made.desk.leases()[0].jobs, made.desk.leases()[0].memoryBytes], [3, 4 * 1024 ** 3]);
 });
 
-/** The wide lease of 8 that `ask` changes is not booked again until all 8 are free. */
-function assertWaitsForAll(ask: Partial<Ask>): void {
-  const { made, other, answers, note } = parkedWide(ask);
+test("HEY-576: a break check's lease waits for all it had", () => {
+  const { made, other, answers, note } = parkedWide({ wide: undefined, elastic: true, minJobs: 1 });
   made.desk.resume(1, note);
   assert.deepEqual(answers.map(({ ok }) => ok), [false]);
   made.desk.release(other);
   assert.equal(made.desk.leases()[0].jobs, 8);
-}
+});
 
 test("HEY-546: it waits while the memory that is free does not hold the whole of what it had", () => {
   const { made, answers, note } = parkedWide({ minJobs: 1 });

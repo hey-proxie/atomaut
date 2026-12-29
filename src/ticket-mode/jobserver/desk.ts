@@ -6,7 +6,7 @@
  *
  * AN ASK THAT HAS WAITED LONG MAY START ON FEWER JOBS, AND CORES ARE KEPT FOR ONE THAT STILL DOES NOT FIT (HEY-306, `reservation.ts`), so smaller asks that come later do not hold it off for ever. None are kept for one short of memory (HEY-552).
  *
- * A LEASE WHOSE RUN WAITS TO START ITS SUITE IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had: a wide one that named a least takes the cores that are free (HEY-546).
+ * A LEASE WHOSE RUN WAITS TO START ITS SUITE IS PARKED (HEY-506, `parking.ts`): it books nothing until `resume`, which goes first and asks for what it had, of which it takes the cores that are free unless it must come back whole (`resumed-lease.ts`, HEY-576).
  *
  * A LEASE TAKEN AS ELASTIC (HEY-291) is resized when its holder asks for its share (`elastic.ts`), and a restarted board, which holds no lease, takes it back on at that ask.
  *
@@ -173,7 +173,7 @@ export class Desk {
       reply(lease === undefined ? { ok: false, reason: `no lease of process ${pid}` } : { ok: true, lease });
       return { withdraw: () => {} };
     }
-    const waiter = resumingWaiter(lease, reply, this.#seams.now());
+    const waiter = resumingWaiter(lease, reply, { now: this.#seams.now(), least: leaseLeast(lease, this.#look().sample) });
     this.#waiters = [waiter, ...this.#waiters];
     this.#serveOne(waiter);
     if (this.#waiters.includes(waiter)) reply({ ok: false, waiting: true, reason: this.#shortage(waiter, wantedNow(this.#judging, waiter)) ?? NEXT_LOOK });

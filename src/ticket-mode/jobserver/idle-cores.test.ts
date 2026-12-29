@@ -75,7 +75,7 @@ test("HEY-541: a lease whose command made a scope of its own is left alone, and 
   assert.deepEqual([restored.jobs, restored.elastic?.most], [12, 12]);
   assert.deepEqual(idleLeases([{ ...restored, jobs: 2 }]), []);
   const parked = { ...shrunk, jobs: 0, parked: { jobs: 2, memoryBytes: GB } };
-  assert.deepEqual(look(parked, withPart, IDLE_WINDOW_MS + 1), parked);
+  assert.deepEqual(look(parked, withPart, IDLE_WINDOW_MS + 1), { ...parked, coresUsed: { ...parked.coresUsed, hasParts: true } });
   assert.equal(look(restored, host(), 2 * IDLE_WINDOW_MS).elastic?.most, 12);
 });
 
@@ -223,4 +223,17 @@ test("HEY-541: a wide lease that gave nothing back keeps its size once its comma
   const wide = fixed({ elastic: { startedJobs: 1, perJobBytes: GB, workers: 14, most: 12 } });
   const left = look(wide, host({ over: { scopes: [...host().scopes, part] } }), 0);
   assert.deepEqual([left.jobs, left.elastic?.most], [12, 14]);
+});
+
+test("HEY-576: a lease that came back on fewer cores, and whose command then made a scope of its own, has all it had again, and keeps it at the next look", () => {
+  const part = scopeSample({ unit: UNIT_A, scope: "agent-org-run-HEY_1-cmd-12-break-check.scope", bytes: GB, cores: 4 });
+  const withPart = host({ over: { scopes: [...host().scopes, part] } });
+  const resumed = fixed({ jobs: 6, suite: 3, elastic: { startedJobs: 3, perJobBytes: GB, workers: 12, most: 12, least: 3 }, coresUsed: { jobs: 6, wasFixed: true } });
+  const restored = look(resumed, withPart, 0);
+  assert.deepEqual([restored.jobs, restored.elastic?.startedJobs, restored.elastic?.most], [12, 12, 12]);
+  assert.equal(look(restored, withPart, 1000).jobs, 12);
+  const beganWide = fixed({ elastic: { startedJobs: 1, perJobBytes: GB, workers: 14, most: 12 } });
+  assert.equal(look(beganWide, withPart, 0).elastic?.startedJobs, 1);
+  const unseen = fixed({ jobs: 0, parked: { jobs: 12, memoryBytes: GB } });
+  assert.deepEqual(look(unseen, withPart, 0).coresUsed, { jobs: 0, hasParts: true });
 });
