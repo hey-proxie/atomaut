@@ -8,7 +8,6 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 
 | Rule | Reports | What it waits for |
 |---|---|---|
-| `@typescript-eslint/no-explicit-any` | 1,732 | Each `any` gets its real type. |
 | `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
 | `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |
 
