@@ -336,7 +336,7 @@ export function originRepositoryOf(git: CommandRead, code: readonly CodeReposito
 
 export function remoteSlugOf(git: CommandRead): string | undefined {
   try {
-    return /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(git(["remote", "get-url", "origin"]))?.[1];
+    return /github\.com(?::\d+\/|[:/])([^/\s]+\/[^/\s]+?)(?:\.git)?\/?\s*$/i.exec(git(["remote", "get-url", "origin"]))?.[1];
   } catch (error) {
     void error;
     return undefined;
