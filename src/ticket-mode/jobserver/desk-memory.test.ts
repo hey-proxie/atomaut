@@ -105,7 +105,7 @@ test("HEY-525: a command nothing is known of books half a gigabyte a job, is all
   assert.deepEqual([lease.jobs, lease.memoryBytes, lease.allowedBytes], [8, 4 * GB, 8 * GB]);
 });
 
-test("HEY-525: an unknown command that stays small gives memory back, and a waiting one starts", () => {
+test("HEY-560: a lone command that stays small comes down, and what it gave back is held for it, so nothing more fits", () => {
   const made = madeUpDesk();
   const { desk } = made;
   Object.assign(made.world, { sample: hostSample({ availableBytes: FLOOR + 12 * GB }) });
@@ -114,11 +114,9 @@ test("HEY-525: an unknown command that stays small gives memory back, and a wait
   Object.assign(made.world, { sample: hostUsing(0.4 * GB, FLOOR + 6 * GB) });
   const next = asked(desk, { pid: 2, name: "reading", jobs: 1, memoryBytes: 3 * GB, wait: true });
   desk.sweep();
-  assert.equal(present(next.answers.at(-1), "the last answer to the reading ask").ok, false);
   assert.deepEqual(desk.waiting()[0].unused, [{ name: "tests", bookedBytes: 4.5 * GB, peakBytes: 0.4 * GB }]);
   for (let minute = 0; minute < 3; minute++) look(made, { bytes: 0.4 * GB, availableBytes: FLOOR + 6 * GB });
-  assert.equal(granted(next).name, "reading");
-  assert.equal(desk.leases()[0].memoryBytes < 4.5 * GB, true);
+  assert.deepEqual([next.answers.at(-1)?.ok, desk.leases()[0].memoryBytes < 4.5 * GB], [false, true]);
 });
 
 test("HEY-525: a command that grows after giving back is booked up at the next look, and is still allowed what it was", () => {
@@ -249,12 +247,19 @@ test("HEY-525: an elastic lease that grows has a minute for its new jobs before 
   assert.equal(figures(made)[0] < grown, true);
 });
 
-test("HEY-525: the peak is the most ever used, so a command that uses less again keeps its booking for that", () => {
+/** The highest use and the booking of a command of `over` that used 5 GB once, a `minutes` after, having used 0.4 GB since. */
+function peakedThenQuiet(over: Partial<Ask>, minutes: number): number[] {
   const made = madeUpDesk();
-  asked(made.desk, run({ jobs: 9 }));
+  asked(made.desk, run(over));
   look(made, { bytes: 5 * GB, minutes: 0 });
-  lookMinutes(made, 8);
-  assert.deepEqual([made.desk.leases()[0].peakBytes, tenths(figures(made)[0])], [5 * GB, 6]);
+  lookMinutes(made, minutes);
+  return [present(made.desk.leases()[0].peakBytes, "the highest use"), tenths(figures(made)[0])];
+}
+
+test("HEY-560: a booking is for the highest use for 3 minutes, and for good for an elastic lease", () => {
+  assert.deepEqual(peakedThenQuiet({ jobs: 9 }, 2), [5 * GB, 6]);
+  assert.ok(peakedThenQuiet({ jobs: 9 }, 8)[1] < 2);
+  assert.deepEqual(peakedThenQuiet({ jobs: 9, elastic: true }, 8), [5 * GB, 6]);
 });
 
 test("HEY-525: nothing moves on a host that cannot be read", () => {
@@ -356,7 +361,7 @@ test("HEY-525: two commands that grow at the same look share the free memory, no
   asked(made.desk, run({ jobs: 4 }));
   asked(made.desk, run({ pid: 2, scope: OTHER_SCOPE, jobs: 4 }));
   for (const minutes of [1, 1, 1, 1]) lookAtBoth(made, { bytes: 0.1 * GB, minutes });
-  lookAtBoth(made, { bytes: 3 * GB, minutes: 0, availableBytes: FLOOR + 2.4 * GB });
+  for (const minutes of [0, 0]) lookAtBoth(made, { bytes: 3 * GB, minutes, availableBytes: FLOOR + 2.4 * GB });
   const booked = made.desk.leases().map((lease) => lease.memoryBytes);
   assert.deepEqual(booked.map(tenths), [3.4, 3]);
 });

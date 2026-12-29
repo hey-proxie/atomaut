@@ -1,5 +1,5 @@
 /** Items are checked for shape only: whether a job, run, pull request or ticket exists is the board's reading, later. */
-import type { CiRunWait, SessionWait, Wait } from "./index.types.ts";
+import type { CiRunWait, SessionWait, TicketUntil, TicketWait, Wait } from "./index.types.ts";
 import type { ItemRead, WaitParser } from "./wait-parse.types.ts";
 import { waitKey } from "./wait-types.ts";
 
@@ -13,7 +13,7 @@ const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "flee
 export const MAX_ASK_CHARS = 1000;
 /** The longest lease name (a holder or a label) a `fleetLease` item may write. */
 export const MAX_LEASE_NAME_CHARS = 200;
-const UNTIL_VALUES: Readonly<Record<string, readonly string[]>> = { pullRequest: ["merged", "reviewed"], ticket: ["done"] };
+const UNTIL_VALUES: Readonly<Record<string, readonly string[]>> = { pullRequest: ["merged", "reviewed"], ticket: ["done", "opened", "merged"] };
 
 /** The longest job or artifact name a `ciRun` item may write. */
 export const MAX_CI_NAME_CHARS = 300;
@@ -49,8 +49,25 @@ export function parseWaits(value: unknown): readonly Wait[] | string {
   const refusal = items.find((item): item is string => typeof item === "string");
   if (refusal !== undefined) return refusal;
   const waits = items.filter((item): item is Wait => typeof item !== "string");
-  const once = new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values().toArray();
+  const once = onePerTicket(new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values().toArray());
   return once.filter(isBoxWait).length > 1 ? "waitingOn takes one fleetBoxes item: ask for every box in it, or two items could be given the same box" : once;
+}
+
+/** The ends of a ticket wait, the one that lasts longest first: of two waits on one ticket, the board keeps the first of these. */
+const TICKET_UNTILS: readonly TicketUntil[] = ["done", "merged", "opened"];
+
+/** Where the end `until` of a ticket wait stands in {@link TICKET_UNTILS}: the lower, the longer it lasts. PURE. */
+const rankOf = ({ until }: TicketWait): number => TICKET_UNTILS.indexOf(until);
+
+/** `waits` with one item for each ticket (HEY-557): a ticket named twice keeps the wait that {@link TICKET_UNTILS} lists first. PURE. */
+function onePerTicket(waits: readonly Wait[]): readonly Wait[] {
+  const kept = new Map<string, TicketWait>();
+  const tickets = waits.filter((item) => item.kind === "ticket");
+  for (const wait of tickets) {
+    const held = kept.get(wait.key.toUpperCase());
+    if (held === undefined || rankOf(wait) < rankOf(held)) kept.set(wait.key.toUpperCase(), wait);
+  }
+  return waits.filter((wait) => wait.kind !== "ticket" || kept.get(wait.key.toUpperCase()) === wait);
 }
 
 const isBoxWait = (wait: Wait): boolean => wait.kind === "fleetFree" && wait.boxes !== undefined;
@@ -215,7 +232,7 @@ function sessionOf(read: ItemRead): Wait | string {
 }
 
 function ticketOf(read: ItemRead): Wait | string {
-  return TICKET_KEY.test(read.value) ? { kind: "ticket", key: read.value, until: "done" } : `${read.at} ticket needs a ticket key such as A11-1, you wrote ${wrote(read.value)}`;
+  return TICKET_KEY.test(read.value) ? { kind: "ticket", key: read.value, until: read.until as TicketUntil } : `${read.at} ticket needs a ticket key such as A11-1, you wrote ${wrote(read.value)}`;
 }
 
 /**

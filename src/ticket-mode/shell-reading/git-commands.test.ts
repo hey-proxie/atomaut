@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { threadCpuMs } from "../../lib/thread-cpu-fixture.ts";
-import { commandsRun, COMMIT_SUBCOMMANDS, gitSubcommands, pushesOf } from "./git-commands.ts";
+import { commandsRun, COMMIT_SUBCOMMANDS, followCommands, gitSubcommands, pushesOf } from "./git-commands.ts";
 
 const commits = (command: string): string[] => gitSubcommands(command).filter((subcommand) => COMMIT_SUBCOMMANDS.has(subcommand));
 
@@ -118,4 +118,12 @@ test("HEY-299: a long pipeline and deeply handed-on scripts are read in bounded 
 
 test("HEY-299: a heredoc left open inside a substitution does not send the reader back over the text", () => {
   assert.deepEqual(commandsRun("()$(git push <<ab\nbody"), ["git push"]);
+});
+
+test("HEY-564: past the scripts it may read, the reader asks for no more of those handed on", () => {
+  let read = 0;
+  let gaveUp = 0;
+  followCommands(`${"env -a eval ".repeat(600)}true`, { command: () => {}, script: () => { read += 1; }, gaveUp: () => { gaveUp += 1; } });
+  assert.equal(read, 500);
+  assert.ok(gaveUp > 0 && gaveUp <= 501, `${gaveUp} times given up`);
 });

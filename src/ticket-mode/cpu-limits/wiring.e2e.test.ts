@@ -37,11 +37,14 @@ function standInBusctl(): string {
   return calls;
 }
 
-/** Wait until the file at `path` is there, which the looks after the jobserver has settled make it. */
+/** Wait until the file at `path` holds a whole line, which the looks after the jobserver has settled write. The shell makes the file before it writes to it, so a file that is only there says nothing yet. */
 async function written(path: string): Promise<void> {
   const deadline = Date.now() + 30_000;
-  while (!existsSync(path)) await pauseBefore(deadline);
+  while (!hasWholeLine(path)) await pauseBefore(deadline);
 }
+
+/** Whether the file at `path` is there and holds a line that has ended. */
+const hasWholeLine = (path: string): boolean => existsSync(path) && readFileSync(path, "utf8").includes("\n");
 
 /** Wait a moment, unless the `deadline` has passed. */
 async function pauseBefore(deadline: number): Promise<void> {

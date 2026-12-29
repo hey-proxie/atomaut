@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { Given, OptionFinder, RunnerScript } from "./shell-handoffs.types.ts";
+import type { Given, OptionFinder, RunnerScript, ScriptReader } from "./shell-handoffs.types.ts";
 import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
 
 /** A shell that runs its next argument, and the option that hands it one (`-c`, `-lc`, `-ce`). */
@@ -63,11 +63,17 @@ const OPTION_RUNNERS: Readonly<Record<string, RegExp>> = {
  */
 const phrases = (arguments_: readonly string[]): string => arguments_.filter((argument) => /\s/.test(argument)).join("\n");
 
-/** The scripts `words` hands a shell, or a program that runs what it is given, as arguments. */
-export function handedScripts(words: readonly string[]): Given[] {
+/** Whether {@link handedScripts} of `words` hands on any script, building no more than the first. */
+export const doesHandOn = (words: readonly string[]): boolean => handedScripts(words).next().done !== true;
+
+/**
+ * The scripts `words` hands a shell, or a program that runs what it is given, as arguments. Each is built only when it is asked for: there is one for each runner in the command, each up to as long as the
+ * command, and no reader reads them all (HEY-564).
+ */
+export function* handedScripts(words: readonly string[]): Generator<Given, void, undefined> {
   const script = shellScriptOption(words);
-  if (script !== null) return [{ text: script, remote: false }];
-  return runnerScripts(words);
+  if (script === null) yield* runnerScripts(words);
+  else yield { text: script, remote: false };
 }
 
 /** What a shell among `words` is given by `-c`, or null. A shell counts wherever it stands before a `git`, as in `find -exec sh -c`. */
@@ -82,17 +88,23 @@ function shellScriptOption(words: readonly string[]): string | null {
  * The scripts the programs run in `words` are handed. The rest of the command is copied only for a program that reads all of it, and an option is looked for once from every place, so a long chain of wrappers
  * does not stall the hook (HEY-539). An option that several of them lead to hands its script on once.
  */
-function runnerScripts(words: readonly string[]): Given[] {
+function* runnerScripts(words: readonly string[]): Generator<Given, void, undefined> {
+  const scriptAt = scriptReader(words);
+  for (const at of runPositions(words)) yield* givenBy(scriptAt(at));
+}
+
+/** Reads the script the program at a place of `words` is handed, with no text when it is handed none. */
+function scriptReader(words: readonly string[]): ScriptReader {
   const nextOption = optionFinder(words);
   const handedOptions = new Set<number>();
-  return runPositions(words).flatMap((at) => {
+  return (at) => {
     const name = baseName(words[at]);
-    if (Object.hasOwn(RUNNERS, name)) return givenBy({ text: RUNNERS[name](words.slice(at + 1)), remote: name === "ssh" });
+    if (Object.hasOwn(RUNNERS, name)) return { text: RUNNERS[name](words.slice(at + 1)), remote: name === "ssh" };
     const option = Object.hasOwn(OPTION_RUNNERS, name) ? nextOption(OPTION_RUNNERS[name], at + 1) : -1;
-    if (option === -1 || handedOptions.has(option)) return [];
+    if (option === -1 || handedOptions.has(option)) return { text: "", remote: false };
     handedOptions.add(option);
-    return givenBy({ text: valueAt(words, option), remote: false });
-  });
+    return { text: valueAt(words, option), remote: false };
+  };
 }
 
 /** What `given` hands on: nothing when it has no text. */

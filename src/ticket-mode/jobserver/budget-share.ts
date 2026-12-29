@@ -96,12 +96,12 @@ function boardShare(seams: ShareSeams, ask: Ask, { client, answer }: Asked): Sha
   return ask.detached === true ? share : keptHeld(seams, share, { held: heldAsBoardGave(ask, answer.lease), client });
 }
 
-/** The figures of the lease the board gave (`id`, `coreCut`, `jobs`, `elastic`): its memory is what the command is held to (`allowedBytes`, else `memoryBytes`), with what is booked beside it when that is less (HEY-446). PURE. */
-function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic }: Lease): Omit<Share, "close"> {
+/** The figures of the lease the board gave (`id`, `coreCut`, `jobs`, `elastic`): its memory is what the command is held to (`allowedBytes`, else `memoryBytes`), with what is booked beside it when that is less (HEY-446), and `isLimitBooked` when the cap is just that (HEY-560). PURE. */
+function shareGiven({ id, coreCut, jobs, memoryBytes, allowedBytes, elastic, isLimitBooked }: Lease): Omit<Share, "close"> {
   const held = allowedBytes === undefined ? { memoryBytes } : { memoryBytes: allowedBytes, bookedBytes: memoryBytes };
   const perJob = elastic === undefined ? {} : { perJobBytes: elastic.perJobBytes, ...(elastic.allowedPerJobBytes !== undefined && { allowedPerJobBytes: elastic.allowedPerJobBytes }) };
   const workers = elastic?.workers === undefined ? {} : { workers: elastic.workers };
-  return { lease: id, ...(coreCut !== undefined && { coreCut }), jobs, ...workers, ...held, ...perJob };
+  return { lease: id, ...(coreCut !== undefined && { coreCut }), ...(isLimitBooked !== undefined && { isLimitBooked }), jobs, ...workers, ...held, ...perJob };
 }
 
 /** What the holder of the `lease` the board gave `ask` tells a board that no longer has it. PURE. */

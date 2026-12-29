@@ -49,8 +49,8 @@ test("A11-245: an item with no subject, two subjects or a stranger's key is refu
 test("A11-245: until is required on a pull request and a ticket, and refused on the other two", () => {
   assert.match(parseWaits([{ pullRequest: PULL }]) as string, /pullRequest needs until: one of merged or reviewed, you wrote nothing/);
   assert.match(parseWaits([{ pullRequest: PULL, until: "closed" }]) as string, /you wrote "closed"/);
-  assert.match(parseWaits([{ ticket: "A11-1" }]) as string, /ticket needs until: one of done, you wrote nothing/);
-  assert.match(parseWaits([{ ticket: "A11-1", until: "merged" }]) as string, /ticket needs until: one of done/);
+  assert.match(parseWaits([{ ticket: "A11-1" }]) as string, /ticket needs until: one of done or opened or merged, you wrote nothing/);
+  assert.match(parseWaits([{ ticket: "A11-1", until: "reviewed" }]) as string, /ticket needs until: one of done or opened or merged, you wrote "reviewed"/);
   assert.match(parseWaits([{ fleetJob: "a", until: "done" }]) as string, /has until, which it does not take; until goes only with pullRequest and ticket/);
   assert.match(parseWaits([{ ciRun: "o/r#1", until: "done" }]) as string, /has until, which it does not take/);
 });
@@ -147,4 +147,19 @@ test("HEY-532: fleetBoxes is a number of boxes or their names, one item in a wai
   assert.match(parseWaits([{ fleetBoxes: ["a", "a "] }]) as string, /names a box more than once/);
   assert.match(parseWaits([{ fleetBoxes: 1 }, { fleetBoxes: ["a"] }]) as string, /takes one fleetBoxes item/);
   assert.match(parseWaits([{ fleetBoxes: 1, until: "done" }]) as string, /has until, which it does not take/);
+});
+
+test("HEY-557: a ticket item waits for the ticket done, or a pull request of it opened or merged", () => {
+  assert.deepEqual(parseWaits([{ ticket: "A11-1", until: "opened" }, { ticket: "A11-2", until: "merged" }]), [{ kind: "ticket", key: "A11-1", until: "opened" }, { kind: "ticket", key: "A11-2", until: "merged" }]);
+});
+
+test("HEY-557: of two items on one ticket, done wins, then merged, then opened, whatever their order and the key's case", () => {
+  for (const [untils, won] of [[["opened", "done"], "done"], [["done", "merged"], "done"], [["opened", "merged"], "merged"], [["merged", "opened"], "merged"]] as const) {
+    const waits = parseWaits(untils.map((until, index) => ({ ticket: index === 0 ? "a11-1" : "A11-1", until })));
+    assert.deepEqual(typeof waits === "string" ? waits : waits.map((wait) => wait.kind === "ticket" && wait.until), [won], untils.join(", "));
+  }
+});
+
+test("HEY-557: one ticket written twice for the same event is one item, not none", () => {
+  for (const until of ["done", "merged", "opened"]) assert.deepEqual(parseWaits([{ ticket: "A11-1", until }, { ticket: "a11-1", until }]), [{ kind: "ticket", key: "A11-1", until }]);
 });

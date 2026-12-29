@@ -20,7 +20,7 @@ import { heldByService, unleasedServices } from "../host-pressure/services.ts";
 import type { Cores, TokensAndMemory } from "./budget.types.ts";
 import { ordinaryFloor, shortReason } from "./floor.ts";
 import type { Asker, Budget, Ledger, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
-import { freeMemory, freeTokens, holderOf } from "./ledger.ts";
+import { freeMemory, freeTokens, holderOf, isAnyLowered } from "./ledger.ts";
 
 
 
@@ -83,11 +83,11 @@ function allFree(look: ReadLook): Budget {
 /** What is kept for short work, in words, as `2 cores and 2.0 GB kept for short work` from its `tokens` and `memoryBytes`; nothing when nothing is kept. PURE. */
 export const reserveWords = ({ tokens, memoryBytes }: Reserve): string => (tokens === 0 && memoryBytes === 0 ? "" : `${tokens} core${tokens === 1 ? "" : "s"} and ${gigabytes(memoryBytes)} kept for short work`);
 
-/** The tokens and memory of `look` that a lease may take: what is free less the host's reserve, though never less than half the memory, so a host with little left is not given a lease of nothing. PURE. */
+/** The tokens and memory of `look` that a lease may take: what is free less the host's reserve, though never less than half the memory, so a host with little left is not given a lease of nothing. Once a running booking has come down, the whole reserve is kept while that lease lives (HEY-560). PURE. */
 function leasable(look: ReadLook): TokensAndMemory {
   const { tokens, memory } = free(look);
   const reserve = reserveOf(look.sample);
-  return { tokens: Math.max(0, tokens - reserve.tokens), memory: Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
+  return { tokens: Math.max(0, tokens - reserve.tokens), memory: isAnyLowered(look.ledger) ? memoryRoom(look) : Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
 }
 
 /** The memory of `look` that jobs may take together: what is free less the host's whole reserve, with no floor of half, so that a cut count of jobs never eats the reserve (HEY-246). PURE. */

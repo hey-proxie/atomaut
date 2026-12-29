@@ -94,12 +94,16 @@ function resultLine(subject: string, reading: Extract<Reading, ResultRead>): str
 }
 
 /**
- * What a ticket's state reading says: done, failed with its state's word, or not done with the state named. PURE.
+ * What a ticket's state reading says: the pull request that ended its wait, done, failed with its state's word, or what has not happened yet with the state named. PURE.
  * @param subject the wait's subject, as the sentence opens with it
  * @param reading the state reading
  * @returns the sentence
  */
 function stateLine(subject: string, reading: Extract<Reading, StateRead>): string {
-  return `${subject} is ${reading.status === "finished" ? "done" : (reading.status === "failed" ? failedWord(reading.stateType) : `not done (${reading.stateType})`)}`;
+  if (reading.endedBy !== undefined) return `${subject} has ${reading.endedBy.state === "open" ? "opened" : "merged"} a pull request: ${reading.endedBy.url}`;
+  if (reading.status === "finished") return `${subject} is done`;
+  if (reading.status === "failed") return `${subject} is ${failedWord(reading.stateType)}`;
+  const { until } = reading.wait;
+  return until === "done" ? `${subject} is not done (${reading.stateType})` : `${subject} has not ${until} a pull request yet (${reading.stateType})`;
 }
 

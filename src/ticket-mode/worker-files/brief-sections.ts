@@ -67,18 +67,19 @@ export function ticketCommentsText({ comments, ticket, audience, heading }: Tick
 export const replacedText = (why: string | undefined): string => (why === undefined ? "" : `${replacedLine(why)}\n\n`);
 
 /** How an ended wait reads in a brief (HEY-248). */
-const RELEASED_BY: Readonly<Record<ReleasedWait["by"], string>> = {
+const RELEASED_BY: Readonly<Record<Exclude<ReleasedWait["by"], "pullRequest">, string>> = {
   unlink: "a person removed the relation that made it block this ticket", decision: "a person added a decision to this ticket after you declared the wait", deadline: "the deadline you gave has passed",
 };
 
 /**
  * The section a brief opens with when the board let the run go from a wait its worker declared on other tickets (HEY-248), given `released`, the waits it let go: which ticket it no longer waits on, what ended the wait, and what to do now. For a wait a person ended it asks for the ticket's Decisions to be read,
- * and for the same wait not to be declared again unless they still require the ticket to be done. For one the deadline ended (HEY-557), which the Decisions say nothing of, it asks the worker to check what it needed. Empty when no wait was released. PURE.
+ * and for the same wait not to be declared again unless they still require the ticket to be done. For one the deadline ended (HEY-557), which the Decisions say nothing of, it asks the worker to check what it needed, and for one a pull request ended, how to use it. Empty when no wait was released. PURE.
  */
 export function releasedWaitText(released: readonly ReleasedWait[]): string {
   if (released.length === 0) return "";
-  const lines = released.map(({ key, by }) => `- ${key}: ${RELEASED_BY[by]}.`).join("\n");
-  const advice = [decidedAdvice(released.filter(({ by }) => by !== "deadline")), expiredAdvice(released.filter(({ by }) => by === "deadline"))].filter((each) => each !== "").join("\n\n");
+  const lines = released.map((wait) => `- ${wait.key}: ${endedBy(wait)}.`).join("\n");
+  const decided = released.filter(({ by }) => by === "unlink" || by === "decision");
+  const advice = [decidedAdvice(decided), expiredAdvice(released.filter(({ by }) => by === "deadline")), pulledAdvice(released.filter(({ by }) => by === "pullRequest"))].filter((each) => each !== "").join("\n\n");
   return `## A wait you declared has ended
 
 You declared a wait on another ticket, and the board no longer holds this run for it:
@@ -88,6 +89,12 @@ ${lines}
 ${advice}
 
 `;
+}
+
+/** How an ended wait reads, from what ended it (`by`) and, for a pull request (`pull`), its address (HEY-557). PURE. */
+function endedBy({ by, pull }: ReleasedWait): string {
+  if (by !== "pullRequest") return RELEASED_BY[by];
+  return `the pull request you waited for has ${pull?.state === "open" ? "opened" : "merged"}: ${pull?.url ?? "see the ticket"}`;
 }
 
 /** The keys of `released`, as one list. PURE. */
@@ -102,4 +109,9 @@ function decidedAdvice(released: readonly ReleasedWait[]): string {
 /** What to do about the waits of `released`, which the deadline ended; empty with none. PURE. */
 function expiredAdvice(released: readonly ReleasedWait[]): string {
   return released.length === 0 ? "" : `Check whether what you needed from ${keysOf(released)} is there now. Then go on, or declare a new wait with a new \`until\`.`;
+}
+
+/** What to do about the waits of `released`, which a pull request ended; empty with none. PURE. */
+function pulledAdvice(released: readonly ReleasedWait[]): string {
+  return released.length === 0 ? "" : `What you waited for from ${keysOf(released)} is there, so do not declare that wait again for it. A pull request that is open can be built on: make your worktree from its branch with \`ticket:worktree <repo> --from <branch>\`. One that has merged is on its repository's default branch: merge that into yours.`;
 }

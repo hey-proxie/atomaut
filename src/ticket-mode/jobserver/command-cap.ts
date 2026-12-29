@@ -159,19 +159,24 @@ async function oomWords(capped: Capped, figures: PeakAndCap, tell: TellStopped):
 /** The line for a command `name` killed for memory, when `what` says whether it reached its cap could not be read. PURE. */
 const memoryUnknownWords = (name: string, what: string): string => `budget: ${name} was killed for memory (exit code 137), but ${what} could not be read, so whether it reached its cap is not known`;
 
-/** What a stop of the command `capped` (its `name`, what it `leasedBytes`, and `isMemoryNamed`) at the `cap`, having reached `peak`, says, once `tell` has said what its next run is allowed. */
-async function capWords({ name, leasedBytes, isMemoryNamed }: Capped, { peak, cap }: PeakAndCap, tell: TellStopped): Promise<string> {
+/** What a stop of the command `capped` (its `name`, what it `leasedBytes`, `isLimitBooked` and `isMemoryNamed`) at the `cap`, having reached `peak`, says, once `tell` has said what its next run is allowed. */
+async function capWords({ name, leasedBytes, isMemoryNamed, isLimitBooked }: Capped, { peak, cap }: PeakAndCap, tell: TellStopped): Promise<string> {
   const next = await tell({ peakBytes: peak, capBytes: cap });
-  const lease = leasedBytes === null ? ", its lease and headroom" : ` (${gigabytes(leasedBytes)} leased and ${gigabytes(cap - leasedBytes)} of headroom)`;
-  return `budget: ${name} was stopped: it grew past ${gigabytes(cap)}${lease}. ${nextWords(next, { isMemoryNamed })}`;
+  return `budget: ${name} was stopped: it grew past ${gigabytes(cap)}${leaseWords({ leasedBytes, isLimitBooked }, cap)}. ${nextWords(next, { isMemoryNamed })}`;
+}
+
+/** What made up the `cap` of a command that leased `leasedBytes`: just what it booked when `isLimitBooked`, else that and headroom. PURE. */
+function leaseWords({ leasedBytes, isLimitBooked }: Pick<Capped, "leasedBytes" | "isLimitBooked">, cap: number): string {
+  if (isLimitBooked === true) return ", what it booked";
+  return leasedBytes === null ? ", its lease and headroom" : ` (${gigabytes(leasedBytes)} leased and ${gigabytes(cap - leasedBytes)} of headroom)`;
 }
 
 /** What to do after a stop, by what the `next` run is allowed, when the board said; `isMemoryNamed` says this run named its memory. PURE. */
 function nextWords(next: NextAllowed | null, { isMemoryNamed }: Pick<Capped, "isMemoryNamed">): string {
   if (next === null) return "Find what grows, start fewer jobs, or name what it takes with --memory=<size>";
-  const { nextBytes, isMost } = next;
+  const { nextBytes, isMost, isLimitBooked } = next;
   if (isMost) return `The host can give it no more than ${gigabytes(nextBytes)}: find what grows, or start fewer jobs`;
-  const given = `is given ${gigabytes(nextBytes)} and stopped past ${gigabytes(capOf(nextBytes))}`;
+  const given = `is given ${gigabytes(nextBytes)} and stopped past ${gigabytes(isLimitBooked === true ? nextBytes : capOf(nextBytes))}`;
   if (isMemoryNamed === true) return `The next try without --memory ${given}; a --memory you name is kept as it is`;
   return `Run it again without --memory: the next try ${given}. If that is more than it should take, find what grows`;
 }

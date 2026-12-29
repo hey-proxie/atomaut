@@ -8,8 +8,9 @@ import { shortOfMemory } from "./budget.ts";
 import type { Bounds, InTurn, Judging, Reservation, Waiter } from "./desk.types.ts";
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { behindWords, heldBehind, inServingOrder } from "./gives-way.ts";
-import { holderOf, scopeBytes } from "./ledger.ts";
-import { capacityOf, isOneJob, PASSED_OVER_MS, roomPast,SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
+import type { Lease } from "./index.types.ts";
+import { holderOf, owingNoneTo, scopeBytes } from "./ledger.ts";
+import { capacityOf, isOneJob, PASSED_OVER_MS, roomPast, SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 import { isPassedEnough, isWaitingSuite, suiteAhead, turnWords } from "./suite-asks.ts";
 import { keptWords, namedAsk } from "./waiting.ts";
 
@@ -38,16 +39,19 @@ function isMemoryComing(judging: Judging, waiter: Waiter): boolean {
   const look = judging.look();
   const { sample } = look;
   if ("unavailable" in sample || look.state?.state === "pressure" || !isShortOfMemoryFor(judging, waiter)) return true;
-  const later = { ...look, sample: { ...sample, availableBytes: sample.availableBytes + heldByOthers(judging, waiter, sample) } };
+  const others = endingFor(judging, waiter);
+  const later = { ...look, ledger: owingNoneTo(look.ledger, (lease) => others.some((other) => other.id === lease.id)), sample: { ...sample, availableBytes: sample.availableBytes + heldBy(others, sample) } };
   return shortOfMemory(sizedOn(judging, waiter, later), later) === null && underLeastOn(judging, waiter, later) === null;
 }
 
-/** The memory that the leases of `judging` whose holders do not wait, `waiter` among those who do, booked, or use by `sample` when that is more. */
-function heldByOthers(judging: Judging, waiter: Waiter, sample: HostSample): number {
+/** The leases of `judging` whose holders do not wait, `waiter` among those who do. */
+function endingFor(judging: Judging, waiter: Waiter): Lease[] {
   const waiting = new Set([waiter, ...judging.waiters()].map((each) => holderOf(each.asker)));
-  const others = judging.ledger().filter((lease) => !waiting.has(holderOf(lease)));
-  return others.reduce((sum, { memoryBytes, scope }) => sum + Math.max(memoryBytes, scope === undefined ? 0 : (scopeBytes(scope, sample) ?? 0)), 0);
+  return judging.ledger().filter((lease) => !waiting.has(holderOf(lease)));
 }
+
+/** The memory that the `leases` booked, or use by `sample` when that is more. PURE. */
+const heldBy = (leases: readonly Lease[], sample: HostSample): number => leases.reduce((sum, { memoryBytes, scope }) => sum + Math.max(memoryBytes, scope === undefined ? 0 : (scopeBytes(scope, sample) ?? 0)), 0);
 
 /** Whether `waiter` is short of memory for what it would be given now, by `judging`. */
 export function isShortOfMemoryFor(judging: Judging, waiter: Waiter): boolean {

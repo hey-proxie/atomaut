@@ -15,6 +15,7 @@ import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { askPlanner, canAskPlanner } from "../standoff/pool-cycle.ts";
 import type { DueCycle, Ledger, Left, LeftParts, Notice, NoticeParts, Outcome, Pass, PassParts, RefusedNotice, ReleaseGiven, Told } from "./pool-wait-cycles.types.ts";
+import { awaitedWords } from "./wait-relations.ts";
 
 /** The record's file in the state folder. */
 const LEDGER_FILE = "wait-cycles.json";
@@ -274,8 +275,10 @@ function personMust(cycle: WaitCycle): string {
  */
 function releasedWords(context: PoolContext, released: ReadonlySet<string>): string[] {
   return [...released].toSorted((a, b) => (a < b ? -1 : Number(a > b))).map((key) => {
-    const behind = find(context.store.get(), key)?.stoppedForBlocker?.keys ?? [];
-    return `released ${key}'s run and queued it behind ${behind.join(", ")}; it resumes its own session once ${behind.length === 1 ? "that ticket is" : "those tickets are"} done`;
+    const stopped = find(context.store.get(), key)?.stoppedForBlocker;
+    const behind = stopped?.keys ?? [];
+    const done = stopped?.pullWaits === undefined ? `${behind.length === 1 ? "that ticket is" : "those tickets are"} done` : awaitedWords(stopped);
+    return `released ${key}'s run and queued it behind ${behind.join(", ")}; it resumes its own session once ${done}`;
   });
 }
 
