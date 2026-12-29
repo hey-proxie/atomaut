@@ -25,3 +25,6 @@ export type CallHandler = (call: Call) => void;
 
 /** A test of one value of a request, such as its jobs or its op. */
 export type ValueTest = (value: unknown) => boolean;
+
+/** A kept request's answer, and when the request says it was first made (`Infinity` when it does not). */
+export type KeptRequest = Readonly<{ answer: KeptAnswer; askedAt: number }>;

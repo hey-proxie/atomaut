@@ -1,6 +1,7 @@
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
-import type { Answer, Ask, Asker, Budget, Lease, Look, Wanted } from "./index.types.ts";
+import type { Asks } from "./gives-way.types.ts";
+import type { Answer, Ask, Asker, Budget, Lease, Ledger, Look, Wanted } from "./index.types.ts";
 import type { WaitingStart } from "./waiting-starts.types.ts";
 
 export type Reply = (answer: Answer) => void;
@@ -8,14 +9,29 @@ export type Reply = (answer: Answer) => void;
 /** A request that waits: withdrawn by `withdraw`. */
 export type Pending = Readonly<{ withdraw: () => void }>;
 
-/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), and when it was last seen so (`shortAt`). */
-export type Patience = { from: number; shortMs: number; shortAt?: number };
+/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), when it was last seen so (`shortAt`), and, for a suite, when a later one first started past it (`passedAt`, HEY-552). */
+export type Patience = { from: number; shortMs: number; shortAt?: number; passedAt?: number };
 
-/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. */
-export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption }>;
+/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. `below` marks a suite that waits only for the host, beside one already running under its lease (HEY-552). */
+export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience; resumes?: Resumption; below?: true }>;
 
 /** What an ask that books a parked lease again asks for: the lease, what it wants of it, and the `least` cores it takes when it takes fewer than it wants. */
 export type Resumption = Readonly<{ id: string; wanted: Wanted; least?: number }>;
+
+/** What an ask is sized by: the host, the clock and the learnt peaks. */
+export type Sizer = Readonly<{ look: () => Look; now: () => number; peaks: () => Peaks }>;
+
+/** What the desk's turns are judged by: what an ask is sized by, the asks that wait and the leases. */
+export type Judging = Sizer & Readonly<{ waiters: () => readonly Waiter[]; ledger: () => Ledger; asks: (asking?: Waiter) => Asks }>;
+
+/** The asks that wait with those in serving order. */
+export type InTurn = Readonly<{ asks: Asks; inOrder: readonly Waiter[] }>;
+
+/** Who runs a suite under a lease. */
+export type SuiteRunning = Readonly<{ noting: (id: string, by: object, reply: Reply) => Reply; isRunning: (id: string) => boolean; ended: (id: string, by: object) => void; forget: (id: string) => void }>;
+
+/** What a `suite` op names: the process whose lease the suite runs under, who holds the ask open while it runs, and when it first asked. */
+export type SuiteCall = Readonly<{ pid: number; by: object; askedAt?: number }>;
 
 /** The fewest jobs an ask needs, and the cores it could take once leases end. */
 export type Bounds = Readonly<{ least: number; capacity: number }>;

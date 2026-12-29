@@ -18,6 +18,7 @@ import { holderWords, isElastic } from "./elastic.ts";
 import type { ShareNow } from "./elastic.types.ts";
 import type { Asks } from "./gives-way.types.ts";
 import type { Lease, WaitingAsk } from "./index.types.ts";
+import { suitesInTurn } from "./suite-asks.ts";
 import { minutesWords } from "./waiting.ts";
 
 /**
@@ -43,12 +44,12 @@ export function claimantsOn(asks: Asks, lease?: Lease): Waiter[] {
 }
 
 /**
- * The asks in the order they are served: those that book a parked lease again, then those that are not filled, then the filled ones, each part in the order it has.
+ * The asks in the order they are served: those that book a parked lease again, then those that are not filled, then the filled ones, each part in the order it has. The suites of a part are in the order they asked (HEY-552), and one that books its lease as a suite's is not put in front.
  * @param asks the asks that wait, and who is filled
  */
 export function inServingOrder(asks: Asks): Waiter[] {
-  const rank = (waiter: Waiter): number => (waiter.resumes === undefined ? 1 + Number(isOfFilled(waiter, asks)) : 0);
-  return asks.waiters.toSorted((a, b) => rank(a) - rank(b));
+  const rank = (waiter: Waiter): number => (waiter.resumes === undefined || waiter.ask.suite === true ? 1 + Number(isOfFilled(waiter, asks)) : 0);
+  return suitesInTurn(asks.waiters.toSorted((a, b) => rank(a) - rank(b)), rank);
 }
 
 /**

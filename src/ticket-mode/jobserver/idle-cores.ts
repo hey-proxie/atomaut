@@ -135,7 +135,7 @@ function givenBack(watched: Watched, seen: LeaseSeen): Lease {
   const { lease, record } = watched;
   const next = rolled(watched, seen.now);
   if (!isOver(record, seen.now)) return next;
-  const released = Math.min(lease.jobs - keptCores(record.most), seen.idle);
+  const released = Math.min(lease.jobs - Math.max(keptCores(record.most), lease.suite ?? 0), seen.idle);
   return released > 0 ? narrowed(next, released, seen) : next;
 }
 

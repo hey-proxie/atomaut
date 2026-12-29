@@ -130,13 +130,31 @@ async function textOf(seams: MemorySeams, path: string): Promise<string> {
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
 const SERVICE_DEPTH = 4;
 
-/** Every service of the user manager outside the runs' slice, as `seams` read it now and `judged` by; none when the slice has no directory, or none under a user manager. */
+/**
+ * Every service of the user manager outside the runs' slice, and every one directly under `system.slice`, such as a model's server (HEY-552), as `seams` read it now and `judged` by; none when the slice has no
+ * directory, or none under a user manager.
+ */
 async function servicesOf(seams: SampleSeams, judged: Judged): Promise<ServiceSample[]> {
   const attemptedSlice = await attemptAsync(() => seams.sliceDir());
   const slice = attemptedSlice.ok ? attemptedSlice.value : null;
   const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
-  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice, judged }, manager, SERVICE_DEPTH);
+  if (slice === null || manager === undefined) return [];
+  const walk = { seams, runs: slice, judged };
+  const root = /^(.*)\/user\.slice\/user-\d+\.slice\/user@/.exec(slice)?.[1];
+  const system = root === undefined ? Promise.resolve([]) : servicesUnder(walk, join(root, "system.slice"), 0);
+  const [own, others] = await Promise.all([servicesUnder(walk, manager, SERVICE_DEPTH), system]);
+  return mergedByName([...own, ...others.map(memoryOnly)]);
 }
+
+/** A system service by its name `service`, the `bytes` it holds and its `recentBytes`, with no word of its CPU: it is read for its memory, and the CPU stall is judged by the runs and the user's services as before (HEY-552). PURE. */
+const memoryOnly = ({ service, bytes, recentBytes }: ServiceSample): ServiceSample => ({ service, bytes, recentBytes });
+
+/** `services` with one entry a name, what two of a name hold added up: the history and the leases know a service by its name, and a user and a system one can share it (HEY-552). PURE. */
+const mergedByName = (services: readonly ServiceSample[]): ServiceSample[] =>
+  groupBy(services, (each) => each.service).values().map((named) => {
+    const bytes = named.reduce((sum, each) => sum + each.bytes, 0);
+    return { ...named[0]!, bytes, recentBytes: bytes };
+  }).toArray();
 
 /** The services in the slice at `directory` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
 async function servicesUnder(walk: Readonly<ServiceWalk>, directory: string, depth: number): Promise<ServiceSample[]> {
