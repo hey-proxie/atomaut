@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { readRepository } from "./dora.ts";
+import { readRepository } from "./dora/repository-reading.ts";
 import type { ReadAncestryInput } from "./dora-ancestry-from-the-clone.e2e.types.ts";
 
 const MIN_RELEASES = 150;

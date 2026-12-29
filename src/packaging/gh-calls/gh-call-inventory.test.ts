@@ -245,7 +245,7 @@ function assertOverlayNotInventoried({ checkoutRoot, laidOutRoot }: OverlayTrees
 
 test("a cause is looked up through the files that name it", () => {
   const { root, done } = tree({
-    "src/failures/cause-declaration.ts": [
+    "src/failures/cause-declaration/pull-request-causes.ts": [
       `export const DECLARED = [`,
       `  declareCause("pr-green-unarmed", GROUPS.ACTION, { kind: "claude", model: "sonnet", effort: "low", why: "x" }),`,
       `  declareCause("never-emitted", GROUPS.JUDGMENT, { kind: "claude", model: "sonnet", effort: "low", why: "x" }),`,
@@ -267,5 +267,5 @@ function assertCauseLookup({ root, real }: CauseLookup): void {
     "pr-green-unarmed": { group: "ACTION", namedIn: ["src/arm.ts"] },
     "never-emitted": { group: "JUDGMENT", namedIn: [] },
   });
-  assert.ok(Object.keys(real).length >= 30, `src/failures/cause-declaration.ts declares ${Object.keys(real).length} causes; the header counts 30`);
+  assert.ok(Object.keys(real).length >= 30, `src/failures/cause-declaration/ declares ${Object.keys(real).length} causes; the header counts 30`);
 }

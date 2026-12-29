@@ -14,7 +14,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-import { DECISION_USES, decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision-provider.ts";
+import { decisionLogPathFrom } from "../decision-provider/decision-log-writing.ts";
+import { DECISION_USES } from "../decision-provider/decision-uses.ts";
+import { decisionSwitchesPath } from "../decision-provider/project-files.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";

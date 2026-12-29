@@ -1,5 +1,5 @@
-import type { claimsFromEvents } from "../claims/claim-provenance.ts";
 import type { LabelEvent } from "../claims/claim-provenance.types.ts";
+import type { claimsFromEvents } from "../claims/claim-provenance/claim-windows.ts";
 
 /** A row with a number, which the flow readings merge by. */
 export type NumberedRow = { number: number };

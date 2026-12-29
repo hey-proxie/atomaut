@@ -1,6 +1,6 @@
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CommandRun } from "./carry-branch.types.ts";
-import type { decideForPR, prForDecision } from "./stranded-branches.ts";
+import type { decideForPR, prForDecision } from "./stranded-branches/sweep-decision.ts";
 
 /** Receives one line of text: the sink for normal or error output. */
 export type LineSink = (line: string) => void;

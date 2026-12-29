@@ -12,7 +12,8 @@ import type { ReleaseWindow,Repository } from "../dora/index.types.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { readRepository, tagReleasesFrom } from "./dora.ts";
+import { tagReleasesFrom } from "./dora.ts";
+import { readRepository } from "./dora/repository-reading.ts";
 
 
 const MIN_TAGS = 100;

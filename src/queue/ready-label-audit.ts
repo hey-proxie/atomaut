@@ -7,122 +7,37 @@
  * `READY_LABEL` and `DECLINED_FROM_READY_LABEL` are re-exported from their owner, because this file never uses them locally.
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
-import { execFileSync } from "node:child_process";
-
-import {   CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
-export {READY_LABEL} from "../claims/claim-labels.ts";
-import { fetchOpenIssuesChecked } from "../ready-label-audit/tracker-walk.ts";
-import { inScope } from "../ready-label-audit/tracker-walk/audit-scope.ts";
-export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
-export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
-export { fetchReadyRowsWithBodies } from "../ready-label-audit/tracker-walk/labelled-row-reads.ts";
-import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
-import type { StaleClaim } from "../ready-label-audit/dead-claims.types.ts";
-import {  reportBothBoardLabels, reportHandClaims, reportMutexViolations, reportStateLabels, reportStrandedByIncompleteDecline } from "../ready-label-audit/label-contradictions.ts";
-import type { AuditScope } from "../ready-label-audit/tracker-walk/audit-scope.types.ts";
-import type {
-  AuditCheck, AuditCheckInput, AuditOptions, AuditResult, AuditTrackerInput, BranchAgeLine, CheckGaps, CommandRunner, CredentialGapInput, FailedCheck, PartialAudit, RefusalInput,
-  RunCheckInput, SkippedCheckInput, TrackerDeclaration,
-} from "./ready-label-audit.types.ts";
-export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
-export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
-import { reportAbsentFromBoard, reportStatusLabelDisagreements, reportUnclaimableReadyRows,   } from "../ready-label-audit/board-and-template-checks.ts";
-export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-checks.ts";
-import { reportClosedDebris, reportInvisibleRows, reportLabelless } from "../ready-label-audit/reachability-and-debris.ts";
-export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
-export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
+import { reportAbsentFromBoard, reportStatusLabelDisagreements, reportUnclaimableReadyRows } from "../ready-label-audit/board-and-template-checks.ts";
+import { runCheck } from "../ready-label-audit/check-run.ts";
 import { reportCoverageTrackerDisagreement } from "../ready-label-audit/coverage-and-filing-checks.ts";
 import { reportGuidanceDrift } from "../ready-label-audit/coverage-and-filing-checks/guidance-drift.ts";
 import { reportReleaseDrift } from "../ready-label-audit/coverage-and-filing-checks/release-drift.ts";
+import { reportDeadClaims } from "../ready-label-audit/dead-claim-check.ts";
+import { reportBothBoardLabels, reportHandClaims, reportMutexViolations, reportStateLabels, reportStrandedByIncompleteDecline } from "../ready-label-audit/label-contradictions.ts";
 import { reportAlreadyMerged } from "../ready-label-audit/merged-closer-checks.ts";
 import { reportSoleUnmergedCloser } from "../ready-label-audit/merged-closer-checks/sole-unmerged-closer.ts";
 import { reportUnattributableClosedRows } from "../ready-label-audit/provenance-checks.ts";
-export { readRowFilingDocument } from "../ready-label-audit/coverage-and-filing-checks/guidance-drift.ts";
+import { reportClosedDebris, reportInvisibleRows, reportLabelless } from "../ready-label-audit/reachability-and-debris.ts";
+import { inScope } from "../ready-label-audit/tracker-walk/audit-scope.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk/audit-scope.types.ts";
+import { reportPartialAudit, reportSkippedChecks } from "../ready-label-audit/unasked-checks-lines.ts";
 import { reportNewUmbrellaEdges, reportProseBlockers } from "../ready-label-audit/waits-and-umbrella-edges.ts";
+import type { AuditCheck, AuditCheckInput, AuditOptions, AuditResult, AuditTrackerInput, SkippedCheckInput, TrackerDeclaration } from "./ready-label-audit.types.ts";
+export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
+export {READY_LABEL} from "../claims/claim-labels.ts";
+export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-checks.ts";
+export {readRowFilingDocument} from "../ready-label-audit/coverage-and-filing-checks/guidance-drift.ts";
+export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
+export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
+export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
+export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
+export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
+export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
+export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk/labelled-row-reads.ts";
 export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
-
-/**
- * Runs `git`, and only git (`branchAges`); the GitHub reads go through the code host, with `ghRun`.
- * @param command the program to run
- * @param commandArguments its arguments
- */
-const defaultRun: CommandRunner = (command, commandArguments): string => execFileSync(command, commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
-
-/** Reports the claims nobody is working. Returns the count, so the caller decides severity. */
-function reportDeadClaims() {
-  const { issues, reportedCount } = fetchOpenIssuesChecked();
-  const claimed = issues.filter((i) => i.labels.includes(CLAIM_LABEL));
-  const stale = claimsNobodyIsWorking(claimed, fetchClaimActivity(claimed.map((i) => i.number), { branchAgesOf: (numbers) => branchAges(numbers, defaultRun) }));
-  if (stale.length === 0) {
-    reportNoDeadClaims(issues.length, reportedCount);
-    return 0;
-  }
-  reportStaleClaims(stale);
-  return stale.length;
-}
-
-/**
- * The `OK` line for a read that found no claim nobody is working.
- * @param checked the open issues examined
- * @param reportedCount the open issues GitHub's search index reports
- */
-function reportNoDeadClaims(checked: number, reportedCount: number): void {
-  process.stdout.write(`OK  ${checked} of ${reportedCount} open issue(s) checked; every `
-    + `\`${CLAIM_LABEL}\` row has an open PR, a push, or a comment in the last four hours -- the same `
-    + "three legs as `ceo`'s release rule (#723)\n");
-}
-
-/**
- * One `DEAD-CLAIM` line per stale claim, then the count on stderr.
- * @param stale the claims nobody is working
- */
-function reportStaleClaims(stale: StaleClaim[]): void {
-  for (const claim of stale) {
-    process.stdout.write(formatDeadClaimLine(claim));
-  }
-  process.stderr.write(`\n${stale.length} \`in-progress\` row(s) nobody is working. A claim with no `
-    + "holder is invisible to everyone reading the board.\n");
-}
-
-/**
- * The age of the newest branch whose name ends in each row number. A row with no branch stays absent rather than becoming a large age, since the caller must tell "not pushed yet" from "never existed".
- * @param numbers the row numbers to look for
- * @param run runs `git`
- */
-function branchAges(numbers: number[], run: typeof defaultRun): Map<number, number> {
-  const ages: Map<number, number> = new Map();
-  const refs = run("git", ["for-each-ref", "--format=%(refname:short) %(committerdate:unix)",
-    "refs/remotes/origin"]);
-  const now = Math.floor(Date.now() / 1000);
-  for (const line of refs.split("\n")) {
-    recordBranchAge(ages, { line, now, numbers });
-  }
-  return ages;
-}
-
-/**
- * Records one `for-each-ref` line's age against the row its branch name ends in, keeping the newest.
- * @param ages the ages recorded so far, updated in place
- * @param given the line to read
- * @param given.line one line of `for-each-ref`: the branch name and its commit time
- * @param given.now the current time, in unix seconds
- * @param given.numbers the row numbers to look for
- */
-function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: BranchAgeLine): void {
-  const [name, when] = line.trim().split(/\s+/, 2);
-  if (!name || !when) return;
-  const match = /-(\d+)$/.exec(name);
-  if (!match || !numbers.includes(Number(match[1]))) return;
-  const rowNumber = Number(match[1]);
-  const minutes = Math.floor((now - Number(when)) / 60);
-  const previous = ages.get(rowNumber);
-  if (previous === undefined || minutes < previous) ages.set(rowNumber, minutes);
-}
 
 /**
  * The checks, in the order they run. A list rather than hand-written try blocks, so that a check which cannot ask its question does not silence the checks after it.
@@ -180,51 +95,6 @@ export function main() {
     return;
   }
   if (findings > 0) process.exitCode = 1;
-}
-
-/**
- * The stderr line that says how many checks did not answer, and why, when any did not.
- * @param given the outcome of the run
- * @param given.refused the checks that refused for an unexplained reason
- * @param given.notRun the checks that could not run for the named credential gap
- * @param given.total how many checks were asked
- */
-function reportPartialAudit({ refused, notRun, total }: PartialAudit): void {
-  const partial = refused.length + notRun.length;
-  if (partial > 0) {
-    process.stderr.write(`\n${partial} of ${total} check(s) did not answer -- ${partialClauses({ refused, notRun }).join("; ")}. `
-      + `The count above is a PARTIAL audit and must not be read as a clean one -- an unasked question `
-      + "and a question answered `none` are different states.\n");
-  }
-}
-
-/**
- * The clauses that name the checks which did not answer, one per kind of gap.
- * @param given the checks that did not answer
- * @param given.refused the checks that refused for an unexplained reason
- * @param given.notRun the checks that could not run for the named credential gap
- */
-function partialClauses({ refused, notRun }: CheckGaps): string[] {
-  const clauses: string[] = [];
-  if (notRun.length > 0) {
-    clauses.push(`${notRun.length} could not run for #546's one named, ungrantable credential gap: `
-      + `${notRun.join(", ")}`);
-  }
-  if (refused.length > 0) {
-    clauses.push(`${refused.length} refused for an unexplained reason: ${refused.join(", ")}`);
-  }
-  return clauses;
-}
-
-/**
- * The stderr line that names the checks skipped for a keyed tracker, when there are any.
- * @param skipped the checks that were not run
- */
-function reportSkippedChecks(skipped: string[]): void {
-  if (skipped.length > 0) {
-    process.stderr.write(`\n${skipped.length} check(s) were NOT RUN for a keyed tracker, because the reader each one uses is aimed at the primary project: ${skipped.join(", ")}. `
-      + "They are not counted as clean for it.\n");
-  }
 }
 
 /**
@@ -293,75 +163,6 @@ function auditCheck({ what, check, index, scope, suffix, result }: AuditCheckInp
 function skipCheck({ label, reason, result }: SkippedCheckInput): void {
   process.stdout.write(`NOT RUN  ${label}: ${reason}\n`);
   result.skipped.push(label);
-}
-
-/**
- * Runs one check. A check that throws could not ask its question, so it is a refusal and never a clean zero.
- * The one named credential gap (#546) goes to `notRun` instead, because a job red on a capability nobody can grant teaches everyone to ignore it. Every other throw stays a refusal.
- * @param given the check to run and the lists its failure joins
- * @param given.what the check's label, printed with its outcome
- * @param given.check the check to run
- * @param given.refused the list that unexplained failures join
- * @param given.notRun the list that the named credential gap joins
- */
-function runCheck({ what, check, refused, notRun = [] }: RunCheckInput): number {
-  try {
-    return check();
-  } catch (error) {
-    recordFailure({ what, message: (error as Error).message, refused, notRun });
-    return 0;
-  }
-}
-
-/**
- * Prints a failed check's error and files the check under `notRun` or `refused`.
- * @param given the failed check
- * @param given.what the check's label
- * @param given.message the error's message
- * @param given.refused the list that unexplained failures join
- * @param given.notRun the list that the named credential gap joins
- */
-function recordFailure({ what, message, refused, notRun }: FailedCheck): void {
-  if (isProjectsCredentialGap(message)) {
-    noteCredentialGap({ what, message, notRun });
-  } else {
-    noteRefusal({ what, message, refused });
-  }
-}
-
-/**
- * Prints the named credential gap, and files the check under `notRun`.
- * @param given the failed check
- * @param given.what the check's label
- * @param given.message the error's message
- * @param given.notRun the list that the named credential gap joins
- */
-function noteCredentialGap({ what, message, notRun }: CredentialGapInput): void {
-  process.stderr.write(`NOT RUN ${what}: ${message} -- a named credential is absent (#546); only a `
-    + "human can widen it, so this is counted apart from a genuine refusal.\n");
-  notRun.push(what);
-}
-
-/**
- * Prints an unexplained failure, and files the check under `refused`.
- * @param given the failed check
- * @param given.what the check's label
- * @param given.message the error's message
- * @param given.refused the list that unexplained failures join
- */
-function noteRefusal({ what, message, refused }: RefusalInput): void {
-  process.stderr.write(`COULD NOT AUDIT ${what}: ${message}\n`);
-  refused.push(what);
-}
-
-/**
- * Whether a check's error is the one named credential gap: GitHub answers a missing project and a project this token cannot see with the same "could not resolve" wording, and the project exists, so a failure naming `ProjectV2` is that gap.
- * The match is case-insensitive, because GitHub spells the type name `ProjectV2` in one failure and the field path `user.projectV2` in another. It is not widened further, since a broader match would turn a real, unexplained refusal into a silent skip.
- * It is tested against a captured real message, never a written one.
- * @param message the error message to classify
- */
-function isProjectsCredentialGap(message: string): boolean {
-  return /projectv2/i.test(message);
 }
 
 /**

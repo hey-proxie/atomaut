@@ -14,7 +14,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bareWaits, PARKED_LABEL, staleWaits, WAIT_FIELDS, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
+import { bareWaits, staleWaits } from "../../holds/wait-condition.ts";
+import { PARKED_LABEL, WAIT_FIELDS, waitFieldsOf } from "../../wait-condition/wait-fields.ts";
+import { waitItemOf } from "../../wait-condition/wait-item.ts";
 
 const HOUR_MS = 3_600_000;
 const EARLY_CLOCK = Date.parse("2026-10-08T09:37:00Z");

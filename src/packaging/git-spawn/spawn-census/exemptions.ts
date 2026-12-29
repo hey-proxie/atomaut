@@ -54,6 +54,12 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/prune-worktrees/worktree-git-cli.ts":
     "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/git/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
+  "src/worktree/carry-branch.ts":
+    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/worktree/carry-branch/command-run.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
+  "src/worktree/carry-branch/detached-carry.ts":
+    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/worktree/carry-branch/command-run.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
+  "src/worktree/carry-branch/scratch-removal.ts":
+    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/worktree/carry-branch/command-run.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn",
 };
 
 /**

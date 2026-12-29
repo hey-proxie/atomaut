@@ -15,12 +15,16 @@
 import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 
-import { bareWaits, conditionHolds, MANUAL_WAIT_HOURS, manualWaits, parseWaits, setterOf, STALE_WAIT_GRACE_MINUTES, staleWaits, WAIT_FIELDS, WAIT_MARKER, WAIT_STATES, waitFieldsOf, waitItemOf } from "../../holds/wait-condition.ts";
+import { bareWaits, MANUAL_WAIT_HOURS, manualWaits, parseWaits, STALE_WAIT_GRACE_MINUTES, staleWaits } from "../../holds/wait-condition.ts";
 import type { RawComment } from "../../holds/wait-condition.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import { conditionHolds } from "../../wait-condition/condition-holds.ts";
+import { WAIT_MARKER, WAIT_STATES } from "../../wait-condition/declared-waits.ts";
+import { setterOf, WAIT_FIELDS, waitFieldsOf } from "../../wait-condition/wait-fields.ts";
+import { waitItemOf } from "../../wait-condition/wait-item.ts";
 import { refFactOf } from "../../work-gate/org-health/wait-reads-and-hold-lifts.ts";
 import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
 

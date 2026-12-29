@@ -1,9 +1,10 @@
 /**
  * The row-body checks on what a row waits for: a `Waiting-for:` line the gate cannot read, and the `blocked-by` edges a filing names, with the blocker read from the tracker.
  */
-import { parseWaits, umbrellaEdge } from "../../holds/wait-condition.ts";
+import { parseWaits } from "../../holds/wait-condition.ts";
 import { rows } from "../../plugins/rows.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
+import { umbrellaEdge } from "../../wait-condition/umbrella-edge.ts";
 import type { defaultRun } from "./command-run.ts";
 import type { BlockerEdge, BlockerRead, BlockerRow } from "./waiting-and-blocked-by-checks.types.ts";
 
