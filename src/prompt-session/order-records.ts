@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { FAILURE_LEDGER_FILE, recordFailure, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND } from "../failures/failure-ledger.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import type { DirectAppend, DirectDeliveryOrder, RecordedOrder } from "./order-records.types.ts";
 
 /** The record of what was DELIVERED, beside {@link queueHandoff}'s record of what is WAITING (#2500). */
@@ -65,9 +66,9 @@ function appendDirectLine({ label, path, line }: DirectAppend): boolean {
   try {
     appendLineTo(path, line);
     return true;
-  } catch (error: any) {
+  } catch (error) {
     process.stderr.write(`the order to ${label} WAS delivered, but its record could not be written to ${path} `
-      + `(${String(error?.message ?? error).split("\n", 1)[0].slice(0, 120)}). Do not send it again.\n`);
+      + `(${String(thrownFields(error).message ?? error).split("\n", 1)[0].slice(0, 120)}). Do not send it again.\n`);
     return false;
   }
 }

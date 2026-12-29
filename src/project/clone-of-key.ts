@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 
 import { hostConfigPath, readHostConfig } from "../host/host-config.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import type { CloneAnswer, CloneOfKeyOptions, HostDeclarationRead } from "./clone-of-key.types.ts";
 import { cloneOfDeclared } from "./declared-clone.ts";
 import { declaredCodeOrNone } from "./project-config.ts";
@@ -35,6 +36,6 @@ function hostDeclarationAt(path: string, read: typeof readFileSync): HostDeclara
   try {
     return { host: readHostConfig(path, read) };
   } catch (error) {
-    return { refusal: `${path} cannot be read as the host declaration (${String((error as any)?.message ?? error).split("\n", 1)[0]})` };
+    return { refusal: `${path} cannot be read as the host declaration (${String(thrownFields(error).message ?? error).split("\n", 1)[0]})` };
   }
 }

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { leakRefusalReason } from "./lib/leak-patterns.ts";
+import { thrownFields } from "./lib/thrown.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { CommentBodyRead } from "./plugins/contracts/code-host-rows-classes.types.ts";
 import { rows } from "./plugins/rows.ts";
@@ -88,7 +89,7 @@ function fetchCommentRead(id: number, run: RowsRun): CommentBodyRead {
 }
 
 function unreadableCommentError(id: number, cause: unknown) {
-  const stdout = (cause as any)?.stdout;
+  const stdout = thrownFields(cause).stdout;
   const detail = typeof stdout === "string" && stdout.length > 0
     ? stdout.slice(0, 300) : (cause as Error).message;
   return new Error(`tracker-comment: could not read comment ${id} -- refusing to treat the failure as a `

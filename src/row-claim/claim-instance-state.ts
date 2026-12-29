@@ -4,6 +4,7 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
+import { thrownFields } from "../lib/thrown.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
@@ -27,7 +28,7 @@ export function drainedNow(): string[] {
   try {
     return activeDrain({ cycles: sparePathsFrom(ledgerPathFrom([])).cycles });
   } catch (error) {
-    process.stderr.write(`row-claim: could not read the drain (${String((error as any)?.message ?? error)
+    process.stderr.write(`row-claim: could not read the drain (${String(thrownFields(error).message ?? error)
       .split("\n", 1)[0]}) -- claiming as though it were lifted (#2324).\n`);
     return [];
   }
@@ -42,7 +43,7 @@ export function isPersistentNow(mySession: string): boolean {
   try {
     return isPersistentRole(mySession);
   } catch (error) {
-    process.stderr.write(`row-claim: could not read the roster's persistent seats (${String((error as any)?.message ?? error)
+    process.stderr.write(`row-claim: could not read the roster's persistent seats (${String(thrownFields(error).message ?? error)
       .split("\n", 1)[0]}) -- claiming as though ${mySession} were not one (#3415).\n`);
     return false;
   }
@@ -60,7 +61,7 @@ export function instanceNow(mySession: string, issueNumber: number): InstanceHol
     if (!isSpareRole(mySession)) return { spare: false, rows: [] };
     return { spare: true, rows: spareRows(mySession, issueNumber) };
   } catch (error) {
-    process.stderr.write(`row-claim: could not read the instance's rows (${String((error as any)?.message ?? error)
+    process.stderr.write(`row-claim: could not read the instance's rows (${String(thrownFields(error).message ?? error)
       .split("\n", 1)[0]}) -- claiming as though it held none (#2407).\n`);
     return { spare: false, rows: [] };
   }
@@ -87,7 +88,7 @@ export function recordHeldRow(mySession: string, issueNumber: number): void {
     if (!isSpareRole(mySession)) return;
     addToSpareRegistry(mySession, issueNumber);
   } catch (error) {
-    process.stderr.write(`row-claim: could not record #${issueNumber} as a row ${mySession} holds (${String((error as any)?.message ?? error)
+    process.stderr.write(`row-claim: could not record #${issueNumber} as a row ${mySession} holds (${String(thrownFields(error).message ?? error)
       .split("\n", 1)[0]}) -- the claim stands, but a release before the next tick will not count it (#4387).\n`);
   }
 }

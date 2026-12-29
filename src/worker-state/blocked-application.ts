@@ -2,6 +2,7 @@
  * Writes what a `blocked` declaration asks of its row: the native `blockedBy` edge when it names the row it waits on, else the answer label, and the reason posted on the row. Also the ruling check that stops a repeat from undoing a manager's answer.
  */
 import { decidedBy, DEFAULT_ANSWERER, MANAGER_SEATS } from "../decisions/decided-by.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";
 import { rows } from "../plugins/rows.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
@@ -47,8 +48,8 @@ function tryBlockerEdge(writer: BlockerWriter, { scope, row, onRepository, waits
   try {
     writer.addBlocker({ tracker: TRACKER, scope, id: Number(row) }, { tracker: TRACKER, scope: onRepository, id: Number(waitsOn) });
     return null;
-  } catch (error: any) {
-    return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
+  } catch (error) {
+    return String(thrownFields(error).stderr ?? thrownFields(error).message ?? error).split("\n", 1)[0];
   }
 }
 

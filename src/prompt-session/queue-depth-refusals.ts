@@ -1,6 +1,7 @@
 /**
  * How deep a target's queue is, and the refusal and the note that depend on it: an order that would join a pile too deep is refused unless it declares a decision.
  */
+import { thrownFields } from "../lib/thrown.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { handoffBacklog, readHandoffs, waitedFor } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { DeepQueueHead, DeepQueueMessage, DeepQueueOrder, QueueDepth, QueueWaiting } from "./queue-depth-refusals.types.ts";
@@ -72,7 +73,7 @@ export function queueDepth(label: string, path: string): QueueDepth {
   try {
     return { mine: handoffBacklog(readHandoffs(path)).find((b) => b.session === label) };
   } catch (error) {
-    return { unreadable: String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120) };
+    return { unreadable: String(thrownFields(error).message ?? error).split("\n", 1)[0].slice(0, 120) };
   }
 }
 

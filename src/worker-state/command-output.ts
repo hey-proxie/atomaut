@@ -1,6 +1,7 @@
 /**
  * What the command prints, and the exit code it gives, for a refusal, a failure, and a declaration written.
  */
+import { thrownFields } from "../lib/thrown.ts";
 import type { DeclaredOutputArguments } from "./command-output.types.ts";
 import type { Refusal } from "./index.types.ts";
 
@@ -9,8 +10,8 @@ export function refusedOutcome(refused: Refusal): number {
   return refused.refused === "unreadable-row" ? 2 : 1;
 }
 
-export function failureLine(error: any): string {
-  return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
+export function failureLine(error: unknown): string {
+  return String(thrownFields(error).stderr ?? thrownFields(error).message ?? error).split("\n", 1)[0];
 }
 
 export function declaredOutput({ declaration, written, lines, path }: DeclaredOutputArguments): string {

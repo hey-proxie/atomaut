@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
+import { thrownFields } from "../lib/thrown.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/versions/release-tag.ts";
 import type {
   DependencyDrift, DependencyDriftOptions, DependencyInstall, DependencyInstallOptions, DependencyManifest, FailedInstallInput, FreshInstallInput, GitRun, InstallRunner,
@@ -143,7 +144,7 @@ function deleteAndPrune(run: GitRun, fresh: string): void {
 }
 
 function failedInstall({ err, names, command }: FailedInstallInput): DependencyInstall {
-  const text = String((err as any)?.stderr || (err as any)?.message || err).trim();
+  const text = String(thrownFields(err).stderr || thrownFields(err).message || err).trim();
   return { state: "failed", names, command, reason: text.split("\n").filter((line) => line.trim() !== "").slice(-3).join(" | ") || "no output" };
 }
 
@@ -178,7 +179,7 @@ function installedVersion(root: string, name: string, read: typeof readFileSync)
     const { version } = JSON.parse(String(read(manifestPath, "utf8"))) as PackageManifestVersion;
     return typeof version === "string" ? version : null;
   } catch (error) {
-    if ((error as any)?.code === "ENOENT") return null;
+    if (thrownFields(error).code === "ENOENT") return null;
     throw error;
   }
 }
