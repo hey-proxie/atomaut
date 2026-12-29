@@ -1,14 +1,37 @@
 /**
  * The paged read of the issue listing, and the proof that it is complete: every page is walked by its cursor, and the rows are counted against the tracker's own total before any consumer reads them.
  */
-import type { GhRun } from "../board/board-data.types.ts";
 import { rows } from "../plugins/rows.ts";
-import type { IssueNode, IssueRow, IssueWalk, IssueWalkSource } from "./issue-listing.types.ts";
+import { REPO } from "../project/project-identity.ts";
+import { gh } from "./checkout-commands.ts";
+import type { GhRun } from "./checkout-commands.types.ts";
+import type { IssueNode, IssueRow, IssuesDependencies, IssueWalk, IssueWalkSource } from "./issue-listing.types.ts";
 
 /**
  * A backstop against a cursor that never ends, not a cap on the tracker: 500 pages is 50,000 issues.
  */
 const MAX_ISSUE_PAGES = 500;
+
+/** Every issue in the repository, open and closed, or a thrown refusal that names why it could not prove the listing complete.
+ *
+ * gh issue list cannot page, so the rows are walked by cursor and counted against the tracker's own totalCount. A
+ * higher limit only moves the cliff, and a short listing is refused, never read as whole.
+ *
+ * @param deps the reads
+ * @param deps.run the gh call, which a test hands in as recorded pages
+ * @param deps.repo the tracker asked, owner/name, which defaults to the home tracker
+ */
+export function issues({ run = gh, repo: repository = REPO }: IssuesDependencies = {}) {
+  const nodes: IssueNode[] = [];
+  const totalCount = walkedTotalOf({ run, repo: repository, nodes });
+  const numbers = new Set(nodes.map((n) => n.number));
+  if (nodes.length !== totalCount || numbers.size !== nodes.length) {
+    throw new Error(`board-data: the issue listing holds ${nodes.length} rows (${numbers.size} distinct) against the `
+      + `${totalCount} the tracker reports, so it could not be proved complete and this document would report on `
+      + "part of the tracker. Re-run; do not read a partial listing as the whole.");
+  }
+  return nodes.map(issueRow);
+}
 
 export function walkedTotalOf({ run, repo, nodes }: IssueWalkSource): number {
   try {

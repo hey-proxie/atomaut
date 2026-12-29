@@ -2,9 +2,9 @@
  * How long this check itself has been silent, which the report prints so a quiet watchdog is seen.
  */
 
+import type { GhRun } from "../../board-data/checkout-commands.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../board-data.ts";
-import type { GhRun } from "../board-data.types.ts";
 import type { RecentWorkflowRun } from "./watchdog-silence.types.ts";
 
 /**

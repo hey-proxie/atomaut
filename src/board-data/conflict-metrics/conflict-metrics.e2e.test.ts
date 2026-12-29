@@ -4,9 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { composeConflictMetrics, mergedPRNeededReconciliation, PR_WINDOW_LIMIT, REPO } from "../../board/board-data.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { NO_RUN, SINCE, windowWorld } from "./conflict-metrics.test.support.ts";
-import type { Seed } from "./conflict-metrics.types.ts";
+import type { Seed } from "./conflict-metrics.test.types.ts";
+import { composeConflictMetrics } from "./conflict-metrics.ts";
+import { mergedPRNeededReconciliation } from "./merge-reconciliation.ts";
+import { PR_WINDOW_LIMIT } from "./pull-windows.ts";
 
 /**
  * Asserts `true` unless the checkout could not inspect the history, which is an honest skip.

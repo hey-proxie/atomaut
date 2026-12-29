@@ -12,15 +12,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { issues } from "../../board/board-data.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { present } from "../../lib/present.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import type { IssuePageAnswer } from "../../plugins/contracts/code-host-rows/answer-shapes.types.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { IssuePageFault, IssuesPage, NumberedIssue } from "./board-data-issues-paging.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { present } from "../lib/present.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import type { IssuePageAnswer } from "../plugins/contracts/code-host-rows/answer-shapes.types.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { IssuePageFault, IssuesPage, NumberedIssue } from "./issue-listing.test.types.ts";
+import { issues } from "./issue-listing.ts";
 
 afterEach(() => forgetActivation());
 

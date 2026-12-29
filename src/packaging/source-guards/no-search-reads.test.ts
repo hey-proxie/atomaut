@@ -85,6 +85,7 @@ const COVERED = [
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
   ...readdirSync(join(SRC, "ready-label-audit"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ready-label-audit/${f}`),
+  ...readdirSync(join(SRC, "board-data"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `board-data/${f}`),
   ...readdirSync(join(SRC, "dora"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `dora/${f}`),
   ...readdirSync(join(SRC, "ticket-port"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ticket-port/${f}`),
 ];
@@ -138,7 +139,7 @@ test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--lab
 /**
  * The files that read rows outside the gate, other than `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
-const NINE = ["queue/ready-label-audit.ts", "board-snapshot/ready-issue-numbers.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts",
+const NINE = ["queue/ready-label-audit.ts", "board-snapshot/ready-issue-numbers.ts", "board-data/conflict-metrics/pull-windows.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts",
   "readings/dora.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts"];
 
 /**

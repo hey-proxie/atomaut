@@ -2,7 +2,7 @@
  * The line of the report that says which atomaut made it, or why that could not be read.
  */
 
-import type { GhRun } from "../board/board-data.types.ts";
+import type { GhRun } from "../board-data/checkout-commands.types.ts";
 import { isShaped } from "../lib/shaped.ts";
 import { liveToolVersion } from "../lib/versions/tool-version.ts";
 import type { Thrown, ToolVersionReader } from "./tool-version-line.types.ts";

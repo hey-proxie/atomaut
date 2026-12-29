@@ -6,11 +6,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { composeConflictMetrics, hotspotFiles, mergedPRNeededReconciliation, mergeLifetimeMinutes, PR_WINDOW_LIMIT } from "../../board/board-data.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { NO_RUN, SINCE, windowWorld } from "./conflict-metrics.test.support.ts";
-import type { Seed } from "./conflict-metrics.types.ts";
+import type { Seed } from "./conflict-metrics.test.types.ts";
+import { composeConflictMetrics, hotspotFiles, mergeLifetimeMinutes } from "./conflict-metrics.ts";
+import { mergedPRNeededReconciliation } from "./merge-reconciliation.ts";
+import { PR_WINDOW_LIMIT } from "./pull-windows.ts";
 
 afterEach(() => forgetActivation());
 
@@ -82,7 +84,7 @@ test("a window that needs more than PR_WINDOW_LIMIT rows is refused as possibly 
 });
 
 test("wiring: conflictMetrics is the live entry and hands in gh; the composition calls no gh of its own", () => {
-  const source = readFileSync(new URL("../../board/board-data.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("conflict-metrics.ts", import.meta.url), "utf8");
   const body = (name: string) => {
     const start = source.indexOf(`export function ${name}(`);
     assert.ok(start !== -1, `${name} is exported from board-data.ts`);

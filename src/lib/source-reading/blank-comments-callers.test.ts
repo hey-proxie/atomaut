@@ -64,7 +64,7 @@ test("the import graph reads a .ts file's type assertion as no element, so a clo
 const GUARDS_THAT_HAD_THEIR_OWN = [
   "../../board-document/pdf/chrome-binary.test.ts",
   "../../packaging/board/board-status-health.test.ts",
-  "../../packaging/metrics/conflict-metrics.test.ts",
+  "../../board-data/conflict-metrics/conflict-metrics.test.ts",
   "../../packaging/work-gate-source/work-gate-size.test.ts",
 ];
 /** A `.replace` whose pattern starts at a comment opener, written as source. */

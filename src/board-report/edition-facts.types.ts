@@ -1,4 +1,4 @@
-import type { GhRun } from "../board/board-data.types.ts";
+import type { GhRun } from "../board-data/checkout-commands.types.ts";
 import type { IssueRow } from "../board-data/issue-listing.types.ts";
 import type { facts } from "./edition-facts.ts";
 

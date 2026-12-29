@@ -1,4 +1,4 @@
-import type { GhRun } from "../board/board-data.types.ts";
+import type { GhRun } from "../board-data/checkout-commands.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { readTouchedItems } from "./touched-item-reading.ts";
 

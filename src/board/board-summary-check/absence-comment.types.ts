@@ -1,4 +1,4 @@
-import type { GhRun } from "../board-data.types.ts";
+import type { GhRun } from "../../board-data/checkout-commands.types.ts";
 
 /** The absence of a summary: the edition's day, and whether this is the 07:15 reminder rather than the 07:45 check. */
 export type AbsenceNotice = { day: string; reminder: boolean; };

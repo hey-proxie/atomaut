@@ -4,7 +4,7 @@ import type { SinceRead } from "../../plugins/contracts/code-host-rows/record-sh
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import type { Seed } from "./conflict-metrics.types.ts";
+import type { Seed } from "./conflict-metrics.test.types.ts";
 
 export const SINCE = "2026-09-08T00:00:00.000Z";
 
