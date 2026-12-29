@@ -1,5 +1,5 @@
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
+import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

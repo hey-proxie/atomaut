@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { ROOT } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
-import { statedWritingTime } from "../board/board-summary-check.ts";
+import { statedWritingTime } from "../board/board-summary-check/stated-writing-time.ts";
 import type { EditionSummary } from "./index.types.ts";
 import type { SummaryWordCount } from "./summary-requirements.types.ts";
 

@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { fakeGitFs, REPO_WITH_WORKTREES } from "../../packaging/board-snapshot/board-snapshot-fixture.ts";
+import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "./launch-check.ts";
+
+test("#1352: the refusal fires in a checkout whose .git is a directory, and names the mark only when it is set", () => {
+  const unmarked = fakeGitFs({ dirs: ["/clone/.git", "/clone/sub"], files: { "/clone/.git/config": "[core]\n\tbare = false\n" } });
+  const refusal = primaryLaunchRefusal("row-claim", { cwd: "/clone/sub", fs: unmarked });
+  assert.match(refusal ?? "", /^row-claim: REFUSED -- launched from \/clone, which is not a linked worktree: its \.git is a directory\. /);
+  assert.match(refusal ?? "", /Nothing was read or written/);
+  assert.doesNotMatch(refusal ?? "", new RegExp(PRIMARY_MARK_KEY));
+  const marked = fakeGitFs({ dirs: ["/repo/.git"], files: { "/repo/.git/config": "[core]\n[A11y]\n\tprimaryCheckout = true\n" } });
+  assert.match(primaryLaunchRefusal("row-file", { cwd: "/repo", fs: marked }) ?? "",
+    /its \.git is a directory, and it carries a11y\.primaryCheckout=true, the fleet-driving primary checkout\./);
+});
+
+test("#1352 POSITIVE CONTROL: a linked worktree proceeds, and so does a directory outside any checkout", () => {
+  assert.equal(primaryLaunchRefusal("pr-open", { cwd: "/wts/wt-a", fs: REPO_WITH_WORKTREES }), null);
+  assert.equal(primaryLaunchRefusal("pr-open", { cwd: "/tmp/not-a-checkout", fs: fakeGitFs({}) }), null);
+  assert.equal(launchCheckoutOf("/wts/wt-a/deep", fakeGitFs({ files: { "/wts/wt-a/.git": "gitdir: x" } })), "/wts/wt-a");
+});
+
+test("#1352: a non-empty A11Y_POLICY_LAUNCH_REASON turns the refusal into a PRINTED notice; an empty or blank one is no reason", () => {
+  const plain = fakeGitFs({ dirs: ["/clone/.git"] });
+  const overridden = primaryLaunchDecision("row-file", { cwd: "/clone", fs: plain, env: { [POLICY_LAUNCH_REASON_ENV]: "a test driving the CLI" } });
+  assert.deepEqual(overridden, { refusal: null,
+    notice: 'row-file: launched outside a linked worktree, proceeding anyway -- A11Y_POLICY_LAUNCH_REASON="a test driving the CLI"' });
+  for (const blank of ["", " ".repeat(3), undefined]) {
+    assertBlankReasonDoesNotCount(plain, blank);
+  }
+  const linked = primaryLaunchDecision("row-file", { cwd: "/wts/wt-a", fs: REPO_WITH_WORKTREES, env: { [POLICY_LAUNCH_REASON_ENV]: "unused" } });
+  assert.deepEqual(linked, { refusal: null, notice: null }, "a linked worktree needs no override, and prints none");
+});
+
+test("#1352: launchGate writes the notice or the refusal and says whether to stop -- the one call each entry point makes", () => {
+  const plain = fakeGitFs({ dirs: ["/clone/.git"] });
+  const written: string[] = [];
+  const write = (text: string) => { written.push(text); };
+  assert.equal(launchGate("row-claim", { write, cwd: "/clone", fs: plain, env: {} }), true);
+  assert.match(written.join(""), /^row-claim: REFUSED -- launched from \/clone, [^\n]*\n$/);
+  written.length = 0;
+  assert.equal(launchGate("row-claim", { write, cwd: "/clone", fs: plain, env: { [POLICY_LAUNCH_REASON_ENV]: "why" } }), false);
+  assert.deepEqual(written, ['row-claim: launched outside a linked worktree, proceeding anyway -- A11Y_POLICY_LAUNCH_REASON="why"\n']);
+  written.length = 0;
+  assert.equal(launchGate("row-claim", { write, cwd: "/wts/wt-a", fs: REPO_WITH_WORKTREES, env: {} }), false);
+  assert.deepEqual(written, [], "a linked worktree writes nothing");
+});
+
+function assertBlankReasonDoesNotCount(plain: ReturnType<typeof fakeGitFs>, blank: string | undefined) {
+  const decision = primaryLaunchDecision("row-file", { cwd: "/clone", fs: plain, env: { [POLICY_LAUNCH_REASON_ENV]: blank } });
+  assert.match(decision.refusal ?? "", /REFUSED -- launched from \/clone/, `a reason of ${JSON.stringify(blank)} does not count`);
+  assert.equal(decision.notice, null);
+}

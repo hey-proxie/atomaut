@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckRecord } from "./checks.ts";

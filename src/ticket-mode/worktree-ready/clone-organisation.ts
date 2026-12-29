@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { cloneOrganisationOf } from "../settings/run-limits.ts";

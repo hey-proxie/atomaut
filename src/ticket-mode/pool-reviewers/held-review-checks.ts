@@ -12,7 +12,7 @@
 import { isAtLeastAsNew, newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
 import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
 import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
 import type { Check, ConcludedCheck, Refusal, RerunCandidate } from "./held-review-checks.types.ts";
 

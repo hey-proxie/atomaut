@@ -1,7 +1,7 @@
 /**
  * What a fresh read of the filed row confirms: its number, its board Status, and which of the records the filing wrote did not land.
  */
-import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
+import { PROJECT_NUMBER } from "../../board-snapshot/board-project.ts";
 import { rows } from "../../plugins/rows.ts";
 import { filedByLine } from "../../row-claim-program.ts";
 import { boardItemOf } from "../../ticket-port/project-membership.ts";

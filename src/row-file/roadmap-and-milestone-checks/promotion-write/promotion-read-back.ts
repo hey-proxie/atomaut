@@ -1,7 +1,7 @@
 /**
  * The read-back of a promotion, the only place it is allowed to report success: the label on, the backlog label off, the Status moved.
  */
-import { PROJECT_NUMBER } from "../../../board/board-snapshot.ts";
+import { PROJECT_NUMBER } from "../../../board-snapshot/board-project.ts";
 import { READY_LABEL } from "../../../claims/claim-labels.ts";
 import { attempt } from "../../../lib/attempt.ts";
 import { BACKLOG_LABEL } from "../../../project/project-vocabulary.ts";

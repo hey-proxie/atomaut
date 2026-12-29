@@ -1,5 +1,5 @@
 import { present } from "../../../lib/present.ts";
-import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
+import type { MergeFlow } from "../../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../../queue/queue-transitions.ts";

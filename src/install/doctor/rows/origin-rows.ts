@@ -2,7 +2,7 @@
 /**
  * HEY-392: a clone whose `origin` redirects is named, with the new name. A read through the old name works and a push does not, so nothing else notices until a run's push is refused.
  */
-import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
+import type { CurrentName } from "../../../plugins/contracts/code-host/repository-access.types.ts";
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";

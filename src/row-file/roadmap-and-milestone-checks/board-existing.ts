@@ -1,7 +1,7 @@
 /**
  * Boards an existing open row that is on no board: the same claimability rules as promotion, then the board add, Status and lane label, read back.
  */
-import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
+import { PROJECT_NUMBER } from "../../board-snapshot/board-project.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";

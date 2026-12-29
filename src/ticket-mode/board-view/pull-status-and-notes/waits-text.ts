@@ -2,6 +2,7 @@
 import { blockersFailureNote, retryTime } from "../../queue/start-reads.ts";
 import { pushStepWait, stackDepthWait } from "../chained-step.ts";
 import { crashedWait, isCrashedBlocker } from "../crashed-blockers.ts";
+import { stillHeldWhy } from "../file-release.ts";
 import { roundKeptFor } from "../open-pull-rounds.ts";
 import { overlapWait } from "../overlap-hold.ts";
 import type { OverlapWait } from "../overlap-hold.types.ts";
@@ -91,7 +92,7 @@ function overlapReasons(entry: ViewEntry, entries: readonly ViewEntry[]): string
   const overlap = overlapWait(entry, entries);
   const reservation = overlap === null ? reservedBy(entry, entries) : null;
   const reasons: string[] = [];
-  if (overlap !== null) reasons.push(overlapNote(overlap));
+  if (overlap !== null) reasons.push(`${overlapNote(overlap)}${stillHeld(overlap.key, entries)}`);
   if (reservation !== null) reasons.push(reservationNote(reservation));
   return reasons;
 }
@@ -129,6 +130,12 @@ function deadlineWords({ stoppedForBlocker }: ViewEntry): string {
   return `, or until ${date}${time.slice(0, 5)}Z`;
 }
 
+/** Why the run `key` of `entries`, which holds a queued run up, still holds the file (HEY-595), as the end of its wait line. PURE. */
+function stillHeld(key: string, entries: readonly ViewEntry[]): string {
+  const holder = entries.find(({ ticket }) => ticket.key === key);
+  return holder === undefined ? "" : `; still held: ${stillHeldWhy(holder)}`;
+}
+
 /**
  * Why a queued run waits for an overlap: the run, its pull request's number when it has one, and every path both touch, such as "Waits for NBF-1 to push its branch: both touch pool.ts, server.ts" (an overlap is stacked on once the other run has a branch); or while the run's files are not read yet, or because one of the two claims its whole repository. When every overlap is a directory claim and no file is shared, it adds whose directory to narrow, such as "a folder claim, not a shared file: narrow NBF-1's `src/` in its plan" A run waits on an overlap only while there is no branch to stack on: the run it overlaps has pushed none, and has no pull request. PURE.
  * @param overlap the overlap the run waits on
@@ -150,7 +157,7 @@ const MAX_PATHS_NAMED = 5;
  * The paths as the wait line lists them: the first {@link MAX_PATHS_NAMED}, then how many more there are. PURE.
  * @param paths the paths the overlap touches
  */
-const named = (paths: readonly string[]): string =>
+export const named = (paths: readonly string[]): string =>
   (paths.length <= MAX_PATHS_NAMED ? paths : [...paths.slice(0, MAX_PATHS_NAMED), `and ${paths.length - MAX_PATHS_NAMED} more`]).join(", ");
 
 /**

@@ -1,6 +1,6 @@
 // @ts-check
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
-import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
+import type { DependencyPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { redGroupKey } from "./classify.ts";
 import { isDue, releaseOf } from "./context.ts";
 import type { SweepContext } from "./context.types.ts";

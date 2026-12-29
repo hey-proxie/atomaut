@@ -7,7 +7,13 @@ import type { WaitTarget } from "../board-view/long-waits.types.ts";
 export type RecordedWait = Readonly<{ key: string; on: string; kind: WaitTarget["kind"]; since: number; seen: number; pull?: string; merged: boolean }>;
 
 /** The waits of one day, by `<key>><on>`. A day with a pass and no wait holds none, and is still a day the record covers. */
-export type WaitDay = Readonly<{ waits: Readonly<Record<string, RecordedWait>> }>;
+export type WaitDay = Readonly<{ waits: Readonly<Record<string, RecordedWait>>; files?: FileDay }>;
+
+/** One overlap `start_anyway` passed (HEY-595): the run `key` started beside `on`, over `path` (null for a whole repository), at `at`. */
+export type PassedOverlap = Readonly<{ key: string; on: string; path: string | null; at: number }>;
+
+/** A day's file figures (HEY-595): the overlaps passed by hand, and per `<waiting>><holder>` the minutes waited for a file with nothing left to merge, with the last minute counted. Absent from a day recorded before them. */
+export type FileDay = Readonly<{ overrides: Readonly<Record<string, PassedOverlap>>; free: Readonly<Record<string, Readonly<{ minutes: number; last: number }>>> }>;
 
 /** The record: the day it began to be kept, and each day the board ran a pass. */
 export type WaitDays = Readonly<{ since: string; days: Readonly<Record<string, WaitDay>> }>;

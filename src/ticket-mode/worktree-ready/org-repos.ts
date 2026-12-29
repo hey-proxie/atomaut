@@ -2,7 +2,8 @@
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import type { CodeHost, HostRepository, RepositoryListing } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { HostRepository, RepositoryListing } from "../../plugins/contracts/code-host/repository-picking.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
 import { spliceJson } from "../settings-view/json-edit.ts";
 import type { CloneKeyLookup, CloneRun, Clones, CloneSeams, CloneSlot, CloneStart, CloneWait, NamedInOptions, OrganisationListing, OrgReading, StagingPlan } from "./org-repos.types.ts";

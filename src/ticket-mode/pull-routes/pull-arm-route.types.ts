@@ -1,4 +1,5 @@
-import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";

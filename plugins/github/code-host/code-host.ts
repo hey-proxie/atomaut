@@ -5,7 +5,8 @@
 import { fileURLToPath } from "node:url";
 
 import type { ChangeRef } from "../../../src/plugins/contracts/code-host.ts";
-import type { CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { VerdictDoor } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { listenToPull } from "../calls/event-listen.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";

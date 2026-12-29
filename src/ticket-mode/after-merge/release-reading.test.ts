@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { PullMerge } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { ReleasesHolding } from "../../plugins/contracts/code-host-releases.types.ts";
 import { OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
 import type { Merge } from "./installed.types.ts";

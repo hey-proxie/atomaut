@@ -167,7 +167,7 @@ test("a lasting refusal is one short line without the query, after four tries", 
 
 test("a read whose time runs out between tries still says the store is short of memory", async () => {
   const logs = await store({ refusals: Infinity });
-  await assert.rejects(readErrors(logs.url, { sinceMs: NOW }, 100), /short of memory and refused the query once\. Run this again/);
+  await assert.rejects(readErrors(logs.url, { sinceMs: NOW }, { readMs: 100 }), /short of memory and refused the query once\. Run this again/);
 });
 
 test("another 400 is not asked again, and an argument's refusal still says the usage", async () => {

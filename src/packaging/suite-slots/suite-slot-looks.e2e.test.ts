@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { SlotLooks } from "../../suite-slots/suite-slot-looks.ts";
 import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
@@ -20,6 +21,8 @@ import { environment, freshIn, killAll, pause, until } from "../slot-ceiling/slo
 import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 import { heldHost, servedBoard } from "./suite-board.test.support.ts";
 import type { FullHost } from "./suite-slot-looks.test.types.ts";
+
+const SKIP = { skip: needsProc() };
 
 /** How many times a waiting run looks before a slot is freed for it. */
 const LOOKS = 5;
@@ -58,7 +61,7 @@ async function holding(file: string): Promise<ChildProcess> {
 
 const wholeWait = (directory: string): number => (locksAreListed(directory) ? SHOWN_CALLS : UNSHOWN_CALLS);
 
-test("a command that waits to start starts no program at each look, and leaves no `flock` waiting once it has a slot", async () => {
+test("a command that waits to start starts no program at each look, and leaves no `flock` waiting once it has a slot", SKIP, async () => {
   const host = await fullHost();
   const held = heldHost();
   let looks = 0;
@@ -73,7 +76,7 @@ test("a command that waits to start starts no program at each look, and leaves n
   assert.equal(host.calls(), wholeWait(host.directory));
 });
 
-test("a suite that waits to start starts no program at each look", async () => {
+test("a suite that waits to start starts no program at each look", SKIP, async () => {
   const host = await fullHost();
   const board = await servedBoard();
   board.block();
@@ -90,7 +93,7 @@ test("a suite that waits to start starts no program at each look", async () => {
   await board.close();
 });
 
-test("where no lock is shown, a slot found held is tried again only once it is free, and a wait that ends leaves no `flock` waiting", async () => {
+test("where no lock is shown, a slot found held is tried again only once it is free, and a wait that ends leaves no `flock` waiting", SKIP, async () => {
   const directory = fresh("unshown");
   const file = lockFileOf(directory, 0);
   const locker = await holding(file);

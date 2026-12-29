@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import { atRefusalLevel } from "../../herdr-agents/prompt-refusals.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Ticket,TicketText } from "../../plugins/contracts/tracker-records.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";

@@ -180,7 +180,8 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.ok(existsSync(join(place.dir, "grafana/dashboards/hosts-and-failures.json")));
   const tunnel = readFileSync(join(place.unitDir, "monitoring-tunnel.service"), "utf8");
   const script = readFileSync(join(place.dir, "tunnel.sh"), "utf8");
-  assert.deepEqual(script.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", "127.0.0.1:8428:127.0.0.1:8429"], "the shipper reaches the write-only ports, never the stores");
+  assert.deepEqual(script.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", '"127.0.0.1:8428:$metrics_end"'], "the shipper reaches the write-only port and the read door, never the stores");
+  assert.match(script, /^metrics_end=127\.0\.0\.1:8429\nif \[ -S "\$door" \]; then metrics_end=\$door; fi$/m);
   assert.ok(tunnel.includes(`ExecStart=/bin/sh "${place.dir}/tunnel.sh"`));
   assert.match(readFileSync(join(place.dir, "receive.yaml"), "utf8"), /address: "127\.0\.0\.1:9429"[\s\S]*address: "127\.0\.0\.1:8429"/);
   const unit = readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8");

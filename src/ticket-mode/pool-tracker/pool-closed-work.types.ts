@@ -1,4 +1,5 @@
-import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { ClosedWork } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";

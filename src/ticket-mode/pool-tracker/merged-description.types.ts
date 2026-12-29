@@ -1,4 +1,4 @@
-import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 
 /** A read that is asked once and answers with a value; a refusal is thrown again to each caller. */
 export type Ask<T> = () => Promise<T>;

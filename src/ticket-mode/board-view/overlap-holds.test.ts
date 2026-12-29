@@ -75,7 +75,7 @@ test("A11-117: a shared file a run lists still holds the run beside it, and the 
   const url = "https://github.com/a11ign/agent-org/pull/7";
   const live = holderOf("APP-1", { phase: "finished", paths: ["agent-org:eslint.config.ts", SECOND], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
   const waiting = waitingOn(["agent-org:eslint.config.ts", SECOND]);
-  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts, src/second.ts");
+  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts, src/second.ts; still held: its pull request is not merged");
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
 });
 
@@ -84,7 +84,7 @@ test("A11-117: two tickets that each list .acceptance/, .changeset/ and eslint.c
   const paths = ["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:eslint.config.ts", SECOND];
   const live = holderOf("APP-1", { phase: "finished", paths, outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
   const waiting = waitingOn(paths);
-  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts, src/second.ts", "named as the shared files, never the directory");
+  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts, src/second.ts; still held: its pull request is not merged", "named as the shared files, never the directory");
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
   const unshared = waitingOn(["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:src/a.ts"]);
   assert.equal(waitNote(unshared, [live, unshared]), null, "the same directories and no shared file: it starts");
@@ -105,7 +105,7 @@ test("A11-82: a queued run waits on a path a live run holds in its repository, n
   const waiting = waitingOn(["agent-org:src/ticket-mode/pool/pool.ts"]);
   assert.deepEqual(overlapWait(waiting, [live, waiting]), { key: "APP-1", pull: null, path: "src/ticket-mode/pool/pool.ts", overlaps: [{ path: "src/ticket-mode/pool/pool.ts", folderOf: "APP-1", folder: "src/ticket-mode/" }] });
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
-  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1: both touch src/ticket-mode/pool/pool.ts; a folder claim, not a shared file: narrow APP-1's `src/ticket-mode/` in its plan");
+  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1: both touch src/ticket-mode/pool/pool.ts; a folder claim, not a shared file: narrow APP-1's `src/ticket-mode/` in its plan; still held: it is at work");
   assert.equal(overlapWait(waiting, [waiting]), null, "a queued run holds nothing");
   assert.equal(runStatus(waiting, [waiting]), "queued");
   const other = waitingOn(["agent-org:src/ticket-port/a.ts"]);
@@ -115,7 +115,7 @@ test("A11-82: a queued run waits on a path a live run holds in its repository, n
 test("A11-82: a finished run holds its footprint while its pull request is open, with the number the reason names, and frees it once the pull request merges", () => {
   const url = "https://github.com/a11ign/agent-org/pull/1736";
   const { hold: draft, wait: waiting } = holdAndWait(url, "agent-org:src/ticket-mode/pool/pool.ts", []);
-  assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool/pool.ts, src/second.ts");
+  assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool/pool.ts, src/second.ts; still held: its pull request is not merged");
   const merged = { ...draft, pullStates: { [url]: "merged" as const } };
   assert.equal(overlapWait(waiting, [merged, waiting]), null);
   assert.equal(overlapWait(waiting, [{ ...draft, pullStates: { [url]: "closed" as const } }, waiting]), null, "closed unmerged frees it too");

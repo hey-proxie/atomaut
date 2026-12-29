@@ -1,5 +1,5 @@
-import type { RecordedGate } from "../board/board-gates.types.ts";
 import type { FleetReading } from "../board-report/recorded-figure-sections.types.ts";
+import type { RecordedGate } from "./board-gates.types.ts";
 
 /** An authored achievement as the board reads it: the issue it cites, when it was last affirmed, and its claim. */
 export type AchievementEntry = { issue?: unknown; at: string; boardClaim?: unknown; claim?: unknown; affirmed?: unknown; };

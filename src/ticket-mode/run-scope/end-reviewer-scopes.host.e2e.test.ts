@@ -43,6 +43,9 @@ async function until(isDone: IsDone, ms: number): Promise<boolean> {
   return isDone();
 }
 
+/** A loop that ends by itself: the test waits up to 60 s and then a grace, and `timeout` would not end a command that traps `TERM` (HEY-596). */
+const SLEEPS_300_S = "n=0; while [ $n -lt 300 ]; do sleep 1; n=$((n+1)); done";
+
 const NOT_RUN = process.env.ATOMAUT_HOST_TESTS === "1" ? false : "it makes a real systemd scope: set ATOMAUT_HOST_TESTS=1 to run it";
 
 test("a review ends while a command it started holds a suite slot and ignores SIGTERM: the command is gone within the grace, and the slot is free", { skip: NOT_RUN }, async (context) => {
@@ -57,8 +60,8 @@ test("a review ends while a command it started holds a suite slot and ignores SI
   const slots = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^ATOMAUT_(SUITE_SLOT|BUDGET_)/.test(name) && name !== "CI"));
   slots.ATOMAUT_SUITE_SLOT_DIR = slotDirectory;
   const session = "host-test";
-  const holder = `trap '' TERM; echo $$ > "${held}"; while :; do sleep 1; done`;
-  const detached = `(trap '' TERM; setsid sh -c 'while :; do sleep 1; done' &); exec "$@"`;
+  const holder = `trap '' TERM; echo $$ > "${held}"; ${SLEEPS_300_S}`;
+  const detached = `(trap '' TERM; setsid sh -c '${SLEEPS_300_S}' &); exec "$@"`;
   spawn("systemd-run", ["--user", "--scope", "--quiet", `--unit=${SCOPE}`, "--", "sh", "-c", detached, "sh", process.execPath, SLOTS, "run", "--", "sh", "-c", holder], { env: { ...slots, HERDR_SESSION: session }, stdio: "ignore", detached: true }).unref();
   context.after(() => {
     try {

@@ -30,7 +30,14 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const library = await import("../../lib/versions/tool-version-agreement-program.ts");
+const library = {
+  ...(await import("../../lib/versions/tool-version-agreement-program.ts")),
+  ...(await import("../../lib/versions/tool-version-agreement/ci-reading.ts")),
+  ...(await import("../../lib/versions/tool-version-agreement/ci-run-memo.ts")),
+  ...(await import("../../lib/versions/tool-version-agreement/host-commands.ts")),
+  ...(await import("../../lib/versions/tool-version-agreement/release-tags.ts")),
+  ...(await import("../../lib/versions/tool-version-agreement/worktree-readings.ts")),
+};
 const { NOT_FOUND } = await import("../../lib/test-runs/runner-comparison.ts");
 const { agreement, agreementReport, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = library;
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { watchedStackMerges } from "./observe/event-checks.ts";
 import { parseObserve } from "./observe/spec-parsing.ts";

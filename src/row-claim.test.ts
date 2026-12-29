@@ -22,7 +22,7 @@ import { dirname, resolve } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { PROJECT_NUMBER, PROJECT_OWNER } from "./board/board-snapshot.ts";
+import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot/board-project.ts";
 import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { forgetActivation } from "./plugins/active.ts";

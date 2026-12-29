@@ -83,6 +83,7 @@ function declaredIn(entry: ViewEntry, board: Board): string[] {
   const isParked = (entry.phase === "starting" || entry.phase === "running") && entry.working?.waiting === true;
   if (!isParked) return [];
   return (entry.working?.waits ?? []).flatMap((wait) => {
+    if (wait.kind === "file") return (entry.fileRelease?.out ?? []).filter(({ path }) => path === wait.path).map(({ key }) => key);
     if (wait.kind === "ticket") return [wait.key];
     const owner = wait.kind === "pullRequest" ? board.pullOwner.get(wait.url) : undefined;
     return owner === undefined ? [] : [owner];

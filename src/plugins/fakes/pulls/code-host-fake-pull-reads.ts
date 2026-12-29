@@ -2,7 +2,8 @@
  * The reads of the fake code host's pull requests: what the fake answers about a pull request's state, feedback, merge and reviews, as a test seeded them.
  */
 import { type ChangeRef, DEPENDENCY_PULL_AUTHOR, type PullFeedback } from "../../contracts/code-host.ts";
-import type { CodeHost, ReviewState } from "../../contracts/code-host.types.ts";
+import type { CodeHost } from "../../contracts/code-host.types.ts";
+import type { ReviewState } from "../../contracts/code-host/review.types.ts";
 import type { ReviewedPull } from "../../contracts/code-host-review-view.types.ts";
 import { HOST } from "../repository/code-host-fake-state.ts";
 import type { FakePull } from "../repository/code-host-fake-state.types.ts";

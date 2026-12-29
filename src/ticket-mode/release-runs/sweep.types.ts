@@ -1,6 +1,7 @@
 // @ts-check
 import type { QueueFailureJob } from "../../plugins/contracts/code-host.ts";
-import type { CodeHost, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { WorkflowStanding } from "../../plugins/contracts/code-host/ci.types.ts";
 import type { Offering } from "../../plugins/has-features.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

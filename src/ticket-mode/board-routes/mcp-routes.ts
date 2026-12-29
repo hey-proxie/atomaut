@@ -1,6 +1,7 @@
 // @ts-check
 import { boardLogRoute } from "../board-log/board-log-route.ts";
 import { followRoute } from "../followed-pulls/route.ts";
+import { monitoringReadRoute } from "../monitoring-read/route.ts";
 import { paneRoute } from "../pane-screen/pane-route.ts";
 import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
@@ -42,6 +43,7 @@ const MCP_ROUTES: readonly McpRoute[] = [
   (dependencies, { method, path }) => trackerReadRoute(dependencies, { method, path }),
   (dependencies, { method, path, query }) => errorsRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, query }) => journalRoute(dependencies, { method, path, query }),
+  (dependencies, { method, path, query }) => monitoringReadRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, query }) => retroRoute(dependencies, { method, path, query }),
   async (dependencies, { method, path, query }) => runChangesRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, body }) => followRoute(dependencies, { method, path, body })];
