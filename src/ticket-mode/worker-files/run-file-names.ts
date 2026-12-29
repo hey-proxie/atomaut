@@ -34,6 +34,8 @@ export const FINDINGS_RETRIED_FILE = "findings-retried.json";
  * its background work woke and that ended without saying how the run stands, so the hook asks for a new outcome.
  */
 export const WORKING_STOP_FILE = "working-stop";
+/** Beside a run's outcome file: the files it gave up while it waits, or another run now holds (HEY-595), written by the board. The PreToolUse hook refuses a change to them. No worker may write it. */
+export const RELEASED_FILE = "released-files.json";
 /** The host file's `tickets.deny`, copied beside the outcome file, where the PreToolUse hook reads it. */
 export const DENY_FILE = "deny.json";
 /** The host file's `tickets.connectors`, copied beside the outcome file, where the PreToolUse hook reads it. */

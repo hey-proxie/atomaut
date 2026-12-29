@@ -242,7 +242,7 @@ test("HEY-297: a newer run starts on a file the oldest run does not wait on, tho
   const reserved = waiting(40, [FILE_A]);
   assert.deepEqual(entryOf(reserved, "T1").waitedPaths, [FILE_A]);
   assert.deepEqual(keys(nextStarts(reserved, { load: 0, cores: 14 })), ["T2", "T3"]);
-  assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; Holds a reservation since 23:40 UTC on src/a.ts: newer runs that touch it wait");
+  assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; still held: it is at work; Holds a reservation since 23:40 UTC on src/a.ts: newer runs that touch it wait");
 });
 
 test("HEY-297: the oldest run gets all its files although newer runs keep arriving for them", () => {
@@ -250,7 +250,7 @@ test("HEY-297: the oldest run gets all its files although newer runs keep arrivi
   const later = recordPaths(enqueue(taken, [ticket("T4")], { choice, now: 100 }), new Map([["T4", [FILE_B]]]));
   const grown = passAt(later, 41);
   assert.deepEqual(entryOf(grown, "T1").waitedPaths, [FILE_A, FILE_B], "the file T2 took is now one T1 waits on");
-  assert.equal(waitNote(entryOf(grown, "T4"), grown.entries), "Waits on T2: both touch src/b.ts");
+  assert.equal(waitNote(entryOf(grown, "T4"), grown.entries), "Waits on T2: both touch src/b.ts; still held: it is at work");
   assert.equal(reservedBy(entryOf(grown, "T4"), grown.entries)?.key, "T1", "no newer run takes it from T1 again");
   const ended = passAt(finish(finish(grown, "R", { outcome: DONE, now: T0 + 42 * MINUTE }), "T2", { outcome: DONE, now: T0 + 43 * MINUTE }), 43);
   assert.deepEqual(keys(nextStarts(ended, { load: 0, cores: 14 })), ["T1", "T3"], "T1 starts, and T4 does not");
@@ -304,7 +304,7 @@ test("HEY-319: a queued run's folder claim holds nobody, and its card names no f
   for (const at of [0, 40]) reserved = passAt(reserved, at);
   assert.deepEqual(entryOf(reserved, "T1").waitedPaths, [folder]);
   assert.equal(reservedBy(entryOf(reserved, "T2"), reserved.entries), null);
-  assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; a folder claim, not a shared file: narrow T1's `src/` in its plan");
+  assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; a folder claim, not a shared file: narrow T1's `src/` in its plan; still held: it is at work");
   const unnamed = reserved.entries.map((entry) => (entry.ticket.key === "T1" ? { ...entry, waitedUnnamed: true as const } : entry));
   assert.equal(reservedBy(unnamed[2], unnamed), null, "and none when its wait names no file");
 });

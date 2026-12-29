@@ -37,6 +37,7 @@ function detailOf(reading: Reading, now: number): string {
   if ("held" in reading) return reading.status === "finished" ? (reading.wait.kind === "fleetLease" ? "no longer held" : "free") : heldWords(reading.held);
   if ("rows" in reading) return boxDetail(reading);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";
+  if ("holder" in reading) return reading.holder === null ? "yours again" : `with ${reading.holder}`;
   return ticketDetail(reading);
 }
 
