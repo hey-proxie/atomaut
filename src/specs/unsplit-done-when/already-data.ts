@@ -1,9 +1,9 @@
 /**
  * Whether the wait an item names is already data on the row, so the gate holds it and the engineer never does.
  */
-import { namedDoneWhens, parseWaits } from "../../wait-condition/umbrella-edge.ts";
 import { notBeforeDate } from "../../holds/waiting-condition.ts";
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
+import { namedDoneWhens, parseWaits } from "../../wait-condition/umbrella-edge.ts";
 import type { UnfinishableItem } from "../unsplit-done-when.types.ts";
 import type { AlreadyDataInput } from "./already-data.types.ts";
 
