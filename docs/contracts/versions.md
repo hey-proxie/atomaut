@@ -6,6 +6,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.15** (HEY-556): `WorkflowRunBrief.attempt`, OPTIONAL: the number of the attempt a listed run is on. A host of 5.14 says none, and the board then takes the run as its first attempt.
 - **5.14** (HEY-545): `QueueFailureJob.unstarted`, OPTIONAL (`{ cause }`): the job of a failed `merge_group` run ended before its first own step, with the host's own words for why (null when it gives none). Absent for a job that ran a step of its own. A host of 5.13 never says it, and every removal is answered as before.
 - **5.13**: `rows.rawFileTextOf` takes an optional `ref`, the branch to read (HEY-534). A host of 5.12 ignores it and answers from the default branch.
 - **5.12**: each "nothing" is said one way. `PullFeedback.verdictAtHead` is `none` when no review takes a side, and `bodyEditedAt` is `never` when the description never was edited (both were `null`, and absent still means the host does not say). `commentReviewAtHead`, `PullRecord.queueRemoval`, a hold event's `actor` and `commit`, `CiRun.startedAt`, `CiJob.completedAt` and `createdAt`, the audit listings' `closedAt`, `stateReason`, `blockedBy`, `body` and `mergedAt`, and `mergeGroupRunsOf`'s `conclusion` are left out where they could be `null`. A row comment's `author` (`commentsOfRowIn` and the claimed rows' comments) is left out too. A host of 5.11 still answers `null`, and core reads it as 5.12 words it.

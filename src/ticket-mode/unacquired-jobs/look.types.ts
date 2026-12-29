@@ -9,6 +9,9 @@ export type LookContext = Pick<PoolContext, "codeHost" | "now"> & Readonly<{ set
 /** The run looked at: where it is, and the pull request it is of, null for a scheduled run. */
 export type RunAsk = Readonly<{ repository: string; runId: number; pull: string | null; workflow?: string }>;
 
+/** One attempt of a run, by where it is. */
+export type AttemptAsk = Readonly<{ repository: string; runId: number; attempt: number }>;
+
 /** What the caller hides: the names of the jobs no worker is told of, and whether the run is the board's to mend (`isHeld`). */
 export type Looked = Readonly<{ hidden: readonly string[]; isHeld: boolean }>;
 

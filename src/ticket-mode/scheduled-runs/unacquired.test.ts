@@ -314,3 +314,42 @@ for (const [name, unsaid] of [["commit", { headSha: undefined }], ["jobs", { job
     assert.deepEqual(Object.keys(loadUnacquired(board.dir)).toSorted(compareCodeUnits), [`${REPOSITORY}#11`, `${REPOSITORY}#13`]);
   });
 }
+
+/** A board with two misses, runs 11 and 13, and between them run 12, read as `jobs` with `over` laid on it. */
+async function withRunBetween(jobs: readonly CiJob[], over: Partial<CiRun> = {}) {
+  const board = boardOver();
+  await exhaust(board);
+  board.seed(12, { jobs, over });
+  board.seed(13);
+  const list = (attempt: number): void => { board.list([listed(13, ENDED + 1), { ...listed(12, ENDED), attempt }, listed(11, ENDED - 30 * MINUTE)]); };
+  list(1);
+  const reads = (): number => board.host.ciRuns.asked.filter((asked) => asked === `${REPOSITORY}#12`).length;
+  return { board, listAttempt: list, reads };
+}
+
+test("HEY-556: a run between two misses is read once for each attempt, and a rerun that got its machine settles the older", async () => {
+  const { board, listAttempt, reads } = await withRunBetween([ranTests(REPOSITORY)]);
+  await exhaust(board, 13);
+  await board.pass(10);
+  assert.deepEqual([reads(), board.signals()], [1, ["needs-you"]]);
+  board.seed(12, { attempt: 2, jobs: [ran()] });
+  listAttempt(2);
+  await board.pass(10);
+  await board.pass(10);
+  assert.deepEqual([reads(), board.signals()], [2, ["scheduled-run-no-machine"]]);
+});
+
+const UNANSWERED: readonly Unsettled[] = [
+  { name: "still going", over: { status: "in_progress", conclusion: null }, job: {} },
+  { name: "ended too recently for the host to speak of its jobs", over: {}, job: { notAcquired: undefined, completedAt: new Date(ENDED + 30 * 24 * 60 * MINUTE).toISOString() } },
+];
+
+for (const { name, over, job } of UNANSWERED) {
+  test(`HEY-556: a run between two misses that is read as ${name} is not remembered, and settles once it says`, async () => {
+    const { board } = await withRunBetween([ran(job)], over);
+    await board.pass(10);
+    board.seed(12, { jobs: [ran()] });
+    await board.pass(10);
+    assert.equal(loadUnacquired(board.dir)[`${REPOSITORY}#11`], undefined);
+  });
+}

@@ -139,9 +139,9 @@ function newerRuns({ misses, runs }: WorkflowMisses): WorkflowRunBrief[] {
  */
 async function hasGotMachine(context: PoolContext, { repository, misses }: WorkflowMisses, run: WorkflowRunBrief): Promise<boolean> {
   if (run.conclusion === "success") return true;
-  const given = await machinesGiven(context, { repository, runId: run.runId });
+  const given = await machinesGiven(context, { repository, runId: run.runId, attempt: run.attempt ?? 1 });
   const missedJobs = new Set(misses.flatMap(({ jobs }) => jobs));
-  return given?.some((name) => missedJobs.has(name)) === true;
+  return given.some((name) => missedJobs.has(name));
 }
 
 /**

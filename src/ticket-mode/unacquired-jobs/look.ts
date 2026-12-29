@@ -12,7 +12,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { rerunFailed } from "../pull-routes/rerun-failed.ts";
 import { jobsWithMachine, triesAfter, triesAsked } from "./job-tries.ts";
 import { judge, MAX_TRIES, waitAfter } from "./judge.ts";
-import type { EndedRunHidden, Held, LookContext, Looked, Looking, RefusedRerun, Rerunning, RunAsk } from "./look.types.ts";
+import type { AttemptAsk, EndedRunHidden, Held, LookContext, Looked, Looking, RefusedRerun, Rerunning, RunAsk } from "./look.types.ts";
 import { TARGET, unacquiredSignals } from "./signals.ts";
 import { keepUnacquired, loadUnacquired, recordKey } from "./store.ts";
 import type { UnacquiredRecord, UnacquiredRecords } from "./store.types.ts";
@@ -55,16 +55,41 @@ export function recordsOf(context: LookContext): UnacquiredRecords | null {
   }
 }
 
+/** What each finished attempt of a run said of the jobs that got their machine, by board: it never changes its answer, so it is read once. */
+const GIVEN = new WeakMap<CodeHost, Map<string, readonly string[]>>();
+
+const givenOf = (codeHost: CodeHost): Map<string, readonly string[]> => {
+  const given = GIVEN.get(codeHost) ?? new Map<string, readonly string[]>();
+  GIVEN.set(codeHost, given);
+  return given;
+};
+
 /**
- * The names of the jobs that got their machine in the run `runId` of `repository`, or undefined when the run does not say: it cannot be read, has not ended, or holds a job that is unacquired or that the host cannot speak for.
- * Nothing is kept of the run and nothing is asked of it.
+ * The names of the jobs that got their machine in the attempt `attempt` of the run `runId` of `repository`: none when it holds a job that is unacquired. Nothing is kept of the run and nothing is asked of it. An answer is remembered
+ * until the board restarts.
+ * @param context the board
+ * @param ask the run and its attempt
+ */
+export async function machinesGiven(context: LookContext, ask: AttemptAsk): Promise<readonly string[]> {
+  const given = givenOf(context.codeHost);
+  const key = `${recordKey(ask.repository, ask.runId)}@${ask.attempt}`;
+  const answer = given.get(key) ?? await readMachines(context, ask);
+  if (answer !== undefined) given.set(key, answer);
+  return answer ?? [];
+}
+
+/**
+ * What the run `ask` names says of the jobs that got their machine, or undefined when it does not say yet: it cannot be read, has not ended, or ended too recently for the host to speak of its jobs.
  * @param context the board
  * @param ask the run
  */
-export async function machinesGiven(context: LookContext, ask: Pick<RunAsk, "repository" | "runId">): Promise<readonly string[] | undefined> {
+async function readMachines(context: LookContext, ask: AttemptAsk): Promise<readonly string[] | undefined> {
   const run = await readRunOf(context, ask);
-  if (run?.status !== "completed" || run.headSha === undefined || run.jobList === undefined) return undefined;
-  return judge(run, context.now(), undefined).kind === "none" ? jobsWithMachine(run.jobList) : undefined;
+  if (run?.status !== "completed") return undefined;
+  if (run.headSha === undefined || run.jobList === undefined) return [];
+  const judged = judge(run, context.now(), undefined);
+  if (judged.kind === "unsaid" && judged.hidden.length > 0) return undefined;
+  return judged.kind === "none" ? jobsWithMachine(run.jobList) : [];
 }
 
 /**

@@ -41,11 +41,14 @@ function runsIn(text: string): readonly WorkflowRunBrief[] | null {
  */
 function runOf(run: unknown): WorkflowRunBrief | null {
   if (typeof run !== "object" || run === null) return null;
-  const { path, name, id, html_url: url, event, conclusion, created_at: created } = run as Record<string, unknown>;
+  const { path, name, id, html_url: url, event, conclusion, created_at: created, run_attempt: attempt } = run as Record<string, unknown>;
   const createdAt = typeof created === "string" ? Date.parse(created) : NaN;
   if (!isReadable({ texts: [path, url, event], id, createdAt, conclusion })) return null;
-  return { workflow: path as string, name: typeof name === "string" && name !== "" ? name : path as string, runId: id as number, url: url as string, event: event as string, conclusion: conclusion === "" ? null : conclusion as string | null, createdAt };
+  return { workflow: path as string, name: typeof name === "string" && name !== "" ? name : path as string, runId: id as number, url: url as string, event: event as string, conclusion: conclusion === "" ? null : conclusion as string | null, createdAt, ...attemptOf(attempt) };
 }
+
+/** GitHub's `run_attempt` as the run's `attempt`, or nothing when it is no positive integer. */
+const attemptOf = (attempt: unknown): Pick<WorkflowRunBrief, "attempt"> => (typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {});
 
 /** Whether a run's fields are what the board reads: its `texts` (path, page and event) each a word or more, its `id` a number, its `createdAt` a time, and its `conclusion` text or null. */
 function isReadable({ texts, id, createdAt, conclusion }: ReadableRun): boolean {
