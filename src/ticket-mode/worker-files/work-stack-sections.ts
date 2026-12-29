@@ -9,7 +9,6 @@ import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import { passOfRun } from "../board-view/plan-steps.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
-import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
@@ -56,14 +55,14 @@ What remains, as the last run declared: ${remains}. Build only that. If it is a 
 
 /**
  * The section naming the plan steps already merged, or nothing for a run that is not a later step (A11-168). The board queued this run when a `Partial` pull request of the
- * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the open pull request of the step before it (`stack`, A11-557) is given {@link stackedStepText} instead.
+ * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the pull request of the step before it (`stack`, A11-557) that has not merged, open or closed, is given {@link stackedStepText} instead.
  * @param steps the plan steps already merged
  * @param stack the stacked base the run builds on, when it is stacked, with the command the brief gives
  */
 export function stepsText(steps: readonly MergedStep[], stack: Readonly<StackStepInput>): string {
   const last = steps.at(-1);
   if (last === undefined) return "";
-  if (stack.base !== undefined && isStackedOnOpenStep({ stepBase: stack.base })) return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand });
+  if (stack.base !== undefined && stack.base.ended !== "merged") return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand });
   return `${mergedStepsText(steps, last)}${builtBeforeMergeText(stack.base, last)}`;
 }
 

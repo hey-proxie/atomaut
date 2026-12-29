@@ -1,5 +1,5 @@
 // @ts-check
-import type { MergedStep } from "../board-view/plan-steps.types.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import type { StackedStepBrief, StepRule } from "./stacked-step-text.types.ts";
 
 /** How a stacked run brings in what merged below it before it opens its pull request: said alike of a blocker and of a plan step. */
@@ -25,6 +25,9 @@ const RULES: readonly StepRule[] = [
   ({ base }) => `${onlyOpenStack(base.step)}: a stacked step needs no person to merge: once your pull request is approved, its required checks are green and step ${base.step}'s has merged, the arm bot merges it with GitHub's stack merge. Never unstack a stack: that is the person's, and the hook refuses it.`,
 ];
 
+/** What the section says has become of the pull request of `base`, which has not merged. */
+const reviewState = (base: StepBase): string => (base.ended === "closed" ? "was in review (it has since been closed without merging)" : "is still in review");
+
 /** The steps `steps` of a plan, one line each: the pull requests that finished it, and whether it is still in review. */
 const doneLines = (steps: readonly MergedStep[]): string => steps.map(({ step, of, prs, open, counted }) =>
   `- step ${step} of ${of}${open ? ", open, in review" : ", merged"}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`).join("\n");
@@ -38,5 +41,5 @@ export function stackedStepText(brief: StackedStepBrief): string {
   const last = steps.at(-1);
   const step = (last?.step ?? base.step) + 1;
   const rules = RULES.map((rule, at) => `${at + 1}. ${rule(brief, step)}`).join("\n");
-  return `\n## Steps in review: you are stacked on step ${base.step}\n\nThis ticket's plan has numbered steps, one pull request each. The board queued you while the pull request of step ${base.step} is still in review, and built you on its branch \`${base.branch}\` (the pull request is ${base.url}). These steps are done:\n\n${doneLines(steps)}\n\nThis run does step ${step} of ${last?.of ?? step}, and only that step.\n\n${rules}\n`;
+  return `\n## Steps in review: you are stacked on step ${base.step}\n\nThis ticket's plan has numbered steps, one pull request each. The board queued you while the pull request of step ${base.step} ${reviewState(base)}, and built you on its branch \`${base.branch}\` (the pull request is ${base.url}). These steps are done:\n\n${doneLines(steps)}\n\nThis run does step ${step} of ${last?.of ?? step}, and only that step.\n\n${rules}\n`;
 }

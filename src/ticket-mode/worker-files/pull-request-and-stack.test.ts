@@ -246,3 +246,11 @@ test("HEY-567: a step that never started stacked, one whose base was closed, and
     assert.equal(retriedStepBrief(over).includes("An earlier worker of this run may have built"), false, JSON.stringify(over));
   }
 });
+
+test("HEY-567: a stacked step whose base was closed unmerged is not told the steps merged, and an open one reads as still in review", () => {
+  const closed = retriedStepBrief({ ended: "closed" });
+  assert.equal(closed.includes("These steps are merged already"), false, "step 1 did not merge");
+  assert.ok(closed.includes("while the pull request of step 1 was in review (it has since been closed without merging), and built you"));
+  assert.ok(closed.includes("If it was closed without merging, look for the replacement pull request of step 1"));
+  assert.ok(stackedStepBrief({ drafts: true }).includes("while the pull request of step 1 is still in review, and built you"));
+});
