@@ -74,3 +74,9 @@ test("HEY-342: an event narrows the listing to the runs it started, and the code
   await host.recentWorkflowRuns(REPOSITORY, 100, "schedule");
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100&event=schedule");
 });
+
+test("HEY-556: a listed run carries the attempt it is on, and none when GitHub gives no positive integer", async () => {
+  const given = [3, 0, "3", 1.5].map((run_attempt, index) => ({ ...RUNNING, id: index + 1, run_attempt }));
+  const listed = await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, answering({ workflow_runs: given }));
+  assert.deepEqual(listed?.map(({ attempt }) => attempt), [3, undefined, undefined, undefined]);
+});
