@@ -132,7 +132,7 @@ function heldOnceItMakesScopes(over: Partial<Ask>): unknown[] {
 
 /** The host of `world`, with a scope of the command beside its own. */
 function makesScopes(world: MadeDesk["world"]): void {
-  const scopes = [scopeSample({ unit: SCOPE, scope: SCOPE, bytes: GB }), scopeSample({ unit: SCOPE, scope: `cmd-1-${SCOPE}`, bytes: GB })];
+  const scopes = [scopeSample({ unit: SCOPE, scope: SCOPE, bytes: GB }), scopeSample({ unit: SCOPE, scope: "agent-org-run-HEY_1-cmd-12-break-check.scope", bytes: GB })];
   Object.assign(world, { sample: hostSample({ scopes }) });
 }
 
