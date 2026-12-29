@@ -2,7 +2,7 @@ import type { Entry } from "./queue-entries-and-outcomes.ts";
 import type { RequeueWhy } from "./run-log.types.ts";
 
 /**
- * The copy of atomaut a run was prepared with: the version folder its hooks and brief commands name (`toolRoot`, the real `<tool>/versions/<tag>` path) and that folder's
+ * The copy of atomaut a run was prepared with: the version folder its hooks name (`toolRoot`, the real `<tool>/versions/<tag>` path) and that folder's
  * version (`toolVersion`). Recorded when a run or a round starts, so an update that moves `current` leaves it on the copy it began with, and the folder is kept until no live or parked run names it.
  */
 export type ToolPin = Readonly<{ toolVersion?: string; toolRoot: string }>;

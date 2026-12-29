@@ -1,6 +1,6 @@
 # Monitoring: what failed, how often, on which host
 
-A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard, and what holds the work back on another. Its alerts can be items of the board, and agents read the same list with `atomaut errors`. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
+A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard, and what holds the work back on another. Its alerts can be items of the board, and agents read the same list with `atomaut errors` and the lines and figures behind it with [`atomaut monitoring`](#read-the-lines-and-figures). Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
 
 | Part | Runs on | Does | Memory limit |
 | --- | --- | --- | --- |
@@ -83,7 +83,24 @@ Every answer passes [the secret patterns](#secrets) again before it leaves the h
 
 `atomaut update` installs the door on a store that has `monitoring-tunnel.service`, and restarts it on each release. The tunnel's script is replaced and the tunnel restarted only once the door answers; a door or tunnel that does not stay up is undone and the update says `COULD NOT INSTALL the read door`. The door logs one line for each read, with the window, the rows and what was cut or hidden, and never the text looked for, the expression or a row. It has 192 MB.
 
+The tunnel ends clean when it is stopped on purpose, as each update does: `tunnel.sh` exits 0 on SIGTERM, though ssh itself ends with 255. A tunnel that ends by itself keeps ssh's status, so systemd still records it as failed. The first update that brings this script stops the old one, which logs that failure once more.
+
 To take the access away: `systemctl --user disable --now monitoring-door.service && systemctl --user restart monitoring-tunnel.service`. An update leaves a disabled door disabled.
+
+## Read the lines and figures
+
+A board with `logs` asks its own stores. A board with `metrics` and no `logs`, as a shipper's is, asks the read door of the store's host at that address. Nobody sets anything new.
+
+```bash
+atomaut monitoring logs [--host=] [--unit=] [--level=info|warn|error] [--match=] [--since=1h] [--until=] [--limit=] [--json]
+atomaut monitoring figures --query=<MetricsQL> [--since=1h] [--until=] [--step=<seconds>] [--json]
+```
+
+Exit 0: answered. Exit 1: an argument it does not take. Exit 3: it could not answer. The `monitoring` tool of `atomaut mcp` is the same read for the person's session. A run uses the command, and needs no address and no token. The limits and the secret check are [the door's](#the-read-door) on both hosts, and the store host's own board applies no floor, since whoever runs there can read its store as it is.
+
+A host that is down is said within 5 seconds: before each read through the door the board asks its probe, with 2 seconds to answer, and gives the read 12. On such a board `atomaut errors` reads through the door too and lists every host. When the door cannot be read it answers from the host's own journal, and its first line says that the store could not be reached and why. Another host, or more than 24 hours back, is then an error.
+
+At its first tracker refresh after each start, a board that reads through a door writes one line to its log: `monitoring: read the other host's store from <time> to <time>: … failed units, … error kinds, … error lines, … rows hidden, in … ms`, or one warning with the reason it could not.
 
 ## Stop the key from creating Unix sockets
 
@@ -319,8 +336,9 @@ The store's install makes the token (a Grafana service account `atomaut-board` w
 - `grafana` and `tokenFile`: at each tracker refresh, each failing host, unit and kind is one `failure-repeats` item of `needs_attention`, for the managing agent, gone when its alerts end. **Set these on one board only, the store host's**, or each alert is an item on every board. A Grafana that cannot be read keeps the last items for an hour, then is one item that says so. To make a token by hand, add a Viewer service account under **Administration → Service accounts** and put its token in the file.
 - `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. A query the store has no memory for is asked again three times before the refusal is said. Agents run the command; they need no port of the store and no password. On the board that has `logs` it answers for every host that ships to the store.
 - `logs` also serves `atomaut ticket:journal --host=<name> --match=<text> --since=<time> [--until=<time>] [--unit=<name>] [--json]` (HEY-582): the lines of one host, at every level, that hold the literal text, at most 30 days back. It prints the number of matching lines, the newest 20 (each cut at 300 characters) and the host's first and last line in the window. Exit 0: the window is covered, meaning no stretch of more than 10 minutes (ends included) has no line of the host. Exit 1: an argument it does not take. Exit 3: no store, a store that does not answer, no line of the host or the unit, or a gap, on which it still prints what matched. A line that holds a secret, or one logged after the collector stopped at a shutdown, never reaches the store, and the newest minutes may not have arrived yet.
-- Without `logs` (a shipping host, whose tunnel only writes, or a host with no monitoring stack), the same command and tool answer for the board's own host, from its systemd journal, by the rules the store's lines are made with. The first line says so. Nothing crosses a host and no setting is needed. It reads at most 24 hours back, and another `--host` is refused. The board's user must be able to read the whole journal (group `adm` or `systemd-journal`), or the list misses other users' and system units, and its first line says that too. A host with no systemd journal (macOS) is told where to look.
-- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`, `atomaut_loop_holds_last_hour` and `atomaut_loop_hold_longest_ms_last_hour` by host (how often the board thread was held over 1 s in the last hour, and the longest hold in ms; the journal names what ran, at most one line a minute, `the board thread was held …`; `ATOMAUT_LOOP_HOLDS=off` in the board's environment turns the watcher off, to measure its own cost, when the board next starts, and the two figures are then absent), and once a minute the figures of [What holds us back](#what-holds-us-back). A host that ships to the store needs this setting too. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
+- Without `logs` but with `metrics` (a shipping host), the same command and tool answer for every host [through the read door](#read-the-lines-and-figures).
+- With neither (a host with no monitoring stack), the same command and tool answer for the board's own host, from its systemd journal, by the rules the store's lines are made with. The first line says so. Nothing crosses a host and no setting is needed. It reads at most 24 hours back, and another `--host` is refused. The board's user must be able to read the whole journal (group `adm` or `systemd-journal`), or the list misses other users' and system units, and its first line says that too. A host with no systemd journal (macOS) is told where to look.
+- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`, `atomaut_loop_holds_last_hour` and `atomaut_loop_hold_longest_ms_last_hour` by host (how often the board thread was held over 1 s in the last hour, and the longest hold in ms; the journal names what ran, at most one line a minute, `the board thread was held …`; `ATOMAUT_LOOP_HOLDS=off` in the board's environment turns the watcher off, to measure its own cost, when the board next starts, and the two figures are then absent), and once a minute the figures of [What holds us back](#what-holds-us-back). A host that ships to the store needs this setting too. On a shipper, `http://127.0.0.1:8428` is the tunnel's end at the [read door](#the-read-door), where the board also reads.
 
 ## Secrets
 
