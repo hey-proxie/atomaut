@@ -7,9 +7,9 @@ import { afterEach, beforeEach, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import {
-  aheadCount, branchesWithNoPR, fetchAllPRHeadRefs, fetchOpenPRs, fetchPushedBranches, MAX_PR_PAGES, PR_LIST_LIMIT, PR_PAGE_SIZE, strandedCandidates,
-} from "../../worktree/stranded-branches.ts";
+import { fetchOpenPRs, PR_LIST_LIMIT } from "../../worktree/stranded-branches/lifetime-sweep.ts";
+import { fetchAllPRHeadRefs, MAX_PR_PAGES, PR_PAGE_SIZE } from "../../worktree/stranded-branches/pull-head-refs.ts";
+import { aheadCount, branchesWithNoPR, fetchPushedBranches, strandedCandidates } from "../../worktree/stranded-branches/pushed-branches.ts";
 import { BRANCHES, currentHost, recordedRun, resetHost, runCli, seedPulls, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);
