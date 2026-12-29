@@ -1,4 +1,4 @@
-Sixteen files over 300 lines in `src/lib`, `src/packaging`, `src/plugins` and `scripts/rstest` are split by what they do, and each keeps its path and its exported names. The code is moved, not rewritten, with one exception: the observer of `walk-scope.ts` hands its state to the functions that record a read, which used to share it as a constant of the file. What is new besides are the lines that put the parts together. No test is removed or renamed.
+Sixteen files over 300 lines in `src/lib`, `src/packaging`, `src/plugins` and `scripts/rstest` are split by what they do, and each keeps its path and its exported names. The code is moved, not rewritten, with one exception: the observer of `walk-scope.ts` hands its state to the functions that record a read, which used to share it as a constant of the file. What is new besides are the lines that put the parts together, and the paths in guards that name a file, one of which names the folder `src/plugins/contracts/code-host-rows/` now. No test is removed or renamed.
 
 Acceptance:
 
