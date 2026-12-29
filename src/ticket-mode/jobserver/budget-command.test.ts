@@ -415,7 +415,7 @@ test("HEY-306: budget lists who waits, in text and JSON: name, run, asked, waite
   await main([], deps);
   await main(["--json"], deps);
   assert.equal(out[2].split("\n").at(-1), `waiting: replay (${UNIT_A}) asked for 6 jobs 2 min ago: 4 free`);
-  assert.deepEqual(JSON.parse(out[3]).waiting, [{ name: "replay", unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
+  assert.deepEqual(JSON.parse(out[3]).waiting, [{ name: "replay", pid: 1, unit: UNIT_A, jobs: 6, since: 1000, waitedMs: 120_000, reason: "waits for CPU: asks for 6 jobs, 4 free", freeJobs: 4 }]);
 });
 
 test("HEY-395: the first line of a run that queues says what would let it start", async () => {

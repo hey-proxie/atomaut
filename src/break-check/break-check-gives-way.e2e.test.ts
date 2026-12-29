@@ -7,14 +7,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
-import { clearWaiting, hasSlotHolderBelow, lockedSlots, recordWaiting } from "../suite-slots/suite-slot-record.ts";
-import { SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
+import { clearWaiting, hasSlotHolderBelow, holdersIn, recordWaiting } from "../suite-slots/suite-slot-record.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
 import type { Condition, Slot } from "./give-way.types.ts";
 import { slotOf } from "./give-way-board.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";
-const SLOTS = Array.from({ length: SLOT_COUNT }, (_, index) => index);
 const LOOK_EVERY_MS = 20;
 restoreAfterEach("CI", SLOT_ENV, SLOT_DIR_ENV);
 
@@ -26,7 +25,7 @@ appendFileSync(${JSON.stringify(log)}, value + String.fromCharCode(10));
 while (!existsSync(${JSON.stringify(go)})) await sleep(20);
 process.exit(value === 1 ? 0 : 1);`;
 
-/** This process is put in no slot and on no runner, with a slot folder of the test's own: the run's is shared with the files that run beside this one. */
+/** This process is put in no slot and on no runner, with a slot folder of the test's own: the run's is shared with the files that run beside this one. A run that waits is made up under the parent's pid, since giving a slot up deletes the waiting record of the process that had it. */
 function outsideSlots(): string {
   const folder = temporaryDirectory("break-check-slots-");
   process.env[SLOT_DIR_ENV] = folder;
@@ -47,12 +46,12 @@ test("HEY-575: a waiting run gets the slot before a second trial starts, and the
   const root = bareRepository({ "value.mjs": "export const value = 1;\n", "check.mjs": checkScript(log, go), "faults.json": faultsFile([["two", "value.mjs", "1", "2"], ["three", "value.mjs", "1", "3"]]) });
   const checking = checked(root, ["--faults", "faults.json", "--", "node", "check.mjs"], { canSandbox: async () => false });
   await until(() => runs().length === 1);
-  assert.equal(lockedSlots(folder, SLOTS), 1, "CONTROL: the check holds a slot");
-  recordWaiting({ dir: folder, pid: process.pid, began: Date.now(), label: "another run", write: () => {} });
+  assert.equal(holdersIn(folder).length, 1, "CONTROL: the check holds a slot");
+  recordWaiting({ dir: folder, pid: process.ppid, began: Date.now(), label: "another run", write: () => {} });
   writeFileSync(go, "");
-  await until(() => lockedSlots(folder, SLOTS) === 0);
+  await until(() => holdersIn(folder).length === 0);
   assert.deepEqual(runs(), ["1"], "the slot is free before a second trial starts");
-  clearWaiting(folder, process.pid);
+  clearWaiting(folder, process.ppid);
   const { code, report } = await checking;
   assert.equal(code, 0, report);
   assert.deepEqual(runs().toSorted((a, b) => a.localeCompare(b)), ["1", "2", "3"]);

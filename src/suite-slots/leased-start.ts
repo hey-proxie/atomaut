@@ -18,7 +18,8 @@ import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { Granted, LeasedStart, Marking, SendSignal, ShareWait, Waited } from "./leased-start.types.ts";
-import { SLOT_COUNT, SLOT_ENV, slotDirectory, slotHeldByAncestor } from "./suite-slot-record.ts";
+import { isNamedFilesRun, isRstestRun } from "./named-files.ts";
+import { SLOT_ENV, slotDirectory, slotHeldByAncestor } from "./suite-slot-record.ts";
 
 /** Where a run that started itself again under `budget run` writes that it has started. */
 export const STARTED_ENV = "ATOMAUT_LEASED_START";
@@ -34,12 +35,9 @@ const REFUSED = "suite-slots: the budget gave this run no lease, so it goes on w
 
 export const isInsideBudget = (environment: NodeJS.ProcessEnv): boolean => environment[RUN_ENV] !== undefined || environment[JOBS_ENV] !== undefined;
 
-/** Whether `argv` is an `rstest run` that names no test file, so it runs a whole suite. PURE. */
-export const isWholeRstestRun = (argv: readonly string[]): boolean => argv[2] === "run" && argv.slice(3).every((each) => !each.includes(".test."));
-
-/** Have a whole `rstest run`, which `argv` is, start again under a lease and end this process with its status; any other run goes on. */
-export async function leaseWholeRun(argv: readonly string[] = process.argv): Promise<void> {
-  if (!isWholeRstestRun(argv)) return;
+/** Have an `rstest run` that is a suite (`named-files.ts`), which `argv` is, start again under a lease and end this process with its status; any other run goes on. */
+export async function leaseSuiteRun(argv: readonly string[] = process.argv): Promise<void> {
+  if (!isRstestRun(argv) || isNamedFilesRun(argv)) return;
   const status = await startLeased({ name: "suite" });
   if (status !== null) process.exit(status);
 }
@@ -72,7 +70,7 @@ async function acknowledgeStart(environment: NodeJS.ProcessEnv): Promise<void> {
 function wantsLease(environment: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean {
   const isElsewhere = platform !== "linux" || Boolean(environment.CI);
   if (isElsewhere || isInsideBudget(environment) || environment[SLOT_ENV] !== undefined) return false;
-  return slotHeldByAncestor(slotDirectory(environment), SLOT_COUNT) === null;
+  return slotHeldByAncestor(slotDirectory(environment)) === null;
 }
 
 /** Whether there is a board to ask for the run of `request`: no socket file means there is no budget tool, and a socket that stays silent is said so. */
@@ -101,10 +99,10 @@ async function isTaken(socket: string, connect: NonNullable<LeasedStart["connect
   return connected.ok;
 }
 
-/** The `budget run` of the lease `name` for `command`, this one by default: wide, at half the machine's `cores`, so two slots fill the host, starting as soon as one core is free. */
+/** The `budget run` of the lease `name` for `command`, this one by default: a suite's, at half the machine's `cores`, which starts on the least a suite may and is served in turn (HEY-552). */
 function leaseArguments({ name, cpus: cores = cpus().length, command = thisCommand() }: LeasedStart): string[] {
   const jobs = Math.max(1, Math.floor(cores / 2));
-  return ["budget", "run", `--name=${name}`, "--wide", `--jobs=${jobs}`, ...(jobs > 1 ? ["--min-jobs=1"] : []), "--", ...command];
+  return ["budget", "run", `--name=${name}`, "--suite", `--jobs=${jobs}`, "--", ...command];
 }
 
 const thisCommand = (): string[] => [process.execPath, ...process.execArgv, ...process.argv.slice(1)];

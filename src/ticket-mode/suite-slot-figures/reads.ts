@@ -4,7 +4,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { holderOf, lockedInodes, lockFileOf, startTimeIn, WAITING_PREFIX, waitingOf } from "../../suite-slots/suite-slot-record.ts";
+import { holderOf, lockedInodes, lockFileOf, slotNumbersIn, startTimeIn, WAITING_PREFIX, waitingOf } from "../../suite-slots/suite-slot-record.ts";
 import type { SlotReading, SlotsReading } from "./figures.types.ts";
 import type { SlotRead, WaiterRead } from "./reads.types.ts";
 
@@ -12,12 +12,13 @@ import type { SlotRead, WaiterRead } from "./reads.types.ts";
 const FIRST_CPU_FIELD = 11;
 const AFTER_CPU_FIELDS = 15;
 
-/** The holders and the waiters of the `slots` slots of `directory`, with the processes read under `procDirectory`. */
-export async function readSlots(directory: string, slots: number, procDirectory = "/proc"): Promise<SlotsReading> {
+/** The holders and the waiters of the slots of `directory`, with the processes read under `procDirectory`, beside `total`, how many suites the host's cores hold. */
+export async function readSlots(directory: string, total: number, procDirectory = "/proc"): Promise<SlotsReading> {
   const locks = await textOf(join(procDirectory, "locks"));
   const locked = lockedInodes(locks);
-  const each = await Promise.all(Array.from({ length: slots }, (_, slot) => readSlot({ directory, slot, locked, procDirectory })));
-  return { slots, holders: each.flat(), waits: await countWaiters(directory, procDirectory) };
+  const numbers = slotNumbersIn(directory);
+  const each = await Promise.all(numbers.map((slot) => readSlot({ directory, slot, locked, procDirectory })));
+  return { total, numbers, holders: each.flat(), waits: await countWaiters(directory, procDirectory) };
 }
 
 /** The text of `path`, or nothing for a process or a file that is gone. */

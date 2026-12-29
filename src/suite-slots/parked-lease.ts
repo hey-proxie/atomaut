@@ -1,107 +1,132 @@
 /**
- * A RUN THAT WAITS FOR A SUITE SLOT GIVES ITS BOOKED CORES BACK (HEY-506, `docs/adr/0038-a-run-gives-its-cores-back-while-it-waits-for-a-suite-slot.md`). Inside a `budget run` it has the board park the lease of that
- * process while it waits. Once a slot looks free it books the cores again before it takes the slot, and parks again when another run was quicker: cores first, slot second (HEY-546,
- * `docs/adr/0042-cores-first-then-the-suite-slot.md`). So it never holds one while it waits for the other.
+ * A SUITE STARTS ON ITS LEASE (HEY-552, `docs/adr/0043-a-suite-starts-when-the-jobserver-leases-it-its-least-cores.md`). Inside a `budget run` it asks the board with the op `suite`: the board parks the lease while the suite waits its
+ * turn, so a run that waits holds neither cores nor a slot (HEY-506), and books it again as a suite's. The connection stays open while the suite runs, which is how the board knows of it.
  *
- * IT NEVER STOPS A RUN: a board that is away, refuses or is of an earlier release leaves the wait for the slot as it was.
+ * WITH NO ANSWER FROM THE BOARD the host's own figures decide (`local-admission.ts`, loaded only then). A board that answers and gives nothing, one of an earlier release among them, stops no run that has a lease.
+ *
+ * A RUN THAT WAITS STARTS NO PROGRAM AT EACH LOOK: it waits on the socket.
  *
  * EVERY SUITE LOADS THIS, so it imports only the light modules of the jobserver.
  */
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
-import type { Call, LeaseAsker, LeaseRequest, SlotLease } from "./parked-lease.types.ts";
-import type { SlotLooks } from "./suite-slot-looks.ts";
-import { clearLeaseWait, hasHolderBelow, recordLeaseWait } from "./suite-slot-record.ts";
+import type { Admission, AdmissionRequest, Asking, Release, SuiteCallOf } from "./parked-lease.types.ts";
+import { hasHolderBelow, isThere } from "./suite-slot-record.ts";
+import { reasonOfWait, sayingAgain, waitReport } from "./suite-slot-wait-report.ts";
+import type { SayingWhy } from "./suite-slot-wait-report.types.ts";
 
-/** The lease of the `budget run` that the process with `environment` runs under, as a wait in the folders of `request` treats it; null outside a `budget run`. */
-export function slotLease(environment: Readonly<Record<string, string | undefined>>, request: LeaseRequest): SlotLease | null {
-  const pid = Number(environment[RUN_ENV]?.split(":", 1)[0]);
-  if (!(pid > 0)) return null;
-  const connect = async () => connectJobserver(jobserverSocket(ticketStateDirectoryOf(environment)));
-  return new Lease(pid, { connect, ...request });
+/** How often, and how far apart, a board that does not answer is tried: one that restarts is back by then. */
+const CONNECT_TRIES = 10;
+const RETRY_MS = 1000;
+
+/**
+ * Wait until the suite of `request` may start.
+ *
+ * @throws the reason of `request.signal` when that ends the wait
+ */
+export async function admitSuite(request: AdmissionRequest): Promise<Admission> {
+  const { dir: directory, write, reportMs, now = Date.now, label } = request;
+  const report = waitReport({ slotDir: directory, write, reportMs, now, label });
+  const release = await releaseOrForget({ ...request, report });
+  const waited = report.waited();
+  return { waited: () => waited, taken: report.taken, release: () => { report.taken(); release(); } };
+}
+
+/** {@link releaseWhenAdmitted} of `asking`, whose record of a wait is deleted when the wait fails. */
+async function releaseOrForget(asking: Asking): Promise<Release> {
+  try {
+    return await releaseWhenAdmitted(asking);
+  } catch (error) {
+    asking.report.taken();
+    throw error;
+  }
 }
 
 /**
- * Whether a run may try the `slots`: always with its cores in hand. With `lease` parked it may not until `looks` shows one may be free, and then only once its cores are booked again for this process.
+ * Wait until the suite of `asking` may start, and answer what ends it: asked of the board under a lease, else decided here. A lease under which a suite runs already is not asked for: the board may have forgotten that
+ * suite, as after a restart, and would park the cores it is using.
  */
-export async function bookBeforeTry(lease: SlotLease | null, looks: Pick<SlotLooks, "mayBeFree">, slots: number): Promise<boolean> {
-  if (lease === null || !lease.isParked()) return true;
-  if (!looks.mayBeFree(slots)) return false;
-  await lease.resume(process.pid);
-  return true;
+async function releaseWhenAdmitted(asking: Asking): Promise<Release> {
+  const pid = leasePidOf(asking.env);
+  const answered = pid === null || hasHolderBelow(asking.dir, pid) ? null : await askBoard(pid, asking);
+  if (answered !== null) return answered;
+  const { admitLocally } = await import("./local-admission.ts");
+  await admitLocally(asking, pid);
+  return nothingToEnd;
 }
 
-/** The lease of one `budget run`, as one run that wants a slot sees it. */
-class Lease implements SlotLease {
-  readonly #pid: number;
-  readonly #asker: LeaseAsker;
-  #client: JobserverClient | null = null;
-  #isDropped = false;
-  #isParked = false;
+/** What ends a suite that no board was told of. */
+function nothingToEnd(): void {}
 
-  constructor(pid: number, asker: LeaseAsker) {
-    this.#pid = pid;
-    this.#asker = asker;
-  }
+/** The pid of the `budget run` that the process with `environment` runs under, or null outside one. */
+export function leasePidOf(environment: AdmissionRequest["env"]): number | null {
+  const pid = Number(environment[RUN_ENV]?.split(":", 1)[0]);
+  return pid > 0 ? pid : null;
+}
 
-  /** Have the lease parked, on a connection that is kept, unless a slot holder is below the `budget run`: what it does would lose its cores. Called on every poll of a wait, so a restarted board is told again. */
-  async park(): Promise<void> {
-    const { directories, slots } = this.#asker;
-    if (directories.some((directory) => hasHolderBelow(directory, slots, this.#pid))) return;
-    const parked = await attemptAsync(() => this.#withClient((client) => client.park(this.#pid)));
-    this.#isParked = parked.ok && parked.value.ok;
-    if (!parked.ok) this.#disconnect();
-  }
+/**
+ * What ends the suite of the lease of `pid`, once the board has answered `asking`; null when no board answers. A board that goes away while the suite waits is asked again, by the same time of the first ask, so that a
+ * restart costs the suite no turn.
+ */
+async function askBoard(pid: number, asking: Asking): Promise<Release | null> {
+  const { env: environment, signal, now = Date.now } = asking;
+  const socket = jobserverSocket(ticketStateDirectoryOf(environment));
+  if (!isThere(socket)) return null;
+  const call = { pid, askedAt: now(), socket };
+  let answered: Release | null = null;
+  for (let tried = 1; answered === null && tried <= CONNECT_TRIES; tried += 1) answered = await tryBoard(call, asking, tried);
+  signal?.throwIfAborted();
+  return answered;
+}
 
-  /** Whether the board has the lease parked over the open connection. */
-  isParked(): boolean {
-    return this.#isParked;
-  }
+/** The try numbered `tried` of `call` for `asking`, after a pause from the second on: what ends the suite, or null when the board did not answer. */
+async function tryBoard(call: SuiteCallOf, asking: Asking, tried: number): Promise<Release | null> {
+  const { signal, sleep: pause = sleep, connect = connectJobserver } = asking;
+  signal?.throwIfAborted();
+  if (tried > 1) await pause(RETRY_MS);
+  const connected = await attemptAsync(() => connect(call.socket));
+  if (!connected.ok) return null;
+  const asked = await attemptAsync(() => answerOn(connected.value, call, asking));
+  if (asked.ok) return asked.value;
+  connected.value.close();
+  return null;
+}
 
-  /** Wait until the lease is booked again, while the process `waiter` is named as waiting for a lease. A board that goes away ends the wait, as `drop` does. */
-  async resume(waiter: number): Promise<void> {
-    const [directory] = this.#asker.directories;
-    await recordLeaseWait(directory, waiter);
-    const resumed = await attemptAsync(() => this.#withClient((client) => client.resume(this.#pid, (reason) => this.#asker.write(`suite-slots: a slot is free; waiting for the cores it gave back: ${reason}\n`))));
-    this.#isParked = false;
-    if (!resumed.ok) this.#disconnect();
-    await clearLeaseWait(directory, waiter);
-  }
+/** Put the op `suite` of `call` to the board on `client`, and answer what ends the suite once the board has answered `asking`. REJECTS when the connection closes first. */
+async function answerOn(client: JobserverClient, call: SuiteCallOf, asking: Asking): Promise<Release> {
+  await askedWhileSaying(client, call, asking);
+  client.unref();
+  return () => void attempt(() => client.close());
+}
 
-  /** Let the lease go for good: close the connection, which books a lease this still has parked, and make no other, also for a `resume` still under way. */
-  drop(): void {
-    this.#isDropped = true;
-    this.#disconnect();
+/** Wait for the board's answer to `call` on `client`, saying why `asking` waits, until its signal closes the connection, which withdraws the ask. */
+async function askedWhileSaying(client: JobserverClient, call: SuiteCallOf, asking: Asking): Promise<void> {
+  const waiting = sayingWhy(client, call, asking);
+  try {
+    await client.suite(call.pid, waiting.told, call.askedAt);
+  } finally {
+    waiting.stop();
   }
+}
 
-  /** Close the open connection, if there is one. */
-  #disconnect(): void {
-    attempt(() => this.#client?.close());
-    this.#client = null;
-    this.#isParked = false;
-  }
+/** What says why `asking` waits for `call` (`sayingAgain`). Until it is told to `stop`, the signal of `asking` closes `client`, which withdraws the ask. */
+function sayingWhy(client: JobserverClient, call: SuiteCallOf, asking: Asking): SayingWhy {
+  const { report, pollMs, signal, connect = connectJobserver } = asking;
+  const unfollow = closingOnAbort(client, signal);
+  const { told, stop } = sayingAgain(report, async () => await reasonOfWait(async () => await connect(call.socket), call.pid), pollMs);
+  return { told, stop: () => { stop(); unfollow(); } };
+}
 
-  /** What `call` answers over the open connection, or over a new one. */
-  async #withClient<T>(call: Call<T>): Promise<T> {
-    const client = await this.#connected();
-    return call(client);
-  }
-
-  /** The open connection, or a new one. None is made once the lease is let go. */
-  async #connected(): Promise<JobserverClient> {
-    if (this.#isDropped) throw new Error("the lease was let go");
-    if (this.#client !== null) return this.#client;
-    const client = await this.#asker.connect();
-    void client.closed.then(() => {
-      if (this.#client !== client) return;
-      this.#client = null;
-      this.#isParked = false;
-    });
-    this.#client = client;
-    return client;
-  }
+/** Close `client` when `signal` aborts, until what this answers is called; one that has aborted already is thrown, since it says so to no listener. */
+function closingOnAbort(client: JobserverClient, signal: AbortSignal | undefined): Release {
+  signal?.throwIfAborted();
+  const withdraw = (): void => client.close();
+  signal?.addEventListener("abort", withdraw);
+  return () => signal?.removeEventListener("abort", withdraw);
 }

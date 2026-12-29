@@ -7,8 +7,14 @@ export type ModelTokens = Readonly<Record<string, Tokens>>;
 /** One model turn of a transcript: its API message id, when its last block was written, the model that answered it and its usage. */
 export type Turn = Readonly<{ id: string; at: number; model: string; tokens: Tokens }>;
 
+/** A line of a transcript that was skipped because it is not JSON: where it is, the time it is filed under (`NaN` when nothing before it states one), and whether it could have held a usage figure. */
+export type CutLine = Readonly<{ file: string; line: number; at: number; canHoldUsage: boolean }>;
+
+/** What a round or review says of the lines it skipped: how many, and that its tokens are a lower bound when one of them could have held a usage figure. Both are absent when there is nothing to say. */
+export type SkippedMark = Readonly<{ skippedLines?: number; lowerBound?: true }>;
+
 /** What reading a transcript gave: its turns, or why it could not be read. `noTurns` marks that there was none to read, rather than one that failed to be read. */
-export type TranscriptRead = Readonly<{ turns: readonly Turn[] }> | Readonly<{ unreadable: string; noTurns?: boolean }>;
+export type TranscriptRead = Readonly<{ turns: readonly Turn[]; skipped?: readonly CutLine[] }> | Readonly<{ unreadable: string; noTurns?: boolean }>;
 
 /** One row of a price table: dollars per million tokens for the models it matches, by `prefix` (a Claude id) or by exact `model` (any other vendor's). */
 export type PriceRow = Readonly<{ prefix?: string; model?: string; input: number; output: number; cacheRead: number; maxPrompt?: number }>;
@@ -22,13 +28,13 @@ export type OutcomeRound = Readonly<{
   /** The tokens the round's own turns spent, by model; absent when its transcript could not be read, which is `unread`, never 0. */
   tokens?: ModelTokens;
   unread?: string;
-}>;
+}> & SkippedMark;
 
 /**
  * One review the reviewer posted on a pull request of the run (A11-430): the pull request and head it reviewed, its verdict, when it was posted, when the board recorded it, and the Codex tokens it spent,
  * by model, or why they could not be read (`unread`, never 0). A review owns the reviewer's turns made since the review of the same pull request before it, so none is counted twice.
  */
-export type OutcomeReview = Readonly<{ pr: string; head: string; verdict: string; posted: number; at: number; tokens?: ModelTokens; unread?: string }>;
+export type OutcomeReview = Readonly<{ pr: string; head: string; verdict: string; posted: number; at: number; tokens?: ModelTokens; unread?: string }> & SkippedMark;
 
 /**
  * What a run carries from round to round: when it first started, its rounds so far, the reviews of its pull requests so far, and the batch it was planned in, when its latest round was a
@@ -62,6 +68,8 @@ export type OutcomeRecord = Readonly<{
   needsYou: number;
   /** The time its rounds ran, added up: the waits between rounds are not the run's. */
   wallMs: number;
+  /** Set when a round or review skipped a line that could have held a usage figure: its tokens are then at least these. */
+  lowerBound?: true;
   /** The tokens of every round that could be read, by model. */
   tokens: ModelTokens;
   /** The reviewer's tokens of every review that could be read, by model; absent when no review has been. */

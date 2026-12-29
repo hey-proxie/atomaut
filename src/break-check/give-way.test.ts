@@ -6,7 +6,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { recordWaiting, startTimeOf, WAITING_PREFIX } from "../suite-slots/suite-slot-record.ts";
 import type { JobserverClient, WaitingAsk } from "../ticket-mode/jobserver/index.types.ts";
-import type { HandoverPart, MadeUpBoard, MadeUpCheck, MadeUpCores } from "./give-way.test.types.ts";
+import type { HandoverPart, MadeUpCheck, MadeUpCores } from "./give-way.test.types.ts";
 import { gateOf, gaveWayNotes } from "./give-way.ts";
 import type { RunsEnded, Waits } from "./give-way.types.ts";
 import { leaseOf, slotOf, whoWaits } from "./give-way-board.ts";
@@ -24,7 +24,7 @@ const calledOff = (): void => {};
 const isNotShared = (): boolean => false;
 const neverTimed = () => calledOff;
 /** The parts of a handover that a stop ends where they are. */
-const WAITED_FOR: ReadonlySet<HandoverPart> = new Set(["look", "resume", "take"]);
+const WAITED_FOR: ReadonlySet<HandoverPart> = new Set(["look", "take"]);
 
 test("HEY-575: a waiting run gets the slot and the lease after the runs under way end, before any other starts", async () => {
   const { world, gate } = madeUp();
@@ -43,7 +43,7 @@ test("HEY-575: a waiting run gets the slot and the lease after the runs under wa
   assert.deepEqual(world.events, ["start 0"], "nothing is given up while a run is under way");
   ends[0]();
   await settled();
-  assert.deepEqual(world.events, ["start 0", "end 0", "release", "shrink", "park", "resume", "take", "start 1"]);
+  assert.deepEqual(world.events, ["start 0", "end 0", "release", "shrink", "park", "take", "start 1"]);
   ends[1]();
   await Promise.all([first, second]);
 });
@@ -121,7 +121,7 @@ async function assertRunMadeAfter(backMs: number): Promise<void> {
 
 /**
  * A check whose slot, lease and time are made up: `slot` and `lease` say which it has of its own, `parks` whether the board parks the lease, and `isShared` whether something else computes under it. `events` is what it did. A waiter in `waiters` is served when the
- * slot is released, unless it `stays`. `resume` takes `backMs`, and `during` is told of each part as it starts.
+ * slot is released, unless it `stays`. `take` takes `backMs` and books a parked lease again, and `during` is told of each part as it starts.
  */
 function madeUp({ slot = true, lease = true, parks = true, stays = false, isShared = false, backMs = 0, during = () => {} }: MadeUpCheck = {}) {
   const world = { time: 0, waiters: [] as Waits[], events: [] as string[], said: [] as string[], isSlotHeld: slot, isParked: false };
@@ -142,6 +142,8 @@ function madeUp({ slot = true, lease = true, parks = true, stays = false, isShar
       },
       take: async () => {
         step("take");
+        world.time += backMs;
+        world.isParked = false;
         world.isSlotHeld = slot;
       },
     },
@@ -152,11 +154,6 @@ function madeUp({ slot = true, lease = true, parks = true, stays = false, isShar
           step("park");
           world.isParked = parks;
           return parks;
-        },
-        resume: async () => {
-          step("resume");
-          world.time += backMs;
-          world.isParked = false;
         },
         drop: () => void (world.isParked = false),
       }
@@ -183,7 +180,7 @@ function madeUp({ slot = true, lease = true, parks = true, stays = false, isShar
 }
 
 test("HEY-575: a stop during any part of the handover leaves no slot and no parked lease", async () => {
-  for (const at of ["release", "shrink", "park", "look", "resume", "take"] satisfies HandoverPart[]) await assertStoppedAt(at);
+  for (const at of ["release", "shrink", "park", "look", "take"] satisfies HandoverPart[]) await assertStoppedAt(at);
 });
 
 /** A stop as the part `at` of a handover starts leaves neither a slot nor a parked lease. */
@@ -235,7 +232,7 @@ test("HEY-575: with no lease the slot alone is given, and in a slot of a process
   const below = madeUp({ slot: false });
   below.world.waiters = [WAITER];
   await below.run(REQUEST);
-  assert.deepEqual(below.world.events, ["release", "shrink", "park", "resume", "take", "run"]);
+  assert.deepEqual(below.world.events, ["release", "shrink", "park", "take", "run"]);
 });
 
 test("HEY-575: with neither a slot nor a lease of its own there is no gate", async () => {
@@ -282,23 +279,16 @@ test("HEY-575: a live waiting record of the slot folder counts at once, and a bo
   assert.deepEqual(await waiting(), [{ key: `slot ${process.pid} ${startTimeOf(process.pid)}`, name: "another run" }], `of ${WAITING_PREFIX}${process.pid}`);
 });
 
-/** A board for a lease: what was asked of it over each connection. The first is `lost` during `resume`, and the board `isAway` after it. */
-function parking({ lost = false, isAway = false }: MadeUpBoard = {}) {
+/** A board for a lease: what was asked of it over each connection. */
+function parking() {
   const asked: string[] = [];
   let connections = 0;
   const connect = async () => {
-    if (isAway && connections > 0) throw new Error("no board");
     const at = (connections += 1);
     const note = (what: string): void => void asked.push(`${what} on ${at}`);
     return {
       park: async () => {
         note("park");
-        return { ok: true };
-      },
-      resume: async () => {
-        note("resume");
-        if (lost && at === 1) throw new Error("the connection closed");
-        note("answered");
         return { ok: true };
       },
       close: () => note("close"),
@@ -307,34 +297,18 @@ function parking({ lost = false, isAway = false }: MadeUpBoard = {}) {
   return { asked, connect };
 }
 
-test("HEY-575: the connection that parked the lease is open until resume has answered", async () => {
+test("HEY-575: the connection that parked the lease is open until the lease is dropped", async () => {
   const { asked, connect } = parking();
   const lease = leaseOf(7, connect, isNotShared);
   assert.equal(await lease.park(), true);
-  await lease.resume(new AbortController().signal);
-  assert.deepEqual(asked, ["park on 1", "resume on 1", "answered on 1", "close on 1"]);
+  assert.deepEqual(asked, ["park on 1"]);
+  lease.drop();
+  lease.drop();
+  assert.deepEqual(asked, ["park on 1", "close on 1"]);
 });
 
-test("HEY-575: a connection lost during the handover is made again, and with no board the check goes on", async () => {
-  const again = parking({ lost: true });
-  const lease = leaseOf(7, again.connect, isNotShared);
-  await lease.park();
-  await lease.resume(new AbortController().signal);
-  assert.deepEqual(again.asked, ["park on 1", "resume on 1", "close on 1", "resume on 2", "answered on 2", "close on 2"]);
-  const away = parking({ lost: true, isAway: true });
-  const gone = leaseOf(7, away.connect, isNotShared);
-  await gone.park();
-  await gone.resume(new AbortController().signal);
-  assert.deepEqual(away.asked, ["park on 1", "resume on 1", "close on 1"]);
-});
-
-test("HEY-575: a board that is away parks nothing, and a stop ends the way back", async () => {
+test("HEY-575: a board that is away parks nothing", async () => {
   assert.equal(await leaseOf(7, async () => assert.fail("no board"), isNotShared).park(), false);
-  const stop = new AbortController();
-  stop.abort();
-  const { asked, connect } = parking();
-  await assert.rejects(leaseOf(7, connect, isNotShared).resume(stop.signal), { name: "AbortError" });
-  assert.deepEqual(asked, []);
 });
 
 const settled = async (): Promise<void> => new Promise((done) => void setImmediate(done));

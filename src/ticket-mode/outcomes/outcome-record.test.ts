@@ -18,6 +18,14 @@ test("a run's record adds up its rounds: tokens of the rounds read, the rounds t
   assert.throws(() => outcomeRecordOf(subject, { since: 1, rounds: [] }), /has no round to record/);
 });
 
+test("HEY-562: a record is a lower bound when any of its rounds or reviews is one, and says nothing otherwise", () => {
+  const round = { startedAt: 1, endedAt: 2, outcome: "ready-pr", tokens: spent(1), skippedLines: 1 };
+  const review = { pr: "pr/1", head: "h", verdict: "convinced", posted: 3, at: 3, tokens: spent(1) };
+  assert.equal("lowerBound" in outcomeRecordOf(subject, { since: 1, rounds: [round] }), false);
+  assert.equal(outcomeRecordOf(subject, { since: 1, rounds: [{ ...round, lowerBound: true }, round] }).lowerBound, true);
+  assert.equal(outcomeRecordOf(subject, { since: 1, rounds: [round], reviews: [{ ...review, lowerBound: true }] }).lowerBound, true);
+});
+
 test("the log keeps every line, a reader takes each run's latest, and a line that is not a record is an error, not empty", () => {
   const path = outcomesPath(temporaryDirectory("outcomes-"));
   assert.deepEqual(readOutcomes(path), [], "no log yet: no runs");

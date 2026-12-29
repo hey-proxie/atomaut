@@ -1,5 +1,5 @@
 /**
- * A WHOLE `rstest run` STARTS ITSELF AGAIN UNDER A LEASE (HEY-546). A driver calls what the rstest configs call, on a made-up desk on a served socket and a slot folder of its own: it is this run that is started
+ * A SUITE'S `rstest run` STARTS ITSELF AGAIN UNDER A LEASE (HEY-546). A driver calls what the rstest configs call, on a made-up desk on a served socket and a slot folder of its own: it is this run that is started
  * again, with its flags, its output, its exit status, and the signals sent to the process that was started.
  */
 import assert from "node:assert/strict";
@@ -19,8 +19,8 @@ import type { Leased } from "./leased-run.e2e.types.ts";
 const LEASED_START = fileURLToPath(new URL("../../suite-slots/leased-start.ts", import.meta.url));
 /** What it prints, and then it waits for `<its first argument>` to be there before it ends with status 7. */
 const DRIVER = `import { existsSync, renameSync, writeFileSync } from "node:fs";
-import { leaseWholeRun } from ${JSON.stringify(pathToFileURL(LEASED_START).href)};
-await leaseWholeRun([process.execPath, "rstest", "run"]);
+import { leaseSuiteRun } from ${JSON.stringify(pathToFileURL(LEASED_START).href)};
+await leaseSuiteRun([process.execPath, "rstest", "run"]);
 const [seen] = process.argv.slice(2);
 console.log("lease " + process.env.ATOMAUT_BUDGET_RUN, "marker " + process.env.ATOMAUT_LEASED_START, "flags " + process.execArgv.join(" "));
 writeFileSync(seen + ".part", String(process.pid));

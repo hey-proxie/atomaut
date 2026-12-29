@@ -5,7 +5,7 @@
 /** One wake of a session: when it happened, its size in bytes, and the session it was delivered to. */
 export type Wake = { at: number, bytes: number, session: string | null };
 /** A session's transcript, read or unreadable. */
-export type Transcript = { ok: true, file: string, session: string | null, wakes: Wake[], compactions: number } | { ok: false, file: string, session: string | null, reason: string };
+export type Transcript = { ok: true, file: string, session: string | null, wakes: Wake[], compactions: number, skippedLines?: number } | { ok: false, file: string, session: string | null, reason: string };
 /** A line of the delivery ledger: when it was written, its key, the session, and its cause. */
 export type LedgerEntry = { at: number, key: string, session: string, cause: string };
 /** A merged pull request: its repository, number, creation and merge times, and body. */

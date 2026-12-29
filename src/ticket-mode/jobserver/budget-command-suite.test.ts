@@ -1,12 +1,21 @@
 /** HEY-552: `budget run --suite` asks as a suite, wide, and says when it first asked */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { pressureOn } from "../../packaging/suite-slots/suite-board.test.support.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
+import { waitersIn, WAITS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
-import type { Ask } from "./index.types.ts";
+import { liveDependencies } from "./budget-host.ts";
+import { until } from "./desk.test.support.ts";
+import type { Ask, EndWait } from "./index.types.ts";
 
 /** What the desk is asked by `budget run` with `flags` of a script, in the `environment`. */
 async function askedBy(flags: readonly string[], environment: Record<string, string> = {}): Promise<Ask> {
@@ -56,3 +65,88 @@ test("HEY-552: a suite with no scope is still wide, so what it holds above its l
   const ask = await askedBy(["--suite"], { [RUN_UNIT_ENV]: "" });
   assert.equal(ask.wide, true);
 });
+
+const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
+
+test("HEY-552: a test run named on the command line asks as a suite", async () => {
+  const ask = await askedOf(["pnpm", "exec", "rstest", "run"]);
+  assert.equal(ask.suite, true);
+});
+
+test("HEY-552: a plan of a test run runs no test, so it asks as no suite", async () => {
+  const ask = await askedOf(["pnpm", "run", "check:changed", "--plan"]);
+  assert.ok(!("suite" in ask) || ask.suite !== true);
+});
+
+test("HEY-552: a run of a few named test files asks as no suite", async () => {
+  const ask = await askedOf(["pnpm", "exec", "rstest", "run", "src/lib/attempt.test.ts"]);
+  assert.equal(ask.suite, undefined);
+});
+
+/** What the desk is asked by `budget run` of `argv`, started in the repository. */
+async function askedOf(argv: readonly string[]): Promise<Ask> {
+  const made = await command();
+  const acquire = made.desk.acquire.bind(made.desk);
+  let seen: Ask | undefined;
+  made.desk.acquire = (ask, reply) => {
+    seen = ask;
+    return acquire(ask, reply);
+  };
+  assert.equal(await main(["run", "--name=t", "--", ...argv], { ...made.deps, cwd: () => REPOSITORY }), 0);
+  return present(seen, "the ask of the run");
+}
+
+test("HEY-552: a suite that is granted at once records no wait", async () => {
+  const made = await command();
+  const events: string[] = [];
+  assert.equal(await main(["run", "--name=suite", "--suite", "--", "true"], { ...made.deps, suiteWait: recordingIn(events) }), 0);
+  assert.deepEqual(events, []);
+});
+
+test("HEY-552: a suite's wait is recorded once the board says it waits, until it is served", async () => {
+  const made = await command();
+  const events: string[] = [];
+  const pressure = pressureOn(made);
+  pressure.block();
+  const running = main(["run", "--name=suite", "--suite", "--", "true"], { ...made.deps, suiteWait: recordingIn(events) });
+  await until(() => events.length > 0);
+  assert.deepEqual(events, ["recorded"]);
+  pressure.open();
+  assert.equal(await running, 0);
+  assert.deepEqual(events, ["recorded", "over"]);
+});
+
+/** A record of a suite's wait that notes in `events` when it is made and when it is over. */
+const recordingIn = (events: string[]) => (): EndWait => {
+  events.push("recorded");
+  return () => void events.push("over");
+};
+
+test("HEY-552: the live record of a suite's wait is a `waiting-` record in the slot folder, and leaves a line in the log of waits", () => {
+  const directory = temporaryDirectory("suite-wait-");
+  const live = liveDependencies({ ATOMAUT_SUITE_SLOT_DIR: directory });
+  assert.ok(hasFeatures(live, "suiteWait"));
+  const over = live.suiteWait("waits: made up", async () => null);
+  assert.deepEqual(waitersIn(directory).map(({ pid }) => pid), [process.pid]);
+  over();
+  assert.deepEqual(waitersIn(directory), []);
+  assert.match(readFileSync(join(directory, WAITS_LOG), "utf8"), /^\S+\t\d+\t[^\t]+\t\d+\t-\t/);
+});
+
+test("HEY-552: a suite run that waits says why and which suites run, at once", () => {
+  const directory = temporaryDirectory("suite-words-");
+  const live = liveDependencies({ ATOMAUT_SUITE_SLOT_DIR: directory });
+  assert.ok(hasFeatures(live, "suiteWait"));
+  const written: string[] = [];
+  const restore = capturing(written);
+  live.suiteWait("waits for memory: made up", async () => null)();
+  restore();
+  assert.match(written.join(""), /this test suite waits to start \(waited 0m00s\): waits for memory: made up\nA suite that does nothing for 3 minutes is ended\. no other suite is seen running/);
+});
+
+/** Take what this process writes to its stderr into `written`, until what this answers is called. */
+function capturing(written: string[]): EndWait {
+  const { write } = process.stderr;
+  process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}

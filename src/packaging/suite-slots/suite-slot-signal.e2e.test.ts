@@ -13,6 +13,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { noBoard, servedBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots-program.ts", import.meta.url));
@@ -36,10 +37,8 @@ function killIfThere(pid: number): void {
     return;
   }
 }
-/** A process that holds the lock of `file` itself (`exec` keeps the descriptor), so that killing it frees the slot. */
-const holdLock = (file: string): ChildProcess => spawn("sh", ["-c", 'exec 9>>"$0"; flock 9 && exec sleep 60', file], { stdio: "ignore" });
 const fresh = freshIn(scratch);
-const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
+const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, ...noBoard(), CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 const until = async (what: string, isMet: Condition): Promise<void> => {
   const stop = Date.now() + LIMIT_MS;
@@ -64,14 +63,14 @@ const watcherOf = (pid: number): number | undefined => {
   return found === undefined ? undefined : Number(found);
 };
 const isGone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
-const isFree = (directory: string, slot = 0): boolean => spawnSync("flock", ["--nonblock", join(directory, `slot-${slot}.lock`), "true"]).status === 0;
+const isFree = (directory: string): boolean => spawnSync("flock", ["--nonblock", join(directory, "slot-0.lock"), "true"]).status === 0;
 const runsLog = (directory: string): string[] => (existsSync(join(directory, RUNS_LOG)) ? readFileSync(join(directory, RUNS_LOG), "utf8").trim().split("\n") : []);
 
 /**
- * A wrapper process in the slot directory `directory`, `runUnderSlot` of `sh` with `arguments_`, that reports how it ended in a file as `<status>`. A FILE, and `exit` and not `close`: a pipe is held open by every process the command left
+ * A wrapper process in the slot directory `directory`, with `extra` in its environment, `runUnderSlot` of `sh` with `arguments_`, that reports how it ended in a file as `<status>`. A FILE, and `exit` and not `close`: a pipe is held open by every process the command left
  * behind, so a case would then wait for exactly what it checks to be gone.
  */
-function wrapper(directory: string, arguments_: string[]) {
+function wrapper(directory: string, arguments_: string[], extra: NodeJS.ProcessEnv = {}) {
   const script = join(directory, "wrapper.mjs");
   writeFileSync(script, `
 import { runUnderSlot } from ${JSON.stringify(pathToFileURL(SLOTS).href)};
@@ -81,7 +80,7 @@ process.stdout.write(String(status));
 process.exitCode = status;
 `);
   const out = join(directory, "status");
-  const run = spawn(process.execPath, [script, directory, "sh", ...arguments_], { env: environment(directory), stdio: ["ignore", openSync(out, "w"), "ignore"] });
+  const run = spawn(process.execPath, [script, directory, "sh", ...arguments_], { env: { ...environment(directory), ...extra }, stdio: ["ignore", openSync(out, "w"), "ignore"] });
   started.push(run);
   const exited = new Promise<[number | null, NodeJS.Signals | null]>((done) => run.on("exit", (code, signal) => done([code, signal])));
   const timedOut = new Promise<never>((_, reject) => { setTimeout(() => reject(new Error("the wrapper did not exit: a timer of the run is still pending")), LIMIT_MS).unref(); });
@@ -119,23 +118,20 @@ describe("a slot run that is sent SIGTERM", () => {
     assert.equal(existsSync(join(directory, "overruns.log")), false, "a stopped run is not an overrun");
   });
 
-  test("while it waits for a slot, ends the wait and starts no command", async () => {
+  test("while it waits to start, ends the wait and starts no command", async () => {
     const directory = fresh("waiting");
-    const holders = [0, 1].map((slot) => {
-      const holder = holdLock(join(directory, `slot-${slot}.lock`));
-      started.push(holder);
-      return holder;
-    });
-    await until("both slots to be held", () => !isFree(directory, 0) && !isFree(directory, 1));
+    const board = await servedBoard();
+    board.block();
     const marks = join(directory, "marks");
-    const run = wrapper(directory, ["-c", 'echo ran >> "$0"', marks]);
-    await pause(300);
+    const run = wrapper(directory, ["-c", 'echo ran >> "$0"', marks], board.env);
+    await until("the board to have the ask", () => board.desk.leases().some((lease) => lease.parked !== undefined));
     run.run.kill("SIGTERM");
     const [code] = await run.ended;
     assert.notEqual(code, 0);
     assert.equal(existsSync(marks), false, "no command started");
     assert.deepEqual(runsLog(directory), []);
-    for (const holder of holders) holder.kill("SIGKILL");
+    await until("its lease to be booked again", () => board.desk.leases().every((lease) => lease.parked === undefined));
+    await board.close();
   });
 
   test("never reports 0 for a command that exits 0 when it is told to end", async () => {

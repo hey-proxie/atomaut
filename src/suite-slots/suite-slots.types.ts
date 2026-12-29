@@ -3,33 +3,28 @@ import type { ChildProcess } from "node:child_process";
 import type { Start } from "./hold-ceiling.ts";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
 import type { Clock, TextWriter } from "./index.types.ts";
-import type { SlotLease } from "./parked-lease.types.ts";
+import type { Admission, AdmissionRequest } from "./parked-lease.types.ts";
 import type { EndOnSignal } from "./suite-slot-end.ts";
 import type { Interrupts } from "./suite-slot-interrupts.ts";
 import type { StopHanding } from "./suite-slot-interrupts.types.ts";
-import type { SlotLooks } from "./suite-slot-looks.ts";
-import type { WaitReport } from "./suite-slot-wait-report.types.ts";
 
 /** The options of a run under a slot: the command and its arguments, its environment and folder, its label, and the seams a test gives. */
-export type RunUnderSlotOptions = { command: string; args?: string[]; env?: Record<string, string | undefined>; cwd?: string; label?: string; slots?: number; dir?: string; write?: TextWriter; output?: "inherit" | "ignore"; now?: Clock; sleep?: (ms: number) => Promise<void>; pollMs?: number; reportMs?: number; maxHoldMs?: number; idleMs?: number; graceMs?: number; start?: Start; };
+export type RunUnderSlotOptions = { command: string; args?: string[]; env?: Record<string, string | undefined>; cwd?: string; label?: string; dir?: string; write?: TextWriter; output?: "inherit" | "ignore"; now?: Clock; sleep?: AdmissionRequest["sleep"]; connect?: AdmissionRequest["connect"]; look?: AdmissionRequest["look"]; pollMs?: number; reportMs?: number; maxHoldMs?: number; idleMs?: number; graceMs?: number; start?: Start; };
 
-/** The options a waiting run is set up with: its command, environment, folder, label and the slots and seams it waits with. */
-export type WaitSetup = { command: string; args: string[]; env: Record<string, string | undefined>; dir?: string; label?: string; slots: number; write: TextWriter; reportMs: number; now: Clock };
+/** The options a run is set up with: its command, environment, folder and label. */
+export type RunSetup = { command: string; args: string[]; env: Record<string, string | undefined>; dir?: string; label?: string };
 
-/** A wait that is set up: the folder of the slots it waits in, the label it is named by, and its report. */
-export type PreparedWait = { slotDir: string; named: string; wait: WaitReport };
+/** A run that is set up: the folder its slot is recorded in and the label it is named by. */
+export type PreparedRun = { slotDir: string; named: string };
 
-/** A run's wait for a slot, and the lease it runs under. */
-export type Waited = Readonly<{ wait: WaitReport; lease: SlotLease | null; looks: SlotLooks }>;
-
-/** The work a run does while it listens for the signals that end it: given the listener, it answers the run's status. */
-export type SlotWork = (interrupts: Interrupts) => Promise<number>;
+/** A run that is set up, with its tools, and listens for the signals that end it. */
+export type ListeningRun = PreparedRun & Pick<SlotTries, "tools" | "interrupts">;
 
 /** The tools a slot run is started with: the paths of `flock`, `nice` and `ionice`. */
 export type SlotTools = { flock: string; nice: string; ionice: string; };
 
-/** What a wait for the slots is made of: the tools, the folder, the command and its name, the seams a test gives, and the report of the wait. */
-export type SlotTries = Readonly<{ tools: SlotTools; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: TextWriter; now: Clock; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; idleMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts; start: Start; lease: SlotLease | null; looks: SlotLooks }>;
+/** What the tries at the slots are made of: the tools, the folder, the command and its name, the seams a test gives, and the admission that let the run start. */
+export type SlotTries = Readonly<{ tools: SlotTools; slotDir: string; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: TextWriter; now: Clock; maxHoldMs: number; idleMs: number; graceMs: number; interrupts: Interrupts; start: Start; admission: Admission }>;
 
 /** Called once a command has started in a slot with its process id, and answers what is called when it has closed. */
 export type OnStart = (pid: number) => CeilingEnd;
@@ -38,7 +33,7 @@ export type OnStart = (pid: number) => CeilingEnd;
 export type RunAsIsOptions = { command: string; args: string[]; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; };
 
 /** The record of a run that waited for a slot: the folder, the slot, the wait and the command, and where a failure to record it is said. */
-export type RecordWaitOptions = { slotDir: string; index: number; waited: number; label: string; cwd?: string; at: number; write: TextWriter; };
+export type RecordWaitOptions = { slotDir: string; index: number | "-"; waited: number; label: string; cwd?: string; at: number; write: TextWriter; };
 
 /** The outcome of one try at a slot: not held, or held and ended with `status`. */
 export type TryOutcome = { held: false; } | { held: true; status: number; };

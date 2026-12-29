@@ -3,15 +3,14 @@
  * suite-slot figures sent to `tickets.monitoring.metrics`.
  */
 import { readFile } from "node:fs/promises";
-import { hostname } from "node:os";
+import { cpus, hostname, totalmem } from "node:os";
 import { join } from "node:path";
 
 import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { SLOT_COUNT } from "../../suite-slots/suite-slots-program.ts";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { idleEndLine, slotSamples } from "./figures.ts";
+import { idleEndLine, slotSamples, suitesHeld } from "./figures.ts";
 import type { Seen, SlotStore } from "./publish.types.ts";
 import { readSlots } from "./reads.ts";
 
@@ -69,7 +68,7 @@ async function trySend(store: SlotStore): Promise<void> {
 }
 
 async function send({ context, directory, metrics, own }: SlotStore): Promise<void> {
-  const reading = await readSlots(directory, SLOT_COUNT);
+  const reading = await readSlots(directory, suitesHeld({ cores: cpus().length, totalBytes: totalmem() }));
   const at = context.now();
   const samples = slotSamples(hostname(), reading, { at, last: own.last });
   Object.assign(own, { last: { at, holders: reading.holders } });

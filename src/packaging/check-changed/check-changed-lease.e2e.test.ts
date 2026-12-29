@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { memoryLimit } from "../../../scripts/memory-limit.ts";
 import { budgetWorkers } from "../../../scripts/test-workers.ts";
+import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { startLeased } from "../../suite-slots/leased-start.ts";
@@ -56,7 +57,7 @@ async function check({ isBoard = true, environment: extra = {} }: Checking = {})
   const out = fresh("out");
   const [seen, go, slots] = ["seen", "go", "slots"].map((name) => join(out, name));
   const driver = written(out, "driver.mjs", DRIVER);
-  const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, TMPDIR: out, ...extra };
+  const given: NodeJS.ProcessEnv = { ...slotEnvironment(slots), ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "", STUB_SEEN: seen, STUB_GO: go, TMPDIR: out, ...extra };
   const run = spawn(process.execPath, [driver, root], { env: given, stdio: ["ignore", "pipe", "pipe"], detached: true });
   started.push(run);
   let said = "";
@@ -109,7 +110,7 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   assert.ok(lease.jobs > 1, `the lease holds ${lease.jobs}`);
   assert.equal(stub.jobs, String(lease.jobs));
   assert.match(present(stub.run, "the run command of the stub check"), /^\d+:check:changed$/);
-  const workers = budgetWorkers(memoryLimit(), { jobs: stub.jobs, held: null });
+  const workers = budgetWorkers(memoryLimit(), { jobs: stub.jobs, held: String(lease.jobs) });
   assert.ok(stub.argv.includes(`--pool.maxWorkers=${workers}`), stub.argv.join(" "));
   assert.equal(stub.group, checked.run.pid, "the run under the lease is in the caller's process group");
   if (locksAreListed(checked.slots)) assert.equal(lockedSlots(checked.slots, [0, 1]), 1);
@@ -118,7 +119,13 @@ test("started without a lease, with cores free, it runs its tests under a lease 
   await until("the lease to be given back", () => checked.desk.leases().length === 0);
 });
 
-for (const [how, environment] of [["a budget run", { ATOMAUT_BUDGET_RUN: "999999999:outer" }], ["a budget run of an earlier release", { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_RUN: undefined }]] as const) {
+/**
+ * A run of an earlier release's `budget run` has no lease to ask the board with, so this machine's figures decide when its suite starts (HEY-552). Memory figures that cannot be read hold nothing back: a test is
+ * not held by the pressure this machine is under.
+ */
+const OF_AN_EARLIER_RELEASE = { ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_RUN: undefined, [MEMINFO_ENV]: "/dev/null" };
+
+for (const [how, environment] of [["a budget run", { ATOMAUT_BUDGET_RUN: "999999999:outer" }], ["a budget run of an earlier release", OF_AN_EARLIER_RELEASE]] as const) {
   test(`started inside ${how}, it books nothing again`, async () => {
     const checked = await check({ environment });
     await checked.seenByStub();

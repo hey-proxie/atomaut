@@ -20,8 +20,8 @@ const KEPT = "waits: cores are kept for";
 /** Whether an ask is short of cores, as its `freeJobs` says, or held back because cores are kept for an older one, as its `reason` says. PURE. */
 export const isWaitingForCores = ({ freeJobs, reason }: Pick<WaitingAsk, "freeJobs" | "reason">): boolean => freeJobs !== undefined || reason.startsWith(KEPT);
 
-/** Whether cores given back could let an ask start: not one short of memory, as its `reason` says, which no core frees. PURE. */
-export const isHelpedByCores = ({ reason }: Pick<WaitingAsk, "reason">): boolean => !isShortOfMemoryWords(reason);
+/** Whether cores given back could let an ask start: not one short of memory, as its `reason` says, or `shortOfMemory` whatever its reason names first (HEY-552), which no core frees. PURE. */
+export const isHelpedByCores = ({ reason, shortOfMemory }: Pick<WaitingAsk, "reason" | "shortOfMemory">): boolean => shortOfMemory !== true && !isShortOfMemoryWords(reason);
 
 /** Why an ask is held back by the reservation of the ask `kept`. PURE. */
 export const keptWords = (kept: Pick<WaitingAsk, "name" | "unit" | "service" | "jobs" | "memoryBytes" | "waitedMs">): string =>
@@ -47,5 +47,5 @@ const unusedWords = ({ name, bookedBytes, peakBytes }: UnusedBooking): string =>
 export function namedAsk({ ask, asker, service, ...waiter }: Waiter, now: number): Omit<WaitingAsk, "reason"> {
   const { name, jobs, memoryBytes } = ask;
   const since = waiter.askedAt ?? waiter.since;
-  return { name, unit: asker.unit, ...(service !== null && { service }), ...(jobs !== undefined && { jobs }), ...(memoryBytes !== undefined && { memoryBytes }), since, waitedMs: now - since };
+  return { name, pid: asker.pid, unit: asker.unit, ...(service !== null && { service }), ...(jobs !== undefined && { jobs }), ...(memoryBytes !== undefined && { memoryBytes }), since, waitedMs: now - since };
 }

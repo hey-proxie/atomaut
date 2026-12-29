@@ -1,6 +1,6 @@
 /**
- * A check that another run waits for gives way between runs of the tests (HEY-575): it starts no further run, lets those under way end, gives up its suite slot and then its lease, and takes both again, cores
- * first (ADR 0042). The trials stay in memory, so they go on where they were. It never ends a check: a run that is not served is passed over, and after 15 minutes in all it gives way no more.
+ * A check that another run waits for gives way between runs of the tests (HEY-575): it starts no further run, lets those under way end, gives up its suite slot and then its lease, and takes a slot again, which under
+ * a `budget run` books the lease in its turn among the suites (ADR 0043). The trials stay in memory, so they go on where they were. It never ends a check: a run that is not served is passed over, and after 15 minutes in all it gives way no more.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -131,28 +131,27 @@ class GivingWay {
     return now() - since;
   }
 
-  /** With the slot given up: give up the lease too, leave both to `who`, and take them again. */
+  /** With the slot given up: give up the lease too, leave both to `who`, and take a slot again, which books the lease. */
   async #yieldTo(who: readonly Waits[]): Promise<void> {
     const { slot, stop } = this.#setup;
-    const lease = this.#ownLease();
-    const isParked = await this.#parked(lease);
+    await this.#parkOwnLease();
     await this.#untilServed(who);
     stop.throwIfAborted();
-    if (isParked) await lease?.resume(stop);
     await slot.take(stop);
+  }
+
+  /** Ask the lease down to few cores and park it, where the check has one to give. */
+  async #parkOwnLease(): Promise<void> {
+    const lease = this.#ownLease();
+    if (lease === null) return;
+    await this.#setup.shrink();
+    await lease.park();
   }
 
   /** The lease, where the check can give it up: asked once the slot is released, so that only others count. */
   #ownLease(): ParkableLease | null {
     const { lease } = this.#setup;
     return lease === null || lease.isShared() ? null : lease;
-  }
-
-  /** Whether `lease` was asked down to few cores and parked. */
-  async #parked(lease: ParkableLease | null): Promise<boolean> {
-    if (lease === null) return false;
-    await this.#setup.shrink();
-    return lease.park();
   }
 
   /** Wait until none of `who` waits any more, at most a minute, and pass over from now on those who still do. */

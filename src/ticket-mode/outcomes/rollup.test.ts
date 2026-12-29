@@ -134,3 +134,15 @@ test("A11-430: the page's proxy passes on the read of the outcomes, and no write
   assert.equal(isPassedOn("GET", "/api/outcomes"), true);
   assert.equal(isPassedOn("POST", "/api/outcomes"), false);
 });
+
+/** Whether the dollars of one run of `rounds` and `reviews` are a floor. */
+const isFloorOf = (rounds: readonly OutcomeRound[], reviews?: readonly OutcomeReview[]): boolean =>
+  rollupOf([record({ ticket: "A11-9", model: "opus", effort: "high", labels: [], prs: [], rounds, reviews })], LAST_WEEK, { prices: pricesOf(undefined), pricedAt: PRICED_AT }).runs[0].cost.floor;
+
+test("HEY-562: a round or review whose tokens are a lower bound makes the dollars a floor, and a skipped line that held no usage does not", () => {
+  const spend = { at: NOW - DAY, tokens: spent(OPUS, 1, 0) };
+  const whole = round(NOW - DAY, "ready-pr", spent(OPUS, 1, 0));
+  assert.equal(isFloorOf([{ ...whole, skippedLines: 1 }]), false);
+  assert.equal(isFloorOf([{ ...whole, skippedLines: 1, lowerBound: true }]), true);
+  assert.equal(isFloorOf([whole], [{ ...review("pr/9", "convinced", spend), skippedLines: 1, lowerBound: true }]), true);
+});

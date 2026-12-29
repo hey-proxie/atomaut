@@ -1,5 +1,5 @@
 /**
- * The rule that refuses a reviewer the project's whole check before it starts (HEY-559): CI runs every suite on the same head, and the run holds one of the host's two suite slots. Only the `check:changed` script
+ * The rule that refuses a reviewer the project's whole check before it starts (HEY-559): CI runs every suite on the same head, and the run is a suite, which holds cores and memory other suites wait for. Only the `check:changed` script
  * and its file are refused; the full test and lint scripts and a named test file are not, since in another repository one of them can be the acceptance command. A command is read as the wide-search rule reads it
  * (`shell-reading/`), so a `cd`, a pipe or a `bash -c` changes nothing, text that only mentions the check is none, and what cannot be read is allowed.
  *
@@ -20,7 +20,7 @@ const RUN_WORDS: ReadonlySet<string> = new Set(["run", "run-script"]);
 /** The options of a package manager or of node that take the next word as their value. */
 const VALUE_OPTIONS = /^(?:-C|-F|-w|-r|--dir|--prefix|--filter|--workspace|--cwd|--import|--require|--loader|--env-file|--conditions)$/;
 
-const REFUSAL = "refused, because this is the project's whole check: CI runs every suite on this head, and the run would hold one of the host's two suite slots. "
+const REFUSAL = "refused, because this is the project's whole check: CI runs every suite on this head, and the run would hold cores and memory that other suites wait for. "
   + "Run the acceptance command, the tests of the changed files by name, and a mutation of the changed lines; read the pull request's checks for the rest. `-- --plan` is allowed.";
 
 /** Why the shell `command` is refused to a reviewer, or undefined when it may run. */

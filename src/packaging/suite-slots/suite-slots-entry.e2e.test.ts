@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { findOnPath, IONICE_CLASS, isInsideSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, slotDirectory } from "../../suite-slots/suite-slots-program.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";
+import { noBoard } from "./suite-board.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 
@@ -28,7 +29,7 @@ const quick = { pollMs: 100, write: () => {}, output: "ignore" as const };
  * The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs).
  * @param extra the variables set over the host's, where a value of undefined removes one
  */
-const environment = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: undefined, ...extra });
+const environment = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, ...noBoard(), CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: undefined, ...extra });
 const until = async (what: string, isHeld: Condition): Promise<void> => {
   const stop = Date.now() + 5000;
   while (!isHeld()) {
@@ -102,7 +103,7 @@ describe("the entry points", () => {
     const out = join(directory, "out");
     assert.equal(isInsideSlot(environment()), false);
     assert.equal(await runUnderSlot({ command: "sh", args: ["-c", `echo "$${SLOT_ENV}" > "$0"`, out], dir: directory, env: environment(), ...quick }), 0);
-    assert.match(readFileSync(out, "utf8"), /^[01]$/m);
+    assert.match(readFileSync(out, "utf8"), /^0$/m);
     assert.equal(isInsideSlot({ [SLOT_ENV]: "0" }), true);
   });
 

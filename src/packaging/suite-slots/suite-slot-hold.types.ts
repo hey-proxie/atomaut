@@ -1,5 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 
+import type { ServedBoard } from "./suite-board.test.support.types.ts";
+
 /** The work of a case, which settles to `T` when it is done. */
 export type CaseBody<T = void> = () => Promise<T>;
 
@@ -15,8 +17,8 @@ export type TextKeeper = (text: string) => void;
 /** A process a case starts: its child, and what it shows of its state. */
 export interface Run { child: ChildProcess; proceeded: () => boolean; slot: () => string; said: () => string; release: () => void; exited: Promise<number | null> }
 
-/** A host whose two slots are held by two runs, and what was read while it filled. */
-export interface FullHost { dir: string; runs: Run[]; oneOfTwo: boolean; second: Run; recorded: string[][]; report: string; firstPid: number }
+/** A host on which two runs hold slots, its board, and what was read while they started. */
+export interface FullHost { dir: string; board: ServedBoard; runs: Run[]; second: Run; recorded: string[][]; report: string; firstPid: number }
 
 /** The settings of one run a case starts: the variables it has over its slot environment. */
 export interface StartRunOptions { extra?: Record<string, string | undefined> }

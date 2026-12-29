@@ -46,5 +46,5 @@ test("the budget lists a parked lease by the cores it gave back", async () => {
   made.desk.acquire({ pid: 1, name: "check", jobs: 8 }, () => {});
   made.desk.park(1, {});
   assert.equal(await main([], made.deps), 0);
-  assert.match(made.out.join("\n"), /parked: check gave back 8 cores while it waits for a suite slot/);
+  assert.match(made.out.join("\n"), /parked: check gave back 8 cores while its test suite waits to start/);
 });

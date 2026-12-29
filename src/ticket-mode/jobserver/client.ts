@@ -35,18 +35,17 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
   };
 }
 
-/** The end of the connection over `socket`: when it comes, and how to ask for it. */
-function closingOf(socket: Socket): Pick<JobserverClient, "closed" | "close" | typeof Symbol.dispose> {
+/** The end of the connection over `socket`: when it comes, how to ask for it, and how to let the process end while it is open. */
+function closingOf(socket: Socket): Pick<JobserverClient, "closed" | "close" | "unref" | typeof Symbol.dispose> {
   const closed = new Promise<void>((done) => void socket.once("close", () => done()));
   const close = () => void socket.end();
-  return { closed, close, [Symbol.dispose]: close };
+  return { closed, close, unref: () => void socket.unref(), [Symbol.dispose]: close };
 }
 
-/** The calls that park a lease and book it again, as a suite's or as it was, sent with `send`. */
-const parkingOf = (send: Send): Pick<JobserverClient, "park" | "resume" | "suite"> => ({
+/** The calls that park a lease, or book it as a suite's, sent with `send`. */
+const parkingOf = (send: Send): Pick<JobserverClient, "park" | "suite"> => ({
   suite: async (pid, onWaiting, askedAt) => (await send({ op: "suite", pid, askedAt }, onWaiting)) as Answer,
   park: async (pid) => (await send({ op: "park", pid })) as Released,
-  resume: async (pid, onWaiting) => (await send({ op: "resume", pid }, onWaiting)) as Answer,
 });
 
 /** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases, those `heldBack`, its `idleCores`, `parked` or `givingBack` and its `waiting` asks when it names any. PURE. */

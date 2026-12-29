@@ -11,7 +11,7 @@ import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
 import type { GrownLease, PersonsShare } from "./desk-gives-way.test.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
 import type { Answer, Lease } from "./index.types.ts";
-import { MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
+import { PASSED_OVER_MS,SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 
 /** Process 1 is in the filled run, process 2 in a person's, and process 3 is a person's shell. */
 const FILLED = 1;
@@ -105,7 +105,7 @@ test("HEY-523: a person's ask short of memory for ten minutes holds no filled as
   assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 1, memoryBytes: 26 * GB, wait: true })));
   const filled = asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true });
   assert.ok(isWaiting(filled));
-  world.now += MEMORY_KEPT_MS;
+  world.now += SHORT_OF_MEMORY_LIMIT_MS;
   desk.serve();
   granted(filled);
 });
@@ -161,7 +161,7 @@ test("HEY-523: a person's ask short of cores for longer than ten minutes still h
   const { desk, world } = withFilled();
   granted(asked(desk, { pid: SHELL, name: "blocker", jobs: 8 }));
   assert.ok(isWaiting(asked(desk, { pid: PERSON, name: "person", jobs: 10, minJobs: 10, wait: true })));
-  world.now += MEMORY_KEPT_MS;
+  world.now += SHORT_OF_MEMORY_LIMIT_MS;
   assert.ok(isWaiting(asked(desk, { pid: FILLED, name: "filled", jobs: 1, wait: true })));
 });
 
