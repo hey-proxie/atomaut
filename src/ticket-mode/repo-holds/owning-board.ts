@@ -14,7 +14,7 @@ import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-ou
 import type { Connections } from "../remote-access/connections.ts";
 import { createConnections, readConnections, via } from "../remote-access/connections.ts";
 import type { Connection, ConnectionsRead, Target } from "../remote-access/connections.types.ts";
-import { redact } from "../remote-access/remote.ts";
+import { redact } from "../remote-access/remote/reason-redaction.ts";
 import { httpForward } from "../remote-access/remote-proxy.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import { heldRepositoryOf, reposOfEntry } from "./holds.ts";

@@ -7,8 +7,9 @@ import { readBoardKey } from "./board-key.ts";
 import type { KeyRemedies } from "./board-key.types.ts";
 import type { Connection, ConnectionFileSource, ConnectionsOptions, ConnectionsRead, FileReader, HttpsConnection,KeyIn, ParsedConnectionsFile, Reaching, SshConnection, Target } from "./connections.types.ts";
 import { parseConnections } from "./connections/entry-rules.ts";
-import { createRemotes, localTerminal,redact, Unreachable } from "./remote.ts";
+import { createRemotes, localTerminal, Unreachable } from "./remote.ts";
 import type { Link } from "./remote.types.ts";
+import { redact } from "./remote/reason-redaction.ts";
 export type { Connection } from "./connections.types.ts";
 
 const IMPLICIT: readonly Connection[] = [{ name: "local", kind: "local" }];
