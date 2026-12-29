@@ -65,9 +65,9 @@ function spansOf(text: string): SecretSpan[] {
 /** The span of one `match` of the pattern `pattern`, without the blank space around it, and without the group `tail` that ends it. */
 function spanOf(pattern: string, match: RegExpExecArray): SecretSpan {
   const [whole] = match;
-  const start = match.index + whole.length - whole.trimStart().length;
+  const blank = whole.length - whole.trimStart().length;
   const end = match.index + whole.trimEnd().length - (match.groups?.tail ?? "").length;
-  return { pattern, start, end, kept: match.groups?.name ?? "" };
+  return { pattern, start: match.index + blank, end, kept: (match.groups?.name ?? "").slice(blank) };
 }
 
 /** The private key blocks of `text`: from a BEGIN marker to its END marker or the end of the text, and an END marker that no BEGIN opened by itself. */

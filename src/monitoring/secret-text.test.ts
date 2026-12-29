@@ -72,3 +72,19 @@ test("secrets that overlap are replaced once, to the end of the longer one, and 
   assert.equal(firstSecretStart(`x GH_TOKEN=${token}`), "x GH_TOKEN=".length);
   assert.equal(firstSecretStart(`${token} and DB_PWD=${MADE_UP_VALUE}`), 0);
 });
+
+test("a name that follows a blank is kept whole, and no character of its value is", () => {
+  assert.equal(replaced("- KEY=Qwertyui9"), "- KEY=<hidden>");
+  assert.equal(replaced(`x\n  KEY: ${MADE_UP_VALUE}`), "x\n  KEY: <hidden>");
+  assert.equal(firstSecretStart("- KEY=Qwertyui9"), "- KEY=".length);
+});
+
+test("a name of many words on a long line is judged in the time of a log line", () => {
+  const started = performance.now();
+  for (const word of ["KEY_", "A_", "a-", "_PASS"]) assert.equal(hasSecret(word.repeat(2000)), false, word);
+  assert.ok(performance.now() - started < 2000, "a pattern that backtracks takes many seconds here");
+});
+
+test("a secret named on one line does not take the next line's first word", () => {
+  assert.equal(replaced("missing env MY_SECRET\n1234567890 tests ran"), "missing env MY_SECRET\n1234567890 tests ran");
+});
