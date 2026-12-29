@@ -7,7 +7,7 @@
  */
 import type { Peaks } from "../host-pressure/peaks.types.ts";
 import { allowedPerJob, bytesByWorkers, cutTo, isTakingLearntTotal, SUITE_WORKER_BYTES, totalFor } from "./booking.ts";
-import { budgetFor, BYTES_PER_GB, memoryRoom } from "./budget.ts";
+import { budgetFor, memoryRoom } from "./budget.ts";
 import { WIDE_LEAST_WORKERS } from "./budget-arguments.ts";
 import type { Waiter } from "./desk.types.ts";
 import { sizedByAsk } from "./desk-whole.ts";
