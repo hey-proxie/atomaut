@@ -17,14 +17,6 @@ const SLOTS = [0, 1];
 const HOST_FOLDER = slotDirectory({});
 restoreAfterEach("CI", SLOT_ENV, SLOT_DIR_ENV, "ATOMAUT_HOST", "ATOMAUT_TICKET_HOST", "ATOMAUT_BUDGET_RUN", "ATOMAUT_BUDGET_JOBS");
 
-/** A check of one fault, run in this process, which waits `slotWaitMs` for a slot. */
-async function checkedHere(slotWaitMs: number): Promise<string> {
-  const root = bareRepository({ "value.mjs": "export const value = 1;\n", "faults.json": faultsFile([["two", "value.mjs", "1", "2"]]) });
-  const argv = ["--faults", "faults.json", "--", "node", "-e", "import('./value.mjs').then(({ value }) => process.exit(value === 1 ? 0 : 1))"];
-  const { report } = await checked(root, argv, { slotWaitMs });
-  return report;
-}
-
 /** Take one of the slots, as another run would. */
 const hold = () => holdSuiteSlot({ label: "another run", env: { ...process.env } });
 
@@ -65,6 +57,14 @@ async function assertCheckTakesItsOwnSlot(): Promise<void> {
   assert.equal(recordedPids(HOST_FOLDER).includes(String(process.pid)), false, "the host's folder was touched");
   await assertSlotsFreed(folder, SLOTS);
   assert.equal(process.env[SLOT_ENV], undefined);
+}
+
+/** A check of one fault, run in this process, which waits `slotWaitMs` for a slot. */
+async function checkedHere(slotWaitMs: number): Promise<string> {
+  const root = bareRepository({ "value.mjs": "export const value = 1;\n", "faults.json": faultsFile([["two", "value.mjs", "1", "2"]]) });
+  const argv = ["--faults", "faults.json", "--", "node", "-e", "import('./value.mjs').then(({ value }) => process.exit(value === 1 ? 0 : 1))"];
+  const { report } = await checked(root, argv, { slotWaitMs });
+  return report;
 }
 
 test("HEY-505: a check takes its slot in the run's own folder, never the host's, and gives it up when it ends", { skip }, async () => {
