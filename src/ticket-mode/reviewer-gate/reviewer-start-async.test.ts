@@ -17,6 +17,7 @@ import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
+import type { DoorFailure } from "./reviewer-start-async.test.types.ts";
 import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
 import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, ScopePane, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
 import { closeReviewer, didCloseReviewerAsync } from "./reviewer-workspaces.ts";
@@ -380,7 +381,7 @@ test("runDoorAsync resolves for a door that posts, and runs it with a PATH, a HO
 
 test("runDoorAsync rejects with the door's exit status and stderr, which the port reads the reason from", async () => {
   const { file, answering } = door(5, "pr-review-verdict: NOT POSTED. the head moved");
-  await answeringPrograms(answering, () => assert.rejects(runDoorAsync(file, ["12", "convinced", "/v.md"], {}), (error: any) => error.status === 5 && /the head moved/.test(error.stderr)));
+  await answeringPrograms(answering, () => assert.rejects(runDoorAsync(file, ["12", "convinced", "/v.md"], {}), (error: DoorFailure) => error.status === 5 && /the head moved/.test(String(error.stderr))));
   assert.ok(existsSync(file));
 });
 
@@ -388,7 +389,7 @@ test("runDoorAsync rejects with the door's exit status and stderr, which the por
 const cannotStart: StandIn = ({ file }) => (file === "door" ? { error: "ENOENT" } : undefined);
 
 test("runDoorAsync rejects with the reason as the message and no stderr for a door that cannot start, which the verdict poster reads as it reads the synchronous error", async () => {
-  await answeringPrograms(cannotStart, () => assert.rejects(runDoorAsync("/no/such/door", [], {}), (error: any) => error.status === null && error.stderr === undefined && /ENOENT/.test(String(error.stderr ?? error.message))));
+  await answeringPrograms(cannotStart, () => assert.rejects(runDoorAsync("/no/such/door", [], {}), (error: DoorFailure) => error.status === null && error.stderr === undefined && /ENOENT/.test(String(error.stderr ?? error.message))));
 });
 
 test("the mint script the reviewer's token steps run by default is the GitHub plugin's, at a path that exists", () => {

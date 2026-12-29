@@ -22,7 +22,7 @@ import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteQueued } from "../tracker-upkeep/sweep.ts";
 import type { Board } from "./board-types.types.ts";
-import type { QueuedWriterParts, WriterChoice, WriterChoiceGiven } from "./new-ticket-requests.types.ts";
+import type { AgentWriterAnswer, QueuedWriterParts, WriterChoice, WriterChoiceGiven } from "./new-ticket-requests.types.ts";
 
 const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
@@ -82,7 +82,8 @@ async function queuedWriterRequest({ board, body, request, mode, form, placement
   const id = `w${now().toString(36)}`;
   store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter !== undefined && { queueAfter }) }, now()));
   wake();
-  return [200, { ...writersViewOf(store.get()), id }];
+  const answer: AgentWriterAnswer = { ...writersViewOf(store.get()), id };
+  return [200, answer];
 }
 
 /**

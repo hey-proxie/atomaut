@@ -20,6 +20,7 @@ import type { RunEvent } from "../queue/run-log.types.ts";
 import { openQueueFiles } from "./files.ts";
 import { loadQueue, queueWriter, saveQueue } from "./queue.ts";
 import { queueOf } from "./queue-fixture.ts";
+import type { OlderForm } from "./written-form.test.types.ts";
 
 const URL = "https://github.com/o/r/pull/1";
 const NOT_SAID = { unreadable: "the code host did not say which commit merged it" };
@@ -33,7 +34,7 @@ function olderFile(): string {
 
 /** A queue as the release before wrote it: every fact once as `null` and once left out, and a run carried inside another. */
 function olderQueue(): Record<string, unknown> {
-  const [none, unread, named] = queueOf("NBF-1", "NBF-2", "NBF-3").entries as unknown as Record<string, any>[];
+  const [none, unread, named] = queueOf("NBF-1", "NBF-2", "NBF-3").entries;
   const withNulls = { ...none, ticket: { ...none.ticket, assignee: null, projectSummary: null }, plannedRepo: null, projectRepo: null };
   const carrier = { ...named, plannedRepo: "control", projectRepo: "control", talkFrom: withNulls, afterRound: withNulls, cycleRound: { id: "c", sentence: "s", edges: [], before: withNulls } };
   const merged = { kind: "merged", url: URL, at: 1 };
@@ -68,7 +69,7 @@ test("an older queue file's `project: null` on a writer's ticket loads as no pro
 });
 
 /** Asserts that `written` holds the two facts of each kind as the older release reads them. */
-function assertOlderForm(written: any): void {
+function assertOlderForm(written: OlderForm): void {
   const [none, unread, carrier] = written.entries;
   assert.deepEqual([none.projectRepo, "projectRepo" in unread, carrier.projectRepo], [null, false, "control"]);
   assert.deepEqual([carrier.talkFrom.projectRepo, carrier.afterRound.projectRepo, carrier.cycleRound.before.projectRepo], [null, null, null]);

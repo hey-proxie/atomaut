@@ -14,6 +14,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
+import type { AgentWriterAnswer } from "../server/new-ticket-requests.types.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { loadUpkeep, saveUpkeep } from "../tracker-upkeep/state.ts";
 
@@ -38,7 +39,7 @@ function writerBoard(dailyCap = 3) {
 }
 
 type Served = ReturnType<typeof writerBoard>;
-const post = async (served: Served, body: Record<string, unknown>) => (await served.api("POST", "/api/writer", { body })) as [number, any];
+const post = async (served: Served, body: Record<string, unknown>) => (await served.api("POST", "/api/writer", { body })) as [number, AgentWriterAnswer];
 
 test("HEY-161: a request with agent is queued stamped with who asked, quick and auto placed, and the answer carries the id of the run it made", async () => {
   const served = writerBoard();
@@ -160,7 +161,7 @@ test("HEY-285: a request that failed for good is asked again with its own text, 
   served.store.set(queueWriter(served.store.get(), { id: "w1", request: "Add a button", mode: "quick", placement: "manual", form: { priority: "high" }, model: "m", effort: "e" }, NOW));
   const fail = (id: string) => served.store.set({ ...served.store.get(), writers: served.writers().map((run) => (run.id === id ? { ...run, phase: "finished" as const, failure: "refused" } : run)) });
   fail("w1");
-  const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { body: { agent: "mcp" } })) as [number, any];
+  const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { body: { agent: "mcp" } })) as [number, AgentWriterAnswer];
   const [status, answer] = await retry("w1");
   const again = present(served.writers().find(({ id }) => id === answer.id), "the writer the retry answered with");
   assert.equal(status, 200);

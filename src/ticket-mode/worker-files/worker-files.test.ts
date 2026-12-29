@@ -219,10 +219,10 @@ test("A11-94: the writer's brief names the one repository list it may read, and 
 
 test("A11-135: a writer's settings record each creation as it returns, and no other run's settings do", () => {
   const base = { model: "opus", ticketDir: "/d", readDirs: [], hook: { node: "/usr/bin/node", bin: "/tool/src/bin.ts" } };
-  const writer = workerSettings({ ...base, writer: FAKE_TRACKER_WRITING }) as any;
+  const writer = workerSettings({ ...base, writer: FAKE_TRACKER_WRITING });
   assert.deepEqual(writer.hooks.PostToolUse, [{ matcher: "mcp__fake__create_ticket", hooks: [{ type: "command", command: "/usr/bin/node",
     args: ["/tool/src/bin.ts", "ticket:hook", "post-tool-use", "/d"], timeout: 30 }] }]);
-  assert.deepEqual((workerSettings(base) as any).hooks.PostToolUse, [{ matcher: "Bash", hooks: [{ type: "command", command: "/usr/bin/node",
+  assert.deepEqual(workerSettings(base).hooks.PostToolUse, [{ matcher: "Bash", hooks: [{ type: "command", command: "/usr/bin/node",
     args: ["/tool/src/bin.ts", "ticket:hook", "post-tool-use", "/d"], timeout: 30 }] }], "a build worker records the pull request its Bash command opens (A11-358), and no ticket");
 });
 
@@ -241,7 +241,7 @@ test("A11-134: a Grill run's brief grills one ticket, asks its open line and its
 const RENAMED = { mcp__fake__CreateTicket: { as: "mcp__fake__create_ticket" }, mcp__fake__Upload: { as: "mcp__fake__prepare_upload" }, mcp__fake__Read: { as: "mcp__fake__get_ticket" }, mcp__fake__Comment: { as: "mcp__fake__save_comment", only: { "target.type": ["Issue"] } } };
 
 test("HEY-285: a creation under a new name is recorded too", () => {
-  const settings = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" }, writer: FAKE_TRACKER_WRITING, renamed: RENAMED }) as any;
+  const settings = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" }, writer: FAKE_TRACKER_WRITING, renamed: RENAMED });
   assert.equal(settings.hooks.PostToolUse[0].matcher, "mcp__fake__create_ticket|mcp__fake__CreateTicket");
 });
 

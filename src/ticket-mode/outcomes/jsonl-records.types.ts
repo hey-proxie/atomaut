@@ -4,7 +4,7 @@ export type Rec = { start: number; index: number; at: number; record: Transcript
 /** One message's usage as a Claude transcript counts it. */
 export type TranscriptUsage = {
   input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number;
-  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } | null;
+  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number };
 };
 
 /** The usage of one model request as a Codex usage record counts it. */
