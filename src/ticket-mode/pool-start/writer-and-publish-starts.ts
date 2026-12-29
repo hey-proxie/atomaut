@@ -102,7 +102,7 @@ async function writeWriterFiles(context: PoolContext, { queued, place, model }: 
   const filing = isCheckRun(queued.mode) ? null : filingOf(context);
   const isBoardFiles = context.source.runFiling !== undefined;
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(context.source, queued.ticket);
-  const labels = filing !== null && isBoardFiles && grilled === undefined ? await labelsFor(context, queued) : "";
+  const labels = filing !== null && isBoardFiles && grilled === undefined ? await labelSectionFor(context, queued) : "";
   writeWriterTexts({ ctx: context, queued, place, filing, boardFiles: isBoardFiles, grilled, labels });
   writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: filing?.writing });
 }
@@ -121,14 +121,14 @@ function filingOf(context: PoolContext): WriterFiling {
  * @param context the pool
  * @param queued the queued run
  */
-const labelsFor = (context: PoolContext, queued: WriterRun): Promise<string> =>
+const labelSectionFor = (context: PoolContext, queued: WriterRun): Promise<string> =>
   labelNamesSection({ source: context.source, team: queued.team ?? undefined, parent: queued.form.parent, pickTeam: pickTeamOf(context.settings.pick), log });
 
 function writeWriterTexts({ ctx: context, queued, place, filing, boardFiles, grilled, labels }: WriterTexts): void {
   clearRunDirectory(context, place.folder, place.dir);
-  const brief = filing === null ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: filing.writer.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
-    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: filing.writing, boardFiles, ...(grilled !== undefined && { ticket: grilled }) });
-  writeFileSync(join(place.dir, BRIEF_FILE), `${brief}${labels}`);
+  const brief = filing === null ? checkRunBrief(context, queued, place.dir) : `${writerBriefText({ run: filing.writer.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
+    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: filing.writing, boardFiles, ...(grilled !== undefined && { ticket: grilled }) })}${labels}`;
+  writeFileSync(join(place.dir, BRIEF_FILE), brief);
   writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && filing !== null ? writerTools(filing.writing) : [] })}\n`);
 }
 

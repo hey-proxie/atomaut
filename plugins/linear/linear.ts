@@ -71,7 +71,7 @@ export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: RowCallsOptions)
 /**
  * The Linear source. `fetch` is the transport every call goes through: the board gives one that opens a connection for each call (`src/checkout/fresh-fetch.ts`). `outside` is the board's outside client, which times,
  * retries and counts each call; a source made without it makes each call once. `stateDir` is where the rate of failed attempts is written for doctor, and `log` is where a failed attempt is said.
- * `ticketLabel` is the label `createTicket` gives every ticket it files, left out when the block does not set it. `now` is a seam for a test.
+ * `ticketLabel` is the label `createTicket` gives every ticket it files, left out when the block does not set it; a new-ticket run's ticket that names it on a team without it is refused. `now` is a seam for a test.
  * @param options the source's settings
  * @param options.key the person's Linear key
  * @param options.fetch the transport every call goes through

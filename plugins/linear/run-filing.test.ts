@@ -11,13 +11,22 @@ import type { QueryBody } from "./tracker-writes.types.ts";
 
 /** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
 function linear(pages: unknown[]) {
+  const { fetch, sent } = recorded(pages);
+  return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling };
+}
+
+/**
+ * A fetch that answers each GraphQL request with the next of `pages`, and the requests it was sent.
+ * @param pages the answers, in order
+ */
+function recorded(pages: unknown[]) {
   const sent: QueryBody[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
     assert.equal(url, LINEAR_API);
     sent.push(JSON.parse(String(init.body)));
     return Response.json(pages.shift() ?? { errors: [{ message: "no page left" }] }, { status: 200 });
   }) as typeof globalThis.fetch;
-  return { sent, filer: linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).runFiling };
+  return { fetch, sent };
 }
 
 const TEAM = { id: "team-a11", key: "A11" };
@@ -117,4 +126,12 @@ test("HEY-579: a writer's ticket that names the board's own label by its group i
 test("HEY-579: a ticket label set with its group still refuses a writer's ticket that names it plainly", async () => {
   const { source } = workspace(HELD, "Goal › Ticket mode");
   await assert.rejects(source.runFiling.resolve({ ...WRITTEN, labels: ["Ticket mode"] }), /has no label named Goal › Ticket mode \(tickets/);
+});
+
+test("HEY-579: a writer's ticket with no team and no parent is filed in the team tickets.pick names", async () => {
+  const { fetch, sent } = recorded([{ data: { teams: { nodes: [{ id: "team-ops", key: "OPS" }] } } }]);
+  const { runFiling } = linearSource({ key: "k", fetch, pick: { team: "OPS" } });
+  const { team } = await runFiling.resolve({ ...WRITTEN, labels: [] });
+  assert.equal(team, "OPS");
+  assert.deepEqual(sent.map(({ variables }) => variables), [{ key: "OPS" }]);
 });

@@ -34,10 +34,19 @@ function labelMatching(found: readonly FoundLabel[], { text, team }: LabelSearch
   const own = found.filter((label) => !label.isGroup && label.team?.id === team.id);
   const usable = [...own, ...found.filter((label) => !label.isGroup && label.team === null)];
   const grouped = groupedName(text);
-  const match = usable.find(({ name }) => name === text)
-    ?? (grouped === null ? undefined : usable.find(({ name, parent }) => name === grouped.name && parent?.name === grouped.group) ?? usable.find(({ name }) => name === grouped.name));
+  const match = usable.find(({ name }) => name === text) ?? (grouped === null ? undefined : inGroupElsePlain(usable, grouped));
   return match?.id ?? null;
 }
+
+/**
+ * The label of `usable` that a grouped name stands for: the one in its group, else the one of that name in any group. PURE.
+ * @param usable the labels the team can use, its own first
+ * @param grouped the group and name written
+ * @param grouped.group the group
+ * @param grouped.name the label's name
+ */
+const inGroupElsePlain = (usable: readonly FoundLabel[], { group, name }: GroupedName): FoundLabel | undefined =>
+  usable.find((label) => label.name === name && label.parent?.name === group) ?? usable.find((label) => label.name === name);
 
 /**
  * `text` read as a group and a name, split at the first `›`, else at the first `/`; null when it has neither, or a part is empty. PURE.
