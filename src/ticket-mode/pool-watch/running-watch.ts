@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { settleHereRuns } from "../check-here/settle.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { isSameRun as sameRun, missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
@@ -67,6 +68,7 @@ async function watchAfterRuns(context: PoolContext, status: ReadonlyMap<string, 
 export async function watchBoardRuns(context: PoolContext, listed: Listed): Promise<void> {
   if (context.store.get().publish?.phase === "running") await watchPublish(context, listed);
   if ((context.store.get().writers ?? []).some((run) => run.phase === "running")) await watchWriters(context, listed);
+  if (!listed.quick) settleHereRuns(context);
 }
 
 /**

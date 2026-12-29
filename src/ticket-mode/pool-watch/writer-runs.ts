@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify.ts";
+import { finishHereRun, HERE_DEFAULT_MINUTES } from "../check-here/settle.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { missedAgain, missedByLook, update, writerPlace } from "../pool/pool-state.ts";
@@ -154,6 +155,7 @@ async function settleWriterEnd(context: PoolContext, run: WriterRun, { seen, qui
 function finishWriterOutcome(context: PoolContext, run: WriterRun, place: RunPlace): void {
   if (context.finishing.has(run.id)) return;
   const outcomePath = join(place.dir, OUTCOME_FILE);
+  if (run.mode === "here") return void finishHereRun(context, run, outcomePath);
   void (isCheckRun(run.mode) ? finishCheckRun(context, run, readFileSync(outcomePath, "utf8")) : finishWriter(context, run, { place, text: readFileSync(outcomePath, "utf8") }));
 }
 
@@ -165,6 +167,7 @@ function finishWriterOutcome(context: PoolContext, run: WriterRun, place: RunPla
  * @param now the time now, in milliseconds
  */
 function writerOverdue(run: WriterRun, now: number): string | null {
+  if (run.mode === "here") return overLimit(run, now, (run.minutes ?? HERE_DEFAULT_MINUTES) * 60_000);
   if (isCheckRun(run.mode)) return checkRunOverdue(run, now);
   if (run.mode === "quick") return now - (run.startedAt ?? now) > WRITER_LIMIT_MS ? `it did not finish within ${WRITER_LIMIT_MS / 60_000} minutes` : null;
   if (run.waiting !== undefined) return now - run.waiting.since > WRITER_ANSWER_WAIT_MS ? `nobody answered its question for ${WRITER_ANSWER_WAIT_MS / HOUR_MS} hours` : null;
@@ -172,9 +175,11 @@ function writerOverdue(run: WriterRun, now: number): string | null {
 }
 
 function checkRunOverdue(run: WriterRun, now: number): string | null {
-  const limit = run.mode === "verify" ? VERIFIER_LIMIT_MS : MIGRATION_LIMIT_MS;
-  return now - (run.startedAt ?? now) > limit ? `it did not finish within ${limit / 60_000} minutes` : null;
+  return overLimit(run, now, run.mode === "verify" ? VERIFIER_LIMIT_MS : MIGRATION_LIMIT_MS);
 }
+
+/** Why `run` is over `limit` ms from its start at `now`, or null. PURE. */
+const overLimit = (run: WriterRun, now: number, limit: number): string | null => (now - (run.startedAt ?? now) > limit ? `it did not finish within ${limit / 60_000} minutes` : null);
 
 /**
  * The question a grill run's agent asked, from the file the stop hook writes beside its outcome, or the fixed line when the file says none it can read

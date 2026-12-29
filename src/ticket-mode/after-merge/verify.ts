@@ -34,8 +34,8 @@ export const MAX_BOARD_CHECK_RUNS = 2;
 /** The most checks one migration pass is given. */
 export const MIGRATION_BATCH = 10;
 
-/** The kinds of run the board starts for its checks: a writer run with one of these modes. */
-export const CHECK_RUN_MODES: readonly string[] = ["verify", "migrate"];
+/** The kinds of run the board starts for checks: a writer run with one of these modes. `here` runs a check for another ticket, asked by `check_here` (`check-here/`, HEY-580). */
+export const CHECK_RUN_MODES: readonly string[] = ["verify", "migrate", "here"];
 
 /**
  * Whether a writer run's mode is one of the board's check runs, which no person asked for and no page lists as a new-ticket request. PURE.

@@ -13,6 +13,7 @@ import { applyMigration, giveToAgent, isCheckRun, isWaitingOnCapability, MAX_BOA
 import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 import { isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
 import { openWorkTitles, sendToWork } from "../after-merge/work.ts";
+import { hereRunBrief } from "../check-here/brief.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "../dependency-updates/request.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -36,6 +37,7 @@ const BOARD_ASKS = "board";
  * @param directory the directory the run works in
  */
 export function checkRunBrief(context: PoolContext, run: WriterRun, directory: string): string {
+  if (run.mode === "here") return hereRunBrief(run, directory);
   const file = loadChecks(afterMergeChecksPath(context.settings.stateDir));
   const ids = run.checks ?? [];
   if (run.mode === "verify") return verifyRunBrief(file, ids[0], { directory, settings: context.settings });
@@ -152,7 +154,7 @@ const answered = (run: WriterRun, entries: readonly MigrationEntry[]): Migration
  * The unfinished check runs of the queue.
  * @param context the pool's context
  */
-const unfinishedCheckRuns = (context: PoolContext): WriterRun[] => (context.store.get().writers ?? []).filter((run) => isCheckRun(run.mode) && run.phase !== "finished");
+const unfinishedCheckRuns = (context: PoolContext): WriterRun[] => (context.store.get().writers ?? []).filter((run) => isCheckRun(run.mode) && run.mode !== "here" && run.phase !== "finished");
 
 /** The file with the verifier of check `id` recorded as `verifier`: the run queued for it and the tries so far, or no run (`run: null`) once the one it had ended with no result, so another may be given the check. PURE.
  * @param file the checks file

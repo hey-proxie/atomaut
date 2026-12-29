@@ -26,7 +26,7 @@ const MENU = paneFixture("resume-menu");
 const IDLE_PANE = paneFixture("idle");
 const OLD_PANE = "w9:p1";
 const STOPPED = "it stopped without writing an outcome";
-const KINDS: readonly Kind[] = ["quick", "grill", "verify", "migrate", "publish"];
+const KINDS: readonly Kind[] = ["quick", "grill", "verify", "migrate", "here", "publish"];
 const HOST_FILE = "/work/.agent-org/host.json";
 const BARE = { HOME: "/home/agent" };
 const NO_BUS = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
@@ -34,7 +34,7 @@ const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this re
   publish: { run: "Post these pull requests: {prs}, then write {dir}/published.json", connectors: ["^mcp__chat__send$"] } };
 
 /** What a run's `--name` starts with, by kind. */
-const NAMED: Record<Kind, string> = { quick: "writer", grill: "writer", verify: "verify", migrate: "migrate", publish: "publish" };
+const NAMED: Record<Kind, string> = { quick: "writer", grill: "writer", verify: "verify", migrate: "migrate", here: "here", publish: "publish" };
 
 /** The id of a run of `kind`: its digits are the workspace the fake herdr lists the run's agent in until it opens another. */
 const idOf = (kind: Kind): string => (kind === "publish" ? "p9" : "w9");
@@ -105,7 +105,7 @@ testEach("HEY-514: a run restored bare and idle with no outcome is started again
     assert.deepEqual([made.creates(), made.closes(), made.run().workspace, made.run().pane, made.run().phase, made.run().startedAt], [1, ["w9"], "w1", "w1:p1", "running", T0]);
     const [environment] = createdWith(made.herdr.calls);
     assert.equal(environment.DBUS_SESSION_BUS_ADDRESS, "disabled:");
-    assert.equal(environment.ATOMAUT_TICKET_HOST, kind === "verify" || kind === "migrate" ? HOST_FILE : undefined);
+    assert.equal(environment.ATOMAUT_TICKET_HOST, ["verify", "migrate", "here"].includes(kind) ? HOST_FILE : undefined);
     const [tail] = made.starts();
     assert.deepEqual(tail.slice(0, 3), [STARTED_AGAIN_PROMPT, "--resume", `session-${made.name}`]);
     for (const flag of ["--model", "--effort", "--settings", "--add-dir"]) assert.ok(tail.includes(flag), flag);

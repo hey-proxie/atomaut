@@ -290,7 +290,7 @@ function creatingFailure(drafts: readonly LegacyDraft[]) {
  * @param request the new-ticket request to queue
  * @param now the time it is queued
  */
-export function queueWriter(queue: Queue, request: Pick<WriterRun, "id" | "request" | "mode" | "placement" | "form" | "model" | "effort"> & Partial<Pick<WriterRun, "ticket" | "startedFrom" | "boardRecords" | "team" | "checks" | "queueAfter" | "retryOf" | "agent" | "capFree">>, now: number): Queue {
+export function queueWriter(queue: Queue, request: Pick<WriterRun, "id" | "request" | "mode" | "placement" | "form" | "model" | "effort"> & Partial<Pick<WriterRun, "ticket" | "startedFrom" | "boardRecords" | "team" | "checks" | "from" | "check" | "minutes" | "queueAfter" | "retryOf" | "agent" | "capFree">>, now: number): Queue {
   const open = (queue.writers ?? []).filter((run) => run.phase !== "finished" && !isCheckRun(run.mode)).length;
   if (!isCheckRun(request.mode) && open >= MAX_WRITER_RUNS) throw new Error(`${MAX_WRITER_RUNS} new-ticket requests are unfinished already: finish or stop one before you add another`);
   const run: WriterRun = { ...request, phase: "queued", queuedAt: now, tickets: [] };
@@ -298,13 +298,13 @@ export function queueWriter(queue: Queue, request: Pick<WriterRun, "id" | "reque
 }
 
 /**
- * The writer run that starts now: the first queued one, when a worker slot is free. A person's request waits for no Pause: they just asked for it. The board's own check runs (A11-302) and its retries of a failed request (A11-494) do wait for it. A check run or a retry also waits while the allowance is spent or the Claude login has expired.
+ * The writer run that starts now: the first queued one, when a worker slot is free. A person's request waits for no Pause: they just asked for it, a `check_here` (HEY-580) among them, which still waits for the allowance and the login. The board's own check runs (A11-302) and its retries of a failed request (A11-494) do wait for it. A check run or a retry also waits while the allowance is spent or the Claude login has expired.
  * @param queue the board's queue of runs
  * @param now the pool's clock, when it gives one
  */
 export function writerToStart(queue: Queue, now?: number): WriterRun | undefined {
   if (slotsHeld(queue) >= queue.max) return undefined;
-  return (queue.writers ?? []).find((run) => run.phase === "queued" && !((queue.paused || isAllowanceHolding(queue, now) || hasLoginHold(queue)) && (isCheckRun(run.mode) || run.retryOf !== undefined)));
+  return (queue.writers ?? []).find((run) => run.phase === "queued" && !(((queue.paused && run.mode !== "here") || isAllowanceHolding(queue, now) || hasLoginHold(queue)) && (isCheckRun(run.mode) || run.retryOf !== undefined)));
 }
 
 /**

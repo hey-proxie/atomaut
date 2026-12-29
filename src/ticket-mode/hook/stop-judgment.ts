@@ -20,7 +20,7 @@ import type { AllowedStop, LiveWork, ModeMark, PathReader, RoundStopCall, Workin
 import type { Judgment, OutcomeRead, StopAsk, StopIo, StopSubject } from "./stop-types.types.ts";
 
 /** The writer modes a `mode` mark may name, and so the modes a new-ticket run may be in. */
-const MARKED_MODES: ReadonlySet<unknown> = new Set(["grill", "verify", "migrate"]);
+const MARKED_MODES: ReadonlySet<unknown> = new Set(["grill", "verify", "migrate", "here"]);
 
 /** What a `working` outcome is refused with when the session has no live background work to wake it (A11-85). */
 export const NOTHING_WAKES = "nothing is running that will wake you; wait in the foreground or arm a Monitor on the process (its PID or its log)";
