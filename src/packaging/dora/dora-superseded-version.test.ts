@@ -11,14 +11,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { PromotionRecords, Readers, Release, Repository } from "../../dora/index.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { dora, measureRepository, renderDora, waitOf } from "../../readings/dora.ts";
-import type { Any } from "../index.types.ts";
 
 const NOW = Date.parse("2026-10-07T00:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
+const WIDGETS: Repository = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 
 /**
  * The line `release.yml`'s `promotion-record` job appends.
@@ -41,15 +41,15 @@ const WORLD = {
 };
 const OVERTAKEN = ["1.0.0", "1.9.0", "1.2.1"];
 
-const measure = (releases: unknown[], records: unknown, now = NOW) =>
-  measureRepository(WIDGETS as Any, readersOf(releases, records), { now: now }) as Any;
-function readersOf(releases: unknown[], records: unknown): Any {
+const measure = (releases: Release[], records: PromotionRecords, now = NOW) =>
+  measureRepository(WIDGETS, readersOf(releases, records), { now: now });
+function readersOf(releases: Release[], records: PromotionRecords): Readers {
   return { releases: () => releases, mergedPrs: () => [], regressions: () => [], range: () => null, promotions: () => records };
 }
 const atOf = (r: ReturnType<typeof release>) => ({ ...r, at: Date.parse(r.publishedAt) });
 
 test("(1) each version is classed by version order: overtaken ones superseded, the newer one waiting, the promoted one promoted", () => {
-  const states = Object.fromEntries(VERSIONS.map((v) => [v.id, waitOf({ release: atOf(v), records: WORLD as Any, now: NOW }).state]));
+  const states = Object.fromEntries(VERSIONS.map((v) => [v.id, waitOf({ release: atOf(v), records: WORLD, now: NOW }).state]));
   const overtaken = Object.keys(states).filter((id) => states[id] === "superseded");
   const waiting = Object.keys(states).filter((id) => states[id] === "unpromoted");
   assert.ok(overtaken.length > 0, "the fixture must hold an overtaken version");
@@ -67,7 +67,7 @@ test("(2) the median and max of the wait leave the overtaken versions out; the w
   assert.equal(promotionLeadTime.oldestUnpromotedMinutes, 48 * 60, "1.11.0 was published 2026-10-05T00:00Z and NOW is 2026-10-07T00:00Z");
   assert.equal(promotionLeadTime.medianMinutes, (60 + 48 * 60) / 2, "median of the promoted 60 minutes and the waiting 2880 minutes");
   assert.equal(promotionLeadTime.maxMinutes, 48 * 60, "a superseded 1.0.0 counted at its age would read 6 days here");
-  const printed = renderDora(dora({ repositories: [WIDGETS] as Any, readers: readersOf(VERSIONS, WORLD), now: NOW })).join("\n");
+  const printed = renderDora(dora({ repositories: [WIDGETS], readers: readersOf(VERSIONS, WORLD), now: NOW })).join("\n");
   assert.match(printed, /Lead time, next to latest .*: median 1d00h, max 2d00h over 5 versions, 1 UNPROMOTED \(counted at current age; oldest 2d00h\), 3 superseded/);
 });
 
