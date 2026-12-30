@@ -43,7 +43,7 @@ export async function startWith({ ctx: context, reviewer, url, state, kind }: St
   const { recordedBefore, earlierLook } = recordedStartOf(context, { url, head, kind, adopted });
   context.reviewerDropped.delete(dropped);
   rememberReviewers(context);
-  const started = adopted ? null : await startEndingEarlier({ ctx: context, reviewer, url, head, brief: kind.brief });
+  const started = adopted ? "adopted" : await startEndingEarlier({ ctx: context, reviewer, url, head, brief: kind.brief });
   return answerOfStart(context, { url, head, kind, started, recordedBefore, earlierLook });
 }
 
@@ -66,9 +66,9 @@ async function startSkipOf(context: PoolContext, url: string, state: ReviewState
 
 function answerOfStart(context: PoolContext, { url, head, kind, started, recordedBefore, earlierLook }: StartAnswerRequest): StartAnswer {
   const key = `${url}@${head}`;
-  const refusal = started !== null && "refusal" in started ? started.refusal : null;
+  const refusal = started !== "adopted" && "refusal" in started ? started.refusal : null;
   const counted = kind.counts && shouldCountStartRefusal(context, key, refusal);
-  if (started === null) {
+  if (started === "adopted") {
     if (counted) rememberReviewers(context);
     return { refusal: null, tookOver: null };
   }
