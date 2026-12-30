@@ -11,8 +11,11 @@ export type RunningCheck = Readonly<{ name: string; startedAt: number; detailsUr
 /** How far a running check has got (contract 5.15): `finishedAt` is when its newest step that was not skipped ended, in epoch milliseconds, or null when none has; `step` is the name of the step in progress, or null when none is. */
 export type CheckProgress = Readonly<{ finishedAt: number | null; step: string | null }>;
 
-/** GitHub's decision on a pull request's reviews: null is a branch that requires none. */
-export type ReviewDecision = "approved" | "changes-requested" | "review-required" | null;
+/** GitHub's decision on a pull request's reviews, where its branch requires one. */
+export type ReviewDecision = "approved" | "changes-requested" | "review-required";
+
+/** GitHub's own review decision on a pull request (contract 1.13): `approved`, `changes-requested`, `review-required`, or `null` when its branch requires no review. Left out when the host does not say, which is not the same as `null`. */
+type ReviewDecisionAnswer = Readonly<{ reviewDecision?: never }> | Readonly<{ reviewDecision: ReviewDecision | null }>;
 
 /**
  * One time the merge queue removed a pull request (contract 1.21): when (`at`, epoch milliseconds), the host's own `reason` (`failed_checks` for a failed `merge_group` run, and others such as a merge conflict or a manual removal), who removed it (`actor`, or null
@@ -63,11 +66,6 @@ export type PullFeedback = Readonly<{
   /** The branch it merges into, or null when GitHub does not say. */
   base: string | null;
   /**
-   * GitHub's own review decision on the pull request (contract 1.13): `approved`, `changes-requested`, `review-required`, or null when its branch requires no review. Absent when the host does not say, which is
-   * not the same as null.
-   */
-  reviewDecision?: ReviewDecision;
-  /**
    * What the newest review on the head commit that approves or requests changes says (contract 1.13), by every account but `self`, the reviewer's included (`approvedAtHead` leaves the accounts in `alsoIgnore` out):
    * `approved`, `changes-requested`, or `none` when no review takes a side on the head (contract 5.12; a host of 5.11 answers null, which core reads as `none`). Absent when the host does not say.
    */
@@ -98,4 +96,4 @@ export type PullFeedback = Readonly<{
   files: readonly string[];
   /** Whether `files` is all of them. Read a page of 100 at a time, up to {@link MAX_FILE_PAGES}: a list cut off there is not complete. */
   filesComplete: boolean;
-}>;
+}> & ReviewDecisionAnswer;
