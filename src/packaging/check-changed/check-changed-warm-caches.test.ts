@@ -1,7 +1,7 @@
 /**
  * What is seeded and published, over a stand-in for git's one answer; the runs that lint, typecheck and ask git are in `check-changed-warm-caches.e2e.test.ts`.
  *
- * A NEW WORKTREE STARTS FROM THE MAIN CLONE'S TYPECHECK AND LINT CACHES (HEY-298, `scripts/warm-caches.ts`).
+ * A NEW WORKTREE STARTS FROM THE MAIN CLONE'S TYPECHECK AND LINT CACHES (HEY-298, `scripts/check-changed/warm-caches.ts`).
  *
  * Each case is a clone in a temporary directory with a linked worktree of it. The lint cases use a rule that records every file it is asked to lint, so a result served from the cache is one
  * the rule never saw.
@@ -12,9 +12,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { main } from "../../../scripts/check-changed-program.ts";
-import { lintCacheFile, lintCacheKey } from "../../../scripts/lint-cache.ts";
-import { KEPT_LINT_SEEDS, publishCaches, seedCaches, standInGitCommonDirectory, TSC_CACHE } from "../../../scripts/warm-caches.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
+import { KEPT_LINT_SEEDS, publishCaches, seedCaches, standInGitCommonDirectory, TSC_CACHE } from "../../../scripts/check-changed/warm-caches.ts";
+import { lintCacheFile, lintCacheKey } from "../../../scripts/lint/lint-cache.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../work-gate/code-unit-order.ts";
 import type { CloneProject, PackageManifestScripts } from "./check-changed-warm-caches.types.ts";

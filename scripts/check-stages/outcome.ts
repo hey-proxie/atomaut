@@ -2,7 +2,7 @@
  * What a run of the stages came to: what failed, and the last line that says so.
  */
 
-import type { StagedRun } from "../check-stages.types.ts";
+import type { StagedRun } from "../check-changed/check-stages.types.ts";
 
 /** What a run that was told to end lists among what failed: it has not passed, whatever its stages say. */
 const ENDED = "ended by SIGTERM";

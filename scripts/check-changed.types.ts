@@ -1,10 +1,10 @@
 import type { treeOfWorkingCopy } from "../src/lib/test-runs/check-stamp.ts";
 import type { CheckedRun } from "../src/lib/test-runs/check-stamp.types.ts";
+import type { CheckPlan } from "./check-changed/check-plan.types.ts";
+import type { StagedRun } from "./check-changed/check-stages.types.ts";
 import type { planInChild } from "./check-changed/plan-child.ts";
 import type { executePlan } from "./check-changed/stages.ts";
-import type { CheckPlan } from "./check-plan.types.ts";
-import type { StagedRun } from "./check-stages.types.ts";
-import type { publishCaches,seedCaches } from "./warm-caches.ts";
+import type { publishCaches,seedCaches } from "./check-changed/warm-caches.ts";
 
 /** Where a run is recorded, when it is to be recorded, and the acts that stand for the real ones. */
 export interface RunOptions {

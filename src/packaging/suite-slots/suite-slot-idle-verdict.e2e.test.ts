@@ -72,9 +72,9 @@ await holdSuiteSlot({ label: "idle verdict", pollMs: 20, idleMs: ${IDLE_MS}, gra
 
 test("HEY-577: a check:changed ended idle prints what its test stage said, the unfinished file named, and fails", { timeout: 120_000, skip: needsProc() }, async () => {
   const root = checkout("");
-  const check = written(root, "check.mjs", `import { main } from "${moduleUrl("../../../scripts/check-changed-program.ts")}";
+  const check = written(root, "check.mjs", `import { main } from "${moduleUrl("../../../scripts/check-changed/check-changed-program.ts")}";
 import { stagesOf } from "${moduleUrl("../../../scripts/check-changed/stages.ts")}";
-import { runStages } from "${moduleUrl("../../../scripts/check-stages.ts")}";
+import { runStages } from "${moduleUrl("../../../scripts/check-changed/check-stages.ts")}";
 const plan = { base: "0".repeat(40), changed: [], lint: { kind: "files", files: [] }, tests: { kind: "fallback", fallbacks: [{ path: "package.json", why: "a case" }] }, suite: 3 };
 const tests = (root, planned) => stagesOf(root, planned).filter((stage) => stage.name === "tests").map(({ after, ...stage }) => stage);
 const nothing = () => {};

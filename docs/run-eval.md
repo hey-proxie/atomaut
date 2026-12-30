@@ -1,19 +1,19 @@
 # The worker eval (`run-eval`)
 
-The worker eval measures a change to the worker brief, the model or the effort before it merges. It replays merged tickets through a headless worker, offline, and scores what the worker made against what was merged. The reviewer has its own eval, `scripts/review-eval.ts`; this one is for the worker.
+The worker eval measures a change to the worker brief, the model or the effort before it merges. It replays merged tickets through a headless worker, offline, and scores what the worker made against what was merged. The reviewer has its own eval, `scripts/evals/review-eval.ts`; this one is for the worker.
 
 ```sh
-node scripts/run-eval.ts --set <name|path/to/set.json> [--only A11-1,A11-2] [--model opus] [--effort high] [--key <switch>=on|off] [--replace]
-node scripts/run-eval.ts compare --set <name|path/to/set.json> <A> <B>
+node scripts/evals/run-eval.ts --set <name|path/to/set.json> [--only A11-1,A11-2] [--model opus] [--effort high] [--key <switch>=on|off] [--replace]
+node scripts/evals/run-eval.ts compare --set <name|path/to/set.json> <A> <B>
 ```
 
 A set named without a path is read from `evals/sets/<name>.json`; the first is `first`. The model and effort default to the board's saved choice (`<stateDir>/tickets/choice.json`), so a run measures what the board would run today. The command prints the table and each ticket's throwaway folder. Every folder is kept, so you can read the worker's result, the brief, its diff and the review.
 
 ## Measuring a change
 
-1. On `main`, run the set: `node scripts/run-eval.ts --set first`.
+1. On `main`, run the set: `node scripts/evals/run-eval.ts --set first`.
 2. On your branch, with the change committed, run it again.
-3. Compare the two: `node scripts/run-eval.ts compare --set first <main's sha> <your sha>`.
+3. Compare the two: `node scripts/evals/run-eval.ts compare --set first <main's sha> <your sha>`.
 
 Each run is stored by its set and the sha of the checkout it ran from, at `<stateDir>/evals/<set>/<sha>.json`. A run already stored at that sha is refused before any ticket starts; `--replace` runs it again. A run from a checkout with uncommitted changes, untracked files included, is stored apart as `<sha>-dirty`, named so in a comparison (`compare --set first <sha>-dirty <sha>`), and marked "uncommitted changes". A run with `--only` is printed and not stored, since it is not the whole set.
 
@@ -37,23 +37,23 @@ The totals count only the tickets both runs have; the others are named under the
 A feature that ships off (the epic's M3 and F2) is measured by running the set with its key on and off at the same sha:
 
 ```sh
-node scripts/run-eval.ts --set first --key tickets.lessons=off
-node scripts/run-eval.ts --set first --key tickets.lessons=on
-node scripts/run-eval.ts compare --set first <sha>@tickets.lessons=off <sha>@tickets.lessons=on
+node scripts/evals/run-eval.ts --set first --key tickets.lessons=off
+node scripts/evals/run-eval.ts --set first --key tickets.lessons=on
+node scripts/evals/run-eval.ts compare --set first <sha>@tickets.lessons=off <sha>@tickets.lessons=on
 ```
 
 The key must be a switch of the host file (an entry marked `switch` in `src/ticket-mode/config-schema/config-schema/`) that the eval hands its worker, listed in `EVAL_SWITCHES` (`src/run-eval/worker.ts`); any other name is refused before a ticket starts. Today those are `tickets.drafts`, `tickets.localReview` (the pre-PR review, below) and `tickets.lessons`: a switch the eval does not carry into the worker's brief or settings would run a whole set and change nothing. With `tickets.lessons` on, the brief carries the lessons of the ticket's repository from the host's own lessons files (`<stateDir>/tickets/lessons/`), as the board's brief would; with it off, none. A host whose retro has never run has no lessons file, so on and off write the same brief: write the lessons first (the daily retro, or a person on the board's Lessons page), or the comparison measures nothing. A feature that ships off reads its key from the settings the eval reads (`readTicketSettings`), carries it into `HostBrief` so the brief the eval writes depends on it, and adds the key to `EVAL_SWITCHES` in the same pull request. The eval sets the key only in its own read of the host file: the file is not written, and the board does not see it. Each setting is stored apart, as `<sha>@<key>=on.json` and `<sha>@<key>=off.json`.
 
 ## The pre-PR review on and off (A11-440)
 
-`tickets.localReview` has the worker run the reviewer on its own diff before it opens a pull request. With it on, the eval's brief has step 5b, naming the stand-in `eval-review-local` where a board's brief names `atomaut ticket:review-local`. The stand-in runs `ticket:review-local`'s own logic (`scripts/eval-review-local.ts`): the same prompt, the same Codex reviewer, the same record beside the brief and the same exit codes. It also writes each review's Codex tokens to `record/local-review-tokens.log`. A review that never answered (the worker's command was killed) and a review whose tokens Codex did not report count as unknown, never as 0. The eval's `eval-pr-open` stand-in does not refuse a pull request that skipped the review, as `pr:open` would. The run's table shows the worker's tokens; the pre-PR reviews are kept per ticket as `localReviews` in the stored run.
+`tickets.localReview` has the worker run the reviewer on its own diff before it opens a pull request. With it on, the eval's brief has step 5b, naming the stand-in `eval-review-local` where a board's brief names `atomaut ticket:review-local`. The stand-in runs `ticket:review-local`'s own logic (`scripts/evals/eval-review-local.ts`): the same prompt, the same Codex reviewer, the same record beside the brief and the same exit codes. It also writes each review's Codex tokens to `record/local-review-tokens.log`. A review that never answered (the worker's command was killed) and a review whose tokens Codex did not report count as unknown, never as 0. The eval's `eval-pr-open` stand-in does not refuse a pull request that skipped the review, as `pr:open` would. The run's table shows the worker's tokens; the pre-PR reviews are kept per ticket as `localReviews` in the stored run.
 
 The epic's bar for turning the key on by default is a better first-pass reviewer verdict, for reviewer tokens no more than the feedback rounds it saves. `bar` reads the two runs at one sha and the board's outcome log, and runs nothing:
 
 ```sh
-node scripts/run-eval.ts --set first --key tickets.localReview=off
-node scripts/run-eval.ts --set first --key tickets.localReview=on
-node scripts/run-eval.ts bar --set first <sha>@tickets.localReview=off <sha>@tickets.localReview=on
+node scripts/evals/run-eval.ts --set first --key tickets.localReview=off
+node scripts/evals/run-eval.ts --set first --key tickets.localReview=on
+node scripts/evals/run-eval.ts bar --set first <sha>@tickets.localReview=off <sha>@tickets.localReview=on
 ```
 
 - **The first-pass verdict** is the eval's own verdict column: the convinced tickets among those both runs have. An unknown verdict counts as not convinced. Better means strictly more.
@@ -129,7 +129,7 @@ A step that fails is shown as an unknown (`?`) and its note gives the reason. It
 - **The code host:** `gh` is a stand-in that records `gh pr create` (its title and body go to `record/pull-request.md`, and it answers with an `eval.invalid` URL). It refuses every other call. The environment has no tokens and an empty `GH_CONFIG_DIR`, and the settings deny the host's own `gh` by its path.
 - **The tracker and the board:** the worker starts with no MCP server (`--strict-mcp-config`, and claude.ai's connectors off). `atomaut` is a stand-in that refuses, and the settings deny the host's own launcher by its path. Every `ATOMAUT_*` variable is dropped, and `ATOMAUT_HOST` names a file that does not exist. So atomaut code that the worker or its check runs (the clone's own `src/bin.ts`) refuses for want of a host file. It never falls back to `~/.atomaut/host.json` and the tracker key that file names.
 - **The board's serves:** `tailscale` is a stand-in, so a test the worker or the check runs cannot switch off the board's serves.
-- **The pre-PR review** (`tickets.localReview` on): `eval-review-local` is the one stand-in that runs atomaut code of the eval's own, not the worker's (`scripts/eval-review-local.ts`, from the eval's checkout). That code reads a host file as it loads, so the stand-in gives it the eval's own `ATOMAUT_HOST`, as the eval itself has. The worker can only start it, with `--base`. It refuses an unknown option, and refuses `--ticket-dir` or `--record` given a second time. Its reviewer is the eval's Codex reviewer, read-only, and sends the worker's diff to the Codex account, as the eval's own review of every ticket already does. The worker's environment still names no host file.
+- **The pre-PR review** (`tickets.localReview` on): `eval-review-local` is the one stand-in that runs atomaut code of the eval's own, not the worker's (`scripts/evals/eval-review-local.ts`, from the eval's checkout). That code reads a host file as it loads, so the stand-in gives it the eval's own `ATOMAUT_HOST`, as the eval itself has. The worker can only start it, with `--base`. It refuses an unknown option, and refuses `--ticket-dir` or `--record` given a second time. Its reviewer is the eval's Codex reviewer, read-only, and sends the worker's diff to the Codex account, as the eval's own review of every ticket already does. The worker's environment still names no host file.
 
 Every call a stand-in receives is written to `record/attempts.log`.
 
@@ -141,7 +141,7 @@ Evals run on the board's own Claude and Codex accounts: at most 10 tickets per s
 
 ### The measured cost of the first set
 
-One run, `node scripts/run-eval.ts --set first` from 30a8a5b59 (step 2 of A11-431), opus at effort medium, 2026-11-16 02:44–07:42 UTC on the board's host:
+One run, `node scripts/evals/run-eval.ts --set first` from 30a8a5b59 (step 2 of A11-431), opus at effort medium, 2026-11-16 02:44–07:42 UTC on the board's host:
 
 | ticket | tests | verdict | similarity | outside | tokens | wall |
 |---|---|---|---|---|---|---|

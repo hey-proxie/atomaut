@@ -8,7 +8,7 @@ import { existsSync, readFileSync, rmSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isGroupStopped } from "../../src/lib/processes/stop-child.ts";
-import { BOARD_KEY, boardHoldIn, CHECKOUT, memoryBaseIn,PASS_SETTLED, PASS_START, removeEmptyMemoryBase, throwaway } from "../loop-load-stand-ins.ts";
+import { BOARD_KEY, boardHoldIn, CHECKOUT, memoryBaseIn,PASS_SETTLED, PASS_START, removeEmptyMemoryBase, throwaway } from "../loop/loop-load-stand-ins.ts";
 import { followCaller } from "./follow-caller.ts";
 import type { SpawnedInstance, Starter, StartOptions, Stopper,StopperInput, Throwaway } from "./instance.types.ts";
 import { OutputTail } from "./output-tail.ts";

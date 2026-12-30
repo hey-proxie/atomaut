@@ -1,4 +1,4 @@
-import type { BenchGit } from "../../../scripts/plan-git.ts";
+import type { BenchGit } from "../../../scripts/check-changed/plan-git.ts";
 
 /**
  * A world the contract cases run in: `main` holds `base`, then a merge of `side` (which edits `a.ts`), then `tip`; `feature` leaves at `base` and commits `feature.ts`. The checkout is on `feature`, with `b.ts` edited, `gone.ts` deleted

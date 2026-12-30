@@ -6,7 +6,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
+import { changedSince, mergeBaseOf } from "../../../scripts/check-changed/check-plan-program.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 

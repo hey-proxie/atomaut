@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { main } from "./ui-asset-program.ts";
+import { main } from "./ui-asset/ui-asset-program.ts";
 
 try {
   main(process.argv.slice(2));

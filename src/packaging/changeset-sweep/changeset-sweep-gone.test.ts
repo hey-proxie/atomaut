@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { main, sweepProblems, sweptPaths } from "../../../scripts/changeset-sweep-gone-program.ts";
+import { main, sweepProblems, sweptPaths } from "../../../scripts/changeset-sweep-gone/changeset-sweep-gone-program.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 
 const acceptance = (swept: string) => `## What\n\nDeletes changesets.\n\n## Swept\n\n${swept}\n\n## Acceptance\n\n\`\`\`bash\nnode scripts/changeset-sweep-gone.ts --file=x\n\`\`\`\n`;

@@ -1,7 +1,7 @@
 /**
  * `npm run check:changed` DOES NOT RUN A TEST AGAIN WHILE NOTHING IT DEPENDS ON HAS CHANGED SINCE IT PASSED (HEY-47).
  *
- * A worker runs `check:changed` about nine times a session, and each run selects against the merge base, so every run repeated the whole branch's tests. `scripts/test-reuse.ts` keeps a record per checkout
+ * A worker runs `check:changed` about nine times a session, and each run selects against the merge base, so every run repeated the whole branch's tests. `scripts/check-changed/test-reuse.ts` keeps a record per checkout
  * and puts the paths changed since it to `selectTests` itself, so reuse has no second notion of what a test depends on. Each case holds a small repository in memory over a folder of files (the planner's child process is in
  * `check-changed-plan.e2e.test.ts`), runs the check with a stand-in for rstest that
  * says which files it was given and which of them fail, and names what ran and what was skipped:
@@ -17,13 +17,13 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { parseArguments } from "../../../scripts/check-changed/arguments.ts";
+import { changedSince, type CheckPlan, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-changed/check-plan-program.ts";
 import { describePlan } from "../../../scripts/check-changed/describe-plan.ts";
 import { readPlan } from "../../../scripts/check-changed/plan-child.ts";
+import { planReuse } from "../../../scripts/check-changed/plan-reuse.ts";
 import { suiteEnvironment } from "../../../scripts/check-changed/stages.ts";
-import { changedSince, type CheckPlan, mergeBaseOf, planChecksIn, planWithReuse, readTree, textsAt } from "../../../scripts/check-plan-program.ts";
-import { planReuse } from "../../../scripts/plan-reuse.ts";
+import { changedBetween, describeReuse, hashFiles, readRecord, readReport, RECORD_FORMAT, recordPathOf, reuseDirectory, runWithReuse, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/check-changed/test-reuse.ts";
 import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";
-import { changedBetween, describeReuse, hashFiles, readRecord, readReport, RECORD_FORMAT, recordPathOf, reuseDirectory, runWithReuse, SUMMARY_REPORT_ENV, writeRecord } from "../../../scripts/test-reuse.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -443,7 +443,7 @@ test("the reason a changed path makes the suite run names three paths and counts
 });
 
 test("the module that reuses passes is outside scripts/rstest/, so editing it does not run the whole suite", () => {
-  assert.equal(fallbackReasonFor("scripts/test-reuse.ts"), null);
+  assert.equal(fallbackReasonFor("scripts/check-changed/test-reuse.ts"), null);
 });
 
 test("--fresh is an argument, and the others are as they were", () => {

@@ -43,7 +43,7 @@ test("the table shows tests, verdict, similarity, files outside, tokens and wall
   ].join("\n"));
 });
 
-/** A sha the fakes run from: what `scripts/run-eval.ts` reads with `git rev-parse HEAD`. */
+/** A sha the fakes run from: what `scripts/evals/run-eval.ts` reads with `git rev-parse HEAD`. */
 const SHA = "0d450e9".padEnd(40, "0");
 const CLEAN = { sha: SHA, dirty: false };
 

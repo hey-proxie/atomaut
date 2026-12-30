@@ -14,13 +14,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - src/ticket-mode/request-threads/request-thread-load.test.ts
-      - scripts/loop-load.ts
-      - scripts/loop-load-program.ts
+      - scripts/loop/loop-load.ts
+      - scripts/loop/loop-load-program.ts
       - scripts/loop-load-program/**
-      - scripts/loop-load-stand-ins.ts
-      - scripts/loop-load-hold.ts
-      - scripts/loop-load-fetch.ts
-      - scripts/loop-load-quiet.ts
+      - scripts/loop/loop-load-stand-ins.ts
+      - scripts/loop/loop-load-hold.ts
+      - scripts/loop/loop-load-fetch.ts
+      - scripts/loop/loop-load-quiet.ts
       - src/ticket-mode/request-thread.ts
       - src/ticket-mode/board-thread.ts
       - src/ticket-mode/thread-messages.ts

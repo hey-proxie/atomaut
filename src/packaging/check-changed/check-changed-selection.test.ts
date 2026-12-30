@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { needsSlot, parseArguments } from "../../../scripts/check-changed/arguments.ts";
+import { changedSince, mergeBaseOf } from "../../../scripts/check-changed/check-plan-program.ts";
 import { describePlan } from "../../../scripts/check-changed/describe-plan.ts";
+import type { PlanGit } from "../../../scripts/check-changed/plan-git.ts";
 import { spawnLimitEnvironment, suiteEnvironment } from "../../../scripts/check-changed/stages.ts";
-import { changedSince, mergeBaseOf } from "../../../scripts/check-plan-program.ts";
-import type { PlanGit } from "../../../scripts/plan-git.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 import rstestConfig from "../../../scripts/rstest/rstest.config.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, selectTests, SUITE_TEST_FILES, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";
@@ -475,8 +475,8 @@ const loadingTypeScript = (entry: string): string[] => [...closureOf(entry)].fil
 
 test("the process that waits for the tests loads no TypeScript and not the planner, which does (HEY-389)", () => {
   assert.deepEqual(loadingTypeScript("scripts/check-changed.ts"), []);
-  assert.equal(closureOf("scripts/check-changed.ts").has("scripts/check-plan-program.ts"), false);
-  assert.notDeepEqual(loadingTypeScript("scripts/check-plan.ts"), [], "the same walk from the planner finds TypeScript");
+  assert.equal(closureOf("scripts/check-changed.ts").has("scripts/check-changed/check-plan-program.ts"), false);
+  assert.notDeepEqual(loadingTypeScript("scripts/check-changed/check-plan.ts"), [], "the same walk from the planner finds TypeScript");
 });
 
 test("a named base is the one the merge base is taken with, though the default branch would answer", () => {

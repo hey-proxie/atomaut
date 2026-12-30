@@ -1,4 +1,4 @@
 #!/usr/bin/env node
-import { main } from "./lint-program.ts";
+import { main } from "./lint/lint-program.ts";
 
 process.exit(await main(process.argv.slice(2)));

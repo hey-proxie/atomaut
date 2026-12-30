@@ -5,7 +5,7 @@
 import { HOLD_MS } from "../../src/ticket-mode/instance-health/health-figures.ts";
 import type { RequestHealthView } from "../../src/ticket-mode/instance-health/health-route.types.ts";
 import type { LoopReading } from "../../src/ticket-mode/instance-health/loop-delay.types.ts";
-import { GH_SECONDS, HERDR_SECONDS, SWEEP_MS } from "../loop-load-stand-ins.ts";
+import { GH_SECONDS, HERDR_SECONDS, SWEEP_MS } from "../loop/loop-load-stand-ins.ts";
 import { READS_FOR_MS,ROUNDS } from "./reads.ts";
 import type { Health, RouteTimes } from "./reads.types.ts";
 import type { Result } from "./report.types.ts";

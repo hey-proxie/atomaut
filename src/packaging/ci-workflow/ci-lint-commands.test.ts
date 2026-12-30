@@ -11,10 +11,10 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import type { CheckPlan } from "../../../scripts/check-changed/check-plan.types.ts";
 import { stagesOf } from "../../../scripts/check-changed/stages.ts";
-import type { CheckPlan } from "../../../scripts/check-plan.types.ts";
-import { eslintArguments, eslintEntryOf } from "../../../scripts/lint-cache.ts";
-import { TYPED_LINT_CONFIG, typedLintCommand } from "../../../scripts/typed-lint.ts";
+import { eslintArguments, eslintEntryOf } from "../../../scripts/lint/lint-cache.ts";
+import { TYPED_LINT_CONFIG, typedLintCommand } from "../../../scripts/lint/typed-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Pins, Step, Workflow } from "./ci-lint-job.types.ts";
 

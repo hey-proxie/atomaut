@@ -6,10 +6,10 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
+import { mergeBaseOf, planWithReuse, readTree } from "../../../scripts/check-changed/check-plan-program.ts";
 import { planInChild } from "../../../scripts/check-changed/plan-child.ts";
-import { main } from "../../../scripts/check-changed-program.ts";
-import { mergeBaseOf, planWithReuse, readTree } from "../../../scripts/check-plan-program.ts";
-import { hashFiles, RECORD_FORMAT, writeRecord } from "../../../scripts/test-reuse.ts";
+import { hashFiles, RECORD_FORMAT, writeRecord } from "../../../scripts/check-changed/test-reuse.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";

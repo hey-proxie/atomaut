@@ -1,9 +1,9 @@
-/** HEY-446: `scripts/host-use.ts` prints what a host's leases and live runs hold beside what it uses */
+/** HEY-446: `scripts/trials/host-use.ts` prints what a host's leases and live runs hold beside what it uses */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { HostUseSeams } from "../../../scripts/host-use.types.ts";
-import { entry } from "../../../scripts/host-use-program.ts";
+import type { HostUseSeams } from "../../../scripts/trials/host-use.types.ts";
+import { entry } from "../../../scripts/trials/host-use-program.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { BudgetAnswer } from "./index.types.ts";
 

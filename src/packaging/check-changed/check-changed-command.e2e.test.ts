@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { main } from "../../../scripts/check-changed-program.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
 import { CHECK_LOG } from "../../../scripts/check-stages/run-record.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";

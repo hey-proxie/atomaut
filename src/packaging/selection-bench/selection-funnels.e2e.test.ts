@@ -1,7 +1,7 @@
 /**
  * THE FUNNELS THAT PUT THE CORE IN EVERY TEST'S CLOSURE STAY CUT (HEY-154). `check:changed` selects every test that imports a changed file at any depth, so one import from a module that
  * a thousand tests load into a module that loads most of the core makes a change to any of that core select a thousand tests. The median share of the suite a merged pull request selects
- * was 65% before these cuts (`node scripts/selection-bench.ts --merges 40`), and these are the edges that did it:
+ * was 65% before these cuts (`node scripts/check-changed/selection-bench.ts --merges 40`), and these are the edges that did it:
  *
  * - `src/plugins/active.ts` and `src/plugins/fakes/dependencies.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
  *   and a test's fake hands none.

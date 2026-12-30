@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";
+import { LINT_TARGETS } from "../../../scripts/lint/lint-cache.ts";
 import type { Job, Pins, UiPackage, Workflow, WorkspaceFile, WorkspaceOptions } from "./ci-ui-job.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
