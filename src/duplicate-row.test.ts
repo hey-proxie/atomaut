@@ -16,7 +16,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { freshState } from "./routes/triage-provider.ts";
-import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
+import { withFiledBy } from "./row-file/issue-body-and-region-checks/filing-arguments.ts";
 
 afterEach(() => forgetActivation());
 

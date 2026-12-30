@@ -10,7 +10,9 @@ import { afterEach, test } from "node:test";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { acceptanceShapeRefusal, directoryRegionWarning, fileRefusalReason, openCheckTranscriptRefusal } from "../../row-file/issue-body-and-region-checks.ts";
+import { acceptanceShapeRefusal, fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { directoryRegionWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
+import { openCheckTranscriptRefusal } from "../../row-file/issue-body-and-region-checks/open-check-transcript.ts";
 import { COMPLETE_BODY } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

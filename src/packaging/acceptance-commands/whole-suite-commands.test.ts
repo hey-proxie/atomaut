@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { acceptanceReport, classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure/body-sections-report.ts";
+import { classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure/command-line-checks.ts";
 import { SUITE_SCRIPTS } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { runsTheWholeSuite, suiteScriptsFor, suiteTestFiles } from "../../acceptance-commands/suite-and-checkout-commands/suite-test-file-population.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
