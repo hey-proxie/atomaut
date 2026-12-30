@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { buttonData } from "../answers.ts";
-import { actionData } from "../inbound.ts";
+import { actionData } from "../inbound/button-data.ts";
 import { ASK_REF, assertAlreadyAnswered, fixtureOrders, harness, harnessFailingOn, openRow, press, REMINDER_REF, reply, REPO, ROW } from "./answers-fixture.test.support.ts";
 import type { RowChange } from "./no-longer-asking.types.ts";
 

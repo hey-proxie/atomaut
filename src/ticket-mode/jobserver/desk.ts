@@ -29,7 +29,7 @@ import { budgetFor, gigabytes, neverFits, tokensFor, waitReason } from "./budget
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
 import type { DeskSeams, Judging, LeaseFigure, LeaseTest, Pending, Reply, Reservation, SuiteCall, Waiter } from "./desk.types.ts";
-import { isLapsed } from "./desk-lapsed.ts";
+import { isFoundAlive, isLapsed } from "./desk-lapsed.ts";
 import { heldLease, leaseOf, madeAgain } from "./desk-leases.ts";
 import type { Maker } from "./desk-leases.types.ts";
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
@@ -350,9 +350,9 @@ export class Desk {
     return learntWanted(this.#seams.peaks(), waiter, { wanted, sample: look.sample });
   }
 
-  /** A lease made again for the elastic holder that `ask` names, which a restarted board holds none for, on the ledger; null when that process is gone. */
+  /** A lease made again for the elastic holder that `ask` names, which a restarted board holds none for, on the ledger; null when that process is gone, or was not found in its sandbox: nothing would ever end that lease. */
   #takenBackOn(ask: ShareAsk): Lease | null {
-    if (!this.#seams.isAlive(ask.pid)) return null;
+    if (!isFoundAlive(this.#seams, ask.pid)) return null;
     const lease = madeAgain(this.#maker(), ask);
     this.#add(lease);
     return lease;

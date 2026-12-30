@@ -8,8 +8,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
+import { EXIT } from "./listen/exit-codes.ts";
 import type { Result, Site } from "./listen-exit-codes.types.ts";
-import { acquireLock, EXIT, main, stateDirectory } from "./listen-program.ts";
+import { acquireLock, main, stateDirectory } from "./listen-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "listen-launchd-exit-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

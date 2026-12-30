@@ -37,7 +37,7 @@ const BRIEF_CALL = /\bbriefChairmanOnPull\(/;
 
 /** Each site that still matches, by file, with why it stays. */
 const KNOWN: Record<string, string> = {
-  "src/messaging/core.ts": "refuses an announcement that asks something: a refusal, not a hand-off (docs/human-waits.md, section E), and not one of A11-499's sites",
+  "src/messaging/core/refusals.ts": "refuses an announcement that asks something: a refusal, not a hand-off (docs/human-waits.md, section E), and not one of A11-499's sites",
 };
 
 const isComment = (line: string): boolean => /^\s*(\/\/|\/\*|\*)/.test(line);

@@ -67,8 +67,8 @@ export const learntKey = (command: string): string => `${LEARNT_PREFIX}${command
 /** The most commands whose peaks are kept by what they are. */
 export const COMMANDS_KEPT = 300;
 
-/** `peaks` with `peak` added under `key`, the oldest dropped past {@link PEAKS_KEPT}, and past {@link COMMANDS_KEPT} the command whose newest is oldest. PURE. */
-export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => newestCommands({ ...peaks, [key]: [...(peaks[key] ?? []), peak].slice(-PEAKS_KEPT) });
+/** `peaks` with `peak` added under `key`, the oldest dropped past {@link PEAKS_KEPT}, and past {@link COMMANDS_KEPT} the command whose newest is oldest. One of 0 bytes is a reading of the wrong process (HEY-610) and is not added. PURE. */
+export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => (peak.memoryBytes === 0 ? peaks : newestCommands({ ...peaks, [key]: [...(peaks[key] ?? []), peak].slice(-PEAKS_KEPT) }));
 
 /** `peaks` with no more than {@link COMMANDS_KEPT} {@link learntKey}s, those measured last. PURE. */
 function newestCommands(peaks: Peaks): Peaks {
@@ -138,8 +138,8 @@ function peaksIn(file: Record<string, unknown>): Peaks {
   return Object.fromEntries(kept.filter(([, peaks]) => peaks.length > 0));
 }
 
-/** Whether `value` is a peak. PURE. */
-const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs)) && (value.busiest === undefined || isBusiest(value.busiest));
+/** Whether `value` is a peak: one of 0 bytes is none (HEY-610). PURE. */
+const isPeak = (value: unknown): value is Peak => isRecord(value) && value.memoryBytes !== 0 && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs)) && (value.busiest === undefined || isBusiest(value.busiest));
 
 /** Whether `value` is the record of a busiest stretch. PURE. */
 const isBusiest = (value: unknown): value is Busiest => isRecord(value) && Number.isFinite(value.cores) && Number.isFinite(value.of) && (value.of as number) > 0;

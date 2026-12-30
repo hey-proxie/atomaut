@@ -16,6 +16,8 @@ export const WIDE_LEAST_WORKERS = 4;
 export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
 /** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
 export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
+/** The pid namespace the pid of {@link RUN_ENV} is in, for a command that has one of its own (HEY-610). */
+export const RUN_NAMESPACE_ENV = "ATOMAUT_BUDGET_PID_NAMESPACE";
 /** What `budget share` reads of the elastic lease its command runs under (HEY-291): JSON that only it reads. */
 export const SHARE_ENV = "ATOMAUT_BUDGET_SHARE";
 
