@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { shapeOf } from "../../../monitoring/own-journal/rules.ts";
 import { boardLogOf } from "../../board-log/board-log-capture.ts";
-import { resumeRun } from "../../pool-resume/pool-resume.ts";
+import { resumeRun } from "../../pool-resume/pool-resume/send-resume.ts";
 import { followTicketTexts } from "../../pool-ticket-text/pool-ticket-text.ts";
 import { pauseRunForHold } from "../../pool-watch/run-hold.ts";
 import { promptBackgroundGone, wakeWorker } from "../../pool-watch/run-wake.ts";
