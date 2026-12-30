@@ -8,7 +8,7 @@ import { labFetchPathReason } from "../acceptance-commands/suite-and-checkout-co
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
 import { builtInCheckoutOf } from "../project/built-in-checkout.ts";
-import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/template-fields-rule.ts";
+import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/eligibility/template-fields-rule.ts";
 import type { FileRefusalOptions } from "./issue-body-and-region-checks.types.ts";
 import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
 import { bareKeyedRegionReason, regionRefusalReason } from "./issue-body-and-region-checks/region-repository-refusals.ts";

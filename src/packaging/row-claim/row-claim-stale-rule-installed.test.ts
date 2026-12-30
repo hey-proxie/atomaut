@@ -38,8 +38,8 @@ async function guardInstalled(directory: string = PNPM_DIR) {
     "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
     ...Object.fromEntries(BLANKING_PARTS.map((part) => [`src/lib/blank-comments/${part}.js`, built(`src/lib/blank-comments/${part}.ts`)])),
     "src/lib/versions/release-tag.js": built("src/lib/versions/release-tag.ts"),
-    "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
-    "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };
+    "src/row-claim/held-row/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
+    "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/held-row/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };
   for (const [relativePath, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, directory, relativePath)), { recursive: true });
     writeFileSync(join(root, directory, relativePath), text);
@@ -49,7 +49,7 @@ async function guardInstalled(directory: string = PNPM_DIR) {
   return { root, guard, installedCopy };
 }
 
-const RULE = "src/row-claim/own-pr-health-rule.ts";
+const RULE = "src/row-claim/held-row/own-pr-health-rule.ts";
 
 test("#3188: the installed layout names the install and never answers 'matches no tracked file'", async () => {
   const { guard, installedCopy } = await guardInstalled();
@@ -74,7 +74,7 @@ test("#3188: POSITIVE CONTROL -- an installed pin BEHIND main on a rule file is 
   assert.ok(reason, "a pin behind main on a rule module must not produce a verdict");
   assert.match(reason, /INSTALLED COPY OF THE RULE/);
   assert.match(reason, new RegExp(SHA.slice(0, 12)));
-  assert.match(reason, /src\/row-claim\/own-pr-health-rule\.ts/, "naming what moved");
+  assert.match(reason, /src\/row-claim\/held-row\/own-pr-health-rule\.ts/, "naming what moved");
   assert.doesNotMatch(reason, /dora\.ts/, "and only the rule files, not everything main changed");
 });
 

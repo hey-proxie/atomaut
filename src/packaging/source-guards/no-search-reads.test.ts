@@ -17,7 +17,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule/region-reads.ts";
+import { lookupClaimedRegions } from "../../row-claim/overlap/file-overlap-rule/region-reads.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program/closed-rows.ts";
 import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 
@@ -93,7 +93,7 @@ const COVERED = [
 ];
 
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
-  assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
+  assert.ok(COVERED.includes("row-claim/overlap/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
   assert.ok(["queue/ready-label-audit.ts", "work-gate/vocabulary.ts", "readings/dora/scope-measures.ts"].every((file) => COVERED.includes(file)), "and the files of `work-gate/` (#5050)");
   for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);

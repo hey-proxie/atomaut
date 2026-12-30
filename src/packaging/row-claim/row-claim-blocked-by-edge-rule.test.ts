@@ -8,7 +8,7 @@ import { present } from "../../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { blockedByEdgeReason, lookupBlockedByEdge } from "../../row-claim/blocked-by-edge-rule.ts";
+import { blockedByEdgeReason, lookupBlockedByEdge } from "../../row-claim/eligibility/blocked-by-edge-rule.ts";
 
 test("#1886's own acceptance shape: an open blockedBy edge refuses, naming the blocking issue(s)", () => {
   const row = { blockedBy: { nodes: [{ number: 1878, state: "OPEN" }, { number: 1883, state: "OPEN" }] } };

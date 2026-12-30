@@ -14,7 +14,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { REPO } from "../project/project-identity.ts";
 import { checkBody, EXIT_NOTHING_SENT, main, standingAgainstRegion } from "../pulls/pr-open.ts";
-import { fileOverlapReason } from "../row-claim/file-overlap-rule.ts";
+import { fileOverlapReason } from "../row-claim/overlap/file-overlap-rule.ts";
 import { acceptanceFileForBranch, BODY_EXEMPT_AUTHORS, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
 import type { CiReportOptions, GitSeam, MainWithOptions } from "./acceptance-file.types.ts";
 

@@ -6,7 +6,7 @@ import { declareWalkScope } from "../../lib/walk-scope.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";
+import { waitingLanguageWarning } from "../../row-claim/eligibility/waiting-language-rule.ts";
 
 /**
  * This guard reads only `packages/agent-org`, so a diff that cannot reach it need not run this file.

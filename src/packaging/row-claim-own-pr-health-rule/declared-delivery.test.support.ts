@@ -1,6 +1,6 @@
 /** The fixtures the tests of `declared-delivery.test.ts` share with the tests moved out of it. */
 
-import { lookupHeldRows } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
+import { lookupHeldRows } from "../../row-claim/held-row/own-pr-health-rule/held-row-facts.ts";
 import type { CrossReference, FleetOptions } from "./declared-delivery.types.ts";
 import { dependenciesOf,fakeWorld, heldRow, pullOf } from "./own-pr-health-fixture.ts";
 

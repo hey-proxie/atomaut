@@ -1,6 +1,6 @@
 /**
  * Two pull requests editing different lines of a manifest merge cleanly, and two editing the same line conflict, where the merge queue says so.
- * The host file must be set before `../../row-claim/file-overlap-rule.ts` is imported, so that module is imported dynamically after `ATOMAUT_HOST` is set.
+ * The host file must be set before `../../row-claim/overlap/file-overlap-rule.ts` is imported, so that module is imported dynamically after `ATOMAUT_HOST` is set.
  */
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 process.chdir(PROJECT);
 
-const { fileOverlapReason, claimedRegionOverlapReason } = await import("../../row-claim/file-overlap-rule.ts");
+const { fileOverlapReason, claimedRegionOverlapReason } = await import("../../row-claim/overlap/file-overlap-rule.ts");
 
 /**
  * An open pull request of the first repository, with the complete list of its files.

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { refreshAlertRules } from "../../monitoring/alert-rules/refresh-alert-rules.ts";
 import { refreshDashboards } from "../../monitoring/project-dashboards/refresh-dashboards.ts";
-import { refreshDoor } from "../../monitoring/read-door/install-door.ts";
+import { refreshDoor } from "../../monitoring/read-door/install/install-door.ts";
 import { refreshReleaseScript, refreshRules } from "../../monitoring/refresh.ts";
 import { refreshStoreSettings } from "../../monitoring/store-settings/store-settings.ts";
 import { hostIdentityInstall } from "../gh-wrapper-and-notes/identity-install.ts";

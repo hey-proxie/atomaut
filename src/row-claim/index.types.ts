@@ -1,5 +1,5 @@
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import type { ReviewSide } from "./review-dispute-reading.types.ts";
+import type { ReviewSide } from "./held-row/review-dispute-reading.types.ts";
 
 /** The trackers a project declares, as a claim reads them. */
 export type TrackerDeclaration = { tracker: readonly Tracker[]; };

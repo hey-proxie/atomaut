@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { inBuildReason, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
-import { lookupHeldRows } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
-import { lookupOpenPrReviewHealth } from "../../row-claim/own-pr-health-rule/review-health.ts";
+import { inBuildReason, unansweredRefusal } from "../../row-claim/held-row/own-pr-health-rule.ts";
+import { lookupHeldRows } from "../../row-claim/held-row/own-pr-health-rule/held-row-facts.ts";
+import { lookupOpenPrReviewHealth } from "../../row-claim/held-row/own-pr-health-rule/review-health.ts";
 import { dependenciesOf, fakeWorld, HELD_BODY,heldRow, proposedRow, REFUSED_HEAD, refusedPr } from "./own-pr-health-fixture.ts";
 import { NODE_LIMIT,reviewWorld } from "./review-refusal.test.support.ts";
 import type { ReviewedPull } from "./review-refusal.types.ts";
