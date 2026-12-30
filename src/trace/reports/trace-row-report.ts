@@ -1,7 +1,8 @@
 /**
  * The text of the row report: one line per event, the GitHub and turn details, the totals per actor, and the footer that says what was read and from when.
  */
-import type { DeferralsReport, IngestReport } from "../ingest/store-ingest.types.ts";
+import type { IngestReport } from "../ingest/store-ingest.types.ts";
+import type { DeferralsReport } from "../ingest/store-ingest/deferral-logs.types.ts";
 import { countHeldCall, emptyCallTotals, ghCallLines, ghIngestLines } from "../shell-commands/gh-calls.ts";
 import { DEFINITIONS, type Tokens, type TraceEvent } from "../store.ts";
 import { repriceEvents } from "../store/spend/reprice.ts";
