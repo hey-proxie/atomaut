@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { declaredEvents, stillStuck, STUCK_AFTER, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
-import type { DeclaredEvents, PackageDependencies, WorkflowSetup } from "./detect.types.ts";
+import type { DeclaredEvents, DeclaredIn, PackageDependencies, WorkflowSetup } from "./detect.types.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-12-04T18:29:00.000Z");
@@ -22,7 +22,7 @@ const ciWorkflowRun = (runId: number, minutes: number, conclusion: string) => ({
 
 const autoArmRun = (runId: number, minutes: number) => ({ ...run(runId, minutes, "startup_failure"), workflow: ".github/workflows/auto-arm.yml", name: "auto-arm" });
 
-const declaredAs = (entry: ReadonlySet<string> | "missing" | null): DeclaredEvents => new Map([[WORKFLOW, entry]]);
+const declaredAs = (entry: DeclaredIn): DeclaredEvents => new Map([[WORKFLOW, entry]]);
 
 test("A11-534: three startup_failure runs of one workflow are one stuck workflow, naming it, its event, the oldest of the three as the first failing run, and the streak", () => {
   assert.equal(STUCK_AFTER, 3);
@@ -119,15 +119,15 @@ test("A11-605: declaredEvents answers null for text that does not parse, and for
 
 test("A11-605: withoutUndeclared drops a stuck trigger whose file is missing or whose `on:` lacks its event, and keeps one whose file declares it", () => {
   const [stuck] = stuckWorkflows(THREE_FAILED);
-  const keptBy = (entry: ReadonlySet<string> | "missing" | null) => withoutUndeclared([stuck], declaredAs(entry));
+  const keptBy = (entry: DeclaredIn) => withoutUndeclared([stuck], declaredAs(entry));
   assert.deepEqual(keptBy("missing"), []);
   assert.deepEqual(keptBy(new Set(["workflow_run"])), []);
   assert.deepEqual(keptBy(new Set(["pull_request_target", "workflow_run"])), [stuck]);
 });
 
-test("A11-605: withoutUndeclared keeps a stuck trigger it could not tell about: a null entry, or no entry at all, and a file other than its own does not drop it", () => {
+test("A11-605: withoutUndeclared keeps a stuck trigger it could not tell about: an unreadable entry, or no entry at all, and a file other than its own does not drop it", () => {
   const [stuck] = stuckWorkflows(THREE_FAILED);
-  assert.deepEqual(withoutUndeclared([stuck], new Map([[WORKFLOW, null]])), [stuck]);
+  assert.deepEqual(withoutUndeclared([stuck], new Map([[WORKFLOW, { unreadable: "the read failed" }]])), [stuck]);
   assert.deepEqual(withoutUndeclared([stuck], new Map()), [stuck]);
   assert.deepEqual(withoutUndeclared([stuck], new Map([[".github/workflows/ci.yml", "missing"]])), [stuck]);
 });

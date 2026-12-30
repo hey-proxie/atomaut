@@ -6,6 +6,7 @@
  */
 import { parse } from "yaml";
 
+import { isUnreadable } from "../../lib/unreadable.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import type { DeclaredEvents, StuckWorkflow, WorkflowTrigger } from "./detect.types.ts";
 
@@ -46,14 +47,14 @@ export function stuckWorkflows(runs: readonly WorkflowRunBrief[], atLeast: numbe
 
 /**
  * The stuck triggers that remain once each is checked against its workflow file as it is on the default branch (`declared`). A trigger whose file is `"missing"`, or whose `on:` lacks its event, can never create another run, so no run
- * that started will ever clear it: it is dropped. A trigger whose file declares its event, or that `declared` has null or no entry for (could not tell), is kept: a detector that cleared on "could not tell" would hide the incident it exists for. PURE.
+ * that started will ever clear it: it is dropped. A trigger whose file declares its event, or that `declared` has an unreadable or no entry for (could not tell), is kept: a detector that cleared on "could not tell" would hide the incident it exists for. PURE.
  * @param stuck the stuck triggers to check, each by its workflow path and its event
  * @param declared what each workflow file declares, by path
  */
 export function withoutUndeclared(stuck: readonly StuckWorkflow[], declared: DeclaredEvents): StuckWorkflow[] {
   return stuck.filter(({ workflow, event }) => {
     const entry = declared.get(workflow);
-    return entry === undefined || entry === null || (entry !== "missing" && entry.has(event));
+    return entry === undefined || isUnreadable(entry) || (entry !== "missing" && entry.has(event));
   });
 }
 

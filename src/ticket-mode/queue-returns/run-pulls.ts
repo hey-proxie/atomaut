@@ -3,6 +3,7 @@
  * The merge queue's newest removal of a run's pull request, looked at before the queue's machine counts it (HEY-545): one for jobs GitHub could not start is answered here, put back with no round and no rerun, and a second time only named.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { timeOf } from "../../lib/values/time-of.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
@@ -35,7 +36,7 @@ function removalToJudge(pull: RunPull): RunRemoval | null {
 async function isLeftToMachine(context: PoolContext, { url, head, queue, removal }: RunRemoval): Promise<boolean> {
   if (queue.queued !== true) return false;
   const kept = await keptReturn(context, url, head);
-  return kept?.entry?.at !== removal.at;
+  return isUnreadable(kept) || kept.entry?.at !== removal.at;
 }
 
 /** Judge the removal of `found` on `context`, and answer it when GitHub could not start its jobs. */

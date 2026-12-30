@@ -117,7 +117,7 @@ export class HandOffs {
     if (held !== null) return failure(act, held);
     const named = await namedBy(this.ctx.source, handOffLine(act.read.url, act.found.head));
     if (named === "unknown") return "unknown";
-    return named === null ? this.file(act) : this.keep(act, named);
+    return named === "none" ? this.file(act) : this.keep(act, named);
   }
 
   /** Why the board may not file a ticket now, as the start of a card's act, null when it may, or unknown (said) when its own filing records cannot be read. */
@@ -203,20 +203,20 @@ export class HandOffs {
 const failure = (act: Act, words: string): HandOffAnswer => ({ failed: { words, conflictSince: act.found.kind === "conflict" ? act.since : null } });
 
 /**
- * The key of an open ticket of `source` that names `line`, null when none does and the tracker has nothing to search with, or unknown when it cannot be asked.
+ * The key of an open ticket of `source` that names `line`, none when none does and the tracker has nothing to search with, or unknown when it cannot be asked.
  * @param source the tracker
  * @param line the hand-off line
  */
 async function namedBy(source: TicketSource, line: string): Promise<Named> {
-  if (!hasFeatures(source, "search")) return null;
+  if (!hasFeatures(source, "search")) return "none";
   return searchFor(source, line);
 }
 
-/** The key of an open ticket of `source` that names `line` as a whole, null when none does, or unknown (said) when the tracker cannot be searched: nothing is filed then, and the next sweep asks again. */
+/** The key of an open ticket of `source` that names `line` as a whole, none when none does, or unknown (said) when the tracker cannot be searched: nothing is filed then, and the next sweep asks again. */
 async function searchFor(source: Offering<TicketSource, "search">, line: string): Promise<Named> {
   try {
     const found = await source.search(line);
-    return found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line))?.key ?? null;
+    return found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line))?.key ?? "none";
   } catch (error) {
     log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(error)}`);
     return "unknown";

@@ -123,7 +123,7 @@ export function gitReason(error: unknown): string {
  * @param checkout.head the head the tree is at
  * @param unlinked what the dependency step answered
  */
-export function linkedCheckout({ pr, path, head }: CheckoutRequest, unlinked: LinkResult): CheckoutAnswer {
+export function linkedCheckout({ pr, path, head }: CheckoutRequest, unlinked: LinkResult | null): CheckoutAnswer {
   if (typeof unlinked === "string") return { refusal: `${DEPENDENCIES_REFUSAL_PREFIX} for PR #${pr} at ${path} (${unlinked})` };
   return unlinked === null ? { path, head } : { path, head, note: unlinked.note };
 }

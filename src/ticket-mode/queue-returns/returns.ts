@@ -5,6 +5,7 @@
  * ONE ASK PER HEAD. The ask is kept BEFORE it is made and taken back only when it is refused: a crash between the two can lose a return, and never makes a second.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
+import { isUnreadable } from "../../lib/unreadable.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -29,7 +30,7 @@ const SEEN_EVERY_MS = 24 * 60 * 60_000;
  */
 export async function judgeRemoval(context: PoolContext, judged: Judged, readRun: ReadRun): Promise<Judgement> {
   const kept = await keptReturn(context, judged.url, judged.head);
-  if (kept === null) return {};
+  if (isUnreadable(kept)) return {};
   if (isJudged(kept.entry, judged.removal.at, context.now())) return { entry: kept.entry };
   const failure = await readRun();
   const now = context.now();
@@ -57,14 +58,14 @@ function verdictOf(failure: QueueFailure | null, now: number): Pick<QueueReturn,
 }
 
 /**
- * What is kept of the pull request at `url` at `head`, noted as looked at once a day. Null when the record cannot be read, which is said: nothing is put back while it cannot be.
+ * What is kept of the pull request at `url` at `head`, noted as looked at once a day. Unreadable when the record cannot be read, which is said: nothing is put back while it cannot be.
  * @param context the board
  */
 export async function keptReturn(context: PoolContext, url: string, head: string): Promise<Kept> {
   const read = await attemptAsync(() => loadQueueReturns(context.settings.stateDir));
   if (!read.ok) {
     log(`the board's record of the merge queue's removals cannot be read, so ${url} is not put back for jobs GitHub could not start (${messageOf(read.error)})`);
-    return null;
+    return { unreadable: messageOf(read.error) };
   }
   const entry = read.value[url];
   if (entry?.head !== head) return {};

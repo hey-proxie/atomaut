@@ -22,7 +22,7 @@ const defaultInstall: TreeInstall = ({ cwd, args }) => {
  * The dependency step of a re-pointed tree: the one {@link reviewDependencyStep} picks for `where`, then {@link withOwnSources}. The board's step also gives a tree its own packages and its `ui/` tooling; this one stays off
  * them, since the sender of the order waits for it.
  */
-export function linkShapedDependencies(where: TreeAndClone): LinkResult {
+export function linkShapedDependencies(where: TreeAndClone): LinkResult | null {
   unlinkModules(REAL_LINK_FS, where.path);
   const link = reviewDependencyStep(REAL_LINK_FS, where) === "hybrid" ? linkReviewDependencies : linkKeyedDependencies;
   return withOwnSources(REAL_LINK_FS, where, link(where));
@@ -36,7 +36,7 @@ export function linkShapedDependencies(where: TreeAndClone): LinkResult {
  * @param options.fs the file system the links are made with
  * @param options.install installs the tree's own packages, when the clone lacks some
  */
-export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstall }: KeyedLinkInputs): LinkResult {
+export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstall }: KeyedLinkInputs): LinkResult | null {
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan) return plan.answer;
   if (plan.missing.length > 0) return installIntoTree({ fs, path, repoRoot, declared: plan.names, missing: plan.missing, install });
@@ -53,7 +53,7 @@ export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, insta
  * @param options.missing the declared packages the clone lacks
  * @param options.install runs the install in the tree
  */
-function installIntoTree({ fs, path, repoRoot, declared, missing, install }: InstallIntoTreeInputs): LinkResult {
+function installIntoTree({ fs, path, repoRoot, declared, missing, install }: InstallIntoTreeInputs): LinkResult | null {
   const facts = { fs, path, repoRoot, declared, missing };
   const cleared = clearedBeforeInstall(fs, path);
   if (cleared !== null) return cleared;

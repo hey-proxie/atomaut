@@ -30,7 +30,7 @@ test("A11-553: a required check that is red, not settled, read at another head, 
   assert.match(refusal({ ...GREEN, red: ["gate", "unit"] }) ?? "", /required checks are red at abcd1234: gate, unit, and a test failure is never overridden/);
   assert.match(refusal({ ...GREEN, settled: false }) ?? "", /have not settled green, and a test failure is never overridden/);
   assert.match(refusal({ ...GREEN, head: "0000ffff1111" }) ?? "", /last read of the pull request's checks is at 0000ffff, not abcd1234/);
-  assert.match(refusal(undefined) ?? "", /the board has not read the pull request's checks/, "a check it cannot read counts as not green");
+  assert.match(refusal({ unreadable: "the board has not read the pull request's checks" }) ?? "", /the board has not read the pull request's checks/, "a check it cannot read counts as not green");
   assert.equal(checksNotGreen(GREEN, GREEN.head), null, "CONTROL: green at the head is not refused");
 });
 
