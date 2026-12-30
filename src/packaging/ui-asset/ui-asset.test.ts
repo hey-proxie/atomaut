@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../../scripts/ui-asset-program.ts";
+import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../../scripts/ui-asset/ui-asset-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withFieldAt } from "../fixtures/document-edits.ts";
 import type { Job, Step, StepPredicate, StepsEdit, Workflow, WorkflowEdit, WorkflowMutant } from "./ui-asset.types.ts";

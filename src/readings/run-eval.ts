@@ -17,7 +17,7 @@
  * With `tickets.localReview` on, each ticket also keeps how many pre-PR reviews its worker ran and their tokens (`run-eval/local-review.ts`), and `bar` sets an off run against an on run
  * by the epic's bar for that key (`run-eval/pre-review-bar.ts`, A11-440).
  *
- * NO `gh`, `git`, `claude` OR `codex` CALL IS MADE IN THIS FILE: they are `RunEvalDependencies`, supplied by `scripts/run-eval.ts`, and the tests hand in fakes.
+ * NO `gh`, `git`, `claude` OR `codex` CALL IS MADE IN THIS FILE: they are `RunEvalDependencies`, supplied by `scripts/evals/run-eval.ts`, and the tests hand in fakes.
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

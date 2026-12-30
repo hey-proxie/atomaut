@@ -137,7 +137,7 @@ function delegatedOperations(): Set<string> {
   const scriptsRoot = join(HERE, "..", "..", "scripts");
   const files = [
     ...readdirSync(sourceRoot, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.includes("node_modules") && !f.startsWith("packaging/")).map((f) => join(sourceRoot, f)),
-    ...readdirSync(scriptsRoot, { encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(scriptsRoot, f)),
+    ...readdirSync(scriptsRoot, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => join(scriptsRoot, f)),
   ];
   return new Set(files.flatMap((file) => operationsReachedIn(readFileSync(file, "utf8"))));
 }

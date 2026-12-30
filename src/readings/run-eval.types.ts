@@ -24,7 +24,7 @@ export type RunEvalDependencies = Readonly<{
   test: (options: { cwd: string; command: string; env: Record<string, string> }) => Promise<boolean>;
   /** Ask the reviewer, working in `cwd`, and return its last message (`review-eval.ts`'s `review`). */
   review: (options: { cwd: string; prompt: string; model: string; effort: string }) => Promise<string>;
-  /** The program the pre-PR review's stand-in runs (`scripts/eval-review-local.ts` under this node), the ticket's folder and record named after it, then the worker's own arguments. */
+  /** The program the pre-PR review's stand-in runs (`scripts/evals/eval-review-local.ts` under this node), the ticket's folder and record named after it, then the worker's own arguments. */
   reviewer: readonly string[];
   host: HostBrief;
   env: Readonly<Record<string, string | undefined>>;

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { testsReaching } from "../../scripts/tests-reaching-program.ts";
+import { testsReaching } from "../../scripts/check-changed/tests-reaching-program.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 
 const root = mkdtempSync(join(tmpdir(), "tests-reaching-"));

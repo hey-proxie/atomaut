@@ -5,12 +5,12 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import type { Comparison } from "../trace-store-compare.types.ts";
 import { BYTES_PER_MB } from "./child-ingest.ts";
 import type { Answer, Figures,Request } from "./child-ingest.types.ts";
 import type { Run,Side } from "./runs.types.ts";
 import { copyStore } from "./store-copy.ts";
 import type { Mode } from "./store-copy.types.ts";
+import type { Comparison } from "./trace-store-compare.types.ts";
 
 export const OUTPUT_LIMIT_BYTES = 256 * BYTES_PER_MB;
 
@@ -27,7 +27,7 @@ export function runSide(comparison: Comparison, side: Side, mode: Mode): Run {
   return { store, answer };
 }
 
-const SCRIPT = fileURLToPath(new URL("../trace-store-compare.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("trace-store-compare.ts", import.meta.url));
 
 export function child(side: Side, request: Request): Answer {
   const flags = side === "before" ? [BEFORE_HEAP] : [];

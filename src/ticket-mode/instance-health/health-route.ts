@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The board's status line and the scripts `scripts/loop-load.ts` and `scripts/loop-watch.ts` read this health view, so its fields must not change without them.
+ * The board's status line and the scripts `scripts/loop/loop-load.ts` and `scripts/loop/loop-watch.ts` read this health view, so its fields must not change without them.
  */
 import type { BoardLoad } from "../board-load/board-load.ts";
 import { loopHoldRecord } from "../loop-holds/record.ts";

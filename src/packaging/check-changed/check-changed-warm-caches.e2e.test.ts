@@ -1,7 +1,7 @@
 /**
  * The end-to-end half of `check-changed-warm-caches.test.ts`.
  *
- * A NEW WORKTREE STARTS FROM THE MAIN CLONE'S TYPECHECK AND LINT CACHES (HEY-298, `scripts/warm-caches.ts`).
+ * A NEW WORKTREE STARTS FROM THE MAIN CLONE'S TYPECHECK AND LINT CACHES (HEY-298, `scripts/check-changed/warm-caches.ts`).
  *
  * Each case is a clone in a temporary directory with a linked worktree of it. The lint cases use a rule that records every file it is asked to lint, so a result served from the cache is one
  * the rule never saw.
@@ -12,9 +12,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { main } from "../../../scripts/check-changed-program.ts";
-import { eslintEntryOf, runKeyedEslint } from "../../../scripts/lint-cache.ts";
-import { gitCommonDirectory, publishCaches, seedCaches, TSC_CACHE } from "../../../scripts/warm-caches.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
+import { gitCommonDirectory, publishCaches, seedCaches, TSC_CACHE } from "../../../scripts/check-changed/warm-caches.ts";
+import { eslintEntryOf, runKeyedEslint } from "../../../scripts/lint/lint-cache.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";

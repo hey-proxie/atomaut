@@ -6,7 +6,7 @@ import { closeSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { format } from "node:util";
 
-import type { InlineStage, StageResult } from "../check-stages.types.ts";
+import type { InlineStage, StageResult } from "../check-changed/check-stages.types.ts";
 import type { RestoreConsole,Work } from "./inline-stage.types.ts";
 
 /**

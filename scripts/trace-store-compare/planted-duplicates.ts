@@ -7,11 +7,11 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
-import type { Comparison } from "../trace-store-compare.types.ts";
 import type { Inputs } from "./child-ingest.types.ts";
 import { child, OUTPUT_LIMIT_BYTES } from "./runs.ts";
 import type { Run } from "./runs.types.ts";
 import { setBackHourlyClock } from "./store-copy.ts";
+import type { Comparison } from "./trace-store-compare.types.ts";
 
 const PLANTED_IDS = 3;
 

@@ -13,7 +13,7 @@ import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 import { present } from "../../src/lib/present.ts";
 import { leaseSuiteRun } from "../../src/suite-slots/leased-start.ts";
 import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold-program.ts";
-import { budgetWorkers } from "../test-workers.ts";
+import { budgetWorkers } from "../check-changed/test-workers.ts";
 
 process.env.ATOMAUT_UNDER_TEST ??= "1";
 

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { planGitCli } from "../../../scripts/plan-git.ts";
+import { planGitCli } from "../../../scripts/check-changed/plan-git.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";

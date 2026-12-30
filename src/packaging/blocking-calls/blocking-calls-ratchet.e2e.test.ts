@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { eslintEntryOf } from "../../../scripts/lint-cache.ts";
+import { eslintEntryOf } from "../../../scripts/lint/lint-cache.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";

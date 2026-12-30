@@ -9,15 +9,15 @@ import { join } from "node:path";
 import { scanFiles } from "../../.github/scripts/leak-scan.ts";
 import { changesetPackageProblems } from "../../src/lib/versions/changeset-packages.ts";
 import { SPAWN_LIMIT_ENV } from "../../src/test-host/test-spawn-count-preload.ts";
-import type { CheckPlan } from "../check-plan.types.ts";
-import { runStages } from "../check-stages.ts";
-import type { Stage,StagedRun } from "../check-stages.types.ts";
-import { eslintArguments, eslintEntryOf,LINT_TARGETS, lintCacheKey, removeStaleLintCaches } from "../lint-cache.ts";
+import { eslintArguments, eslintEntryOf,LINT_TARGETS, lintCacheKey, removeStaleLintCaches } from "../lint/lint-cache.ts";
+import { typedLintStage } from "../lint/typed-lint.ts";
 import type { LintScope } from "../rstest/index.types.ts";
-import { runWithReuse, SUMMARY_REPORT_ENV } from "../test-reuse.ts";
-import { workerArguments } from "../test-workers.ts";
-import { typedLintStage } from "../typed-lint.ts";
+import type { CheckPlan } from "./check-plan.types.ts";
+import { runStages } from "./check-stages.ts";
+import type { Stage,StagedRun } from "./check-stages.types.ts";
 import type { RstestSpawn } from "./stages.types.ts";
+import { runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
+import { workerArguments } from "./test-workers.ts";
 
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
 

@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { type RunActs } from "../../../scripts/check-changed.types.ts";
+import { main } from "../../../scripts/check-changed/check-changed-program.ts";
+import type { CheckPlan } from "../../../scripts/check-changed/check-plan-program.ts";
+import { runStages } from "../../../scripts/check-changed/check-stages.ts";
+import { type Stage } from "../../../scripts/check-changed/check-stages.types.ts";
 import { checkChangesets, checkLeaks, stagesOf } from "../../../scripts/check-changed/stages.ts";
-import { main } from "../../../scripts/check-changed-program.ts";
-import type { CheckPlan } from "../../../scripts/check-plan-program.ts";
-import { runStages } from "../../../scripts/check-stages.ts";
-import { type Stage } from "../../../scripts/check-stages.types.ts";
 import { describeRun, failedStages } from "../../../scripts/check-stages/outcome.ts";
 import { CHECK_LOG, recordRun } from "../../../scripts/check-stages/run-record.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

@@ -36,7 +36,7 @@ const WORKS = (files: Record<string, string>) => [
   String.raw`printf 'Closes A11-1\n' > ../body.md`, "gh pr create --title 'fix: the thing' --body-file ../body.md >/dev/null",
 ].join(" && ");
 
-/** The pre-PR review's program: it appends a review of 1,234 tokens to the record its stand-in names, as `scripts/eval-review-local.ts` does through `countingReview`, and is convinced. */
+/** The pre-PR review's program: it appends a review of 1,234 tokens to the record its stand-in names, as `scripts/evals/eval-review-local.ts` does through `countingReview`, and is convinced. */
 const FAKE_REVIEWER = ["sh", "-c", String.raw`while [ $# -gt 0 ]; do [ "$1" = --record ] && record="$2"; shift; done; printf 'started\n1234\n' >> "$record/${LOCAL_REVIEW_TOKENS_FILE}"`, "fake-reviewer"];
 
 
@@ -80,7 +80,7 @@ function world(over: EndToEndOverrides = {}) {
 
 const OPTIONS = (workDirectory: string) => ({ model: "sonnet", effort: "medium", workDir: workDirectory });
 
-/** A sha the fakes run from: what `scripts/run-eval.ts` reads with `git rev-parse HEAD`. */
+/** A sha the fakes run from: what `scripts/evals/run-eval.ts` reads with `git rev-parse HEAD`. */
 const SHA = "0d450e9".padEnd(40, "0");
 const CLEAN = { sha: SHA, dirty: false };
 

@@ -10,8 +10,8 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { memoryLimit } from "../../../scripts/memory-limit.ts";
-import { budgetWorkers } from "../../../scripts/test-workers.ts";
+import { budgetWorkers } from "../../../scripts/check-changed/test-workers.ts";
+import { memoryLimit } from "../../../scripts/lint/memory-limit.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
@@ -27,8 +27,8 @@ import type { Checking, Seen } from "./check-changed-lease.e2e.types.ts";
 
 const SKIP = { skip: needsProc() };
 
-const PROGRAM = fileURLToPath(new URL("../../../scripts/check-changed-program.ts", import.meta.url));
-const STAGES = fileURLToPath(new URL("../../../scripts/check-stages.ts", import.meta.url));
+const PROGRAM = fileURLToPath(new URL("../../../scripts/check-changed/check-changed-program.ts", import.meta.url));
+const STAGES = fileURLToPath(new URL("../../../scripts/check-changed/check-stages.ts", import.meta.url));
 /** The least cores on which half is more than one. */
 const FEW_CPUS = cpus().length < 4 && "half of this machine's cores is one";
 

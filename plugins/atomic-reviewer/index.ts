@@ -14,7 +14,7 @@ import type { FallbackEngineOption, FallbackModelOption } from "./index.types.ts
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { atomicReviewerPort, portWhereGateLoads } from "./port.ts";
 
-/** The words of a first review, which the replay of recorded pull requests asks its reviewer with (`scripts/review-eval.ts`). */
+/** The words of a first review, which the replay of recorded pull requests asks its reviewer with (`scripts/evals/review-eval.ts`). */
 export { reviewWords } from "./prompt.ts";
 
 /**

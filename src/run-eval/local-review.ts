@@ -7,8 +7,8 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { HOST_ENV } from "../project/project-config.ts";
 import type { CountedReviewer, LocalReviews, TextReviewer } from "./local-review.types.ts";
 
-/** The program the stand-in runs: `scripts/eval-review-local.ts`. */
-export const EVAL_REVIEW_LOCAL_SCRIPT = fileURLToPath(new URL("../../scripts/eval-review-local.ts", import.meta.url));
+/** The program the stand-in runs: `scripts/evals/eval-review-local.ts`. */
+export const EVAL_REVIEW_LOCAL_SCRIPT = fileURLToPath(new URL("../../scripts/evals/eval-review-local.ts", import.meta.url));
 
 /**
  * The stand-in's program and its first arguments: the eval's own script under `node`, given `hostFile`, the eval's host file. agent-org's modules read the host file as they load

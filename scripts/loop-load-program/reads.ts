@@ -2,7 +2,7 @@
  * The timed reads: one read, and rounds of every read route at once.
  */
 
-import { BOARD_KEY } from "../loop-load-stand-ins.ts";
+import { BOARD_KEY } from "../loop/loop-load-stand-ins.ts";
 import type { AnsweredRead,Health, ReadAnswer, ReadTimes, RoundLimits, RoundsRead, RouteTimes } from "./reads.types.ts";
 import { ROUTES } from "./routes.ts";
 import { sleep } from "./wait.ts";

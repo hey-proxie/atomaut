@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { HOLD_LOG } from "../../../scripts/loop-load-program.ts";
+import { HOLD_LOG } from "../../../scripts/loop/loop-load-program.ts";
 import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
 import type { Throwaway } from "../../../scripts/loop-load-program/instance.types.ts";
 import { timedRead } from "../../../scripts/loop-load-program/reads.ts";
@@ -29,7 +29,7 @@ const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "bin.ts");
 const callsIn = (log: string): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
 /** A board that starts the same programs on a slow host as on a fast one (HEY-539): quiet, so its sweeps and checks do not come round again, and passing only when a test asks, so no timer starts more the longer it lives. */
 const STILL = { quiet: true, passes: "asked" } as const;
-/** How long the stand-in's held call lasts before it cuts itself, in ms (`HOLD_LIMIT_S` in `scripts/loop-load-hold.ts`): the test's reads are made inside it. */
+/** How long the stand-in's held call lasts before it cuts itself, in ms (`HOLD_LIMIT_S` in `scripts/loop/loop-load-hold.ts`): the test's reads are made inside it. */
 const HELD_CALL_LIMIT_MS = 5000;
 
 /** The held board thread's answers, then, once that board's own programs have ended, the refusal of a second instance on `instance`'s port. */

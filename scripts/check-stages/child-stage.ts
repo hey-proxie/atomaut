@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { numberIn } from "../../src/lib/values/number-in.ts";
-import type { ChildStage, StageResult } from "../check-stages.types.ts";
+import type { ChildStage, StageResult } from "../check-changed/check-stages.types.ts";
 import type { StatusHandler } from "./child-stage.types.ts";
 
 /**

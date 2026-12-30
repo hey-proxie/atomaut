@@ -1,4 +1,4 @@
-/** HEY-403: `scripts/trace-store-compare.ts` on a fixture store says the events, the report and the planted duplicates of its two sides are the same */
+/** HEY-403: `scripts/trace-store-compare/trace-store-compare.ts` on a fixture store says the events, the report and the planted duplicates of its two sides are the same */
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
-const SCRIPT = fileURLToPath(new URL("../../../scripts/trace-store-compare.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../../../scripts/trace-store-compare/trace-store-compare.ts", import.meta.url));
 
 /** The ISO time `secondsAgo` seconds before an hour ago, so the fixture's records fall inside the window. */
 const at = (secondsAgo: number) => new Date(Date.now() - 3_600_000 - secondsAgo * 1000).toISOString();

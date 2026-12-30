@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 
-import { budgetWorkers } from "../scripts/test-workers.ts";
+import { budgetWorkers } from "../scripts/check-changed/test-workers.ts";
 import { leaseSuiteRun } from "../src/suite-slots/leased-start.ts";
 import { holdSuiteSlot } from "../src/suite-slots/suite-slot-hold-program.ts";
 import { runLimitReporters } from "./test/run-limit/run-limit.ts";

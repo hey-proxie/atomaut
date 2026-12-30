@@ -20,7 +20,7 @@ const CLEAN_CODE: Linter.Config[] = [
   ...cleanCode.configs.recommended, ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc, ...cleanCode.configs["package-json"],
 ];
 
-/** The rules that are not on yet, fewest reports first. `src/packaging/ratchets/lint-rules-to-adopt.e2e.test.ts` holds the list to its base, and `scripts/lint-cache.ts` keys the cache on it. */
+/** The rules that are not on yet, fewest reports first. `src/packaging/ratchets/lint-rules-to-adopt.e2e.test.ts` holds the list to its base, and `scripts/lint/lint-cache.ts` keys the cache on it. */
 const rulesToAdopt = JSON.parse(readFileSync(new URL("lint-rules-to-adopt.json", import.meta.url), "utf8")) as string[];
 const NOT_YET_ADOPTED: Linter.Config = { rules: Object.fromEntries(rulesToAdopt.map((rule) => [rule, "off"])) };
 
@@ -34,7 +34,7 @@ const withAstro = (entry: Linter.Config): Linter.Config =>
 /**
  * A11-433: NO NEW SYNCHRONOUS SPAWN OR HERDR CALL IN THE BOARD. Such a call holds the board loop for as long as it takes, the most-fixed bug class since August (A11-282, A11-377, A11-395).
  * The files that still make one are `blocking-calls.baseline.json`'s `files`, which only shrinks, and its `commands`, the CLI entry points a person runs, by name; both are read here, so
- * the list has one home. src/packaging/blocking-calls/blocking-calls-ratchet.e2e.test.ts holds the list to the tree and to its base. `scripts/lint-cache.ts` keys the cache on the JSON too.
+ * the list has one home. src/packaging/blocking-calls/blocking-calls-ratchet.e2e.test.ts holds the list to the tree and to its base. `scripts/lint/lint-cache.ts` keys the cache on the JSON too.
  */
 const blockingCalls = JSON.parse(readFileSync(new URL("blocking-calls.baseline.json", import.meta.url), "utf8")) as BlockingBaseline;
 /** A spawn reached by a computed name (`cp["execSync"]`) or through an alias (`const s = cp.spawnSync`) is not seen here; the run-time ledger (`blocking-ledger.ts`) still times it. */

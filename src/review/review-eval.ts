@@ -5,7 +5,7 @@
  * copy a helper or "test" by regex is a MEASUREMENT, not an opinion, so the measurement is kept and can be run again: a set of merged pull requests whose verdict was read blind (a11ign#928,
  * comment 6133595219), each reviewed OFFLINE by the same reviewer model with the skill named, and the agreement printed.
  *
- * NO `gh` CALL IS MADE HERE OR IN `review-eval/`. The reads and the reviewer are `EvalDependencies`, supplied by `scripts/review-eval.ts`: a harness over closed pull requests is not the machinery's
+ * NO `gh` CALL IS MADE HERE OR IN `review-eval/`. The reads and the reviewer are `EvalDependencies`, supplied by `scripts/evals/review-eval.ts`: a harness over closed pull requests is not the machinery's
  * ticket port (`gh-call-ratchet.test.ts`), and the tests hand in fixtures.
  */
 import { mkdtempSync } from "node:fs";

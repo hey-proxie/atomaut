@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { QUIET_LOG } from "../../../scripts/loop-load-program.ts";
+import { QUIET_LOG } from "../../../scripts/loop/loop-load-program.ts";
 import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
 import type { Throwaway } from "../../../scripts/loop-load-program/instance.types.ts";
 import { waitFor } from "../../../scripts/loop-load-program/wait.ts";

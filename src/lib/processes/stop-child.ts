@@ -1,7 +1,7 @@
 /**
  * THE ONE WAY A CHILD PROCESS THIS CODE STARTED IS STOPPED (a11ign/agent-org#2034): SIGTERM, then SIGKILL once `graceMs` has passed, and the
  * promise resolves only once the process has EXITED. A caller that cleans up after it (a test's private TMPDIR, a capture's scratch directory)
- * therefore cannot race a process that is still shutting down and still writing. `capture-command.ts` and `scripts/loop-load.ts` both stop their
+ * therefore cannot race a process that is still shutting down and still writing. `capture-command.ts` and `scripts/loop/loop-load.ts` both stop their
  * children through it, so the two cannot drift.
  *
  * A CHILD THAT STARTS PROGRAMS OF ITS OWN IS STOPPED WITH ITS WHOLE PROCESS GROUP (A11-449). `stopChild` waits for the child alone: what the child
