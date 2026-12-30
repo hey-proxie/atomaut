@@ -69,3 +69,7 @@ test("HEY-603: looks too far apart to be compared are one look only", () => {
 test("HEY-603: a cgroup first seen after a look that left CPU time out is not counted from nothing", () => {
   assert.deepEqual(watched([tree({ x: 0 }), partialTree({ x: 0 }), tree({ x: 0, y: 70 }), tree({ x: 0, y: 90 })]), ["unseen", "unseen", "unseen", 2]);
 });
+
+test("HEY-603: a tree whose only cgroup elsewhere has no CPU figure cannot be told, not nothing running elsewhere", () => {
+  assert.deepEqual(watched([partialTree({}), partialTree({})]), ["unseen", "unseen"]);
+});
