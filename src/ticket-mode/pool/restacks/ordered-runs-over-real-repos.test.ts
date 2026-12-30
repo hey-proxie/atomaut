@@ -19,7 +19,8 @@ import { runStatus } from "../../board-view/pull-status-and-notes/status-and-hol
 import { stopVerdict } from "../../hook.ts";
 import { type Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../../queue/queue-transitions.ts";
-import { feedbackPull, ghFor, parkedReview } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { parkedReview } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";
 import { endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";

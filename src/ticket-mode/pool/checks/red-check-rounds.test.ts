@@ -22,7 +22,9 @@ import { flakesPath, flakesView, readFlakes, recordFlakes } from "../../pull-rea
 import type { Flake } from "../../pull-reading/flakes.types.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { jobPage, needsHumanRun, parkedOnQuestion, redCheck, RUNNER_LOST, SECOND_HEAD, stamped, TEST_FAILED, withCi } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { briefWithoutAdvice, draftRun, feedbackPull, finishRound, ghFor, readyRun, rerunThenRound, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { draftRun, readyRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
+import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";
+import { briefWithoutAdvice, finishRound, rerunThenRound, watchRound } from "../fixtures/pull-and-reviewer-fixture/feedback-rounds.test.support.ts";
 import { at, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
 import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
