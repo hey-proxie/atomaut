@@ -5,7 +5,11 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { areSessionsWorking, storeFreshness, transcriptRoots } from "./freshness-program.ts";
+import type { Effects } from "./freshness-effects.types.ts";
+import type { RefusedEffects, SentEffects } from "./freshness-incident.types.ts";
+import { areSessionsWorking } from "./freshness-program/sessions-working.ts";
+import { storeFreshness } from "./freshness-program/store-freshness.ts";
+import { transcriptRoots } from "./freshness-program/transcript-roots.ts";
 
 export const MINUTE = 60 * 1000;
 export const NOW = Date.parse("2026-10-10T12:00:00Z");
@@ -58,4 +62,20 @@ export function home() {
   const working = (now = NOW) => areSessionsWorking({ roots: transcriptRoots(directory), now });
   const read = (now = NOW) => storeFreshness({ storePath, now, roots: transcriptRoots(directory) });
   return { dir: directory, claude, transcript, storePath, touch, working, read };
+}
+
+/**
+ * The effects as a recorder, each of which can be made to refuse.
+ * @param refuse which effects refuse: `comment` and `order` each make their effect throw
+ * @param refuse.comment whether the comment effect refuses
+ * @param refuse.order whether the order effect refuses
+ */
+export function recorder(refuse: RefusedEffects = {}) {
+  const sent: SentEffects = { comment: [], order: [], log: [] };
+  const effects: Effects = {
+    comment: (body) => { if (refuse.comment) throw new Error("gh: HTTP 502"); sent.comment.push(body); },
+    order: (text) => { if (refuse.order) throw new Error("prompt:session refused"); sent.order.push(text); },
+    log: (line) => { sent.log.push(line); },
+  };
+  return { sent, effects, refuse };
 }
