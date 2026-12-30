@@ -14,3 +14,6 @@ export type WrittenEvent = Readonly<Record<string, unknown>> & Readonly<{ at: nu
 
 /** A board a test reads: its host file, and its state directory. */
 export type FixtureBoard = Readonly<{ host: string; state: string }>;
+
+/** What a test does while the process is in another time zone. */
+export type ZonedWork = () => void;

@@ -11,7 +11,7 @@ import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "./queue/run-log.types.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
 import { main, runCommand } from "./run-log-command.ts";
-import type { FixtureBoard } from "./run-log-command.types.ts";
+import type { FixtureBoard, ZonedWork } from "./run-log-command.types.ts";
 
 const CLI = new URL("../commands/ticket-mode/run-log-cli.ts", import.meta.url);
 const at = (time: string): number => Date.parse(time);
@@ -63,6 +63,31 @@ test("HEY-613: one kind is found over every ticket, oldest first, and --since le
   assert.deepEqual(runLog(host, ["--kind=wake", "--since=2026-12-27T00:00:00Z"]), { code: 0, out: LINE_ACCEPTED });
   assert.deepEqual(runLog(host, ["--kind=wake", "--since=2026-12-28T09:00:00Z"]), { code: 0, out: LINE_ACCEPTED });
 });
+
+test("HEY-613: a --since with no zone is read as UTC, as the times printed are, on a host in another zone", () => {
+  const { host } = board();
+  inZone("America/New_York", () => {
+    assert.deepEqual(runLog(host, ["--kind=wake", "--since=2026-12-28T09:00:00"]), { code: 0, out: LINE_ACCEPTED });
+    assert.deepEqual(runLog(host, ["--kind=wake", "--since=2026-12-28T09:00:00.001"]), { code: 0, out: "no event matched" });
+  });
+});
+
+/** Do `work` with `zone` as the process's time zone, and put back the one it had. */
+function inZone(zone: string, work: ZonedWork): void {
+  const before = process.env.TZ;
+  try {
+    process.env.TZ = zone;
+    work();
+  } finally {
+    restoreZone(before);
+  }
+}
+
+/** Put back `zone`, the time zone the process had. */
+function restoreZone(zone: string | undefined): void {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+}
 
 test("HEY-613: a key with a kind or a time filters that ticket's log alone", () => {
   const { host } = board();

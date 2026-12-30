@@ -22,6 +22,9 @@ const USAGE = "usage: atomaut ticket:run-log <KEY> [--kind=<kind>] [--since=<ISO
 
 const VALUE_FLAGS = ["--kind=", "--since="];
 
+/** A date and time that names no zone. */
+const ZONELESS = /T[\d:.]+$/;
+
 /**
  * The command as `atomaut ticket:run-log` runs it, on the words `argv`: an unknown flag is refused, then its result is printed.
  * @param argv the command line's arguments, after the command's name
@@ -73,9 +76,9 @@ const isKnownFlag = (flag: string): boolean => flag === "--json" || VALUE_FLAGS.
 
 const isKind = (kind: string): kind is RunEventKind => (RUN_EVENT_KINDS as readonly string[]).includes(kind);
 
-/** The time `text` names, in ms since the epoch, or null when it is no ISO time. PURE. */
+/** The time `text` names, in ms since the epoch, or null when it is no ISO time. One with no zone is UTC, as the times printed are, and not this host's local time. PURE. */
 function timeOf(text: string): number | null {
-  const time = ISO_TIME.test(text) ? Date.parse(text) : NaN;
+  const time = ISO_TIME.test(text) ? Date.parse(ZONELESS.test(text) ? `${text}Z` : text) : NaN;
   return Number.isFinite(time) ? time : null;
 }
 

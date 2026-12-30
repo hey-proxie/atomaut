@@ -74,7 +74,7 @@ test("HEY-613: the verifier's brief says how to read a run log, that the read on
   const brief = verifierBriefSections(check("HEY-43#1", { runner: "agent", line: "The next run that declared a wait was woken." }), "/d");
   const paragraph = brief.split("\n").find((line) => line.includes("`atomaut ticket:run-log <KEY>`")) ?? "";
   for (const words of ["`atomaut ticket:run-log --kind=<kind>`", "`--since=<ISO time>` and `--json`", "The hook lets it through, and it only reads", "no board key and no `sqlite3`", "last 200 events", "the 50 that ended most recently",
-    "`needs` naming that database", "not `sqlite3`"]) {
+    "oldest first, so narrow a long one with `--since`", "another database, which this host cannot read", "`needs` naming that database", "not `sqlite3`"]) {
     assert.ok(paragraph.includes(words), words);
   }
 });
