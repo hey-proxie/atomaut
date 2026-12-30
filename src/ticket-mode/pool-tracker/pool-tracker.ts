@@ -22,7 +22,7 @@ import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";
 import { followTicketTexts } from "../pool-ticket-text/pool-ticket-text.ts";
 import { learnFromBlockers } from "../pool-ticket-text/pool-ticket-text/blocker-learning.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { earlyCompletions } from "../queue/queue-next-step.ts";
+import { earlyCompletions } from "../queue/queue-next-step/early-completion.ts";
 import { releaseMergedSteps } from "../queue/queue-step-release.ts";
 import { completableRuns, recordPullStates, recordTrackerStates, unsettledKeys, withoutForgotten } from "../queue/queue-transitions.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
