@@ -8,7 +8,9 @@ import { FENCE, linesOf, sectionEnd, span } from "../decisions/ticket-decisions.
 import type { Line } from "../decisions/ticket-decisions.types.ts";
 import { closingMentionsIn } from "../ticket-source/ticket-references/reference-lines.ts";
 import type { AfterMergeRun, BodyOrRefusal, GivenHow, LineRange, MissingLine, NumberedRun, PartItem, TakenHows, TicketLineTest, UnnamedRead, UnquotedLine } from "./body-part.types.ts";
-import { doesNameLine, lineKey, namedOwner, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
+import { lineKey } from "./checks.ts";
+import { namedOwner, runnerPhrase, UNPLANNED_RUNNER } from "./checks/runners.ts";
+import { doesNameLine } from "./checks/seeding.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 
 const NAMING: AfterMergeNaming = "names how that line will be run and by whom";

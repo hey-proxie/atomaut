@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type ChecksFile, runnerPhrase } from "../after-merge/checks.ts";
+import { type ChecksFile } from "../after-merge/checks.ts";
+import { runnerPhrase } from "../after-merge/checks/runners.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
 import { footprintOf, overlapWait } from "./overlap-hold.ts";
 import { runStatus, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";

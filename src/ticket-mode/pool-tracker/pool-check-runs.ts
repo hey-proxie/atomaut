@@ -4,7 +4,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isToBeAdopted } from "../after-merge/adopted.ts";
 import { routeParked } from "../after-merge/capability.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
-import { isUnmigrated } from "../after-merge/checks.ts";
+import { isUnmigrated } from "../after-merge/checks/standing.ts";
 import { evidencePlaces } from "../after-merge/evidence-places.ts";
 import { checkRunnersOf } from "../after-merge/journal-runners.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
