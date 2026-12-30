@@ -1,6 +1,7 @@
 // @ts-check
-import { planContextOf, writePlan } from "./cli.ts";
+import { planContextOf } from "./cli.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
+import { writePlan } from "./cli/plan-write.ts";
 import { planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
 import type { GivenSettings, PlanContext } from "./manage.types.ts";
 import type { ActionDone, ActionPlanner, ActionRequest } from "./page-actions.types.ts";

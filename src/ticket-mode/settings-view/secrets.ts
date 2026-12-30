@@ -6,7 +6,8 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { createSecret } from "../../messaging/providers/secret.ts";
 import type { Secret } from "../../messaging/providers/secret.types.ts";
-import { planContextOf, writePlan } from "../../plugins/cli.ts";
+import { planContextOf } from "../../plugins/cli.ts";
+import { writePlan } from "../../plugins/cli/plan-write.ts";
 import { blockOf } from "../../plugins/concerns.ts";
 import { messagingReport, planConfig } from "../../plugins/manage.ts";
 import type { Plan, PlanContext } from "../../plugins/manage.types.ts";
