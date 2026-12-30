@@ -14,8 +14,8 @@ import { log } from "../pool/pool-state.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { ownerOfRed } from "../ticket-source/ticket-references/reference-lines.ts";
 import { readCheck } from "./check-log-reading.ts";
-import type { HeldCheckInput, HeldOwners, HeldOwnersPr, HeldRead, HeldReadsInput, NamedCheck, NotOursAnswerInput, NotOursHeadPr, OwnersFixInput } from "./held-check-owners.types.ts";
 import { heldNote } from "./held-pull-update.ts";
+import type { HeldCheckInput, HeldOwners, HeldOwnersPr, HeldRead, HeldReadsInput, NamedCheck, NotOursAnswerInput, NotOursHeadPr, OwnersFixInput } from "./not-ours-answer.types.ts";
 
 /**
  * The record for a head whose red checks are all ones the run cannot mend (A11-179): they fail on the default branch, or on pull requests that touch none of the run's files. No round is started and

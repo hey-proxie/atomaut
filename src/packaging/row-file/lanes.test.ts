@@ -10,7 +10,7 @@ import { afterEach, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { labelRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
 import { labelValuesFromArgv, withoutLabels } from "../../row-file/title-kind-and-label-refusals/label-arguments.ts";
 import type { DerivedFiling } from "./lanes.types.ts";
@@ -157,7 +157,7 @@ function lanesAppliedBy(cell: (typeof LANE_CELLS)[number], typed: string[]) {
   assert.equal(body.includes(cell.acceptance), true, "the Acceptance replacement landed");
   const argv = ["--title", "a real row", "--body", body, "--session=worker-contracts", ...RELEASE, ...typed];
   let created: string[] = [];
-  const { result: code } = capturingWrites("stderr", () => createIssue(argv, {
+  const { result: code } = capturingWrites("stderr", () => createIssueForRow(argv, {
     ...happyDependencies("worker-contracts", "backlog", {
       loadLanesConfig: () => cell.lanes,
       fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", ...cell.derived] }),

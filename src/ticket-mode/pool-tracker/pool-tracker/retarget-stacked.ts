@@ -18,7 +18,7 @@ import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { isStackMergeNote } from "../../stacked-pulls/stack-merge.ts";
 import { isRestackNote } from "../../stacked-pulls/stack-restack.ts";
 import type { Notes, RestackSayer } from "../pool-tracker.types.ts";
-import { decideAndRecord } from "./retarget-notes.ts";
+import { decideAndRecordNotes } from "./retarget-notes.ts";
 import type { BaseSweepRequest, RestackPass } from "./retarget-stacked.types.ts";
 
 /**
@@ -74,7 +74,7 @@ async function retargetEntry(context: PoolContext, listed: Entry, pass: RestackP
   const bases = await sweepBases(context, listed, { urls, members: found.members, defaults: pass.defaults });
   const entry = context.store.get().entries.find((each) => each.ticket.key === listed.ticket.key) ?? listed;
   if (entry.phase !== "finished") return;
-  await decideAndRecord(context, entry, { urls, found: found.members, bases, previous: listed.retargets ?? {}, sayCannotRestack: pass.sayCannotRestack });
+  await decideAndRecordNotes(context, entry, { urls, found: found.members, bases, previous: listed.retargets ?? {}, sayCannotRestack: pass.sayCannotRestack });
 }
 
 /**

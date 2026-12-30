@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { writeVoiceprint } from "./enrolment/voiceprint.ts";
-import type { Started } from "./fakes/fake-child.ts";
+import type { StartedChild } from "./fakes/fake-child.ts";
 import { fakeClaude } from "./fakes/fake-claude.ts";
 import { FakeProcesses } from "./fakes/fake-processes.ts";
 import { fakeServers } from "./fakes/fake-servers.ts";
@@ -25,7 +25,7 @@ const scratch = mkdtempSync(join(tmpdir(), "voice-plugin-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A player, `child`, takes 3 ms for each byte of speech after the lead-in's silence, so that the longest reply plays for longer than the contract's interrupt deadline. */
-const playMs = (child: Started) => (Buffer.concat(child.input).length - (24_000 * LEAD_IN_MS / 1000) * 2) * 3;
+const playMs = (child: StartedChild) => (Buffer.concat(child.input).length - (24_000 * LEAD_IN_MS / 1000) * 2) * 3;
 
 /** A state folder of its own under the scratch one, for each provider a test makes. */
 const freshStateDirectory = (() => {

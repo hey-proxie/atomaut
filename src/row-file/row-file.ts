@@ -23,7 +23,7 @@ import { bodyFromArgv, titleFromArgv } from "./issue-body-and-region-checks/fili
 import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG } from "./issue-body-and-region-checks/filing-flags.ts";
 import { BOARD_FLAG, boardArgvRefusal, boardExisting } from "./roadmap-and-milestone-checks/board-existing.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "./roadmap-and-milestone-checks/board-writes.ts";
-import { createIssue } from "./roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "./roadmap-and-milestone-checks/filing-a-row.ts";
 import { chooseTracker } from "./roadmap-and-milestone-checks/filing-a-row/filing-tracker.ts";
 import { PROMOTE_FLAG } from "./roadmap-and-milestone-checks/promotion-write/promote-arguments.ts";
 import { promoteAndReviewRow } from "./roadmap-and-milestone-checks/spec-review.ts";
@@ -46,7 +46,7 @@ export async function main() {
   const present = (flag: string) => argv.some((a) => a.startsWith(flag));
   if (present(BOARD_FLAG)) process.exitCode = boardRow(argv);
   else if (present(PROMOTE_FLAG)) process.exitCode = await promoteAndReviewRow(argv);
-  else process.exitCode = (await semanticDuplicateExit(argv)) ?? createIssue(argv);
+  else process.exitCode = (await semanticDuplicateExit(argv)) ?? createIssueForRow(argv);
 }
 
 function refuseUnknownRowFileFlags(): void {
@@ -55,7 +55,7 @@ function refuseUnknownRowFileFlags(): void {
 }
 
 /**
- * It runs before `createIssue` because it asks a provider over the network and `createIssue` is synchronous.
+ * It runs before `createIssueForRow` because it asks a provider over the network and `createIssueForRow` is synchronous.
  * A machine with no host declaration declares no provider, so the optional check is simply absent.
  * `.agent-org/decisions.json` is the primary project's settings, not a worktree's, so the check reads the primary's.
  * @param argv the command-line arguments of the filing

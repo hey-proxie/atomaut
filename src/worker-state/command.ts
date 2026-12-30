@@ -84,7 +84,7 @@ async function doneDeclaration(declaration: Declaration, directory: string, gh: 
 async function resolveDoneReading(declaration: Declaration, gh: Gh): Promise<ResolvedDoneReading> {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
-  const { doneWhenItems } = await import("../engineer-route/route-row-reading.ts");
+  const { doneWhenItems } = await import("../engineer-route/done-when-items.ts");
   const resolved = resolveDone(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}`, doneWhenOf: doneWhenItems });
   if ("refused" in resolved) return { exit: refusedOutcome(resolved.refused) };
   return { resolved };

@@ -4,10 +4,10 @@ import type { ErrorsRead } from "../../../ticket-mode/failure-alerts/errors.type
 import { answered, refusal, storeFailure } from "../answers.ts";
 import { namesOf } from "../asked.ts";
 import type { CutWindow, ErrorRows, Names, ReadAnswer, ReadInput, Row } from "../door.types.ts";
-import { fitted } from "../fit.ts";
+import { fitted } from "../fitted.ts";
 import { judged, shortenedCut } from "../hidden.ts";
 import { flooredWindow } from "./floored-window.ts";
-import { wholeRows } from "./log-store.ts";
+import { wholeRows } from "./whole-rows.ts";
 
 export async function errorsRead(input: ReadInput): Promise<ReadAnswer> {
   const names = namesOf(input.parameters);

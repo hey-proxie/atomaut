@@ -75,7 +75,7 @@ function postReading({ reading, today, counts, repo, run, logPath, now }: PostRe
 async function loadRunDependencies() {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { stateEntryPath } = await import("../host/host-config.ts");
-  const { defaultRun } = await import("../work-gate/reads/read-memo-and-exit/gh-runs.ts");
+  const { defaultGhRun: defaultRun } = await import("../work-gate/reads/read-memo-and-exit/gh-runs.ts");
   return { homeProjectDeclaration, stateEntryPath, defaultRun };
 }
 

@@ -19,7 +19,7 @@ import type { FlakesInput, ReadJobsStep, WithRunRead } from "./queue-effects.typ
  * @param request.url the address of the pull request
  * @param request.step the step the machine names, which is not an answer
  */
-export async function perform(context: PoolContext, entry: Entry, { url, step }: QueueStepInput): Promise<QueueEvent> {
+export async function performQueueStep(context: PoolContext, entry: Entry, { url, step }: QueueStepInput): Promise<QueueEvent> {
   switch (step.do) {
     case "release": { return { on: "released", record: step.record, why: await releaseUnlessHeld(context, url) }; }
     case "read-runs": { return { on: "runs", known: step.known, runs: await readRuns(context, url, step.known.retry.runs), now: context.now() }; }

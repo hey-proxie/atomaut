@@ -3,7 +3,7 @@
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { EVENT_SOURCE_SETTINGS } from "./event-source.ts";
 import type { EventSourceSetting } from "./event-source.types.ts";
-import type { EntryInput } from "./setting.types.ts";
+import type { EntryInput } from "./event-sources.types.ts";
 
 const FIELD = "tickets.eventSources";
 const WORDS = EVENT_SOURCE_SETTINGS.map((word) => `"${word}"`).join(", ");

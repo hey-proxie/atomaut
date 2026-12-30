@@ -17,10 +17,10 @@ import { primaryMilestoneTitles } from "../filing-refusals.ts";
 const FILE_ROW_CALL_MS = 600_000;
 
 /**
- * The seams `createIssue` takes, each defaulted to its real one: a test replaces any of them, and nothing else reads them. The defaults are one spread, not a default per property, because each default is its own branch for the complexity gate.
+ * The seams `createIssueForRow` takes, each defaulted to its real one: a test replaces any of them, and nothing else reads them. The defaults are one spread, not a default per property, because each default is its own branch for the complexity gate.
  * @param dependencies the seams a test replaces, merged over the real ones
  */
-export function mergeIssueDependencies(dependencies: CreateIssueSeams) {
+export function filingSeamsOf(dependencies: CreateIssueSeams) {
   return {
     spawnGh: spawnGhIssueCreate, run: defaultRun, fetchBoardStatus: fetchIssueBoardStatus,
     fetchLabels: fetchIssueLabels, moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn,

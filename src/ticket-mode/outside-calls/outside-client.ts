@@ -3,8 +3,8 @@ import { callOutcomes } from "./call-outcomes.ts";
 import { githubOutages } from "./outage-lines.ts";
 import type { CallEnvironment, OutsideClient, OutsideClientDependencies, OutsideService } from "./outside-client.types.ts";
 import { BREAKER_FAILURES, BREAKER_OPEN_MS, breakersOf } from "./outside-client/breaker.ts";
+import { callService } from "./outside-client/call-service.ts";
 import { OUTAGE_COUNTED_ONCE_MS, outagesOf } from "./outside-client/outage.ts";
-import { callService } from "./outside-client/rounds.ts";
 import { boardWrites } from "./person-writes.ts";
 
 /**

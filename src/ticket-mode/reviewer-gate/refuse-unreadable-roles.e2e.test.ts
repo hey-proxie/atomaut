@@ -10,7 +10,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CheckoutSpoiler, Setup } from "./gate-declarations.types.ts";
+import type { CheckoutSpoiler, Setup } from "./refuse-unreadable-roles.types.ts";
 
 const PROJECT = fileURLToPath(new URL("../../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
 const PORT = new URL("../reviewer-port/reviewer-port.ts", import.meta.url).href;

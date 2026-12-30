@@ -11,7 +11,7 @@ import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { GhRun } from "../index.types.ts";
-import { defaultRun } from "../reads/read-memo-and-exit/gh-runs.ts";
+import { defaultGhRun } from "../reads/read-memo-and-exit/gh-runs.ts";
 import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, EmergencyVerdict, IncidentItem, VerdictOfBodyInput } from "./emergency-priority-reading.types.ts";
 
@@ -101,7 +101,7 @@ function listOf(block: Record<string, unknown>, key: "setters" | "incidentKeys",
  * @param option the emergency option read from the host declaration
  * @param run runs a tracker command and returns its text
  */
-export function readEmergencyPriority(rows: RawWaitRow[], option: EmergencyPriorityOption, run: GhRun = defaultRun): EmergencyReading {
+export function readEmergencyPriority(rows: RawWaitRow[], option: EmergencyPriorityOption, run: GhRun = defaultGhRun): EmergencyReading {
   const reading: EmergencyReading = { emergencyRows: new Set(), honoured: [], ignored: [], expired: [], unread: [] };
   if (!option.enabled) return reading;
   const labelled = rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL));

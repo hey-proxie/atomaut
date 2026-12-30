@@ -8,8 +8,7 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 
 | Rule | Reports | What it waits for |
 |---|---|---|
-| `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
-| `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |
+| `clean-code/filename-matches-module` | 2 files | `jobserver/budget-host.ts` and `jobserver/budget-command/run-ask.ts`, in `src/ticket-mode/`, are renamed once HEY-614, which changes them, has merged. |
 
 `max-lines` is on at 500 lines for every file (`LONGEST_FILE` in `eslint.config.ts`). The package allows 300, and 500 in a test file. The setting goes once the last program files over 300 lines are split.
 

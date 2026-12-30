@@ -6,8 +6,8 @@ import { join } from "node:path";
 
 import { QUIET_MS } from "../../store/transcript/settled-boundary.ts";
 import { STALE_AFTER_MS } from "../freshness-reading.ts";
+import { newestLineAt } from "./newest-line.ts";
 import type { SessionsWorkingInput } from "./sessions-working.types.ts";
-import { newestLineAt } from "./transcript-tail.ts";
 
 /** `type` of a record that is a message: Claude Code's two, and Codex's `response_item` (a Codex rollout has no bookkeeping line that rewrites itself after the last item). */
 const MESSAGE_TYPES = new Set(["assistant", "user", "response_item"]);

@@ -5,7 +5,7 @@ import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 import type { mergedRows } from "../../../readings/wakes-per-row.ts";
 import { nearestRank, weekStart } from "../../aggregate/tallies.ts";
 import type { TraceEvent } from "../../store.ts";
-import type { Edge, ModelParts, RowRef, Tally } from "./across-rows.types.ts";
+import type { Edge, ModelParts, RowRef, Tally } from "./model.types.ts";
 import { LOOPS, NOT_HELD_PHASES, PHASES } from "./phases.ts";
 import type { RowPath } from "./row-path.types.ts";
 

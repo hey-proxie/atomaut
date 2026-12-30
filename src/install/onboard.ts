@@ -22,7 +22,7 @@ import { runPluginSteps } from "./onboard/plugin-steps.ts";
 import { blocksOf, fill, providersWith } from "./onboard/provider-blocks.ts";
 import { cloneOrganisationAnswer, clonesOf } from "./onboard/repository-clones.ts";
 import { isChromiumSetUp } from "./onboard/run/chromium-step.ts";
-import { finishOnboard } from "./onboard/run/ending.ts";
+import { finishOnboard } from "./onboard/run/finish.ts";
 import { profileFor } from "./onboard/run/saved-profile.ts";
 import { OnboardRefusal } from "./onboard/run-inputs.ts";
 import type { OnboardDependencies, OnboardOptions, Session } from "./onboard/run-inputs.types.ts";

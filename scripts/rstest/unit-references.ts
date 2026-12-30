@@ -15,7 +15,7 @@ const BUILT_MODULE = /\.(ts|tsx|mjs|js)$/;
 const BUILDS_PATH: ReadonlySet<string> = new Set(["join", "resolve", "toolFile"]);
 
 /** Add what `node` and everything under it refers to, to `into`. */
-export function collect(node: ts.Node, into: References): void {
+export function collectReferences(node: ts.Node, into: References): void {
   if (isErased(node)) return;
   if (ts.isIdentifier(node) && !isMemberName(node)) into.refs.add(node.text);
   const specifier = dynamicSpecifier(node);
@@ -24,7 +24,7 @@ export function collect(node: ts.Node, into: References): void {
     return;
   }
   notePaths(node, into);
-  ts.forEachChild(node, (child) => collect(child, into));
+  ts.forEachChild(node, (child) => collectReferences(child, into));
 }
 
 /** Add the path `node` spells, as one literal or assembled from parts, to `into`. */

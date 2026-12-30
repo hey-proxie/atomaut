@@ -7,7 +7,7 @@ import type { MergedPullClosing } from "../plugins/contracts/code-host-rows-clos
 import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { EXIT } from "./close-rows-exit.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 import { exitAfterSweep } from "./sweep-exit.ts";
 
 /**

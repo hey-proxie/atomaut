@@ -3,8 +3,8 @@ import type { HostRepository, RepositoryOwner } from "../../../plugins/contracts
 import type { Choice } from "../../prompts/prompts.types.ts";
 import type { HostStep, PickerDependencies } from "../onboard-repos.types.ts";
 import { heldKeyOf, heldRepositories } from "./held-repositories.ts";
-import type { AddableHintContext, ChooseAddableContext } from "./host-choices.types.ts";
 import { addableClashOf, pickWithoutClash } from "./name-clash.ts";
+import type { AddableHintContext, ChooseAddableContext } from "./pick-listed.types.ts";
 import { isSame, ownerOf } from "./repository-words.ts";
 
 /**

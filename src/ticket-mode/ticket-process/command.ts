@@ -14,7 +14,7 @@ import { untilReady } from "./command/readiness.ts";
 import { Refusal, REFUSED_EXIT, USAGE, USAGE_EXIT } from "./command/refusal.ts";
 import { launch,refuseMissingEnvironment, refuseTooMany, specOf, startNew } from "./command/starting.ts";
 import { limitLeft,stopUnit } from "./command/stopping.ts";
-import { alone } from "./command/ticket-lock.ts";
+import { withTicketLock } from "./command/ticket-lock.ts";
 import { liveMachine } from "./machine.ts";
 import { lastLines } from "./output-log.ts";
 import { ownedBy } from "./owner.ts";
@@ -75,7 +75,7 @@ async function start({ deps, argv, owned }: Call): Promise<number> {
   if (typeof request === "string") throw new Refusal(`${request}\n${USAGE}`, USAGE_EXIT);
   const spec = specOf(request, deps);
   const startable = { dir: processDirectory(owned.ticketDir, spec.name), spec };
-  await alone(deps, owned, () => startNew(deps, owned, startable));
+  await withTicketLock(deps, owned, () => startNew(deps, owned, startable));
   return untilReady(deps, owned.key, startable);
 }
 
@@ -116,7 +116,7 @@ async function restart(call: Call): Promise<number> {
   const { dir: directory, spec } = namedRecord(call);
   if (deps.machine.now() >= spec.deadline) throw new Refusal(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
   refuseMissingEnvironment(deps, spec);
-  await alone(deps, owned, () => stopAndLaunch(deps, owned, { dir: directory, spec }));
+  await withTicketLock(deps, owned, () => stopAndLaunch(deps, owned, { dir: directory, spec }));
   return untilReady(deps, owned.key, { dir: directory, spec });
 }
 
@@ -138,7 +138,7 @@ async function stopAndLaunch(dependencies: ProcessDependencies, owned: Owned, st
 async function stop(call: Call): Promise<number> {
   const { deps, owned } = call;
   const { dir: directory, spec, state } = namedRecord(call);
-  const { wasLive, killed } = await alone(deps, owned, () => stopUnit(deps, processUnit(owned.key, spec.name), directory));
+  const { wasLive, killed } = await withTicketLock(deps, owned, () => stopUnit(deps, processUnit(owned.key, spec.name), directory));
   const how = killed === "" ? "" : ` (${killed})`;
   deps.out(wasLive ? `${spec.name} stopped, with ${limitLeft(spec, deps.machine)} left of its limit${how}` : `${spec.name} had already ended (${isLiveStatus(state.status) ? "lost" : state.status})`);
   return 0;

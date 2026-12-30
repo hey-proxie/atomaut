@@ -13,15 +13,15 @@ import { hasMilestones } from "../filing-refusals.ts";
 import { setRoadmapValue } from "../roadmap-value.ts";
 import type { CreatedIssue, FailedCreate, ReleaseLabelArguments, RoadmapSetArguments } from "./file-planned-row.types.ts";
 import type { PlannedRow } from "./filing-plan.ts";
-import type { mergeIssueDependencies } from "./filing-seams.ts";
+import type { filingSeamsOf } from "./filing-seams.ts";
 
 /**
  * Files the planned row: the create call, then the read-back that confirms the board, the labels and the roadmap value landed.
  * @param planned the row planned by `planIssue`
- * @param context the seams `mergeIssueDependencies` made
+ * @param context the seams `filingSeamsOf` made
  * @returns the process exit code
  */
-export function fileIssue(planned: PlannedRow, context: ReturnType<typeof mergeIssueDependencies>): number {
+export function fileIssue(planned: PlannedRow, context: ReturnType<typeof filingSeamsOf>): number {
   const created = attempt(() => createPlannedIssue(planned, context));
   if (!created.ok) return reportNothingFiled(created.error);
   const url = created.value;
@@ -45,7 +45,7 @@ export function fileIssue(planned: PlannedRow, context: ReturnType<typeof mergeI
  * @param context.ensureLabels the label ensurement
  * @returns the create call's stdout
  */
-function createPlannedIssue({ tracker, declaration, filedArgv }: PlannedRow, { spawnGh, run, ensureLabels }: ReturnType<typeof mergeIssueDependencies>): string {
+function createPlannedIssue({ tracker, declaration, filedArgv }: PlannedRow, { spawnGh, run, ensureLabels }: ReturnType<typeof filingSeamsOf>): string {
   ensureReleaseLabel({ filedArgv, tracker, declaration, run, ensureLabels });
   if (kindLabelOf(filedArgv) !== null) ensureLabels([DEFECT_LABEL], { run, repo: tracker.repo });
   return spawnGh(filedArgv);
@@ -83,7 +83,7 @@ function reportUnfinished(problem: string): number {
   return 2;
 }
 
-function boardOrExplain(created: CreatedIssue, planned: PlannedRow, context: ReturnType<typeof mergeIssueDependencies>): string | null {
+function boardOrExplain(created: CreatedIssue, planned: PlannedRow, context: ReturnType<typeof filingSeamsOf>): string | null {
   const { session, tracker, laneLabels, boarding, filedArgv } = planned;
   const { run, fetchBoardStatus, fetchLabels, moveStatus, ensureLabels } = context;
   const result = boardAndVerify({ ...created, boarding, session, laneLabels, tracker,

@@ -1,8 +1,8 @@
 /**
  * The map's tables, which say everything the picture does.
  */
-import type { MapModel } from "./across-rows.types.ts";
 import { esc, loopMoney, money, span } from "./figure-text.ts";
+import type { MapModel } from "./model.types.ts";
 
 export function tables(model: MapModel) {
   const nodeRows = model.nodes.map((node) => (node.held

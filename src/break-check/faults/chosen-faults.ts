@@ -3,7 +3,7 @@
  * choice, in whatever order they come: nothing is random and no clock is read. PURE.
  */
 import type { Fault } from "../index.types.ts";
-import type { Chosen, Claim, FilePart, Limit } from "./choice.types.ts";
+import type { Chosen, Claim, FilePart, Limit } from "./chosen-faults.types.ts";
 
 /** The faults of `faults` that a run tries, in the order they are in: at most `most` of them, each file's part following its `changedLines`, or its number of faults where those are null. */
 export function chosenOf(faults: readonly Fault[], { most, changedLines }: Limit): Chosen {

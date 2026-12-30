@@ -46,7 +46,7 @@ import { runAsked, USAGE } from "./suite-slots-program/command-line.ts";
 import { signalStatus } from "./suite-slots-program/exit-status.ts";
 import { SuiteSlotRefusal } from "./suite-slots-program/refusal.ts";
 import { runAsIs } from "./suite-slots-program/run-as-is.ts";
-import { tryOnce } from "./suite-slots-program/slot-attempt.ts";
+import { trySlotOnce } from "./suite-slots-program/slot-attempt.ts";
 export { overrunMessage, type Start, WATCH_SCRIPT, watchArguments } from "./hold-ceiling.ts";
 
 /** How often a waiting suite looks again. */
@@ -221,7 +221,7 @@ async function statusFrom(tries: SlotTries, index: number): Promise<number | nul
  */
 async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | null> {
   const onStart = (pid: number) => startSlot(tries, index, pid);
-  const outcome = await tryOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart,
+  const outcome = await trySlotOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart,
     interrupts: tries.interrupts, write: tries.write, start: tries.start });
   return outcome.held ? outcome.status : null;
 }

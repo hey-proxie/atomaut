@@ -7,7 +7,7 @@ import type { fetchIssueBoardStatus } from "../title-kind-and-label-refusals/fil
 import type { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
 import type { TrackerDeclaration } from "./index.types.ts";
 
-/** The seams `createIssue` is given: each one not given is the real one. */
+/** The seams `createIssueForRow` is given: each one not given is the real one. */
 export type CreateIssueSeams = {
   spawnGh?: (argv: string[]) => string; run?: typeof defaultRun;
   fetchBoardStatus?: typeof fetchIssueBoardStatus; fetchLabels?: typeof fetchIssueLabels;

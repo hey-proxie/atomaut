@@ -1,5 +1,5 @@
-import type { Screen, Step } from "./update-copy.types.ts";
 import type { ShownUpdateView } from "./update-model.types.ts";
+import type { Screen, Step } from "./update-screen.types.ts";
 
 /** What the Updating screen draws: the update to show. */
 export type UpdatingScreenProps = Readonly<{ view: ShownUpdateView }>;

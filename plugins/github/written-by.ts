@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { Authored } from "./account-match.types.ts";
+import type { Authored } from "./written-by.types.ts";
 
 /** The suffix GitHub gives an app's login: REST and `gh api user` spell an app's account `name[bot]`, and GraphQL spells the same account `name`. */
 const BOT_SUFFIX = /\[bot\]$/i;

@@ -35,11 +35,11 @@ import type { RunProcess } from "../host-readings/run-processes.types.ts";
 import type { HostSample, Sample } from "../sample.types.ts";
 import { CPU_SOME_MARK, cpuStall, IO_FULL_MARK, isMemoryPressed } from "../state.ts";
 import type { SetAside } from "../state.types.ts";
-import { recordLook } from "./ended-children.ts";
 import { CAUSE_SHARE, Hold } from "./hold.ts";
 import type { Choice, HoldResource, ProcessIdentity } from "./hold.types.ts";
 import { nameOf } from "./hold/message-words.ts";
 import { NOTICE_AFTER_MS, ReadNotice } from "./read-notice.ts";
+import { recordLook } from "./record-look.ts";
 import type { CommandStopped, KillTarget, Part, WatchOptions, WatchSeams } from "./watch.types.ts";
 
 /** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */

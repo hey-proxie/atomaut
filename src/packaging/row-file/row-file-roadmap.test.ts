@@ -12,7 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { withFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { parentFromArgv, parentRef, roadmapFromArgv } from "../../row-file/title-kind-and-label-refusals/parent-and-roadmap-arguments.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { CapturedRun, CapturedWork, FakeBoardOptions, OutputRedirect, Restore, ValueRow } from "./row-file-roadmap.types.ts";
@@ -31,7 +31,7 @@ const EPIC = "a11ign/a11ign#4437";
 const ROW = "a11ign/a11ign#900";
 
 function file(argv: string[], board = fakeBoard()) {
-  const captured = withCapturedOutput(() => createIssue(["--title", "a row", "--body", BODY, "--session=worker-516", "--milestone", "CI reset", ...argv], board.deps as never));
+  const captured = withCapturedOutput(() => createIssueForRow(["--title", "a row", "--body", BODY, "--session=worker-516", "--milestone", "CI reset", ...argv], board.deps as never));
   return { code: captured.value, ...board, log: { spawned: board.spawned, stdout: captured.stdout, stderr: captured.stderr } };
 }
 

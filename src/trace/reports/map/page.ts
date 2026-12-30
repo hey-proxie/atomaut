@@ -2,10 +2,10 @@
  * The map as one self-contained HTML page: its notes, the picture, the tables and the definitions.
  */
 import type { MapFilter } from "../map.types.ts";
-import type { MapModel, Tally } from "./across-rows.types.ts";
 import { day, esc } from "./figure-text.ts";
-import { svgOf } from "./graph.ts";
+import type { MapModel, Tally } from "./model.types.ts";
 import type { RenderOptions, ValueLabel } from "./page.types.ts";
+import { svgOf } from "./svg.ts";
 import { tables } from "./tables.ts";
 
 export const MAP_DEFINITIONS = [

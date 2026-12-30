@@ -9,7 +9,7 @@ import { closedNoteAsync } from "./close-workspace.ts";
 import { herdrReason } from "./herdr-refusals.ts";
 import type { CreateAnswer, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusalCaused, WorkspaceCreated } from "./open-pane.types.ts";
 import { ORG_SESSION } from "./org-session.ts";
-import { defaultSay } from "./stderr-line.ts";
+import { sayOnStderr } from "./stderr-line.ts";
 
 /**
  * A new workspace for `label`, and the pane to start an agent in -- or a refusal.
@@ -67,7 +67,7 @@ async function touchIfThere(directory: string, at: Date): Promise<void> {
   try {
     await utimes(directory, at, at);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") defaultSay(`${directory} could not be touched: ${(error as Error).message.split("\n", 1)[0]}`);
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") sayOnStderr(`${directory} could not be touched: ${(error as Error).message.split("\n", 1)[0]}`);
   }
 }
 
@@ -99,8 +99,8 @@ async function createAnswerAsync(run: HerdrRunAsync, create: string[]): Promise<
 function paneCreateArguments({ label, env, cwd, session, tmpBase, memory }: PaneCreateOptions): string[] {
   const given = memory === undefined ? undefined : { place: memory, nodeOptions: env[NODE_OPTIONS_ENV] ?? process.env[NODE_OPTIONS_ENV] };
   const temporary = env[TMPDIR_ENV] === undefined ? privateTemporaryEnvironment(tmpBase, label, given) : { env: {} };
-  if (temporary.refusal !== undefined) defaultSay(`${label} was started without a private TMPDIR: ${temporary.refusal}`);
-  if (temporary.memoryRefusal !== undefined) defaultSay(`${label} was started without a memory folder: ${temporary.memoryRefusal}`);
+  if (temporary.refusal !== undefined) sayOnStderr(`${label} was started without a private TMPDIR: ${temporary.refusal}`);
+  if (temporary.memoryRefusal !== undefined) sayOnStderr(`${label} was started without a memory folder: ${temporary.memoryRefusal}`);
   return ["--session", session, "workspace", "create", "--label", label, "--no-focus",
     ...(cwd === undefined ? [] : ["--cwd", cwd]),
     ...Object.entries({ [SESSION_BUS_ENV]: NO_SESSION_BUS, ...env, ...temporary.env }).flatMap(([key, value]) => ["--env", `${key}=${value}`])];

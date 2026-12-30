@@ -4,7 +4,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { TextWriter } from "./nudge-memory.types.ts";
+import type { TextWriter } from "./write-json-object.types.ts";
 
 /**
  * Write a memory ATOMICALLY (a temp file and a rename), because two processes read these files -- the gate and the tick -- and a

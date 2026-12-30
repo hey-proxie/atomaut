@@ -1,5 +1,5 @@
 import { ticketsHref } from "../shell/routes.ts";
-import { screenOf } from "./update-copy.ts";
+import { screenOf } from "./update-screen.ts";
 import type { StepListProps, StepRowProps, UpdatingHeadProps, UpdatingScreenProps } from "./UpdatingScreen.types.ts";
 
 /**

@@ -1,7 +1,7 @@
 /** Pure: nothing here has an effect. */
 import { shortVersion } from "../../../src/ticket-mode/board-view/run-view/update-banner.ts";
-import type { Screen, Step, StepState } from "./update-copy.types.ts";
 import type { ShownUpdateView } from "./update-model.types.ts";
+import type { Screen, Step, StepState } from "./update-screen.types.ts";
 
 const normalNote = (to: string): string => `Runs already working keep going. Each stays on the version it started on, and new runs start on ${to}.`;
 const breakingNote = (to: string): string => `This is a breaking release, so it waited for live runs to finish and started no new ones. Any run stopped at the deadline is queued again and resumes on ${to}.`;

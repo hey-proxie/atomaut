@@ -17,7 +17,7 @@ import { printRefusal } from "./refusal-printing.ts";
 
 /**
  * #2111: the CLI's promote path. Exit 1 means REFUSED and nothing was changed; exit 2 means something was
- * written and could not be confirmed -- `createIssue`'s own two codes, meaning the same two things.
+ * written and could not be confirmed -- `createIssueForRow`'s own two codes, meaning the same two things.
  * @param argv the list of string
  * @param [dependencies]
  * @param dependencies.run the run
@@ -54,7 +54,7 @@ function reportPromotion(result: ActOutcome): number {
  * #2111: promote #`issueNumber` to Ready as ONE act -- add `ready`, remove `backlog`, move the Status,
  * and report nothing until a fresh read-back confirms all three.
  *
- * Every dependency is injectable for the same reason `createIssue`'s are: a test proves the order, the
+ * Every dependency is injectable for the same reason `createIssueForRow`'s are: a test proves the order, the
  * single label edit, each refusal and the read-back without spawning a real `gh` or reaching GitHub.
  * Module-local, unlike `boardAndVerify`: `promoteRow` is the only caller and the only seam the tests
  * need, so exporting this as well would be a second front door onto one act.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { testEach } from "../lib/test-each.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
 import { liveCheckItems } from "./unsplit-done-when/live-checks.ts";
@@ -152,7 +152,7 @@ test("9. WIRED IN: `createIssue` refuses #560's Done-when before anything is fil
   let creates = 0;
   const attempt = (doneWhen: string) => {
     written.length = 0;
-    const status = createIssue(["--title", "t", "--session=product-manager", "--body", bodyWith(doneWhen)], { spawnGh: () => { creates += 1; return ""; }, run: () => "" });
+    const status = createIssueForRow(["--title", "t", "--session=product-manager", "--body", bodyWith(doneWhen)], { spawnGh: () => { creates += 1; return ""; }, run: () => "" });
     return { status, said: written.join("") };
   };
   try {

@@ -1,10 +1,10 @@
 /**
  * The picture of the map as inline SVG: where each node sits, its box and colour, the step edges and the red loops.
  */
-import type { Edge, MapModel } from "./across-rows.types.ts";
 import { esc, loopMoney, money, span } from "./figure-text.ts";
-import type { EdgeOpening, NeighbourEdge, NodeBox, Point, Positions } from "./graph.types.ts";
+import type { Edge, MapModel } from "./model.types.ts";
 import { PHASES } from "./phases.ts";
+import type { EdgeOpening, NeighbourEdge, NodeBox, Point, Positions } from "./svg.types.ts";
 
 const LAYOUT = { left: 80, gap: 150, width: 104, height: 76, steps: 230, loops: 410, pad: 70, canvas: 480 };
 const SHADES = ["s0", "s1", "s2", "s3", "s4"];

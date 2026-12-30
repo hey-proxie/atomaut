@@ -3,7 +3,7 @@ import type { RequeueWhy } from "../../../../src/ticket-mode/queue/run-log.types
 import { length } from "../../runs/runs-model.ts";
 import type { Context, TimelineRow } from "../run-timeline-model.types.ts";
 import { agoOf, choiceOf, joined } from "./row-words.ts";
-import type { FinishedEvent, RequeuedEvent, StartedEvent } from "./run-rows.types.ts";
+import type { FinishedEvent, RequeuedEvent, StartedEvent } from "./scoped-row.types.ts";
 
 const REQUEUE_WORDS: Readonly<Record<RequeueWhy, string>> = { retry: "a retry", "next-step": "the next plan step", update: "an update", replan: "the plan written again", blocker: "a wait on another ticket", "ci-budget": "its CI budget", "conflict-round": "after its conflict round", "step-round": "after a round on the step below", restart: "a restart before its agent opened", "crash-retry": "an automatic retry after a network error", "network-recovered": "an automatic restart once the network was back", rerouted: "a move to the repository the worker named", "cycle-broken": "the planner breaking a wait cycle", fallback: "an automatic fallback instead of a stop for a person", choice: "a new model or effort", "login-restored": "the host's Claude login working again", continue: "what remains of a merged partial run", "next-pass": "the next pass of a repeating step" };
 

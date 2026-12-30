@@ -24,7 +24,7 @@ import type { DecidedNotes, DecisionRecording, NoteDecisionRequest, NotesRecordi
  * @param where.previous the notes recorded before
  * @param where.sayCannotRestack says once that the code host cannot restack
  */
-export async function decideAndRecord(context: PoolContext, entry: Entry, { urls, found, bases, previous, sayCannotRestack }: DecisionRecording): Promise<void> {
+export async function decideAndRecordNotes(context: PoolContext, entry: Entry, { urls, found, bases, previous, sayCannotRestack }: DecisionRecording): Promise<void> {
   const decision = await decideNotes(context, entry, { urls, found, bases, sayCannotRestack });
   recordNotes(context, entry, { notes: decision.notes, previous });
   if (decision.feedback.length > 0) startStackConflictRound(context, entry.ticket.key, { feedback: decision.feedback.join("\n"), on: decision.conflicts });

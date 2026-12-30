@@ -12,7 +12,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
  * @param context The pool context.
  * @param queued The ticket as it was queued.
  */
-export async function current(context: PoolContext, queued: Ticket): Promise<Ticket> {
+export async function ticketNow(context: PoolContext, queued: Ticket): Promise<Ticket> {
   const { source } = context;
   const fresh = await source.read(queued.key);
   return fresh === null ? queued : { ...fresh, branch: queued.branch };

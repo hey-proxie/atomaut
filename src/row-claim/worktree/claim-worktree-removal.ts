@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claims/nudge-memory.ts";
+import { writeJsonObject } from "../../claims/write-json-object.ts";
 import { primaryWorktreeOf } from "../../lib/git/worktree-git.ts";
 import { unverifiedRecords } from "../../lib/git/worktree-records.ts";
 import { ledgerPathFrom } from "../../ticket-mode/seat-prompt/handoff-queue.ts";

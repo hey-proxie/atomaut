@@ -26,7 +26,7 @@ import { answerReadPulls, blocksToAskNow, didQueueFeedbackRound, didResumeUnwatc
 import type { ReadRunPass } from "./feedback-watch/feedback-rounds.types.ts";
 import { beginFeedbackWatch } from "./feedback-watch/pass-reads.ts";
 import type { UrlRead } from "./index.types.ts";
-import { tick } from "./pass-loop.ts";
+import { runPass } from "./pass-loop.ts";
 import { finishedNow } from "./run-state.ts";
 
 /**
@@ -61,7 +61,7 @@ async function watchEach(context: PoolContext, scope: string | null): Promise<vo
     if (await didWatchReadRun({ context, scope, read, foreign: begun.foreign, recorded, ended })) isQueued = true;
   }
   await flagRecorded(context, recorded, ended);
-  if (isQueued) void tick(context);
+  if (isQueued) void runPass(context);
 }
 
 /**

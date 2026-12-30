@@ -8,7 +8,7 @@
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Board, Edge, Graph, ReachState, Walk } from "./detect.types.ts";
 import { byKey, nextOf } from "./detect/graph-steps.ts";
-import { rootsOf } from "./detect/stuck-tickets.ts";
+import { rootsOf } from "./detect/roots.ts";
 import { offBoardVerdict, onBoardVerdict } from "./detect/ticket-verdicts.ts";
 
 /** The target of every signal of a dead blocker starts with this: what tells its `long-wait` items from another source's. */

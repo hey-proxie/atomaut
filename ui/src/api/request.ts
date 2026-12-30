@@ -17,7 +17,7 @@ import type { Call, Target } from "./request.types.ts";
  * @param call.signal the signal that aborts the request
  * @param call.keepalive true to let the request finish after the page is gone
  */
-export async function send<T>({ connection, fetch, atRoot = false }: Target, { method, path, body, signal, keepalive = false }: Call): Promise<Answer<T>> {
+export async function sendRequest<T>({ connection, fetch, atRoot = false }: Target, { method, path, body, signal, keepalive = false }: Call): Promise<Answer<T>> {
   const init: RequestInit = { method, ...(signal !== undefined && { signal }), ...(keepalive && { keepalive }), ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) };
   try {
     return await answerOf<T>(connection, await fetch(`${atRoot ? "" : apiBase(connection)}${path}`, init));

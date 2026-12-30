@@ -7,7 +7,7 @@ import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.t
 import type { QueueEntryView as ServedEntryView } from "../../../src/ticket-mode/server.ts";
 import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, Receive, Refused, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
 import { mutate } from "./mutate.ts";
-import { send } from "./request.ts";
+import { sendRequest } from "./request.ts";
 import type { Target } from "./request.types.ts";
 import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, OutcomesView, ParkRequest, People, PickView, PluginActionDone, PluginsAnswer, ProjectView, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SecretDone, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 
@@ -54,8 +54,8 @@ const checked = (id: string) => `/api/after-merge/${id.split("#").map(encodeURIC
 function rootCalls(target: Target) {
   return {
     connections: readAt<ConnectionsView>({ ...target, atRoot: true }, "/api/connections"),
-    reportUpdate: (report: PageReport) => send<StoredAck>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-reports", body: report, keepalive: true }),
-    reportDraw: (draw: PageDraw) => send<StoredAck>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-draws", body: draw, keepalive: true }),
+    reportUpdate: (report: PageReport) => sendRequest<StoredAck>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-reports", body: report, keepalive: true }),
+    reportDraw: (draw: PageDraw) => sendRequest<StoredAck>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-draws", body: draw, keepalive: true }),
   };
 }
 
@@ -155,7 +155,7 @@ function settingsWrites(target: Target) {
 }
 
 function readAt<T>(at: Target, path: string): Read<T> {
-  return Object.assign((signal?: AbortSignal) => send<T>(at, { method: "GET", path, signal }), { path });
+  return Object.assign((signal?: AbortSignal) => sendRequest<T>(at, { method: "GET", path, signal }), { path });
 }
 
 /** `read` with each good answer's data turned by `receive` into how the page holds it, whichever version of an instance wrote it. */

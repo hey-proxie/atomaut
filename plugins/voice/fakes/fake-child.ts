@@ -10,7 +10,7 @@ import type { ForgetPid, Played } from "./fake-child.types.ts";
 
 let nextPid = 5000;
 
-export class Started extends EventEmitter {
+export class StartedChild extends EventEmitter {
   readonly pid = nextPid++;
   readonly program: string;
   readonly args: readonly string[];

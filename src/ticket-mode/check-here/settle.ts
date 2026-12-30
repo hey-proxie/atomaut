@@ -15,10 +15,10 @@ import { writerEnded, writerOf } from "../queue-store/queue.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { writerDirectory, writerFolder } from "../ticket-source/ticket-paths.ts";
 import type { BashCall, Ending, HereCall, HereFile, HereOutcome, HereResult } from "./check-here.types.ts";
+import { judgementOf } from "./judgement.ts";
 import { changeHereCalls, checksHerePath, loadHereCalls } from "./store.ts";
 import { resultText } from "./text.ts";
 import { bashCallsOf, keptOutputsOf } from "./transcript.ts";
-import { judgementOf } from "./verdict.ts";
 
 /** The minutes a run has when none are given. */
 export const HERE_DEFAULT_MINUTES = 10;

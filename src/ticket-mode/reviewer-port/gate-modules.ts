@@ -19,7 +19,7 @@ export async function settleGate(): Promise<NonNullable<GateState>> {
 
 /** The gate's modules, or a throw of why this host cannot have them. */
 async function importReviewerGate(): Promise<ReviewerGate> {
-  const [[startAsync, environment, workspaces, searchHook], asyncSteps, [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importAsyncSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
+  const [[startAsync, environment, workspaces, searchHook], asyncSteps, [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importAsyncSteps(), importReadings(), import("../reviewer-gate/refuse-unreadable-roles.ts")]);
   declarations.refuseUnreadableRoles();
   const spawnReviewerAsync = hookedSpawn(startAsync, searchHook.hostSearchHook());
   const [programs, checkout, dependencies, diff, removal, token] = asyncSteps;

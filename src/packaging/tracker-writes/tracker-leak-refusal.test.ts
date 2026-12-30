@@ -37,7 +37,7 @@ import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { checkBody } from "../../pulls/pr-open.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { digest, editComment, editRefusal } from "../../tracker-comment/tracker-comment-program.ts";
 import type { Ipv4Octets, NeuteredCheck, PatternEntry, RestorePatterns } from "./tracker-leak-refusal.types.ts";
@@ -165,7 +165,7 @@ test("#891 ACCEPTANCE: no issue is ever created for a leaking body, even with --
   const argv = ["--title", "a real row", "--body",
     `${COMPLETE_ROW_BODY}\nSeen at ${ipv4({ a: 10, b: 20, c: 30, d: 40 })} in the run output.\n`, "--session=worker-config"];
   let isCalled = false;
-  const code = createIssue(argv, { spawnGh: () => { isCalled = true; return "https://x/issues/1"; } });
+  const code = createIssueForRow(argv, { spawnGh: () => { isCalled = true; return "https://x/issues/1"; } });
   assert.equal(code, 1);
   assert.equal(isCalled, false, "gh issue create must never run when the body carries a leak");
 });

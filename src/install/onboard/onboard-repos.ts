@@ -1,8 +1,8 @@
 import type { Held, HostStep, PickedRepository, PickerDependencies, Row } from "./onboard-repos.types.ts";
-import { rowsOfListed } from "./onboard-repos/clones.ts";
 import { onePerRepository, pickFromFolder } from "./onboard-repos/folder-step.ts";
 import { heldOf, keptRows } from "./onboard-repos/held-repositories.ts";
-import { pickListed } from "./onboard-repos/host-choices.ts";
+import { rowsOfListed } from "./onboard-repos/listed-rows.ts";
+import { pickListed } from "./onboard-repos/pick-listed.ts";
 import { summaryOf } from "./onboard-repos/summary.ts";
 import { surroundingsOf } from "./onboard-surroundings.ts";
 

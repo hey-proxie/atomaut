@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Budget } from "./bounded-removal.ts";
 import type { LegacySweepOptions, LegacySweepState, LegacyTemporary, OpenEntriesMemo,OpenEntriesRead, Pass } from "./legacy-temporary.types.ts";
-import { namesFrom } from "./legacy-temporary/directory-cursor.ts";
+import { namesFrom } from "./legacy-temporary/directory-names.ts";
 import { takeLegacy } from "./legacy-temporary/entry-removal.ts";
 import { openEntriesOf } from "./legacy-temporary/open-entries.ts";
 import { keptFor } from "./legacy-temporary/takeable-entries.ts";

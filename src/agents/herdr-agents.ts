@@ -7,7 +7,7 @@ import { defaultRun, defaultRunAsync } from "../herdr-agents/herdr-runner.ts";
 import { ORG_SESSION } from "../herdr-agents/org-session.ts";
 import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/paneless-marking.ts";
 import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
-import { defaultSay } from "../herdr-agents/stderr-line.ts";
+import { sayOnStderr } from "../herdr-agents/stderr-line.ts";
 import type { AgentsAndPanes, HerdrRun, HerdrRunAsync, LabelAndStatus, ReadAgentsAsyncOptions, ReadAgentSessionsOptions, ReadAgentsOptions } from "./herdr-agents.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, herdrRunQuietlyAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
@@ -30,7 +30,7 @@ export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
  * @param options.say takes the one line {@link sayPaneless} writes; the default is stderr
  * @returns the listed workspaces, or null when herdr did not answer
  */
-export function readAgents({ run = defaultRun, session = ORG_SESSION, say = defaultSay }: ReadAgentsOptions = {}): ListedAgent[] | null {
+export function readAgents({ run = defaultRun, session = ORG_SESSION, say = sayOnStderr }: ReadAgentsOptions = {}): ListedAgent[] | null {
   const raw = listingAnswer(run, session);
   const listing = raw === null ? null : parseListing(raw);
   if (listing === null) return null;
@@ -50,7 +50,7 @@ export function readAgents({ run = defaultRun, session = ORG_SESSION, say = defa
  * @param options.say takes the one line {@link sayPaneless} writes; the default is stderr
  * @returns the listed workspaces, or null when herdr did not answer
  */
-export async function readAgentsAsync({ run = defaultRunAsync, session = ORG_SESSION, say = defaultSay }: ReadAgentsAsyncOptions = {}): Promise<ListedAgent[] | null> {
+export async function readAgentsAsync({ run = defaultRunAsync, session = ORG_SESSION, say = sayOnStderr }: ReadAgentsAsyncOptions = {}): Promise<ListedAgent[] | null> {
   const raw = await listingAnswerAsync(run, session);
   const listing = raw === null ? null : parseListing(raw);
   if (listing === null) return null;

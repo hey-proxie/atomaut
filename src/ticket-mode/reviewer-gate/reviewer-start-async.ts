@@ -19,8 +19,8 @@ import { claudeReviewerEnvironment,prepareClaudeReviewer } from "./claude-review
 import type { ReviewRefusal } from "./review-tree/review-checkout.types.ts";
 import { paneEnvironment, startInvocation } from "./reviewer-invocation.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import { startRefusal } from "./reviewer-invocation/codex-trust.ts";
 import { reviewerToStart } from "./reviewer-invocation/may-start.ts";
+import { startRefusal } from "./reviewer-invocation/start-refusal.ts";
 import type { InvocationRun,PaneAgent, PaneSpawn, ScopePane, SpawnAnswer, SpawnOrder, SpawnReviewerOptions } from "./reviewer-start-async.types.ts";
 import { mintedRefusal } from "./reviewer-start-steps.ts";
 

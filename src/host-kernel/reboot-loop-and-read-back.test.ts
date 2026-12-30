@@ -4,9 +4,9 @@ import { describe, test } from "node:test";
 import { drainedReboot } from "./drained-reboot.ts";
 import { BOOT, cleanHost, host, HOUR, NOW, ORG, sudoCalls, TICKETS } from "./fake-host.test.support.ts";
 import { isReadBackOwed, kernelFindings, readBack } from "./host-kernel-program.ts";
-import { stillOlderFinding } from "./loop-guard.ts";
 import type { RebootRecord } from "./reboot-record.types.ts";
 import { rebootReport } from "./reboot-report.ts";
+import { stillOlderFinding } from "./still-older-finding.ts";
 
 /** A reboot record that is `hoursAgo` old, from the previous kernel to the newer one unless `to` says otherwise. */
 const last = (hoursAgo: number) => ({ at: NOW - hoursAgo * HOUR, from: "7.0.0-34-generic", to: "7.0.0-38-generic" });

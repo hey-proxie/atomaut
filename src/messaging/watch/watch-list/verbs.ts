@@ -3,7 +3,7 @@ import { EXIT, Refusal } from "./exit-codes.ts";
 import type { Outcome } from "./list.types.ts";
 import type { CommandResult, PerformInput } from "./verbs.types.ts";
 
-export async function perform({ watches, verb, positionals, ref }: PerformInput): Promise<CommandResult> {
+export async function performVerb({ watches, verb, positionals, ref }: PerformInput): Promise<CommandResult> {
   if (verb === "list") {
     const rows = watches.list();
     return { lines: rows.length === 0 ? ["nothing is being watched"] : rows.map((row) => `${row.thing}\t${row.label}\tsince ${row.since}\tmessage ${row.messageRef}`), code: EXIT.ok };

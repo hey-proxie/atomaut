@@ -19,7 +19,7 @@ const LOGGED: ReadonlySet<BaseMerge["step"]> = new Set<BaseMerge["step"]>(["merg
  * @param given.base the branch the pull request merges into, or null
  * @param given.next the base merge to record
  */
-export function remember({ ctx: context, entry, url, base, next }: Readonly<RememberInput>): void {
+export function rememberBase({ ctx: context, entry, url, base, next }: Readonly<RememberInput>): void {
   const before = context.baseMerges.get(url);
   context.baseMerges.set(url, { ...next, at: next.at ?? context.now() });
   const { step } = next;

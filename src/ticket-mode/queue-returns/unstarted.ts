@@ -8,7 +8,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { isApprovedAtHead } from "../pr-state-machine/merge-queue-removals/head-records.ts";
 import { isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals/removal-reading.ts";
-import { withoutRollUp } from "../pull-routes/queue-jobs.ts";
+import { withoutRollUp } from "../pull-routes/without-roll-up.ts";
 import type { QueueReturn, UnstartedCause, UnstartedReturn } from "./queue-returns.types.ts";
 
 /** What is said of a head already put back once, when it is taken out again. */

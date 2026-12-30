@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { statMtime } from "./pane-and-restart-reads.ts";
+import { statMtime } from "./stat-mtime.ts";
 
 const CHANGED_AT = new Date("2026-12-01T10:00:00Z");
 const directory = mkdtempSync(join(tmpdir(), "stat-mtime-"));

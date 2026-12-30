@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { hostGhConfigDirectory } from "../github-account/gh-config-directory.ts";
 import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
-import { stableNode } from "../listener/listener-service.ts";
+import { stableNode } from "../listener/stable-node.ts";
 import { agentOrgHome, hostFilePath } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
 import { findBun } from "../programs/bun.ts";

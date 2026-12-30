@@ -13,7 +13,7 @@ import type { PendingFinding, PendingRequest } from "../pending.types.ts";
 import { relateOrRetry } from "../settle-group/relating.ts";
 import { didDropIfHappened } from "./gather-reads.ts";
 import { didGather } from "./gather-rules.ts";
-import { didSettleElsewhere } from "./other-board.ts";
+import { didSettleElsewhere } from "./settle-elsewhere.ts";
 
 /**
  * Settle the finding `read` when the cap does not govern it, answering whether it did. The escalation rule comes before every other.

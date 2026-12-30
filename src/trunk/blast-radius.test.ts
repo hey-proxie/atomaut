@@ -6,7 +6,7 @@ import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, doesDeclareSweep, ghBlastReads, measureBlastRadius, sweepVerdict } from "./blast-radius.ts";
 import type { BlastReads, CodeRun, OpenPr, OpenRow, ReadsInput, RowInput } from "./blast-radius.types.ts";
 
@@ -221,7 +221,7 @@ const FILING_BODY = (extra = "") => `## Region\n\n\`\`\`\nagent-org:src/\n\`\`\`
 function fileThroughCreateIssue(body: string, treeSize: number) {
   filingHost(treeSize, `${body}\nFiled-by: worker-4601\n`);
   const created: string[][] = [];
-  const { code, stderr } = withStderrCaptured(() => createIssue(["--title", "a wide row", "--body", body, "--session=worker-4601", "--milestone", "CI reset"], {
+  const { code, stderr } = withStderrCaptured(() => createIssueForRow(["--title", "a wide row", "--body", body, "--session=worker-4601", "--milestone", "CI reset"], {
     spawnGh: (argv) => { created.push(argv); return "https://github.com/a11ign/a11ign/issues/900"; },
     run: noProgram, loadLanesConfig: () => ({ lanes: [] }),
     ensureLabels: () => {}, fetchBoardStatus: () => "Backlog", fetchLabels: () => ({ number: 900, title: "", labels: ["backlog", "lane:any"] }),

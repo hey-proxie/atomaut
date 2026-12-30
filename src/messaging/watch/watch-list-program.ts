@@ -12,7 +12,7 @@ import { EXIT, exitCodeFor,Refusal } from "./watch-list/exit-codes.ts";
 import type { LineSink } from "./watch-list/host-files.types.ts";
 import { createWatchList } from "./watch-list/list.ts";
 import { createWatchReaders } from "./watch-list/real-readers.ts";
-import { perform } from "./watch-list/verbs.ts";
+import { performVerb } from "./watch-list/verbs.ts";
 
 /** What a caller may leave out. A spread and not parameter defaults, as `record.ts` does. */
 const DEFAULT_DEPS = () => ({
@@ -54,7 +54,7 @@ async function runVerb(argv: string[], { root, env, home, now, readers, out, err
   if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
   const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home, env), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepository(site.root), { now }), now });
   const [verb = "", ...rest] = positionals;
-  const { lines, code } = await perform({ watches, verb, positionals: rest, ref: values.message });
+  const { lines, code } = await performVerb({ watches, verb, positionals: rest, ref: values.message });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:watch: ${line}`);
   return code;
 }

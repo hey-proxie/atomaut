@@ -4,8 +4,8 @@
  */
 
 import { rows } from "../plugins/rows.ts";
-import { gh } from "./code-host-call.ts";
 import type { DeclaredRowReading } from "./declared-row-lookups.types.ts";
+import { gh } from "./gh.ts";
 
 /**
  * #2822: READS ONE DECLARED ROW THE WAY THE MAIN LOOKUP READS A RESOLVED ONE -- state, labels and the last

@@ -17,7 +17,7 @@ import { readFigure } from "./figures.ts";
 import { changeWatches, reliabilityWatchesPath } from "./store.ts";
 import type { WatchesFile } from "./store.types.ts";
 import type { ParsedPackage,SweepRead } from "./sweep.types.ts";
-import { enrolled } from "./sweep/enrolment.ts";
+import { enrolled } from "./sweep/enrolled.ts";
 import { reopenOwed } from "./sweep/reopen.ts";
 import { sayOnce, within } from "./sweep/tracker-call.ts";
 import { readingsOf } from "./text.ts";

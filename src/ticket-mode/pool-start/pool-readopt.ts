@@ -29,7 +29,7 @@ const RESTARTED = "the pool restarted while it was running";
  * Herdr decides whether a run is lost, whatever phase the queue file holds it in.
  * @param context the pool's context
  */
-export async function reconcile(context: PoolContext): Promise<void> {
+export async function readoptRuns(context: PoolContext): Promise<void> {
   const listed = await listedByName(context);
   if (listed === null) return;
   const withPane = panesIn(listed);

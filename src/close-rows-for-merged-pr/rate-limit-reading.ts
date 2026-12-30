@@ -1,6 +1,6 @@
 import { attempt } from "../lib/attempt.ts";
 import { rows } from "../plugins/rows.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 import type { RateLimitHeaders } from "./rate-limit-reading.types.ts";
 
 /**

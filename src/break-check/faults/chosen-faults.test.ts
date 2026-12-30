@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { Fault, Run } from "../index.types.ts";
 import { runTrials } from "../trials.ts";
-import { chosenOf } from "./choice.ts";
+import { chosenOf } from "./chosen-faults.ts";
 
 const fault = (file: string, start: number): Fault => ({ file, line: start, words: `break ${file} at ${start}`, start, end: start + 1, text: "x" });
 const dataFault = (start: number): Fault => ({ ...fault("a.ts", start), isData: true });

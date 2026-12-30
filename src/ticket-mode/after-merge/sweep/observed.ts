@@ -35,7 +35,7 @@ import { memoryOf } from "./memory.ts";
  * @param path the checks file
  * @param isChangeInstalled says whether a check's change is installed on this host
  */
-export async function closeWhatTheBoardSaw(context: PoolContext, path: string, isChangeInstalled: Installed): Promise<void> {
+export async function closeObservedChecks(context: PoolContext, path: string, isChangeInstalled: Installed): Promise<void> {
   const file = changeChecks(path, (before) => adoptChecks(before, context.now()));
   const facts = await observeFacts(context, file, isChangeInstalled);
   const { dependencyTickets } = facts;

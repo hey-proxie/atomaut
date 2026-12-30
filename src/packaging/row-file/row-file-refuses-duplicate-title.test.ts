@@ -12,7 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { appendFiledBy, titleFromArgv } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { promoteRow } from "../../row-file/roadmap-and-milestone-checks/promotion-write.ts";
 import { main } from "../../row-file/row-file.ts";
 import { duplicateTitleRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
@@ -93,12 +93,12 @@ function tracker(rows: TrackerRow[]) {
 const file = (title: string, extra: string[] = []) => ["--title", title, "--body", BODY, `--session=${SESSION}`, ...RELEASE, ...extra];
 
 /**
- * Runs `createIssue`, capturing what it wrote to stderr.
+ * Runs `createIssueForRow`, capturing what it wrote to stderr.
  * @param argv the arguments the filing runs with
- * @param dependencies the collaborators `createIssue` is given
+ * @param dependencies the collaborators `createIssueForRow` is given
  */
-function filing(argv: string[], dependencies: Parameters<typeof createIssue>[1]) {
-  return capturingStderr(() => createIssue(argv, dependencies));
+function filing(argv: string[], dependencies: Parameters<typeof createIssueForRow>[1]) {
+  return capturingStderr(() => createIssueForRow(argv, dependencies));
 }
 
 function capturingStderr(run: ExitCodeRun): FilingResult {

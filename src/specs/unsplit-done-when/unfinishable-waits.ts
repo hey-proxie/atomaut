@@ -46,7 +46,7 @@ const ROW_OUTCOME: readonly RegExp[] = [
  * @param item the Done-when item
  * @param now the filing clock
  */
-export function classify(item: string, now: Date): Omit<UnfinishableItem, "text"> | null {
+export function classifyWait(item: string, now: Date): Omit<UnfinishableItem, "text"> | null {
   const instant = laterInstant(item, now);
   if (instant) return { kind: "future-time", evidence: instant, rows: [] };
   const relative = firstMatch(RELATIVE_TIME, item);

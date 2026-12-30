@@ -16,7 +16,7 @@ const LOCK_LOOK_MS = 200;
  * Do `act` while no other call over `deps` starts or stops a process of the ticket `owned`: each checks what lives before it writes.
  * @param dependencies the machine and the streams the command uses
  */
-export async function alone<T>(dependencies: ProcessDependencies, owned: Owned, act: Task<T>): Promise<T> {
+export async function withTicketLock<T>(dependencies: ProcessDependencies, owned: Owned, act: Task<T>): Promise<T> {
   const lock = await lockOf(dependencies, join(owned.ticketDir, "processes.lock"));
   try {
     return await act();

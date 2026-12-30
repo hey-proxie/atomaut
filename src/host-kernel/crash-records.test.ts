@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { crashRecordsFindings, kdumpFindings, newestPstoreRecords, PSTORE_ROOT } from "./crash-preparedness.ts";
 import { BOOT, cleanHost, HOUR, KDUMP, NOW, RECORD, refusal, scratchDirectory } from "./fake-host.test.support.ts";
 import { HANG_CONF_PATH, hangConfigFindings as hangConfigFindings, type HostReads, kernelFindings } from "./host-kernel-program.ts";
-import { stillOlderFinding } from "./loop-guard.ts";
+import { stillOlderFinding } from "./still-older-finding.ts";
 
 const scratch = scratchDirectory();
 

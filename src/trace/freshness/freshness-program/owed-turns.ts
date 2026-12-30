@@ -20,9 +20,9 @@ import type { TranscriptRecord } from "../../../ticket-mode/outcomes/jsonl-recor
 import { QUIET_MS } from "../../store/transcript/settled-boundary.ts";
 import { MS_PER_MINUTE, STALE_AFTER_MS } from "../freshness-reading.ts";
 import type { Owed } from "../freshness-reading.types.ts";
+import { newestLineAt } from "./newest-line.ts";
 import type { OwedTurnsInput } from "./owed-turns.types.ts";
 import { transcriptPaths } from "./transcript-roots.ts";
-import { newestLineAt } from "./transcript-tail.ts";
 
 /** The ingest timer's interval (host-units/ runs this unit every five minutes): one run holds a message back, the next one turns it. */
 export const INGEST_EVERY_MS = 5 * MS_PER_MINUTE;

@@ -17,7 +17,6 @@ import type { RowsHelpersOf, RowsRunners } from "./index.types.ts";
 import { messagingRows } from "./messaging-rows.ts";
 import { miscRowsOf } from "./misc-rows.ts";
 import { outsideArmListArguments, readyPullRequest } from "./outside-arm-calls.ts";
-import { ensureTriageLabel } from "./outside-idle-writes.ts";
 import { plumbingRowsOf } from "./plumbing-rows.ts";
 import { conditionalGetArguments, pullViewArguments } from "./pool-probes/conditional-reads.ts";
 import { CORE_POOL_PROBE } from "./pool-probes/core-pool-probe.ts";
@@ -57,6 +56,7 @@ import { asListJson, foldPage, isSinceRead, parsePage, readMergedPullRequests, r
 import { rulesRows } from "./rules/rules-rows.ts";
 import { testsFirstReadsOf } from "./rules/tests-first-reads.ts";
 import { forkStateOf, isArmedPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
+import { ensureTriageLabel } from "./triage-label.ts";
 import { wakeRows, wakeRunnersOf } from "./wake-rows.ts";
 import { withOwnRun } from "./with-own-run.ts";
 

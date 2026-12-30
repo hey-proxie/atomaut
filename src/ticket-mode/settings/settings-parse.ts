@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { defaultStateDirectory } from "../../host/default-state-directory.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
-import { eventSourcesOf } from "../change-hints/setting.ts";
+import { eventSourcesOf } from "../change-hints/event-sources.ts";
 import type { SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { neverHoldOf } from "../never-hold/setting.ts";
 import { pricesOf } from "../outcomes/prices-config.ts";

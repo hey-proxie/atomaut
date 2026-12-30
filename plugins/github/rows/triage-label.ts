@@ -1,5 +1,5 @@
 /** This file names no `gh` and spawns nothing (`index.test.ts` holds it to that). A refused `run` throws. */
-import type { TriageLabelArguments } from "./outside-idle-writes.types.ts";
+import type { TriageLabelArguments } from "./triage-label.types.ts";
 
 /**
  * Creates the label a triage row carries. `--force`, so a second tick's create is harmless. It is written here, not in `src/work-gate/pr-orders.ts` (outside the plugin), because `gh-call-ratchet.test.ts` requires these calls to be written here.

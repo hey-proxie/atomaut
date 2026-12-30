@@ -6,7 +6,7 @@ import type { GhRunInRepository, LineSink } from "../../index.types.ts";
 import type {
   AskTogetherInput, BatchAnswer, BatchRunner, DerivedCalls, FailedBatchAnswer, FirstWaveOptions, FoldedCalls, ListedRow,
 OpenRowsList, ReadCall, RunReader, TopLevelWords, WholeOpenList, } from "./first-wave-batch.types.ts";
-import { defaultRun } from "./gh-runs.ts";
+import { defaultGhRun } from "./gh-runs.ts";
 import { GH_READ_TIMEOUT_MS } from "./gh-spawn.ts";
 import { OPEN_ROWS_LIMIT } from "./open-rows-reads.ts";
 
@@ -91,7 +91,7 @@ function wholeOpenListOf(commandArguments: string[]): OpenRowsList | null {
  * @param options.batch the seam that asks the first wave together, `runBatch` for the gate's own `gh` and none otherwise
  * @param options.log writes the notes on what could not be batched, to stderr by default
  */
-export function readWithFirstWaveTogether<T>(read: RunReader<T>, { run = defaultRun, batch = run === defaultRun ? runBatch : undefined, log = (line: string) => process.stderr.write(line) }: FirstWaveOptions = {}): T {
+export function readWithFirstWaveTogether<T>(read: RunReader<T>, { run = defaultGhRun, batch = run === defaultGhRun ? runBatch : undefined, log = (line: string) => process.stderr.write(line) }: FirstWaveOptions = {}): T {
   if (batch === undefined) return read(run);
   const calls = rehearsedCallsOrNull(read, log);
   if (calls === undefined || calls.length < 2) return read(run);

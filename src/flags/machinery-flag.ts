@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";
-import { writeJsonObject } from "../claims/nudge-memory.ts";
+import { writeJsonObject } from "../claims/write-json-object.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh/gh-author-fallback.ts";
 import { OPEN_PR_HOLD_FLAG } from "../lib/state-files/open-pr-hold-flag.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG } from "../messaging/core.ts";

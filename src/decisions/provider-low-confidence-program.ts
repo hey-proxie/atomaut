@@ -36,7 +36,7 @@ async function runModeOf(argv: readonly string[], reading: ConfidenceReading, io
 async function fileMode(argv: readonly string[], reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo">): Promise<void> {
   const session = flagValue(argv, "session");
   if (session === undefined) cannotAsk("--file takes --session=<you>: a row filed as nobody has no owner to ask.");
-  const { runRowFile } = await import("../failures/class-repeat-program.ts");
+  const { runRowFile } = await import("../failures/run-row-file.ts");
   process.stdout.write(`${JSON.stringify(fileLowConfidence(reading, { ...io, fileRow: runRowFile, session }), null, 2)}\n`);
 }
 

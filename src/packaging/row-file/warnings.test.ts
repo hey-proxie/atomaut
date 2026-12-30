@@ -9,7 +9,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
-import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { afterRun, capturingWrites, happyDependencies, RELEASE } from "./row-file-fixture.ts";
 import { testInProject } from "./row-file-fixture/scratch-project-fixture.ts";
 
@@ -198,7 +198,7 @@ testInProject("#2035: the three reach the author through createIssue, and the ro
   const trips = acceptanceBody(CORPUS_ENTRY,
     `\`\`\`\nnpx tsx --test packages/agent-org/src/packaging/row-file/row-file.test.ts\n\`\`\`\nThe command above passes, 153 tests, 0 failed.`);
   assert.equal(fileRefusalReason(trips), null, "a fixture that is refused proves nothing about warnings");
-  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(["--title", "a real row", "--body", trips, "--session=worker-contracts", ...RELEASE],
+  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssueForRow(["--title", "a real row", "--body", trips, "--session=worker-contracts", ...RELEASE],
     { ...happyDependencies("worker-contracts", "backlog"), run: afterRun(appendFiledBy(trips, "worker-contracts")) }));
   assert.equal(code, 0, `warnings never refuse: ${stderr}`);
   assert.match(stderr, /row-file: WARNING -- the `## Region` names source file\(s\) whose import closure/);

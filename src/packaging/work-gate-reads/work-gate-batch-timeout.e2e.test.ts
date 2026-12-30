@@ -2,7 +2,7 @@
  * a11ign/a11ign#3843: A BATCHED `gh` CALL IS CUT LIKE A SINGLE ONE.
  *
  * `BATCH_WORKER` started its calls with `execFile` and no `timeout`, and the `execFileSync` around the worker had none either, so one stalled `gh` held
- * the whole batch (and the tick, bounded only by its unit's `TimeoutStartSec`) where `defaultRun` cuts the same call at 30 s. Pinned:
+ * the whole batch (and the tick, bounded only by its unit's `TimeoutStartSec`) where `defaultGhRun` cuts the same call at 30 s. Pinned:
  *   - the control: a batch whose first call never answers ends at about the bound, and the second call's answer is intact;
  *   - a cut call answers as a refused one (`failed`, `status: null`, `code: "ETIMEDOUT"`, its stderr), so a caller's fail-open verdict stands;
  *   - through `readWithFirstWaveTogether` the cut call is the throw `execFileSync` makes and its neighbour still reads;

@@ -11,9 +11,9 @@ import type { BaseMerge } from "../../pool-settle/pool-outcome.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { isConflictRoundLeft } from "../../queue/rounds/queue-conflict-rounds.ts";
 import { isRestackProblemNote } from "../../stacked-pulls/stack-restack.ts";
-import { remember } from "./base-record.ts";
+import { rememberBase } from "./base-record.ts";
 import type { BaseMergeSettle, RefusalInput, StopBeforeAskInput, WasTriedInput } from "./base-update.types.ts";
-import { listingOf } from "./conflict-decision.ts";
+import { conflictListingOf } from "./conflict-decision.ts";
 import type { ConflictListing } from "./conflict-decision.types.ts";
 import type { OpenPull } from "./kept-reads.types.ts";
 import { doesOwnPull, hasWorkspace } from "./run-standing.ts";
@@ -41,7 +41,7 @@ export async function mergeBaseInto(context: PoolContext, entry: Entry, pull: Op
   if (kind === null || head === null || !isUpdatable) return null;
   const known = context.baseMerges.get(url);
   const isUnmoved = isAcceptedButUnmoved(context, known, head);
-  if (isUnmoved && kind === "merging") return listingOf(context, entry, { url, read: { ...read, head } });
+  if (isUnmoved && kind === "merging") return conflictListingOf(context, entry, { url, read: { ...read, head } });
   if (shouldStopBeforeAsk({ ctx: context, entry, pull, kind, head, known, unmoved: isUnmoved })) return null;
   return settleUpdate({ ctx: context, entry, pull, head, known, kind, result: await askUpdate(context, url, head) });
 }
@@ -50,7 +50,7 @@ function shouldStopBeforeAsk({ ctx: context, entry, pull, kind, head, known, unm
   if (!unmoved && wasTriedAt({ known, head, entry, url: pull.url, now: context.now() })) return true;
   if (isBehindOnRed(kind, entry.checkHeads?.[pull.url], head)) return true;
   if (!hasWorkspace(entry)) return false;
-  if (!doesOwnPull(entry, pull.url)) remember({ ctx: context, entry, url: pull.url, base: pull.read.base, next: { head, step: "waiting" } });
+  if (!doesOwnPull(entry, pull.url)) rememberBase({ ctx: context, entry, url: pull.url, base: pull.read.base, next: { head, step: "waiting" } });
   return true;
 }
 
@@ -91,8 +91,8 @@ function isBehindOnRed(kind: "merging" | "behind", held: CheckHead | undefined, 
  * @param settling.result the host's answer to the update
  */
 function settleUpdate({ ctx: context, entry, pull: { url, read }, head, known, kind, result }: BaseMergeSettle): ConflictListing | null {
-  if (result.kind === "conflict") return listingOf(context, entry, { url, read: { ...read, head } });
-  if (result.kind === "updated") remember({ ctx: context, entry, url, base: read.base, next: { head, step: kind } });
+  if (result.kind === "conflict") return conflictListingOf(context, entry, { url, read: { ...read, head } });
+  if (result.kind === "updated") rememberBase({ ctx: context, entry, url, base: read.base, next: { head, step: kind } });
   else if (result.kind === "refused") settleRefusal({ ctx: context, entry, url, head, known, base: read.base, reason: result.reason });
   return null;
 }

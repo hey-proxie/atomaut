@@ -9,7 +9,7 @@ import { whyWords } from "../held/held-words.ts";
 import type { PassState } from "../pass-state.ts";
 import { severityField } from "../pending.ts";
 import { didDropIfHappened, lastHeldAs, reposOf } from "./gather-reads.ts";
-import { ruleFor } from "./gathered.ts";
+import { gatherRuleFor } from "./gathered.ts";
 
 /**
  * Settle the finding `read` when a rule gathers it, answering whether one does.
@@ -34,7 +34,7 @@ async function gatheredMatch(state: PassState, read: Read): Promise<Match | unde
   const kept = run.entry === undefined ? (lastHeldAs(state, finding.id)?.repositories ?? []) : [];
   const repositories = found.repository === undefined ? [...new Set([...reposOf(state, run), ...kept])] : [found.repository];
   const ownership = { queue: state.ctx.store.get(), clones, origins: await warmOrigins(clones, state.ctx.deps.originRun) };
-  const rule = ruleFor(filing.gather, { title: found.title, description: found.description, repositories }, (repository) => currentRepositoryOf(repository, ownership));
+  const rule = gatherRuleFor(filing.gather, { title: found.title, description: found.description, repositories }, (repository) => currentRepositoryOf(repository, ownership));
   if (rule === undefined) return undefined;
   return { rule: rule.name, repositories, ...(isOfMovedRun(state, read) && { moved: true }) };
 }

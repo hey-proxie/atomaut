@@ -1,7 +1,7 @@
 import type { MergedRowState } from "../../../readings/wakes-per-row.types.ts";
 import type { MapFilter, TimeWindow } from "../map.types.ts";
-import type { modelOf } from "./across-rows.ts";
 import type { EventIndex } from "./event-index.types.ts";
+import type { modelOf } from "./model.ts";
 import type { RowPath } from "./row-path.types.ts";
 
 /** A row number alone. */

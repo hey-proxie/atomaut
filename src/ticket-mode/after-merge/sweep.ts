@@ -16,7 +16,7 @@ import { plannedChecksLeniently } from "./plan-section.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "./store.ts";
 import { postCloses } from "./sweep/close-posts.ts";
 import { sweepReadings } from "./sweep/install-readings.ts";
-import { closeWhatTheBoardSaw } from "./sweep/observed.ts";
+import { closeObservedChecks } from "./sweep/observed.ts";
 import { refreshJournalHosts } from "./verify/journal-runners.ts";
 
 /**
@@ -38,7 +38,7 @@ export async function syncAfterMergeChecks(context: PoolContext): Promise<void> 
 async function sweepChecksFile(context: PoolContext, path: string): Promise<void> {
   const { now } = context;
   const { isChangeInstalled, events } = await sweepReadings(context, seedListedChecks(context));
-  await closeWhatTheBoardSaw(context, path, isChangeInstalled);
+  await closeObservedChecks(context, path, isChangeInstalled);
   changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
   changeChecks(path, (before) => dueByEvent(before, events, now()));
   queueCheckRuns(context, isChangeInstalled);

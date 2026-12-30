@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createIssue } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { createIssueForRow } from "../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
 import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
 import { bodyWith, FUTURE, HEAD, kindsOf, NOW, ROW, SEAT } from "./unsplit-done-when/done-when-fixture.ts";
@@ -96,7 +96,7 @@ test("6. WIRED IN: `createIssue` refuses an unsplit body before anything is file
   let creates = 0;
   const attempt = (doneWhen: string) => {
     written.length = 0;
-    const status = createIssue(["--title", "t", "--session=product-manager", "--body", bodyWith(doneWhen)], { spawnGh: () => { creates += 1; return ""; }, run: () => "" });
+    const status = createIssueForRow(["--title", "t", "--session=product-manager", "--body", bodyWith(doneWhen)], { spawnGh: () => { creates += 1; return ""; }, run: () => "" });
     return { status, said: written.join("") };
   };
   try {

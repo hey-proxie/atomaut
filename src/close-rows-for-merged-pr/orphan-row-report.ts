@@ -2,7 +2,7 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { attempt } from "../lib/attempt.ts";
 import { rows } from "../plugins/rows.ts";
 import { rowNumberFromBranch } from "./closure-plan.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 import type { OrphanedRowEffects, OrphanedRowFacts, OrphanedRowPullRequest, OrphanedRowReport, OrphanedRowReportInput, RowState } from "./orphan-row-report.types.ts";
 import { prName } from "./row-names.ts";
 

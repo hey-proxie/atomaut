@@ -14,7 +14,7 @@ import type { RunAnswer } from "../queue-returns/queue-returns.types.ts";
 import { answerRunRemoval } from "../queue-returns/run-pulls.ts";
 import type { AnswerPullInput, Gathered, MachineInput, PendingStep, Pull, PullAnswer, QueueAnswer, QueueStepInput } from "./pool-merge-queue.types.ts";
 import { queuePullOf } from "./pool-merge-queue/machine-pull.ts";
-import { perform } from "./pool-merge-queue/queue-effects.ts";
+import { performQueueStep } from "./pool-merge-queue/queue-effects.ts";
 import { briefOf, repositoryOfPull } from "./pool-merge-queue/round-briefs.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/merge-queue-types.ts";
 
@@ -71,7 +71,7 @@ async function machineAnswer(context: PoolContext, entry: Entry, { pull, known, 
   let step = nextQueueStep(entry, seen, { on: "watch", known });
   for (;;) {
     if (step.do === "answer") return { ...briefOf(pull, step.round, generatedOf(context, repositoryOfPull(entry, pull))), record: step.record };
-    step = nextQueueStep(entry, seen, await perform(context, entry, { url: pull.url, step: withRead(step, read) }));
+    step = nextQueueStep(entry, seen, await performQueueStep(context, entry, { url: pull.url, step: withRead(step, read) }));
   }
 }
 

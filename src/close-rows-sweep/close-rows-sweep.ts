@@ -11,7 +11,7 @@ import { rows } from "../plugins/rows.ts";
 import type { ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, CloseSweptRowInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
 import { planOfMergedPr } from "./closing-plan.ts";
 import { readClosingRowsOrNull } from "./closing-read.ts";
-import { gh } from "./code-host-call.ts";
+import { gh } from "./gh.ts";
 import { isRetryTransientOn, mergedPrsInWindow, readWithRetry } from "./merged-pull-window.ts";
 import type { MergedPr } from "./merged-pull-window.types.ts";
 import { settleAlreadyClosed, stripAndSettle } from "./strip-and-settle.ts";

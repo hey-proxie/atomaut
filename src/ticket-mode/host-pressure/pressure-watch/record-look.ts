@@ -5,9 +5,9 @@
  */
 import type { RunProcess } from "../host-readings/run-processes.types.ts";
 import { keyOf } from "./command-keys.ts";
-import type { LookFacts, LookReads, StartOf } from "./ended-children.types.ts";
 import type { Hold } from "./hold.ts";
 import type { EndedBefore, ProcessIdentity } from "./hold.types.ts";
+import type { LookFacts, LookReads, StartOf } from "./record-look.types.ts";
 
 /**
  * Read the processes, ask what `hold` needs to know of the ended ones, and record the look. It answers the processes read.

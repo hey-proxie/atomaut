@@ -6,7 +6,7 @@ import { describe } from "../host/hang-settings.ts";
 import type { CommandRunner, HostFactsRead, LastRecordRead, PendingReboot, RebootDependencies, RebootResult } from "../host-kernel.types.ts";
 import { failureOf, holdStarts, notPutBack, putBack, waitUntilDrained } from "../install/update/reboot-drain.ts";
 import { kernelReading } from "./kernel-release-reading.ts";
-import { stillOlderFinding } from "./loop-guard.ts";
+import { stillOlderFinding } from "./still-older-finding.ts";
 
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);

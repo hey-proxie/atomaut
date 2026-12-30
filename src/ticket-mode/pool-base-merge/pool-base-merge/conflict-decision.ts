@@ -9,7 +9,7 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { isConflictRoundLeft as conflictRoundLeft } from "../../queue/rounds/queue-conflict-rounds.ts";
 import { listedWithin } from "../pool-base-merge-listing.ts";
-import { remember } from "./base-record.ts";
+import { rememberBase } from "./base-record.ts";
 import type { ConflictListing, DecideAfterListingInput, DecideRoundInput, ExecFailure, HeadedPull, Listing, ListingPlace } from "./conflict-decision.types.ts";
 import { doesOwnPull } from "./run-standing.ts";
 
@@ -19,7 +19,7 @@ import { doesOwnPull } from "./run-standing.ts";
  * @param entry the run
  * @param pull the conflicting pull request, at its head
  */
-export function listingOf(context: PoolContext, entry: Entry, pull: HeadedPull): ConflictListing | null {
+export function conflictListingOf(context: PoolContext, entry: Entry, pull: HeadedPull): ConflictListing | null {
   const settled = listThenDecide(context, entry, pull);
   return settled === null ? null : { settled: underWay(context, `${entry.ticket.key}: the settling of a base merge of ${pull.url}`, settled) };
 }
@@ -68,7 +68,7 @@ function decideRound({ ctx: context, entry, pull, listing }: Readonly<DecideRoun
   const { url, read } = pull;
   const { files, baseSha } = listing;
   const latest = find(context.store.get(), entry.ticket.key) ?? entry;
-  remember({ ctx: context, entry: latest, url, base: read.base, next: { head: read.head, step: conflictStep(latest, url, baseSha), files, baseSha } });
+  rememberBase({ ctx: context, entry: latest, url, base: read.base, next: { head: read.head, step: conflictStep(latest, url, baseSha), files, baseSha } });
 }
 
 /**

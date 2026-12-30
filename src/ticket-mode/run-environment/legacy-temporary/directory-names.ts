@@ -3,7 +3,7 @@
 
 import { opendir } from "node:fs/promises";
 
-import type { NameReadOptions,NamesRead, NamesReadOptions } from "./directory-cursor.types.ts";
+import type { NameReadOptions,NamesRead, NamesReadOptions } from "./directory-names.types.ts";
 
 /**
  * The next `take` names of `root` after the first `skip`, read from a stream and no further, and whether the directory ended inside them.

@@ -1,4 +1,4 @@
-import { isWrittenByNamed } from "../../account-match.ts";
+import { isWrittenByNamed } from "../../written-by.ts";
 import type { AuthorPredicate, Login } from "./other-authors.types.ts";
 import type { FeedbackAsk } from "./reading.types.ts";
 
