@@ -72,6 +72,29 @@ test("NEGATIVE CONTROL: a count raised against the base is refused, as is a modu
   assert.deepEqual(box.judgeCounts().grown, [], "CONTROL: a lowered count and a module taken out are shrinks");
 });
 
+test("a module that is split keeps its calls: they may move between it and its own folder while the two together make no more", () => {
+  const box = branchOffMain({ file: BASELINE_FILE, text: countsText({ "src/lib/a.ts": 3, "src/lib/a/b.ts": 1 }) });
+  const grownWith = (counts: Record<string, number>): string[] => {
+    box.write(BASELINE_FILE, countsText(counts));
+    return box.judgeCounts().grown;
+  };
+  assert.deepEqual(grownWith({ "src/lib/a.ts": 1, "src/lib/a/b.ts": 1, "src/lib/a/c.ts": 1, "src/lib/a/d/e.ts": 1 }), [], "into new parts, at any depth");
+  assert.deepEqual(grownWith({ "src/lib/a/b.ts": 1, "src/lib/a/c.ts": 3 }), [], "all of them, so the module itself makes none");
+  assert.deepEqual(grownWith({ "src/lib/a.ts": 4 }), [], "back out of a part");
+});
+
+test("NEGATIVE CONTROL: a split that makes one call more is refused, and so is a call that moves anywhere but the module's own folder", () => {
+  const box = branchOffMain({ file: BASELINE_FILE, text: countsText({ "src/lib/a.ts": 3 }) });
+  const grownWith = (counts: Record<string, number>): string[] => {
+    box.write(BASELINE_FILE, countsText(counts));
+    return box.judgeCounts().grown;
+  };
+  assert.deepEqual(grownWith({ "src/lib/a.ts": 2, "src/lib/a/b.ts": 2 }), ["src/lib/a/b.ts"]);
+  assert.deepEqual(grownWith({ "src/lib/a.ts": 2, "src/lib/b.ts": 1 }), ["src/lib/b.ts"], "a module beside it");
+  assert.deepEqual(grownWith({ "src/lib/a.ts": 2, "src/lib/ab/c.ts": 1 }), ["src/lib/ab/c.ts"], "a folder whose name only starts the same");
+  assert.deepEqual(grownWith({ "src/lib/a.ts": 2, "src/lib/z/b.ts": 1 }), ["src/lib/z/b.ts"], "the folder of a module that the base did not count");
+});
+
 test("a base with no counts yet judges none, as for the pull request that adds them", () => {
   const box = branchOffMain({ file: BASELINE_FILE, text: baselineText(FIRST_BASELINE) });
   box.write(BASELINE_FILE, countsText({ "src/lib/a.ts": 2 }));
