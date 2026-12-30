@@ -35,13 +35,16 @@ function store({ tunnel = true, refused = NONE }: StoreOptions = {}) {
     if (isRefusing(words)) throw new Error(`${words}: refused`);
   };
   const seams = { run, say: (line: string) => void said.push(line), settle: () => void ran.push("settle") };
-  const refresh = () => refreshDoor({ place, seams, tool: TOOL });
+  const refresh = (release = "v1.0.0") => refreshDoor({ place, seams, tool: TOOL, release });
   const read = (name: string, folder = place.dir) => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
   const refuse = (isNext: Refusal) => { isRefusing = isNext; };
   return { place, ran, said, refresh, read, refuse, unit: () => read(DOOR, place.unitDir) };
 }
 
 const FIRST_RUN = [`is-active ${TUNNEL}`, "daemon-reload", `enable ${DOOR}`, `restart ${DOOR}`, "probe DIR/read-door.sock", `try-restart ${TUNNEL}`, "settle", `is-active ${TUNNEL}`, `is-active ${DOOR}`];
+
+const PROBE = "probe DIR/read-door.sock";
+const RESTARTED = [`enable ${DOOR}`, `restart ${DOOR}`, PROBE];
 
 test("the door's unit runs the installed tool through its current link, with its memory limit", () => {
   const unit = doorUnit("/d", TOOL);
@@ -60,15 +63,36 @@ test("the door answers before the tunnel's script is replaced and the tunnel res
   assert.equal(said.length, 1);
 });
 
-test("a second run of the same release restarts the door, and leaves the tunnel, its files and the floor as they are", () => {
+test("a second run of the same release asks the door and leaves it running, with the tunnel, its files and the floor as they are", () => {
   const { ran, said, refresh, read } = store();
   refresh();
   const floor = read(FLOOR_FILE);
   ran.length = 0;
   said.length = 0;
   refresh();
-  assert.deepEqual(ran, [`is-enabled ${DOOR}`, `is-active ${TUNNEL}`, `enable ${DOOR}`, `restart ${DOOR}`, "probe DIR/read-door.sock"]);
+  assert.deepEqual(ran, [`is-enabled ${DOOR}`, `is-active ${TUNNEL}`, PROBE]);
   assert.deepEqual([read("tunnel.sh"), read("tunnel.sh.bak"), read(FLOOR_FILE), said], [tunnelScript(), OLD_SCRIPT, floor, []]);
+});
+
+test("a new release, and a checkout every time, restart the door on their code", () => {
+  const { ran, refresh } = store();
+  refresh();
+  const ranFor = (release: string) => {
+    ran.length = 0;
+    refresh(release);
+    return [...ran];
+  };
+  for (const release of ["v1.0.1", "", ""]) assert.deepEqual(ranFor(release), [`is-enabled ${DOOR}`, `is-active ${TUNNEL}`, ...RESTARTED], release);
+});
+
+test("a door of this release that does not answer is restarted", () => {
+  const { ran, refresh, refuse } = store();
+  refresh();
+  ran.length = 0;
+  let isFirst = true;
+  refuse((words) => { const isRefused = words === PROBE && isFirst; isFirst &&= words !== PROBE; return isRefused; });
+  refresh();
+  assert.deepEqual(ran, [`is-enabled ${DOOR}`, `is-active ${TUNNEL}`, PROBE, ...RESTARTED]);
 });
 
 test("a host with no tunnel gets no door, and a door somebody disabled stays so", () => {

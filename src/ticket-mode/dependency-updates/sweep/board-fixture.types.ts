@@ -6,13 +6,13 @@ import type { TicketRequest } from "../request.types.ts";
 import type { Clock, World } from "./board-fixture.ts";
 
 /** The settings a test of the rig replaces, each one optional. */
-export type Overrides = Partial<{ dependencyEpic: string | null; toolRepository: string | null; repositories: () => readonly string[]; writer: { model: string; effort: string } | null; clones: Record<string, string>; cloneKeyOf: (repository: string) => string | undefined; queueRefuses: boolean; sourceHas: boolean;
+export type Overrides = Partial<{ dependencyEpic: string; toolRepository: string; repositories: () => readonly string[]; writer: "off" | { model: string; effort: string }; clones: Record<string, string>; cloneKeyOf: (repository: string) => string | undefined; queueRefuses: boolean; sourceHas: boolean;
   /** The add puts the ticket on the queue and then throws, as a queue whose save fails does. */
   queueSaveFails: boolean;
   /** What the tracker answers for the epic the requests' team is read from: its ticket (the default, in team A11), none, or a failed read. */
-  epic: Ticket | null | "throws";
-  /** The release the board runs, or null for one it cannot read. */
-  release: string | null;
+  epic: Ticket | "none" | "throws";
+  /** The release the board runs, or that it cannot read one. */
+  release: string | "unreadable";
   /** Hand the sweep no `release` at all, as the board does. */
   handsNoRelease: boolean;
   /** What a run cleared off the board had found, as the board reads it from the run's folder. */
