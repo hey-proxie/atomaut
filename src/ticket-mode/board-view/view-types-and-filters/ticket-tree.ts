@@ -6,7 +6,7 @@ import type { ViewEntry } from "../view-entry-types.types.ts";
 import type { ParentTickState, TicketNode, ViewTicket } from "../view-types-and-filters.types.ts";
 import { isParentTicket } from "./pick-filters.ts";
 
-/** The rank a priority sorts by: none (0) counts as 5, after the lowest priority (4). 
+/** The rank a priority sorts by: none (0) counts as 5, after the lowest priority (4).
  * @param p the priority */
 const rank = (p: number): number => (p === 0 ? 5 : p);
 
