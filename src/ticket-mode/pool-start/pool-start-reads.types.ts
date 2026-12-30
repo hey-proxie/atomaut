@@ -23,8 +23,8 @@ export type DueReads = Readonly<{ keys: readonly string[]; plans: readonly Entry
 /** A read that runs beside a pass: what `reading` holds while it is out, the read itself, and the pass once it has ended. */
 export type BesideRead = Readonly<{ held: readonly string[]; read: AwaitedWork; wake: AwaitedWork }>;
 
-/** A test's option for a world of ticket starts: the most runs at once, the runs already known, whether a plan is read, and how to download one. */
-export type WorldOptions = Readonly<{ max?: number; known?: readonly string[]; plan?: boolean; download?: TicketSource["download"] }>;
+/** A test's option for a world of ticket starts: the most runs at once, the runs already known, whether a plan is read, how to download one, and how long a read may take. */
+export type WorldOptions = Readonly<{ max?: number; known?: readonly string[]; plan?: boolean; download?: TicketSource["download"]; readMs?: number }>;
 
 /** A test's read of the blockers of the keys it is asked for, as the tracker answers. */
 export type BlockerRead = (asked: readonly string[]) => Promise<Map<string, Blocker[]>>;
