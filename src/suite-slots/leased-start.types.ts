@@ -27,6 +27,8 @@ export type LeasedStart = Readonly<{
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   write?: (text: string) => void;
+  /** What a run that may not go on without a lease says and answers when the budget gives it none; left out, it goes on. */
+  refusal?: Readonly<{ said: string; code: number }>;
   command?: readonly string[];
   cpus?: number;
   connect?: (path: string) => Promise<Pick<JobserverClient, "close">>;

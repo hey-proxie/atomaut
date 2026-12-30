@@ -1,0 +1,34 @@
+/** HEY-610: what `budget run` does with its command's scope after an interrupt. The command and the user manager are stood in for, and no program is started. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { command } from "./budget-command.test.support.ts";
+import type { Host } from "./budget-command.test.support.types.ts";
+import { main } from "./budget-command.ts";
+import type { CommandDependencies } from "./index.types.ts";
+
+const interrupted: CommandDependencies["run"] = async (_argv, _environment, stopRest) => {
+  await stopRest?.();
+  return 130;
+};
+
+/** What the user manager was told to kill by an interrupted run, on a host that makes `scopes` or none. */
+async function killedOn({ scopes }: Host): Promise<(readonly string[])[]> {
+  const calls: (readonly string[])[] = [];
+  const made = await command({ scopes, systemctl: async (words) => {
+    calls.push(words);
+    return "";
+  } });
+  assert.equal(await main(["run", "--name=probe", "--", "true"], { ...made.deps, run: interrupted }), 130);
+  return calls.filter(([verb]) => verb === "kill");
+}
+
+test("what an interrupt left in a command's scope is killed with the scope", async () => {
+  const [kill, ...more] = await killedOn({ scopes: true });
+  assert.deepEqual([kill.slice(0, 2), more], [["kill", "--signal=SIGKILL"], []]);
+  assert.match(kill[2], /-cmd-.*\.scope$/);
+});
+
+test("a command with no scope has nothing more to kill", async () => {
+  assert.deepEqual(await killedOn({ scopes: false }), []);
+});

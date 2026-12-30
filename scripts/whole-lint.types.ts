@@ -9,6 +9,7 @@ export type WholeLint = "lint" | "lint:types";
 export type LintFacts = Readonly<{
   env?: NodeJS.ProcessEnv;
   limit?: () => number | null;
+  cgroup?: CgroupText;
   lease?: Omit<LeasedStart, "name" | "env">;
 }>;
 
@@ -34,3 +35,6 @@ export type RunTypedLint = (command: TypedLintCommand) => number;
 
 /** How the typed ESLint is run: what it lints, whether in one process, and the caller's arguments and environment. */
 export type TypedRun = Readonly<{ targets: readonly string[]; isSingleProcess: boolean; args: readonly string[]; env: NodeJS.ProcessEnv }>;
+
+/** The text of the caller's `/proc/<pid>/cgroup`, empty when it cannot be read. */
+export type CgroupText = () => string;
