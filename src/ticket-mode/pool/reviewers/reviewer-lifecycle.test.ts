@@ -20,8 +20,9 @@ import { isSettledGreenOf, unrequiredRedOf } from "../../reviewer-gate/verdict-o
 import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { fakeReviewer, feedbackPull, ghFor, readyRun, REVIEWING, roundStarted, startedFor, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, at, captureStderr, endedOn, setup, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { at, captureStderr, endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
+import { approvedPr, SWEPT_OTHER_PR, SWEPT_REPO, sweptPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { reviewerWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { CheckRunTiming, ReviewStatePull } from "./reviewer-lifecycle.types.ts";
 

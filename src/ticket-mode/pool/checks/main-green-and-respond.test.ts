@@ -25,7 +25,9 @@ import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { asked, jobPage, needsHumanRun, parkedOnQuestion, redCheck, RUNNER_LOST, SECOND_HEAD, talkLeftover, TEST_FAILED, withCi } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { briefWithoutAdvice, draftRun, fakeReviewer, feedbackPull, finishRound, ghFor, rerunThenRound, REVIEWING, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, captureStderr, closes, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { captureStderr, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { draftOfNbf1, FIRST_HEAD, withBlockerOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 

@@ -20,7 +20,7 @@ import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPo
 import { logged } from "../../stacked-pulls/stack-sweep-fixture.ts";
 import { firingWaits, unroutedWaits } from "../../unrouted-waits/detect.ts";
 import { feedbackPull, ghFor, readyRun, reviewedRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { reviewOn, unpostedReviewer, watched } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { AtTime } from "./verdict-repost-and-retries.types.ts";
 

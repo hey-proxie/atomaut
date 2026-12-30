@@ -14,8 +14,10 @@ import { CREATED_FILE } from "../../run-filing/writer.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import { idleTeardown, idleVerdict, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
-import { agentIs, approvedPr, at, endedOn, setup, source, sweptPr, ticket } from "./run-setup-fixture.test.support.ts";
-import type { QueueStore } from "./run-setup-fixture.types.ts";
+import { agentIs, at, endedOn, setup } from "./run-setup-fixture.test.support.ts";
+import { source, ticket } from "./run-setup-fixture/default-tracker.test.support.ts";
+import { approvedPr, sweptPr } from "./run-setup-fixture/pull-urls.test.support.ts";
+import type { QueueStore } from "./run-setup-fixture/queue-store.test.support.types.ts";
 import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, PostedVerdict, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, StateMove, TicketTextUpdate, TrackerCall, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven } from "./tracker-and-writer-fixture.test.support.types.ts";
 
 /**

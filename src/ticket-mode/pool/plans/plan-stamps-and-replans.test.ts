@@ -27,7 +27,9 @@ import { ticketDirectory as ticketDirectoryFor } from "../../ticket-source/ticke
 import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { ANNOUNCEMENT_PULL, attachStamped, blockedByMerged, clock, editedBehind, FIT, FIT_AND_REPLAY, followed, freeTheSlot, NAMES_PULL, PLAN_BODY, PLAN_NAME, plannedWithFindings, queuedBehind, T09, T11 } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { approvedPr, blocks, captureStderr, PLANNER, settled, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { blocks, captureStderr, settled, setup, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { endWith, sentBackWords } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 

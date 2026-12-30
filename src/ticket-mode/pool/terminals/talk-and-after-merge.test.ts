@@ -27,8 +27,12 @@ import { talkRound } from "../../queue/queue-entries-and-outcomes/resumed-rounds
 import { finish, markResumed, park } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { answerNbf3, batchToTalkTo, batchWithQuestions, finishRunning, mergedWith, STEP_2_PR, stepsTracker } from "../fixtures/plan-and-ci-fixture.test.support.ts";
-import { agentIs, approvedPr, BATCH, BATCH_PLANNER, captureStderr, completing, endedOn, MERGED_PR, put, setup, ticket } from "../fixtures/run-setup-fixture.test.support.ts";
-import type { PostedComment } from "../fixtures/run-setup-fixture.types.ts";
+import { agentIs, captureStderr, endedOn, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { completing, MERGED_PR } from "../fixtures/run-setup-fixture/completing-run.test.support.ts";
+import type { PostedComment } from "../fixtures/run-setup-fixture/completing-run.test.support.types.ts";
+import { ticket } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { BATCH, BATCH_PLANNER, put } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { doneTracker, draftOfNbf1, endWith } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import type { ReasonedOutcome } from "../reviewers/reviewer-starts-and-verdicts.types.ts";

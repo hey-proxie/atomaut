@@ -20,7 +20,10 @@ import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, type ReviewerPo
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { finishRunning } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { fakeReviewer, feedbackPull, finishRound, ghFor, idleTeardown, idleVerdict, readyRun, reviewedRun, REVIEWING, roundStarted } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, at, captureStderr, closes, endedOn, PLANNER, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { at, captureStderr, endedOn, settled, setup } from "../fixtures/run-setup-fixture.test.support.ts";
+import { closes } from "../fixtures/run-setup-fixture/herdr-screens-and-calls.test.support.ts";
+import { PLANNER } from "../fixtures/run-setup-fixture/planner-settings.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { doneRun, doneTracker } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import { herdrName, parseOutcome, ticketDirectory } from "../pool.ts";
 import type { ReasonedOutcome } from "./reviewer-starts-and-verdicts.types.ts";

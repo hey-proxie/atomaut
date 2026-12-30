@@ -33,7 +33,9 @@ const RESERVED_QUESTION = `reserved to the person ${EM_DASH} which colour?`;
 import { STALE_OUTCOME_FILE } from "../../worker-files/worker-files.ts";
 import { parkedOnQuestion } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { feedbackPull, FINISHED_WATCHED, ghFor, PULL, readyRun, stackedRunOverStandIn } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { agentIs, approvedPr, source, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { agentIs, startedRun } from "../fixtures/run-setup-fixture.test.support.ts";
+import { source } from "../fixtures/run-setup-fixture/default-tracker.test.support.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { approvalAt, draftOfNbf1, endWith, reviewOn } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 
 test("a person who talks to a finished draft's run resumes its own session, told a person is here", async () => {

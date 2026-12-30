@@ -23,8 +23,9 @@ import type { Flake } from "../../pull-reading/flakes.types.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { jobPage, needsHumanRun, parkedOnQuestion, redCheck, RUNNER_LOST, SECOND_HEAD, stamped, TEST_FAILED, withCi } from "../fixtures/plan-and-ci-fixture.test.support.ts";
 import { briefWithoutAdvice, draftRun, feedbackPull, finishRound, ghFor, readyRun, rerunThenRound, watchRound } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
-import { approvedPr, at, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
+import { at, captureStderr } from "../fixtures/run-setup-fixture.test.support.ts";
 import type { World } from "../fixtures/run-setup-fixture.types.ts";
+import { approvedPr } from "../fixtures/run-setup-fixture/pull-urls.test.support.ts";
 import { approvalAt, FIRST_HEAD, replyAt } from "../fixtures/tracker-and-writer-fixture.test.support.ts";
 import type { RunMaker } from "./red-check-rounds.types.ts";
 

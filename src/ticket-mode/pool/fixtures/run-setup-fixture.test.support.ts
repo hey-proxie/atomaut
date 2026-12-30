@@ -1,67 +1,29 @@
-/** The fakes a pool test starts from: the tracker, herdr, a run's setup and transcript, and the git and batch helpers the run tests share. */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+/** A pool over fakes, as a pool test starts from it: its setup, the runs a test drives to a state, and the board's log captured. */
+
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
-import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../../plugins/fakes/publisher.ts";
 import { reviewerOver } from "../../../plugins/fakes/reviewer.ts";
-import { createFakeTracker } from "../../../plugins/fakes/tracker.ts";
-import { afterMergeChecksPath } from "../../after-merge/store.ts";
 import { createSettledPool, poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
-import type { Outcome, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
-import { finish, resumeQueue } from "../../queue/queue-transitions.ts";
+import { resumeQueue } from "../../queue/queue-transitions.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { batchDirectory, herdrName, ticketDirectory } from "../pool.ts";
 import { herdr } from "./herdr-stand-in-fixture.test.support.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
-import type { AsyncAct, BlockerGiven, CallLog, Captured, CompletingOptions, CompletingTrackerGiven, ExtrasGiven, InitialQueueGiven, PostedComment, QueueStore, SetupGiven, TrustRecord } from "./run-setup-fixture.types.ts";
+import type { AsyncAct, BlockerGiven, Captured, ExtrasGiven, InitialQueueGiven, SetupGiven, TrustRecord } from "./run-setup-fixture.types.ts";
+import { source, ticket } from "./run-setup-fixture/default-tracker.test.support.ts";
+import { BATCH, BATCH_PLANNER } from "./run-setup-fixture/planner-settings.test.support.ts";
+import { queueStoreOf, spendNoOutcomeFallback } from "./run-setup-fixture/queue-store.test.support.ts";
 
-export const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-/**
- * The tracker a pool is built over by default: the tracker contract's in-memory fake (A11-159), holding no ticket, with the operations the contract requires and its keywords. The fake's
- * optional reads (`blockers`, `projectSummaries`) are left out: with them a start goes on in the background after a test has ended and writes into the state folder the test removed, and
- * the tests that exercise those reads name them (`{ ...source, blockers }`).
- */
-export const fake = createFakeTracker();
-export const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords };
 export const at = (ms: number) => new Date(ms).toISOString();
-
-/** One assistant record of a Claude transcript: message `id`, written at `at` ms, with `usage`. Claude Code writes one per content block, each repeating the usage. */
-export const turnLine = (id: string, at: number, usage: Record<string, number>): string =>
-  JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { id, model: "claude-sonnet-5-5", usage } });
-
-/**
- * The transcript of session `id`, under a project that is not the worktree's, with `lines`.
- * @param root the folder the transcripts are written under
- * @param id the session id, which names the transcript file
- * @param lines the records the transcript holds, one per line
- */
-export function writeTranscript(root: string, id: string, lines: readonly string[]): string {
-  const file = join(root, "transcripts", "-Users-me-work", `${id}.jsonl`);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${lines.join("\n")}\n`);
-  return file;
-}
-
-export const approvedPr = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
-
-/** The repository the sweep tests open pull requests in: the org's own, a clone of this host (`clones` names it under the primary's owner). */
-export const SWEPT_REPO = "a11ign/nbl-ui-netbox";
-export const sweptPr = `https://github.com/${SWEPT_REPO}/pull/1`;
-export const SWEPT_OTHER_PR = `https://github.com/${SWEPT_REPO}/pull/2`;
-
-export const TRUST = (path: string) => [
-  " Accessing workspace:", "", ` ${path.slice(0, 40)}`, ` ${path.slice(40)}`, "",
-  " Quick safety check: Is this a project you created or one you trust? (Like your own code, a",
-  " ❯ No, exit", "   Yes, I trust this folder",
-].join("\n");
-
 
 /**
  * The agent under `name` goes to `state`, and the pool's next tick reads it.
@@ -73,7 +35,6 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
   run.status.set(name, state);
   await run.pool.tick();
 }
-
 
 const DEFAULT_CLONES = { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" };
 
@@ -118,11 +79,6 @@ function initialQueue(max: number, keys: string[], given: InitialQueueGiven): Qu
   return resumeQueue(enqueue(emptyQueue(max), queued, { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: plan ?? undefined }));
 }
 
-function queueStoreOf(first: Queue) {
-  let queue = first;
-  return { get: () => queue, set: (next: Queue) => { queue = next; } };
-}
-
 function entryOf(store: ReturnType<typeof queueStoreOf>) {
   return (key: string) => present(store.get().entries.find((entry) => entry.ticket.key === key), "the queue entry of the ticket key");
 }
@@ -156,8 +112,6 @@ export async function startedRun(options: Omit<NonNullable<Parameters<typeof set
   await made.pool.tick();
   return { ...made, dir: ticketDirectory(made.settings, "NBF-1") };
 }
-export const keysSent = (calls: string[][]) => calls.filter((arguments_) => arguments_.includes("send-keys"));
-export const promptsSent = (calls: string[][]) => calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
 
 /** NBF-1 started, with its agent blocked on a screen showing `pane`: the next pass reads it (A11-174). */
 export async function blockedOn(pane: string) {
@@ -168,80 +122,10 @@ export async function blockedOn(pane: string) {
   return made;
 }
 
-export const MERGED_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/801";
-
-/**
- * A pool over one finished run of NBF-1 that ended with `outcome`, whose pull request is `pull` and whose ticket the tracker reads as `state`. `complete`
- * records each call (and throws when `refuse` says so), and `reads` each state read, so a test sees what the board asked the tracker.
- * @param outcome the outcome the run ended with
- * @param given the tracker and run settings, each one a field below
- * @param given.state the state the tracker reads the ticket as, `started` by default
- * @param given.pull the state of the run's pull request, `merged` by default
- * @param given.refuse how many of the first calls to `complete` the tracker refuses
- * @param given.keywords the words the tracker reads a pull request by
- * @param given.note what `complete` returns, or null
- * @param given.without `complete` when the tracker has no such call
- * @param given.pulls the state of each pull request, keyed by its url
- * @param given.description the ticket's description
- * @param given.comments where each comment the board posts on the ticket is collected; left out, the tracker has no `comment`
- * @param given.refuseComments how many of the first comments the tracker refuses
- */
-export function completing(outcome: Outcome, given: CompletingOptions = {}) {
-  const { state = "started", pull = "merged", refuse = 0, keywords, note = null, without, pulls, description = "", comments, refuseComments = 0 } = given;
-  const root = temporaryDirectory("ticket-pool-complete-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
-  const calls: [string, string][] = [];
-  const reads: string[][] = [];
-  const tracker = completingTracker({ state, pull, pulls, keywords, note, refuse, comments, refuseComments, without, reads, calls });
-  const queued = enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  const store = queueStoreOf(finish(queued, "NBF-1", { outcome, now: 5 }));
-  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
-  return { pool, calls, reads, entry: () => store.get().entries[0], checksPath: afterMergeChecksPath(settings.stateDir) };
-}
-
-
-function completingTracker(given: CompletingTrackerGiven): TicketSource {
-  const { state, pull, pulls, keywords, note, refuse, comments, refuseComments, without, reads, calls } = given;
-  const tracker: TicketSource = { ...source, keywords, stateTypes: stateTypesOf(state, reads), pullStates: async () => new Map([["NBF-1", pulls ?? { [MERGED_PR]: pull }]]), complete: completeOf(refuse, note, calls) };
-  if (without === "complete") delete tracker.complete;
-  if (comments !== undefined) tracker.comment = commentOf(comments, refuseComments);
-  return tracker;
-}
-
-function stateTypesOf(state: string, reads: string[][]) {
-  return async (keys: string[]) => {
-    reads.push([...keys]);
-    return new Map(keys.map((key) => [key, state]));
-  };
-}
-
-function completeOf(refuse: number, note: string | null, calls: [string, string][]) {
-  let attempts = 0;
-  return async (key: string, comment: string) => {
-    attempts += 1;
-    if (attempts <= refuse) throw new Error("Linear answered 500");
-    calls.push([key, comment]);
-    return note;
-  };
-}
-
-function commentOf(comments: PostedComment[], refuseComments: number) {
-  let refused = 0;
-  return async (key: string, body: string) => {
-    if (refused < refuseComments) {
-      refused += 1;
-      throw new Error("Linear answered 500");
-    }
-    comments.push({ key, body });
-  };
-}
-
 export const blocks = (key: string, state: string, given: BlockerGiven) => {
   const { status, pulls = {} } = given;
   return { key, state, status, pulls };
 };
-
-export const closes = (h: CallLog, workspace: string) => h.calls.filter((arguments_) => arguments_.includes("close") && arguments_.includes(workspace)).length;
 /**
  * Run NBF-1 until it ends on `outcome` (null for none), and return the setup.
  * @param outcome the outcome file the run ends with, or null for none
@@ -264,37 +148,12 @@ export async function endedOn(outcome: Record<string, unknown> | null, given: { 
   return made;
 }
 
-/** Every run on the queue in `store` with its one fresh agent for stopping with no outcome already spent (A11-490), so the next such stop parks it as `no-outcome`, as every stop did before. */
-export function spendNoOutcomeFallback(store: QueueStore): void {
-  store.set({ ...store.get(), entries: store.get().entries.map((entry) => ({ ...entry, fallbacks: ["no-outcome" as const] })) });
-}
-
-/** Every run on the queue in `store` with its one fresh planner already spent (A11-492), so a plan that cannot be attached parks it as every such plan did before. */
-export function spendFreshPlanner(store: QueueStore): void {
-  store.set({ ...store.get(), entries: store.get().entries.map((entry) => ({ ...entry, fallbacks: ["fresh-planner" as const] })) });
-}
-
-export const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
-
 /**
  * Let the pool's attaching, which a tick starts and does not wait for, finish.
  * A pass that began reads for a start is woken by them, so the run they let start has started when this settles.
  */
 export const settled = async () => {
   await poolWorkSettled();
-};
-
-export const BATCH_PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {keys} into {dir}", state: "Planned" } };
-/** The batch `setup` queues its tickets in: `enqueue`'s first batch at the time 0. */
-export const BATCH = "b0-0";
-/**
- * Write a file, making its folder.
- * @param path the file to write
- * @param text what the file holds
- */
-export const put = (path: string, text: string) => {
-  mkdirSync(join(path, ".."), { recursive: true });
-  writeFileSync(path, text);
 };
 
 /**
@@ -320,7 +179,6 @@ function markBatchPlanned(ran: ReturnType<typeof setup>) {
   writeFileSync(join(batchDirectory(ran.settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
   ran.status.set(herdrName(BATCH), "idle");
 }
-
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 export async function captureStderr(act: AsyncAct): Promise<string[]> {
@@ -355,12 +213,6 @@ async function actRestoring<T>(act: AsyncAct<T>, write: typeof process.stderr.wr
     process.stderr.write = write;
   }
 }
-
-export const ORDERED = (plan: string) => {
-  put(join(plan, "NBF-1", "NBF-1-0001-plan-a.md"), "# A\n");
-  put(join(plan, "NBF-2", "NBF-2-0001-plan-b.md"), "# B\n");
-  put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "nbl-ui-platform-libs", after: [] }, "NBF-2": { repo: "nbl-ui-netbox", after: ["NBF-1"] } }));
-};
 
 /** The committer the real-repository tests commit as. */
 export const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
