@@ -5,22 +5,20 @@ import { test } from "node:test";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { present } from "../lib/present.ts";
-import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { markWriterRunning, markWriterStarting, queueWriter, writerFailed } from "./queue-store/queue.ts";
 import type { QueueView } from "./queue-view/queue-view.ts";
 import type { WritersView } from "./read-routes.ts";
 import type { TicketView } from "./read-routes.types.ts";
 import type { ConfigView } from "./read-routes/page-reads.ts";
+import { creating,WRITER } from "./server.test.support.ts";
 import { STOPPED_BEFORE_QUEUEING } from "./server.ts";
 import type { FiledTicket, PlacedRun, SentQueueWriters, SentWriters } from "./server.types.ts";
-import { board, inProgress, KEY, planningBoard, ticket, trackerClaimedBy } from "./server/board-fixture.ts";
+import { board, inProgress, planningBoard, ticket, trackerClaimedBy } from "./server/board-fixture.ts";
 import type { QueueChildrenView } from "./server/queue-requests.types.ts";
 import type { ChoiceView } from "./server/saved-choice.types.ts";
-import { dependencyUpdatesOf } from "./server/serving/queue-sweeps.ts";
 
 test("A11-129: /api/terminal-run says whether a worker link's terminal is a run's now, a run that has ended, or none the board holds", async () => {
   const served = board({ port: 4747, ticketSettings: WRITER });
@@ -37,20 +35,9 @@ test("A11-129: /api/terminal-run says whether a worker link's terminal is a run'
   assert.deepEqual(await unset.api("POST", "/api/terminal-run", { body: { link } }), [200, { state: "unknown" }], "a board with no terminal names none");
 });
 
-const WRITER = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." }, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal" };
-
 /** The writer's board, on a tracker that holds the tickets its runs file. */
 function writerBoard() {
   return board({ port: 4747, ticketSettings: WRITER, extra: {}, tracker: creating() });
-}
-
-/** A tracker that answers reads: it holds NBF-1, A11-12 and the tickets a run files. */
-function creating(): TicketSource {
-  return {
-    assigned: async () => [ticket("NBF-1")],
-    read: async (key) => (key === "NBF-1" || key === "A11-12" || key.startsWith("NBF-10") ? { ...ticket(key), team: key.split("-", 1)[0] } as Ticket : null),
-    download: async () => [],
-  };
 }
 
 /**
@@ -363,27 +350,4 @@ test("A11-257: Grill, a person's own choice, still takes a ticket with an open d
   await assert.rejects(served.api("POST", "/api/grill-ticket", { body: { key: "A11-404" } }), /no ticket A11-404/);
   const plain = board({ port: 4747, ticketSettings: { writer: WRITER.writer }, extra: {}, tracker });
   await assert.rejects(plain.api("POST", "/api/grill-ticket", { body: { key: "A11-50" } }), /Grill needs a terminal: name tickets.terminal in the host file/);
-});
-
-test("A11-255: the board's dependency sweep asks the writer for a major, records it beside the queue, and queues the ticket the run made with the saved choice", async () => {
-  const host = createFakeCodeHost();
-  host.seedPull("o/r", 9, { body: "https://github.com/x/y/releases/tag/v2.0.0", dependency: { title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "dependabot/npm_and_yarn/x/y-2.0.0", author: DEPENDENCY_PULL_AUTHOR } });
-  const dependencies = { codeHost: host, repositories: () => ["o/r"] };
-  const served = board({ port: 4747, ticketSettings: WRITER, extra: dependencies, tracker: creating() });
-  served.store.set({ ...served.store.get(), paused: false });
-  const tracker = creating();
-  const epicInA11: TicketSource = { ...tracker, read: async (key) => (key === "A11-251" ? { ...ticket(key), team: "A11" } as Ticket : tracker.read(key)) };
-  const sweep = dependencyUpdatesOf(served, { settings: { ...served.settings, dependencyEpic: "A11-251" }, source: epicInA11, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), now: () => 7, pool: served.pool, ...dependencies });
-  await sweep();
-  await sweep();
-  const [, writing] = await served.api("GET", "/api/writer", { body: {} }) as [number, WritersView];
-  assert.equal(writing.runs.length, 1, "one request, however often it is swept");
-  assert.equal(writing.runs[0].team, "A11", "the request carries the epic's team (A11-267)");
-  const dependencyTickets = JSON.parse(readFileSync(join(served.dir, "dependency-tickets.json"), "utf8"));
-  assert.equal(dependencyTickets.tickets["o/r:@x/y@2"].state, "requested");
-  served.store.set({ ...served.store.get(), writers: present(served.store.get().writers, "the writer runs in the served store").map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets: [{ key: "NBF-101", url: null, inPick: true }] })) });
-  await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
-  await sweep();
-  const [, queue] = await served.api("GET", "/api/queue", { body: {} }) as [number, QueueView];
-  assert.deepEqual(queue.entries.map((entry) => [entry.ticket.key, entry.model, entry.effort]), [["NBF-101", "sonnet", "low"]], "queued like one a person adds, on the saved choice");
 });

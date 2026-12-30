@@ -10,9 +10,8 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { continuationOf, nextStepRuns } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
 import { currentStepOf } from "./plan-steps.ts";
-import { afterPartialMerge } from "./plan-steps/after-merge.ts";
-import { repeatingStepOf } from "./plan-steps/declaration.ts";
 import { runStatus, workStatus } from "./pull-status-and-notes/status-and-holds.ts";
+import { passWords,TWO_STEPS_MERGED } from "./repeating-step.test.support.ts";
 import { reasonOf } from "./run-reason.ts";
 
 /** The step a person's Queue starts on `entry`, or null when it starts none: what {@link continuationOf} says when it names a step. */
@@ -24,8 +23,6 @@ const remainingStepRun = (entry: Parameters<typeof continuationOf>[0]) => {
 
 const URL = "https://github.com/a11ign/a/pull/8";
 const PULL = { repo: "a", url: URL };
-const TWO_STEPS_MERGED = [{ step: 1, of: 4, prs: [] }, { step: 2, of: 4, prs: [] }];
-const passWords = (pass: number): string => `pass ${pass} of step 3 (repeats): the loop keeps fixing and measuring`;
 const ONE_PASS = passWords(1);
 
 /** The finished run of HEY-1 whose one pull request merged, declaring `partial` after steps 1 and 2, with `over` on top. */
@@ -35,17 +32,6 @@ const mergedRun = (partial: string, over: Record<string, unknown> = {}): Entry =
 }) as unknown as Entry;
 
 const queueOf = (entry: Entry): Queue => ({ entries: [entry], max: 3, paused: false, runLog: {} }) as unknown as Queue;
-
-test("HEY-140: a repeating step is read from `pass <N> of step <S> (repeats)`, in any case and anywhere in the words, and only with its marker", () => {
-  assert.deepEqual(repeatingStepOf("pass 4 of step 3 (repeats)"), { pass: 4, step: 3 });
-  assert.deepEqual(repeatingStepOf("The loop: PASS 12 OF STEP 2 (Repeats), more to come"), { pass: 12, step: 2 });
-  for (const text of ["pass 4 of step 3", "pass 3 of the development loop (open-ended)", "step 3 of 5", "step 3 (repeats)", ""]) assert.equal(repeatingStepOf(text), null, text);
-});
-
-test("HEY-140: every merged pass is `repeats`, never a stall and never the next step", () => {
-  for (const pass of [1, 2]) assert.deepEqual(afterPartialMerge(passWords(pass), TWO_STEPS_MERGED), { repeats: { pass, step: 3 } });
-  assert.deepEqual(afterPartialMerge(passWords(1), [], 0), { repeats: { pass: 1, step: 3 } }, "whatever the record and the plan hold");
-});
 
 test("HEY-140: a run on a repeating step is on that step, with a record of the steps before it or none", () => {
   assert.equal(currentStepOf({ partial: passWords(4), steps: TWO_STEPS_MERGED }), 3);

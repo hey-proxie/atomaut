@@ -22,7 +22,6 @@ import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import { createBoard } from "./server.ts";
-import { intervalMs } from "./server/serving/timers.ts";
 import { parseTicketSettings } from "./settings/settings-parse.ts";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2013, maxMs: 2020, windowMs: 60_000, sinceStartMaxMs: 6680, at: 1_761_400_000_000 };
@@ -63,12 +62,6 @@ test("GET /api/health answers the instance's health view, read fresh on every re
 
 test("a board made without health does not serve the route, as an instance from before it", async () => {
   assert.deepEqual(await boardWith().api("GET", "/api/health", { body: {} }), [404, { error: "no route GET /api/health" }]);
-});
-
-test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, and anything else keeps the constant", () => {
-  assert.equal(intervalMs({ ATOMAUT_TICK_MS: "1500" }, "TICK_MS", 30_000), 1500);
-  for (const bad of [undefined, "", "0", "-5", "1.5", "soon"]) assert.equal(intervalMs({ ATOMAUT_TICK_MS: bad }, "TICK_MS", 30_000), 30_000, String(bad));
-  assert.equal(intervalMs({ ATOMAUT_TRACKER_MS: "900" }, "TICK_MS", 30_000), 30_000, "each override names its own interval");
 });
 
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {

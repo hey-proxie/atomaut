@@ -168,12 +168,6 @@ test("A11-279: a run a person stops while the board starts it again keeps the st
   assert.notEqual(run.entry("NBF-1").phase, "running");
 });
 
-test("A11-279: a card whose prompt herdr refused still says the environment is missing", async () => {
-  const run = await liveRuns(["NBF-1"]);
-  const entry = { ...run.entry("NBF-1"), resume: { at: T0, after: "restart" as const, refused: "agent target w1:p1 is busy", environment: "missing" as const } };
-  assert.equal(resumeLine(entry as never), "could not be prompted: agent target w1:p1 is busy; environment missing: the gh wrapper will refuse its pull request until it is restarted");
-});
-
 test("A11-279: a pane that holds another run's ticket is started again with its own: the environment is checked by value, as the board set it at start", async () => {
   const { run, opened } = await restartedHolding({ ATOMAUT_TICKET: "NBF-9", ATOMAUT_TICKET_BRANCH: "nbf-1", ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
   assert.equal(opened, 1);

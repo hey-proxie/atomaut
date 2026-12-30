@@ -6,15 +6,11 @@ import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
 import { claimOf, holderClaimOf } from "../board-view/overlap-hold/claims.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
-import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
-
-const REPO = "atomaut";
-const PULL = "https://github.com/hey-proxie/atomaut/pull/2596";
-const inRepository = (...paths: string[]): string[] => paths.map((path) => `${REPO}:${path}`);
+import { inRepository, NOTHING,PULL, REPO, run } from "./overlap-shared-documents.test.support.ts";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "HEY", project: null, priority: 0 }) as Ticket;
 
 /** The files HEY-290's open pull request changed. */
@@ -54,8 +50,6 @@ test("HEY-297: two runs that change one source file still take turns", () => {
 });
 
 const PAGES = inRepository("docs/guide/services.md", "README.md", "src/a.test.ts", "ui/test/");
-const run = (over: Record<string, unknown>) => ({ ticket: { key: "A" }, projectRepo: REPO, phase: "queued", ...over }) as unknown as ViewEntry;
-const NOTHING = { paths: [], repoWide: null };
 
 test("HEY-297: a plan of only docs and tests claims nothing, and not its repository, queued or running", () => {
   assert.deepEqual(claimOf(run({ paths: PAGES })), NOTHING);
@@ -65,20 +59,6 @@ test("HEY-297: a plan of only docs and tests claims nothing, and not its reposit
   const committedDocument = run({ phase: "running", paths: PAGES, committedFiles: inRepository("docs/guide/services.md") });
   assert.deepEqual(holderClaimOf(committedDocument), NOTHING);
   assert.deepEqual(heldClaims([run({ phase: "running", paths: PAGES })], []), [], "and a planner is shown no path of it");
-});
-
-test("HEY-297: a pull request or a Region of only docs claims nothing either, where no plan names a file", () => {
-  const pulls = { outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: PULL }] }, pullStates: { [PULL]: "open" }, pullFiles: { [PULL]: ["docs/a.md"] } };
-  assert.deepEqual(claimOf(run({ ...pulls, regionPaths: [":src/b.ts"] })), NOTHING);
-  assert.deepEqual(holderClaimOf(run({ phase: "running", ...pulls })), NOTHING);
-  assert.deepEqual(claimOf(run({ regionPaths: [":docs/a.md"] })), NOTHING);
-  assert.deepEqual(holderClaimOf(run({ phase: "running", regionPaths: [":docs/a.md"] })), NOTHING);
-});
-
-test("HEY-297: a run at work with no plan that has committed only a test or a help page holds no repository, and keeps the source its Region names", () => {
-  const committed = inRepository("src/a.test.ts", "docs/a.md");
-  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed })), NOTHING);
-  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed, regionPaths: [":src/b.ts"] })), { paths: inRepository("src/b.ts"), repoWide: null });
 });
 
 test("HEY-297: a source folder claim holds its source files and no test file in it", () => {

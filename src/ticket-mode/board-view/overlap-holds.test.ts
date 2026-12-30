@@ -22,21 +22,6 @@ const holdAndWait = (url: string, path: string, pullFiles: string[]) => ({
   wait: waitingOn([path, SECOND]),
 });
 
-test("A11-82: paths overlap only in one repository: equal, or a directory that holds the other; sibling directories and other repositories do not", () => {
-  assert.equal(doesPathsOverlap("agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/ticket-mode/pool/pool.ts"), true);
-  const cases: [string, string, boolean, string?][] = [
-    ["agent-org:src/ticket-mode/", "agent-org:src/ticket-mode/pool/pool.ts", true, "a directory holds its file"],
-    ["agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/", true, "the directory holds the file on either side"],
-    ["agent-org:src/", "agent-org:src/ticket-mode/", true, "one directory inside another"],
-    ["agent-org:src/ticket-mode/", "agent-org:src/ticket-port/", false, "sibling directories"],
-    ["agent-org:src/ticket-mode/pool", "agent-org:src/ticket-mode/pool/pool.ts", false, "a name is not a prefix of another"],
-    ["agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/ticket-mode/pool/pool.ts/", false, "a file is not a directory"],
-    ["agent-org:src/a.ts", "nbl-ui-netbox:src/a.ts", false, "different repositories never overlap"],
-    ["agent-org:src/ticket-mode/pool/pool.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts", false, "and only that repository"],
-  ];
-  for (const [a, b, overlap, why] of cases) assert.equal(doesPathsOverlap(a, b), overlap, why);
-});
-
 test("A11-117: a pull request whose file list was cut short holds only the files listed, so a run that touches none of them is not held", () => {
   const url = "https://github.com/a11ign/agent-org/pull/3";
   const cut = holderOf("APP-1", { phase: "finished", outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: ["src/a.ts", ""] } });
@@ -90,16 +75,6 @@ test("A11-117: two tickets that each list .acceptance/, .changeset/ and eslint.c
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
   const unshared = waitingOn(["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:src/a.ts"]);
   assert.equal(waitNote(unshared, [live, unshared]), null, "the same directories and no shared file: it starts");
-});
-
-test("A11-82: a run's footprint is its plan's paths and the files each open pull request changes, in that pull request's repository", () => {
-  const run = holderOf("APP-1", {
-    phase: "finished", paths: ["agent-org:src/a.ts"], outcome: { kind: "draft-pr", prs: [pulled("https://github.com/a11ign/agent-org/pull/9"), pulled("https://github.com/a11ign/lab/pull/3", "lab")] },
-    pullStates: {}, pullFiles: { "https://github.com/a11ign/agent-org/pull/9": ["src/b.ts"], "https://github.com/a11ign/lab/pull/3": ["x.ts"] },
-  });
-  assert.deepEqual(footprintOf(run), ["agent-org:src/a.ts", "agent-org:src/b.ts", "lab:x.ts"]);
-  const merged = { ...run, pullStates: { "https://github.com/a11ign/agent-org/pull/9": "merged" as const } };
-  assert.deepEqual(footprintOf(merged), ["agent-org:src/a.ts", "lab:x.ts"], "a merged pull request's files no longer count");
 });
 
 test("A11-82: a queued run waits on a path a live run holds in its repository, names it, and starts once nothing holds it", () => {

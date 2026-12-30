@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -9,10 +9,6 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { checkoutFolder } from "./capture-command.test.support.ts";
 import { captureRoute } from "./capture-command.ts";
 import type { CaptureDependencies, Child, ChildOptions, ChildStart, Harness, Shot, Spawned } from "./capture-command.types.ts";
-import { checkoutAround, copyQueue } from "./capture-command/real-dependencies.ts";
-import { captureFile } from "./capture-command/shot.ts";
-import { openQueueFiles } from "./queue-store/files.ts";
-import { emptyQueue, loadQueue } from "./queue-store/queue.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { CaptureRefusal } from "./ui-server/capture.ts";
 
@@ -171,18 +167,6 @@ test("a --queue file is copied into the throwaway state folder, where the board 
   assert.deepEqual(rig.copies, [["/tmp/queue.json", join(rig.directory, "state", "tickets", "queue.json")]]);
 });
 
-test("HEY-274: the copied queue is whole, whether the board keeps it in a database or in one file, and a file that is not there is refused", () => {
-  const directory = temporaryDirectory("capture-queue-");
-  const [from, to] = [join(directory, "queue.json"), join(directory, "copy", "queue.json")];
-  const queue = { ...emptyQueue(2), runLog: { "NBF-1": [{ at: 1, kind: "dismissed" as const }] } };
-  openQueueFiles({ path: from, max: 2, log: assert.fail }).save(queue);
-  copyQueue(from, to);
-  assert.deepEqual(loadQueue(to, 9), queue);
-  copyQueue(to, join(directory, "again.json"));
-  assert.deepEqual(loadQueue(join(directory, "again.json"), 9), queue);
-  assert.throws(() => copyQueue(join(directory, "none.json"), to), CaptureRefusal);
-});
-
 test("a capture writes to the file it is given, making the folders it needs", async () => {
   const rig = harness();
   const target = join(rig.outDirectory, "deep", "settings.png");
@@ -190,15 +174,6 @@ test("a capture writes to the file it is given, making the folders it needs", as
   assert.equal(written, target);
   assert.equal(existsSync(target), true);
 });
-
-test("captureFile names a file inside a folder, and keeps a file's own name", () => {
-  assert.equal(captureFile("/shots", "settings-1280x800.png", isDirectory), "/shots/settings-1280x800.png");
-  assert.equal(captureFile("/new/", "settings-1280x800.png", () => false), "/new/settings-1280x800.png", "a trailing slash names a folder that is yet to be made");
-  assert.equal(captureFile("/shots/a.png", "settings-1280x800.png", isDirectory), "/shots/a.png");
-});
-
-/** Whether `path` is the folder the capture tests call existing. */
-const isDirectory = (path: string) => path === "/shots";
 
 test("HEY-349: a capture run in another checkout is refused before anything starts, and names both checkouts and the command to run", async () => {
   const [running, working] = [checkoutFolder(), checkoutFolder()];
@@ -219,22 +194,4 @@ test("HEY-349: a capture run in its own checkout, through a symlink too, or outs
 test("HEY-349: a capture that wrote nothing names no checkout", async () => {
   const rig = harness({ shoot: async () => { throw new Error("the browser could not start"); }, note: () => assert.fail("nothing was captured") });
   await assert.rejects(captureRoute(rig.request, rig.deps), /the browser could not start/);
-});
-
-test("HEY-349: the checkout around a folder is found from a nested one, past a package.json of another name, and is null outside one", () => {
-  const root = checkoutFolder();
-  const nested = join(root, "ui", "src");
-  mkdirSync(nested, { recursive: true });
-  writeFileSync(join(root, "ui", "package.json"), JSON.stringify({ name: "atomaut-ui" }));
-  assert.equal(checkoutAround(root), root);
-  assert.equal(checkoutAround(nested), root);
-  const other = checkoutFolder("something-else", join(root, "vendor", "other"));
-  assert.equal(checkoutAround(other), root, "a folder with the source and another name is passed over");
-  assert.equal(checkoutAround(temporaryDirectory("capture-outside-")), null);
-});
-
-test("HEY-349: a checkout whose package.json cannot be parsed is an error, never passed over", () => {
-  const root = checkoutFolder();
-  writeFileSync(join(root, "package.json"), "<<<<<<< HEAD\n");
-  assert.throws(() => checkoutAround(root), SyntaxError);
 });
