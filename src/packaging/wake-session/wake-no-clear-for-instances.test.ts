@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session-program.ts";
+import { clearThenPrompt as settlingClearThenPrompt } from "../../prompt-session/terminal-prompt.ts";
 import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { compactContext } from "../../ticket-mode/seat-prompt/context-reset.ts";

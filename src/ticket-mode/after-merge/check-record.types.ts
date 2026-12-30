@@ -47,7 +47,7 @@ export type CheckRecord = Readonly<{
   waitsFor?: WaitsFor;
   /** The last time an operator made the check due with `check_now`, and who when the call said (HEY-469). */
   calledNow?: Readonly<{ at: number; who?: string }>;
-  /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
+  /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). A routed check with no try left is closed failed with no result (`spent-tries.ts`). */
   needs?: Readonly<{ capability: string; why: string; request?: string; routedTo?: string }>;
   /** The capability whose ticket request found nothing to file and named none (HEY-555), and why: the check went back to a verifier run, and fails if that run lacks the same thing. */
   declinedNeed?: Readonly<{ capability: string; reason: string }>;

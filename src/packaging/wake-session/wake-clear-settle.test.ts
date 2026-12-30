@@ -11,7 +11,7 @@ import { after, test } from "node:test";
 import type { DirectoryBody } from "../../claims/idle-claimant-stopped.types.ts";
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { clearThenPrompt } from "../../sessions/prompt-session-program.ts";
+import { clearThenPrompt } from "../../prompt-session/terminal-prompt.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { CLEAR_SETTLE_MS } from "../../ticket-mode/seat-prompt/context-reset.ts";
 

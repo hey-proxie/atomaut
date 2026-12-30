@@ -7,7 +7,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { attributed, DECISION_FLAG, EXIT, FYI_FLAG } from "../sessions/prompt-session-program.ts";
+import { EXIT } from "../prompt-session/exit-codes.ts";
+import { attributed } from "../prompt-session/sender-identity.ts";
+import { DECISION_FLAG, FYI_FLAG } from "../prompt-session/stance-declaration.ts";
 import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {

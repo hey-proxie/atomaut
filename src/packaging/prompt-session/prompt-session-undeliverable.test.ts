@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { EXIT, queueOrLose } from "../../sessions/prompt-session-program.ts";
+import { EXIT } from "../../prompt-session/exit-codes.ts";
+import { queueOrLose } from "../../prompt-session/queue-order.ts";
 import type { QuietRun, RunBody, StderrCapture } from "../index.types.ts";
 import type { RefusedOrder } from "./prompt-session.types.ts";
 

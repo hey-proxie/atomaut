@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { OPTIONS, WORKS, world } from "../readings/run-eval.test.support.ts";
-import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval.ts";
+import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval/reviewer.ts";
 import { PULL_BODY_FILE } from "./sandbox.ts";
 import type { Git } from "./sandbox.types.ts";
 import { evaluateTicket } from "./ticket-evaluation.ts";

@@ -1,9 +1,9 @@
 import type { FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
+import type { AttentionKind } from "./attention/attention-kinds.ts";
 import type { AttentionLane } from "./attention/lanes.types.ts";
 import type { HealthRead, QueueRead } from "./board/board-reads.types.ts";
-import type { AttentionKind } from "./needs-attention.ts";
 
 /**
  * One thing to act on: what kind, which ticket (null for the board itself), why in the board's words, since when (ms, or null when the board does not say), and the tool that acts on it or who does. `target` (A11-552) is what a board signal says
@@ -21,8 +21,3 @@ export type LanedItem = AttentionItem & Readonly<{ lane: AttentionLane }>;
  * by a caller that does not read them, which then lists each as the signal says it.
  */
 export type AttentionReads = Readonly<{ asks: readonly SessionAsk[]; queue: QueueRead; health: HealthRead | null; signals?: readonly BoardSignal[]; filings?: FilingsView }>;
-
-export type RunFigures = NonNullable<NonNullable<HealthRead["figures"]>["runs"]>;
-
-/** A stall in starting as its item says it: how long nothing has started (`words`), and why the board has no action for it (`action`). */
-export type StartingStall = Readonly<{ words: string; action: string }>;

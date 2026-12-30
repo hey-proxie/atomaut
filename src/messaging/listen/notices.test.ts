@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { STANCE } from "../../sessions/prompt-session-program.ts";
+import { STANCE } from "../../prompt-session/stance-declaration.ts";
 import { asWritten } from "../ledger/ledger.ts";
 import type { NoticeMessage } from "./index.types.ts";
 import { CHAIRMAN, core, createConverse, createFakeProvider, createInbound, createLedger, messageUpdate, mint, nextDirectory, NOTICE_MAX_TRIES, notReached, queueWillNotLoad, readLedgerLines, retryUndeliveredNotices, scratch, SOURCE, startNoticeRetries, tellingWhenUndelivered } from "./listen-fixture.test.support.ts";

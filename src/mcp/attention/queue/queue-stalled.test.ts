@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
-import { ATTENTION_KINDS, attentionItems } from "../../needs-attention.ts";
+import { attentionItems } from "../../needs-attention.ts";
+import { ATTENTION_KINDS } from "../attention-kinds.ts";
 
 const REPO = "agent-org";
 const NOW = Date.parse("2026-12-05T13:00:00Z");

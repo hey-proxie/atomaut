@@ -36,3 +36,6 @@ export type OrgCounts = Readonly<{ open: number; stale: number }>;
 
 /** How a test closes a check: its result, and when it closed. */
 export type ClosedHow = { result?: CheckResult; at?: number };
+
+/** Why a check's runs gave no result, in one line, and the time the board closes it. */
+export type Unanswered = Readonly<{ evidence: string; now: number }>;

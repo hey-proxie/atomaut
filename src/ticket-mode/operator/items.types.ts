@@ -1,4 +1,4 @@
-import type { AttentionKind } from "../../mcp/needs-attention.ts";
+import type { AttentionKind } from "../../mcp/attention/attention-kinds.ts";
 import type { Offered, OperatorItem, OperatorLedger, Routed } from "./index.types.ts";
 import type { Action } from "./items.ts";
 

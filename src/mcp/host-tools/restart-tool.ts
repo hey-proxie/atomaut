@@ -1,6 +1,6 @@
 // @ts-check
 import { defaultServiceDependencies, restartService, serviceState } from "../../install/service.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { failureText } from "../board/board-client.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { readHealth, readQueue } from "../board/board-reads.ts";
