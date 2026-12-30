@@ -94,6 +94,7 @@ export const COMMAND_TABLE = {
   "ticket:queue-export": { program: "commands/ticket-mode/queue-store/export-cli.ts", description: "Write the board's queue to `queue.json`, for a release from before the database" },
   "ticket:remote-info": { program: "commands/ticket-mode/remote-info-cli.ts", description: "Print this instance's port, key and terminal address, for another machine's board page" },
   "ticket:review": { program: "commands/ticket-mode/review-cli.ts", description: "Start the reviewer for one pull request now" },
+  "ticket:run-log": { program: "commands/ticket-mode/run-log-cli.ts", description: "Print a ticket's run log, or one kind of event over every log" },
   "ticket:search-hook": { program: "commands/ticket-mode/search-hook-cli.ts", description: "Refuse a pull request reviewer's search over every worktree or cache, and the whole check" },
   "ticket:review-local": { program: "ticket-mode/local-review-command.ts", description: "Review a ticket worker's commits before the pull request opens" },
   "ticket:serve": { program: "commands/ticket-mode/server-cli.ts", description: "Run the board's instance: the queue, the workers and their API" },

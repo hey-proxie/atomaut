@@ -46,7 +46,7 @@ function needsWorkOutcome(ticket: unknown, evidence: string): VerifyOutcome | st
 }
 
 /** An ISO 8601 date or date and time (`2026-12-27`, `2026-12-27T00:00:00Z`, `2026-12-27T00:00+01:00`): what `Date.parse` alone would also stretch to "12/27/2026" or "Dec 27". */
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+export const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence` and the event it names (`raw`, its `waitsFor`) when it does, or why it is not one. PURE. */
 function readAgainOutcome({ readAgainAt: at, waitsFor: raw }: Readonly<Record<string, unknown>>, evidence: string): VerifyOutcome | string {

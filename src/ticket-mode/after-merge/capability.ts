@@ -22,11 +22,12 @@ export const VERIFIER_RUNNER = "this host's verifier run";
 export const CHECK_RUNNERS: CheckRunner[] = hostRunners(process.platform);
 
 /**
- * The runners a board on `platform` starts with. `ticket:plant-failure` plants a systemd user unit, so only a Linux host's verifier runs have it: elsewhere the capability stays missing, and its ticket is filed.
+ * The runners a board on `platform` starts with. `sqlite3` is what a verifier run said it lacked to read a run log, which `ticket:run-log` reads on every platform (HEY-613). `ticket:plant-failure` plants a systemd user unit, so only a Linux host's verifier runs have
+ * that one: elsewhere the capability stays missing, and its ticket is filed.
  * @param platform the operating system the board runs on
  */
 export function hostRunners(platform: NodeJS.Platform): CheckRunner[] {
-  return platform === "linux" ? [{ name: VERIFIER_RUNNER, has: ["plant-failing-unit"] }] : [];
+  return [{ name: VERIFIER_RUNNER, has: ["sqlite3", ...(platform === "linux" ? ["plant-failing-unit"] : [])] }];
 }
 
 /** The longest a capability's name may be. */
