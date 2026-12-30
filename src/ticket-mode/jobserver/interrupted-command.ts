@@ -5,12 +5,14 @@
  * Lost output is an interrupt too (`output-loss.ts`). What the command started is `command-tree.ts`'s.
  */
 import { type ChildProcess, spawn } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { attempt } from "../../lib/attempt.ts";
 import { RUN_ENV } from "./budget-arguments.ts";
 import { CommandTree } from "./command-tree.ts";
-import type { Act, Begun, Ending, Interruptible, Output, Settling } from "./interrupted-command.types.ts";
+import type { Act, Begun, Ending, Interruptible, Output, Settling, Spawn } from "./interrupted-command.types.ts";
 import { LOST_OUTPUT_EXIT } from "./output-loss.ts";
 
 /** How long what was interrupted has to end before it gets `SIGKILL`. */
@@ -22,6 +24,7 @@ const SIGNAL_EXIT_BASE = 128;
 const NOT_STARTED_EXIT = 127;
 const NOTHING: Act = () => {};
 const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const OWN_SCORE = "/proc/self/oom_score_adj";
 
 /**
  * Run `argv` on this process's terminal with `environment`, ending all it started when this process is interrupted, as `how` says; 128 + n for one ended by signal n.
@@ -30,10 +33,29 @@ const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export function runInterruptibly(argv: readonly string[], environment: NodeJS.ProcessEnv, how: Interruptible): Promise<number> {
   const [file = "", ...commandArguments] = argv;
   const stopSignals = onSignals((signal) => interrupt.begin(signal));
-  const child = spawn(file, commandArguments, { stdio: "inherit", env: environment });
+  const child = scoredAs(how.oomScore, () => spawn(file, commandArguments, { stdio: "inherit", env: environment }));
   const interrupt = new Interrupt(child, environment, how.graceMs ?? GRACE_MS);
   const stopListening = alsoOnLost(interrupt, how.output, stopSignals);
   return settled(interrupt, how, { code: codeOf(child, file), stopListening });
+}
+
+/**
+ * The child that `start` spawns, born with the out-of-memory score `score` when one is given: this process takes it for the spawn and then its own back, so it outlives what it started and can say why that ended.
+ * Where `/proc` does not take it, the command starts as it is.
+ */
+function scoredAs(score: number | undefined, start: Spawn): ChildProcess {
+  const own = score === undefined ? null : takeScore(score);
+  try {
+    return start();
+  } finally {
+    if (own !== null) attempt(() => writeFileSync(OWN_SCORE, own));
+  }
+}
+
+/** Give this process the score `score`, and answer the one it had; null when `/proc` does not take it. */
+function takeScore(score: number): string | null {
+  const own = attempt(() => readFileSync(OWN_SCORE, "utf8"));
+  return own.ok && attempt(() => writeFileSync(OWN_SCORE, String(score))).ok ? own.value : null;
 }
 
 /** The exit status of the run whose command ends with `code`, once `interrupt` has ended all it began on and `stopRest` is done, after which `stopListening` is. */

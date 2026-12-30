@@ -29,6 +29,15 @@ test("#1311: a reviewer of an outside pull request is started read-only, in a pa
   const outside = argumentsFor({ trust: OUTSIDE });
   assert.deepEqual(outside.filter((argument) => argument.startsWith("sandbox_mode=")), ['sandbox_mode="read-only"']);
   assert.ok(!argumentsFor({}).includes('sandbox_mode="read-only"'), "the control: an inside one keeps its writable sandbox");
-  assert.deepEqual(paneEnvironment("reviewer-12", OUTSIDE, { cwd: "/r/reviewer-12", env: { GH_TOKEN: "t" } }), { A11Y_REVIEWER_SESSION: "reviewer-12" });
+  assert.deepEqual(paneEnvironment("reviewer-12", OUTSIDE, { cwd: "/r/reviewer-12", env: { GH_TOKEN: "t" }, nodeOptions: "" }), { NODE_OPTIONS: "--max-old-space-size=5120", A11Y_REVIEWER_SESSION: "reviewer-12" });
   assert.equal(paneEnvironment("reviewer-12", INSIDE, { cwd: "/r/reviewer-12", env: { GH_TOKEN: "t" } }).GH_TOKEN, "t");
+});
+
+test("HEY-610: a reviewer's pane states the heap its Node programs take under the review's memory cap, inside and outside", () => {
+  for (const trust of [INSIDE, OUTSIDE]) assert.equal(paneEnvironment("reviewer-12", trust, { cwd: "/r/reviewer-12", env: {}, nodeOptions: "" }).NODE_OPTIONS, "--max-old-space-size=5120");
+});
+
+test("HEY-610: the flags the pane would have had are kept, and the review's heap comes after them", () => {
+  const given = paneEnvironment("reviewer-12", INSIDE, { cwd: "/r/reviewer-12", env: {}, nodeOptions: "--use-env-proxy" });
+  assert.equal(given.NODE_OPTIONS, "--use-env-proxy --max-old-space-size=5120");
 });

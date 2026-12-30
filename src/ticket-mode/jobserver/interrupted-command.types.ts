@@ -1,3 +1,5 @@
+import type { ChildProcess } from "node:child_process";
+
 /** The output of `budget run`, which can be lost while it waits or runs its command. */
 export type Output = Readonly<{
   /** Do `act` when the output is lost, at once when it already is, in place of whatever was to be done before. */
@@ -14,8 +16,8 @@ export type OutputWatch = Readonly<{
   abandon?: Act;
 }>;
 
-/** How a command is run: what says its output is lost, and what ends the rest of it once its processes have ended after an interrupt. */
-export type Interruptible = Readonly<{ output: Output; stopRest?: StopRest; graceMs?: number }>;
+/** How a command is run: what says its output is lost, what ends the rest of it once its processes have ended after an interrupt, and the out-of-memory score it starts with. */
+export type Interruptible = Readonly<{ output: Output; stopRest?: StopRest; graceMs?: number; oomScore?: number }>;
 
 /** A process as it was seen: its pid and, to tell a pid the kernel gave again, when it started. */
 export type Seen = Readonly<{ pid: number; started: number }>;
@@ -40,3 +42,6 @@ export type Settling = Readonly<{ code: Promise<number>; stopListening: Act }>;
 
 /** An interrupt under way: the signal it began with, the exit status it answers in place of the command's, and when all it was sent to has ended. */
 export type Begun = Readonly<{ signal: NodeJS.Signals; answer: number | null; ended: Promise<void> }>;
+
+/** Spawns a command's child. */
+export type Spawn = () => ChildProcess;

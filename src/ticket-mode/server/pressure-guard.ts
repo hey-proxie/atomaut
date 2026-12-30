@@ -17,6 +17,7 @@ import type { WatchSeams } from "../host-pressure/watch.types.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { liveLimitSeams, MemoryLimits } from "../memory-folder/limits.ts";
 import { log } from "../pool/pool-state.ts";
+import { liveCapSeams, ReviewCaps } from "../review-cap/review-cap.ts";
 import { endCutOffSandboxes, liveCutOffSeams } from "../run-scope/cut-off-sandboxes.ts";
 import { isUnitLoaded, liveScopeSeams } from "../run-scope/live.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
@@ -41,8 +42,9 @@ export function pressureGuardOf(stateDirectory: string, board: BoardRead, named:
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
   const looked: LookedOn = { relief, watch: pressureWatchOf({ stateDir: stateDirectory, log, relief, board }), stalled: stalledCommandsOf({ log, relief, board, fleetCommand: named.fleetCommand }), forcedSaves: new ForcedSaves(), load: named.load, cutOff: (sample) => endCutOffSandboxes(liveCutOffSeams(sliceDir, log), sample), ...memoryLimitsOf(named) };
+  const reviewCaps = new ReviewCaps(liveCapSeams(sliceDir, liveScopeSeams().busctl, log));
   const jobserver = new Jobserver({ stateDir: stateDirectory, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    own: () => named.load.look(), limits: cpuLimitsOf(log), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
+    own: () => named.load.look(), limits: cpuLimitsOf(log), caps: (look) => reviewCaps.apply(look), onStopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     onSample: (sample, state) => afterLook(looked, sample, state) });
   return { jobserver, relief, forcedSaves: looked.forcedSaves };
 }

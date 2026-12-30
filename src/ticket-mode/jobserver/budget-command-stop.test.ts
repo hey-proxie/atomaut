@@ -10,8 +10,8 @@ import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
 import type { CommandDependencies } from "./index.types.ts";
 
-const interrupted: CommandDependencies["run"] = async (_argv, _environment, stopRest) => {
-  await stopRest?.();
+const interrupted: CommandDependencies["run"] = async (_argv, _environment, how) => {
+  await how?.stopRest?.();
   return 130;
 };
 

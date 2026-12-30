@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. NO SCOPE HAS A MEMORY CAP (HEY-143): the jobserver shares the host and the
- * pressure guard freezes, and a scope an earlier release capped has its cap lifted.
+ * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. ONLY A REVIEW'S SCOPE HAS A MEMORY CAP (HEY-610): its commands get no
+ * scope of their own, so it starts capped and `review-cap/` keeps the cap. No other scope has one (HEY-143): the jobserver shares the host and the pressure guard freezes, and a scope an earlier release capped has its cap lifted.
  *
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
  * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
@@ -9,13 +9,14 @@
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service/service-memory.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { isReviewScope, REVIEW_BASE_BYTES } from "../review-cap/review-scope.ts";
 import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams, ScopeStop } from "./scope.types.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
 
 /** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
-const PANE_OOM_SCORE = 500;
+export const PANE_OOM_SCORE = 500;
 
 const USEC_PER_SEC = 1_000_000;
 
@@ -47,12 +48,12 @@ export async function scopeShell(seams: ScopeSeams, run: RunShell): Promise<stri
 }
 
 /**
- * The shell `shellPid` is in the run's scope of `cgroup` already. An earlier release may have capped that scope, so its caps are lifted, over `seams`. A scoping that was cut short (the instance stopped, or the
+ * The shell `shellPid` is in the run's scope of `cgroup` already. An earlier release may have capped that scope, so its caps are lifted, over `seams`; a review's keeps its cap. A scoping that was cut short (the instance stopped, or the
  * shell moved late) left processes in herdr's cgroup: they are moved into the scope.
  */
 async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number): Promise<string | null> {
   const move = { seams, scope: cgroup.slice(cgroup.lastIndexOf("/") + 1), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
-  const stillCapped = await liftCaps(move);
+  const stillCapped = isReviewScope(move.scope) ? null : await liftCaps(move);
   const stayed = await takeInto(move, shellPid);
   return stillCapped ?? stayed;
 }
@@ -71,6 +72,11 @@ async function liftCaps({ seams, scope }: Move): Promise<string | null> {
 /** The `SetUnitProperties` call that takes the memory and swap limits off `scope` until the next boot. PURE. */
 export function liftCapsArguments(scope: string): string[] {
   return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "2", "MemoryMax", "t", NO_LIMIT, "MemorySwapMax", "t", NO_LIMIT];
+}
+
+/** The `SetUnitProperties` call that holds `scope` to `capBytes` of memory and no swap until the next boot (HEY-610). PURE. */
+export function capScopeArguments(scope: string, capBytes: number): string[] {
+  return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "2", "MemoryMax", "t", String(capBytes), "MemorySwapMax", "t", "0"];
 }
 
 /** The `SetUnitProperties` call that holds `scope` to `cores` cores of CPU time until the next boot, or takes its limit off for null (HEY-477). PURE. */
@@ -126,14 +132,16 @@ async function startScope({ seams, scope }: Move, pid: number): Promise<void> {
 }
 
 /**
- * The `StartTransientUnit` call that makes `scope` around `pid`, with no memory limit. `OOMPolicy=continue` keeps the scope when the kernel kills one of its processes, so the agent sees its command fail.
+ * The `StartTransientUnit` call that makes `scope` around `pid`, with no memory limit unless it is a review's. `OOMPolicy=continue` keeps the scope when the kernel kills one of its processes, so the agent sees its command fail.
  * `PartOf` herdr's unit keeps what stopping herdr did before a pane left its cgroup: every process of its panes ends with it. Without `Delegate` the manager refuses to attach the processes
  * that already run under the shell ("Process migration not available on non-delegated units", measured on systemd 259). PURE.
  */
 export function startScopeArguments(scope: string, pid: number): string[] {
-  const properties = scopeProperties(pid);
+  const properties = [...scopeProperties(pid), ...(isReviewScope(scope) ? REVIEW_CAP_PROPERTIES : [])];
   return [...MANAGER, "StartTransientUnit", "ssa(sv)a(sa(sv))", scope, "fail", String(properties.length), ...properties.flat(), "0"];
 }
+
+const REVIEW_CAP_PROPERTIES: readonly (readonly string[])[] = [["MemoryMax", "t", String(REVIEW_BASE_BYTES)], ["MemorySwapMax", "t", "0"]];
 
 /** A run scope's properties, each as `busctl` takes it: its name, its type and its value. It starts around `pid`. PURE. */
 function scopeProperties(pid: number): readonly (readonly string[])[] {
