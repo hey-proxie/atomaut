@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { processSweep } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { processSweep } from "../../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 import { casesFor, EDGES_3422, REPO } from "./arm-refuses-open-blocker.test.support.ts";
 import type { Fixture } from "./arm-refuses-open-blocker.types.ts";
 

@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
-import { LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
+import { temporaryDirectory } from "../../../../src/lib/temporary-fixture.ts";
+import { LAB } from "../../../../src/packaging/fixtures/cross-repository-red-world.ts";
 import { actionsOf } from "./cross-repository-red-refusal.test.support.ts";
 
-const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
+const SWEEP = fileURLToPath(new URL("../../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
 const ANSWERS = new URL("cross-repository-red-refusal.test.support.ts", import.meta.url).href;
 
 /** The real sweep, with a `gh` that answers from the shared world and logs each call. */
