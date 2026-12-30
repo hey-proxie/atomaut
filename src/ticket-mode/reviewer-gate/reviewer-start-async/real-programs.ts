@@ -1,5 +1,5 @@
 // @ts-check
-/** The real programs the async forms run: git, pnpm and the verdict door, each with the environment the synchronous one gives it. */
+/** The real programs a reviewer's start and end run: git, pnpm and the verdict door, each with its bound and its environment. None holds the board's loop. */
 
 import { programFailure } from "../../../agents/herdr-agents.ts";
 import { sandboxGitEnvironment } from "../../../lib/git-environment.ts";
@@ -18,7 +18,7 @@ import type { VerdictDoorRun } from "./real-programs.types.ts";
 export const exactly = (environment: Record<string, string>): Pick<ExecOptions, "env" | "withoutEnv"> => ({ env: environment, withoutEnv: Object.keys(process.env).filter((name) => !Object.hasOwn(environment, name)) });
 
 /**
- * The one real `git` of the async forms: 30 s, with every `GIT_*` variable of this process taken off (what `sandboxGitEnvironment` does), as the synchronous `defaultGit` runs it.
+ * The one real `git` of the reviewer port: 30 s, with every `GIT_*` variable of this process taken off (what `sandboxGitEnvironment` does).
  *
  * @param command the program to run, `git`
  * @param arguments_ the arguments of the git call
@@ -35,7 +35,7 @@ function withoutGitEnvironment(): string[] {
 }
 
 /**
- * Runs `file` and resolves its stdout, or rejects with {@link programFailure}'s error: the async form of a synchronous file exec.
+ * Runs `file` and resolves its stdout, or rejects with {@link programFailure}'s error.
  * Async, so a program does not hold the board's loop while it runs.
  *
  * @param file the program to run
@@ -49,7 +49,7 @@ async function runProgram(file: string, arguments_: string[], options: ExecOptio
 }
 
 /**
- * The one real install: `pnpm` in `cwd`, bounded as the synchronous one is.
+ * The one real install: `pnpm` in `cwd`, bounded by {@link TREE_INSTALL_TIMEOUT_MS}.
  *
  * @param call the folder to install in and the pnpm arguments
  * @param call.cwd the folder pnpm runs in
@@ -60,7 +60,7 @@ export const defaultInstallAsync: TreeInstallAsync = async ({ cwd, args }) => {
   await runProgram(pnpm.command, pnpm.args, { cwd, timeoutMs: TREE_INSTALL_TIMEOUT_MS });
 };
 
-/** The verdict door run through `realExecAsync`: the door is a script executed directly, with a PATH and a HOME and nothing else of this process's environment. It rejects with `status` and `stderr` on the error, as `runDoor` throws.
+/** The verdict door run through `realExecAsync`: the door is a script executed directly, with a PATH and a HOME and nothing else of this process's environment. It rejects with `status` and `stderr` on the error.
  *
  * @param file the verdict door's script, run directly
  * @param arguments_ its arguments

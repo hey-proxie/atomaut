@@ -12,3 +12,9 @@ The gate's checkout, install, mint, spawn and close steps get async forms for th
 
 - **A child process per reviewer start**: it would lose the port's in-memory state, the claims seen from other instances. The chairman ruled it out (2026-10-28).
 - **Making row mode async too, so each step has one form**: it reaches through `reviewerTarget` into the row-mode tick, which this change does not need.
+
+## The synchronous forms are removed (2026-12-30)
+
+Row mode was retired (ADR 0019), and no program reached the synchronous start, removal, token mint, close and verdict door run any more, so they are deleted, and `ReviewerGate` no longer hands them to the plugin. The async forms are the only ones. Their tests state the program calls and the answers that the parity test compared before.
+
+One synchronous form stays, for another reason than row mode. `prompt:session` and the chat listener put a live reviewer's tree at its pull request's current head before they type a prompt to it. That runs in a process of its own, where a wait holds nobody else. It is the checkout and its dependency step, in `src/prompt-session/reviewer-repoint/`, and the parity test still holds these two to the port's.

@@ -13,7 +13,7 @@
  * exactly as it did.
  *
  * The real git checkout and the real wake entry are in `wake-reviewer-instance.e2e.test.ts`; this file starts no program.
- * No test here may write the host's real removal record: `removeReviewCheckout` writes it.
+ * No test here may write the host's real removal record: `removeReviewCheckoutAsync` writes it.
  * A pane that herdr restores after a restart keeps none of the `--env` given to `workspace create`, so a new site that opens or starts a reviewer pane must carry `reviewerEnvironment` and be pinned in (2a).
  * This file has no path that resumes a process, so a pane with no `A11Y_REVIEWER_SESSION` is one this file did not start.
  * `work-tick` must call the teardown on a quiet gate, where a merge produces no order and `wake` never runs, and `wake` must register what it starts: neither is reachable by a test that injects the seam.

@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { atomicReviewerPort } from "../../plugins/atomic-reviewer/port.ts";
 import { answeredReviewDiff } from "../../plugins/atomic-reviewer/review-diff.test.support.ts";
-import { openPane } from "../herdr-agents/open-pane.ts";
+import { openPaneAsync } from "../herdr-agents/open-pane.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { ReviewClaimEntry } from "../plugins/contracts/code-host/review.types.ts";
@@ -17,7 +17,6 @@ import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { REPO } from "../project/project-identity.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
-import { spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
@@ -34,9 +33,9 @@ const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 const createdWith = (calls: readonly string[][]): Record<string, string>[] => calls.filter((commandArguments) => commandArguments.includes("workspace") && commandArguments.includes("create"))
   .map((commandArguments) => Object.fromEntries(commandArguments.flatMap((argument, at) => (commandArguments[at - 1] === "--env" ? [[argument.slice(0, argument.indexOf("=")), argument.slice(argument.indexOf("=") + 1)]] : []))));
 
-function assertReviewerOpensInOwnDirectory({ session, trust, base }: ReviewerOpensCase) {
+async function assertReviewerOpensInOwnDirectory({ session, trust, base }: ReviewerOpensCase) {
   const herdr = recordingHerdr();
-  const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
+  const started = await spawnReviewerAsync({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
   assert.ok("workspace" in started, JSON.stringify(started));
   assert.equal(createdWith(herdr.calls)[0].TMPDIR, runTemporaryDirectory(base, session), `${session} is opened with its own directory`);
   assert.equal(createdWith(herdr.calls)[0][BASE_ENV], runTemporaryDirectory(base, session), "and its test runs make theirs in it: the sandbox lets it write nowhere else under the home");
@@ -46,7 +45,7 @@ function assertReviewerOpensInOwnDirectory({ session, trust, base }: ReviewerOpe
 /** A herdr that records its calls and opens `w1:p1` for a `workspace create`. */
 function recordingHerdr() {
   const calls: string[][] = [];
-  const run = (commandArguments: string[]): string => {
+  const run = async (commandArguments: string[]): Promise<string> => {
     calls.push(commandArguments);
     return commandArguments.includes("create") ? JSON.stringify({ result: { root_pane: { pane_id: "w1:p1" }, workspace: { workspace_id: "w1" } } }) : "{}";
   };
@@ -66,37 +65,37 @@ test("A11-303: privateTmpEnv makes the session's directory under the base and na
   assert.match(refused.refusal ?? "", /ENOTDIR/);
 });
 
-test("A11-303: openPane opens the pane with TMPDIR naming a directory it made for the label, and a TMPDIR the caller named is left as it is", () => {
+test("A11-303: openPane opens the pane with TMPDIR naming a directory it made for the label, and a TMPDIR the caller named is left as it is", async () => {
   const base = temporaryDirectory("session-tmp-");
   const herdr = recordingHerdr();
-  assert.ok("pane" in openPane(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: "/work/tree", tmpBase: base }));
+  assert.ok("pane" in await openPaneAsync(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: "/work/tree", tmpBase: base }));
   assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1", TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") }], "HEY-320: and a compile cache of its own inside it");
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"]);
 
   const named = recordingHerdr();
-  openPane(named.run, "NBF-1", { env: { TMPDIR: "/the/runs/own" }, cwd: undefined, tmpBase: base });
+  await openPaneAsync(named.run, "NBF-1", { env: { TMPDIR: "/the/runs/own" }, cwd: undefined, tmpBase: base });
   assert.deepEqual(createdWith(named.calls), [{ ...BUS_OFF, TMPDIR: "/the/runs/own" }], "a ticket's run carries the one runEnvOf built, made before this");
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"], "and no second directory is made for it");
 
   const bare = recordingHerdr();
-  openPane(bare.run, "reviewer-7", { env: { A: "1" }, cwd: undefined });
+  await openPaneAsync(bare.run, "reviewer-7", { env: { A: "1" }, cwd: undefined });
   assert.deepEqual(createdWith(bare.calls), [{ ...BUS_OFF, A: "1" }], "no base: no TMPDIR, as every caller that does not give one");
 });
 
-test("A11-303: a pane whose directory cannot be made is still opened, without a TMPDIR", () => {
+test("A11-303: a pane whose directory cannot be made is still opened, without a TMPDIR", async () => {
   const base = temporaryDirectory("session-tmp-");
   writeFileSync(join(base, "a-file"), "");
   const herdr = recordingHerdr();
-  assert.ok("pane" in openPane(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: undefined, tmpBase: join(base, "a-file") }));
+  assert.ok("pane" in await openPaneAsync(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: undefined, tmpBase: join(base, "a-file") }));
   assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1" }]);
 });
 
 test("A11-303: a reviewer the gate starts has a TMPDIR under the board's base, in its own directory, inside or outside the org", async () => {
   await loadReviewerGate();
   const base = temporaryDirectory("session-tmp-");
-  for (const [session, trust] of [["reviewer-2398", INSIDE], ["reviewer-2399", OUTSIDE]] as const) assertReviewerOpensInOwnDirectory({ session, trust, base });
+  for (const [session, trust] of [["reviewer-2398", INSIDE], ["reviewer-2399", OUTSIDE]] as const) await assertReviewerOpensInOwnDirectory({ session, trust, base });
   const bare = recordingHerdr();
-  spawnReviewer({ session: "reviewer-2400", cause: "draft-awaiting-verdict", causeKey: "reviewer-2400/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [], { run: bare.run, cwd: temporaryDirectory("session-tmp-tree-") });
+  await spawnReviewerAsync({ session: "reviewer-2400", cause: "draft-awaiting-verdict", causeKey: "reviewer-2400/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [], { run: bare.run, cwd: temporaryDirectory("session-tmp-tree-") });
   assert.equal("TMPDIR" in createdWith(bare.calls)[0], false, "a caller that gives no base starts it as it was");
 });
 
@@ -158,9 +157,9 @@ test("A11-303: the board's instance and the on-demand review command give their 
   assert.match(moduleSource("ticket-mode/review-command.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\), memoryFolders \}\)/, "a reviewer started by `ticket:review` is started under it too");
 });
 
-test("HEY-294: a session bus the caller names is left as it is", () => {
+test("HEY-294: a session bus the caller names is left as it is", async () => {
   const herdr = recordingHerdr();
-  openPane(herdr.run, "reviewer-7", { env: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }, cwd: undefined });
+  await openPaneAsync(herdr.run, "reviewer-7", { env: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }, cwd: undefined });
   assert.deepEqual(createdWith(herdr.calls), [{ DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }]);
 });
 
@@ -168,16 +167,16 @@ test("a reviewer the board starts, which is the async start, has its test runs i
   const base = temporaryDirectory("session-tmp-");
   const herdr = recordingHerdr();
   await spawnReviewerAsync({ session: "reviewer-7", cause: "draft-awaiting-verdict", causeKey: "reviewer-7/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [],
-    { run: async (commandArguments) => herdr.run(commandArguments), cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
+    { run: herdr.run, cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
   const [pane] = createdWith(herdr.calls);
   assert.deepEqual([pane.TMPDIR, pane[BASE_ENV]], [runTemporaryDirectory(base, "reviewer-7"), runTemporaryDirectory(base, "reviewer-7")]);
 });
 
-test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NODE_OPTIONS it had, and starts without one that cannot be made", () => {
+test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NODE_OPTIONS it had, and starts without one that cannot be made", async () => {
   const base = temporaryDirectory("session-tmp-");
   const memory = { base: temporaryDirectory("session-memory-"), preload: "/state/preload.cjs" };
   const herdr = recordingHerdr();
-  openPane(herdr.run, "reviewer-7", { env: { NODE_OPTIONS: "--inspect" }, tmpBase: base, memory });
+  await openPaneAsync(herdr.run, "reviewer-7", { env: { NODE_OPTIONS: "--inspect" }, tmpBase: base, memory });
   const environment = createdWith(herdr.calls)[0];
   assert.equal(environment.ATOMAUT_MEMORY_FOLDER, join(memory.base, "run-t-reviewer-7"));
   assert.equal(environment.ATOMAUT_SESSION_TMPDIR, join(base, "run-t-reviewer-7"));
@@ -185,7 +184,7 @@ test("HEY-487: a pane is given its memory folder beside its TMPDIR, keeps the NO
   assert.ok(existsSync(environment.ATOMAUT_MEMORY_FOLDER));
   const boards = process.env.NODE_OPTIONS;
   process.env.NODE_OPTIONS = "--stack-trace-limit=20";
-  openPane(herdr.run, "reviewer-9", { env: {}, tmpBase: base, memory });
+  await openPaneAsync(herdr.run, "reviewer-9", { env: {}, tmpBase: base, memory });
   if (boards === undefined) delete process.env.NODE_OPTIONS;
   else process.env.NODE_OPTIONS = boards;
   assert.equal(createdWith(herdr.calls)[1].NODE_OPTIONS, "--stack-trace-limit=20 --require=/state/preload.cjs");

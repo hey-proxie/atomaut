@@ -13,10 +13,10 @@ import { defaultInstallAsync } from "./real-programs.ts";
 import type { KeyedDependenciesRequest, KeyedInstallFailure, LinkNote,ReviewTreeLinkRequest, TreeLinking, UiToolingRequest } from "./tree-dependencies.types.ts";
 
 /**
- * THE ASYNC DEPENDENCY STEP OF A REVIEW TREE at `path`, fed from the clone at `repoRoot`: the step the tree's shape picks
+ * THE DEPENDENCY STEP OF A REVIEW TREE at `path`, fed from the clone at `repoRoot`: the step the tree's shape picks
  * ({@link reviewDependencyStep}), then the `ui/` package's tooling (A11-459), whichever step it was. `fs` does the linking and `install` every
- * install. THE ASYNC FORM ONLY runs the `ui/` steps: the synchronous start stays off them, since `repointedForReviewer` runs it on the board's
- * thread. A `ui/` step that fails starts the tree with a note.
+ * install. A `ui/` step that fails starts the tree with a note. The re-point of a tree before a direct prompt (`prompt-session/reviewer-repoint/tree-dependencies.ts`) stays off the `ui/` steps,
+ * since the sender of the prompt waits for it.
  */
 export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: ReviewTreeLinkRequest): Promise<LinkResult> {
   const linked = await linkRootAsync({ path, repoRoot, fs, install });
@@ -29,7 +29,7 @@ async function linkRootAsync({ path, repoRoot, fs, install }: TreeLinking): Prom
   return await giveRootPackages({ path, repoRoot, install, linkFromClone: () => linkFromCloneAsync({ path, repoRoot, fs, install }) });
 }
 
-/** {@link import("../../../reviewer/reviewer-gate-sync.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
+/** Links the tree at `path` from the clone at `repoRoot` over `fs`, by the step its shape picks ({@link reviewDependencyStep}), then gives it its own sources ({@link withOwnSources}); `install` supplies what a keyed clone lacks. */
 async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
   const where = { path, repoRoot };
   const linked = reviewDependencyStep(fs, where) === "hybrid"
@@ -38,7 +38,16 @@ async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking):
   return withOwnSources(fs, where, linked);
 }
 
-/** {@link import("../../../reviewer/reviewer-gate-sync.ts").linkKeyedDependencies} over an async install.
+/**
+ * A tree on the KEYED step ({@link reviewDependencyStep} says which) takes its dependencies from the repository's own clone, and the tree's own
+ * `package.json` says which. A keyed repository declares its own (`a11ign/agent-org`'s `devDependencies` are the three CI installs), so this is not {@link linkReviewDependencies}'s
+ * hybrid link of `packages/*`: a clone that HAS every declared package is linked the plain way -- every entry, nothing of this tree's own
+ * replaced -- and a declared package the clone lacks is installed into the TREE ({@link installMissingAsync}), or REFUSED naming it and the command
+ * that supplies it (#3110: a reviewer whose tests run under `node --import tsx` died on `ERR_MODULE_NOT_FOUND` because a clone with no
+ * `node_modules` read as "nothing to link, nothing wrong"; #3386: a clone's one install goes stale on the next dependency change, and each
+ * such change cost a reviewer until a person repaired it). The tree's manifest and not the clone's, because the tree is the pull request's head:
+ * a pull request that adds a dependency is the one a clone from before it cannot review. A repository that declares nothing needs no `node_modules`.
+ * THE CLONE IS NEVER WRITTEN: the objection to the board fetching from a registry was to a clone every reviewer shares, and the tree is not one.
  *
  * @param request the review tree and the clone it takes packages from
  * @param request.path the review tree whose packages are linked or installed
@@ -53,6 +62,14 @@ export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install =
   return installMissingAsync({ fs, path, repoRoot, declared: plan.names, missing: plan.missing }, install);
 }
 
+/**
+ * SUPPLY WHAT THE CLONE LACKS FROM THE TREE: install the tree's own declared packages into the TREE's `node_modules` and answer `null`, or a
+ * refusal naming the first line of why it could not, with the hand remedy `review-install.ts` words. The tree is private to one review and is
+ * removed with it (`git worktree remove --force`), so nothing a reviewer shares is written and the clone is left as it was. Not a silent
+ * link of a partial tree: after the install every declared package must be at `<tree>/node_modules/<name>`.
+ * @param facts the tree, its clone, the packages it declares and those the clone lacks
+ * @param install runs the install in the tree
+ */
 async function installMissingAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<LinkResult> {
   const cleared = clearedBeforeInstall(facts.fs, facts.path);
   if (cleared !== null) return cleared;

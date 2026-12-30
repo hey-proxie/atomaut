@@ -1,5 +1,5 @@
 /**
- * Where a reviewer's checkout is made and what names its private refs, for the sync and the async forms of the steps that make and remove it (HEY-91).
+ * Where a reviewer's checkout is made and what names its private refs, for the steps that make, re-point and remove it (HEY-91).
  *
  * @module
  */

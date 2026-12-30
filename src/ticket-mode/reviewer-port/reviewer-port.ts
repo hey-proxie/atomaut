@@ -4,7 +4,7 @@
  *
  * THE ATOMIC REVIEWER IS A PLUGIN (`plugins/atomic-reviewer`, A11-161). Its port -- `start` a reviewer for one pull request at one head, `live`, `close`, `retire` and the rest, which
  * start the gate's codex reviewer in the tickets' herdr session -- moved there with its seats, claims and verdict files. What stays here is what the org's own reviewer shares with it and the
- * pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once (`gate-modules.ts`) and handed to the
+ * pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once (`gate-modules.ts`) and handed to the
  * plugin through `deps.reviewing` (`src/plugins/reviewing-helpers.ts`); the pool's own memory of its reviewers (`readReviewerMemory`, `writeReviewerMemory`, in `reviewer-port/reviewer-memory-file.ts`); and the readers of a reviewer's
  * reviews, which the pool and the board's lines use. The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none), and its verdict is what the pool reads back to decide whether the worker goes round again.
  * The repositories the host's clones are checkouts of are in `reviewer-port/clone-repositories.ts`.

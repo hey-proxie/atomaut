@@ -13,7 +13,6 @@
  * A LEAF OF THE REVIEW PATH: it imports the host declaration, the `gh` account reader and the bot-login constants, and nothing that
  * starts a reviewer, so `work-gate/pr-orders.ts` and the reviewer gate can both read it.
  */
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 import { declaredGhAccount } from "../gh/gh-identity.ts";
@@ -23,9 +22,9 @@ import { isUnreadable, readOrNull } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
-import type { DeclaredIdentities, DeclaredIdentitiesOptions, DoorRun, TrustedPullRequest, WorkersAppLoginOptions } from "./review-trust.types.ts";
+import type { DeclaredIdentities, DeclaredIdentitiesOptions, TrustedPullRequest, WorkersAppLoginOptions } from "./review-trust.types.ts";
 export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
-export type { DeclaredIdentities, DoorRun } from "./review-trust.types.ts";
+export type { DeclaredIdentities } from "./review-trust.types.ts";
 
 
 export const INSIDE = "inside" as const;
@@ -181,16 +180,6 @@ export function outsideReviewArguments(arguments_: readonly string[]): string[] 
 export function outsideReviewerEnvironment(session: string, repository: string | null): Record<string, string> {
   return { A11Y_REVIEWER_SESSION: session, ...(repository !== null && { GH_REPO: repository }) };
 }
-
-/**
- * The default door run: `file` is a script, so it is executed directly with `arguments_`, and `environment` adds to a PATH and a HOME and nothing else of the gate's environment.
- * @param file the door script
- * @param arguments_ the door's arguments
- * @param environment the variables the door is given, beside its PATH and HOME
- */
-export const runDoor: DoorRun = (file, arguments_, environment) => {
-  execFileSync(file, arguments_, { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...environment }, stdio: ["ignore", "pipe", "pipe"] });
-};
 
 /**
  * #3390: THE CHAIRMAN'S OWN GITHUB LOGIN. A comment from it after the label went on is an answer. The org's accounts are deliberately

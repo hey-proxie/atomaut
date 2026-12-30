@@ -12,8 +12,11 @@ import { removalLine, REVIEW_GIT, UNCOMMITTED_STATUS,uncommittedPathsIn } from "
 import { defaultGitAsync } from "./real-programs.ts";
 import type { CheckoutRemoval, LoggedRemoval, RemovalFailure,RemoveCheckoutRequest, TreeRemoval } from "./removal.types.ts";
 
-/** {@link import("../../../reviewer/reviewer-gate-sync.ts").removeReviewCheckout} over an async `git`: the tree and its private refs removed, `null` when nothing is left, else why.
- * A keyed tree is a worktree of its clone, so it is removed from there: the primary's `git worktree remove` would not know it.
+/**
+ * REMOVE `session`'s tree and its private refs, and answer `null` when nothing is left, or WHY it could not.
+ * The counterpart of `prepareReviewCheckoutAsync`, called when the instance is ended (#2401, Done-when 7): a tree
+ * that outlives its pull request is the leak #2163 measured. A tree that is already gone is done, not an error.
+ * A keyed tree (#2969) is a worktree of its CLONE, so it is removed from there: the primary's `git worktree remove` would not know it.
  *
  * @param request the pull request, its session and the checkout's dependencies
  * @param request.pr the pull request's number
@@ -50,7 +53,11 @@ async function removeTreeAsync({ pr, path, session, key, git, exists, repoRoot, 
 }
 
 /**
- * The one `git worktree remove`, WITH its line: `removing` BEFORE the delete, `removed` or `failed` after. A line that cannot be written is a removal that does not happen.
+ * #2827: the one `git worktree remove`, WITH its line -- `removing` BEFORE the delete, `removed` or `failed` after, in the log #2782 introduced -- so a later session can read who removed a tree.
+ * A line that cannot be written is a removal that does not happen (it throws, and the caller reports it): a delete nobody can see is the defect.
+ *
+ * NO `claimRefusal`, on purpose: a review checkout lives under {@link REVIEW_CHECKOUT_ROOT} and is named for a `reviewer-<n>`
+ * instance, which no row claims, so it is never a claimed row's tree and the row's `session:` label has nothing to say here.
  *
  * @param request the tree to remove and what removes it
  * @param request.path the tree to remove
@@ -79,7 +86,9 @@ async function removeCheckoutOrCauseAsync({ path, git, repoRoot }: CheckoutRemov
   }
 }
 
-/** {@link import("../../../reviewer/reviewer-gate-sync.ts").uncommittedPathsOf} over an async `git`: it rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect.
+/**
+ * The paths a review checkout has uncommitted changes in, as `git status --porcelain` names them: the tree's own changes, and each untracked path it holds.
+ * It rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect.
  *
  * @param path the tree whose uncommitted paths are listed
  * @param git runs git and answers its output; the real git by default

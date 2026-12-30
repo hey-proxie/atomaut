@@ -118,8 +118,6 @@
     "src/project/project-config.ts": 10,
     "src/project/project-roles.ts": 3,
     "src/project/project-vocabulary.ts": 1,
-    "src/review/review-trust.ts": 1,
-    "src/reviewer/reviewer-gate-sync.ts": 19,
     "src/run-eval/codex-reviewer.ts": 2,
     "src/seat/seat-session.ts": 2,
     "src/suite-slots/suite-slot-record.ts": 7,

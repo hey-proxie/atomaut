@@ -15,7 +15,7 @@ import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
+import { prepareReviewCheckout } from "../../prompt-session/reviewer-repoint/checkout.ts";
 import type { CheckoutPair, DeclaredPackages, Form, FormBody, FormSessionBody, Registry, Restore, WorkspaceManifest } from "./review-dependency-shape.types.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async/checkout.ts";
 

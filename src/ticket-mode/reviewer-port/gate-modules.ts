@@ -19,17 +19,16 @@ export async function settleGate(): Promise<NonNullable<GateState>> {
 
 /** The gate's modules, or a throw of why this host cannot have them. */
 async function importReviewerGate(): Promise<ReviewerGate> {
-  const [[sync, startAsync, environment, workspaces, searchHook], asyncSteps, [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importAsyncSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
+  const [[startAsync, environment, workspaces, searchHook], asyncSteps, [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importAsyncSteps(), importReadings(), import("../reviewer-gate/gate-declarations.ts")]);
   declarations.refuseUnreadableRoles();
   const spawnReviewerAsync = hookedSpawn(startAsync, searchHook.hostSearchHook());
   const [programs, checkout, dependencies, diff, removal, token] = asyncSteps;
-  return { wake: { ...sync, ...startAsync, ...programs, ...checkout, ...dependencies, ...diff, ...removal, ...token, spawnReviewerAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: programs.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
+  return { wake: { ...startAsync, ...programs, ...checkout, ...dependencies, ...diff, ...removal, ...token, spawnReviewerAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: programs.runDoorAsync }, config, identity, orders, doorPath, host: await import("../../host/host-config.ts") };
 }
 
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
 function importSteps() {
   return Promise.all([
-    import("../../reviewer/reviewer-gate-sync.ts"),
     import("../reviewer-gate/reviewer-start-async.ts"),
     import("../reviewer-gate/reviewer-environment.ts"),
     import("../reviewer-gate/reviewer-workspaces.ts"),

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * No program is run here. The sequencing of the calls stays in each form, which `reviewer-start-async.test.ts` holds to the same calls in the same order and the same answers.
+ * The parts of a reviewer's start and end that run no program: the `git` arguments, the bounds and the words of each refusal. `reviewer-start-async/` runs the programs for the board, and `prompt-session/reviewer-repoint/` those of a re-point.
  */
 
 import { firstLine } from "../../agents/herdr-agents.ts";
@@ -26,7 +26,7 @@ export const TREE_INSTALL_TIMEOUT_MS = 300_000;
 export const OUTSIDE_CHECKOUT_NOTE = "Nothing is linked in this checkout and nothing in it is run: the pull request is read, so the Acceptance is read for what it asks and is not run.";
 
 /**
- * The `git` calls that make and remove a review tree, spelled once for the synchronous forms (`reviewer-gate-sync.ts`) and the async ones (`reviewer-start-async.ts`). Each is what FOLLOWS `-C <checkout>`: the
+ * The `git` calls that make and remove a review tree, spelled once for the board (`reviewer-start-async/`) and for a re-point before a direct prompt (`prompt-session/reviewer-repoint/checkout.ts`). Each is what FOLLOWS `-C <checkout>`: the
  * call sites write the `-C` and the checkout themselves, so each names the repository it asks (`git-reads-name-their-checkout.test.ts` reads them as text).
  */
 export const REVIEW_GIT = {
@@ -169,7 +169,7 @@ export const tokenCacheRefusal = (directory: string, cause: unknown): string => 
  */
 export const mintedRefusal = (session: string, reason: string): ReviewRefusal => ({ refusal: `no reviewer spawn for "${session}": ${reason}` });
 
-/** The `git` arguments that list a tree's uncommitted paths, after `-C <tree>`: shared with the async form (`reviewer-start-async.ts`). */
+/** The `git` arguments that list a tree's uncommitted paths, after `-C <tree>`. */
 export const UNCOMMITTED_STATUS = ["status", "--porcelain"];
 
 /**

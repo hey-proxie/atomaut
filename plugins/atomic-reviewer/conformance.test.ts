@@ -35,21 +35,14 @@ function helpersOver({ refusal }: GateRefusalOption = {}): HelpersOver {
     board: () => real.board(), codex: { ...real.codex, read: async () => ({ kind: "missing" as const }) } } };
 }
 
-const noToken = (): null => null;
 const noTokenAsync = async (): Promise<null> => null;
 
 /** The gate as a fake: a reviewer that is spawned into `listed`, a checkout that is never made, a diff that is never worked out (A11-375), and a door that is never run. */
 function fakeGate(listed: Map<string, string>): ReviewerGate {
   return {
     wake: {
-      spawnReviewer: (order: SpawnOrder) => { listed.set(order.session, "idle"); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
-      prepareReviewCheckout: () => ({ path: "/nowhere/pr-7", head: HEAD }),
-      removeReviewCheckout: () => null,
-      uncommittedPathsOf: () => [],
       reviewCheckoutPath: (label: string) => `/nowhere/${label}`,
-      closeReviewer: (label: string) => { listed.delete(label); return true; },
       reviewerEnvironment: () => ({}),
-      reviewerTokenMinter: () => noToken,
       spawnReviewerAsync: async (order: SpawnOrder) => { listed.set(order.session, "idle"); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
       prepareReviewCheckoutAsync: async () => ({ path: "/nowhere/pr-7", head: HEAD }),
       removeReviewCheckoutAsync: async () => null,
@@ -59,7 +52,7 @@ function fakeGate(listed: Map<string, string>): ReviewerGate {
       reviewerTokenMinterAsync: () => noTokenAsync,
       reviewerAppOf: () => ({}),
     },
-    trust: { INSIDE: "inside", runDoor: () => undefined, runDoorAsync: async () => undefined },
+    trust: { INSIDE: "inside", runDoorAsync: async () => undefined },
     config: { homeProjectDeclaration: () => ({ code: [] }) },
     identity: { REPO },
     orders: { awaitingVerdictPrompt: () => "the verdict prompt", reviewHeadsOf: () => [], reviewerRoleFile: () => ".agent-org/roles/reviewer.md" },

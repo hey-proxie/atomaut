@@ -34,7 +34,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-const { linkKeyedDependencies } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { linkKeyedDependencies } = await import("../../prompt-session/reviewer-repoint/tree-dependencies.ts");
 const { forgetActivation } = await import("../../plugins/active.ts");
 
 afterEach(() => forgetActivation());

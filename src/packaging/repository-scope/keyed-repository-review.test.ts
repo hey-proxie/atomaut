@@ -34,7 +34,10 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 const { scopesOf } = await import("../../work-gate/vocabulary.ts");
 const { lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
-const { prepareReviewCheckout, removeReviewCheckout, linkKeyedDependencies, repointedForReviewer } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { prepareReviewCheckout } = await import("../../prompt-session/reviewer-repoint/checkout.ts");
+const { linkKeyedDependencies } = await import("../../prompt-session/reviewer-repoint/tree-dependencies.ts");
+const { repointedForReviewer } = await import("../../prompt-session/reviewer-repoint/repointed-order.ts");
+const { removeReviewCheckoutAsync } = await import("../../ticket-mode/reviewer-gate/reviewer-start-async/removal.ts");
 const { reviewCloneOf, REPO_ROOT } = await import("../../ticket-mode/reviewer-gate/review-checkout.ts");
 const { reviewerEnvironment } = await import("../../ticket-mode/reviewer-gate/reviewer-environment.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
@@ -79,7 +82,7 @@ test("(2) a declared key whose clone the host names has a checkout, and every ot
     "an inherited property is not a declared clone");
 });
 
-test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, never from `origin` of the primary", () => {
+test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, never from `origin` of the primary", async () => {
   const git = fakeGit();
   const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...git.seams });
   assert.deepEqual(made, { path: `/reviews-root/${SESSION}`, head: HEAD });
@@ -87,7 +90,7 @@ test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, neve
   assert.deepEqual(fetched, ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
   assert.ok(git.calls.some((arguments_) => arguments_.includes("worktree") && arguments_[1] === CLONE), "the worktree is added IN the clone");
   assert.equal(git.calls.filter((arguments_) => arguments_[1] === REPO_ROOT).length, 0, "and the primary's checkout is never asked");
-  const removed = removeReviewCheckout({ pr: 6, session: SESSION, key: "agent-org", ...git.seams, record: () => {} });
+  const removed = await removeReviewCheckoutAsync({ pr: 6, session: SESSION, key: "agent-org", ...git.seams, git: async (command, arguments_) => git.seams.git(command, arguments_), record: () => {} });
   assert.equal(removed, null);
   assert.ok(git.calls.some((arguments_) => arguments_[1] === CLONE && arguments_.includes("remove")), "the worktree is removed from the clone");
   assert.ok(git.calls.some((arguments_) => arguments_[1] === CLONE && arguments_.includes("update-ref") && arguments_.includes("refs/review/agent-org/pr-6")));

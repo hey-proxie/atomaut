@@ -8,10 +8,10 @@ import type { CodexConfigRead, InvocationProfile, ReviewerEntry, StartOrder } fr
 import type { AsyncHerdrRun } from "./reviewer-workspaces.types.ts";
 import type { ReviewerSearchHook,SearchHookFor } from "./search-hook.types.ts";
 
-/** A `git` that answers a promise: the synchronous `git`'s arguments (`cwd` and `timeout` of its options are the ones read), and it rejects as the synchronous one throws. */
+/** A `git` that answers a promise: a program, its arguments, and the `cwd` and `timeout` of its run. It rejects when the program fails. */
 export type GitAsync = (command: string, arguments_: string[], options?: { cwd?: string; timeout?: number; }) => Promise<string>;
 
-/** The checkout's dependencies as the async forms take them: a `git` that answers a promise, and a dependency step that may. The rest are the synchronous forms'. */
+/** The checkout's dependencies as the board's steps take them: a `git` that answers a promise, and a dependency step that may. The rest are {@link CheckoutDependencies}'. */
 export type CheckoutDependenciesAsync = Omit<CheckoutDependencies, "git" | "link"> & { git?: GitAsync; link?: (arguments_: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
 
 /** Checks that a review on Claude Code can start in a tree: answers why it cannot, or null. */
@@ -59,16 +59,13 @@ export type RecordedAnswer = (arguments_: string[], calls: string[][]) => string
 /** A line written to a removal's ledger, as the tests read it. */
 export type RecordedLine = { event: string };
 
-/** The extra settings of a spawn case: the app token it gets, and the order it changes. */
-export type SpawnCaseOptions = { token: string | null; order?: Record<string, unknown> };
-
 /** What a mint answered in process does with the environment it was given, and how it says it ended. */
 export type MintRun = (environment: NodeJS.ProcessEnv) => Said;
 
 /** The settings of a mint case: what the mint does and whether the token cache is a file. */
 export type MintSettings = { mint: MintRun; cacheIsFile: boolean };
 
-/** What a mint answered and the token it left, compared across the two forms. */
+/** What a mint answered and the token it left. */
 export type MintResult = { answer: string | null; token: string | null };
 
 /** The action an install case runs in the tree it is given. */

@@ -35,7 +35,7 @@ export function moduleDirectories(fs: LinkFs, path: string): string[] {
 
 /**
  * GIVE `path`'s tree its dependencies, and answer `null` when it has them or WHY not (#2498). DONE BY THE TICK, NEVER BY THE
- * REVIEWER, for the reason `prepareReviewCheckout` (`reviewer-gate-sync.ts`) is: measured 2026-09-25 under the reviewer's own sandbox, a tree with no
+ * REVIEWER, for the reason `prepareReviewCheckoutAsync` (`reviewer-start-async/checkout.ts`) is: measured 2026-09-25 under the reviewer's own sandbox, a tree with no
  * `node_modules` makes `npx rstest` reach for the registry, and that writes `~/.npm`, which is read-only there -- so the PR's
  * Acceptance died before its first test (#2376: "0/4; `npx` failed before execution"). With the links below the same `npx` runs.
  *

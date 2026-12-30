@@ -1,10 +1,9 @@
 // @ts-check
 
 /**
- * Only the sequencing of awaited calls is written twice: every pure piece the two forms share is exported from the file it lives in and called by both, and `reviewer-start-async.test.ts` holds each pair to the same program calls, in the same order, and the same answer for a success and for each refusal.
- * The synchronous forms are in `reviewer-gate-sync.ts`.
+ * The start of a reviewer: its pane opened in its checkout, and its agent started there. Every step answers a promise, since it runs on the board's thread (ADR 0016).
  *
- * This file starts the reviewer's pane and agent. The checkout, its dependencies, the diff, the removal, the token and the real programs are in `reviewer-start-async/`.
+ * The checkout, its dependencies, the diff, the removal, the token and the real programs are in `reviewer-start-async/`, and the parts that run no program in `reviewer-start-steps.ts`.
  */
 
 import { existsSync } from "node:fs";
@@ -25,8 +24,18 @@ import { reviewerToStart } from "./reviewer-invocation/may-start.ts";
 import type { InvocationRun,PaneAgent, PaneSpawn, ScopePane, SpawnAnswer, SpawnOrder, SpawnReviewerOptions } from "./reviewer-start-async.types.ts";
 import { mintedRefusal } from "./reviewer-start-steps.ts";
 
-/** {@link import("../../reviewer/reviewer-gate-sync.ts").spawnReviewer} over an async `herdr` and an async token mint: the same pane opened, the same agent started, the same refusals.
- * The token is in the tree before the pane opens, so the reviewer reads it and never the key. An outside reviewer has no app.
+/**
+ * Start a reviewer instance for `order.session` -- a workspace labelled with that name, opened IN its checkout, and
+ * an agent started in it with the profile of the order's cause -- and answer the address it answers to, or why it was not started.
+ * No role, no drain and no claim precheck, because a reviewer holds no row.
+ *
+ * THE ENVIRONMENT IS ALWAYS what `reviewerEnvironment` answers, with `env` laid over it key by key (#2498): a caller's `env` used to REPLACE it,
+ * so a caller that named one variable started a pane with no session name and its verdicts posted UNSIGNED.
+ *
+ * A11-303: A REVIEWER IS GIVEN A PRIVATE `TMPDIR` WHEN THE BOARD GIVES IT A BASE (`tmpBase`, `openPaneAsync`). Its acceptance and mutation runs wrote into the host's `/tmp` (884 entries in two hours); the directory is
+ * `<tmpBase>/run-t-<session>`, which the board's sweep removes once herdr no longer lists the reviewer. The sandbox lets a codex reviewer write to the directory its `TMPDIR` names, so no `writable_roots` entry is needed.
+ *
+ * A11-1348: THE TOKEN IS IN THE TREE BEFORE THE PANE OPENS, so the reviewer reads it and never the key. An outside reviewer has no app.
  *
  * @param order the run order
  * @param order.session the reviewer's session, which names its pane and checkout

@@ -1,5 +1,5 @@
 /** Closing a workspace that a half-started spawn opened, and the clause that says what happened. */
-import type { HerdrRun, HerdrRunAsync, SessionOption } from "../agents/herdr-agents.types.ts";
+import type { HerdrRunAsync, SessionOption } from "../agents/herdr-agents.types.ts";
 import { herdrReason } from "./herdr-refusals.ts";
 import { ORG_SESSION } from "./org-session.ts";
 
@@ -17,31 +17,14 @@ import { ORG_SESSION } from "./org-session.ts";
  * which `WAKEABLE` excludes and `spawnableRole` refuses -- so an abandoned pane carrying a role's label
  * makes that role permanently unwakeable and unspawnable.
  *
- * NEVER THROWS: it is called from the failure path, and a teardown that can fail the way its caller just
+ * NEVER REJECTS: it is called from the failure path, and a teardown that can fail the way its caller just
  * did would replace a reported refusal with an unreported one.
- *
- * @param run the herdr call
- * @param workspace the workspace to close
- * @param options the session the workspace is in
- * @param options.session the herdr session, the org's by default
- * @returns a clause to append to the refusal being reported
- */
-export function closedNote(run: HerdrRun, workspace: string, { session = ORG_SESSION }: SessionOption = {}): string {
-  try {
-    run(["--session", session, "workspace", "close", workspace]);
-    return closedClause(workspace);
-  } catch (error) {
-    return notClosedClause(workspace, error);
-  }
-}
-
-/**
- * {@link closedNote} over an async runner. NEVER REJECTS, for the same reason.
  *
  * @param run the herdr call, over an async runner
  * @param workspace the workspace to close
  * @param options the session the workspace is in
  * @param options.session the herdr session, the org's by default
+ * @returns a clause to append to the refusal being reported
  */
 export async function closedNoteAsync(run: HerdrRunAsync, workspace: string, { session = ORG_SESSION }: SessionOption = {}): Promise<string> {
   try {

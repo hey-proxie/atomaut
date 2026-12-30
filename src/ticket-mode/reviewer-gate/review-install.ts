@@ -32,7 +32,7 @@ function namedList(names: string[]): string {
 
 /**
  * THE COMMAND THAT SUPPLIES A KEYED CLONE'S MISSING PACKAGES BY HAND, spelled for what the clone has -- the refusal's remedy for when
- * `installIntoTree` (`reviewer-gate-sync.ts`) could not. With a manifest it is `pnpm install` in the clone, which reads the versions it declares and writes no
+ * the install into the tree (`linkKeyedDependenciesAsync`) could not. With a manifest it is `pnpm install` in the clone, which reads the versions it declares and writes no
  * lockfile. WITHOUT ONE -- a repository whose FIRST pull request adds the root `package.json`, and the clone sits on `main` -- that command
  * answers `ERR_PNPM_NO_PKG_MANIFEST` (#3264, found on `screenreader-worker#2`), so the install is made in the TREE, whose manifest exists, and what
  * it makes REPLACES the clone's `node_modules`. NOT `mv` over it: a clone from before a dependency was added already HAS a `node_modules`, and `mv`
@@ -71,7 +71,7 @@ const PLAYWRIGHT_PACKAGES = ["playwright-core", "playwright", "@playwright/test"
 /**
  * THE STEPS THAT MAKE A TREE'S `ui/` PACKAGE RUNNABLE (A11-459): `ui/` is a package of its own, so the root links give it no `node_modules`, and its
  * Acceptance (`pnpm --dir ui exec ...`) died in the reviewer's sandbox, which can neither reach the registry nor write `~/.cache`. Its install, then,
- * for a package that declares Playwright, the browser its tests need, both made by the TICK for the reason `prepareReviewCheckout` (`reviewer-gate-sync.ts`) is. Empty for
+ * for a package that declares Playwright, the browser its tests need, both made by the TICK for the reason `prepareReviewCheckoutAsync` (`reviewer-start-async/checkout.ts`) is. Empty for
  * a tree with no `ui/package.json`. `fs` reads the tree at `path`. Both are idempotent, so they run on every head-changing push: an install that is
  * current and a browser already in `~/.cache/ms-playwright` cost a second. `storeArguments` name the store of a tree with its own packages (`own-packages.ts`).
  * @param fs the tree's file system
