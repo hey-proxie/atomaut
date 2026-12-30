@@ -2,8 +2,8 @@ import { publishTerminalLink } from "../../../../src/ticket-mode/board-view/pull
 import { openPulls, pullsOf } from "../../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { safeHref, terminalOpenHref } from "../../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../../api/types.ts";
+import { PUBLISH_MERGE_NOTE,PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../../runs/actions/publish-model.ts";
 import type { RunEntry } from "../../runs/index.types.ts";
-import { PUBLISH_MERGE_NOTE,PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../../runs/publish-model.ts";
 import { boardOf } from "./board.ts";
 import type { MergeMachine, MergeRow, ReadyPull } from "./merge-row.types.ts";
 

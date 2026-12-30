@@ -29,7 +29,7 @@ None.
 
 The brief proposed these four, and each is now in the code (re-checked on 2026-11-14, A11-446):
 
-* The unreachable "Last known" view and its "Check now" action: A11-195 (`ui/src/tickets/TicketsUnreachable.tsx`, captured in `ui/captures/tickets-unreachable-1440x900.png`).
+* The unreachable "Last known" view and its "Check now" action: A11-195 (`ui/src/tickets/page-states/TicketsUnreachable.tsx`, captured in `ui/captures/tickets-unreachable-1440x900.png`).
 * The Auto/Manual placement toggle in the new-ticket dialog: A11-199 (`ui/src/new-ticket/NewTicketDialog.tsx`, captured in `ui/captures/new-ticket/new-ticket-manual-1440x900.png`).
 * The Models/Workers/Machine split of Settings: A11-200 (`/settings/models`, `/settings/workers` and `/settings/machine`, captured in `ui/captures/settings-*-1440x900.png`).
 * The "1 needs attention" badge on the Plugins sub-nav item: A11-201 (`ui/src/plugins/AttentionBadge.tsx`, captured in `ui/captures/plugins/plugins-badge-1440x900.png`).

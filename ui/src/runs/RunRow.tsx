@@ -5,9 +5,9 @@ import type { PullRef } from "../../../src/ticket-mode/board-view/view-types-and
 import { pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { runHref } from "../shell/routes.ts";
+import { MESSAGE_TITLE } from "./actions/publish-model.ts";
+import { actionsOf } from "./actions/run-actions.ts";
 import { ActionIcon, MessageIcon, PullIcon, STATUS_TONE, StatusIcon } from "./icons.tsx";
-import { MESSAGE_TITLE } from "./publish-model.ts";
-import { actionsOf } from "./run-actions.ts";
 import type { AutoSourcesProps, EntryContextProps, EntryNowProps, EntryProps, EntryStatusProps, PullLinkProps, PullPillProps, RunMainProps, TickProps } from "./RunRow.types.ts";
 import { autoAnswerLineOf, ciLineOf, labelOf, noteOf, timingOf, tokensOf } from "./runs-model.ts";
 

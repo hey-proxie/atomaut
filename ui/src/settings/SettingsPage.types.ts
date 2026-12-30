@@ -1,10 +1,10 @@
 import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import type { SettingsView, ViewConnection } from "../api/types.ts";
 import type { usePoll } from "../api/use-poll.ts";
-import type { Editing } from "./HostFileSection.types.ts";
+import type { Editing } from "./host-file/HostFileSection.types.ts";
+import type { DraftState } from "./host-file/use-drafts.types.ts";
+import type { HostFile } from "./host-file/use-host-file.types.ts";
 import type { editableRows } from "./settings-model.ts";
-import type { DraftState } from "./use-drafts.types.ts";
-import type { HostFile } from "./use-host-file.types.ts";
 
 /** The settings read the page draws: its data, state and refresh. */
 export type SettingsRead = ReturnType<typeof usePoll<SettingsView>>;

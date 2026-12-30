@@ -1,4 +1,4 @@
-import { SEARCH_MIN_CHARS } from "../../tickets/use-workspace-search.ts";
+import { SEARCH_MIN_CHARS } from "../../tickets/list/use-workspace-search.ts";
 import { countText } from "../search-model.ts";
 import type { PaletteState, RowContext } from "../SearchPalette.types.ts";
 import { containerKeyDown, keyHandlerOf } from "./palette-keys.ts";

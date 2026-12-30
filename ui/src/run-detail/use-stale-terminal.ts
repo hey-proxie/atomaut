@@ -4,9 +4,9 @@ import { POLL_MS } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../api/types.ts";
+import { isBlank, lookAtRun } from "../runs/actions/use-run-actions.ts";
+import type { ActionInputs } from "../runs/actions/use-run-actions.types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
-import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
-import type { ActionInputs } from "../runs/use-run-actions.types.ts";
 import { openTerminalWhenReady } from "../tickets/terminal.ts";
 import type { FollowClick, FollowInputs } from "./use-stale-terminal.types.ts";
 /**

@@ -1,5 +1,5 @@
+import { PUBLISH_TITLE, PUBLISHING_TITLE } from "../runs/actions/publish-model.ts";
 import { ActionIcon } from "../runs/icons.tsx";
-import { PUBLISH_TITLE, PUBLISHING_TITLE } from "../runs/publish-model.ts";
 import { runsHref } from "../shell/routes.ts";
 import { RunIcon } from "./icons.tsx";
 import { STATUS_WORD_TONE, statusWordOf, TERMINAL_TITLE, timesOf } from "./run-detail-model.ts";

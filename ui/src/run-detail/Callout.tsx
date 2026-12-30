@@ -1,5 +1,5 @@
+import { MESSAGE_TITLE, PUBLISH_TERMINAL_TITLE } from "../runs/actions/publish-model.ts";
 import { ActionIcon } from "../runs/icons.tsx";
-import { MESSAGE_TITLE, PUBLISH_TERMINAL_TITLE } from "../runs/publish-model.ts";
 import type { CalloutProps, MergeProps } from "./Callout.types.ts";
 /**
  * "Current state": the board's title in its colours, the backend's own words beneath, and, on the boards of a run a person merges, the row to the pull request.
