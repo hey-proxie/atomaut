@@ -7,7 +7,8 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { weekStart } from "./aggregate/tallies.ts";
 import { ACTION, wakeCache } from "./reports/wake-cache.ts";
 import { type TraceEvent } from "./store.ts";
-import { isAggregate, isMap, isWakeCache, parseArguments, parseWeek, writeSwimlanes } from "./trace.ts";
+import { isAggregate, isMap, isWakeCache, parseArguments, parseWeek } from "./trace.ts";
+import { writeSwimlanes } from "./trace/row-report.ts";
 import { parseAggregateArguments, parseMapArguments, parseWakeCacheArguments } from "./trace-arguments.ts";
 import { at, block, linesPrintedBy, read, usage, wake } from "./trace-fixture.ts";
 

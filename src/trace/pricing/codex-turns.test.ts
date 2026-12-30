@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { eventsOfCodexSession } from "../../ticket-mode/outcomes/codex-turns.ts";
 import { readStore } from "../store.ts";
 import { eventsForRow } from "../store/subjects/events-for-row.ts";
-import { ingestTranscripts } from "../trace.ts";
+import { ingestTranscripts } from "../trace/ingest-run.ts";
 import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */

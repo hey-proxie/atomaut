@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { TraceEvent } from "../store.ts";
-import { budgetedGh, budgetLine, githubEventsOfMerged, githubSummary, httpStatusOf, listMergedPulls, listOpenRows, readListings, resolveSubject, splitHttp } from "../trace.ts";
+import { budgetedGh, budgetLine, githubEventsOfMerged, githubSummary, httpStatusOf, listMergedPulls, listOpenRows, readListings, splitHttp } from "../trace.ts";
+import { resolveSubject } from "../trace/subject.ts";
 import { at, ROW_REPO } from "../trace-fixture.ts";
 import type { CodedError, FakeGhTables, FlakyFakeCounts, FlakyFakeOptions, ListingTables, MergedItemOptions, MeteredFakeCounts, MeteredFakeOptions, PullItem, PullRecordOptions, RatePool, UnnamedPool } from "./trace-github-budget.types.ts";
 
