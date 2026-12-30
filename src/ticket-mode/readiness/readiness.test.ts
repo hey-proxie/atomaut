@@ -8,8 +8,10 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { headlessArguments } from "./headless-claude.ts";
-import { createReadiness, LOW_READINESS, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
+import { createReadiness, LOW_READINESS, READINESS_BOUNDS,readinessPath, recordFault } from "./readiness.ts";
 import type { AnswerWaiter, KeptFile, LowOnlyView, PostOptions, ReadinessAnswer, ReasonOnlyView, ScoreOnlyView, ScorerOptions } from "./readiness.types.ts";
+import { readinessPrompt } from "./scores/prompt.ts";
+import { readinessRoute } from "./scores/route.ts";
 
 const NOW = Date.UTC(2026, 10, 14, 6);
 
@@ -286,13 +288,6 @@ test("A11-443: a ticket the page has no copy of is left out, keys that are not a
   assert.deepEqual(post(readiness, [], { keys: ["A11-9"] }), [200, { on: true, scores: {} }]);
   assert.throws(() => readinessRoute({ on: true, readiness, known: new Map() }, { method: "POST", path: "/api/readiness", body: { keys: "A11-1" } }), /keys must be a list/);
   assert.equal(readinessRoute({ on: true, readiness, known: new Map() }, { method: "GET", path: "/api/readiness", body: {} }), undefined);
-});
-
-test("A11-443: a score is a whole number from 0 to 100 with at most three one-line reasons, and a reply without one is none", () => {
-  assert.deepEqual(scoreOf('```json\n{"score": 140.6, "reasons": ["a\\n b", 3, "c", "d", "e"]}\n```'), { score: 100, reasons: ["a b", "c", "d"] });
-  assert.deepEqual(scoreOf('{"score": -4}'), { score: 0, reasons: [] });
-  assert.equal(scoreOf('{"reasons": []}'), null);
-  assert.equal(scoreOf("I cannot tell."), null);
 });
 
 test("A11-443: the score is asked of the cheap model, headless, with no tool and a spend bound", () => {

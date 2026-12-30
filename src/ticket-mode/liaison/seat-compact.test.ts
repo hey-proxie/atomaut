@@ -3,8 +3,10 @@ import { test } from "node:test";
 
 import type { LastTurn } from "./index.types.ts";
 import { boardSeat, logged, SESSION, useLastTurn, writesOf } from "./seat.test.support.ts";
-import { LIAISON_EVERY_MS, LIAISON_IDLE_BEFORE_COMPACT_MS, LIAISON_SEAT } from "./seat.ts";
+import { LIAISON_EVERY_MS } from "./seat.ts";
 import type { SeatCompaction } from "./seat.types.ts";
+import { LIAISON_SEAT } from "./seat/name.ts";
+import { LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 
 /** The writes of a seat started, then in `status` (idle by default) for `idleMs` over sweeps a minute apart, with its last turn `turn`. */
 async function writesWhenIdle(turn: LastTurn | null, { idleMs = LIAISON_IDLE_BEFORE_COMPACT_MS, status = "idle" } = {}): Promise<SeatCompaction> {

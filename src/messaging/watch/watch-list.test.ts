@@ -71,6 +71,6 @@ function place(): CliPlace {
   const base = temporaryDirectory("watch-cli-");
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
-  createLedger({ path: defaultLedgerPath(home), now: clock }).append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });
+  createLedger({ path: defaultLedgerPath(home, {}), now: clock }).append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });
   return { root, home };
 }

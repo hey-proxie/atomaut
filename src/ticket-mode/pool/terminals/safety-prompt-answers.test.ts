@@ -21,7 +21,7 @@ import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { promptNote } from "../../board-view/run-reason.ts";
-import { declineMessage } from "../../pane-screen/safety-prompt.ts";
+import { declineMessage } from "../../pane-screen/safety-prompt/decline-message.ts";
 import { ASK_USER, DANGEROUS_RM, MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } from "../../pane-screen/safety-prompt-fixture.ts";
 import { createSettledPool } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue, retry } from "../../queue/queue-entries-and-outcomes.ts";

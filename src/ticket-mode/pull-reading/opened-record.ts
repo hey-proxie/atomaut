@@ -4,6 +4,8 @@ import { userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { defaultStateDirectory } from "../../host/default-state-directory.ts";
+import { hostFilePath } from "../../install/paths.ts";
+import { declaredStateDirectory } from "../jobserver/ticket-state-directory.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 import type { BashOutput, OpenedPull, OpenedRecord, RecordText } from "./opened-record.types.ts";
 
@@ -43,23 +45,33 @@ function outputOf(response: unknown): string {
 
 /**
  * Append `pull` to the record in `ticketDirectory`, once: an address already there is not written again. Throws when the record cannot be written, and, while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every test worker and child),
- * when `ticketDirectory` is inside the live state directory: nothing is written. A test takes its ticket folder from a temporary directory. Only the hook writes the file.
+ * when `ticketDirectory` is inside a live state directory: nothing is written. A test takes its ticket folder from a temporary directory. Only the hook writes the file.
+ * `accountHome` is the account's home, which a test of the guard replaces with a made-up one.
  */
-export function recordOpenedPull(ticketDirectory: string, pull: OpenedPull): void {
-  if (process.env.ATOMAUT_UNDER_TEST !== undefined && isInsideLiveState(ticketDirectory)) {
+export function recordOpenedPull(ticketDirectory: string, pull: OpenedPull, accountHome: string = userInfo().homedir): void {
+  if (process.env.ATOMAUT_UNDER_TEST !== undefined && isInsideLiveState(ticketDirectory, accountHome)) {
     throw new Error(`${ticketDirectory} is in the board's live state directory, which a test run may not write: take the ticket folder from a temporary directory`);
   }
   if (readOpenedPulls(ticketDirectory).some(({ url }) => url === pull.url)) return;
   appendFileSync(join(ticketDirectory, OPENED_FILE), `${JSON.stringify(pull)}\n`);
 }
 
-/** The board's own state directory on this machine: where a test must never write. The account's home, not `HOME`, which a test run replaces (A11-587). */
-const liveStateDirectory = (): string => defaultStateDirectory(userInfo().homedir);
+/** Whether `path` is a live state directory of the account at `accountHome`, or inside one. */
+function isInsideLiveState(path: string, accountHome: string): boolean {
+  return liveStateDirectories(accountHome).some((directory) => {
+    const from = relative(directory, resolve(path));
+    return from === "" || (!from.startsWith("..") && !isAbsolute(from));
+  });
+}
 
-/** Whether `path` is the live state directory or inside it. */
-function isInsideLiveState(path: string): boolean {
-  const from = relative(liveStateDirectory(), resolve(path));
-  return from === "" || (!from.startsWith("..") && !isAbsolute(from));
+/**
+ * The board's own state directories on this machine, where a test must never write: the one the machine's host file declares, and the default. The account's home, not `HOME`, and an empty environment:
+ * a test run replaces both `HOME` and `$ATOMAUT_HOST` (A11-587).
+ * @param accountHome the account's home directory
+ */
+function liveStateDirectories(accountHome: string): readonly string[] {
+  const declared = declaredStateDirectory(hostFilePath({}, accountHome));
+  return [defaultStateDirectory(accountHome), ...(declared === undefined ? [] : [declared])];
 }
 
 /** The pull requests the record in `ticketDirectory` holds, for a caller that has nowhere to say what is wrong with it (the hook, which only lets a URL through when it is on the record). */

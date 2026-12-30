@@ -3,7 +3,7 @@ import type { SeatRoster } from "./send.types.ts";
 
 /** The ports and output a self-test run is given, each optional, the real one when left out. */
 export type CommandDependencies = {
-  home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>;
+  env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>;
   queue?: QueuePort;
   agents?: SeatRoster;
 };

@@ -107,8 +107,8 @@ function notSent(readings: readonly Reading[], seams: AnnounceSeams, why: string
 async function sendThrough(config: MessagingOn, readings: readonly Reading[], sending: Sending): Promise<ReadonlySet<string>> {
   const provider = await providerOf(config, readings, sending);
   if (provider === null) return new Set();
-  const { seams: { now, home = homedir(), config: kinds = READING_CONFIG }, messaging: { core, ledger, state } } = sending;
-  const messenger = core.createMessenger({ provider, ledger: ledger.createLedger({ path: state.defaultLedgerPath(home), now }), now, config: kinds });
+  const { seams: { now, home = homedir(), env: environment = process.env, config: kinds = READING_CONFIG }, messaging: { core, ledger, state } } = sending;
+  const messenger = core.createMessenger({ provider, ledger: ledger.createLedger({ path: state.defaultLedgerPath(home, environment), now }), now, config: kinds });
   const events = readings.map((reading) => eventOf(reading, now()));
   const decisions = await messenger.tick(events);
   reportUnsent(events, decisions, sending.seams);

@@ -1,3 +1,4 @@
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { PromptOptions } from "../pool/pool-herdr.types.ts";
 import type { LastTurn } from "./index.types.ts";
 
@@ -81,3 +82,12 @@ export type BriefTools = { reads: string[]; changes: string[] };
 
 /** The last turn a test sets for the seat, held in a box so a test can replace it. */
 export type LastTurnHolder = { turn: LastTurn | null };
+
+/** Where a seat is started: the board's pool context, the host file it runs on, and the seat's folder. */
+export type SeatPlace = Readonly<{ context: PoolContext; hostFile: string; folder: string }>;
+
+/** What compacting the seat of one board needs: the pool's clock, herdr, the session and folder it runs in, and where a refusal is said. */
+export type CompactedSeat = Readonly<{ context: PoolContext; call: HerdrCall; session: string; folder: string; say: (line: string) => void }>;
+
+/** How herdr's agent list is asked: the call, and the session it is asked in. */
+export type ListingAsk = Readonly<{ call: HerdrCall; session: string }>;

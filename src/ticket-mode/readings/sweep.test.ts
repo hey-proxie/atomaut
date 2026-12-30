@@ -99,7 +99,7 @@ function boardOver({ declaration = DECLARED as Record<string, unknown>, reposito
   const context = { codeHost, settings: { stateDir: stateDirectory }, now: () => clock.ms } as unknown as PoolContext;
   const reads: ReadingReads = {
     repositories: async () => repositories, queued: queuedFiles, say: (line) => { said.push(line); },
-    announce: (readings) => announceReadings(readings, { checkout, home, now: () => clock.ms, say: (line) => { said.push(line); }, said: new Set(), providerFor: async (config) => { built.push(config); return provider as never; } }),
+    announce: (readings) => announceReadings(readings, { checkout, home, env: {}, now: () => clock.ms, say: (line) => { said.push(line); }, said: new Set(), providerFor: async (config) => { built.push(config); return provider as never; } }),
   };
   return {
     stateDir: stateDirectory, provider, artifacts, asked, said, built, clock, ctx: context, reads,

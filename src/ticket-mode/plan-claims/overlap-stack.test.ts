@@ -12,7 +12,7 @@ import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { keysWithStackAbove, stackedOnItNote } from "../board-view/stack-wait.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { dropSettledOverlapStacks } from "../queue/queue-overlap-stack.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 import { regionClaimsOf } from "./region-claims.ts";

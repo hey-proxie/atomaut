@@ -7,7 +7,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue-store/queue.ts";
+import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { decisionsRound } from "./queue-decisions.ts";
 import { enqueue, type Outcome, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { choice, endedWith, entryOfA, GREEN_HEAD, keys, pr, readyToMerge, ticket } from "./queue-fixture.ts";

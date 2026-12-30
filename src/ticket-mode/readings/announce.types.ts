@@ -9,6 +9,8 @@ export type AnnounceSeams = Readonly<{
   /** The checkout whose `.agent-org/project.json` declares `messaging`; none (an empty text) is a board with no project checkout. */
   checkout: string;
   home?: string;
+  /** The environment that may name the host file the ledger's directory is declared in: `process.env` when absent. */
+  env?: Readonly<Record<string, string | undefined>>;
   now: () => number;
   say: (line: string) => void;
   /** The lines said already, by reading and reason, so a state that lasts (messaging off) is said once for each reading and not at each read. */

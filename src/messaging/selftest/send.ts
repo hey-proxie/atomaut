@@ -19,14 +19,15 @@ const SYNTHETIC_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
  * `forward` throws after writing its line when the acknowledgement cannot be sent, so the line is judged and the throw is only kept as a word.
  * @param options the parts a test may replace, all optional
  * @param options.home the home directory the ledger is under
+ * @param options.env the environment, which may name the host file
  * @param options.now returns the current time in ms
  * @param options.queue the queue port, the real one when left out
  * @param options.queuePath the queue file, the port's own default when left out
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider whose `send` is given to `converse`
  */
-export async function sendSelftest({ home = homedir(), now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
-  const ledger = createLedger({ path: selftestPaths(home).ledger, now });
+export async function sendSelftest({ home = homedir(), env: environment = process.env, now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
+  const ledger = createLedger({ path: selftestPaths(home, environment).ledger, now });
   const updateId = 1 + Math.max(0, ...ledger.read().map((line) => (Number.isSafeInteger(line.updateId) ? Number(line.updateId) : 0)));
   const port = queue ?? (await realQueue());
   const where = queuePath ?? port.defaultQueuePath?.();

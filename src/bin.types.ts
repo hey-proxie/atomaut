@@ -1,5 +1,5 @@
 /** The options of `programEnv`: the host file's path, read when `ATOMAUT_HOST` is unset, and the workers' `gh` account folder it declares. */
-export interface ProgramEnvironmentOptions { hostFile: () => string; ghConfigDir?: (hostFile: string) => string | null }
+export interface ProgramEnvironmentOptions { hostFile: () => string; ghConfigDir?: (hostFile: string) => string | null; stateDir?: () => string }
 
 /** The program a command runs, and the arguments it runs with. */
 export interface PlannedRun { program: string; args: string[] }

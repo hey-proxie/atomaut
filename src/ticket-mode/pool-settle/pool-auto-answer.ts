@@ -4,8 +4,10 @@ import { join } from "node:path";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { answerQuestion } from "../auto-answers/answer-question.ts";
-import { askClaude, messageOf, percent, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
+import { askClaude, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
+import { messageOf } from "../decisions/auto-answer/message.ts";
+import { percent } from "../decisions/auto-answer/reply.ts";
 import { writeAutomaticAnswer } from "../pool/pool-answer.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";

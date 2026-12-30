@@ -74,7 +74,7 @@ export async function run(argv: string[], { messaging = true, env: environment =
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
     out: (line) => { out.push(line); }, err: (line) => { error.push(line); }, ...(spoken !== undefined && { isSpoken: () => spoken }),
   });
-  return { code, out: out.join("\n"), err: error.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
+  return { code, out: out.join("\n"), err: error.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home, environment)).slice(inbound.length), ledgerPath: defaultLedgerPath(home, environment) };
 }
 
 function seedRun(ledgerPath: string, seed: WorldSeed, inbound: string[]): void {
@@ -112,6 +112,6 @@ export function project({ messaging = true }: ProjectOptions = {}) {
   writePrivate(join(root, ".agent-org", "project.json"), JSON.stringify(declaration));
   writePrivate(join(home, ".config", "agent-org", "token"), `${TOKEN}\n`);
   writePrivate(join(home, ".config", "agent-org", "chairman.json"), JSON.stringify({ userId: 7, chatId: CHAT_ID }));
-  return { root, home, ledgerPath: defaultLedgerPath(home) };
+  return { root, home, ledgerPath: defaultLedgerPath(home, {}) };
 }
 

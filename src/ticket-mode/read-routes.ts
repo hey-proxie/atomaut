@@ -29,7 +29,7 @@ import type { TicketWriterRun } from "./queue/writer-modes.types.ts";
 import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
 import type { AnswerKeyedOptions, AnswerRouteOptions, BodyRouteCall, DeniedAnswer, PickView, ProjectView, QueryRouteCall, ReadBoard, ReadSeams, TakenMark, TicketsPageView } from "./read-routes.types.ts";
 import { readChoice } from "./read-routes/saved-choice.ts";
-import { readinessRoute } from "./readiness/readiness.ts";
+import { readinessRoute } from "./readiness/scores/route.ts";
 import { terminalRunOf } from "./remote-access/terminal-pair.ts";
 import type { TerminalRun } from "./remote-access/terminal-pair.types.ts";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";

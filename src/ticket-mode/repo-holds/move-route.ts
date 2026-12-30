@@ -22,7 +22,7 @@ import type { Priority } from "../../plugins/contracts/tracker-records.ts";
 import { PRIORITIES } from "../../plugins/contracts/tracker-records.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import type { Answer } from "../board-routes/index.types.ts";
-import { commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
+import { commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route/request-checks.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes/publish-state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { nameOf } from "../pool/pool-answer.ts";

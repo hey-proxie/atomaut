@@ -6,8 +6,9 @@
  */
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { ANSWER_TIMEOUT_MS, askClaude, percent } from "../decisions/auto-answer.ts";
+import { ANSWER_TIMEOUT_MS, askClaude } from "../decisions/auto-answer.ts";
 import type { Decided, Source } from "../decisions/auto-answer.types.ts";
+import { percent } from "../decisions/auto-answer/reply.ts";
 import { recordDecision } from "../decisions/decision-route.ts";
 import { decisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";

@@ -2,7 +2,7 @@
 /** The part of `check_in` that lists the automatic answers since the last check-in, each with the call that overrules it (HEY-52). PURE. */
 import { isUnreadable } from "../../lib/unreadable.ts";
 import type { ListedAnswer } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
-import { percent } from "../../ticket-mode/decisions/auto-answer.ts";
+import { percent } from "../../ticket-mode/decisions/auto-answer/reply.ts";
 import { clockOf, oneLine } from "../cap.ts";
 import type { CheckIn } from "./check-in-record.types.ts";
 

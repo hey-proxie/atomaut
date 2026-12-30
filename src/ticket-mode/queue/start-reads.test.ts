@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { enqueue } from "./queue-entries-and-outcomes.ts";
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "./queue-start-reads.ts";
 import { recordBlockers, recordPaths, recordPathsFailure } from "./queue-transitions.ts";

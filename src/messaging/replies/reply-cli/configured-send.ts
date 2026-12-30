@@ -17,9 +17,9 @@ import { report } from "./report-outcome.ts";
  * @param dependencies the command's dependencies
  */
 export async function sendChecked(message: CommandMessage, checked: CheckedCommand, dependencies: CommandDependencies): Promise<number> {
-  const { home, now, out, err } = dependencies;
+  const { env, home, now, out, err } = dependencies;
   const provider = await configuredProvider(checked.config, dependencies);
-  const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
+  const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home, env), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
   return report(await reply.send(message.text, { replyTo: message.replyTo }), { out, err });
 }
 

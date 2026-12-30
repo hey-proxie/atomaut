@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { boardSeat, SESSION } from "./seat.test.support.ts";
-import { LIAISON_SEAT } from "./seat.ts";
+import { LIAISON_SEAT } from "./seat/name.ts";
 
 const INTERRUPT = fileURLToPath(new URL("../../sessions/interrupt-session.ts", import.meta.url));
 

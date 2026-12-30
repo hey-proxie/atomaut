@@ -87,8 +87,8 @@ async function listenOn(hostPath: string, environment: Record<string, string | u
 /** A `HOME` whose messaging state directory is a file, so a listener that gets as far as its lock fails there (exit 1) before it loads a provider or opens a microphone. */
 function homeWithNoStateDirectory(): string {
   const home = freshDirectory();
-  mkdirSync(dirname(stateDirectory(home)), { recursive: true });
-  writeFileSync(stateDirectory(home), "not a directory");
+  mkdirSync(dirname(stateDirectory(home, {})), { recursive: true });
+  writeFileSync(stateDirectory(home, {}), "not a directory");
   return home;
 }
 

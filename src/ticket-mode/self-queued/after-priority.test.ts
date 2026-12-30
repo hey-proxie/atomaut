@@ -7,7 +7,8 @@ import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { startPlaces } from "../start-order/start-place.ts";
 
 const DAY = 24 * 60 * 60_000;

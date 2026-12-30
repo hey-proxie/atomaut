@@ -14,6 +14,7 @@ import type { SettlePendingInput, SettleSentInput, SkipRunInput, TickOptions, Ti
  * THE WORK TICK'S CALL: never waits. A queued entry is remembered in the state file and settled by a later tick; everything else is judged now.
  * @param options the release, the clock and the ports; the release is always given, the rest are optional
  * @param options.home the home directory the state and ledger are under
+ * @param options.env the environment, which may name the host file
  * @param options.now returns the current time in ms
  * @param options.current the checkout's release version, or null when it is at no tag
  * @param options.changedFiles the files changed between two versions, or null when that cannot be read
@@ -22,14 +23,14 @@ import type { SettlePendingInput, SettleSentInput, SkipRunInput, TickOptions, Ti
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider, a fresh one when left out
  */
-export async function tickSelftest({ home = homedir(), now = Date.now, current, changedFiles, queue, queuePath, agents, recorder }: TickOptions): Promise<TickOutcome> {
-  const paths = selftestPaths(home);
+export async function tickSelftest({ home = homedir(), env: environment = process.env, now = Date.now, current, changedFiles, queue, queuePath, agents, recorder }: TickOptions): Promise<TickOutcome> {
+  const paths = selftestPaths(home, environment);
   const state = readState(paths.state);
   const at = now();
   if (state.pending !== null) return settlePending({ paths, state, at, queue, queuePath });
   const due = dueSinceLastPass({ state, current, changedFiles, at });
   if (current === null || !due.run) return skipRun({ path: paths.state, state, current, due });
-  const reading = await sendSelftest({ home, now, queue, queuePath, agents, recorder });
+  const reading = await sendSelftest({ home, env: environment, now, queue, queuePath, agents, recorder });
   return settleSent({ paths, state, current, at, reading, reason: due.reason });
 }
 
