@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
@@ -153,8 +153,13 @@ test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's 
   await assertReadThenClosed(served.port, { tracker, host });
 });
 
+/** The modules of `folder`, where a route's parts are, each by its path from here. */
+const partsOf = (folder: string): string[] => readdirSync(new globalThis.URL(folder, import.meta.url)).filter((name) => !name.endsWith(".test.ts")).map((name) => `${folder}${name}`);
+
 test("A11-477: the only way to GitHub is the board's code host: the MCP server and the pull route run no program and import no GitHub plugin", () => {
-  for (const file of ["./pull-tools.ts", "../server.ts", "../board/board-client.ts", "../../ticket-mode/pull-routes/pull-route.ts", "../../ticket-mode/pull-routes/pull-close-decision.ts"]) {
+  const files = ["./pull-tools.ts", "../server.ts", "../board/board-client.ts", "../../ticket-mode/pull-routes/pull-route.ts", "../../ticket-mode/pull-routes/pull-close-decision.ts", ...partsOf("../../ticket-mode/pull-routes/pull-route/")];
+  assert.ok(files.includes("../../ticket-mode/pull-routes/pull-route/close.ts"), "the route's parts are read too");
+  for (const file of files) {
     const source = readFileSync(new globalThis.URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from "node:child_process"|plugins\/github|\bgh\(/, `${file} reaches GitHub only through the board's code host`);
   }

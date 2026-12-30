@@ -21,7 +21,7 @@ import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import type { Answer, Body, PullRef, PullRouteDependencies } from "./index.types.ts";
 import type { Bot, Feedback, Plan, PullRerunRequest, Rebase, RebasingHost, Rerun } from "./pull-rerun-route.types.ts";
-import { resolved } from "./pull-route.ts";
+import { resolved } from "./pull-route/pull-reference.ts";
 import { rerunFailed } from "./rerun-failed.ts";
 
 

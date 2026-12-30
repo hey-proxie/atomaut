@@ -5,7 +5,7 @@ import { stepBranchOf } from "./board-view/plan-steps.ts";
 import { HOST_FILE_ENV,RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
 import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { readStackBase, stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
+import { readStackBase, stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase/stack-base-file.ts";
 import type { CommandResult, MakeWorktreeOptions, Seams, StackRecordInputs, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { addWorktree, defaultGit, reuseWorktree, worktreePath } from "./worktree-ready/worktree.ts";

@@ -2,7 +2,7 @@
 /** With reviews required and the reviewer off, lists the open pull requests so that each shows it is waiting. */
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf } from "../../pool/pool-state.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import { noteOpenPulls } from "./new-head-sweep.ts";
 import type { OffPulls } from "./off-listing.types.ts";
 

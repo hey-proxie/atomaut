@@ -8,7 +8,9 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { boardOf, leftScopes, nameOf, openPanes, stopLeft } from "./end-left-scopes.ts";
+import { boardOf, leftScopes, stopLeft } from "./end-left-scopes.ts";
+import { openPanes } from "./end-left-scopes/open-panes.ts";
+import { nameOf } from "./end-left-scopes/scope-names.ts";
 import type { SliceScope } from "./scope.types.ts";
 
 /**

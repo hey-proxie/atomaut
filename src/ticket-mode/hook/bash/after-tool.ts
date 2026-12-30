@@ -10,7 +10,7 @@ import { standsFor } from "../../../plugins/renamed-tools.ts";
 import type { RecordCreatedCall, RecordOpenedCall, ToolPayload } from "../../hook.types.ts";
 import { createdPullOf, doesCreatePull, recordOpenedPull } from "../../pull-reading/opened-record.ts";
 import type { OpenedPull } from "../../pull-reading/opened-record.types.ts";
-import { createdTicketOf } from "../../run-filing/writer.ts";
+import { createdTicketOf } from "../../run-filing/writer/created-tickets.ts";
 import { OPENED_FILE, WRITER_FILE } from "../../worker-files/worker-files.ts";
 import { appendCreated, trackerWritings, unreadCreation } from "../created-tickets.ts";
 import { ALLOW, firstLine, refuse } from "../refusal.ts";

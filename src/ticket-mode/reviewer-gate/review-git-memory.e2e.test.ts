@@ -12,7 +12,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
 import type { CaseOutcome, GitWorld, GitWorldCase, GitWorldMaker } from "./review-git-memory.types.ts";
-import { defaultGitAsync } from "./reviewer-start-async.ts";
+import { defaultGitAsync } from "./reviewer-start-async/real-programs.ts";
 import { gitReason, REVIEW_GIT } from "./reviewer-start-steps.ts";
 const sources = copiedRepository("review-git-contract-", (root) => {
   const origin = join(root, "origin");

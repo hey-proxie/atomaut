@@ -12,7 +12,8 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
-import { readTicketContext, ticketPaperworkOf } from "./pr-open-ticket.ts";
+import { readTicketContext } from "./pr-open-ticket.ts";
+import { ticketPaperworkOf } from "./pr-open-ticket/ticket-region.ts";
 import { BODY, BRANCH, gitFor, KEY, open, REGION, ticket, TREE } from "./pr-open-ticket-fixture.ts";
 import type { ScratchBody, SettingsReader } from "./pr-open-ticket-ticket-reads.types.ts";
 

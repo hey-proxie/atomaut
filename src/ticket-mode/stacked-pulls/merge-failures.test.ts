@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
-import { mergeBaseIn } from "./stack-rebase.ts";
+import { mergeBaseIn } from "./stack-rebase/merge-base-in.ts";
 
 const OURS = "a".repeat(40);
 const THEIRS = "b".repeat(40);

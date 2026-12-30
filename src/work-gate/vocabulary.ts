@@ -3,7 +3,7 @@ import type { LabelledItem } from "./vocabulary.types.ts";
 export { CHAIRMAN_LOGINS } from "../review/review-trust.ts";
 export { scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/repository-scopes.types.ts";
-export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation/may-start.ts";
 export { LAUNCH_PLACEHOLDER } from "../ticket-mode/seat-prompt/launch-placeholder.ts";
 export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.ts";
 

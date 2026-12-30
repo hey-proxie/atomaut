@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { present } from "../../../lib/present.ts";
 import { poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
 import { queueWriter, writerOf } from "../../queue-store/queue.ts";
-import { CREATED_FILE } from "../../run-filing/writer.ts";
+import { CREATED_FILE } from "../../run-filing/writer/created-tickets.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import { agentIs, setup } from "./run-setup-fixture.test.support.ts";

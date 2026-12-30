@@ -1,74 +1,18 @@
-import type { AppIdentity } from "../../host/host-config.ts";
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { Depth } from "../../review/review-depth.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import type { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 import type { MemoryFolderPlace } from "../memory-folder/place.types.ts";
-import type { LinkFs, LinkResult } from "./index.types.ts";
+import type { LinkResult } from "./index.types.ts";
 import type { CheckoutDependencies, ReviewRefusal } from "./review-checkout.types.ts";
-import type { ReviewDiff } from "./review-diff.types.ts";
-import type { ExpectedHead } from "./review-head-fetch.types.ts";
-import type { TreeInstallAsync } from "./review-install.types.ts";
 import type { CodexConfigRead, InvocationProfile, ReviewerEntry, StartOrder } from "./reviewer-invocation.types.ts";
 import type { AsyncHerdrRun } from "./reviewer-workspaces.types.ts";
-import type { ReviewerSearchHook, SearchHookFor } from "./search-hook.types.ts";
+import type { ReviewerSearchHook,SearchHookFor } from "./search-hook.types.ts";
 
 /** A `git` that answers a promise: the synchronous `git`'s arguments (`cwd` and `timeout` of its options are the ones read), and it rejects as the synchronous one throws. */
 export type GitAsync = (command: string, arguments_: string[], options?: { cwd?: string; timeout?: number; }) => Promise<string>;
 
 /** The checkout's dependencies as the async forms take them: a `git` that answers a promise, and a dependency step that may. The rest are the synchronous forms'. */
 export type CheckoutDependenciesAsync = Omit<CheckoutDependencies, "git" | "link"> & { git?: GitAsync; link?: (arguments_: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
-
-/** The pull request and session a checkout is prepared for, with its trust and the head the port expects. */
-export type PrepareCheckoutRequest = { pr: number; session: string; trust?: ReviewTrust; expected?: ExpectedHead; };
-
-/** A review tree's checkout as the async forms make it. */
-export type TreeCheckout = { pr: number; path: string; repoRoot: string; ref: string; trust: ReviewTrust; git: GitAsync; exists: (path: string) => boolean; link: CheckoutDependenciesAsync["link"]; expected: ExpectedHead | undefined; };
-
-/** What placing a checkout at its head needs: the pull request, its tree and clone, the head, and how git and the filesystem are asked. */
-export type PlaceCheckoutRequest = Pick<TreeCheckout, "pr" | "path" | "repoRoot" | "git" | "exists"> & { head: string; };
-
-/** A review tree, the clone it takes packages from, and what links and installs them. */
-export type TreeLinking = { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; };
-
-/** The tree and clone whose dependencies are linked, with the filesystem and installer they use when they are not the real ones. */
-export type ReviewTreeLinkRequest = { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstallAsync; };
-
-/** The tree and clone whose keyed dependencies are linked or installed. */
-export type KeyedDependenciesRequest = { path: string; repoRoot: string; fs: LinkFs; install?: TreeInstallAsync; };
-
-/** The answer of a keyed install that failed. */
-export type KeyedInstallFailure = { answer: LinkResult; };
-
-/** The tree whose `ui/` steps are run, with the filesystem they are read through and the installer that runs them. */
-export type UiToolingRequest = { path: string; fs: LinkFs; install: TreeInstallAsync; };
-
-/** A note on a dependency step: the tree starts, and the note goes in the reviewer's order. */
-export type LinkNote = { note: string; };
-
-/** The pull request whose review diff is worked out, with the branches it is against. */
-export type ReviewDiffRequest = { pr: number; session: string; base: string; head: string; git?: GitAsync; repoRoot?: string; };
-
-/** A review diff, or the refusal to work it out. */
-export type ReviewDiffAnswer = ReviewDiff | ReviewRefusal;
-
-/** The base branch fetched into its private ref, and the head diffed against it, in a clone. */
-export type DiffAgainstBase = { git: GitAsync; repoRoot: string; ref: string; base: string; head: string; };
-
-/** The pull request and session whose checkout is removed, with the key of its private refs. */
-export type RemoveCheckoutRequest = { pr: number; session: string; key?: string; };
-
-/** A review tree removal: the tree, the session it belonged to, and what removes it. */
-export type TreeRemoval = { pr: number; path: string; session: string; key: string; git: GitAsync; exists: (path: string) => boolean; repoRoot: string; record: typeof recordRemoval; };
-
-/** One `git worktree remove` with its removal line: the tree, its session and the clone it is a worktree of. */
-export type LoggedRemoval = { path: string; session: string; git: GitAsync; repoRoot: string; record: typeof recordRemoval; };
-
-/** The tree removed from its clone, and how git is asked to remove it. */
-export type CheckoutRemoval = { path: string; git: GitAsync; repoRoot: string; };
-
-/** Why a removal failed: the error that was thrown. */
-export type RemovalFailure = { cause: unknown; };
 
 /** Checks that a review on Claude Code can start in a tree: answers why it cannot, or null. */
 export type ClaudeReadyCheck = (tree: string) => Promise<string | null>;
@@ -99,21 +43,6 @@ export type InvocationRun = { run: AsyncHerdrRun; args: string[]; session: strin
 
 /** Mints a reviewer's token in a tree: the reason it cannot be made, or null when it is in the tree. */
 export type TreeTokenMinter = (tree: string) => Promise<string | null>;
-
-/** The clock and the mint script of a token check, both with defaults. */
-export type TokenOptions = { now?: number; script?: string; };
-
-/** The token cache to refresh, with the app it is minted for, the time and the mint script. */
-export type TokenRefreshRequest = { dir: string; app: AppIdentity; now: number; script: string; };
-
-/** The token cache a mint writes into, with the app it is minted for and the mint script. */
-export type TokenMintRequest = { dir: string; app: AppIdentity; script: string; };
-
-/** A scratch directory a mint writes its token into, with the cache it is renamed into. */
-export type TokenScratchRequest = { dir: string; app: AppIdentity; script: string; scratch: string; };
-
-/** Runs the verdict door: its script, its arguments and the environment it is given. */
-export type VerdictDoorRun = (file: string, arguments_: string[], environment: Record<string, string>) => Promise<void>;
 
 /** A function that runs a form and returns its answer, or throws. */
 export type FormRun<T> = () => T | Promise<T>;

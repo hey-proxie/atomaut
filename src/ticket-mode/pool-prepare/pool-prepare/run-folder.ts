@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
 import { closedWorkOf } from "../../brief-text/closed-work-account.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { keepingStackBase, STACK_BASE_FILE } from "../../stacked-pulls/stack-rebase.ts";
+import { keepingStackBase, STACK_BASE_FILE } from "../../stacked-pulls/stack-rebase/stack-base-file.ts";
 import { ticketDirectory, ticketFolder } from "../../ticket-source/ticket-paths.ts";
 import { EARLIER_RUN_FILES } from "./earlier-run-files.ts";
 import { refuseUnloadablePlugins } from "./plugin-installs.ts";

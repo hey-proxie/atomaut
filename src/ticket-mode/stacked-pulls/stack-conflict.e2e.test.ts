@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-import { mergeBaseIn } from "./stack-rebase.ts";
+import { mergeBaseIn } from "./stack-rebase/merge-base-in.ts";
 
 const root = temporaryDirectoryForFile("stack-conflict-e2e-");
 after(() => rmSync(root, { recursive: true, force: true }));

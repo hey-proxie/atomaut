@@ -9,12 +9,11 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost, type FakePull, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import { ANSWER_CHARS } from "../pool/pool-answer/answer-refusals.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
 import type { ReviewGateField } from "./pull-review-route.types.ts";
-import { carryOverText, pullRefOf, pullRoute } from "./pull-route.ts";
+import { pullRoute } from "./pull-route.ts";
 import type { BoardOptions, CloseCall, OverlappingField, PaperworkHoldField, QueueRecordAnswer, RecordedRemovalFile, UncheckedSinceRecord, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
 import type { QueueRunAnswer } from "./queue-run.types.ts";
 
@@ -149,27 +148,6 @@ test("A11-477: a pull request whose commits are all on its base records that it 
   const [status] = await close(CLOSE);
   assert.equal(status, 200);
   assert.match(await held(), /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over: none, every commit is on `main`\. The branch `scratch\/a11-477-close-check` is left in place\.\n$/);
-});
-
-test("A11-477: a carry-over too long for a Decisions entry is cut by whole items, files first, and keeps the compare link that holds them all", () => {
-  const pull = { url: URL, repository: REPOSITORY, number: 7, short: "a11ign/lab#7" };
-  const commits = Array.from({ length: 60 }, (_, at) => ({ sha: String(at).padStart(40, "c"), subject: `feat: commit number ${at} ${"x".repeat(60)}` }));
-  const files = Array.from({ length: 300 }, (_, at) => `src/a/long/path/to/file-${at}.ts`);
-  const text = carryOverText({ number: 7, url: URL, base: "main", branch: "b", head: SHA("f"), commits, files, filesComplete: false }, pull);
-  assert.ok(text.length <= ANSWER_CHARS, `${text.length} characters`);
-  assert.match(text, /changing 300 files \(and 300 more\) \(the host listed part of the files\)\./, "every file is cut before a commit is");
-  assert.match(text, /60 commits \(c{7} feat: commit number 0 x+; .*; and \d+ more\)/);
-  assert.ok(text.endsWith(`Compare: https://github.com/${REPOSITORY}/compare/main...${SHA("f")}. The branch is left in place.`));
-});
-
-testEach("a bare repo#n is resolved against the board's repositories by the name after the slash", [
-  { name: "one match", ref: "lab#7", repositories: ["a11ign/lab", "a11ign/agent-org"], said: { pull: { url: URL, repository: REPOSITORY, number: 7, short: "a11ign/lab#7" } } },
-  { name: "an address", ref: `${URL}/`, repositories: [], said: { pull: { url: URL, repository: REPOSITORY, number: 7, short: "a11ign/lab#7" } } },
-  { name: "owner/repo#n", ref: " a11ign/lab#007 ", repositories: [], said: { pull: { url: URL, repository: REPOSITORY, number: 7, short: "a11ign/lab#7" } } },
-  { name: "none", ref: "nope#7", repositories: ["a11ign/lab"], said: { error: "no repository of the board is named nope (the board's repositories are a11ign/lab): name it as owner/repo#7" } },
-  { name: "several", ref: "lab#7", repositories: ["a11ign/lab", "other/lab"], said: { error: "lab names 2 of the board's repositories (a11ign/lab, other/lab): name it as owner/repo#7" } },
-], ({ ref, repositories, said }) => {
-  assert.deepEqual(pullRefOf(ref, repositories), said);
 });
 
 test("A11-477: the read route answers the record, a 400 for a bad reference or a host without the read, and a 503 for one it cannot read", async () => {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { defaultCatalog, pluginNamed, trackerWritingOf } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
-import { createdKeyOf } from "../../src/ticket-mode/run-filing/writer.ts";
+import { createdKeyOf } from "../../src/ticket-mode/run-filing/writer/created-tickets.ts";
 import { workerSettings, writerBriefText, writerTools } from "../../src/ticket-mode/worker-files/worker-files.ts";
 import type { HookSettings } from "./writing.types.ts";
 

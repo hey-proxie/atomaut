@@ -1,0 +1,89 @@
+// @ts-check
+/** A review tree removed, with its line in the removal log and its private refs; and what a tree holds uncommitted. */
+
+import { existsSync } from "node:fs";
+
+import { firstLine } from "../../../agents/herdr-agents.ts";
+import { recordRemoval } from "../../../worktree/worktree-removal-log.ts";
+import { reviewRefsOf,reviewRepositoryRootOf } from "../review-checkout.ts";
+import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../reviewer-environment.ts";
+import type { CheckoutDependenciesAsync, GitAsync } from "../reviewer-start-async.types.ts";
+import { removalLine, REVIEW_GIT, UNCOMMITTED_STATUS,uncommittedPathsIn } from "../reviewer-start-steps.ts";
+import { defaultGitAsync } from "./real-programs.ts";
+import type { CheckoutRemoval, LoggedRemoval, RemovalFailure,RemoveCheckoutRequest, TreeRemoval } from "./removal.types.ts";
+
+/** {@link import("../../../reviewer/reviewer-gate-sync.ts").removeReviewCheckout} over an async `git`: the tree and its private refs removed, `null` when nothing is left, else why.
+ * A keyed tree is a worktree of its clone, so it is removed from there: the primary's `git worktree remove` would not know it.
+ *
+ * @param request the pull request, its session and the checkout's dependencies
+ * @param request.pr the pull request's number
+ * @param request.session the reviewer's session, which names its tree
+ * @param request.key the key of the tree's private refs, empty when it has none
+ * @param request.git runs git and answers its output; the real git by default
+ * @param request.exists tells whether a path exists
+ * @param request.root the folder the review checkouts are made in
+ * @param request.repoRoot the clone the tree is removed from, when the caller names one
+ * @param request.record writes a removal's line to the log
+ */
+export async function removeReviewCheckoutAsync({ pr, session, key = "", git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }:
+  RemoveCheckoutRequest & CheckoutDependenciesAsync): Promise<string | null> {
+  const path = reviewCheckoutPath(session, root);
+  const where = given === undefined ? reviewRepositoryRootOf(session) : { repoRoot: given };
+  if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
+  const { repoRoot } = where;
+  return removeOrReasonAsync({ pr, path, session, key, git, exists, repoRoot, record });
+}
+
+async function removeOrReasonAsync(request: TreeRemoval): Promise<string | null> {
+  try {
+    return await removeTreeAsync(request);
+  } catch (error) {
+    return `could not remove ${request.path} (${firstLine(error)})`;
+  }
+}
+
+async function removeTreeAsync({ pr, path, session, key, git, exists, repoRoot, record }: TreeRemoval): Promise<string | null> {
+  if (exists(path)) await removeLoggedCheckoutAsync({ path, session, git, repoRoot, record });
+  if (exists(path)) return `${path} is still there after \`git worktree remove\``;
+  for (const ref of reviewRefsOf(pr, key)) await git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
+  return null;
+}
+
+/**
+ * The one `git worktree remove`, WITH its line: `removing` BEFORE the delete, `removed` or `failed` after. A line that cannot be written is a removal that does not happen.
+ *
+ * @param request the tree to remove and what removes it
+ * @param request.path the tree to remove
+ * @param request.session the reviewer's session, which the removal's line names
+ * @param request.git runs git and answers its output
+ * @param request.repoRoot the clone the tree is a worktree of
+ * @param request.record writes a removal's line to the log
+ */
+async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record }: LoggedRemoval): Promise<void> {
+  const line = removalLine(path, session);
+  record({ ...line, event: "removing" });
+  const failure = await removeCheckoutOrCauseAsync({ path, git, repoRoot });
+  if (failure !== null) {
+    record({ ...line, event: "failed", detail: firstLine(failure.cause) });
+    throw failure.cause;
+  }
+  record({ ...line, event: "removed" });
+}
+
+async function removeCheckoutOrCauseAsync({ path, git, repoRoot }: CheckoutRemoval): Promise<RemovalFailure | null> {
+  try {
+    await git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
+    return null;
+  } catch (error) {
+    return { cause: error };
+  }
+}
+
+/** {@link import("../../../reviewer/reviewer-gate-sync.ts").uncommittedPathsOf} over an async `git`: it rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect.
+ *
+ * @param path the tree whose uncommitted paths are listed
+ * @param git runs git and answers its output; the real git by default
+ */
+export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defaultGitAsync): Promise<string[]> {
+  return uncommittedPathsIn(await git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
+}

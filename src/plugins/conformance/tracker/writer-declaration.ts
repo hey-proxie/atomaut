@@ -1,7 +1,7 @@
 // @ts-check
 /** The checks of the manifest data a tracker declares for filing a new ticket (contract 1.1). */
 
-import { createdKeyOf } from "../../../ticket-mode/run-filing/writer.ts";
+import { createdKeyOf } from "../../../ticket-mode/run-filing/writer/created-tickets.ts";
 import { PRIORITIES } from "../../contracts/tracker-records.ts";
 import type { TrackerWriting } from "../../contracts/tracker-records.types.ts";
 import { expect } from "../suite.ts";

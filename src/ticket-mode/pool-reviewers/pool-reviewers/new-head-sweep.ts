@@ -6,7 +6,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log } from "../../pool/pool-state.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { OpenPullsNote } from "../pool-reviewers.types.ts";
 import { forgetMendedClaimProblems, forgetUnlistedReads } from "../pool-reviewers-forget.ts";
 import { leaveIfTaken } from "../rereview-starts/look-guard.ts";

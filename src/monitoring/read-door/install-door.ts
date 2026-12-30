@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { toolEntryOf } from "../../install/tool-copy/tool-versions.ts";
+import { toolEntryOf, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import type { Place } from "../install.types.ts";
 import { defaultPlace } from "../place.ts";
 import { liveSeams } from "../refresh.ts";
@@ -24,18 +24,20 @@ const TUNNEL_UNIT = "monitoring-tunnel.service";
 const TUNNEL_OWED = "tunnel.owed";
 /** Left there until a new door is enabled, so that one an update was cut off in is not taken for one somebody disabled. */
 const INSTALLING = "door.installing";
+/** Holds the release whose code the door was last started on and answered with. */
+const STARTED_ON = "door.release";
 const PROBE_PROGRAM = fileURLToPath(new URL("probe-program.ts", import.meta.url));
 
-/** Installs or renews the door of the store in `place`, running through `seams`, on the installed `tool`. A host with no tunnel gets none, and a door somebody disabled stays disabled. */
-export function refreshDoor({ place = defaultPlace(), seams = liveSeams, tool }: RefreshDoorOptions = {}): void {
-  const door = doorToInstall(place, seams);
+/** Installs or renews the door of the store in `place`, running through `seams`, on the installed `tool`, as part of `release` (empty for a checkout). A host with no tunnel gets none, and a door somebody disabled stays disabled. */
+export function refreshDoor({ place = defaultPlace(), seams = liveSeams, tool, release = versionNameOf(TOOL_ROOT) ?? "" }: RefreshDoorOptions = {}): void {
+  const door = doorToInstall(place, seams, release);
   if (door !== null) installDoor(door, oldFilesOf(door), doorUnit(door.directory, tool));
 }
 
-function doorToInstall(place: Place, seams: RefreshSeams): DoorInstall | null {
+function doorToInstall(place: Place, seams: RefreshSeams, release: string): DoorInstall | null {
   const script = join(place.dir, "tunnel.sh");
   if (!existsSync(join(place.unitDir, TUNNEL_UNIT)) || !existsSync(script)) return null;
-  const door: DoorInstall = { directory: place.dir, unit: join(place.unitDir, DOOR_UNIT), script, seams, owed: join(place.dir, TUNNEL_OWED), installing: join(place.dir, INSTALLING) };
+  const door: DoorInstall = { directory: place.dir, unit: join(place.unitDir, DOOR_UNIT), script, seams, owed: join(place.dir, TUNNEL_OWED), installing: join(place.dir, INSTALLING), startedOn: join(place.dir, STARTED_ON), release };
   return isDisabled(door) ? null : door;
 }
 
@@ -60,12 +62,28 @@ function installDoor(door: DoorInstall, old: OldFiles, rendered: string): void {
   }
 }
 
-/** Writes the floor and the unit of `door` as `rendered`, where it differs from the `installed` one, and starts or restarts the door, which then runs this release's code. */
+/** Writes the floor and the unit of `door` as `rendered`, where it differs from the `installed` one, and starts or restarts the door, which then runs this release's code. A door that does so already is left running: a restart cuts off the figures another host is sending. */
 function startDoor(door: DoorInstall, installed: string | null, rendered: string): void {
   if (installed === null) markNew(door);
   writeFloor(door.directory);
+  if (installed === rendered && isCurrent(door)) return;
   if (installed !== rendered) replaceUnit(door, rendered);
   restartDoor(door);
+}
+
+/** Whether the `door` was started on this release and answers. A checkout has no release name, and its code can change in place, so its door is never taken for current. */
+function isCurrent(door: DoorInstall): boolean {
+  return door.release !== "" && existsSync(door.startedOn) && readFileSync(door.startedOn, "utf8") === door.release && isAnswering(door);
+}
+
+/** Whether the door of `directory` answers its probe, asked through `seams`. */
+function isAnswering({ directory, seams }: DoorInstall): boolean {
+  try {
+    proveDoor(directory, seams);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function markNew({ owed, installing }: DoorInstall): void {
@@ -78,12 +96,14 @@ function replaceUnit(door: DoorInstall, rendered: string): void {
   systemctl(door, "daemon-reload");
 }
 
-/** Enables and restarts the `door`, and waits until it answers. */
+/** Enables and restarts the `door`, waits until it answers, and then notes the release it runs. */
 function restartDoor(door: DoorInstall): void {
+  rmSync(door.startedOn, { force: true });
   systemctl(door, "enable", DOOR_UNIT);
   rmSync(door.installing, { force: true });
   systemctl(door, "restart", DOOR_UNIT);
   proveDoor(door.directory, door.seams);
+  writeFileSync(door.startedOn, door.release);
 }
 
 /** Replaces the tunnel's `script` when it is not this release's, keeping the old one, and restarts the tunnel when that or a new `door` asks for it. A tunnel that `isTunnelRunning` must run still. */
@@ -119,7 +139,7 @@ function putBack(door: DoorInstall, { unit, script, isTunnelRunning }: OldFiles)
   if (unit === null) rmSync(door.unit, { force: true });
   else writeFileSync(door.unit, unit);
   writeFileSync(door.script, script);
-  rmSync(door.installing, { force: true });
+  for (const mark of [door.installing, door.startedOn]) rmSync(mark, { force: true });
   writeFileSync(door.owed, "");
   systemctl(door, "daemon-reload");
   if (isTunnelRunning) succeeds(door.seams, ["--user", "restart", TUNNEL_UNIT]);
