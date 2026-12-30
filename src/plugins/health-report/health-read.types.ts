@@ -49,7 +49,7 @@ export type Late = Readonly<{ name: string; row: string | null }>;
 /** What the checks found: each plugin's rows, by name, why the messaging plugin's checks could not run, or null, the checks that did not finish, and, for the account of them, why each plugin not read yet is not. */
 export type Checked = Readonly<{ checks: Readonly<Record<string, readonly PluginCheck[]>>; messagingFailure: Failure | null; late: readonly Late[]; unread?: Readonly<Record<string, string>> }>;
 
-export type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[]; late?: true }> | Readonly<{ failure: Failure; late?: true }> | null;
+export type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[]; late?: true }> | Readonly<{ failure: Failure; late?: true }>;
 
 /** One plugin's rows, and whether they are the row of checks that did not finish. */
 export type PluginFound = Readonly<{ name: string; rows: readonly PluginCheck[]; isLate: boolean }>;
@@ -64,7 +64,7 @@ export type Task<T> = () => Promise<T>;
 export type Deferred<T> = () => T | Promise<T>;
 
 /** Makes the messaging check of the host, which answers once it has run. */
-export type MessagingCheck = () => Promise<MessagingChecked>;
+export type MessagingCheck = () => Promise<MessagingChecked | null>;
 
 /** Rewrites a sentence, such as to take a secret's value out of it. */
 export type ScrubText = (text: string) => string;

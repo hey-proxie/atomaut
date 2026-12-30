@@ -148,7 +148,7 @@ function scrubbedRow({ name, ok, detail, fix, warning, repair }: PluginCheck, sc
 }
 
 /** The messaging plugin's entry among the late checks, when `messaging` says they did not finish. */
-function lateMessaging(messaging: MessagingChecked): readonly Late[] {
+function lateMessaging(messaging: MessagingChecked | null): readonly Late[] {
   if (messaging?.late !== true) return [];
   return [{ name: MESSAGING_LATE, row: "checks" in messaging ? messaging.provider : null }];
 }
@@ -197,7 +197,7 @@ async function beforeDeadline<T>(run: Deferred<T>, ms: number): Promise<T | type
  * @param sources the health read, with its time limit and the messaging plugin's state
  * @param run asks the messaging plugin for its checks, out of this process
  */
-async function messagingFoundOf(sources: HealthSources, run: OutOfProcess["messagingOf"]): Promise<MessagingChecked> {
+async function messagingFoundOf(sources: HealthSources, run: OutOfProcess["messagingOf"]): Promise<MessagingChecked | null> {
   const { limitMs } = sources;
   try {
     return await messagingAnswered(sources, await within(run, limitMs));
@@ -207,7 +207,7 @@ async function messagingFoundOf(sources: HealthSources, run: OutOfProcess["messa
 }
 
 /** What the out-of-process run `found`, where `LATE` is one that did not finish in the time limit of `sources`. */
-async function messagingAnswered(sources: HealthSources, found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE): Promise<MessagingChecked> {
+async function messagingAnswered(sources: HealthSources, found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE): Promise<MessagingChecked | null> {
   if (found !== LATE) return found.provider === null ? null : { provider: found.provider, checks: found.checks };
   const state = await messagingStateOf(sources);
   const failure = lateWords(sources.limitMs ?? 0);
@@ -252,7 +252,7 @@ export function checkPlugins(sources: HealthSources, loaded: Loaded): Promise<Ch
  * @param state the messaging key the project declares
  * @param ms how long the checks may run, or undefined for no limit
  */
-async function messagingChecksOf(sources: HealthSources, state: MessagingState, ms: number | undefined): Promise<MessagingChecked> {
+async function messagingChecksOf(sources: HealthSources, state: MessagingState, ms: number | undefined): Promise<MessagingChecked | null> {
   if (sources.messaging === undefined || state.provider === null || !state.enabled) return null;
   const { checks: run } = sources.messaging;
   const found = await attemptAsync(() => within(run, ms));

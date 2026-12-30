@@ -11,7 +11,7 @@ const isSet = (value: unknown): boolean => value !== undefined && value !== null
  * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
  * @param node the pull request's node, as the arming rule reads it
  */
-export const armedReason = (node: ArmedNode): string | null => {
+export const armedReason = (node: ArmedNode | null): string | null => {
   if (!armedFromApi(node)) return null;
   if (node?.merged === true) return "it is already merged";
   if (isSet(node?.mergeQueueEntry)) return "it is already queued to merge";
@@ -22,7 +22,7 @@ export const armedReason = (node: ArmedNode): string | null => {
  * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
  * @param node the pull request's node, as the API answers it
  */
-export function armedFromApi(node: ArmedNode): boolean {
+export function armedFromApi(node: ArmedNode | null): boolean {
   return (node?.merged === true || isSet(node?.autoMergeRequest) || isSet(node?.mergeQueueEntry));
 }
 
