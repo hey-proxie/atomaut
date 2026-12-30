@@ -3,27 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import type { Ports, PortsFixture, PortsOverrides, ResumeAction, SeenEntry } from "./crash-recover.types.ts";
-import { layCheckout, memoryRepairGit } from "./crash-recover/repair-git-memory.test.support.ts";
-import {
-  detectUncleanBoot, type HerdrAgent, isCrashRecoverEnabled, isRepeatCrash, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, restoreTruncated,
-  resumeCommand, withLaunchFlags, writeFileAtomic,
-} from "./crash-recover-program.ts";
-import { withoutKeys } from "./lib/values/without-keys.ts";
-import { seatStartFlags } from "./ticket-mode/liaison/seat-launch.ts";
-import { agentArguments, HAIKU_AUTOCOMPACT_WINDOW_TOKENS } from "./worker-profile.ts";
+import type { ResumeAction } from "./crash-recover.types.ts";
+import { agent, fixture, git, repairing } from "./crash-recover/recovery-fixture.test.support.ts";
+import { lastTurnProfiles } from "./crash-recover/turn-profiles.ts";
+import { isCrashRecoverEnabled, planPaneActions, recoveredFolders, repairGit, restoreTruncated, resumeCommand, writeFileAtomic } from "./crash-recover-program.ts";
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
-
-/** The checkouts the fixtures made, which the stand-in git answers for (`crash-recover/repair-git.e2e.test.ts` holds it to git). */
-const checkouts: Record<string, Readonly<Record<string, string>>> = {};
-const repairing = memoryRepairGit(checkouts);
-const git = repairing.git;
-
-const FILES = { "project.json": '{"a":1}\n', "notes.md": "notes\n", "empty-by-design.txt": "" };
 
 /** A clone with one loose object emptied, and what `repairGit` says of it when `failing` names the git call that fails. */
 function repairedAfterAnEmptiedObject(failing: "fetch" | "fsck" | null) {
@@ -37,38 +24,6 @@ function repairedAfterAnEmptiedObject(failing: "fetch" | "fsck" | null) {
   const repair = repairGit({ checkout: clone, git, aside: join(root, "aside") });
   repairing.failing.clear();
   return { repair, loose, root, calls: [...repairing.calls] };
-}
-
-/** A clone with `project.json` and `notes.md` committed non-empty. */
-function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "crash-recover-"));
-  made.push(root);
-  const clone = join(root, "clone");
-  layCheckout(clone, FILES);
-  checkouts[clone] = FILES;
-  return { root, clone };
-}
-
-const agent = (name: string, over: Partial<HerdrAgent> = {}): HerdrAgent => ({
-  name, pane_id: `p-${name}`, agent_session: { agent: "claude", value: "11111111-2222-3333-4444-555555555555" }, ...over,
-});
-
-function ports(over: PortsOverrides): PortsFixture {
-  const calls: string[][] = [];
-  const said: string[] = [];
-  const woke: string[] = [];
-  let seen: SeenEntry[] = [];
-  const rest = withoutKeys(over, "checkouts", "agents", "unclean");
-  const dependencies: Ports = {
-    now: () => 1_000_000, pstoreIds: () => (over.unclean ? ["1791741935"] : []), readPstore: () => "a\nb\nlast words\n", journalText: () => "",
-    git, checkouts: () => over.checkouts, asideDir: join(over.checkouts[0], "..", "aside"), seenPath: "", readSeen: () => seen, writeSeen: (s) => { seen = s; },
-    herdrAgents: () => over.agents ?? [], herdr: (a) => { calls.push(a); },
-    seatProfiles: () => new Map([["ceo", { model: "opus", effort: "high" }]]), traced: () => new Map(),
-    prepare: async () => {}, flagsFor: (a) => [a.role === "seat" ? "--seat-flags" : "--worker-flags"], hostPath: () => "/fixture/host.json",
-    resetFailed: () => { calls.push(["reset-failed"]); }, announce: (t) => { said.push(t); }, fileIncident: () => {}, wakeCeo: (t) => { woke.push(t); }, log: () => {},
-    ...rest,
-  } as Ports;
-  return { deps: dependencies, calls, said, woke };
 }
 
 test("a 0-byte tracked file that is non-empty at HEAD is restored; a file empty at HEAD, and an untracked empty file, are not", () => {
@@ -116,78 +71,6 @@ test("a resumed seat and a resumed worker both type ATOMAUT_HOST in front of the
     "ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json claude --resume 11111111-2222-3333-4444-555555555555 --worker-flags");
   assert.equal(resumeCommand(worker, ["--worker-flags"], "/srv/my host/host.json"),
     "ATOMAUT_HOST='/srv/my host/host.json' claude --resume 11111111-2222-3333-4444-555555555555 --worker-flags", "a path with a space is quoted, not split");
-});
-
-test("the production launch wiring takes the host path from host-config.ts, so a resumed pane is never typed without ATOMAUT_HOST (#1484)", async () => {
-  const tool = mkdtempSync(join(tmpdir(), "crash-tool-"));
-  made.push(tool);
-  mkdirSync(join(tool, "src"), { recursive: true });
-  mkdirSync(join(tool, "src/ticket-mode/liaison"), { recursive: true });
-  writeFileSync(join(tool, "src/ticket-mode/liaison/seat-launch.ts"), "export {};\n");
-  writeFileSync(join(tool, "src/worker-profile.ts"), "export {};\n");
-  mkdirSync(join(tool, "src/host"), { recursive: true });
-  writeFileSync(join(tool, "src/host/host-config.ts"), "export function hostConfigPath() { return \"/fixture/tool/host.json\"; }\n");
-  const wired = withLaunchFlags(ports({ checkouts: [tool] }).deps, tool);
-  await wired.prepare();
-  assert.equal(wired.hostPath(), "/fixture/tool/host.json", "the path comes from the tool's own host-config.ts, not a second copy of the resolution");
-});
-
-test("a resumed worker and a resumed seat get their flags from the tool's own modules, by the names those have today", async () => {
-  const [seat, worker] = planPaneActions({
-    agents: [agent("ceo"), agent("worker-5127")], seatProfiles: new Map([["ceo", { model: "opus" }]]),
-    traced: new Map([["11111111-2222-3333-4444-555555555555", { model: "haiku", effort: "low" }]]),
-  }) as ResumeAction[];
-  const tool = fileURLToPath(new URL("..", import.meta.url));
-  const wired = withLaunchFlags(ports({ checkouts: [tool] }).deps, tool);
-  await wired.prepare();
-  assert.deepEqual(wired.flagsFor(worker), agentArguments({ kind: "claude", model: "haiku", effort: "low", autocompactWindow: HAIKU_AUTOCOMPACT_WINDOW_TOKENS }));
-  assert.deepEqual(wired.flagsFor(seat), seatStartFlags({ model: "opus" }));
-});
-
-test("recover on an unclean boot restores, resumes with role flags, closes reviewers, resets failed units and announces once", async () => {
-  const { clone } = fixture();
-  writeFileSync(join(clone, "project.json"), "");
-  const { deps, calls, said } = ports({ checkouts: [clone], unclean: true, agents: [agent("ceo"), agent("worker-7"), agent("reviewer-3", { agent_session: { agent: "codex", value: "z" } })] });
-  const report = await recover(deps);
-  assert.deepEqual(report.restored, ["clone:project.json"]);
-  assert.deepEqual(calls.map((c) => c.slice(0, 2).join(" ")), ["pane run", "pane run", "pane close", "reset-failed"]);
-  assert.match(calls[0][3], /--seat-flags$/);
-  assert.match(calls[1][3], /--worker-flags$/);
-  assert.match(calls[0][3], /^ATOMAUT_HOST=\/fixture\/host\.json claude --resume /);
-  assert.equal(said.length, 1);
-  assert.match(said[0], /Restored 1 truncated/);
-});
-
-test("recover on a clean boot does nothing, even with a truncated file and a dead pane present (the twin of the case above)", async () => {
-  const { clone } = fixture();
-  writeFileSync(join(clone, "project.json"), "");
-  const { deps, calls, said } = ports({ checkouts: [clone], unclean: false, agents: [agent("ceo")] });
-  const report = await recover(deps);
-  assert.deepEqual(calls, []);
-  assert.deepEqual(said, []);
-  assert.equal(report.detection.unclean, false);
-  assert.equal(readFileSync(join(clone, "project.json"), "utf8"), "");
-});
-
-test("an unclean boot is detected from journald alone or from a new pstore record, and a pstore record already seen is not a new crash", () => {
-  assert.equal(detectUncleanBoot({ pstoreIds: [], seen: new Set(), journalText: "x uncleanly shut down y" }).unclean, true);
-  assert.equal(detectUncleanBoot({ pstoreIds: ["1"], seen: new Set(), journalText: "" }).unclean, true);
-  assert.equal(detectUncleanBoot({ pstoreIds: ["1"], seen: new Set(["1"]), journalText: "" }).unclean, false);
-});
-
-test("a second hard crash inside seven days wakes ceo; a first one, or two a month apart, does not", async () => {
-  const DAY = 86_400_000;
-  assert.equal(isRepeatCrash([0, 3 * DAY], 4 * DAY), true);
-  assert.equal(isRepeatCrash([0, 30 * DAY], 31 * DAY), false);
-  assert.equal(isRepeatCrash([30 * DAY], 31 * DAY), false);
-  const { clone } = fixture();
-  const first = ports({ checkouts: [clone], unclean: true });
-  first.deps.readSeen = () => [{ id: "1790893277", at: 1_000_000 - 4 * DAY }];
-  await recover(first.deps);
-  assert.equal(first.woke.length, 1);
-  const lone = ports({ checkouts: [clone], unclean: true });
-  await recover(lone.deps);
-  assert.equal(lone.woke.length, 0);
 });
 
 test("the flag is on unless it is exactly false; a torn trace line is skipped; an atomic write leaves the whole file", () => {
