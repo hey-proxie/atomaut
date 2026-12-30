@@ -7,7 +7,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { EXIT, runArmPr } from "../../pulls/arm-pr-program.ts";
 import { refusalBeforeArming } from "../../pulls/auto-arm-sweep-program.ts";
-import { ejectionVerdict } from "../../pulls/pr-armed-state.ts";
+import { ejectionVerdict } from "../../pulls/pr-state/pr-armed-state.ts";
 import type { EjectionCase } from "./arm-refuses-an-ejected-pr.types.ts";
 
 const REPO = "a11ign/a11ign";

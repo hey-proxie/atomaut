@@ -1,5 +1,5 @@
 import type { RawWaitRow } from "../holds/wait-condition.types.ts";
-import type { PullRequestRef } from "../pulls/pr-hold-state.ts";
+import type { PullRequestRef } from "../pulls/pr-state/pr-hold-state.ts";
 import type { HeldPr, RowTarget } from "./host-reads.types.ts";
 
 /** A target row with the key its refusals name it by. */

@@ -1,4 +1,4 @@
-import type { QueueEjection } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { QueueEjection } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** The pull request an arming check asks about: its number, its repository, and the caller's own executor for the read, if it has one. */
 export type ArmedAsk = { number: string | number; repo: string; run?: (ghArguments: string[]) => string };

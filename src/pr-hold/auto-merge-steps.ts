@@ -3,7 +3,7 @@
  * turning it off when a take holds the PR, each read back from the API rather than trusted to the write's exit code.
  */
 import { rows } from "../plugins/rows.ts";
-import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
+import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-state/pr-hold-state.ts";
 import type { AutoMergeAfterDisarm, DisarmVerdict } from "./auto-merge-steps.types.ts";
 import { EXIT } from "./command-line.ts";
 import { aimedIfKeyed, hostRun, mention, readAutoMerge } from "./host-reads.ts";

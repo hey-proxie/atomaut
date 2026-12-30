@@ -50,7 +50,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
-import { armabilityOf, disarmVerdict, HOLD_PREFIX, holdersOf } from "../../pulls/pr-hold-state.ts";
+import { armabilityOf, disarmVerdict, HOLD_PREFIX, holdersOf } from "../../pulls/pr-state/pr-hold-state.ts";
 
 /** A head sha that matches its branch tip -- the clean #294 case, so these tests isolate the hold. */
 const HEAD = "1c81c2076c750203a1b49b152736e1fa57269b68";

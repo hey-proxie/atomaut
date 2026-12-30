@@ -10,7 +10,7 @@ import type { Unreadable } from "../lib/unreadable.types.ts";
 import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { HOLD_PREFIX, holdersOf } from "../pulls/pr-hold-state.ts";
+import { HOLD_PREFIX, holdersOf } from "../pulls/pr-state/pr-hold-state.ts";
 import { type TestsFirstFacts, testsFirstReadsOf } from "../ticket-port/tests-first-reads.ts";
 import { approvalHeadReasons } from "./approval-head-rule.ts";
 import { headTipMismatchReason } from "./head-tip-rule.ts";

@@ -6,7 +6,7 @@
  * @module
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host-pull-feedback.types.ts";
-import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
+import { HOLD_OWN_JOBS } from "../../pulls/pr-state/red-pr.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

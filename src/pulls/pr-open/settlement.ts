@@ -4,7 +4,7 @@ import { defaultGit, diffBaseOf } from "../../pr-open/git-and-row-reads.ts";
 import { flagAfter, messageOf } from "../../pr-open/invocation-arguments.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { Invocation, PullStateReader, Seams, Settlement } from "../pr-open.types.ts";
-import { isSettledPull } from "../settled-pull.ts";
+import { isSettledPull } from "../pr-state/settled-pull.ts";
 
 /**
  * Whether the pull request an `edit` names is merged or closed, read once (HEY-543). After its tree check, so the selector is its number. A `create` has no pull request yet, and with no `pullState` it is taken for open.

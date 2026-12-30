@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakePull } from "../plugins/fakes/pulls/code-host-pulls.ts";
-import { prLabels } from "./pr-hold.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
+import { prLabels } from "../pr-hold.ts";
 import type { HostState } from "./pr-hold-labels.types.ts";
 
 const hostState: HostState = { host: createFakeCodeHost() };

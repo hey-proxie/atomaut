@@ -10,7 +10,7 @@
  *
  * NOT A RUNG: the body's prose. #134's body names the row in a sentence after `Closes: none`, and a sentence is not a field.
  */
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import type { Claim, OwnablePr } from "./pr-ownership.types.ts";
 
 /** The rungs, in the order they are tried; `ownsPr` returns the first that matched. */

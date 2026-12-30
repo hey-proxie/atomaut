@@ -1,5 +1,5 @@
 import type { RowsMergeGuardReads } from "../../plugins/contracts/code-host-rows/merge-guard-reads.types.ts";
-import type { PrLabel } from "../../pulls/red-pr.types.ts";
+import type { PrLabel } from "../../pulls/pr-state/red-pr.types.ts";
 /** Where a referenced item lives: its repository (`null` for the home one) and its number. */
 export type WaitRefLocation = { repo: string | null; number: number; };
 

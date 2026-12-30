@@ -1,10 +1,10 @@
 // @ts-check
-import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import type { RefFact } from "../holds/wait-condition.types.ts";
-import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
+import type { RefFact } from "../../holds/wait-condition.types.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import type { HoldTarget, OpenPullRequestsGiven } from "./pr-hold-state.types.ts";
-export { armabilityOf, armVerdict, disarmVerdict, REARM_LABEL } from "../auto-arm/arm-verdicts.ts";
-export { HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
+export { armabilityOf, armVerdict, disarmVerdict, REARM_LABEL } from "../../auto-arm/arm-verdicts.ts";
+export { HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 export type { HoldTarget, PullRequestRef } from "./pr-hold-state.types.ts";
 
 /** A held test file imports these two types from this module; they stay here until that file is rewritten. */

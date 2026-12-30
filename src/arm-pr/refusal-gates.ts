@@ -1,7 +1,7 @@
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
-import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
+import { ejectionVerdict } from "../pulls/pr-state/pr-armed-state.ts";
 import { announceBlocked } from "./announce.ts";
 import { blockerVerdict } from "./blocker-verdict.ts";
 import { disarmRedLeg } from "./disarm.ts";

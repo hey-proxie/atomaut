@@ -1,5 +1,5 @@
-import type { Wait } from "../holds/wait-condition.ts";
-import type { RefFact } from "../holds/wait-condition.types.ts";
+import type { Wait } from "../../holds/wait-condition.ts";
+import type { RefFact } from "../../holds/wait-condition.types.ts";
 
 /** A pull request that closes the target: `repo` is `owner/repo`. */
 export type PullRequestRef = { number: number, repo: string };

@@ -2,8 +2,8 @@
 /**
  * The one decider of whether a pull request is red. It is a leaf: it reads the newest checks and the hold labels, and nothing that reads it.
  */
-import { newestPerName } from "../ci/newest-check-run.ts";
-import { holdersOf } from "../holds/hold-label.ts";
+import { newestPerName } from "../../ci/newest-check-run.ts";
+import { holdersOf } from "../../holds/hold-label.ts";
 import type { BrokenChecksOptions, CheckedPr, LabelledPr, PrCheck, RedCheck, RollupPr } from "./red-pr.types.ts";
 
 /** The conclusions that make a check red. A check still running, skipped or neutral is not red. */

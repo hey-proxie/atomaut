@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 import { snapshotDirectoryFor } from "../board-snapshot/on-disk/snapshot-directory.ts";
 import { stateEntryPath } from "../host/host-config.ts";
-import { readPrList } from "../pulls/pr-list-memory.ts";
+import { readPrList } from "../pulls/pr-state/pr-list-memory.ts";
 import type { CaughtError, DirectoryOption, KeptReadsFile, MainOptions, NumberAndTitle, OkReadShape, OpenStoreOptions, PathAndRepository, PathRepositoryAndTime, PrintReadOptions, ReadStoreOptions, SnapshotRead, StoredRow, StoredRowFields } from "./gate-snapshot-read.types.ts";
 
 /** The directory of the state the gate kept its reads in. */

@@ -133,7 +133,7 @@ jobs:
           # How long the stack merge is followed before the job stops watching: the board sees the queue seat or the merge on its next read.
           POLL_SECONDS: "5"
           POLL_ATTEMPTS: "12"
-          # MIRRORS `HOLD_PREFIX` in src/pulls/pr-hold-state.ts; `auto-arm-workflow-honours-hold.test.ts` fails if the two drift.
+          # MIRRORS `HOLD_PREFIX` in src/pulls/pr-state/pr-hold-state.ts; `auto-arm-workflow-honours-hold.test.ts` fails if the two drift.
           HOLD_PREFIX: "hold:"
           # THE BOARD'S OWN ACCOUNTS (HEY-305): the App slugs of this repository's board. A draft or a dequeue by any other actor is a person's hold. This job has no host declaration to read them from.
           BOARD_ACCOUNTS: "atomaut-scheduler atomaut-workers atomaut-managers atomaut-reviewer"

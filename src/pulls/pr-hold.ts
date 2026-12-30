@@ -65,7 +65,7 @@ import { releaseHold } from "../pr-hold/release-hold.ts";
 import { takeHold } from "../pr-hold/take-hold.ts";
 import { idleTargetRefusal } from "../pr-hold/target-refusals.ts";
 import type { UntilFlag } from "./pr-hold.types.ts";
-import { HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
+import { HOLD_PREFIX, holdersOf } from "./pr-state/pr-hold-state.ts";
 
 export { holdRepository } from "../pr-hold/command-line.ts";
 export { prLabels } from "../pr-hold/host-reads.ts";

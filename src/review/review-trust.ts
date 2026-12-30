@@ -20,7 +20,7 @@ import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.
 import type { HostConfig } from "../host/host-config.types.ts";
 import { isUnreadable, readOrNull } from "../lib/unreadable.ts";
 import type { Unreadable } from "../lib/unreadable.types.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../pulls/pr-state/dependency-bot-login.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
 import type { DeclaredIdentities, DeclaredIdentitiesOptions, TrustedPullRequest, WorkersAppLoginOptions } from "./review-trust.types.ts";
 export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";

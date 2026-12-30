@@ -6,8 +6,8 @@ import { test } from "node:test";
 
 import { parseWaits } from "../../holds/wait-condition.ts";
 import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
-import type { HoldTarget, PullRequestRef } from "../../pulls/pr-hold-state.ts";
-import { holdTargetIdleReason } from "../../pulls/pr-hold-state.ts";
+import type { HoldTarget, PullRequestRef } from "../../pulls/pr-state/pr-hold-state.ts";
+import { holdTargetIdleReason } from "../../pulls/pr-state/pr-hold-state.ts";
 import { WAIT_MARKER } from "../../wait-condition/declared-waits.ts";
 import type { TargetRow } from "./pr-hold-idle-target.types.ts";
 

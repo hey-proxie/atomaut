@@ -15,9 +15,9 @@ import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
 import { outsideArmOn } from "./arm-pr-program.ts";
 import type { ArmAndReportInput, ArmFailureDependencies, ArmFailureInput, ArmFailureVerdict, CandidateNode, ClearRefusal, ReadFactsInput, ReportArmFailureInput, ReportConfirmationInput, SkipForkHeadInput, SweepCandidateInput, SweepCandidatesInput, SweepReadDependencies } from "./auto-arm-sweep.types.ts";
-import { armedFromApi } from "./pr-armed-state.ts";
+import { armedFromApi } from "./pr-state/pr-armed-state.ts";
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
-export { armedFromApi } from "./pr-armed-state.ts";
+export { armedFromApi } from "./pr-state/pr-armed-state.ts";
 
 const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
 

@@ -1,4 +1,4 @@
-import type { CheckRunEntry } from "../ci/newest-check-run.types.ts";
+import type { CheckRunEntry } from "../../ci/newest-check-run.types.ts";
 
 /** A label as `gh --json labels` gives it (an object), or as the gate's fixtures give it (its name). */
 export type PrLabel = string | { name?: string };
