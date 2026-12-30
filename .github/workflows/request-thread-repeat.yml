@@ -25,7 +25,7 @@ on:
       - src/ticket-mode/board-thread.ts
       - src/ticket-mode/thread-messages.ts
       - src/ticket-mode/read-routes.ts
-      - src/ticket-mode/health-route.ts
+      - src/ticket-mode/instance-health/health-route.ts
       - .github/workflows/request-thread-repeat.yml
 
 permissions:

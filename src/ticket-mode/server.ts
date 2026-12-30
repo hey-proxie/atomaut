@@ -10,7 +10,7 @@ import { declaredRepositories } from "./change-hints/declared.ts";
 import { sourceBook } from "./change-hints/source-book.ts";
 import type { SourceBook } from "./change-hints/source-book.types.ts";
 import { startChangeHints } from "./change-hints/start.ts";
-import { startHealth } from "./health-route.ts";
+import { startHealth } from "./instance-health/health-route.ts";
 import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
 import { log } from "./pool/pool-state.ts";
 import { startOutageLines } from "./repeated-reads/board-reads.ts";
