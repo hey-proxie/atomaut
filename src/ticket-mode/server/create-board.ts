@@ -19,7 +19,7 @@ import { unwatched } from "../accepted-writes/scope.ts";
 import { keepingAutoAnswers } from "../auto-answers/record.ts";
 import { findingKeys } from "../board-filing/descent/chains.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import { hasPlan } from "../board-view/view-types-and-filters.ts";
+import { hasPlan } from "../board-view/view-types-and-filters/pick-filters.ts";
 import { hostFilePath } from "../jobserver/ticket-state-directory.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
 import { pluginsApi } from "../plugin-settings/plugins-api.ts";

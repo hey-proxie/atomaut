@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import { recall, remember, toggled } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { recall, remember, toggled } from "../../../src/ticket-mode/board-view/view-types-and-filters/remembered.ts";
 import { browserStorage } from "../shell/storage.ts";
 import type { Remembered } from "./use-remembered.types.ts";
 

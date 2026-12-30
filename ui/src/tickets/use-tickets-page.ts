@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { planChoiceOf, prioritiesOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import { planChoiceOf, prioritiesOf } from "../../../src/ticket-mode/board-view/view-types-and-filters/pick-filters.ts";
 import { isShowingOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { clearedRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { TicketView } from "../api/types.ts";

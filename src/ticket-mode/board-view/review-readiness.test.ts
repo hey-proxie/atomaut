@@ -11,7 +11,8 @@ import { runActions } from "./pull-status-and-notes/run-actions.ts";
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
 import { GREEN_HEAD, read, run, TICKETS } from "./view-entries-fixture.ts";
-import { isSelectable, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
+import { type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
+import { isSelectable } from "./view-types-and-filters/ticket-tree.ts";
 
 const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 

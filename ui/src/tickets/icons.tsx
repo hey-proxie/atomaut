@@ -1,4 +1,4 @@
-import { PRIORITY_NAMES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { PRIORITY_NAMES } from "../../../src/ticket-mode/board-view/view-types-and-filters/pick-filters.ts";
 import type { FoldChevronProps, NoPlanMarkProps, PriorityMarkProps, StatusIconProps } from "./icons.types.ts";
 
 export function SearchIcon() {
