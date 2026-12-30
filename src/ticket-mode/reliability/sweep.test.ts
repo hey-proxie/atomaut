@@ -8,7 +8,7 @@ import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
+import { TOOL_REPOSITORY, toolRelease } from "../after-merge/due/tool-release-fixture.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { loadMissing, missingTicketsPath, saveMissing } from "../missing-tickets/record.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";

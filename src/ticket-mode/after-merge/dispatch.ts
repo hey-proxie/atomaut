@@ -3,10 +3,10 @@ import { escalationItem } from "../decisions/escalation.ts";
 import type { EscalationItem } from "../decisions/escalation.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { CheckChange } from "./dispatch.types.ts";
+import { isParked } from "./due/park.ts";
 import { openWatchOf } from "./observe/event-checks.ts";
 import { isWindowed, windowEnd } from "./observe/watch-model.ts";
 import type { Watch } from "./observe/watch-model.types.ts";
-import { isParked } from "./park.ts";
 
 /** How long an open check waits on its runner before it is marked overdue or handed on. */
 export const OVERDUE_MS = 7 * 24 * 60 * 60 * 1000;

@@ -11,13 +11,13 @@ import type { PlannedCheck } from "./checks.types.ts";
 import { unpostedChecks } from "./checks/posting.ts";
 import { listedIds, pruneChecks, seedChecks, ticketsToSeed } from "./checks/seeding.ts";
 import { markOverdue, markShownToPerson } from "./dispatch.ts";
-import { refreshJournalHosts } from "./journal-runners.ts";
+import { dueByEvent } from "./due/wait-event.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "./store.ts";
 import { postCloses } from "./sweep/close-posts.ts";
 import { sweepReadings } from "./sweep/install-readings.ts";
 import { closeWhatTheBoardSaw } from "./sweep/observed.ts";
-import { dueByEvent } from "./wait-event.ts";
+import { refreshJournalHosts } from "./verify/journal-runners.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's

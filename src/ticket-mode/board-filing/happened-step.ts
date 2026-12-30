@@ -3,10 +3,10 @@
  * Whether the step a finding asks for has happened since (HEY-265): "after #2561 merges, install it" is no work once the installed release holds #2561. ONLY PROOF DROPS A FINDING. Whatever cannot be read is unknown, and the finding is
  * kept: filing a finished step costs one needless ticket, and dropping an unfinished one loses it.
  *
- * `isInstalled` (`../after-merge/installed.ts`) is not proof here: it answers true for a ticket with no known merges, and an hour after a merge into any other repository. This asks for the pull request's own ticket in the run log, and
+ * `isInstalled` (`../after-merge/due/installed.ts`) is not proof here: it answers true for a ticket with no known merges, and an hour after a merge into any other repository. This asks for the pull request's own ticket in the run log, and
  * for that ticket's change in this tool's installed release.
  */
-import { hasAcceptanceFile, mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
+import { hasAcceptanceFile, mergesIn, ownRepositoryOf } from "../after-merge/due/installed.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import type { Finding, Step } from "./found.types.ts";

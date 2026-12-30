@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { mergesIn } from "../after-merge/installed.ts";
+import { mergesIn } from "../after-merge/due/installed.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { GONE, postOnTicket } from "../missing-tickets/post.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of `GET /api/doctor`: what the doctor answers, and the run that answers it. */
-import type { hostDoctorLines } from "../after-merge/host-doctor.ts";
+import type { hostDoctorLines } from "../after-merge/observe/host-doctor.ts";
 import type { DoctorLine } from "../after-merge/observe/watch-model.types.ts";
 
 /** What the doctor answers: its lines, or why it has none. */

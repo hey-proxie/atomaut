@@ -13,11 +13,11 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
 import { closeCheck } from "./checks.ts";
 import { OVERDUE_MS } from "./dispatch.ts";
+import { TOOL_REPOSITORY, toolRelease } from "./due/tool-release-fixture.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section/format.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import type { CommentSource, Entries, PostedComment, RunLogHolder, WorkStep } from "./sweep.test.types.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
-import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
 
 /**

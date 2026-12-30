@@ -1,19 +1,19 @@
 // @ts-check
 
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { isToBeAdopted } from "../after-merge/adopted.ts";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
 import { isUnmigrated } from "../after-merge/checks/standing.ts";
-import { evidencePlaces } from "../after-merge/evidence-places.ts";
-import { checkRunnersOf } from "../after-merge/journal-runners.ts";
-import { closeSpentRouted, routeWithTry } from "../after-merge/spent-tries.ts";
+import { isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/due/window.ts";
+import { isToBeAdopted } from "../after-merge/observe/adopted.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
 import { verifierRequest } from "../after-merge/verify.ts";
 import { isWaitingOnCapability, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify/check-runs.ts";
+import { evidencePlaces } from "../after-merge/verify/evidence-places.ts";
+import { checkRunnersOf } from "../after-merge/verify/journal-runners.ts";
 import { giveToAgent, unmigratedChecks } from "../after-merge/verify/migration-apply.ts";
 import { migrationBriefSections, migrationRequest } from "../after-merge/verify/migration-brief.ts";
+import { closeSpentRouted, routeWithTry } from "../after-merge/verify/spent-tries.ts";
 import { verifierBriefSections } from "../after-merge/verify/verifier-brief.ts";
-import { isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
 import { openWorkTitles } from "../after-merge/work.ts";
 import { hereRunBrief } from "../check-here/brief.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

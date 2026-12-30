@@ -9,8 +9,8 @@ import { messageOf } from "../../pool/pool-state.ts";
 import { readAnswered, readMissed, readsOf } from "../../repeated-reads/board-reads.ts";
 import type { ChecksFile } from "../checks.ts";
 import { watchedCiHistories, watchedStackMerges } from "../observe/event-checks.ts";
+import { stackSettlesSaid } from "../observe/stack-settles-read.ts";
 import type { Sighting } from "../observe/watch-model.types.ts";
-import { stackSettlesSaid } from "../stack-settles-read.ts";
 import type { CiWatch, Installed, ReadRun, RememberCiRunRequest } from "../sweep.types.ts";
 import { memoryOf } from "./memory.ts";
 

@@ -6,7 +6,7 @@ import { TOOL_ROOT } from "../../install/paths.ts";
 import { mirrorPath, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { isReleaseTag } from "../../lib/versions/release-tag.ts";
-import { hasAcceptanceFile as holdsChange } from "../after-merge/acceptance-file.ts";
+import { hasAcceptanceFile as holdsChange } from "../after-merge/due/acceptance-file.ts";
 import type { CommitsHeld, ExecFailure, FixMerge, FixRunning, FixSeams, Git, MergeSeams, PullRequestAddress, UnknownReason, Version } from "./running.types.ts";
 
 const GIT_TIMEOUT_MS = 10_000;

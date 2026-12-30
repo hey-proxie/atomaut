@@ -5,19 +5,19 @@
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { toolPinOf } from "../../pool-prepare/pool-pin.ts";
 import { readsOf } from "../../repeated-reads/board-reads.ts";
-import { routeParked } from "../capability.ts";
-import type { CheckRunner } from "../capability.types.ts";
 import type { CheckRecord, ChecksFile } from "../checks.ts";
 import { handOverdueToAgent } from "../dispatch.ts";
-import { heldBySweep, isInstalled, mergesIn, otherRepositoryOf, ownRepositoryOf } from "../installed.ts";
-import type { InstalledReads, Merge } from "../installed.types.ts";
-import { checkRunnersOf } from "../journal-runners.ts";
+import { heldBySweep, isInstalled, mergesIn, otherRepositoryOf, ownRepositoryOf } from "../due/installed.ts";
+import type { InstalledReads, Merge } from "../due/installed.types.ts";
+import { releaseReading } from "../due/release-reading.ts";
+import type { Released } from "../due/release-reading.types.ts";
+import { awaitedReleases, mergeAmong } from "../due/wait-event.ts";
+import type { EventFacts } from "../due/wait-event.types.ts";
 import { isWindowed } from "../observe/watch-model.ts";
-import { releaseReading } from "../release-reading.ts";
-import type { Released } from "../release-reading.types.ts";
 import type { Installed, ReleaseWaits, SweepReadings } from "../sweep.types.ts";
-import { awaitedReleases, mergeAmong } from "../wait-event.ts";
-import type { EventFacts } from "../wait-event.types.ts";
+import { routeParked } from "../verify/capability.ts";
+import type { CheckRunner } from "../verify/capability.types.ts";
+import { checkRunnersOf } from "../verify/journal-runners.ts";
 import { memoryOf } from "./memory.ts";
 
 /**
