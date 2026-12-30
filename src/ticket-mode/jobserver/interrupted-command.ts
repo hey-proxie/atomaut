@@ -26,9 +26,11 @@ const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** Run `argv` on this process's terminal with `environment`, ending all it started when this process is interrupted, as `how` says; 128 + n for one ended by signal n. */
 export function runInterruptibly(argv: readonly string[], environment: NodeJS.ProcessEnv, how: Interruptible): Promise<number> {
   const [file = "", ...commandArguments] = argv;
+  // BEFORE THE COMMAND STARTS: a signal in between would end this process and leave the command running. The handler runs only on a later turn, when `interrupt` is there.
+  const stopSignals = onSignals((signal) => interrupt.begin(signal));
   const child = spawn(file, commandArguments, { stdio: "inherit", env: environment });
   const interrupt = new Interrupt(child, environment, how.graceMs ?? GRACE_MS);
-  const stopListening = listen(interrupt, how.output);
+  const stopListening = alsoOnLost(interrupt, how.output, stopSignals);
   return settled(interrupt, how, { code: codeOf(child, file), stopListening });
 }
 
@@ -47,14 +49,20 @@ const codeOf = (child: ChildProcess, file: string): Promise<number> => new Promi
   child.on("close", (code, signal) => done(exitCodeOf(code, signal)));
 });
 
-/** Begin `interrupt` on each signal that would end this process, and when `output` is lost, until the answer is called. */
-function listen(interrupt: Interrupt, output: Output): Act {
-  const signalled = (signal: NodeJS.Signals): void => interrupt.begin(signal);
+/** Hand each signal that would end this process to `signalled` instead, until the answer is called. */
+function onSignals(signalled: NodeJS.SignalsListener): Act {
   for (const signal of FORWARDED) process.on(signal, signalled);
+  return () => {
+    for (const signal of FORWARDED) process.off(signal, signalled);
+  };
+}
+
+/** Begin `interrupt` when `output` is lost too, until the answer is called, which also calls `stopSignals`. */
+function alsoOnLost(interrupt: Interrupt, output: Output, stopSignals: Act): Act {
   output.whenLost(() => interrupt.begin("SIGINT", LOST_OUTPUT_EXIT));
   return () => {
     output.whenLost(NOTHING);
-    for (const signal of FORWARDED) process.off(signal, signalled);
+    stopSignals();
   };
 }
 

@@ -35,6 +35,8 @@ wait
 
 /** Long enough for the output's readers to be looked for twice. */
 const LOOKS_MS = 1200;
+/** Under the grace of 5 s, with room for a signal the slow-core check sends a second late. */
+const BEFORE_THE_GRACE_IS_OVER_MS = 4000;
 
 const scratch = temporaryDirectoryForFile("interrupted-");
 const fresh = freshIn(scratch);
@@ -216,7 +218,7 @@ test("what ends at once is not waited for: the lease is back well before the gra
   const interruptedAt = Date.now();
   child.kill("SIGINT");
   assert.equal(await exit, 3);
-  assert.ok(Date.now() - interruptedAt < 2000, `took ${Date.now() - interruptedAt} ms`);
+  assert.ok(Date.now() - interruptedAt < BEFORE_THE_GRACE_IS_OVER_MS, `took ${Date.now() - interruptedAt} ms`);
 });
 
 test("lost output answers 130 whatever status the command ends with", SKIP, async () => {
@@ -238,5 +240,5 @@ test("a process that has ended and is not reaped is not waited for", SKIP, async
   const interruptedAt = Date.now();
   child.kill("SIGINT");
   await exit;
-  assert.ok(Date.now() - interruptedAt < 2000, `took ${Date.now() - interruptedAt} ms`);
+  assert.ok(Date.now() - interruptedAt < BEFORE_THE_GRACE_IS_OVER_MS, `took ${Date.now() - interruptedAt} ms`);
 });

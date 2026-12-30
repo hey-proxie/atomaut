@@ -1,4 +1,4 @@
-/** HEY-610: a command of `budget run` that cannot be started. */
+/** HEY-610: how a command of `budget run` is started: one that cannot be, and that no signal finds this process deaf to it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -29,4 +29,18 @@ test("a command that does not start answers 127 and is named", async () => {
   const { code, said } = await ran(["/no/such-program"]);
   assert.equal(code, 127);
   assert.match(said, /budget: \/no\/such-program did not start: /);
+});
+
+test("the signals are listened for before the command starts, so none that follows it finds this process deaf", async () => {
+  const before = process.listenerCount("SIGINT");
+  let atStart = before;
+  const environment = {
+    get READ_AS_THE_COMMAND_STARTS() {
+      atStart = process.listenerCount("SIGINT");
+      return "";
+    },
+  };
+  assert.equal(await runInterruptibly(["true"], environment, { output: UNWATCHED }), 0);
+  assert.equal(atStart, before + 1);
+  assert.equal(process.listenerCount("SIGINT"), before);
 });
