@@ -5,7 +5,7 @@ import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import { filesReaching } from "./import-graph.ts";
-import type { Declarations, Fallback, LintScope, Origin, Place, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
+import type { Declarations, Fallback, ImporterMap, LintScope, Origin, Place, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
 import { listedPlaces } from "./repository-listings.ts";
 import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
@@ -195,20 +195,6 @@ const isCovered = (path: string, { dir, open }: Place): boolean => {
 };
 
 /**
- * `TREE_READER_MODULES` and their wrappers: each non-test module under `src/packaging/` that imports one of them, or another wrapper, at any depth.
- * A wrapper elsewhere is not followed (`closure-scope-reading.ts` alone leads to hundreds of tests), and `check-changed-tree-wrappers.test.ts` refuses one nobody has judged.
- * @param importers the import graph of the tree
- */
-export function treeReadingModules(importers: ImporterMap): string[] {
-  const modules = new Set<string>(TREE_READER_MODULES);
-  // A set's iteration reaches what is added during it, and adds each module once, so an import cycle ends.
-  for (const module of modules) {
-    for (const importer of importers.get(module) ?? []) if (importer.startsWith(WRAPPER_FOLDER) && !TEST_MODULE.test(importer)) modules.add(importer);
-  }
-  return [...modules];
-}
-
-/**
  * The `testFiles` of `readers` that read the tree rather than import what they judge, with why: those that import a tree-walking helper or a wrapper of one, found in `importers` (every transitive
  * importer is most of the suite), and those of `sources` that read it themselves, where `treeContent` changed. A change that `touched` a file loaded at run time takes the wider rule.
  */
@@ -224,7 +210,26 @@ function treeReaders({ testFiles, importers, sources, touched, treeContent }: Re
   return testFiles.flatMap((file) => whyRead(file, reachOf(file), treeContent));
 }
 
-/** What the test `source` reads: by the `wide` rule when it applies, else its own reading, and what the helper it `usesHelper` reads. `sourceAt` reads the files it imports from. */
+/**
+ * `TREE_READER_MODULES` and their wrappers: each non-test module under `src/packaging/` that imports one of them, or another wrapper, at any depth.
+ * A wrapper elsewhere is not followed (`closure-scope-reading.ts` alone leads to hundreds of tests), and `check-changed-tree-wrappers.test.ts` refuses one nobody has judged.
+ * @param importers the import graph of the tree
+ */
+export function treeReadingModules(importers: ImporterMap): string[] {
+  const listed = new Set<string>(TREE_READER_MODULES);
+  return [...withWrappers(listed, listed, importers)];
+}
+
+/** `known`, with every wrapper in `importers` of the modules `found` last. Only a module not yet known is walked from, so an import cycle ends. */
+function withWrappers(known: ReadonlySet<string>, found: ReadonlySet<string>, importers: ImporterMap): ReadonlySet<string> {
+  const next = new Set([...found].flatMap((module) => wrappersOf(module, importers))).difference(known);
+  return next.size === 0 ? known : withWrappers(known.union(next), next, importers);
+}
+
+const wrappersOf = (module: string, importers: ImporterMap): string[] =>
+  (importers.get(module) ?? []).filter((importer) => importer.startsWith(WRAPPER_FOLDER) && !TEST_MODULE.test(importer));
+
+/** What the test `source` reads: by the `wide` rule when it applies, else its own reading, and what the helper it `usesHelper` reads, one of `readingModules`. `sourceAt` reads the files it imports from. */
 function testReach(source: SourceText, { wide, usesHelper, readingModules, sourceAt }: TestReachInput): TreeReach {
   const own = wide && source.text.includes("readdirSync(") ? "tree" : treeReachOf(source, sourceAt);
   return usesHelper ? helperReach(source, own, readingModules) : own;
@@ -240,7 +245,7 @@ function whyRead(file: string, reach: TreeReach, treeContent: readonly string[])
   return [];
 }
 
-/** A helper reads the whole tree, unless it is one whose reads the calls of `source` name, which then add to its `own` reading. */
+/** A helper, one of `readingModules`, reads the whole tree, unless it is one whose reads the calls of `source` name, which then add to its `own` reading. */
 function helperReach(source: SourceText, own: TreeReach, readingModules: readonly string[]): TreeReach {
   const named = moduleSourcePlaces(source, readingModules);
   return named === null || own === "tree" ? "tree" : [...named, ...own];

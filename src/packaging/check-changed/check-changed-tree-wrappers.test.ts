@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildImporterMap, loadSources } from "../../../scripts/rstest/import-graph.ts";
 import type { ImporterMap } from "../../../scripts/rstest/index.types.ts";
-import { selectTests, suiteTestFiles, treeReadingModules } from "../../../scripts/rstest/select-tests.ts";
+import { selectTests, suiteTestFiles, type TestSelection, treeReadingModules } from "../../../scripts/rstest/select-tests.ts";
 import { writeTree } from "./check-changed-checkout.test.support.ts";
 import type { Tree } from "./check-changed-checkout.test.support.types.ts";
 
@@ -22,11 +22,22 @@ const JUDGED_OUTSIDE: ReadonlyMap<string, string> = new Map([
   ["src/acceptance-commands/command-classes-and-declarations/closure-scope-reading.ts", "product code that follows the imports of the files it is given; following it selects hundreds of tests"],
 ]);
 
-/** The modules that wrap a tree-reading module where the selection does not follow them, and that nobody has judged. */
+/** The modules of `importers` that wrap a tree-reading module where the selection does not follow them, and that nobody has judged. */
 function unjudgedWrappers(importers: ImporterMap): string[] {
   const reading = new Set(treeReadingModules(importers));
   const found = [...reading].flatMap((module) => importers.get(module) ?? []).filter((path) => !TEST_FILE.test(path) && !reading.has(path) && !JUDGED_OUTSIDE.has(path));
   return [...new Set(found)];
+}
+
+const modulesUnder = (directory: string): string[] => readdirSync(join(ROOT, directory), { recursive: true, encoding: "utf8" }).map((name) => `${directory}/${name}`);
+const repositoryModules = ["src", "plugins", "scripts"].flatMap(modulesUnder).filter((path) => MODULE_FILE.test(path) && !path.includes("node_modules/"));
+const REPOSITORY = graphOf(ROOT, repositoryModules);
+
+/** The tests selected over the tree of `files` when a new script is added. */
+function selectedForNewFile(files: Tree): string[] {
+  const root = writeTree(files);
+  const graph = graphOf(root, Object.keys(files));
+  return selectedFiles(selectTests({ changed: ["scripts/new.ts"], ...graph }));
 }
 
 function graphOf(root: string, paths: readonly string[]) {
@@ -34,15 +45,8 @@ function graphOf(root: string, paths: readonly string[]) {
   return { importers: buildImporterMap(root, sources), sources, testFiles: suiteTestFiles(paths) };
 }
 
-const repositoryModules = ["src", "plugins", "scripts"]
-  .flatMap((dir) => readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" }).map((name) => `${dir}/${name}`))
-  .filter((path) => MODULE_FILE.test(path) && !path.includes("node_modules/"));
-const REPOSITORY = graphOf(ROOT, repositoryModules);
-
-/** The tests selected over the tree of `files` when a new script is added. */
-function selectedForNewFile(files: Tree): string[] {
-  const root = writeTree(files);
-  const selection = selectTests({ changed: ["scripts/new.ts"], ...graphOf(root, Object.keys(files)) });
+/** The test files of `selection`, which must not be a fallback. */
+function selectedFiles(selection: TestSelection): string[] {
   assert.equal(selection.kind, "selected");
   return selection.kind === "selected" ? selection.tests.map((entry) => entry.file) : [];
 }
@@ -53,8 +57,7 @@ const WRAPPED: Tree = { [HELPER]: "export const read = 1;\n", "src/packaging/cen
 
 test("a new test file selects the git-spawn census and the gh call ratchet (HEY-604)", () => {
   const selection = selectTests({ changed: ["src/packaging/brand-new.test.ts"], ...REPOSITORY });
-  assert.equal(selection.kind, "selected");
-  const selected = new Set(selection.kind === "selected" ? selection.tests.map((entry) => entry.file) : []);
+  const selected = new Set(selectedFiles(selection));
   for (const file of ["src/packaging/git-spawn/git-spawn-classification.test.ts", "src/packaging/gh-calls/gh-call-ratchet.test.ts"]) assert.ok(selected.has(file), file);
 });
 
@@ -119,5 +122,6 @@ test("a new wrapper outside `src/packaging/` is named, and one inside it and a t
     "src/lib/elsewhere.ts": imports("../packaging/census.ts"),
     "src/lib/elsewhere.test.ts": imports("../packaging/census.ts"),
   };
-  assert.deepEqual(unjudgedWrappers(graphOf(writeTree(files), Object.keys(files)).importers), ["src/lib/elsewhere.ts"]);
+  const { importers } = graphOf(writeTree(files), Object.keys(files));
+  assert.deepEqual(unjudgedWrappers(importers), ["src/lib/elsewhere.ts"]);
 });
