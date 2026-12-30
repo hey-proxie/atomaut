@@ -14,7 +14,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import type { QueueView } from "../queue-view/queue-view.ts";
 import type { QueueEntryView } from "../queue-view/queue-view.types.ts";
-import type { ConfigView } from "../read-routes.ts";
+import type { ConfigView } from "../read-routes/page-reads.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { board, KEY, planningBoard, ticket } from "./board-fixture.ts";

@@ -2,7 +2,7 @@
  * The routes of `check_here` (HEY-580). The start sits under `/api/queue/<from>/`, which the ticket hook refuses to every run (`BOARD_ROUTE_REFUSAL`): only a person's session asks a board to run a check.
  */
 // @ts-check
-import { VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
+import { VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify/check-runs.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import type { Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter, writerOf } from "../queue-store/queue.ts";

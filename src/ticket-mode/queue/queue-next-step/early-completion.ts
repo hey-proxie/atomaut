@@ -1,8 +1,9 @@
 // @ts-check
 /** A ticket the tracker completed while its work was partial: the board puts it back, says so, and records what a person decided instead. */
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { afterDeclaredMerge, mergedPartOf, stepNamed } from "../../board-view/plan-steps.ts";
 import type { MergedStep } from "../../board-view/plan-steps.types.ts";
+import { afterDeclaredMerge, mergedPartOf } from "../../board-view/plan-steps/after-merge.ts";
+import { stepNamed } from "../../board-view/plan-steps/declaration.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { isCompletedEarly, settledByPulls } from "../../board-view/pull-settled.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";

@@ -9,31 +9,14 @@ import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
-import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf } from "./plan-steps.ts";
-import type { PlanStep } from "./plan-steps.types.ts";
+import { currentStepOf } from "./plan-steps.ts";
+import { remainingStepOf } from "./plan-steps/after-merge.ts";
+import { partOfStepOf } from "./plan-steps/declaration.ts";
 import { reasonOf } from "./run-reason.ts";
+import { record, step } from "./step-parts.test.support.ts";
 
 const PART_URL = "https://github.com/a11ign/a/pull/15";
 const LATER = "https://github.com/a11ign/a/pull/203";
-const record = (to: number): PlanStep[] => Array.from({ length: to }, (_, i) => ({ step: i + 1, of: 4 }));
-const step = (at: number, of = 4): PlanStep => ({ step: at, of });
-const after = (partial: string, part: PlanStep | undefined, to: number) => afterDeclaredMerge({ partial, part }, record(to), 4);
-
-test("HEY-353: a part of the step after the last recorded one is queued again", () => {
-  assert.deepEqual(after("step 3 of 4", step(4), 3), { again: step(4) });
-  assert.deepEqual(after("step 0 of 4", step(1), 0), { again: step(1) });
-  assert.deepEqual(after("the docs are left", step(2), 1), { again: step(2) });
-});
-
-test("HEY-353: every other part is answered as if it named none", () => {
-  const rows: readonly [string, PlanStep | undefined, number][] = [
-    ["step 3 of 4", undefined, 3], ["step 3 of 4", step(3), 3], ["step 3 of 4", step(2), 3], ["step 3 of 5", step(5, 5), 3],
-    ["step 4 of 4", step(4), 3], ["step 3 of 2", step(4), 3], ["step 3 of 4", step(4), 0], ["pass 1 of step 4 (repeats)", step(4), 3],
-  ];
-  for (const [partial, part, to] of rows) assert.deepEqual(after(partial, part, to), after(partial, undefined, to), `${partial}, part ${part?.step}, record ${to}`);
-  assert.deepEqual(after("step 3 of 4", step(4), 0), { next: step(4) });
-  assert.ok("stalled" in after("step 3 of 4", step(3), 3));
-});
 
 test("HEY-353: a run queued as a part of step K is on step K until its own words finish it", () => {
   const continues = { remains: "step 3 of 4", part: step(4) };

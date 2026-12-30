@@ -3,7 +3,7 @@
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
 import type { PullState } from "../../plugins/contracts/tracker-records.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
+import { repeatingStepOf, stepNamed } from "../board-view/plan-steps/declaration.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { postUnlessArchived } from "../missing-tickets/archived.ts";

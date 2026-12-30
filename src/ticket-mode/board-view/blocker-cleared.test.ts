@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { PR } from "./blocker-cleared.test.support.ts";
 import { blockerClearedLine, isMergedBlocker, isReleasable, namedBlockers, namedPulls } from "./blocker-cleared.ts";
-import { stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
-
-const PR = "https://github.com/a11ign/agent-org/pull/1885";
 const OTHER = "https://github.com/a11ign/lab/pull/150";
 
 const run = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-1" }, phase: "finished", workspace: "w1", outcome: { kind: "needs-human", reason: `a person must dismiss the review on ${PR}` },
@@ -69,11 +67,4 @@ test("A11-258: the card line of a merged needs-human run names the merged pull r
   assert.equal(blockerClearedLine({ ...merged, pullStates: { [PR]: "merged", [OTHER]: "open" } }) ?? "none", "none");
   assert.equal(blockerClearedLine({ ...merged, trackerState: "canceled" }) ?? "none", "none", "a cancelled ticket reads Cancelled, not cleared");
   assert.equal(blockerClearedLine({ ...merged, outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PR }] } }) ?? "none", "none");
-});
-
-test("A11-258: the line of the step queued after a cleared blocker names the merged pull requests, and a step that cleared none reads as it did", () => {
-  assert.equal(stepQueuedLine([{ step: 1, of: 2, prs: [PR], cleared: true }]), "the blocker cleared: a11ign/agent-org #1885 merged; step 2 of 2 queued");
-  assert.equal(stepRunningLine([{ step: 1, of: 3, prs: [PR], cleared: true }]), "the blocker cleared: a11ign/agent-org #1885 merged; step 2 of 3 running");
-  assert.equal(stepQueuedLine([{ step: 1, of: 3, prs: [PR] }]), "step 1 of 3 merged; step 2 queued");
-  assert.equal(stepQueuedLine([{ step: 1, of: 3, prs: [], cleared: true }]), "step 1 of 3 merged; step 2 queued", "no pull request to name");
 });

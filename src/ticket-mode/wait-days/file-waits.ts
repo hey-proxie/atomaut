@@ -3,8 +3,10 @@
  * second counts any idle holder with a merged pull request whose last read shows no unmerged change to the file, whatever it waits for, so it also shows the cases the release rule misses.
  */
 import { hasMergedStepPull, isIdleOnNote, isReadForThisWait } from "../board-view/file-release.ts";
-import { doesPathsOverlap, overlapWait, repositoryPath } from "../board-view/overlap-hold.ts";
+import { overlapWait } from "../board-view/overlap-hold.ts";
 import type { OverlapWait } from "../board-view/overlap-hold.types.ts";
+import { repositoryPath } from "../board-view/overlap-hold/counted-paths.ts";
+import { doesPathsOverlap } from "../board-view/overlap-hold/path-overlap.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { dayOf, type FileDay, type WaitDays } from "./record.ts";
 

@@ -56,6 +56,6 @@ test("ACCEPTANCE: a named command is a CLI entry point: a module with a reason, 
 test("NEGATIVE CONTROL for the command check: a program of src/commands.ts starts pair-command.ts, but capture-command.ts imports it too, so it could not be named a command", () => {
   const file = "src/ticket-mode/pair-command.ts";
   assert.ok(PROGRAMS.has("src/commands/ticket-mode/pair-cli.ts"));
-  assert.deepEqual(importersOf(file), ["src/commands/ticket-mode/pair-cli.ts", "src/ticket-mode/capture-command.ts"]);
+  assert.deepEqual(importersOf(file), ["src/commands/ticket-mode/pair-cli.ts", "src/ticket-mode/capture-command/shot.ts"]);
   assert.ok(!PROGRAMS.has("src/ticket-mode/pool-start/pool-start.ts"), "CONTROL: a module of the instance is no program");
 });

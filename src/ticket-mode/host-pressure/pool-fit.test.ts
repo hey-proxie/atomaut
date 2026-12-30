@@ -25,7 +25,7 @@ import { nextStarts } from "../queue-store/queue/starts.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { idleFillOf } from "../server.ts";
+import { idleFillOf } from "../server/serving/idle-fill.ts";
 import type { HostView } from "./admission.types.ts";
 import { fitGate, waitFor, waitKept } from "./pool-fit.ts";
 import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";

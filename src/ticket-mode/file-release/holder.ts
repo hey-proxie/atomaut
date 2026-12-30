@@ -1,5 +1,5 @@
 /** Who holds a file a run gave up (HEY-595), read from the queue in memory: what a `file` wait waits on. */
-import { doesPathsOverlap } from "../board-view/overlap-hold.ts";
+import { doesPathsOverlap } from "../board-view/overlap-hold/path-overlap.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Who holds `path` of the run whose tickets are `members`, in words, or null once the run has it. A run that woke and is not settled yet has it back on the next pass. PURE. */

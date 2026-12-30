@@ -2,20 +2,18 @@
  * Tests of the board's scheduled sweeps: each runs on the feedback cadence, a failing one is said without stopping the others, and what each one does.
  */
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { duringBoardStop } from "../pool/board-stop.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { QueueView } from "../queue-view/queue-view.ts";
-import { type BoardDependencies, FEEDBACK_MS, idleBlockersOf, overrideOf, retroOf, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps } from "../server.ts";
-import { claimantOf } from "../settings/instance-identity.ts";
-import { board, inProgress, KEY, sayingOnStderr, sayingOnStderrSync, ticket } from "./board-fixture.ts";
+import { FEEDBACK_MS, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps } from "../server.ts";
+import { board, sayingOnStderr, sayingOnStderrSync, ticket } from "./board-fixture.ts";
 import type { QueuedLogLine, ScheduledSweep, Settled, TurnRun } from "./feedback-sweeps.types.ts";
+import { overrideOf } from "./serving/timers.ts";
 
 test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, and a sweep that throws does not stop the others", () => {
   const calls: string[] = [];
@@ -113,33 +111,6 @@ test("A11-555: the operator run is scheduled on the feedback cadence after the r
   assert.deepEqual(scheduled.map(({ ms }) => ms), Array.from({ length: 8 }, () => FEEDBACK_MS), "a sweep of its own on the feedback cadence");
   const said = await saidWhileRunning(scheduled[7].run);
   assert.deepEqual(said, ["ticket:serve: the operator run could not read the board or its ledger: operator-runs.json is not the operator's ledger\n"]);
-});
-
-test("A11-432: the board's retro sweep does nothing while tickets.lessons is off: no model is asked and no lessons are written", async () => {
-  const served = board({ port: 4747, ticketSettings: { lessons: false } });
-  await retroOf(served, { settings: served.settings, now: () => 7 } as BoardDependencies)();
-  assert.equal(existsSync(join(served.settings.stateDir, "tickets", "lessons")), false);
-  assert.equal(existsSync(join(served.settings.stateDir, "tickets", "lessons-retro.json")), false);
-});
-
-test("A11-347: the board's idle-blocker sweep queues a ticket this instance claimed, on the saved choice, and wakes the pool; the same ticket claimed by nobody is left", async () => {
-  const tracker = createFakeTracker([inProgress("NBF-9"), ticket("NBF-2")]);
-  const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
-  tracker.setClaimant("NBF-9", claimantOf(served.settings));
-  served.queueTickets([ticket("NBF-2")], { model: "sonnet", effort: "high" }, { plan: false });
-  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, blockers: [{ key: "NBF-9", state: "started", status: "In Progress", pulls: {} }] })) });
-  await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
-  const sweep = idleBlockersOf(served, { settings: served.settings, source: tracker, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), codeHost: createFakeCodeHost(), now: () => 7, pool: served.pool } as BoardDependencies);
-  served.ticks.length = 0;
-  tracker.setClaimant("NBF-9", undefined);
-  await sweep();
-  assert.equal(served.store.get().entries.some((entry) => entry.ticket.key === "NBF-9"), false, "nobody claimed it: a person is on it");
-  tracker.setClaimant("NBF-9", claimantOf(served.settings));
-  await sweep();
-  await sweep();
-  const queued = served.store.get().entries.filter((entry) => entry.ticket.key === "NBF-9");
-  assert.deepEqual(queued.map((entry) => [entry.phase, entry.model, entry.effort]), [["queued", "sonnet", "low"]], "queued once, on the saved choice");
-  assert.ok(served.ticks.includes("tick"), "and the pool is woken");
 });
 
 test("A11-306: the first review of a green head is its own sweep, on a minute, beside the others on the feedback cadence", () => {
