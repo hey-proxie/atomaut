@@ -1,5 +1,5 @@
-import type { StripClaimLabelsOptions } from "../close-rows-for-merged-pr.types.ts";
-import type { SettleOutcome } from "../settle-closed-status.types.ts";
+import type { StripClaimLabelsOptions } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.types.ts";
+import type { SettleOutcome } from "../close-rows-for-merged-pr/settle-closed-status.types.ts";
 
 /** The function that strips a row's claim labels. */
 export type StripClaimLabels = (rowNumber: number, labels: string[], options: StripClaimLabelsOptions) => void;

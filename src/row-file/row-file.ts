@@ -9,26 +9,26 @@
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */
-import { launchGate } from "./board-snapshot/on-disk/launch-check.ts";
+import { launchGate } from "../board-snapshot/on-disk/launch-check.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { loadLanes } from "../ownership/lane-ownership.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { fetchLabels as fetchIssueLabels } from "../row-claim/row-claim-program.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
 import type { DuplicateCheck } from "./duplicate-row.types.ts";
-import { homeHostConfig, primarySettingsOf, stateEntryPath } from "./host/host-config.ts";
-import type { HostConfig } from "./host/host-config.types.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { loadLanes } from "./ownership/lane-ownership.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { fetchLabels as fetchIssueLabels } from "./row-claim/row-claim-program.ts";
+import { defaultRun } from "./issue-body-and-region-checks/command-run.ts";
+import { bodyFromArgv, titleFromArgv } from "./issue-body-and-region-checks/filing-arguments.ts";
+import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG } from "./issue-body-and-region-checks/filing-flags.ts";
+import { BOARD_FLAG, boardArgvRefusal, boardExisting } from "./roadmap-and-milestone-checks/board-existing.ts";
+import { ensureLabelsOn, moveTrackerStatus } from "./roadmap-and-milestone-checks/board-writes.ts";
+import { createIssue } from "./roadmap-and-milestone-checks/filing-a-row.ts";
+import { chooseTracker } from "./roadmap-and-milestone-checks/filing-a-row/filing-tracker.ts";
+import { PROMOTE_FLAG } from "./roadmap-and-milestone-checks/promotion-write/promote-arguments.ts";
+import { promoteAndReviewRow } from "./roadmap-and-milestone-checks/spec-review.ts";
 import type { BoardRowDependencies } from "./row-file.types.ts";
-import { defaultRun } from "./row-file/issue-body-and-region-checks/command-run.ts";
-import { bodyFromArgv, titleFromArgv } from "./row-file/issue-body-and-region-checks/filing-arguments.ts";
-import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG } from "./row-file/issue-body-and-region-checks/filing-flags.ts";
-import { BOARD_FLAG, boardArgvRefusal, boardExisting } from "./row-file/roadmap-and-milestone-checks/board-existing.ts";
-import { ensureLabelsOn, moveTrackerStatus } from "./row-file/roadmap-and-milestone-checks/board-writes.ts";
-import { createIssue } from "./row-file/roadmap-and-milestone-checks/filing-a-row.ts";
-import { chooseTracker } from "./row-file/roadmap-and-milestone-checks/filing-a-row/filing-tracker.ts";
-import { PROMOTE_FLAG } from "./row-file/roadmap-and-milestone-checks/promotion-write/promote-arguments.ts";
-import { promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks/spec-review.ts";
-import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals/filing-read-back.ts";
+import { fetchIssueBoardStatus } from "./title-kind-and-label-refusals/filing-read-back.ts";
 
 /**
  * The discovery guard in `cli-flags.test.ts` requires every file that reads argv to call `refuseUnknownFlags`, and this file is not exempt.
@@ -51,7 +51,7 @@ export async function main() {
 
 function refuseUnknownRowFileFlags(): void {
   refuseUnknownFlags([...KNOWN_GH_ISSUE_CREATE_FLAGS, "--session=", READY_FLAG, PROMOTE_FLAG, BOARD_FLAG, "--lane=", TRACKER_FLAG, ROADMAP_FLAG, KIND_FLAG, `${KIND_FLAG}=`, ALLOW_SAME_TITLE_FLAG, DISTINCT_FROM_FLAG],
-    { entry: new URL("commands/row-file-cli.ts", import.meta.url).href, command: "pnpm run row-file" });
+    { entry: new URL("../commands/row-file-cli.ts", import.meta.url).href, command: "pnpm run row-file" });
 }
 
 /**

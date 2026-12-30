@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 
-import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
-import { doesNameDifferRepos, similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
-import { decisionLogPathFrom, recordOutcome } from "./decision-provider/decision-log-writing.ts";
-import { decisionSwitchesPath, readSwitches } from "./decision-provider/project-files.ts";
-import { decide } from "./decisions/decision-provider.ts";
-import type { Question } from "./decisions/decision-provider.types.ts";
+import { DUPLICATE_SIMILARITY } from "../board-truth-audit/board-truth-shapes.ts";
+import { doesNameDifferRepos, similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
+import { decisionLogPathFrom, recordOutcome } from "../decision-provider/decision-log-writing.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider/project-files.ts";
+import { decide } from "../decisions/decision-provider.ts";
+import type { Question } from "../decisions/decision-provider.types.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import { rows } from "../plugins/rows.ts";
+import { extractRegionSection } from "../region-paths/region-section.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
+import { regionPathsFromBody } from "../specs/region-paths.ts";
 import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { rows } from "./plugins/rows.ts";
-import { extractRegionSection } from "./region-paths/region-section.ts";
-import { printDiagnostic, processState } from "./routes/triage-provider.ts";
-import { regionPathsFromBody } from "./specs/region-paths.ts";
 
 export const DISTINCT_FROM_FLAG = "--distinct-from=";
 /** At most this many candidates are asked about: each costs three questions and a row read. */

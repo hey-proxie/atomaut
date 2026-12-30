@@ -1,5 +1,5 @@
 /**
- * COPIED FROM `scripts/cli-flags.ts` at a9ae7147d (#2658, child 3g of #69; ADR 0040, decision 4): the tool's own copy, so `agent-org` imports nothing outside its package. The product keeps its original and the two can drift, with no cross-repository pin: `copies-drifted` in `src/org-health.ts` reads them.
+ * COPIED FROM `scripts/cli-flags.ts` at a9ae7147d (#2658, child 3g of #69; ADR 0040, decision 4): the tool's own copy, so `agent-org` imports nothing outside its package. The product keeps its original and the two can drift, with no cross-repository pin: `copies-drifted` in `src/org-health/org-health.ts` reads them.
  * CHANGED FROM THE ORIGINAL, 134 NAMED LINES: `distance`'s signature, JSDoc `@param` line and body lines, whose locals `a` `b` `i` `j` are now `typed` `known` `typedIndex` `knownIndex` (A11-528), with its row now built in `nextRow`, and the entry path, now read in `invokedUrl` (A11-524); its comments, which this repository's lint wants in blocks on declarations.
  * ==== end of copy header ====
  */

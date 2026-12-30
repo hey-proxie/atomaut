@@ -11,10 +11,10 @@ import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.tes
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { main } from "../../row-file.ts";
 import { appendFiledBy, titleFromArgv } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { promoteRow } from "../../row-file/roadmap-and-milestone-checks/promotion-write.ts";
+import { main } from "../../row-file/row-file.ts";
 import { duplicateTitleRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { ExitCodeRun, FilingResult, StderrCapture, TrackerRow } from "./row-file-refuses-duplicate-title.types.ts";

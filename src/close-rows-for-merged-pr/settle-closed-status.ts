@@ -1,7 +1,7 @@
 /**
  * This file must stay pure of `gh`: it imports nothing whose closure carries a token, so `moveStatus` is injected and the entry points supply it. RESTING_STATUS comes from board-status-health.ts, the one module that spells its rule, and that module is pure of `gh` too.
  */
-import { RESTING_STATUS } from "./board-snapshot/board-status-health.ts";
+import { RESTING_STATUS } from "../board-snapshot/board-status-health.ts";
 import type { LogLine, MoveToRestingInput, Refusal, RefuseMoveInput, SettleFromStatusInput, SettleOutcome, SettleStatusDependencies, StatusRead, StatusReader, UnsettledVerdict } from "./settle-closed-status.types.ts";
 
 export const PROJECT_UNREADABLE = "project-unreadable";

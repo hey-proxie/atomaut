@@ -10,40 +10,40 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { scopedStatus } from "./board/board-snapshot.ts";
-import { stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
+import { scopedStatus } from "../board/board-snapshot.ts";
+import { stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { moveProjectStatus } from "../row-claim/row-claim-program.ts";
+import { readRowsSince } from "../ticket-port/rows-since.ts";
+import { applyClosurePlan } from "./apply-closure-plan.ts";
+import type { ClosureEffects } from "./apply-closure-plan.types.ts";
+import { closeRowsExit,EXIT } from "./close-rows-exit.ts";
 import type { CloseAndSayInput, CloseOneOptions, ClosesNoneFacts, ClosesNoneReading, ClosureExitInput, ExecFailure, PlanInput, PlannedPr, RepositoryAndNumber, StripClaimLabelsOptions, UndeclaredPrFacts, VerifyRowsTail } from "./close-rows-for-merged-pr.types.ts";
-import { applyClosurePlan } from "./close-rows-for-merged-pr/apply-closure-plan.ts";
-import type { ClosureEffects } from "./close-rows-for-merged-pr/apply-closure-plan.types.ts";
-import { closeRowsExit,EXIT } from "./close-rows-for-merged-pr/close-rows-exit.ts";
-import { closingComment } from "./close-rows-for-merged-pr/closing-comment.ts";
-import { planClosesNone, planForMergedPr } from "./close-rows-for-merged-pr/closure-plan.ts";
-import { gh } from "./close-rows-for-merged-pr/code-host-call.ts";
-import { isLivePullRequest, liveLookupDeclaredRow, pullRequestNotRowLine } from "./close-rows-for-merged-pr/declared-row-lookups.ts";
-import { readClosingReferences } from "./close-rows-for-merged-pr/merged-pull-reading.ts";
-import { declarationLine, liveOrphanEffects, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
-import { announceBodyPlan } from "./close-rows-for-merged-pr/plan-announcement.ts";
-import { logRateLimit } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
-import { prName } from "./close-rows-for-merged-pr/row-names.ts";
-import { exitAfterSweep } from "./close-rows-for-merged-pr/sweep-exit.ts";
-import { fileVerifyRowsFor, liveReadBuildRow } from "./close-rows-for-merged-pr/verify-row-filing.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { rows } from "./plugins/rows.ts";
-import { REPO } from "./project/project-identity.ts";
-import { moveProjectStatus } from "./row-claim/row-claim-program.ts";
+import { closingComment } from "./closing-comment.ts";
+import { planClosesNone, planForMergedPr } from "./closure-plan.ts";
+import { gh } from "./code-host-call.ts";
+import { isLivePullRequest, liveLookupDeclaredRow, pullRequestNotRowLine } from "./declared-row-lookups.ts";
+import { readClosingReferences } from "./merged-pull-reading.ts";
+import { declarationLine, liveOrphanEffects, reportOrphanedRow } from "./orphan-row-report.ts";
+import { announceBodyPlan } from "./plan-announcement.ts";
+import { logRateLimit } from "./rate-limit-reading.ts";
+import { prName } from "./row-names.ts";
 import { settleClosedStatus } from "./settle-closed-status.ts";
-import { readRowsSince } from "./ticket-port/rows-since.ts";
+import { exitAfterSweep } from "./sweep-exit.ts";
 import { verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
+import { fileVerifyRowsFor, liveReadBuildRow } from "./verify-row-filing.ts";
 
-export { labelsToStrip } from "./claims/claim-label-strip.ts";
-export { closeRowsExit, EXIT } from "./close-rows-for-merged-pr/close-rows-exit.ts";
-export { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
-export { closesNoneOwnRow, closurePlan, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./close-rows-for-merged-pr/closure-plan.ts";
-export type { ClosesNonePlan, ClosureBasis } from "./close-rows-for-merged-pr/closure-plan.types.ts";
-export { liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
-export { logRateLimit, rateLimitHeaders, rateLimitLine } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
-export { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./close-rows-for-merged-pr/verify-row-filing.ts";
+export { labelsToStrip } from "../claims/claim-label-strip.ts";
+export { closeRowsExit, EXIT } from "./close-rows-exit.ts";
+export { closingComment, owedNote } from "./closing-comment.ts";
+export { closesNoneOwnRow, closurePlan, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./closure-plan.ts";
+export type { ClosesNonePlan, ClosureBasis } from "./closure-plan.types.ts";
+export { liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./orphan-row-report.ts";
+export { logRateLimit, rateLimitHeaders, rateLimitLine } from "./rate-limit-reading.ts";
+export { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./verify-row-filing.ts";
 
 /**
  * #1360: THE LIVE SETTLE DEPENDENCIES, DEFINED ONCE. The per-merge path (`liveClosureEffects` below) and the sweep
@@ -75,7 +75,7 @@ export function main() {
 
 function refuseUnknownJobFlags(): void {
   refuseUnknownFlags([], {
-    entry: new URL("commands/close-rows-for-merged-pr-cli.ts", import.meta.url).href,
+    entry: new URL("../commands/close-rows-for-merged-pr-cli.ts", import.meta.url).href,
     command: "node packages/agent-org/src/commands/close-rows-for-merged-pr-cli.ts <pr-number>",
   });
 }
@@ -251,7 +251,7 @@ function addSubIssueOf(repository: string, child: number, parent: number): void 
 
 function boardOrSay(child: number): string | null {
   try {
-    execFileSync(process.execPath, [fileURLToPath(new URL("commands/row-file-cli.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
+    execFileSync(process.execPath, [fileURLToPath(new URL("../commands/row-file-cli.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
     return null;
   } catch (error) {
     const said = (error as ExecFailure);

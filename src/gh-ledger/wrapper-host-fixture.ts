@@ -76,5 +76,5 @@ export const inOneHour = () => Math.floor(Date.now() / 1000) + 1800;
 
 export const NOW = Date.parse("2026-10-10T22:00:00Z");
 
-export const LEDGER_CLI = fileURLToPath(new URL("../gh-ledger.ts", import.meta.url));
+export const LEDGER_CLI = fileURLToPath(new URL("gh-ledger.ts", import.meta.url));
 export const ACCOUNT = "a11ign-ai-workers";

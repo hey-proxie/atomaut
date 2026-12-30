@@ -1,5 +1,5 @@
 /** Which reviewer labels are the instance of one pull request, and which two standing names are retired. */
-import { isReviewerKey } from "../../derived-name.ts";
+import { isReviewerKey } from "../../herdr-agents/derived-name.ts";
 import type { ReviewerInstance } from "./reviewer-instance.types.ts";
 
 /**

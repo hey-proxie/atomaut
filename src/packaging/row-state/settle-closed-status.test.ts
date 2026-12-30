@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { RESTING_STATUS } from "../../board-snapshot/board-status-health.ts";
-import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus, unsettledVerdict } from "../../settle-closed-status.ts";
+import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus, unsettledVerdict } from "../../close-rows-for-merged-pr/settle-closed-status.ts";
 import type { MoveAnswer } from "./settle-closed-status.types.ts";
 
 /** CAPTURED, not composed: the reason `moveProjectStatus` gave for #1299 in trunk run 34769927592 (`02ae7420`). */
@@ -203,7 +203,7 @@ test("#2081 the log prefix says which path did the work, and the two older paths
 });
 
 test("#2081 the board-keyed read reads no PR list -- and the same check DOES fire on the path that does", () => {
-  assert.equal(isPrListReading(source("settle-closed-status.ts")), false,
+  assert.equal(isPrListReading(source("close-rows-for-merged-pr/settle-closed-status.ts")), false,
     "AND the pure module the floor's own `gh` argv moved into on review -- the done-when follows the "
     + "population read wherever it is built, or the check protects the file rather than the pass");
   assert.equal(isPrListReading(source("../plugins/github/rows/row-lifecycle/closed-row-page.ts")), false,

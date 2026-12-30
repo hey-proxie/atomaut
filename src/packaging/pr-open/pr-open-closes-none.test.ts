@@ -49,7 +49,7 @@ function drive(body: string, { trackers, branch = BRANCH, wired = true }: DriveO
   const code = main({ argv: ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], dependencies: {
     run: (arguments_: string[]) => { if (!arguments_.includes("--add-label")) sent.push(arguments_); },
     git: (arguments_: string[]) => {
-      if (arguments_[0] === "diff") return ([arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/row-file.ts"]).join("\0");
+      if (arguments_[0] === "diff") return ([arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/row-file/row-file.ts"]).join("\0");
       if (arguments_[0] === "remote") return `git@github.com:${REPO}.git`;
       if (arguments_.includes("--abbrev-ref")) return branch;
       if (arguments_.includes("--short")) return "abc1234";

@@ -3,8 +3,8 @@
  * Imports are relative: the close job runs with no install or build.
  */
 
+import type { Refusal } from "../close-rows-for-merged-pr/settle-closed-status.types.ts";
 import type { LabelledRow } from "../index.types.ts";
-import type { Refusal } from "../settle-closed-status.types.ts";
 import type { StripAndSettleDependencies, StripAndSettleInput } from "./strip-and-settle.types.ts";
 
 /**

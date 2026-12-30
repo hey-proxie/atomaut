@@ -29,7 +29,7 @@ const GOOD = [
   "  - wiring the lint into row-file",
 ].join("\n");
 
-const PRESENT = new Set(["atomaut:src/specs/spec-lint.ts", "atomaut:src/row-file.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
+const PRESENT = new Set(["atomaut:src/specs/spec-lint.ts", "atomaut:src/row-file/row-file.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
 const EXECUTABLES = new Set(["bash", "npx", "node", "pnpm"]);
 const dependencies = (over: Partial<LintDependencies> = {}): LintDependencies => ({
   fileExists: (path) => PRESENT.has(path),

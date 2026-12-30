@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../../claims/claim-label-strip.ts";
-import { labelsToStrip as labelsToStripOfCloser } from "../../close-rows-for-merged-pr.ts";
+import { labelsToStrip as labelsToStripOfCloser } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";

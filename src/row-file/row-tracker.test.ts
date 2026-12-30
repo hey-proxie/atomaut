@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { productRegionsOf, rowKind } from "../work-gate/causes/rows-offer.ts";
+import { adopterRowKind } from "../work-gate/org-health/milestone-clock-rows.ts";
 import { rowTracker, trackerNamed } from "./row-tracker.ts";
-import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
-import { adopterRowKind } from "./work-gate/org-health/milestone-clock-rows.ts";
 
 const HOME = { key: "", repo: "example/product", board: { owner: "example", number: 1 } };
 const ORG = { key: "agent-org", repo: "example/agent-org", board: { owner: "example", number: 9 } };
@@ -31,13 +31,13 @@ const keyOf = (entries: string[]) => rowTracker(entries, DECLARATION, TWO).track
 
 test("#4078: a Region with ONE entry under a product repository's releasable path files in the product tracker, even beside agent-org paths", () => {
   assert.equal(keyOf(["packages/cli/src/index.ts"]), "");
-  assert.equal(keyOf(["agent-org:src/row-file.ts", "packages/cli/src/index.ts"]), "", "the other entries are agent-org's and the one product entry decides");
-  assert.equal(keyOf(["agent-org:src/row-file.ts", "worker:packages/nvda/x.mjs"]), "", "a KEYED product repository counts as well as the bare one");
+  assert.equal(keyOf(["agent-org:src/row-file/row-file.ts", "packages/cli/src/index.ts"]), "", "the other entries are agent-org's and the one product entry decides");
+  assert.equal(keyOf(["agent-org:src/row-file/row-file.ts", "worker:packages/nvda/x.mjs"]), "", "a KEYED product repository counts as well as the bare one");
   assert.equal(rowTracker(["packages/cli/src/index.ts"], DECLARATION, TWO).unreadable, false);
 });
 
 test("#4078: a Region of only agent-org paths files in the agent-org tracker", () => {
-  const { tracker, unreadable } = rowTracker(["agent-org:src/row-tracker.ts", "agent-org:src/row-file.ts"], DECLARATION, TWO);
+  const { tracker, unreadable } = rowTracker(["agent-org:src/row-file/row-tracker.ts", "agent-org:src/row-file/row-file.ts"], DECLARATION, TWO);
   assert.equal(tracker, ORG);
   assert.equal(unreadable, false);
 });
@@ -58,8 +58,8 @@ test("#773: a Region of only a control repository's paths (a declared code repos
 });
 
 test("#773: a Region that names the tool's own paths, any bare path or a key nothing declares is not a control repository's, so it files as it did", () => {
-  assert.equal(keyOf(["agent-org:src/row-tracker.ts"]), "agent-org", "the tool's own key");
-  assert.equal(keyOf(["control:ansible/patch.yml", "agent-org:src/row-tracker.ts"]), "agent-org", "a mix with the tool's paths");
+  assert.equal(keyOf(["agent-org:src/row-file/row-tracker.ts"]), "agent-org", "the tool's own key");
+  assert.equal(keyOf(["control:ansible/patch.yml", "agent-org:src/row-file/row-tracker.ts"]), "agent-org", "a mix with the tool's paths");
   assert.equal(keyOf(["control:ansible/patch.yml", "docs/runbook.md"]), "agent-org", "a mix with a bare path, which is not counted");
   assert.equal(keyOf(["docs/runbook.md"]), "agent-org", "a bare path alone");
   assert.equal(keyOf(["lab:scripts/x.sh"]), "agent-org", "a key the declaration does not name");

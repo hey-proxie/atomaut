@@ -24,13 +24,13 @@ import { forgetScopedSnapshots, scopedStatusOf, snapshotRoute, touchedIssues, wi
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../../board-snapshot/board-project.ts";
 import { SNAPSHOT_DIR } from "../../board-snapshot/on-disk/snapshot-directory.ts";
 import { readTouchedItems } from "../../board-snapshot/touched-item-reading.ts";
+import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus } from "../../close-rows-for-merged-pr/settle-closed-status.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetSlot, substituteHost } from "../../plugins/activation/code-host-slot.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { PROJECT_UNREADABLE, refusalCause, settleClosedStatus } from "../../settle-closed-status.ts";
 import type { WrittenFile } from "./board-snapshot.types.ts";
 import type { Attempt, BoardFacts, BoardSetup, ContextOverrides, IssueAnswer, NumberedItem, SnapshotRequest, TakenSnapshot, TouchedOptions } from "./board-snapshot-scope.types.ts";
 

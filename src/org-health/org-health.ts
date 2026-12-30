@@ -1,6 +1,6 @@
 /** The unqueued bound and the switch of one machinery flag, which `machinery:flag` writes. */
+import { type CanaryState, type FlagRecord, STANDARD_MACHINERY_SIGNALS } from "./fleet-build-readings.ts";
 import type { MachineryFlagChange } from "./org-health.types.ts";
-import { type CanaryState, type FlagRecord, STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet-build-readings.ts";
 
 /** How long a green, approved pull request may stand unqueued before it counts toward `approved-unqueued` (the row's figure). */
 export const UNQUEUED_MINUTES = 15;

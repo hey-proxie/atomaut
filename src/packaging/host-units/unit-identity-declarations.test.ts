@@ -40,7 +40,7 @@ testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, a
   { name: "the line to add", check: (f: Finding) => assert.match(f.detail, /Environment=GH_CONFIG_DIR=/,
     "and the line to add -- a refusal nobody can follow is a refusal nobody acts on") },
 ], (testCase) => {
-  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep.ts\n";
+  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep/close-rows-sweep.ts\n";
   const [finding] = identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
@@ -50,7 +50,7 @@ testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, a
 });
 
 test("#1974 NEGATIVE CONTROL: the SAME unit with the declaration line is not a finding", () => {
-  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep.ts\n";
+  const unit = "[Service]\nExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep/close-rows-sweep.ts\n";
   assert.deepEqual(identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
@@ -160,7 +160,7 @@ test("#1993: an Exec command this repository cannot follow is OPAQUE, not clean"
   assert.deepEqual(opaqueCommands("[Service]\nExecStart=/home/agent/.local/bin/board-report-dispatch.sh\n"),
     ["/home/agent/.local/bin/board-report-dispatch.sh"]);
   assert.deepEqual(opaqueCommands("[Service]\nExecStartPre=-/usr/bin/npm run primary:update\n"
-    + "ExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep.ts\n"), [],
+    + "ExecStart=/usr/bin/node packages/agent-org/src/close-rows-sweep/close-rows-sweep.ts\n"), [],
   "POSITIVE CONTROL: `npm` and `node` are exactly the two this repository CAN follow into a file, so "
   + "charging them here would put the warning on every unit and therefore on none");
 });

@@ -1,5 +1,5 @@
 /**
- * A11-160 (step 9): THE QUERY AND THE READING OF THE CLOSED-ROW PAGE, which core's test of the board-wide settle used to assert and which are the plugin's now. The argument lists are copied from `closedRowsPageQuery`, as it stood in `src/settle-closed-status.ts`.
+ * A11-160 (step 9): THE QUERY AND THE READING OF THE CLOSED-ROW PAGE, which core's test of the board-wide settle used to assert and which are the plugin's now. The argument lists are copied from `closedRowsPageQuery`, as it stood in `src/close-rows-for-merged-pr/settle-closed-status.ts`.
  *
  * #2081, ON REVIEW, THEN #2719 REPLACED THE READ ENTIRELY: THE FLOOR'S POPULATION IS A POPULATION, NOT A PAGE, AND NOT A CAPPED SEARCH EITHER. A cursor walk of `repository.issues(states: CLOSED)` is not capped by
  * GitHub, so the page is read per issue (the connection has no `project:` qualifier) and every shape it would have to guess at is refused.

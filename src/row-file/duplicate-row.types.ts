@@ -1,5 +1,5 @@
-import type { DecisionDependencies } from "./decisions/decision-provider.types.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** A row as the duplicate check names it: its number and its title. */
 export type RowRef = { number: number; title: string };

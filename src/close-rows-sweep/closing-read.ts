@@ -3,8 +3,8 @@
  * Imports are relative: the close job runs with no install or build.
  */
 
+import type { BuildRow } from "../close-rows-for-merged-pr/verify-row.types.ts";
 import { rows } from "../plugins/rows.ts";
-import type { BuildRow } from "../verify-row.types.ts";
 import type { ClosingRead, ClosingRowBuild } from "./closing-read.types.ts";
 import { gh } from "./code-host-call.ts";
 

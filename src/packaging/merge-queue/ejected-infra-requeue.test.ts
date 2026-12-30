@@ -6,9 +6,9 @@ import yaml from "yaml";
 
 import { FLAG_REGISTRY } from "../../flags/machinery-flag.ts";
 import type { WorkflowFile } from "../../lib/workflow-file.types.ts";
-import { withMachineryFlag } from "../../org-health.ts";
 import { emptyCanaryState, machineryFlagOn, STANDARD_MACHINERY_SIGNALS } from "../../org-health/fleet-build-readings.ts";
 import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
+import { withMachineryFlag } from "../../org-health/org-health.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { REENQUEUE_INFRA_FLAG } from "../../work-gate/causes/pr-ejected.ts";
 

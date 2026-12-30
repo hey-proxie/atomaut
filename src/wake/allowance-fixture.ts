@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../accounts/account-limit.ts";
-import { withMachineryFlag } from "../org-health.ts";
+import { withMachineryFlag } from "../org-health/org-health.ts";
 import { CANARY_STATE_FILE, emptyCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import type { PauseOptions, Thunk } from "./allowance-fixture.types.ts";
 

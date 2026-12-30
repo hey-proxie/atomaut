@@ -3,11 +3,11 @@
  * Imports are relative: the close job runs with no install or build.
  */
 
-import { closurePlan, planClosesNone } from "../close-rows-for-merged-pr.ts";
+import { closurePlan, planClosesNone } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
 import type { ClosesNonePlan } from "../close-rows-for-merged-pr/closure-plan.types.ts";
 import { isLivePullRequest, pullRequestNotRowLine } from "../close-rows-for-merged-pr/declared-row-lookups.ts";
+import type { BuildRow } from "../close-rows-for-merged-pr/verify-row.types.ts";
 import { rows } from "../plugins/rows.ts";
-import type { BuildRow } from "../verify-row.types.ts";
 import type { ClosesNoneSweepFacts, OwnRowPlan, PlannedPr } from "./closing-plan.types.ts";
 import type { ClosingRead } from "./closing-read.types.ts";
 import { gh } from "./code-host-call.ts";

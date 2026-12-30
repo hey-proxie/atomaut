@@ -10,7 +10,7 @@ import { countsOfRow, dayBefore, PERSIST_DAYS, recordIncidents, utcDay } from ".
 import { openPullsAcross, readReading } from "./approved-unqueued-program/reading.ts";
 
 /** How long an approved pull request may stand unarmed before it is listed. THE ROW'S FIGURE, the one `org-health.ts`'s `approved-unqueued` canary signal already counts by; a pull request at exactly this age is not listed. */
-export {UNQUEUED_MINUTES} from "../org-health.ts";
+export {UNQUEUED_MINUTES} from "../org-health/org-health.ts";
 export type { MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
 
 /** Runs the manual reading; a failure is said on stderr and sets the exit code, so the entry point never rejects. */

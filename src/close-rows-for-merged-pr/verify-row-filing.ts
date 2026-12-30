@@ -1,8 +1,8 @@
 import { rows } from "../plugins/rows.ts";
-import { fileLeftoverVerifyRow, fileVerifyRow } from "../verify-row.ts";
-import type { BuildRow, DeclinedItem, VerifyOutcome } from "../verify-row.types.ts";
 import { gh } from "./code-host-call.ts";
 import { prName } from "./row-names.ts";
+import { fileLeftoverVerifyRow, fileVerifyRow } from "./verify-row.ts";
+import type { BuildRow, DeclinedItem, VerifyOutcome } from "./verify-row.types.ts";
 import type { BuildRowFiling, SayLine, VerifyRowContext, VerifyRowDependencies } from "./verify-row-filing.types.ts";
 
 /**

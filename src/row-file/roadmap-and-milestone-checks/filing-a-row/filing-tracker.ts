@@ -2,11 +2,11 @@
  * The tracker a row is filed in, chosen before anything reads a repository: `--tracker=`, or the one its Region names.
  */
 import { flagValue } from "../../../lib/cli-flags.ts";
-import { rowTracker, trackerNamed } from "../../../row-tracker.ts";
 import { declaredRegionFiles } from "../../../specs/region-paths.ts";
 import type { Tracker } from "../../issue-body-and-region-checks.types.ts";
 import { TRACKER_FLAG } from "../../issue-body-and-region-checks/filing-flags.ts";
 import { absentRegionTopDirectoryReason } from "../../issue-body-and-region-checks/region-repository-refusals.ts";
+import { rowTracker, trackerNamed } from "../../row-tracker.ts";
 import { boardingFor } from "../../title-kind-and-label-refusals/board-choice.ts";
 import type { TrackerDeclaration } from "../index.types.ts";
 import type { TrackerChoice } from "./filing-tracker.types.ts";

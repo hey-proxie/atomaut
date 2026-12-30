@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
-import { closeOnePr } from "../close-rows-sweep.ts";
+import { closeOnePr } from "../close-rows-sweep/close-rows-sweep.ts";
 import { COMMANDS } from "../commands.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

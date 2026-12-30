@@ -7,8 +7,8 @@
  * before it moved (the seat names, the herdr listing, the claim protocol, the verdict reader), as the modules' own. They are held to `ReviewerBoard`'s signatures where they are assigned below.
  */
 import { firstLine, herdrRunAsync, readAgents, readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { cloneKeys } from "../../derived-name.ts";
 import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
+import { cloneKeys } from "../../herdr-agents/derived-name.ts";
 import { ORG_SESSION } from "../../herdr-agents/org-session.ts";
 import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { reviewerSeat } from "../../review/review-attribution/seat-names.ts";

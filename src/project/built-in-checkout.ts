@@ -2,7 +2,7 @@
  * Not in `acceptance-commands.ts`: importing it there closes a cycle (a temporal-dead-zone error in `project-roles.ts`) and pulls `productRegionsOf`, which needs a token, into every test of that file.
  */
 import { homeHostConfig, HostConfigRefusal } from "../host/host-config.ts";
-import { rowTracker } from "../row-tracker.ts";
+import { rowTracker } from "../row-file/row-tracker.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import type { HomeConfigs, HomeConfigsReader } from "./built-in-checkout.types.ts";
 import { homeProjectDeclaration, ProjectDeclarationRefusal } from "./project-config.ts";

@@ -1,4 +1,4 @@
-import type { BuildRow, VerifyEffects } from "../verify-row.types.ts";
+import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 
 /** Prints one line of the verify rows' report */
 export type SayLine = (line: string) => void;

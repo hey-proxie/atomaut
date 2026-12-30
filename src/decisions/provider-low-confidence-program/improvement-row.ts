@@ -16,7 +16,7 @@ const REPO_KEY = "agent-org";
 
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
-  "wake-triage": "routes/triage-provider", "duplicate-row": "duplicate-row",
+  "wake-triage": "routes/triage-provider", "duplicate-row": "row-file/duplicate-row",
 };
 const ADAPTER = "decisions/decision-provider";
 

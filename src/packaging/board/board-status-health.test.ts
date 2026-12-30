@@ -117,7 +117,7 @@ const codeLines = (s: string) => s.split("\n").filter((line) => !/^\s*(\*|\/\/)/
 
 test("#1996: the resting status has exactly one copy, and the settle path spells no second one", () => {
   const health = readSource("../../board-snapshot/board-status-health.ts");
-  const settle = readSource("../../settle-closed-status.ts");
+  const settle = readSource("../../close-rows-for-merged-pr/settle-closed-status.ts");
   assert.equal(codeLines(health).filter((line) => line.includes('"Done"')).length, 1,
     'board-status-health.ts must spell "Done" exactly once -- the RESTING_STATUS declaration. A second '
     + "copy is how the settle path and the classifier came to agree about a name the board did not have");
@@ -128,7 +128,7 @@ test("#1996: the resting status has exactly one copy, and the settle path spells
 });
 
 test("#1996: WRITTEN_STATUSES is the set the writers actually send, derived from their source", () => {
-  const writers = ["row-claim/claim-writes/label-claim.ts", "row-file.ts", "settle-closed-status.ts"];
+  const writers = ["row-claim/claim-writes/label-claim.ts", "row-file/row-file.ts", "close-rows-for-merged-pr/settle-closed-status.ts"];
   const sent = new Set<string>();
   for (const writer of writers) {
     const source = readFileSync(new URL(`../../${writer}`, import.meta.url), "utf8");

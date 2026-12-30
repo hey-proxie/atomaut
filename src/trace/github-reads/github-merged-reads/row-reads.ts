@@ -4,7 +4,7 @@
 
 import { toolRepositoryIn } from "../../../project/project-config.ts";
 import type { ProjectDeclaration } from "../../../project/project-config.types.ts";
-import { rowTracker } from "../../../row-tracker.ts";
+import { rowTracker } from "../../../row-file/row-tracker.ts";
 import { declaredRegionFiles } from "../../../specs/region-paths.ts";
 import type { Move, TrackerClass } from "../../aggregate/index.types.ts";
 import { MOVES } from "../../aggregate/moves.ts";

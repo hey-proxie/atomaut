@@ -2,7 +2,7 @@
  * The day's comment: its key line, its text and how it is written on the row.
  */
 
-import { UNQUEUED_MINUTES } from "../../org-health.ts";
+import { UNQUEUED_MINUTES } from "../../org-health/org-health.ts";
 import { editComment, postRowComment } from "../../ticket-port/approved-unqueued-reads.ts";
 import type { ParsedKey, PostResult, PullRef, Reading, RepositoryP90, Unqueued, WriteRowCommentInput } from "../approved-unqueued.types.ts";
 import { MERGED_WINDOW, P90_TARGET_MINUTES } from "./approval-to-queue.ts";

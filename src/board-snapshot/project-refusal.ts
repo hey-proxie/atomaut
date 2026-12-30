@@ -2,7 +2,7 @@
  * The one refused read that answers every later one in this process: the token cannot read the Project.
  */
 
-import { PROJECT_UNREADABLE, refusalCause } from "../settle-closed-status.ts";
+import { PROJECT_UNREADABLE, refusalCause } from "../close-rows-for-merged-pr/settle-closed-status.ts";
 import { PROJECT_NUMBER } from "./board-project.ts";
 import type { ProjectRefusalState, ReadAction } from "./project-refusal.types.ts";
 

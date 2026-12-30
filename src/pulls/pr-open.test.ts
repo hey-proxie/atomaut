@@ -91,8 +91,8 @@ const SECOND = "a11ign/second-half";
 const CODE = [{ key: "agent-org", repo: REPO }, { key: "second", repo: SECOND }];
 const ROW = `${REPO}#923`;
 const regionRow = (paths: string[]) => `## What it is\n\nx\n\n## Region\n\n\`\`\`\n${paths.join("\n")}\n\`\`\`\n\n## Acceptance\n\nx\n`;
-const SPANS = regionRow(["agent-org:src/row-file.ts", "second:src/other.ts"]);
-const ONE_REPO = regionRow(["agent-org:src/row-file.ts"]);
+const SPANS = regionRow(["agent-org:src/row-file/row-file.ts", "second:src/other.ts"]);
+const ONE_REPO = regionRow(["agent-org:src/row-file/row-file.ts"]);
 const ACCEPTANCE_FILE_923 = ".acceptance/agent~pr-open-refuses-a-agent-org-923.md";
 const openIn = (pulls: Pull[]) => (asked: string): Pull[] | null => (asked === SECOND ? pulls : []);
 const SECOND_NAMES_ROW: Pull[] = [{ number: 4969, body: `Closes ${ROW}\n` }];
@@ -114,7 +114,7 @@ const gitFor923 = (changed: string[]) => (arguments_: string[]) => {
  * @returns the check's refusal, or null, and its note
  */
 const checkWith = (openPulls: OpenPullsOf, { body = SPANS } = {}) =>
-  checkRegion("Closes #923\n", ["--repo", REPO], { git: gitFor923(["src/row-file.ts"]), rowBody: () => body, rootFiles: new Set(), code: CODE, openPulls });
+  checkRegion("Closes #923\n", ["--repo", REPO], { git: gitFor923(["src/row-file/row-file.ts"]), rowBody: () => body, rootFiles: new Set(), code: CODE, openPulls });
 
 test("#923 done-when 1 (POSITIVE CONTROL): a Closes of a two-repository row, with an open pull request in the other repository naming the row, is REFUSED, "
   + "and the refusal names that pull request and the `Closes: none -- first half of` spelling", () => {
@@ -161,7 +161,7 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
   let acceptance = 0;
   const code = main({ argv, dependencies: {
     run: (arguments_: string[]) => { sent.push(arguments_); },
-    git: gitFor923(["src/row-file.ts"]),
+    git: gitFor923(["src/row-file/row-file.ts"]),
     prHead: () => ({ ref: "agent/pr-open-refuses-a-agent-org-923", oid: "deadbeef" }),
     runAcceptance: () => { acceptance += 1; return 0; },
     readFile: () => body,

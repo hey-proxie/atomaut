@@ -32,7 +32,7 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
 
   assert.deepEqual(machineryFilesIn(["src/work-gate.test.ts", "docs/a.md", ".changeset/x.md", ".acceptance/a.md", "src/packaging/machinery-canary/machinery-canary.test.ts"]), [], "tests, docs, changesets and acceptance records are not machinery");
   assert.deepEqual(machineryFilesIn(["src/work-gate/org-health.ts", "src/claim-offer.ts", "src/pulls/arm-pr.ts", "src/release-pr.ts"]).length, 4);
-  assert.deepEqual(machineryFilesIn(["src/org-health.ts", "src/pulls/pr-open.ts", "src/packaging/org-health/org-health-release-failed.test.ts", "src/pulls/pr-open.test.ts", "src/org-health-other.ts"]), ["src/org-health.ts", "src/pulls/pr-open.ts"],
+  assert.deepEqual(machineryFilesIn(["src/org-health/org-health.ts", "src/pulls/pr-open.ts", "src/packaging/org-health/org-health-release-failed.test.ts", "src/pulls/pr-open.test.ts", "src/org-health-other.ts"]), ["src/org-health/org-health.ts", "src/pulls/pr-open.ts"],
     "the canary and its own enforcement are machinery (their tests are not, and a sibling that merely shares the prefix is not)");
   assert.deepEqual(machineryFilesIn(["src/host/host-config.ts", "src/host-config/unit-templates.ts"]).length, 2, "the host settings and their parts");
   assert.deepEqual(machineryFilesIn(["src/pulls/pr-open/checks-before-send.ts"]).length, 1, "the enforcement's own checks, split out of pr-open.ts");
@@ -40,8 +40,9 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
   assert.deepEqual(machineryFilesIn(["src/pulls/pr-state/pr-armed-state.ts", "src/pulls/pr-state/pr-hold-state.ts"]).length, 2, "the armed and held states are arming, in their folder as before it");
   assert.deepEqual(machineryFilesIn(["src/lib/git/diff-base.ts"]), ["src/lib/git/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");
   assert.deepEqual(machineryFilesIn(["src/row-claim/row-claim-program.ts", "src/update-tool/update-tool-program.ts"]).length, 2, "the bodies of the claim and of the update are as much machinery as their starts");
+  assert.deepEqual(machineryFilesIn(["src/org-health/org-watch.ts"]), [], "the watch moved beside the canary is not the canary");
   assert.deepEqual(machineryFilesIn(["src/update-tool/held-move.ts"]), ["src/update-tool/held-move.ts"], "the parts of the update are the update");
-  assert.match(String(machineryRefusal({ ok: true, files: ["src/org-health.ts"] }, "no lines at all")), /Flag:/, "a change to the canary itself opens with the three lines, as any machinery change does");
+  assert.match(String(machineryRefusal({ ok: true, files: ["src/org-health/org-health.ts"] }, "no lines at all")), /Flag:/, "a change to the canary itself opens with the three lines, as any machinery change does");
   assert.equal(machineryRefusal({ ok: true, files: ["docs/x.md", "src/board.ts"] }, "no lines at all"), null, "a change with no machinery in it is not asked");
   assert.equal(machineryRefusal({ ok: false, why: "git said: bad revision" }, "no lines at all"), null, "an unreadable diff is not a refusal");
 });

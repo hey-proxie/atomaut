@@ -41,7 +41,7 @@ const ROW = 1017;
 const TEST_FILE = "src/specs/spec-lint-promotion.test.ts";
 const GOOD = [
   "files:",
-  "  - atomaut:src/row-file.ts",
+  "  - atomaut:src/row-file/row-file.ts",
   `  - path: atomaut:${TEST_FILE}`,
   "    new: true",
   "tests:",
@@ -58,7 +58,7 @@ const GOOD = [
 const ASSERTION_FREE = GOOD.replace("then: it returns a refusal naming `tests.cases[0].then`", "then: it works");
 assert.notEqual(ASSERTION_FREE, GOOD, "fixture drift: the assertion-free twin must differ from the good spec");
 
-const PRESENT = new Set(["atomaut:src/row-file.ts"]);
+const PRESENT = new Set(["atomaut:src/row-file/row-file.ts"]);
 const lintDependencies = (over: Partial<LintDependencies> = {}): LintDependencies => ({ fileExists: (path) => PRESENT.has(path), onPath: () => true, shellParses: () => true, ...over });
 
 const ACCEPTANCE = `bash -c 'ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts ${TEST_FILE}'`;
@@ -162,7 +162,7 @@ function fakeRow(options: FakeRowOptions) {
  * @param options.spec the fenced spec block's text, or `null` for none
  * @param options.marker the `Tests-first:` line, or `null` for none
  */
-function body({ region = `atomaut:src/row-file.ts\natomaut:${TEST_FILE}`, spec = GOOD as string | null, marker = `Tests-first: ${TEST_FILE}` as string | null } = {}): string {
+function body({ region = `atomaut:src/row-file/row-file.ts\natomaut:${TEST_FILE}`, spec = GOOD as string | null, marker = `Tests-first: ${TEST_FILE}` as string | null } = {}): string {
   return [
     marker === null ? "" : `${marker}\n`,
     `## Region\n\n\`\`\`\n${region}\n\`\`\`\n`,
@@ -239,7 +239,7 @@ test("1. MUTATION TARGET: requireBlock is true for a source-file Region with a `
   assert.equal(noBlock({ marker: null }), null, "a source Region with NO marker is a decomposition or investigation row: exempt by saying nothing");
   assert.equal(noBlock({ region: "atomaut:docs/notes.md", marker: "Tests-first: src/x.test.ts" }), null, "a Region naming no source file is not a build row");
   assert.equal(noBlock({ region: `atomaut:${TEST_FILE}` }), null, "a Region of only test files builds no source");
-  assert.equal(noBlock({ region: "atomaut:src/row-file.ts\natomaut:src/specs/spec-lint.ts" }) !== null, true, "two source files: still a build row (the positive control for the exemptions)");
+  assert.equal(noBlock({ region: "atomaut:src/row-file/row-file.ts\natomaut:src/specs/spec-lint.ts" }) !== null, true, "two source files: still a build row (the positive control for the exemptions)");
 });
 
 test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchecked (`null`), never a refusal", () => {
