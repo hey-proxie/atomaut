@@ -1,4 +1,4 @@
-import { recall, remember } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { recall, remember } from "../../../src/ticket-mode/board-view/view-types-and-filters/remembered.ts";
 import type { Recalled } from "./storage.types.ts";
 
 /** The browser's `localStorage`, or null where it is refused (a private window, a blocked site): the shell works without it, it only forgets. */

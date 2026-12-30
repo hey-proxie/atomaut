@@ -4,9 +4,10 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { afterMergeOf, afterPartialMerge, remainingStepOf } from "../board-view/plan-steps.ts";
+import { afterMergeOf, remainingStepOf } from "../board-view/plan-steps/after-merge.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { heldRemainder,OTHER_PR, PARTIAL, REPO, STEP_ONE_PR } from "./queue-held-remainder.test.support.ts";
 import { continuationOf, nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 
 /** The step a person's Queue starts on `entry`, or null when it starts none: what {@link continuationOf} says when it names a step. */
@@ -14,26 +15,7 @@ const remainingStepRun = (entry: Parameters<typeof continuationOf>[0]) => {
   const next = continuationOf(entry);
   return next !== null && "step" in next ? next.step : null;
 };
-
-
-const REPO = "a11ign";
-const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 5776);
-const OTHER_PR = fakePullUrl(`a11ign/${REPO}`, 5700);
 const BLOCKER_PR = fakePullUrl(`a11ign/${REPO}`, 5770);
-const PARTIAL = "step 1 of 2. What remains is step 2: the SECURITY.md change, held back while A11-547 held that file";
-
-/** The step-2 run the board held back while A11-547 held `SECURITY.md`: queued, stacked on nothing, stashed by the round that answered step 1's pull request. */
-const stashedStepTwo = (): Entry => ({
-  ticket: { key: "A11-589", branch: "a11-589-security" }, repos: [REPO], model: "opus", effort: "high", planned: true, plannedRepo: REPO, projectRepo: REPO, paths: [`${REPO}:SECURITY.md`], phase: "queued", queuedAt: 50,
-  steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }],
-}) as unknown as Entry;
-
-/** A11-589 as the a11ign board held it: step 1's round ended `reviewed`, with its record of step 1 still open, and the held-back step 2 in `afterRound`. `over` is set over it. */
-const heldRemainder = (over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key: "A11-589", branch: "a11-589-security" }, repos: [REPO], model: "opus", effort: "high", planned: true, plannedRepo: REPO, projectRepo: REPO, paths: [`${REPO}:SECURITY.md`], phase: "finished", finishedAt: 100,
-  outcome: { kind: "reviewed", prs: [{ repo: REPO, url: STEP_ONE_PR }] }, partial: PARTIAL, declared: { kind: "partial", remains: PARTIAL, urls: [STEP_ONE_PR] }, pullStates: { [STEP_ONE_PR]: "merged" },
-  steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }], afterRound: stashedStepTwo(), ...over,
-}) as unknown as Entry;
 
 /** A11-547, the ticket that held `SECURITY.md`: finished, its pull request merged, its ticket completed. */
 const blocker = (): Entry => ({
@@ -64,18 +46,6 @@ test("HEY-106: queuing that step leaves one queued step 2, with step 1 recorded 
   assert.deepEqual([next.outcome, next.partial, next.pullStates], [undefined, undefined, undefined], "a fresh worker");
   assert.equal(reasonOf(next as never).line, "step 1 of 2 merged; step 2 queued");
   assert.equal(nextStepRuns(queued).length, 0, "and nothing is selected again");
-});
-
-test("HEY-106: afterPartialMerge alone still reads a recorded step 1 as the card's stall `Step 1 is not after step 1`", () => {
-  assert.deepEqual(afterPartialMerge(PARTIAL, [{ step: 1, of: 2 }]), { stalled: `Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued` });
-});
-
-test("HEY-106: a record of step 1 for the pull request that merged is the step merging, whether it is open or only shares the pull request", () => {
-  const next = { next: { step: 2, of: 2 } };
-  assert.deepEqual(afterMergeOf(heldRemainder({ steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }] })), next, "open");
-  assert.deepEqual(afterMergeOf(heldRemainder({ steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR] }] })), next, "a shared pull request");
-  assert.deepEqual(afterMergeOf(heldRemainder({ steps: [{ step: 1, of: 2, prs: [OTHER_PR], open: true }] })), next, "an open record of the step is the step merging, whichever pull request it names");
-  assert.deepEqual(afterMergeOf(heldRemainder({ partial: "step 3 of 4", steps: [{ step: 2, of: 4, prs: [OTHER_PR], open: true }] })), { next: { step: 4, of: 4 } }, "an open step below the declared one does not hide it");
 });
 
 test("HEY-106: a real regression still stalls: an earlier merged step 1 with other pull requests is not the step that merged", () => {

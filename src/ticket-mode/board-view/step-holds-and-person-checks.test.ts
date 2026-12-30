@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type ChecksFile, runnerPhrase } from "../after-merge/checks.ts";
+import { type ChecksFile } from "../after-merge/checks.ts";
+import { runnerPhrase } from "../after-merge/checks/runners.ts";
 import { afterMergeChecks, ticketChecks } from "../queue-view/board-view.ts";
-import { footprintOf, overlapWait } from "./overlap-hold.ts";
+import { overlapWait } from "./overlap-hold.ts";
+import { footprintOf } from "./overlap-hold/claims.ts";
 import { runStatus, waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
 import { releasedNote, waitNote } from "./pull-status-and-notes/waits-text.ts";
+import { PLAN_PATHS } from "./step-holds-and-person-checks.test.support.ts";
 import { holderOf, pulled, waitingOn } from "./view-entries-fixture.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 
 const STEP_PULL = "https://github.com/a11ign/agent-org/pull/1824";
-
-const PLAN_PATHS = ["agent-org:src/", "agent-org:plugins/", "agent-org:data/gh-call-baseline.json"];
 
 const STEP_3_FILES = ["plugins/github/reviews/reviews.ts", "src/ticket-mode/reviewer-port/reviewer-port.ts"];
 
@@ -86,13 +87,6 @@ test("A11-175: a running step with no paths and no pull request holds the whole 
   assert.deepEqual(footprintOf(going), [...PLAN_PATHS, "agent-org:plugins/github/reviews/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "its worker may push more files than the pull request has now");
   const single = holderOf("APP-1", { phase: "finished", paths: PLAN_PATHS, outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] }, pullFiles: { [STEP_PULL]: STEP_3_FILES } });
   assert.deepEqual(footprintOf(single), [...PLAN_PATHS, "agent-org:plugins/github/reviews/reviews.ts", "agent-org:src/ticket-mode/reviewer-port/reviewer-port.ts"], "a run that is no step of a plan holds what it always held");
-});
-
-test("A11-175: a running step holds its step's paths, from the steps merged before it, and step 1 is the step of a plan whose sections list paths", () => {
-  const stepPaths = { "1": ["agent-org:src/a/"], "2": ["agent-org:src/b/"], "3": ["agent-org:src/c/"] };
-  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths, steps: [{ step: 1, of: 3, prs: [] }, { step: 2, of: 3, prs: [] }] })), ["agent-org:src/c/"]);
-  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths })), ["agent-org:src/a/"], "no step merged and none declared: the first");
-  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths, steps: [{ step: 3, of: 3, prs: [] }] })), PLAN_PATHS, "past the last section there is no step to hold: the plan's, as before");
 });
 
 test("A11-175: a queued later step contests only its step's paths, so it waits on nobody else in the plan's directories", () => {

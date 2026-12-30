@@ -1,14 +1,17 @@
 // @ts-check
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.types.ts";
 import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
-import { partialStepOf } from "../board-view/plan-steps.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
+import { partialStepOf } from "../board-view/plan-steps/declaration.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { FENCE, linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
 import { closingMentionsIn } from "../ticket-source/ticket-references/reference-lines.ts";
-import type { AfterMergeRun, BodyOrRefusal, GivenHow, LineRange, MissingLine, NumberedRun, PartItem, TakenHows, TicketLineTest, UnnamedRead, UnquotedLine } from "./body-part.types.ts";
-import { doesNameLine, lineKey, namedOwner, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
+import type { AfterMergeRun, BodyOrRefusal, GivenHow, MissingLine, NumberedRun, PartItem, TakenHows, TicketLineTest, UnnamedRead, UnquotedLine } from "./body-part.types.ts";
+import { afterMergeSections, HOW_LINE, HTML_COMMENT, isEmptyHow, itemEnd, joined } from "./body-part/sections.ts";
+import { lineKey } from "./checks.ts";
+import { namedOwner, runnerPhrase,UNPLANNED_RUNNER } from "./checks/runners.ts";
+import { doesNameLine } from "./checks/seeding.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 
 const NAMING: AfterMergeNaming = "names how that line will be run and by whom";
@@ -19,13 +22,10 @@ const PART_HEADING = "## After merge: how and by whom";
 export const AFTER_MERGE_BRIEF_RULE = `For every After-merge line of the ticket, wherever it stands, the pull request body ${NAMING}: under the heading \`${PART_HEADING}\`, quote each line and say both. `
   + "`pr:open` writes that part for each line the body does not name, from a body line `After-merge-how: <n> — <how>`, where `<n>` is the line's place in the ticket's After-merge list.";
 
-const AFTER_MERGE_SECTION = /^(#{2,6})\s+after[\s-]*merge\b/i;
-const HOW_LINE = /^\s*(?:[-*]\s+)?After-merge-how:[ \t]*(\d+)[ \t]*(?:—|–|--|-|:)?([^]*)$/;
 const TOP_BULLET = /^[-*]\s/;
-const INDENTED = /^\s+\S/;
+
 const PART_HOW = /\*\*How:\*\*([\s\S]*)$/;
-const PLACEHOLDER = /^<[^<>]*>$/;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+
 const BULLET_AND_LABEL = /^(?:[-*+](?:\s+|$))?(?:\*\*(?:Who|How):\*\*)?/;
 
 /**
@@ -129,26 +129,6 @@ function givenAt(lines: readonly Line[], at: number): GivenHow[] {
 }
 
 /**
- * The index past the item that starts at `at`: the first line under it that is not indented, or is another `After-merge-how:` line. PURE.
- * @param lines the body's lines
- * @param at the index the item starts at
- * @param to the index no item passes
- */
-function itemEnd(lines: readonly Line[], at: number, to: number): number {
-  return span(at + 1, to).find((under) => !INDENTED.test(lines[under].text) || HOW_LINE.test(lines[under].text)) ?? to;
-}
-
-/**
- * Whether the words given for `how` a line is run say nothing: blank, or still a `<...>` placeholder. PURE.
- * @param how the words given
- */
-function isEmptyHow(how: string): boolean {
-  return how.trim() === "" || PLACEHOLDER.test(how.trim());
-}
-
-const joined = (lines: readonly Line[]): string => lines.map(({ text }) => text).join("\n");
-
-/**
  * The body without each item of an After-merge section that quotes a ticket line and leaves its `**How:**` empty, so that line counts as not named. PURE.
  * @param body the pull request's body
  * @param isTicketLine whether a text quotes one of the ticket's lines
@@ -170,17 +150,6 @@ function partItems(lines: readonly Line[]): PartItem[] {
     const text = joined(lines.slice(at, end));
     return { indexes: span(at, end), text, how: PART_HOW.exec(text)?.[1] };
   }));
-}
-
-/**
- * The line ranges of every section whose heading starts "After merge", outside a fence. PURE.
- * @param lines the body's lines
- */
-function afterMergeSections(lines: readonly Line[]): LineRange[] {
-  return lines.flatMap(({ text, fenced }, from) => {
-    const heading = fenced ? null : AFTER_MERGE_SECTION.exec(text);
-    return heading === null ? [] : { from, to: sectionEnd(lines, from, heading[1].length) };
-  });
 }
 
 /**
@@ -253,50 +222,4 @@ export function unquotedAfterMergeLines(body: string, runs: readonly AfterMergeR
   return runs.map((run, at) => ({ ...run, number: at + 1, quoted: quotable(run.line, keywords) }))
     .filter((line) => !quoted.includes(lineKey(line.quoted)))
     .map((line) => ({ line: line.quoted, part: `${PART_HEADING}\n\n${itemsOf([line], new Map([[line.number, "<how it is run>"]]))}` }));
-}
-
-const WHO_OR_HOW = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__)?(?:Who|How):/i;
-const ITEM_START = /^(?:[-*+]|\d+[.)])\s/;
-const HOW_LABEL = /\bHow\b[^:.\n]{0,60}:/;
-const NONE_STATED = /^\s*(?:[-*+]\s+)?(?:\*\*|__|_)?none\b(?![^\n]*<[^<>\n]*>)/i;
-
-/** Whether `body` has an After-merge section, outside a fence. PURE. */
-export const hasAfterMergeSection = (body: string): boolean => afterMergeSections(linesOf(body)).length > 0;
-
-/**
- * The first line of each item of an After-merge section that lacks a filled `Who:` or `How:`; a section that states `None — <why>` lacks nothing. PURE.
- * @param body the pull request's body
- */
-export function unfilledAfterMergeItems(body: string): string[] {
-  const lines = linesOf(body);
-  return afterMergeSections(lines).flatMap(({ from, to }) => unfilledIn(lines.slice(from + 1, to), lines[from].text));
-}
-
-/** The items of the section `under` the heading `heading` that lack who or how, a label above the first item counting for each. PURE. */
-function unfilledIn(under: readonly Line[], heading: string): string[] {
-  const whole = joined(under);
-  if (NONE_STATED.test(whole.replaceAll(HTML_COMMENT, "").trim())) return [];
-  const items = sectionItems(under);
-  const lead = whole.slice(0, whole.indexOf(items[0]));
-  const isIncomplete = (item: string): boolean => {
-    const isUnnamed = isEmptyHow(labelled(item, "Who")) && isEmptyHow(labelled(lead, "Who"));
-    return isUnnamed || (isEmptyHow(labelled(item, "How")) && !HOW_LABEL.test(lead));
-  };
-  return items.filter(isIncomplete).map((item) => item.trim().split("\n", 1)[0] || heading);
-}
-
-/**
- * The items of one After-merge section, each a bullet with what follows it; an item that is only a `Who:` or `How:` label belongs to the one before, and a section with no bullet is one item. PURE.
- * @param lines the section's lines, its heading left out
- */
-function sectionItems(lines: readonly Line[]): string[] {
-  const starts = lines.flatMap(({ text, fenced }, at) => (!fenced && ITEM_START.test(text) && !WHO_OR_HOW.test(text) ? [at] : []));
-  if (starts.length === 0) return [joined(lines)];
-  return starts.map((from, at) => joined(lines.slice(from, starts[at + 1] ?? lines.length)));
-}
-
-/** The words after the `label` (`Who:` or `How:`) in `item`, up to the next label, or "" for none. PURE. */
-function labelled(item: string, label: "Who" | "How"): string {
-  const found = new RegExp(String.raw`(?:\*\*|__)?\b${label}\b[^:.\n]{0,60}:(?:\*\*|__)?([\s\S]*?)(?=(?:\*\*|__)?\b(?:Who|How)\b[^:.\n]{0,60}:|$)`).exec(item);
-  return (found?.[1] ?? "").replaceAll(HTML_COMMENT, "").trim();
 }

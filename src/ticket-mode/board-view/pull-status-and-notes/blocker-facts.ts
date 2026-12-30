@@ -1,5 +1,5 @@
 /** What a blocker of a run says of its own state: the planner's break of a wait cycle, its merged pull requests, and what their declarations say still remains of its ticket. */
-import { stepNamed } from "../plan-steps.ts";
+import { stepNamed } from "../plan-steps/declaration.ts";
 import { settledByPulls } from "../pull-settled.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
 import type { BrokenBlock } from "./blocker-facts.types.ts";

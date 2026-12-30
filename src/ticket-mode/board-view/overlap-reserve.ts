@@ -1,6 +1,10 @@
 // @ts-check
-import { claimOf, doesPathsOverlap, isSequenced, overlapHits, repositoryPath, sharedPaths } from "./overlap-hold.ts";
+import { overlapHits } from "./overlap-hold.ts";
 import type { Claim } from "./overlap-hold.types.ts";
+import { claimOf } from "./overlap-hold/claims.ts";
+import { repositoryPath } from "./overlap-hold/counted-paths.ts";
+import { isSequenced } from "./overlap-hold/holding-runs.ts";
+import { doesPathsOverlap, sharedPaths } from "./overlap-hold/path-overlap.ts";
 import type { FileWait, Holding, Reservation, Reserving, Shared, SharedFileWait, WaitedFiles } from "./overlap-reserve.types.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
