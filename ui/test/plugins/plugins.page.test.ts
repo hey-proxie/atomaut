@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { BrowserContext, Page } from "playwright-core";
 
-import type { MessagingState } from "../../../src/plugins/view.types.ts";
+import type { MessagingState } from "../../../src/plugins/management/view.types.ts";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
 import { boardSizedStand, PERSONAL } from "../fixtures.ts";

@@ -36,7 +36,7 @@ The 5 ms is a model, not a measurement of a drive. It counts calls as if each wa
 | `bounded-removal.ts` `unlinkSync` | 2,333 | asynchronous |
 | `queue-store/database.ts` `exec` | 1,629 | the checkpoint runs on a thread of its own; the commit is unchanged |
 | `pool-prepare.ts` `writeFileSync` | 1,397 | **Left**: a run's settings file. Writing it asynchronously moved the start of a run into later turns, and ten tests of the pool's order failed. |
-| `plugins/linear/call-log.ts` `writeFileSync` | 1,302 | **Left**: a plugin may import only types from the core, so it cannot use the shared writer. |
+| `plugins/linear/calls/call-log.ts` `writeFileSync` | 1,302 | **Left**: a plugin may import only types from the core, so it cannot use the shared writer. |
 | `queue-store/files.ts` `renameSync` | 1,142 | **Left**: the queue's `queue.json` export, part of the queue store's synchronous save, which compares the file's identity right after writing it. |
 
 ## What later live lines named (HEY-512)

@@ -1,5 +1,5 @@
 /** module: the `publish` provider block, and the old `tickets.publish` object read as its alias */
-import { quoted } from "../../../plugins/rules.ts";
+import { quoted } from "../../../plugins/management/rules.ts";
 import { PUBLISH_WHEN } from "../../board-view/publish-when.ts";
 import { TicketSettingsRefusal } from "../../settings/settings-refusal.ts";
 import { isObject, providerOf } from "../provider-naming.ts";

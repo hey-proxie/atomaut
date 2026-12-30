@@ -16,7 +16,7 @@ import type { Ticket } from "../../../src/plugins/contracts/tracker-records.type
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, createOutsideClient, RETRY_WAITS_MS } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
-import { logged, operationOf } from "../call-line.ts";
+import { logged, operationOf } from "../calls/call-line.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import type { BoardSeams, CallCountFile, QueryBody, SilentServerCheck } from "./board-client.types.ts";
 import { attached, linear, node } from "./linear-fixture.ts";

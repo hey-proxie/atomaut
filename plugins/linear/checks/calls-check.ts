@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { PluginDependencies } from "../../../src/plugins/manifest/dependencies.types.ts";
 import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
-import { CALLS_FILE, describeCounts, isFlagged, readCounts } from "../call-log.ts";
+import { CALLS_FILE, describeCounts, isFlagged, readCounts } from "../calls/call-log.ts";
 import type { CallsFile, CallsText, CodedError } from "../checks.types.ts";
 import { failed, ok } from "./check-row.ts";
 

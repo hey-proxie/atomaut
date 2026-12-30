@@ -1,8 +1,8 @@
 import type { Secret } from "../../messaging/providers/secret.types.ts";
-import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
-import type { Plan, PlanContext } from "../../plugins/manage.types.ts";
+import type { SecretPlace } from "../../plugins/health-report/secret-place.types.ts";
+import type { PluginCliDependencies } from "../../plugins/management/cli.types.ts";
+import type { Plan, PlanContext } from "../../plugins/management/manage.types.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.ts";
-import type { SecretPlace } from "../../plugins/secret-place.types.ts";
 import type { BlockReport } from "../providers/setting-reads.types.ts";
 
 /** What the page asks: store `value` as `setting` of the plugin `name`. `base` is the hash of the plugin's file as the page read it, for a save that also points the setting at the place. */

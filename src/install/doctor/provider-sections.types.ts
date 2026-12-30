@@ -1,4 +1,4 @@
-import type { PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
+import type { PluginEntry, PluginHealth } from "../../plugins/health-report/health.types.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
