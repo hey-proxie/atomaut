@@ -3,11 +3,11 @@ import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-import { forgetActivation } from "../../plugins/active.ts";
-import { readStore } from "../store.ts";
-import { home, MINUTE, NOW, other, turn, writeStore } from "./freshness-fixture.ts";
-import { newestTurnAt } from "./freshness-program.ts";
-import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./freshness-store-reads.types.ts";
+import { forgetActivation } from "../../../plugins/active.ts";
+import { readStore } from "../../store.ts";
+import { home, MINUTE, NOW, other, turn, writeStore } from "../freshness-fixture.ts";
+import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./store-turns.test.types.ts";
+import { newestTurnAt } from "./store-turns.ts";
 
 afterEach(() => forgetActivation());
 

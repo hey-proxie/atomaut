@@ -17,7 +17,8 @@ import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import {
   CLOSED_ROWS_LIMIT, closedRowOf, firstHaikuStart, measuresOf, median, MIN_RATE_ROWS, readClosedRows, reportLines, type RowMeasures, stopRule, summarise, windowStartOf,
 } from "../../trace/reports/haiku-tier-report-program.ts";
-import { repriceEvents, type TraceEvent } from "../../trace/store.ts";
+import { type TraceEvent } from "../../trace/store.ts";
+import { repriceEvents } from "../../trace/store/spend/reprice.ts";
 import { HAIKU_MODEL_ID, HAIKU_PROMPT_CEILING_TOKENS, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier.types.ts";
 

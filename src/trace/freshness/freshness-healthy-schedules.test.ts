@@ -7,7 +7,8 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { stateFileFor } from "../ingest/ingest-state.ts";
 import { ingestTranscripts } from "../trace.ts";
 import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
-import { freshnessLine, storeFreshness } from "./freshness-program.ts";
+import { storeFreshness } from "./freshness-program/store-freshness.ts";
+import { freshnessLine } from "./freshness-reading.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";

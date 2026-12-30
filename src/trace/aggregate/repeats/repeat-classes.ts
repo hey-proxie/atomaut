@@ -1,7 +1,8 @@
 /** The repeat classes: the wakes, reviews, queue entries, compactions, first turns and CI runs that repeat an earlier one, each with its count, dollars and tokens. */
 import { reviewerTarget } from "../../../readings/wakes-per-row.ts";
 import type { Tokens, TraceEvent } from "../../store.ts";
-import { costOf, subjectOf, subjectsOf } from "../../store.ts";
+import { costOf } from "../../store.ts";
+import { subjectOf, subjectsOf } from "../../store/subjects/cause-key.ts";
 import { FIRST_RANK_PERCENT, NOT_DERIVABLE, NOT_HELD } from "../constants.ts";
 import type { RedeliveredCause, RepeatClass } from "../index.types.ts";
 import { prKey, subjectKeys } from "../pull-keys.ts";

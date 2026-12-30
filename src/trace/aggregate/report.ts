@@ -1,6 +1,7 @@
 /** The aggregate report: the store's events read for each week, from its rows, spend, repeats, phases, wakes and moves, and the comparison of the complete weeks. */
 import { mergedRows } from "../../readings/wakes-per-row.ts";
-import { eventsForRow, repriceEvents } from "../store.ts";
+import { repriceEvents } from "../store/spend/reprice.ts";
+import { eventsForRow } from "../store/subjects/events-for-row.ts";
 import { waterfall } from "../waterfall/waterfall.ts";
 import { WEEK_MS } from "./constants.ts";
 import type { MergedRow, TrackerClass } from "./index.types.ts";
