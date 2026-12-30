@@ -2,7 +2,7 @@
  * The text of the row report: one line per event, the GitHub and turn details, the totals per actor, and the footer that says what was read and from when.
  */
 
-import { ghCallLines } from "../shell-commands/gh-calls.ts";
+import { ghCallLines } from "../shell-commands/gh-calls/report-lines.ts";
 import type { Tokens, TraceEvent } from "../store.ts";
 import { DEFINITIONS } from "../store.ts";
 import { repriceEvents } from "../store/spend/reprice.ts";

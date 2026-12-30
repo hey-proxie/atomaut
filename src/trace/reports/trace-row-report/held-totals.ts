@@ -2,7 +2,7 @@
  * What the footer says of the whole store: from when each kind of actor's transcripts and the deferral spans are held, and the calls counted.
  */
 
-import { countHeldCall,emptyCallTotals } from "../../shell-commands/gh-calls.ts";
+import { countHeldCall, emptyCallTotals } from "../../shell-commands/gh-calls/call-totals.ts";
 import type { TraceEvent } from "../../store.ts";
 import { isoMinute,isoSeconds } from "../../trace-time.ts";
 import type { DeferralsHeld,HeldTotals } from "./held-totals.types.ts";

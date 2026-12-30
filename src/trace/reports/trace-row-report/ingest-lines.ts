@@ -4,7 +4,7 @@
 
 import type { IngestReport } from "../../ingest/store-ingest.types.ts";
 import type { DeferralsReport } from "../../ingest/store-ingest/deferral-logs.types.ts";
-import { ghIngestLines } from "../../shell-commands/gh-calls.ts";
+import { ghIngestLines } from "../../shell-commands/gh-calls/report-lines.ts";
 import { isoMinute } from "../../trace-time.ts";
 
 /**

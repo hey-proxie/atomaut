@@ -2,7 +2,7 @@
  * The types of `held-totals.ts`.
  */
 
-import type { CallTotals } from "../../shell-commands/gh-calls.types.ts";
+import type { CallTotals } from "../../shell-commands/gh-calls/call-totals.types.ts";
 
 /** The deferral spans the store holds: how many, and when the earliest started. */
 export type DeferralsHeld = { spans: number; earliest: number; };
