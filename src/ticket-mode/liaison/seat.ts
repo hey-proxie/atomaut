@@ -22,9 +22,9 @@ import { dirname, join } from "node:path";
 
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { herdrRefusal, readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
-import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
 import { agentStartArguments } from "../../herdr-agents/agent-start.ts";
+import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
+import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
