@@ -34,7 +34,8 @@ import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.type
 import { runStatus } from "./row-claim/claim-status-report.ts";
 import { installLockedDependencies, takenBack, undoCreatedWorktree } from "./row-claim/claim-worktree-creation.ts";
 import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
-import { branchTaking, liveWorktreeCount, worktreeCapReason, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
+import { branchTaking, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
+import { liveWorktreeCount, worktreeCapReason } from "./row-claim/worktree-git-readings/worktree-cap.ts";
 import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 import { stampWorktree, worktreeOwner } from "./worktree/worktree-owner-program.ts";
 export { CLAIM_LABEL, STARTED_LABEL } from "./claims/claim-labels.ts";
@@ -51,7 +52,8 @@ export { CLAIM_CALL_MS, claimGh, WORKTREE_CAP } from "./row-claim/claim-runners-
 export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 export { b4Lines, filedByLine, reportB4, trackerFor } from "./row-claim/claim-status-report.ts";
 export { adoptFor, claimCloneFor, implicitAdoptSession, predecessorGoneReading, worktreeFlagsReason } from "./row-claim/claim-worktree-creation.ts";
-export { worktreeCleanliness, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
+export { worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
+export { worktreeCleanliness } from "./row-claim/worktree-git-readings/tree-cleanliness.ts";
 
 /**
  * The "cannot tell" answer to whether this session's predecessor instance is confirmed gone: a pure stub for tests and for callers with no ledger to read.

@@ -41,9 +41,21 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
   "src/row-claim/claim-worktree-removal.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
-  "src/row-claim/worktree-git-readings.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
-    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/worktree-git-readings/git-refs.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/local-branch.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/origin-branches.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/tree-cleanliness.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
+  "src/row-claim/worktree-git-readings/worktree-cap.ts":
+    '`git` is passed to an injected `run` the caller hands in, whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of worktree-git-readings.ts)",
 };
 
 /**
