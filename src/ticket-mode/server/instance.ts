@@ -33,7 +33,7 @@ import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { realOriginRun } from "../reviewer-port/clone-repositories.ts";
 import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import { gateReviewJudge } from "../reviewer-port/gate-modules.ts";
-import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
+import { liveHostAlertReads } from "../run-environment/host-alerts/machine-reads.ts";
 import { isHostFileReadable } from "../run-environment/host-file-check.ts";
 import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { paneScoper } from "../run-scope/cap-pane.ts";

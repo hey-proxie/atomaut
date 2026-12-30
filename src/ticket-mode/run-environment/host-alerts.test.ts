@@ -2,16 +2,17 @@
  * Refused serves are asked again every fifth check (pool-exposure.ts), so the pass that finds them back is that far on.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { HostReads } from "../../host/hang-settings.types.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, liveHostAlertReads, prefixOf, temporaryWritersIn, TMP_ENTRY_LIMIT, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs } from "./host-alerts.ts";
+import { HOST_ALERTS_EVERY_MS } from "./host-alerts.ts";
 import type { HostAlertReads, HostAnswer, HostFixture, PoolWithAlerts, WatchedOptions } from "./host-alerts.types.ts";
+import { withinMs } from "./host-alerts/bounded-reads.ts";
+import { TMP_ENTRY_LIMIT } from "./host-alerts/conditions.ts";
+import { TMP_WRITERS_WINDOW_MS } from "./host-alerts/temporary-writers.ts";
 import { TMP_READINGS_FILE } from "./temporary-entry-readings.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
@@ -54,21 +55,6 @@ test("A11-348: the /tmp alert names the pruning job, and says what it removes, a
   run.host.tmp = TMP_ENTRY_LIMIT - 1;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(run.pool.hostAlerts(), [], "back under 1,000, the note stops");
-});
-
-test("HEY-35: the live reads name the job under the primary project's own unit prefix, the one the install writes the timer under", () => {
-  const root = temporaryDirectory("host-alerts-prefix-");
-  const settings = join(root, "settings");
-  mkdirSync(join(settings, ".agent-org"), { recursive: true });
-  writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ units: { prefix: "widgets-" } }));
-  const hostFile = (host: object): string => {
-    writeFileSync(join(root, "host.json"), JSON.stringify(host));
-    return join(root, "host.json");
-  };
-  const projects = [{ id: "widgets", checkout: join(root, "checkout"), settings }];
-  assert.equal(liveHostAlertReads(hostFile({ primary: "widgets", projects })).unitPrefix, "widgets-");
-  assert.equal(liveHostAlertReads(hostFile({ clones: {} })).unitPrefix, undefined, "a ticket-only host has no project, so no job to name");
-  assert.equal(liveHostAlertReads(join(root, "no-such-host.json")).unitPrefix, undefined, "a host file that cannot be read does not stop the board");
 });
 
 test("HEY-35: a board with no unit prefix says /tmp is over its limit and names no job", async () => {
@@ -176,12 +162,6 @@ test("A11-279: a pool made without host reads shows the exposure's alerts alone 
   assert.deepEqual(run.history(), [], "nothing read, so nothing kept of /tmp");
 });
 
-test("A11-279: firstLogTime reads the first line's time out of journalctl's short-unix output, in ms", () => {
-  assert.equal(firstLogTime("1792941622.123456 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 26s! [ioq-2:717575]\n1792941700.5 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 22s!\n"), 1_792_941_622_123);
-  assert.equal(firstLogTime(""), undefined);
-  assert.equal(firstLogTime("-- No entries --\n"), undefined);
-});
-
 test("A11-279: a read of the host that does not answer is given up on, so the tick does not wait for a stalled listing; its alert keeps the last answer", async () => {
   const run = watched({ tmp: 5000 });
   await run.advance(0);
@@ -191,18 +171,6 @@ test("A11-279: a read of the host that does not answer is given up on, so the ti
   assert.deepEqual(ids(run.pool), ["tmp-entries"], "the pass ended, the listing kept its last answer, and the hung kernel-log read raised nothing");
   await assert.rejects(withinMs(() => new Promise<never>(() => {}), 10, "a read"), /a read did not answer in 10 ms/);
   assert.equal(await withinMs(() => 7, 10, "a read"), 7);
-});
-
-/** The reads of a host whose hang file holds `file` (null: there is none) and whose live values are `live`. */
-function hangHost(file: string | null, live: string): HostReads {
-  return { readFile: (path) => { if (path.startsWith("/proc/")) return live; if (file === null) throw Object.assign(new Error("no such file"), { code: "ENOENT" }); return file; }, listDir: () => [] };
-}
-const WANTED = "kernel.softlockup_panic = 0\nkernel.panic_on_rcu_stall = 1\nkernel.panic_on_oops = 1\nkernel.panic = 10\n";
-
-test("A11-279: the hang settings alert says what differs on a host that has the file, and is silent on one that has none (a laptop, a CI runner)", () => {
-  const hungHost = hangHost(WANTED.replace("softlockup_panic = 0", "softlockup_panic = 1"), "0");
-  assert.match(hangDifference(hungHost) ?? "", /softlockup_panic = 1, wanted 0/);
-  assert.equal(hangDifference(hangHost(null, "1")), undefined, "no file: not set up for it, so not drifted");
 });
 
 test("A11-279: the tick does not wait for the host's reads: a slow listing of /tmp leaves the pass to run on, and the alert appears when the read answers", async () => {
@@ -248,33 +216,6 @@ test("A11-303: a read of the writers that fails leaves the alert it had, without
   run.host.tmp = 200;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(run.pool.hostAlerts(), []);
-});
-
-test("A11-303: prefixOf keeps the words a name starts with and drops the random tail, so one source is one prefix", () => {
-  const cases: [string, string][] = [
-    ["ae-pw-Xk3j2L", "ae-pw-*"], ["ae-tar-9f3a2c", "ae-tar-*"], ["tmp.Xk3j2L", "tmp.*"], ["a11-290-mutation-base", "a11-*"], ["pr-review-verdict-abc123", "pr-review-verdict-*"],
-    ["v8-compile-cache-1000", "v8-compile-cache-*"], ["rv2-1554-corpus.mjs.orig", "rv2-*"], ["20261026T210000Z-12", "(other)"], ["plain", "(other)"], ["averyveryverylongword-x", "(other)"],
-  ];
-  assert.deepEqual(cases.map(([name]) => prefixOf(name)), cases.map(([, prefix]) => prefix));
-});
-
-test("A11-303: topPrefixes counts a prefix once for every name that carries it and keeps the most, most first and by name among equals", () => {
-  const names = [...Array.from({ length: 4 }, (_, at) => `ae-pw-${at}x`), "tmp.a", "tmp.b", "b-q", "a-q", ...Array.from({ length: TMP_WRITERS_NAMED + 3 }, (_, at) => `fam${at}-1`)];
-  const top = topPrefixes(names);
-  assert.deepEqual(top.slice(0, 3), [{ prefix: "ae-pw-*", count: 4 }, { prefix: "tmp.*", count: 2 }, { prefix: "a-*", count: 1 }]);
-  assert.equal(top.length, TMP_WRITERS_NAMED, "no more than the alert names");
-});
-
-test("A11-303: tmpWritersIn reads a real directory: the entries modified since the time given, by prefix, and none that are older", async () => {
-  const root = temporaryDirectory("host-alerts-writers-");
-  const since = Date.now() - TMP_WRITERS_WINDOW_MS;
-  const stamp = (path: string, at: number): void => { utimesSync(path, new Date(at), new Date(at)); };
-  for (const name of ["ae-pw-aaa111", "ae-pw-bbb222", "tmp.ccc333"]) { writeFileSync(join(root, name), ""); stamp(join(root, name), since + 60_000); }
-  mkdirSync(join(root, "ae-tar-ddd444"));
-  stamp(join(root, "ae-tar-ddd444"), since + 1);
-  for (const name of ["ae-pw-old111", "a11-290-old222"]) { writeFileSync(join(root, name), ""); stamp(join(root, name), since - 60_000); }
-  assert.deepEqual(await temporaryWritersIn(root, since), [{ prefix: "ae-pw-*", count: 2 }, { prefix: "ae-tar-*", count: 1 }, { prefix: "tmp.*", count: 1 }]);
-  assert.deepEqual(await temporaryWritersIn(root, Date.now() + 60_000), [], "nothing is newer than the future");
 });
 
 test("HEY-45: the history does not depend on tmp-prune.service: the board's own read adds a line with its count, under the limit too, and raises no alert", async () => {

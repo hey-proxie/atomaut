@@ -1,6 +1,7 @@
 import type { ServeCheck } from "../../install/service.ts";
 import type { CheckoutAlert } from "../project-checkout/reading.types.ts";
 import type { TemporaryHistory } from "./temporary-entry-readings.ts";
+
 /** One condition of the host, as the board words it: a stable id, the sentence, and when it began (ms since the epoch). */
 export type HostAlert = Readonly<{ id: string; sentence: string; since: number }>;
 
@@ -15,30 +16,6 @@ export type HostAlertReads = Readonly<{ unitPrefix?: string; tmpEntries: () => P
 
 /** What the pool keeps of the host's alerts between passes. */
 export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; misses: Map<string, number>; pending: Promise<void> | null; tmpHistory: TemporaryHistory };
-
-/** An alert before it has a time: its id and sentence, and the time the condition says of itself, when it does (a soft lockup's is its log line's). */
-export type Condition = Readonly<{ id: string; sentence: string; at?: number }>;
-
-/** What one read, called `name`, answered: its value, or the first line of why it has none. */
-export type Answer<T> = Readonly<{ name: string; value: T }> | FailedRead;
-
-/** A read that failed: what it is called, and the first line of why. */
-export type FailedRead = Readonly<{ name: string; error: string }>;
-
-/** The part of the host file the board reads: the primary project's name, when it names one. */
-export type HostFilePrimary = { primary?: string };
-
-/** The part of a project's declaration file the board reads: the prefix of its units, when it sets one. */
-export type DeclaredUnits = { units?: { prefix?: string } };
-
-/** An error as Node gives it, which may carry a `code`. */
-export type CodedError = { code?: unknown };
-
-/** A read of the host, answering now or after a wait. */
-export type HostRead<T> = () => Promise<T> | T;
-
-/** What {@link attempt} is given: the board's host alert state, what the read is called, the read, the value kept when it fails, and how long it is waited for. */
-export type AttemptOptions<T> = { state: HostAlertState; name: string; read: HostRead<T>; previous: T; ms: number };
 
 /** What the host's reads answer now; a test changes it between passes. */
 export type HostFixture = { tmp: number; writers: readonly TemporaryWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[]; checkouts: readonly { id: string; sentence: string }[] };
