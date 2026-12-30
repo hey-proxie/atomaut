@@ -5,18 +5,17 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { defaultStateDirectory } from "../host/default-state-directory.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import type { ListenerWanted } from "../messaging/listener-wanted.types.ts";
+import { stateDirectoryOfHostFile } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
 import { previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { Change, ChangeShown, EditFile } from "../ticket-mode/settings-view/settings-edit.types.ts";
 import { realPluginDependencies } from "./active.ts";
-import type { ChangeInput, Consent, Invocation, MachineNamed, Outgoing, PlanWrite, PluginCliDependencies, Release, ReleaseStep, SaveOrRestoreInput, WriteOptions, Written } from "./cli.types.ts";
-import type { ImportModule } from "./loader.types.ts";
+import type { ChangeInput, Consent, Invocation, MachineNamed, Outgoing, OutgoingMachine, PlanWrite, PluginCliDependencies, Release, ReleaseStep, SaveOrRestoreInput, WriteOptions, Written } from "./cli.types.ts";
 import { configLines, planConfig, planDisable, planEnable, planInstall, planUninstall, PluginCommandRefusal } from "./manage.ts";
 import type { Plan, PlanContext, PlanMaker } from "./manage.types.ts";
 import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSettings, StepResult } from "./manifest.types.ts";
@@ -150,7 +149,7 @@ export async function writePlan(plan: Plan, dependencies: PluginCliDependencies,
     dependencies.log(plan.said);
     return { inForce: [], backup: null };
   }
-  const outgoing = plan.leaves === undefined ? null : await (dependencies.outgoing ?? loadOutgoing)(plan.leaves.plugin, plan.leaves.settings);
+  const outgoing = plan.leaves === undefined ? null : await (dependencies.outgoing ?? loadOutgoing)(plan.leaves.plugin, plan.leaves.settings, { stateDir: stateDirectoryOfHostFile(dependencies.hostPath, homedir()) });
   const wantedBefore = wantedListener(dependencies);
   const written = await writeThroughPage({ plan, outgoing, changes: withoutOwnTerminal(plan, outgoing) }, { confirmed, base }, dependencies);
   await followListener(wantedBefore, dependencies);
@@ -226,13 +225,15 @@ function sayWritten({ plan, changes }: PlanWrite, { released, saved }: Release, 
  * A plugin whose settings it cannot be built from cannot say what it holds, so the change is refused with its words, not crashed.
  * @param plugin the plugin the change leaves
  * @param settings the settings the plugin's block holds
- * @param importModule imports the plugin's entry module by its file URL
+ * @param machine where the plugin runs, and how it is loaded
+ * @param machine.stateDir the state directory of the command's host file
+ * @param machine.importModule imports the plugin's entry module by its file URL
  */
-export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettings, importModule: ImportModule = (url) => import(url)): Promise<Outgoing> {
+export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettings, { stateDir: stateDirectory, importModule = (url) => import(url) }: OutgoingMachine): Promise<Outgoing> {
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
   if (!doesReadConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
-  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: defaultStateDirectory(homedir()), pick: "assigned" });
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: stateDirectory, pick: "assigned" });
   const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, dependencies);
   return {
     machineName,

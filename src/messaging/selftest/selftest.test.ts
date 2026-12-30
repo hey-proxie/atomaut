@@ -35,8 +35,8 @@ export function harness({ roster = WORKING, port = fakePort(), recorder = create
   const clock = { at: START };
   const now = () => clock.at;
   const sleep = async (ms: number) =>{ clock.at += ms; };
-  const dependencies = { home, now, queue: port.port, queuePath, agents: () => roster, recorder };
-  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home).ledger) };
+  const dependencies = { home, env: {}, now, queue: port.port, queuePath, agents: () => roster, recorder };
+  return { home, queuePath, clock, now, sleep, deps: dependencies, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home, {}).ledger) };
 }
 
 /**
@@ -208,7 +208,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     const trap = tripwire();
     const rig = harness({ roster: IDLE });
     await tickSelftest({ ...rig.deps, ...trap.deps, current: "v1.0.0", recorder: undefined });
-    await main([], { home: rig.home, now: rig.now, queue: rig.port.port, agents: () => IDLE, out: () => {}, ...trap.deps });
+    await main([], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, out: () => {}, ...trap.deps });
     assert.deepEqual(trap.calls, []);
   });
 
@@ -220,7 +220,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
 
   test("the synthetic line is absent from measure.ts's count for a window containing it, and would not be if it had landed in the chairman's ledger", async () => {
     const rig = harness({ roster: IDLE });
-    const chairmanPath = defaultLedgerPath(rig.home);
+    const chairmanPath = defaultLedgerPath(rig.home, {});
     mkdirSync(dirname(chairmanPath), { recursive: true });
     const real = [
       { direction: "in", updateId: 500, verdict: "forward", kind: "message", ts: new Date(START).toISOString() },
@@ -230,7 +230,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     await sendSelftest(rig.deps);
     const window = { since: START - 60_000, until: START + 60_000 };
     const counted = (lines: LedgerLine[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
-    assert.notEqual(selftestPaths(rig.home).ledger, chairmanPath);
+    assert.notEqual(selftestPaths(rig.home, {}).ledger, chairmanPath);
     assert.equal(counted(readLedgerLines(chairmanPath)), 1, "only the chairman's own message is counted");
     assert.equal(counted(rig.ledgerLines()), 1, "POSITIVE CONTROL: the synthetic line IS countable, so its absence above is the file it is in and not a blind measure");
     assert.deepEqual(readLedgerLines(chairmanPath), real, "the chairman's ledger was not written to");
@@ -282,7 +282,7 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const first = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(first.lines[0], /PASS for v1\.0\.0/);
     assert.equal(first.report, null);
-    assert.equal(readState(selftestPaths(rig.home).state).lastPassed, "v1.0.0");
+    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, "v1.0.0");
     const second = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.deepEqual(second, { lines: ["messaging selftest: not run, v1.0.0 already passed"], report: null });
     assert.equal(rig.port.typed.length, 1, "the seat was not asked twice");
@@ -295,7 +295,7 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     assert.match(red.lines[0], /RED at queue/);
     assert.match(String(red.report), /RED at the queue stage/);
     assert.match(String(red.report), /sent nothing and has not been told/);
-    assert.equal(readState(selftestPaths(rig.home).state).lastPassed, null);
+    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, null);
     rig.clock.at += 60_000;
     const waiting = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(waiting.lines[0], /back-off has not passed/);
@@ -310,14 +310,14 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const taken = harness();
     const sent = await tickSelftest({ ...taken.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(sent.lines[0], /waiting for liaison to take handoff\/liaison\//);
-    const { pending } = readState(selftestPaths(taken.home).state);
+    const { pending } = readState(selftestPaths(taken.home, {}).state);
     taken.clock.at += 30_000;
     const stillWaiting = await tickSelftest({ ...taken.deps, current: "v1.0.0" });
     assert.match(stillWaiting.lines[0], /still waiting/);
     take(taken.queuePath, pending?.handoff);
     const passed = await tickSelftest({ ...taken.deps, current: "v1.0.0" });
     assert.match(passed.lines[0], /PASS for v1\.0\.0/);
-    assert.equal(readState(selftestPaths(taken.home).state).lastPassed, "v1.0.0");
+    assert.equal(readState(selftestPaths(taken.home, {}).state).lastPassed, "v1.0.0");
 
     const stuck = harness();
     await tickSelftest({ ...stuck.deps, current: "v1.0.0", changedFiles: changed });
@@ -325,7 +325,7 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const red = await tickSelftest({ ...stuck.deps, current: "v1.0.0" });
     assert.match(red.lines[0], /RED at seat/);
     assert.match(String(red.report), /RED at the seat stage/);
-    assert.equal(readState(selftestPaths(stuck.home).state).lastPassed, null);
+    assert.equal(readState(selftestPaths(stuck.home, {}).state).lastPassed, null);
   });
 
   test("an absent liaison is recorded as passed-but-degraded and ceo is told it was degraded, once", async () => {
@@ -333,14 +333,14 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
     const run = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: changed });
     assert.match(run.lines[0], /DEGRADED for v1\.0\.0/);
     assert.match(String(run.report), /DEGRADED, not green/);
-    assert.equal(readState(selftestPaths(rig.home).state).lastPassed, "v1.0.0");
+    assert.equal(readState(selftestPaths(rig.home, {}).state).lastPassed, "v1.0.0");
   });
 });
 
 const run = async (options: Parameters<typeof harness>[0]) => {
   const rig = harness(options);
   const out: string[] = ([]);
-  const code = await main([], { home: rig.home, now: rig.now, sleep: rig.sleep, queue: rig.port.port, agents: () => (options?.roster ?? WORKING), out: (text) => { out.push(text); }, err: (text) => { out.push(text); } });
+  const code = await main([], { home: rig.home, env: {}, now: rig.now, sleep: rig.sleep, queue: rig.port.port, agents: () => (options?.roster ?? WORKING), out: (text) => { out.push(text); }, err: (text) => { out.push(text); } });
   return { code, out };
 };
 
@@ -360,7 +360,7 @@ describe("the command", () => {
   test("a flag it does not read is refused and nothing is sent", async () => {
     const rig = harness({ roster: IDLE });
     const messages = ([]);
-    const code = await main(["--send-to-chat"], { home: rig.home, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: (text) => { messages.push(text); } });
+    const code = await main(["--send-to-chat"], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: (text) => { messages.push(text); } });
     assert.equal(code, 2);
     assert.deepEqual(rig.port.typed, []);
   });
@@ -391,7 +391,7 @@ describe("a quiet tick starts no process and asks no model", () => {
     await tickSelftest({ ...rig.deps, current: "v0.9.0", changedFiles: () => ["src/messaging/converse.ts"] });
     const quiet = await tickSelftest({ ...rig.deps, current: "v1.0.0", changedFiles: () => ["README.md"] });
     assert.match(quiet.lines[0], /touches no messaging path/);
-    const state = readState(selftestPaths(rig.home).state);
+    const state = readState(selftestPaths(rig.home, {}).state);
     assert.equal(state.decidedFor, "v1.0.0");
     assert.equal(worthAChild({ state, current: "v1.0.0", now: rig.now() }).spawn, false);
     assert.equal(worthAChild({ state, current: "v1.0.1", now: rig.now() }).spawn, true, "the next release asks again");
@@ -415,7 +415,7 @@ const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 
 function runTick(): SpawnSyncReturns<string> {
   const home = freshHome("entry-home");
-  const { state } = selftestPaths(home);
+  const { state } = selftestPaths(home, {});
   mkdirSync(dirname(state), { recursive: true });
   const pending = { version: "v0.0.1", handoff: "handoff/liaison/00000000", taker: "liaison", queuedAt: START, updateId: 1, degraded: false };
   writeFileSync(state, `${JSON.stringify({ lastPassed: null, decidedFor: null, lastAttemptAt: null, lastRed: null, lastReported: null, pending })}\n`);

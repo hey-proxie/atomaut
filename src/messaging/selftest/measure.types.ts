@@ -4,10 +4,10 @@ import type { LineWriter } from "../replies/reply-cli.types.ts";
 export type ReadingWindow = { since: number; until: number; };
 
 /** The options a measure run is given: the home it reads under, the clock, and where its lines go, each optional. */
-export type MeasureOptions = { home?: string; now?: () => number; out?: LineWriter; err?: LineWriter; };
+export type MeasureOptions = { home?: string; env?: Readonly<Record<string, string | undefined>>; now?: () => number; out?: LineWriter; err?: LineWriter; };
 
 /** What a run reads from and writes to: the home, the clock, and the two output streams. */
-export type ReadingHost = { home: string; now: () => number; out: LineWriter; err: LineWriter; };
+export type ReadingHost = { home: string; env: Readonly<Record<string, string | undefined>>; now: () => number; out: LineWriter; err: LineWriter; };
 
 /** Tells whether an instant falls in the window a reading covers. */
 export type InWindow = (instant: number) => boolean;

@@ -69,7 +69,7 @@ describe("HEY-70: a provider with an identity and no chairman file", () => {
 
   test("HEY-296: with both speech servers down for an hour the listener keeps running, and a notice that was not sent is still tried again", { timeout: 20_000 }, async () => {
     const { home, root, restorePath } = voiceInstallation();
-    const ledger = createLedger({ path: defaultLedgerPath(home), now: Date.now });
+    const ledger = createLedger({ path: defaultLedgerPath(home, {}), now: Date.now });
     const inbound = createInbound({ ledger, chairman: CHAIRMAN });
     const telling = tellingWhenUndelivered({ ledger, send: async () => { throw new Error("no speech"); }, converse: queueWillNotLoad });
     const accepted = mint(inbound, messageUpdate(90, "hello"));

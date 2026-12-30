@@ -70,7 +70,7 @@ export type RecordFailuresInput = { logPath: string; verdicts: GuardVerdict[]; n
 export type PostOfDayInput = { reading: RouteGuardReading; now: number };
 
 /** The inputs of the messenger delivery of the post. */
-export type MessengerDeliveryInput = { config: MessagingOn; now: number; defaultLedgerPath: (home: string) => string };
+export type MessengerDeliveryInput = { config: MessagingOn; now: number; defaultLedgerPath: (home: string, environment: Readonly<Record<string, string | undefined>>) => string };
 
 /** Whether the host declares a provider, and where its decision log is. */
 export type HostFacts = { providerDeclared: boolean; logPath: () => Promise<string> };

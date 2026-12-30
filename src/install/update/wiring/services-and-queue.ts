@@ -18,7 +18,7 @@ export function serviceDependencies(wired: WiringFacts): Pick<UpdateDependencies
   return {
     state: (name) => serviceState(name, services),
     restart: (name) => restartService(name, services),
-    restartsItself: (name) => name === "listener" && restartsItself(dirname(defaultLedgerPath(home)), { now: Date.now(), alive: isAlive }),
+    restartsItself: (name) => name === "listener" && restartsItself(dirname(defaultLedgerPath(home, process.env)), { now: Date.now(), alive: isAlive }),
     ...queueDependencies(wired),
   };
 }
@@ -31,7 +31,7 @@ function queueDependencies({ home }: WiringFacts): Pick<UpdateDependencies, "liv
     pause: (ms) => {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
     },
-    inUse: () => versionsInUse(readQueue(), { state: dirname(defaultLedgerPath(home)), now: Date.now(), alive: isAlive }),
+    inUse: () => versionsInUse(readQueue(), { state: dirname(defaultLedgerPath(home, process.env)), now: Date.now(), alive: isAlive }),
     prune: (inUse) => pruneVersions({ tool, inUse, self: TOOL_ROOT }),
   };
 }

@@ -133,3 +133,13 @@ test("HEY-68: a spoken provider is built only by a plugin whose manifest says it
   }
   assert.deepEqual([isSpokenProvider("telegram", catalogOf({ spoken: true })), isSpokenProvider("telegram", catalogOf()), isSpokenProvider("telegram"), isSpokenProvider("carrier-pigeon")], [true, false, false, false]);
 });
+
+test("HEY-600: the plugin keeps its files in the declared state directory, in the given host file's when one is given, and in the default with none", () => {
+  const home = mkdtempSync(join(scratch, "home-"));
+  const host = secret("declared-host.json", JSON.stringify({ stateDir: "/srv/state" }));
+  const given = secret("given-host.json", JSON.stringify({ stateDir: "/srv/given" }));
+  const environment = { ATOMAUT_HOST: host };
+  assert.equal(messagingPluginDependencies({ env: environment, home }).stateDir, "/srv/state");
+  assert.equal(messagingPluginDependencies({ env: environment, home, hostPath: given }).stateDir, "/srv/given");
+  assert.equal(messagingPluginDependencies({ env: {}, home }).stateDir, join(home, ".local", "state", "atomaut"));
+});
