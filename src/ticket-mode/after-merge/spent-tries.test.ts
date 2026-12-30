@@ -17,7 +17,8 @@ const fileOf = (one: CheckRecord): ChecksFile => ({ checks: { [one.id]: one } })
 const only = (file: ChecksFile): CheckRecord => file.checks["A11-314#1"];
 
 test("HEY-602: a routed check with both tries used and no run is closed failed with no result, naming the runner, the capability and what the last run said", () => {
-  const closed = only(closeSpentRouted(fileOf(check()), 5));
+  const file = fileOf(check());
+  const closed = only(closeSpentRouted(file, 5));
   assert.deepEqual([closed.state, closed.noResult, closed.closedBy, closed.closedAt], ["failed", true, "board", 5]);
   assert.equal(closed.result, "no verifier run could answer this in 2 tries, though mac-runner has chairman-mac; the last said: the search could not answer");
 });
@@ -37,21 +38,30 @@ for (const [name, over] of LEFT_ALONE) {
 }
 
 test("HEY-602: the evidence built from a 300-character why is accepted", () => {
-  const closed = only(closeSpentRouted(fileOf(check({ needs: { ...ROUTED, why: "x".repeat(300) } })), 5));
+  const file = fileOf(check({ needs: { ...ROUTED, why: "x".repeat(300) } }));
+  const closed = only(closeSpentRouted(file, 5));
   assert.deepEqual([closed.state, closed.result?.length], ["failed", 300]);
 });
 
 test("HEY-602: a check with no try left that is newly routed gets exactly one", () => {
-  const routed = only(routeWithTry(fileOf(check({ needs: NEEDS })), MAC));
+  const file = fileOf(check({ needs: NEEDS }));
+  const routed = only(routeWithTry(file, MAC));
   assert.deepEqual([routed.needs?.routedTo, routed.verifier], ["mac-runner", { run: null, tries: 1 }]);
 });
 
 test("HEY-602: a newly routed check with a try left keeps its count", () => {
-  const routed = only(routeWithTry(fileOf(check({ needs: NEEDS, verifier: { run: null, tries: 0 } })), MAC));
+  const file = fileOf(check({ needs: NEEDS, verifier: { run: null, tries: 0 } }));
+  const routed = only(routeWithTry(file, MAC));
   assert.deepEqual([routed.needs?.routedTo, routed.verifier?.tries], ["mac-runner", 0]);
 });
 
 test("HEY-602: a check already routed is unchanged", () => {
   const file = fileOf(check());
   assert.equal(routeWithTry(file, MAC), file);
+});
+
+test("HEY-602: a newly routed check whose last run is still live keeps that run and its count", () => {
+  const file = fileOf(check({ needs: NEEDS, verifier: { run: "c2", tries: 2 } }));
+  const routed = only(routeWithTry(file, MAC));
+  assert.deepEqual([routed.needs?.routedTo, routed.verifier], ["mac-runner", { run: "c2", tries: 2 }]);
 });
