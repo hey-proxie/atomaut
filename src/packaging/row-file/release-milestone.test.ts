@@ -11,8 +11,12 @@ import { afterEach, test } from "node:test";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
-import { appendFiledBy, fileRefusalReason, regionRefusalReason, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
-import { declaresRelease, labelsOutOfRelease, labelValuesFromArgv, milestoneRefusal, outOfReleaseArgv } from "../../row-file/title-kind-and-label-refusals.ts";
+import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
+import { unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
+import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks/region-repository-refusals.ts";
+import { labelValuesFromArgv } from "../../row-file/title-kind-and-label-refusals/label-arguments.ts";
+import { declaresRelease, labelsOutOfRelease, milestoneRefusal, outOfReleaseArgv } from "../../row-file/title-kind-and-label-refusals/release-declaration.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { afterRun, COMPLETE_BODY, FILER, fileWatching, fileWith, READ_BACK_OUT_OF_RELEASE, RELEASE } from "./row-file-fixture.ts";
 

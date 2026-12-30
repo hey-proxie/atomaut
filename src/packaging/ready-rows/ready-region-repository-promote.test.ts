@@ -17,7 +17,7 @@ const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { promoteRefusalReason } = await import("../../row-file/roadmap-and-milestone-checks/promotion-gate.ts");
-const { regionPathTokens } = await import("../../specs/region-paths.ts");
+const { regionPathTokens } = await import("../../region-paths/region-entries.ts");
 
 const CODE = [
   { key: "", repo: "a11ign/agent-org" },

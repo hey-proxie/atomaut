@@ -2,7 +2,7 @@
  * The primary milestone's rows as the clock counts them: an open row's state and whom it is owed to, and the adopter-facing rule that decides which rows count.
  */
 import { toolRepositoryIn } from "../../project/project-config.ts";
-import { regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
+import { regionCovers, splitRegionEntry } from "../../region-paths/region-entries.ts";
 import { productRegionsOf, rowKind } from "../causes/rows-offer.ts";
 import type { AdopterFacingDeclaration, AdopterRowDeclaration, AdopterRowKind, OrgEntryDeclaration } from "./milestone-clock-rows.types.ts";
 

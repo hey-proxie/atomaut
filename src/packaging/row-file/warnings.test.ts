@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { appendFiledBy, fileRefusalReason, filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning } from "../../row-file/issue-body-and-region-checks.ts";
+import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
+import { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { afterRun, capturingWrites, happyDependencies, RELEASE, testInProject } from "./row-file-fixture.ts";
 

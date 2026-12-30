@@ -1,6 +1,7 @@
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
-import type { LintDependencies } from "../../specs/spec-lint.types.ts";
-import type { absentRegionTopDirectoryReason, defaultRun } from "../issue-body-and-region-checks.ts";
+import type { LintDependencies } from "../../spec-lint/machine-answers.types.ts";
+import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
+import type { absentRegionTopDirectoryReason } from "../issue-body-and-region-checks/region-repository-refusals.ts";
 
 /** One finding of the spec lint: the field it is about, and the rule it breaks. */
 export type LintFinding = { field: string; rule: string; };
