@@ -14,9 +14,12 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO as REPO_OF_TRACKER } from "../../project/project-identity.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
-import {
-  CLOSED_ROWS_LIMIT, closedRowOf, firstHaikuStart, measuresOf, median, MIN_RATE_ROWS, readClosedRows, reportLines, type RowMeasures, stopRule, summarise, windowStartOf,
-} from "../../trace/reports/haiku-tier-report-program.ts";
+import { type RowMeasures } from "../../trace/reports/haiku-tier-report.types.ts";
+import { CLOSED_ROWS_LIMIT, closedRowOf, readClosedRows } from "../../trace/reports/haiku-tier-report-program/closed-rows.ts";
+import { firstHaikuStart, reportLines, windowStartOf } from "../../trace/reports/haiku-tier-report-program/report-lines.ts";
+import { measuresOf } from "../../trace/reports/haiku-tier-report-program/row-measures.ts";
+import { stopRule } from "../../trace/reports/haiku-tier-report-program/stop-rule.ts";
+import { median, MIN_RATE_ROWS, summarise } from "../../trace/reports/haiku-tier-report-program/summary.ts";
 import { type TraceEvent } from "../../trace/store.ts";
 import { repriceEvents } from "../../trace/store/spend/reprice.ts";
 import { HAIKU_MODEL_ID, HAIKU_PROMPT_CEILING_TOKENS, HAIKU_TIER_LABEL } from "../../worker-profile.ts";

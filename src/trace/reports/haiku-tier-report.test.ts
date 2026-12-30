@@ -4,7 +4,10 @@ import { test } from "node:test";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { TraceEvent } from "../store.ts";
 import type { FixtureCloser, GhRepository, StoredOptions } from "./haiku-tier-report.types.ts";
-import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report-program.ts";
+import { closersOf } from "./haiku-tier-report-program/arm-lines.ts";
+import { closedRowOf, closedRowOrUnresolved } from "./haiku-tier-report-program/closed-rows.ts";
+import { reportLines } from "./haiku-tier-report-program/report-lines.ts";
+import { measuresOf } from "./haiku-tier-report-program/row-measures.ts";
 
 const T0 = Date.UTC(2026, 9, 10);
 const HOUR = 3_600_000;
