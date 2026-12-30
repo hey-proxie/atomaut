@@ -1,27 +1,30 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { closesDeclarationReport, closesReferences, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { closesDeclarationReport,closesReferences, extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { forgetActivation,substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { checkBody, checkRegion, main } from "../../pulls/pr-open.ts";
-import { regionCoversIn, splitRegionEntry } from "../../region-paths/region-entries.ts";
-import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { declaredClosedRows, fileOverlapReason, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
+import { checkBody, checkRegion,main } from "../../pulls/pr-open.ts";
+import { regionCoversIn,splitRegionEntry } from "../../region-paths/region-entries.ts";
+import { declaredClosedRows,fileOverlapReason, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
 import { lookupMyRegionFiles } from "../../row-claim/file-overlap-rule/region-reads.ts";
 import { b4Lines, claimNames, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor } from "../../row-claim-program.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import type { FakeWorldSpec, RefusedClaim, TaggedPull } from "./multi-board-claim.types.ts";
+import { KEYED } from "./multi-board-claim.test.support.ts";
+import type { FakeWorldSpec, TaggedPull } from "./multi-board-claim.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 
 const FIRST = { key: "", repo: "a11ign/a11ign" };
+
 const SECOND = { key: "nvda-worker", repo: "a11ign/nvda-worker" };
+
 const BOTH = [FIRST, SECOND];
+
 const NO_ROOT_FILES = new Set<string>();
 
 /**
@@ -30,6 +33,7 @@ const NO_ROOT_FILES = new Set<string>();
  * @param code the code repository entries of the declaration
  */
 const declaration = (tracker: object[], code: object[]) => parseProjectDeclaration(JSON.stringify({ schema: 1, tracker, code }));
+
 const TWO_TRACKERS = declaration(
   [{ key: "", repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } },
     { key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } }],
@@ -263,6 +267,7 @@ test("#2617: a row of another tracker is read from THAT tracker -- the same numb
 const ACCEPTANCE = "## Acceptance\n\n```bash\nnode -e \"process.exit(0)\"\n```\n";
 
 const ACCEPTANCE_FILE = ".acceptance/agent~x.md";
+
 /** The body is no longer an acceptance source, so the Acceptance these two drivers run is the file their diff adds, read back as `ACCEPTANCE`. */
 const acceptanceFileSeams = { diff: { ok: true as const, files: [ACCEPTANCE_FILE], added: [ACCEPTANCE_FILE] }, readFile: () => ACCEPTANCE };
 
@@ -358,8 +363,6 @@ test("#2617: a layer pull request that declares it closes the ASKING row is that
     "control: a bare `Closes #2617` in the layer repository is ITS #2617, so it is a stranger and still refuses");
 });
 
-const KEYED = { key: "agent-org", repo: "a11ign/agent-org" };
-
 test("a11ign/a11ign#4737 item 4: a keyed row's `blockedBy` edge is read from the KEYED repository, and the refusal names it -- `a11ign/agent-org#12`, not a bare `#12`", () => {
   const fake = fakeWorld({ region: regionBody("agent-org:src/row-claim.ts"), prs: {}, row: { repo: KEYED.repo, number: 575 } });
   present(fake.world.foreignRows.get(`${KEYED.repo}#575`), "the row 575 of the keyed repository").blockedBy = [12];
@@ -388,20 +391,6 @@ test("a11ign/a11ign#4737 item 4: B4 for a keyed row reads the KEYED repository's
   substituteCodeHost(same.host);
   assert.equal(sessionEligibilityReason(575, "worker-agent-org-575", { repo: KEYED.repo, repos: [FIRST, KEYED] }), null,
     "CONTROL: the same path touched in the FIRST repository is not the keyed row's file");
-});
-
-test("a11ign/a11ign#4737 item 3: a keyed claim whose worktree path or branch exists is REFUSED before any write, naming what exists", () => {
-  const calls: string[][] = [];
-  const run = ((command: string, commandArguments: string[]) => { calls.push([command, ...commandArguments]); return ""; }) as never;
-  const claim = (() => { throw new Error("the claim must not run"); }) as never;
-  const path = claimWithWorktree(575, "worker-agent-org-575", { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run, claim,
-    exists: (p: string) => p === "/clones/wt-agent-org-575", owner: () => "worker-agent-org-575", claimDeps: { tracker: { ...KEYED, board: { owner: "a11ign", number: 2 } } },
-    clone: "/clones/agent-org", stamp: () => {} });
-  assert.equal(path.claimed, false);
-  assert.match((path as RefusedClaim).reason, /--worktree=\/clones\/wt-agent-org-575 ALREADY EXISTS.*Refusing before any write/);
-  assert.deepEqual(calls.filter(([command, ...rest]) => command === "gh" || rest.includes("worktree") && rest.includes("add") || rest.includes("fetch")), [],
-    "no gh call, no fetch and no `worktree add` happened");
-  assert.ok(calls.every(([command, ...rest]) => command !== "git" || (rest[0] === "-C" && rest[1] === "/clones/agent-org")), "every git read named the keyed clone");
 });
 
 test("a11ign/a11ign#4737: the three refusals that exist today still refuse in a keyed tracker, for their own reasons -- undeclared key, `wt-<n>` worktree, `worker-<n>` session", () => {

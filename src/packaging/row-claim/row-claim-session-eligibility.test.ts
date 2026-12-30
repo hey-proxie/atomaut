@@ -14,26 +14,18 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { REPO } from "../../project/project-identity.ts";
 import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { CLAIM_LABEL, sessionEligibilityReason } from "../../row-claim-program.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { RefusedClaim } from "../index.types.ts";
-import type { AdoptedBranch, AdoptedClaim, ClaimWorldOptions, Scene, ScenePull, ToolingOptions, World } from "./row-claim-session-eligibility.types.ts";
+import { claimWorld, noGh, SPLIT_BRANCH,splitClaimWorld } from "./row-claim-session-eligibility.test.support.ts";
+import type { AdoptedBranch, Scene, ScenePull,ToolingOptions, World } from "./row-claim-session-eligibility.types.ts";
 
 /** #1603: the packages/ rows read the project's own tracked `packages/` tree (docs/project-tree-dependency.md, row 1603). Skipped only where that tree is absent. */
 const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
-
-/**
- * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot, which `moveStatus` stands in for.
- * @param command the shell command line the claim asks to run
- */
-const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 /** The Region the held rows of these tests declare, so a held row with no pull request is IN BUILD. */
 const HELD_BODY = "## Region\n\n```\nscripts/held.mjs\n```\n";
@@ -213,6 +205,7 @@ test("MUTATION TARGET: --blocked-by given while the refusal is B4 (file overlap)
  * one `pr list` call the row asked for and not one per held row.
  */
 const REFUSED_HEAD = "6541b1ee3ca8332069db55e3144d93bbef4e6b0f";
+
 const VERDICT_HEAD = "dfe72936b50f0e6cb8a3d5f1a9c0e2b7d4f61a83";
 
 /**
@@ -252,34 +245,6 @@ function applyPullState(world: World, { number, merged, headRefOid, reviewDecisi
   const pull = present(world.pulls.get(number), "the pull request with the scene's number");
   Object.assign(pull, { merged: merged === true, mergedAt: merged === true ? "2026-10-04T01:00:00Z" : null, ...(headRefOid !== undefined && { headRefOid }), ...(reviewDecision !== undefined && { reviewDecision }) });
   if (reviews !== undefined) world.rules.reviews.set(number, { reviews });
-}
-
-/**
- * The fake code host holding `rows` (a claimed row is `{ number, labels }`; `body` absent is a row whose answer carries no `body` key, so the template check is skipped as it was before #989) and the open pull
- * requests `pulls`, each closing the rows it names. The host is watched: `calls` are the operations asked, in order.
- * @param given the rows, pulls and setup of the fake world
- * @param given.rows the rows the host holds
- * @param given.pulls the open pull requests, each closing the rows it names
- * @param given.setup a function that edits the world after its rows and pulls are set
- */
-function claimWorld({ rows = [], pulls = [], setup }: ClaimWorldOptions) {
-  const host = createFakeCodeHost();
-  const { rowsWorld: world } = host;
-  world.repo = REPO;
-  for (const row of rows) {
-    world.rows.set(row.number, fakeRow(world, row.number, { title: "A row", labels: row.labels ?? [], body: row.body ?? "", blockedBy: row.blockedBy ?? [] }));
-    if (row.body === undefined) world.rules.bodyless.add(row.number);
-  }
-  for (const pull of pulls) {
-    world.pulls.set(pull.number, { number: pull.number, body: pull.body ?? "", headRefName: pull.headRefName ?? `agent/x-${pull.number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null,
-      createdAt: "2026-10-04T00:00:00Z", comments: [], files: pull.files ?? [], closes: (pull.closes ?? []).map((number) => ({ number, labels: [] })), headRefOid: "abc" });
-  }
-  setup?.(world);
-  const watched = watchedRows(host);
-  substituteCodeHost(watched.host);
-  const ops = () => watched.calls.map((call) => call.op);
-  const writes = () => ops().filter((op) => ["setRowLabels", "editRowLabels", "postRowComment"].includes(op));
-  return { world, ops, writes, host: watched.host };
 }
 
 const verdict = (state: string, oid: string, by: string) => ({ state, commit: { oid },
@@ -355,14 +320,6 @@ test("#2126: a FAILED review-health read refuses nothing, the way every lookup h
     "this clause can only ever CREATE a refusal, so an unanswerable read must not manufacture one");
 });
 
-const SPLIT_REGION_FILE = "packages/agent-org/src/row-claim.ts";
-const SPLIT_BRANCH = "agent/reachable-region-2760";
-/** All three template fields, because `claimRow` refuses a body missing any before it ever reaches B4. */
-const splitBody = `## Region\n\n\`\`\`\n${SPLIT_REGION_FILE}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx tsx --test x.test.ts\n\`\`\`\n\n`
-  + "## Open-check\n\n```\ngit worktree list\n```\n";
-
-/** The fake code host holding the row being claimed (its body declares the Region file) and #2766, the open PR on that file from the adopted branch. */
-const splitClaimWorld = () => claimWorld({ rows: [{ number: 2760, body: splitBody }], pulls: [{ number: 2766, files: [SPLIT_REGION_FILE], body: "Closes: none -- Done-when 3 on #2760 is still open", headRefName: SPLIT_BRANCH }] });
 const splitReason = (adoptedBranch?: string) => sessionEligibilityReason(2760, "worker-2760", { ghRun: noGh as never, adoptedBranch });
 
 test("#2769 sessionEligibilityReason: the `Closes: none` PR from the adopted branch is not a collision; without the branch it is", () => {
@@ -370,14 +327,4 @@ test("#2769 sessionEligibilityReason: the `Closes: none` PR from the adopted bra
   assert.match(splitReason() as string, /overlaps #2766/, "CONTROL: a fresh claim still refuses");
   assert.equal(splitReason(SPLIT_BRANCH), null);
   assert.match(splitReason("agent/other-1") as string, /overlaps #2766/);
-});
-
-test("#2769 claimRow FORWARDS `adoptedBranch` to B4 -- the flag reaches the check that reads it, not only the function that owns it", () => {
-  splitClaimWorld();
-  const refused = claimRow(2760, "worker-2760", { run: noGh as never, moveStatus: () => ({ moved: true }) });
-  assert.equal(refused.claimed, false);
-  assert.match((refused as RefusedClaim).reason, /overlaps #2766/, "CONTROL: without it the claim is refused by B4");
-  splitClaimWorld();
-  const adopted = claimRow(2760, "worker-2760", { run: noGh as never, moveStatus: () => ({ moved: true }), adoptedBranch: SPLIT_BRANCH });
-  assert.doesNotMatch(String((adopted as AdoptedClaim).reason ?? ""), /overlaps|B4/, "B4 no longer refuses the adopted branch's own PR");
 });

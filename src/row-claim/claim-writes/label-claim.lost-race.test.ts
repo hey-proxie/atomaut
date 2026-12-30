@@ -3,18 +3,20 @@
  * The claim takes back only what it added, and writes no claim record.
  */
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { forgetActivation,substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { ReasonRecord } from "../../row-claim.types.ts";
-import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
+import { claimRow } from "./label-claim.ts";
 
 const ROW = 2378;
+
 const MINE = "worker-4";
+
 const RIVAL = "worker-5";
 
 afterEach(() => forgetActivation());

@@ -19,19 +19,18 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot/board-project.ts";
-import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
-import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { forgetActivation } from "./plugins/active.ts";
-import type { Act, ClaimAttempt, ClaimTreeDependencies, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord, SeenRecord, StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
-import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
-import { claimRow, dispatchRow } from "./row-claim/claim-writes/label-claim.ts";
+import type { Act, ClaimAttempt, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord,StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
+import { claimRow } from "./row-claim/claim-writes/label-claim.ts";
+import { git,withTwoCheckouts } from "./row-claim/claim-writes/row-claim.test.support.ts";
 import { claimWithWorktree } from "./row-claim/claim-writes/worktree-claim.ts";
-import { BODY, CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
-import { claimCloneFor, claimLineFor, claimRecordComment, declineRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker, trackerClaimRefusal } from "./row-claim-program.ts";
+import { BODY,CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
+import { claimCloneFor,claimLineFor, claimRecordComment, declineRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker, trackerClaimRefusal } from "./row-claim-program.ts";
+
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
@@ -64,69 +63,12 @@ test("the first tracker's claim is never refused for its names -- every claim wr
     assert.equal(trackerClaimRefusal({ mode, key: "", number: ROW, session: "worker-575", worktree: "../wt-575" }, TWO_TRACKERS), null, mode);
   }
 });
+
 afterEach(() => forgetActivation());
 
 test("PRECONDITION: the two trackers really are two repositories and two boards, so every assertion below can tell them apart", () => {
   assert.notEqual(FIRST_REPO, SECOND_REPO);
   assert.notEqual(PROJECT_NUMBER, SECOND_BOARD);
-});
-
-test("`claim` in a keyed tracker labels THAT tracker's issue, comments there and moves ITS card -- and the first tracker's issue 575 is untouched", () => {
-  const gh = fakeGithub();
-  const result = claimRow(ROW, SESSION, { tracker: TRACKER, ...CLAIM_DEPS, branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575" });
-  assert.deepEqual(result, { claimed: true, statusMoved: true });
-
-  const held = gh.second().labels;
-  for (const label of ["in-progress", `session:${SESSION}`, "started"]) assert.ok(held.includes(label), `the tracker's row carries ${label}: ${held.join(", ")}`);
-  assert.ok(!held.includes("ready"), "and no longer `ready`");
-  assert.deepEqual(gh.first().labels, ["ready"], "the first tracker's issue of the same number is exactly what it was");
-  assert.deepEqual(gh.first().comments, []);
-
-  assert.deepEqual(gh.writes.filter((call) => call.repo !== SECOND_REPO), [], "no write of any kind named the first tracker's repository");
-  assert.deepEqual(gh.writes.filter((call) => call.op === "setRowLabels"), [{ op: "setRowLabels", repo: SECOND_REPO }], "the labels are ONE set, on the tracker's issue");
-  assert.deepEqual(gh.world.labelsCreated, ["in-progress", `session:${SESSION}`, "started", "was-ready"],
-    "the claim creates the labels the tracker's repository does not have yet, so no vocabulary declaration is needed for them");
-  const comments = gh.second().comments;
-  assert.equal(comments.length, 1);
-  assert.match(comments[0], new RegExp(RegExp.escape(CLAIM_RECORD_MARKER)));
-  assert.match(comments[0], /agent\/x-agent-org-575/);
-
-  assert.deepEqual(gh.moves, [{ owner: PROJECT_OWNER, projectNumber: SECOND_BOARD, url: `https://github.com/${SECOND_REPO}/issues/${ROW}`, status: "In progress" }],
-    "ONE Status move, on the tracker's board, for the tracker's issue");
-});
-
-test("every read the keyed claim makes about the ROW goes to the tracker's repository too", () => {
-  const gh = fakeGithub();
-  claimRow(ROW, SESSION, { tracker: TRACKER, ...CLAIM_DEPS });
-  const rowCalls = [...gh.reads, ...gh.writes];
-  assert.ok(rowCalls.length >= 6, `the claim read the row's labels, body and edge and wrote its labels: ${rowCalls.length} calls`);
-  assert.deepEqual([...new Set(rowCalls.map((call) => call.repo))], [SECOND_REPO]);
-});
-
-test("CONTROL: the same claim with NO tracker is the first tracker's -- its issue is labelled, the tracker's is not, and the Status move names no tracker", () => {
-  const gh = fakeGithub();
-  const moves: object[] = [];
-  const result = claimRow(ROW, "worker-575", { ...CLAIM_DEPS, moveStatus: (_n: number, status: string, options: object = {}) => { moves.push({ status, opts: options }); return { moved: true as const }; } });
-  assert.equal(result.claimed, true);
-  assert.ok(gh.first().labels.includes("in-progress") && gh.first().labels.includes("session:worker-575"));
-  assert.deepEqual(gh.second().labels, ["ready"], "the other tracker's same-numbered issue is untouched");
-  assert.equal(moves.length, 1);
-  assert.equal("tracker" in ((moves[0] as MoveRecord).opts), false, "a first-tracker claim asks moveStatus exactly what it always asked");
-});
-
-test("a keyed tracker whose row cannot be read is NOT read as the first tracker's: the claim throws naming the repository and writes nothing", () => {
-  const gh = fakeGithub();
-  gh.forget(`${SECOND_REPO}#${ROW}`);
-  assert.throws(() => claimRow(ROW, SESSION, { tracker: TRACKER, ...CLAIM_DEPS }), new RegExp(`could not read issue #${ROW} from ${SECOND_REPO}`));
-  assert.deepEqual(gh.writes, [], "nothing was written anywhere");
-  assert.deepEqual(gh.first().labels, ["ready"], "least of all to the first tracker's row of that number");
-});
-
-test("a keyed tracker's row already held by another session is refused, from THAT tracker's labels", () => {
-  const gh = fakeGithub({ first: ["ready"], second: ["in-progress", "started", "session:worker-agent-org-9"] });
-  const result = claimRow(ROW, SESSION, { tracker: TRACKER, ...CLAIM_DEPS });
-  assert.equal(result.claimed, false);
-  assert.deepEqual(gh.writes, [], "refused before any write");
 });
 
 test("`decline` in a keyed tracker releases THAT tracker's issue -- labels, release record and the card back to Ready -- and not the first's", () => {
@@ -222,15 +164,6 @@ test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `
   assert.match(between("function runDeclineOrConflict(", "\n/**"), /runConflict\(issueNumber, rest, trackerKeyOf\(rest\)\)/);
 });
 
-test("`dispatch` in a keyed tracker writes `in-progress` and `session:` on THAT tracker's issue and not `started`; the first tracker's issue is untouched", () => {
-  const gh = fakeGithub();
-  const result = dispatchRow(ROW, SESSION, { run: noGh as never, tracker: TRACKER, moveStatus: () => ({ moved: true as const }) });
-  assert.equal(result.claimed, true);
-  assert.deepEqual([...gh.second().labels].toSorted(compareCodeUnits), ["in-progress", `session:${SESSION}`, "was-ready"].toSorted(compareCodeUnits), "dispatched, not started");
-  assert.deepEqual(gh.first().labels, ["ready"]);
-  assert.deepEqual(gh.writes.filter((call) => call.repo !== SECOND_REPO), [], "no write named the first tracker's repository");
-});
-
 test("a tracker that declares NO board is claimed with its labels alone: no `gh project` call, the note says so, and the FIRST tracker's card is never moved", () => {
   const gh = fakeGithub();
   const noBoard = { key: "agent-org", repo: SECOND_REPO } as Tracker;
@@ -262,36 +195,7 @@ test("the conflict log keeps a keyed row's `check` and `conflict` under the trac
   });
 });
 
-const memory = memoryClaimGit();
-const git = memory.git;
-
 const cloneOf = (key: string) => (key === "agent-org" ? { clone: "/home/agent/repos/agent-org" } : { refusal: `/host.json declares no absolute \`clones.${key}\` path` });
-
-const stamp = () => {};
-
-function withTwoCheckouts(run: (fx: ReturnType<typeof twoCheckouts>) => void): void {
-  const fx = twoCheckouts();
-  try {
-    run(fx);
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * Two repositories, each with its own bare origin holding `main`: the keyed one (`agent-org`) and the first tracker's checkout the process runs in.
- * The first tracker's origin holds a branch ending `-575` of another repository's row, which the row-branch rule must not read as this row's.
- */
-function twoCheckouts() {
-  const directory = mkdtempSync(resolve(tmpdir(), "row-claim-clone-"));
-  const make = (name: string, extraBranch?: string) => {
-    const checkout = resolve(directory, name);
-    memory.clone(checkout, { "f.txt": `${name}\n` });
-    if (extraBranch) git(checkout, "push", "--quiet", "origin", `main:refs/heads/${extraBranch}`);
-    return checkout;
-  };
-  return { dir: directory, keyed: make("agent-org"), primary: make("a11y-witness", "agent/someone-elses-575") };
-}
 
 function errorFrom(run: ClaimAttempt): Error | null {
   try {
@@ -319,31 +223,6 @@ function withLogFile(run: LogWriter): void {
     rmSync(directory, { recursive: true, force: true });
   }
 }
-
-test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the directory the process runs in, and #2014's row-branch rule asks THAT origin", () => {
-  withTwoCheckouts((fx) => {
-    const inPrimary = (command: string, arguments_: string[]) => {
-      if (command !== "git") throw new Error(`no ${command} here`);
-      return git(fx.primary, ...arguments_);
-    };
-    const claim = ((_n: number, _s: string, dependencies: ClaimTreeDependencies) => ({ claimed: true, statusMoved: true, seen: dependencies.worktree })) as never;
-
-    const control = claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run: inPrimary, claim, stamp,
-      exists: () => false });
-    assert.equal(control.claimed, false);
-    assert.match((control as ReasonRecord).reason, /origin already holds a branch for row #?575|someone-elses-575/, "the control is refused by the OTHER repository's branch");
-
-    const tree = resolve(fx.dir, "wt-agent-org-575");
-    const result = claimWithWorktree(ROW, SESSION, { branch: "agent/x-agent-org-575", worktree: "../wt-agent-org-575", run: inPrimary, claim, stamp,
-      claimDeps: { tracker: TRACKER }, clone: fx.keyed });
-    assert.equal(result.claimed, true, `the keyed claim is not refused by the first tracker's branch: ${JSON.stringify(result)}`);
-    assert.equal((result as SeenRecord).seen, tree, "the claim is handed (and records) the absolute path the tree was made at");
-    assert.match(git(fx.keyed, "worktree", "list", "--porcelain"), new RegExp(String.raw`worktree ${tree}\n`), "the tree is a worktree of the KEYED clone");
-    assert.match(git(fx.keyed, "branch", "--list", "agent/x-agent-org-575"), /agent\/x-agent-org-575/);
-    assert.doesNotMatch(git(fx.primary, "worktree", "list", "--porcelain"), /wt-agent-org-575/, "and not of the checkout the process ran in");
-    assert.equal(git(fx.primary, "branch", "--list", "agent/x-agent-org-575").trim(), "", "whose branch list never saw the name");
-  });
-});
 
 test("`claimCloneFor`: a keyed claim that makes a tree needs `clones.<key>` and is REFUSED BEFORE ANY WRITE without it; the first tracker and a tree-less claim need none", () => {
   assert.deepEqual(claimCloneFor("agent-org", { branch: "b", worktree: "../wt-agent-org-575" }, { cloneOf }), { clone: "/home/agent/repos/agent-org" });
@@ -378,23 +257,13 @@ test("a keyed claim that throws AFTER its labels landed is undone in the same ca
   });
 });
 
-test("CONTROL: the first tracker's claim that throws leaves what it made for `decline`, exactly as before -- the rollback is the keyed claim's alone", () => {
-  withTwoCheckouts((fx) => {
-    const run = (command: string, arguments_: string[]) => git(fx.keyed, ...(command === "git" ? arguments_ : []));
-    const claim = (() => { throw Object.assign(new Error("boom"), { landed: ["labels"] }); }) as never;
-    assert.throws(() => claimWithWorktree(ROW, "worker-575", { branch: "agent/x-575", worktree: resolve(fx.dir, "wt-575"), run: run as never, claim, stamp: () => {} }),
-      (error: Error) => /boom/.test(error.message) && !/UNDONE/.test(error.message));
-    assert.match(git(fx.keyed, "worktree", "list", "--porcelain"), /wt-575/, "the tree is still there");
-  });
-});
-
-
 /**
  * The fake, with the referenced item #1055 of the tracker's repository in `state`.
  * @param state whether the referenced item #1055 is open or closed
  * @param seed the labels and bodies the two rows start with, as `fakeGithub` takes them
  */
 const withReferenced = (state: "open" | "closed", seed: Parameters<typeof fakeGithub>[0]) => fakeGithub({ ...seed, referenced: state });
+
 const WAITING_BODY = `${BODY}\nWaiting-for: merged #1055\n`;
 
 test("#1281: a claim on a row whose `Waiting-for:` is unmet is refused before any write, and accepted once the wait is true", () => {

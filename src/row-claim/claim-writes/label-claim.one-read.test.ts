@@ -1,10 +1,11 @@
+/** Tests of `label-claim.ts`. */
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
-import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
-import { claimRow } from "../row-claim/claim-writes/label-claim.ts";
+import { createCodeHost } from "../../../plugins/github/code-host/code-host.ts";
+import { forgetActivation,substituteCodeHost } from "../../plugins/active.ts";
+import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
+import { claimRow } from "./label-claim.ts";
 
 afterEach(() => forgetActivation());
 
@@ -58,6 +59,7 @@ function claimReads({ failBody = false } = {}) {
   } })));
   return { calls, run: rejectedRun as never };
 }
+
 /**
  * The `issue view` calls whose `--json` fields are exactly `json` or include it as one field (`body` is asked as `body,labels`).
  * @param calls the argv of each gh call the claim made
