@@ -15,7 +15,7 @@ import type { ClaimOutcome, EnvironmentOverride } from "./drain-claim.e2e.types.
 import { assertTeardownCompletes, claimProcess, copyClosureAsRepository, gitConfigOf, removeFixture, startObjectWriter, writeCycleLedger, writeStubGh } from "./drain-claim-cli.test.support.ts";
 import { readyRow } from "./drain-claim-row.test.support.ts";
 
-const { runCommand } = await import("../../row-claim-program.ts");
+const { runCommand } = await import("../../row-claim/row-claim-program.ts");
 
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());

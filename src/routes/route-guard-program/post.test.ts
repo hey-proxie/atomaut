@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import type { Delivery } from "../../decision-confidence-post.types.ts";
-import { TRACKER_EPIC } from "../../decision-confidence-post-program.ts";
+import { TRACKER_EPIC } from "../../decision-confidence-post/decision-confidence-post-program.ts";
 import { present } from "../../lib/present.ts";
 import { createLedger } from "../../messaging/ledger/ledger.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";

@@ -18,7 +18,7 @@ import { liveToolVersion, toolVersionLine } from "./lib/versions/tool-version.ts
 import type { CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, RootBody, StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
 import type { InstallSpawnOptions } from "./update-tool/dependency-install.types.ts";
 import { installPendingFindings } from "./update-tool/pending-findings.ts";
-import { dependencyDrift, installCommand, installDependencies, satisfies, updateTool } from "./update-tool-program.ts";
+import { dependencyDrift, installCommand, installDependencies, satisfies, updateTool } from "./update-tool/update-tool-program.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
@@ -349,7 +349,7 @@ test("#714: `satisfies` orders versions the way the ranges this tool declares me
 });
 
 test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", () => {
-  const source = readFileSync(fileURLToPath(new URL("update-tool-program.ts", import.meta.url)), "utf8");
+  const source = readFileSync(fileURLToPath(new URL("update-tool/update-tool-program.ts", import.meta.url)), "utf8");
   const main = source.slice(source.indexOf("export async function updateFromCommandLine"));
   assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function installedProgramHolders")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
     "the install is asked for before the checkout call, in that order");

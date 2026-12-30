@@ -9,7 +9,7 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { adoptFor,claimRecordComment, declineRow, implicitAdoptSession, predecessorGoneReading, predecessorLivenessUnknown, recordPredecessorGone, worktreeFlagsReason, worktreeTargetReason } from "../../row-claim-program.ts";
+import { adoptFor,claimRecordComment, declineRow, implicitAdoptSession, predecessorGoneReading, predecessorLivenessUnknown, recordPredecessorGone, worktreeFlagsReason, worktreeTargetReason } from "../../row-claim/row-claim-program.ts";
 import { BRANCH,NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";
 import type { ReasonOf,ReasonOver, RuleOver } from "./release-decline.types.ts";
 

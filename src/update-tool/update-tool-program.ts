@@ -63,21 +63,21 @@ import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { thrownFields } from "./lib/thrown.ts";
-import { LATEST } from "./lib/versions/release-tag.ts";
-import { gitIn } from "./lib/versions/tool-version.ts";
-import type { GitRunner } from "./update-primary.types.ts";
-import type { CheckoutSeams, ProgramHolder, RecordingInstaller, UpdateToolOptions } from "./update-tool.types.ts";
-import { installDependencies } from "./update-tool/dependency-install.ts";
-import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
-import { heldOnInstall, heldRefusal } from "./update-tool/held-move.ts";
-import { migrateHostFileOfCheckout } from "./update-tool/host-file-migration.ts";
-import { programsLostByMove, readProgramHolders } from "./update-tool/installed-programs.ts";
-import { longRunningUnits, restartLongRunning } from "./update-tool/long-running-restart.ts";
-import { releaseToMove } from "./update-tool/release-to-move.ts";
+import { thrownFields } from "../lib/thrown.ts";
+import { LATEST } from "../lib/versions/release-tag.ts";
+import { gitIn } from "../lib/versions/tool-version.ts";
+import type { GitRunner } from "../update-primary.types.ts";
+import type { CheckoutSeams, ProgramHolder, RecordingInstaller, UpdateToolOptions } from "../update-tool.types.ts";
+import { installDependencies } from "./dependency-install.ts";
+import type { DependencyInstall } from "./dependency-install.types.ts";
+import { heldOnInstall, heldRefusal } from "./held-move.ts";
+import { migrateHostFileOfCheckout } from "./host-file-migration.ts";
+import { programsLostByMove, readProgramHolders } from "./installed-programs.ts";
+import { longRunningUnits, restartLongRunning } from "./long-running-restart.ts";
+import { releaseToMove } from "./release-to-move.ts";
 
-export { dependenciesAt, dependencyDrift, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
-export type { DependencyDrift, DependencyInstall } from "./update-tool/dependency-install.types.ts";
+export { dependenciesAt, dependencyDrift, installCommand, installDependencies, satisfies } from "./dependency-install.ts";
+export type { DependencyDrift, DependencyInstall } from "./dependency-install.types.ts";
 
 /** The directory this file is in, real-pathed: the tool is reached through a symlink on some hosts, and git resolves the real one. */
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
@@ -102,7 +102,7 @@ export async function updateFromCommandLine(): Promise<void> {
  */
 export async function moveAndRestart(root: string, { run = gitIn(root), exec, start, out = console }: CheckoutSeams = {}): Promise<void> {
   const before = run(["rev-parse", "HEAD"]).trim();
-  const { homeHostConfig, hostConfigPath } = await import("./host/host-config.ts");
+  const { homeHostConfig, hostConfigPath } = await import("../host/host-config.ts");
   const restartable = await longRunningUnits();
   const holders = await installedProgramHolders();
   const installer = recordingInstaller(root, run);
@@ -160,7 +160,7 @@ export function updateTool(root: string, options: UpdateToolOptions = {}): strin
  */
 async function installedProgramHolders(): Promise<ProgramHolder[]> {
   try {
-    const { homeHostConfig, readUnitsDeclaration } = await import("./host/host-config.ts");
+    const { homeHostConfig, readUnitsDeclaration } = await import("../host/host-config.ts");
     return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "atomaut") });
   } catch (error) {
     console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String(thrownFields(error).message ?? error).split("\n", 1)[0]}): the checkout moves without checking them.`);

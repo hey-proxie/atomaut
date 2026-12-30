@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { closesVerdictOf } from "../closes-mismatch-check-program.ts";
+import { closesVerdictOf } from "../closes-mismatch-check/closes-mismatch-check-program.ts";
 import { REPO } from "../project/project-identity.ts";
 import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
 import type { HostFacts } from "./deliberate-refusal-verdict.types.ts";

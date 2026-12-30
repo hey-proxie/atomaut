@@ -12,7 +12,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { recoveryStateDirectory } from "../../crash-recover-program.ts";
+import { recoveryStateDirectory } from "../../crash-recover/crash-recover-program.ts";
 import { homeHostConfig, stateEntryPath } from "../../host/host-config.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -146,7 +146,7 @@ test("HEY-127: the crash recovery's state directory follows the `stateDir` of th
 test("HEY-127: importing the crash recovery or the wake parsers reads no declaration", () => {
   const unreadable = join(temporaryDirectory("state-dir-spelled-cut-"), "host.json");
   writeFileSync(unreadable, "");
-  const script = `await import(${moduleAt("crash-recover-program.ts")}); await import(${moduleAt("readings/wakes-per-row.ts")}); process.stdout.write("imported");`;
+  const script = `await import(${moduleAt("crash-recover/crash-recover-program.ts")}); await import(${moduleAt("readings/wakes-per-row.ts")}); process.stdout.write("imported");`;
   assert.equal(child(script, { ATOMAUT_HOST: unreadable, HOME: FIXTURE_HOME }), "imported");
 });
 

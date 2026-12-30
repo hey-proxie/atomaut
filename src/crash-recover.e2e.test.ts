@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import type { ExitStatusError } from "./crash-recover.types.ts";
-import { emptyGitFiles, repairGit, wakeCeoThrough } from "./crash-recover-program.ts";
+import { emptyGitFiles, repairGit, wakeCeoThrough } from "./crash-recover/crash-recover-program.ts";
 import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 
 const made: string[] = [];

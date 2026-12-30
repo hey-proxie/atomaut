@@ -110,7 +110,7 @@ const PLAIN_HTTP: Linter.Config = {
 
 /** The host timer's `ExecStart`, the command table and the removal log all store this program's file name, and its module is named after it. */
 const STORED_FILE_NAME: Linter.Config = {
-  files: ["src/prune-tmp.ts", "src/prune-tmp-program.ts"],
+  files: ["src/prune-tmp.ts", "src/prune-tmp/prune-tmp-program.ts"],
   rules: { "unicorn/name-replacements": ["error", { checkFilenames: false }] },
 };
 

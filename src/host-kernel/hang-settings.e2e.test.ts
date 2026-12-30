@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings, main } from "../host-kernel-program.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { cleanHost } from "./fake-host.test.support.ts";
+import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings, main } from "./host-kernel-program.ts";
 
 /** `--hang-conf` beside `other` ends 1, prints nothing and says to run it alone. */
 async function assertHangConfigRefused(other: string) {

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { BOOT, notesFor, NOW, scratchDirectory } from "./host-kernel/fake-host.test.support.ts";
-import { kernelNotes, kernelReading, parseRelease, recordStore } from "./host-kernel-program.ts";
+import { kernelNotes, kernelReading, parseRelease, recordStore } from "./host-kernel/host-kernel-program.ts";
 import { driftReport } from "./host-units/host-check/host-check-report.ts";
 import { moduleSource } from "./lib/source-reading/source-text-reads.ts";
 

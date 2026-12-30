@@ -58,28 +58,28 @@
  * directly before pushing, the way #522 and this PR both did, rather than trusting that quoting looks safe.
  */
 
-import { acceptanceSourceOfThisPullRequest, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnvironment } from "./acceptance-commands/acceptance-report-and-closure.ts";
-import { claimedBranchStep } from "./closes-mismatch/claimed-branch-check.ts";
-import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
-import { consumerDeclarationStep, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
-import { closesMismatchReport } from "./closes-mismatch/mismatch-report.ts";
-import { mismatchVerdict, recentClosesSiblings } from "./closes-mismatch/mismatch-verdict.ts";
-import type { ClosesFacts, ClosesVerdict, ClosesVerdictOptions, EarlierDirections, EarlierDirectionsInput, MismatchOfInput, SkippedVerdict } from "./closes-mismatch-check.types.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
-import { REPO } from "./project/project-identity.ts";
-import { sourceLine } from "./specs/acceptance-file.ts";
+import { acceptanceSourceOfThisPullRequest, extractClosesDeclaration, pullRequestAuthorFromEnvironment as prAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { claimedBranchStep } from "../closes-mismatch/claimed-branch-check.ts";
+import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor } from "../closes-mismatch/claimed-branch-reads.ts";
+import { consumerDeclarationStep, lookupConsumerFile } from "../closes-mismatch/consumer-declaration-check.ts";
+import { closesMismatchReport } from "../closes-mismatch/mismatch-report.ts";
+import { mismatchVerdict, recentClosesSiblings } from "../closes-mismatch/mismatch-verdict.ts";
+import type { ClosesFacts, ClosesVerdict, ClosesVerdictOptions, EarlierDirections, EarlierDirectionsInput, MismatchOfInput, SkippedVerdict } from "../closes-mismatch-check.types.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { lookupClosingIssues, lookupRecentClosesPrs } from "../merge-guard/lookups.ts";
+import { REPO } from "../project/project-identity.ts";
+import { sourceLine } from "../specs/acceptance-file.ts";
 
-export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
-export type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
-export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
-export type { ConsumerDeclarationReport, ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.types.ts";
+export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor } from "../closes-mismatch/claimed-branch-reads.ts";
+export type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "../closes-mismatch/claimed-branch-reads.types.ts";
+export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile } from "../closes-mismatch/consumer-declaration-check.ts";
+export type { ConsumerDeclarationReport, ConsumerFileReader } from "../closes-mismatch/consumer-declaration-check.types.ts";
 
 /**
  * The PR body comes from an env var, never argv: a PR body is adversarial input, and GitHub Actions' `env:` mapping keeps it one opaque string, as in `acceptance-commands.ts`.
  */
 export function main() {
-  refuseUnknownFlags([], { entry: new URL("closes-mismatch-check.ts", import.meta.url).href, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
+  refuseUnknownFlags([], { entry: new URL("../closes-mismatch-check.ts", import.meta.url).href, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
   const prNumber = prNumberArgument();
   const body = process.env.PR_BODY ?? "";
   const prRepository = process.argv[3] ?? REPO;

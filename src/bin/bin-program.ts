@@ -6,19 +6,19 @@ import { constants, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
-import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "./commands.ts";
-import { hostGhConfigDirectory } from "./install/github-account/gh-config-directory.ts";
-import { hostFilePath, readOrNull } from "./install/paths.ts";
-import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/service/refused-exit.ts";
-import { guardCopy, type Guarded, isGuarded } from "./install/shell-command/command-guard.ts";
-import { shellContext } from "./install/shell-command/shell-command/context.ts";
-import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
-import { compareCodeUnits } from "./lib/code-unit-order.ts";
-import { messagingStateDirectory } from "./messaging/ledger/ledger-path.ts";
+import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "../bin.types.ts";
+import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "../commands.ts";
+import { hostGhConfigDirectory } from "../install/github-account/gh-config-directory.ts";
+import { hostFilePath, readOrNull } from "../install/paths.ts";
+import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "../install/service/refused-exit.ts";
+import { guardCopy, type Guarded, isGuarded } from "../install/shell-command/command-guard.ts";
+import { shellContext } from "../install/shell-command/shell-command/context.ts";
+import { compareWithInstalled } from "../install/tool-copy/tool-copy.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { messagingStateDirectory } from "../messaging/ledger/ledger-path.ts";
 
 const SIGNAL_EXIT_BASE = 128;
-const SRC = dirname(fileURLToPath(import.meta.url));
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /**

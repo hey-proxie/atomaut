@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach,test } from "node:test";
 
 import { forgetActivation } from "../../../plugins/active.ts";
-import { worktreeCleanliness } from "../../../row-claim-program.ts";
 import type { WhyOf } from "../../../work-gate/claim-stalled/clean-tree.types.ts";
+import { worktreeCleanliness } from "../../row-claim-program.ts";
 
 afterEach(() => forgetActivation());
 

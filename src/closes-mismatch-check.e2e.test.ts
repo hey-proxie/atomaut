@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import type { ClaimedWorld } from "./closes-mismatch-check.e2e.types.ts";
 import { FIXTURE, FIXTURE_DECLARATION, OTHER_BRANCH, OTHER_ROWS, ROWS } from "./closes-mismatch-check.test.support.ts";
-import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
+import type { ClaimedRow } from "./closes-mismatch-check/closes-mismatch-check-program.ts";
 import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 
 const CHECK_CLI = fileURLToPath(new URL("closes-mismatch-check.ts", import.meta.url));

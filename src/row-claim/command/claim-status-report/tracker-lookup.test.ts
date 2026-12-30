@@ -5,7 +5,7 @@ import { afterEach,test } from "node:test";
 import { PROJECT } from "../../../packaging/row-claim-reads/row-claim-tracker-hint.test.support.ts";
 import type { DeclaredTrackers } from "../../../packaging/row-claim-reads/row-claim-tracker-hint.types.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
-import { trackerFor } from "../../../row-claim-program.ts";
+import { trackerFor } from "../../row-claim-program.ts";
 
 afterEach(() => forgetActivation());
 

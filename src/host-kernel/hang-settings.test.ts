@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { HANG_CONF, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings } from "../host-kernel-program.ts";
 import { cleanHost, hostKernelSource, refusal } from "./fake-host.test.support.ts";
+import { HANG_CONF, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings } from "./host-kernel-program.ts";
 
 describe("the hang settings file: what differs from it", () => {
   test("a file that is absent, or that adds a setting, differs; comments and spacing do not", () => {

@@ -16,9 +16,9 @@ import { WORK_HOST } from "../install/migration/host-shapes.test.support.ts";
 import { realWorld } from "../install/update/release-world-real.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { moveAndRestart } from "../update-tool-program.ts";
 import { restoringHostName } from "./host-file-migration.test.support.ts";
 import type { MigratedHostFile, ReleasedFile } from "./host-file-migration.types.ts";
+import { moveAndRestart } from "./update-tool-program.ts";
 
 const PROGRAM = join("src", "install", "migration", "migrate-host-file.ts");
 

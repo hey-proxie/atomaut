@@ -6,7 +6,7 @@ import { after, afterEach, test } from "node:test";
 
 import { CLAIM_REFUSED_KIND } from "../../failures/failure-ledger.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { fetchLabels, recordClaimRefusal } from "../../row-claim-program.ts";
+import { fetchLabels, recordClaimRefusal } from "../../row-claim/row-claim-program.ts";
 import { PROJECT, refuseRead } from "./row-claim-tracker-hint.test.support.ts";
 
 afterEach(() => forgetActivation());

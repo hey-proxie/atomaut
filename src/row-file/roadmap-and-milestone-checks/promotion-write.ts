@@ -2,7 +2,7 @@
  * The promote act: the argument checks, then the Status move and the one label write, then the read-back that is the only place a promotion may report success.
  * The arguments, the label write and the read-back are each in `promotion-write/`.
  */
-import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
+import { fetchLabels as fetchIssueLabels } from "../../row-claim/row-claim-program.ts";
 import { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import { sessionFromArgv } from "../issue-body-and-region-checks/filing-arguments.ts";
 import { READY_STATUS } from "../title-kind-and-label-refusals/board-choice.ts";

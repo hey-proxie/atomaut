@@ -3,7 +3,7 @@
  */
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { ensureLabelsExist, moveProjectStatus } from "../../row-claim-program.ts";
+import { ensureLabelsExist, moveProjectStatus } from "../../row-claim/row-claim-program.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
 import { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import { homeTracker, isSameTracker } from "../title-kind-and-label-refusals/tracker-choice.ts";

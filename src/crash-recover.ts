@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { main } from "./crash-recover-program.ts";
+import { main } from "./crash-recover/crash-recover-program.ts";
 
 try {
   process.exit(await main());

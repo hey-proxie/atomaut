@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { laneReason, runnerReason } from "../../row-claim/eligibility/runner-rule.ts";
-import { decideClaim } from "../../row-claim-program.ts";
+import { decideClaim } from "../../row-claim/row-claim-program.ts";
 import { ROUTED_TO } from "../../work-gate/vocabulary.ts";
 import type { RefusedClaim } from "../index.types.ts";
 

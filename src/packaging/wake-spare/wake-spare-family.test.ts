@@ -16,7 +16,7 @@ import { labelArmedPr, unknownSessionLabels } from "../../pulls/arm-pr-program.t
 import { labelAfterCreate } from "../../pulls/pr-open.ts";
 import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { laneReason, runnerReason } from "../../row-claim/eligibility/runner-rule.ts";
-import { CLAIM_LABEL, STARTED_LABEL } from "../../row-claim-program.ts";
+import { CLAIM_LABEL, STARTED_LABEL } from "../../row-claim/row-claim-program.ts";
 import type { HostMember, Restore, RowsRequest } from "./wake-spare-family.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));

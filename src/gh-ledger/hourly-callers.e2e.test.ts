@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { main } from "../gh-ledger-program.ts";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { main } from "./gh-ledger-program.ts";
 import { NO_CALLER, parseRollup, perHour, perHourCallers, rollupPathOf } from "./hourly-callers.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { callerScript } from "./top-callers.ts";

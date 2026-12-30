@@ -1,20 +1,20 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 
-import type { Delivery, ErrnoLike, MessengerDeliveryInput, PostInput, PostResult, PostThroughMessengerInput, PostToTrackerInput } from "./decision-confidence-post.types.ts";
-import type { ConfidenceReading } from "./decisions/provider-confidence.types.ts";
-import { confidenceReading } from "./decisions/provider-confidence-program/confidence-reading.ts";
-import { DEFAULT_WINDOW_MS } from "./decisions/provider-confidence-program/window.ts";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import type * as configModule from "./messaging/config.ts";
-import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
-import type * as refusalModule from "./messaging/config/refusal.ts";
-import { createMessenger } from "./messaging/core.ts";
-import { createLedger } from "./messaging/ledger/ledger.ts";
-import type * as pluginModule from "./messaging/providers/plugin.ts";
-import { AUDIENCE } from "./messaging/providers/provider-contract/audience.ts";
-import type * as secretModule from "./messaging/providers/secret.ts";
-import { rows } from "./plugins/rows.ts";
+import type { Delivery, ErrnoLike, MessengerDeliveryInput, PostInput, PostResult, PostThroughMessengerInput, PostToTrackerInput } from "../decision-confidence-post.types.ts";
+import type { ConfidenceReading } from "../decisions/provider-confidence.types.ts";
+import { confidenceReading } from "../decisions/provider-confidence-program/confidence-reading.ts";
+import { DEFAULT_WINDOW_MS } from "../decisions/provider-confidence-program/window.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type * as configModule from "../messaging/config.ts";
+import type { MessagingOff, MessagingOn } from "../messaging/config.types.ts";
+import type * as refusalModule from "../messaging/config/refusal.ts";
+import { createMessenger } from "../messaging/core.ts";
+import { createLedger } from "../messaging/ledger/ledger.ts";
+import type * as pluginModule from "../messaging/providers/plugin.ts";
+import { AUDIENCE } from "../messaging/providers/provider-contract/audience.ts";
+import type * as secretModule from "../messaging/providers/secret.ts";
+import { rows } from "../plugins/rows.ts";
 
 /** The epic the reading is posted on while no messaging is configured. */
 export const TRACKER_EPIC = 4627;
@@ -50,7 +50,7 @@ const EXIT = { POSTED_OR_NOTHING_TO_DO: 0, NOT_SENT: 1, CANNOT_POST: 2 };
  * Host modules are imported only when they are needed: imported up front, the reading and its test would refuse on a machine with no `ATOMAUT_HOST`.
  */
 export async function main(): Promise<void> {
-  refuseUnknownFlags(["--log="], { entry: new URL("decision-confidence-post.ts", import.meta.url).href, command: "node src/decision-confidence-post.ts" });
+  refuseUnknownFlags(["--log="], { entry: new URL("../decision-confidence-post.ts", import.meta.url).href, command: "node src/decision-confidence-post.ts" });
   if (!await isProviderDeclared()) process.exit(EXIT.POSTED_OR_NOTHING_TO_DO);
   const now = Date.now();
   const reading = confidenceReading(readLog(await logPath()), { now, windowMs: DEFAULT_WINDOW_MS });
@@ -65,14 +65,14 @@ export async function main(): Promise<void> {
  * A ticket-only host has no tracker epic and installs no unit of this, so it stops before any read.
  */
 export async function deliveryFromHost(now: number, checkout?: string): Promise<Delivery> {
-  const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("./messaging/config.ts");
+  const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("../messaging/config.ts");
   const hostCheckout = checkout ?? (await homeCheckout());
   return hostCheckout === TICKET_ONLY_CHECKOUT ? cannotPost(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
 }
 
 /** The host's project checkout, read only when no checkout was given. */
 async function homeCheckout(): Promise<string> {
-  const { HOME_CHECKOUT } = await import("./project/project-config.ts");
+  const { HOME_CHECKOUT } = await import("../project/project-config.ts");
   return HOME_CHECKOUT;
 }
 
@@ -82,9 +82,9 @@ async function homeCheckout(): Promise<string> {
  * @param checkout the host's project checkout
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
-  const messagingConfig = await import("./messaging/config.ts");
-  const refusalModule = await import("./messaging/config/refusal.ts");
-  const { trackerRepository } = await import("./messaging/ledger/state.ts");
+  const messagingConfig = await import("../messaging/config.ts");
+  const refusalModule = await import("../messaging/config/refusal.ts");
+  const { trackerRepository } = await import("../messaging/ledger/state.ts");
   const config = readConfigOrRefuse({ ...messagingConfig, ...refusalModule }, checkout);
   if (!config.enabled) {
     return { via: "tracker", repo: trackerRepository(checkout), run: (commandArguments) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(commandArguments) };
@@ -114,9 +114,9 @@ function cannotPost(message: string): never {
  * @param options.now the time of the post
  */
 async function messengerDelivery({ config, now }: MessengerDeliveryInput): Promise<Delivery> {
-  const secret = await import("./messaging/providers/secret.ts");
-  const { defaultLedgerPath } = await import("./messaging/ledger/state.ts");
-  const plugin = await import("./messaging/providers/plugin.ts");
+  const secret = await import("../messaging/providers/secret.ts");
+  const { defaultLedgerPath } = await import("../messaging/ledger/state.ts");
+  const plugin = await import("../messaging/providers/plugin.ts");
   const provider = await providerOrRefuse(plugin, secret, config);
   return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir(), process.env), now: () => now }) };
 }
@@ -133,8 +133,8 @@ async function providerOrRefuse(plugin: typeof pluginModule, secret: typeof secr
 async function logPath(): Promise<string> {
   const given = flagValue(process.argv, "log");
   if (given !== undefined) return given;
-  const { stateEntryPath } = await import("./host/host-config.ts");
-  const { decisionLogPathFrom } = await import("./decision-provider/decision-log-writing.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
+  const { decisionLogPathFrom } = await import("../decision-provider/decision-log-writing.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 
@@ -143,7 +143,7 @@ async function logPath(): Promise<string> {
  */
 async function isProviderDeclared(): Promise<boolean> {
   try {
-    const { homeHostConfig } = await import("./host/host-config.ts");
+    const { homeHostConfig } = await import("../host/host-config.ts");
     return homeHostConfig().triage?.provider === "jev";
   } catch (error) {
     return cannotPost(`the host declaration could not be read (${(error as Error)?.name ?? "unknown error"}), so whether a provider is declared is not known and nothing was posted.`);

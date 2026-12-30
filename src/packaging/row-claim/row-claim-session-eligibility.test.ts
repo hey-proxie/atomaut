@@ -17,7 +17,7 @@ import { present } from "../../lib/present.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
-import { CLAIM_LABEL, sessionEligibilityReason } from "../../row-claim-program.ts";
+import { CLAIM_LABEL, sessionEligibilityReason } from "../../row-claim/row-claim-program.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import { claimWorld, noGh, SPLIT_BRANCH,splitClaimWorld } from "./row-claim-session-eligibility.test.support.ts";

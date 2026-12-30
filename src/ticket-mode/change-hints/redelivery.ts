@@ -4,9 +4,9 @@
  */
 import { readFile } from "node:fs/promises";
 
-import { STORED_EVENTS } from "../../event-receiver-program.ts";
+import { STORED_EVENTS } from "../../event-receiver/event-receiver-program.ts";
 import type { Call, Delivery } from "../../event-tunnel.types.ts";
-import { failedDeliveries, realFetch, redeliver } from "../../event-tunnel-program.ts";
+import { failedDeliveries, realFetch, redeliver } from "../../event-tunnel/event-tunnel-program.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { AskForGiven, KnownDeliveries, Look, Memory, RedeliveryDependencies, RedeliveryLookDependencies } from "./redelivery.types.ts";
 import type { Stop } from "./start.types.ts";

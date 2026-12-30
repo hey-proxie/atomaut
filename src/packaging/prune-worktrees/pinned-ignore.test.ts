@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
-import { classify, cleanliness, cleanlinessIn, formatAppliedReport, ignoredByAuthority } from "../../prune-worktrees-program.ts";
+import { classify, cleanliness, cleanlinessIn, formatAppliedReport, ignoredByAuthority } from "../../prune-worktrees/prune-worktrees-program.ts";
 
 afterEach(() => forgetActivation());
 

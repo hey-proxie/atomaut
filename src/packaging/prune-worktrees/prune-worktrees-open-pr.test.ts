@@ -55,7 +55,7 @@ const HOST = (() => {
   return host;
 })();
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
-const prune = await import("../../prune-worktrees-program.ts");
+const prune = await import("../../prune-worktrees/prune-worktrees-program.ts");
 const { formatAppliedReport, listOpenPulls, openPrHoldOn, OPEN_PR_HOLD_FLAG, PULL_LIST_LIMIT, CLOSED_ROW_RELEASE_AGE_MS } = prune;
 const { REPO } = await import("../../project/project-identity.ts");
 const { stampWorktree } = await import("../../worktree/worktree-owner-program.ts");

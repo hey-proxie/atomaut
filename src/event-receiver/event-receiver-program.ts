@@ -7,12 +7,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { dirname } from "node:path";
 
-import type { Delivery, Drain, HeartbeatStep, IdLogInput, LogLine, Ports, QueueLine, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Verdict } from "./event-receiver.types.ts";
-import { parseArguments } from "./event-receiver/arguments.ts";
-import { boundPort, drainServer, listenWhereTold, LOOPBACK, stopServer } from "./event-receiver/socket.ts";
-import { subjectOf, textOrNull } from "./event-receiver/subject.ts";
+import type { Delivery, Drain, HeartbeatStep, IdLogInput, LogLine, Ports, QueueLine, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Verdict } from "../event-receiver.types.ts";
+import { parseArguments } from "./arguments.ts";
+import { boundPort, drainServer, listenWhereTold, LOOPBACK, stopServer } from "./socket.ts";
+import { subjectOf, textOrNull } from "./subject.ts";
 
-export type { QueueLine } from "./event-receiver.types.ts";
+export type { QueueLine } from "../event-receiver.types.ts";
 export const MAX_BODY_BYTES = 1024 * 1024;
 /** The most of an oversize body that is read, and not kept, so that its sender gets the answer. GitHub sends no more than this. */
 const MAX_DISCARDED_BYTES = 25 * 1024 * 1024;

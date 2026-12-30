@@ -15,21 +15,21 @@ import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, r
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { herdrRun } from "./agents/herdr-agents.ts";
-import type { GitReading, HostFile, HostStateOptions, Ports, SessionRoster, StatePortsOptions, UnitSpawner } from "./crash-recover.types.ts";
-import { UNCLEAN_MARK } from "./crash-recover/boot-detection.ts";
-import { withLaunchFlags } from "./crash-recover/launch-flags.ts";
-import type { LaunchProfile } from "./crash-recover/pane-plan.types.ts";
-import { recover } from "./crash-recover/recovery.ts";
-import { lastTurnProfiles } from "./crash-recover/turn-profiles.ts";
-import { recordFailures } from "./failures/failure-ledger.ts";
-import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { assertServiceManagerAllowed } from "./plugins/programs/service-manager-under-tests.ts";
+import { herdrRun } from "../agents/herdr-agents.ts";
+import type { GitReading, HostFile, HostStateOptions, Ports, SessionRoster, StatePortsOptions, UnitSpawner } from "../crash-recover.types.ts";
+import { recordFailures } from "../failures/failure-ledger.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { assertServiceManagerAllowed } from "../plugins/programs/service-manager-under-tests.ts";
+import { UNCLEAN_MARK } from "./boot-detection.ts";
+import { withLaunchFlags } from "./launch-flags.ts";
+import type { LaunchProfile } from "./pane-plan.types.ts";
+import { recover } from "./recovery.ts";
+import { lastTurnProfiles } from "./turn-profiles.ts";
 
-export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
-export type { Git, GitRepair } from "./crash-recover/git-repair.types.ts";
-export { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
-export type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.types.ts";
+export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./git-repair.ts";
+export type { Git, GitRepair } from "./git-repair.types.ts";
+export { planPaneActions, resumeCommand } from "./pane-plan.ts";
+export type { HerdrAgent, LaunchProfile, PaneAction } from "./pane-plan.types.ts";
 
 export const HARD_CRASH_CLASS = "host-hard-crash";
 
@@ -41,7 +41,7 @@ const PSTORE_DIR = "/var/lib/systemd/pstore";
  */
 export async function main(): Promise<number> {
   const home = homedir();
-  const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project/project-config.ts");
+  const { HOST_DECLARATION, resolveHomeCheckout } = await import("../project/project-config.ts");
   const host = readJson<HostFile>(process.env.ATOMAUT_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
   if (!isCrashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
   const ports = await realPorts(host, home);
@@ -186,7 +186,7 @@ function fileCrashIncident(stateDirectory: string, title: string, body: string):
  * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
  */
 export async function recoveryStateDirectory(host: HostFile, home: string): Promise<string> {
-  const { stateEntryPath } = await import("./host/host-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   return stateEntryPath("", { host, home });
 }
 

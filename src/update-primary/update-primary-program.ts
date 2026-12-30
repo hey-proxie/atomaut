@@ -6,19 +6,19 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-update.ts";
-import { changedFiles } from "./lib/changed-files.ts";
-import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
-import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { projectRootOrRefuse } from "./lib/state-files/settings-root.ts";
-import type { GitRunner, MovedCommits, MoveSeams, UpdatePrimaryOptions } from "./update-primary.types.ts";
-import { buildUnlessCurrent } from "./update-primary/build.ts";
-import { moveLocalMain } from "./update-primary/local-main.ts";
-import { installAt, lockfileMoved } from "./update-primary/lockfile-install.ts";
-import { readPrimaryDrift } from "./update-primary/primary-drift.ts";
-import { runTool } from "./update-primary/tool-run.ts";
+import { hostPrimaryCheckout, primaryToUpdate } from "../checkout/primary-to-update.ts";
+import { changedFiles } from "../lib/changed-files.ts";
+import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
+import type { GitRunner, MovedCommits, MoveSeams, UpdatePrimaryOptions } from "../update-primary.types.ts";
+import { buildUnlessCurrent } from "./build.ts";
+import { moveLocalMain } from "./local-main.ts";
+import { installAt, lockfileMoved } from "./lockfile-install.ts";
+import { readPrimaryDrift } from "./primary-drift.ts";
+import { runTool } from "./tool-run.ts";
 
-export { primaryToUpdate } from "./checkout/primary-to-update.ts";
+export { primaryToUpdate } from "../checkout/primary-to-update.ts";
 
 /** `--drift`: print where the host's primary stands against `origin/main`, and exit. */
 export async function printDrift(): Promise<never> {

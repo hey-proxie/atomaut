@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { type GitSandbox, sandboxGitEnvironment, withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { programsLostByMove } from "../../update-tool/installed-programs.ts";
-import { updateTool } from "../../update-tool-program.ts";
+import { updateTool } from "../../update-tool/update-tool-program.ts";
 import { memoryToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
 import type { ToolGit } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
 

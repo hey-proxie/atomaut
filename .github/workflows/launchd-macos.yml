@@ -29,7 +29,7 @@ on:
       - src/install/tool-copy/tool-versions.ts
       - src/install/shell-command/command-guard.ts
       - src/bin.ts
-      - src/bin-program.ts
+      - src/bin/bin-program.ts
       - .github/scripts/launchd-macos-check.ts
       - .github/scripts/launchd-macos-check/real-dependencies.ts
       - .github/scripts/launchd-macos-check/step-failed.ts

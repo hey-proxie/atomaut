@@ -8,7 +8,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { formatAppliedReport, pruneWorktrees, SALVAGE_REF_PREFIX } from "../prune-worktrees-program.ts";
+import { formatAppliedReport, pruneWorktrees, SALVAGE_REF_PREFIX } from "./prune-worktrees-program.ts";
 import type { AtRemoval, RemovalGitArgument } from "./prune-worktrees-salvage.types.ts";
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });

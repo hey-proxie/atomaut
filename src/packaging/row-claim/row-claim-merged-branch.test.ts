@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
-import { claimLineFor,worktreeTargetReason } from "../../row-claim-program.ts";
+import { claimLineFor,worktreeTargetReason } from "../../row-claim/row-claim-program.ts";
 import { CELLS,ROW, withProbe } from "./row-claim-merged-branch.test.support.ts";
 import type { Probe, ReplacedTipClaim } from "./row-claim-merged-branch.types.ts";
 

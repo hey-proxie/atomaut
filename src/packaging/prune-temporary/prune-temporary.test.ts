@@ -21,7 +21,7 @@ import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tempora
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { ACTIVITY_WINDOW_MS, classifyEntry, familyOf, formatAppliedReport, formatDryRunReport, heldEntries, main, newestMtimeMs, openPullRequests, processStrings, removePath, REVIEW_PREFIXES, SCRATCHPAD_ROOT, selfSessions, sweepablePaths } from "../../prune-tmp-program.ts";
+import { ACTIVITY_WINDOW_MS, classifyEntry, familyOf, formatAppliedReport, formatDryRunReport, heldEntries, main, newestMtimeMs, openPullRequests, processStrings, removePath, REVIEW_PREFIXES, SCRATCHPAD_ROOT, selfSessions, sweepablePaths } from "../../prune-tmp/prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
 import { leftover, LIVE_SESSION, NOTHING_LIVE } from "./prune-temporary.test.support.ts";

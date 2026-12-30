@@ -12,7 +12,7 @@ import { checkBody, checkRegion,main } from "../../pulls/pr-open.ts";
 import { regionCoversIn,splitRegionEntry } from "../../region-paths/region-entries.ts";
 import { declaredClosedRows,fileOverlapReason, lookupOpenPrFiles } from "../../row-claim/overlap/file-overlap-rule.ts";
 import { lookupMyRegionFiles } from "../../row-claim/overlap/file-overlap-rule/region-reads.ts";
-import { b4Lines, claimNames, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor } from "../../row-claim-program.ts";
+import { b4Lines, claimNames, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor } from "../../row-claim/row-claim-program.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { KEYED } from "./multi-board-claim.test.support.ts";
 import type { FakeWorldSpec, TaggedPull } from "./multi-board-claim.types.ts";

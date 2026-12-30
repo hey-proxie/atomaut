@@ -5,8 +5,8 @@ import { afterEach,test } from "node:test";
 import { forgetActivation,substituteCodeHost } from "../../../plugins/active.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../../plugins/fakes/code-host-rows.ts";
-import { fetchLabels } from "../../../row-claim-program.ts";
 import { REPO } from "../../command/claim-status-report/claimed-row-line.test.support.ts";
+import { fetchLabels } from "../../row-claim-program.ts";
 
 afterEach(() => forgetActivation());
 

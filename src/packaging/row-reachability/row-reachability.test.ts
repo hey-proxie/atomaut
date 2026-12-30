@@ -24,8 +24,8 @@ import { test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { declaresNoCommit } from "../../region-paths/region-section.ts";
+import { startability } from "../../row-reachability/row-reachability-program.ts";
 import { subjectAndRegionFacts } from "../../row-reachability/tree-facts.ts";
-import { startability } from "../../row-reachability-program.ts";
 import type { UnaskedLookup } from "./row-reachability.types.ts";
 
 export { defaultRemoteBranchListing, refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";

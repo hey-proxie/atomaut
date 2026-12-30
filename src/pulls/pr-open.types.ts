@@ -1,4 +1,4 @@
-import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check-program.ts";
+import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check/closes-mismatch-check-program.ts";
 import type { Lane } from "../ownership/lane-ownership.types.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";

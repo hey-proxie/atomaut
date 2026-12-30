@@ -2,7 +2,7 @@
  * The run of `host:check` and `host:install`: the flags each mode reads, the refusals for a ticket-only host or an unattended run without install, the `--fix` repairs, and the `--json` report the gate reads.
  */
 import { homeHostConfig, hostConfigPath } from "../host/host-config.ts";
-import { kernelFindings } from "../host-kernel-program.ts";
+import { kernelFindings } from "../host-kernel/host-kernel-program.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { activateCodeHost } from "../plugins/activation/activate-host.ts";

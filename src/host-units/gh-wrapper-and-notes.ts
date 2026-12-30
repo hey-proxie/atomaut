@@ -1,4 +1,4 @@
-import { kernelNotes } from "../host-kernel-program.ts";
+import { kernelNotes } from "../host-kernel/host-kernel-program.ts";
 import { agreementReport } from "../lib/versions/tool-version-agreement-program.ts";
 import { compileCacheNotes } from "./host-drift-findings-and-notes/compile-cache-checks.ts";
 import { hostIdentityNotes } from "./host-drift-findings-and-notes/git-identity-notes.ts";

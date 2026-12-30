@@ -39,6 +39,7 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
   assert.deepEqual(machineryFilesIn(["src/pulls/merge-queue/refusal.ts", "src/pr-hold/take-hold.ts"]).length, 2, "the parts of the merge queue and of the hold command are as much arming as the files they came from");
   assert.deepEqual(machineryFilesIn(["src/pulls/pr-state/pr-armed-state.ts", "src/pulls/pr-state/pr-hold-state.ts"]).length, 2, "the armed and held states are arming, in their folder as before it");
   assert.deepEqual(machineryFilesIn(["src/lib/git/diff-base.ts"]), ["src/lib/git/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");
+  assert.deepEqual(machineryFilesIn(["src/row-claim/row-claim-program.ts", "src/update-tool/update-tool-program.ts"]).length, 2, "the bodies of the claim and of the update are as much machinery as their starts");
   assert.deepEqual(machineryFilesIn(["src/update-tool/held-move.ts"]), ["src/update-tool/held-move.ts"], "the parts of the update are the update");
   assert.match(String(machineryRefusal({ ok: true, files: ["src/org-health.ts"] }, "no lines at all")), /Flag:/, "a change to the canary itself opens with the three lines, as any machinery change does");
   assert.equal(machineryRefusal({ ok: true, files: ["docs/x.md", "src/board.ts"] }, "no lines at all"), null, "a change with no machinery in it is not asked");

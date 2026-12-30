@@ -14,10 +14,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { main } from "../../gh-ledger/gh-ledger-program.ts";
 import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../../gh-ledger/hourly-callers.ts";
 import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { settle } from "../../gh-ledger/settle-points.ts";
-import { main } from "../../gh-ledger-program.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { CountedLineFields } from "./gh-ledger-per-hour.e2e.types.ts";

@@ -48,7 +48,7 @@ const { forgetRefusedReads } = await import("../../ticket-port/rows-by-label.ts"
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 const { declaredRegionFiles } = await import("../../specs/region-paths.ts");
-const { reportB4, sessionEligibilityReason } = await import("../../row-claim-program.ts");
+const { reportB4, sessionEligibilityReason } = await import("../../row-claim/row-claim-program.ts");
 
 const TRACKER = "a11ign/a11ign";
 const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };

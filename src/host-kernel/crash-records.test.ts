@@ -3,9 +3,9 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { HANG_CONF_PATH, hangConfigFindings as hangConfigFindings, type HostReads, kernelFindings } from "../host-kernel-program.ts";
 import { crashRecordsFindings, kdumpFindings, newestPstoreRecords, PSTORE_ROOT } from "./crash-preparedness.ts";
 import { BOOT, cleanHost, HOUR, KDUMP, NOW, RECORD, refusal, scratchDirectory } from "./fake-host.test.support.ts";
+import { HANG_CONF_PATH, hangConfigFindings as hangConfigFindings, type HostReads, kernelFindings } from "./host-kernel-program.ts";
 import { stillOlderFinding } from "./loop-guard.ts";
 
 const scratch = scratchDirectory();

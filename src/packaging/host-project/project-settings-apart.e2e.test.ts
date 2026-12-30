@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { resolveHomeProject } from "../../project/project-config.ts";
-import { updatePrimary } from "../../update-primary-program.ts";
+import { updatePrimary } from "../../update-primary/update-primary-program.ts";
 
 const made: string[] = [];
 test.after(() => {

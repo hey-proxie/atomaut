@@ -30,7 +30,7 @@ import { fileVerifyRowsFor, liveReadBuildRow } from "./close-rows-for-merged-pr/
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { rows } from "./plugins/rows.ts";
 import { REPO } from "./project/project-identity.ts";
-import { moveProjectStatus } from "./row-claim-program.ts";
+import { moveProjectStatus } from "./row-claim/row-claim-program.ts";
 import { settleClosedStatus } from "./settle-closed-status.ts";
 import { readRowsSince } from "./ticket-port/rows-since.ts";
 import { verifyMarker } from "./verify-row.ts";
