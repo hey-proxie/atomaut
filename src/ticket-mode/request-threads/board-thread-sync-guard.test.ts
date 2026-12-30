@@ -137,7 +137,7 @@ test("no module the board's timers or requests run makes more synchronous calls 
 
 test("the walk reaches the board's own modules, the shared ones and the plugins, so the counts are not of an empty set", () => {
   const reached = Object.keys(boardCallCounts());
-  for (const file of ["src/ticket-mode/queue-store/database.ts", "src/ticket-mode/run-environment/legacy-temporary.ts", "src/ticket-mode/ui-server.ts", "plugins/linear/key.ts"]) assert.ok(reached.includes(file), file);
+  for (const file of ["src/ticket-mode/queue-store/database.ts", "src/ticket-mode/run-environment/legacy-temporary/takeable-entries.ts", "src/ticket-mode/ui-server.ts", "plugins/linear/key.ts"]) assert.ok(reached.includes(file), file);
   assert.ok(reached.some((file) => file.startsWith("src/lib/")), "a module of src/lib/");
 });
 

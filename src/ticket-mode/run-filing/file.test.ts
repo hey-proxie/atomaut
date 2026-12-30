@@ -14,7 +14,7 @@ import { fileRunTickets } from "./file.ts";
 import type { FiledTicket, FileRunOptions, TrackerOptions } from "./file.types.ts";
 import { writtenTicketsOf } from "./tickets.ts";
 import type { WrittenTicket } from "./tickets.types.ts";
-import { readCreatedKeys } from "./writer.ts";
+import { readCreatedKeys } from "./writer/created-tickets.ts";
 
 /**
  * Checks that a second ticket given `over` files nothing, not even the first, and says why.

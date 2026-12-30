@@ -8,7 +8,7 @@
 import { attempt, messageOf } from "../../../lib/attempt.ts";
 import { log } from "../../pool/pool-state.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
-import { startedWords } from "../../reviewer-port/reviewer-port.ts";
+import { startedWords } from "../../reviewer-port/started-words.ts";
 import { isStalled, writeStall } from "../../reviewer-stall/record.ts";
 import { retireReviewerAndScopes } from "../end-reviewer.ts";
 import type { Ask, HandReview } from "../pool-review-by-hand.types.ts";

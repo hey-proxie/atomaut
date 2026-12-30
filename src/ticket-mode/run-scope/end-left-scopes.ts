@@ -25,28 +25,23 @@
  *
  * A REVIEWER THE BOARD HAS JUST CLOSED OR REPLACED does not wait for this pass (`end-reviewer-scopes.ts`, HEY-559).
  */
+
 import { readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname,join } from "node:path";
 
 import { present } from "../../lib/present.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
-import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
+import { log,messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
-import { isPaneGone, shellOf } from "./cap-pane.ts";
-import { unitNameOfCgroup } from "./commands-limit.ts";
-import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
+import type { Board, ListScopes, Memory, OpenPanes, PhasedRun } from "./end-left-scopes.types.ts";
+import { openPanes } from "./end-left-scopes/open-panes.ts";
+import { nameOf } from "./end-left-scopes/scope-names.ts";
 import { endScope } from "./end-scope.ts";
 import { forgetFailedScopes } from "./forget-failed-scopes.ts";
-import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName } from "./scope.ts";
+import { runUnitName } from "./scope.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
-
-/** A run scope's name: its unit and the time (ms) it was made. */
-const RUN_SCOPE = /^(agent-org-run-[^-]+)-(\d+)\.scope$/;
-/** A command scope's name: its unit and what `atomaut budget run` made it of, the time in ms (13 digits) and then its pid. `atomaut break-check` names the scope of each of its runs the same way, and marks it. */
-const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})\d*(?:-break-check)?\.scope$/;
 
 /** The units of the board's runs that have no run folder: a reviewer's, a new-ticket or verifier run's and the publish run's (their herdr names start `reviewer-`, `t-writer-` and `t-publish-`). */
 const FOLDERLESS_UNIT = /^agent-org-run-(reviewer_|t_writer_|t_publish_)/;
@@ -130,57 +125,6 @@ function dueOf(left: readonly SliceScope[], board: Board, leftLast: ReadonlySet<
 }
 
 /**
- * Read every open pane's shell and its cgroup; a pane that closed since it was listed is not open. THROWS when the panes cannot be listed or an open one's shell cannot be read: the pass then stops nothing.
- * @param context the board
- * @param seams what the machine is read and called through
- */
-export async function openPanes(context: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
-  const listed = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
-  const shells: PaneShell[] = [];
-  for (const pane of paneIdsOf(listed)) {
-    try {
-      shells.push(await paneShell(context, seams, pane));
-    } catch (error) {
-      shells.push(closedPane(error));
-    }
-  }
-  return { scopes: new Set(shells.flatMap(({ scope }) => (scope === null ? [] : [scope]))), unscopedUnits: new Set(shells.flatMap(({ units }) => units)) };
-}
-
-/**
- * What a pane that closed after the listing shows, which is nothing. THROWS `error` when it says anything but that herdr has no such pane. PURE.
- * @param error what reading the pane's shell said
- */
-function closedPane(error: unknown): PaneShell {
-  if (!isPaneGone(error)) throw error;
-  return { scope: null, units: [] };
-}
-
-/**
- * The shell of `pane` and where it is. THROWS when herdr names no shell for it or its cgroup cannot be read.
- * @param context the board
- * @param seams what the machine is read through
- * @param pane the pane herdr lists
- */
-async function paneShell(context: PoolContext, seams: ScopeSeams, pane: string): Promise<PaneShell> {
-  const shellPid = await shellOf(context, pane);
-  const cgroup = cgroupOf(seams, shellPid);
-  if (cgroup === null) throw new Error(`the cgroup of pane ${pane}'s shell (${shellPid}) cannot be read`);
-  const name = unitNameOfCgroup(cgroup);
-  return nameOf(name) === null ? { scope: null, units: unitOfEnvironment(seams, shellPid) } : { scope: name, units: [] };
-}
-
-/** The unit the environment of the shell `pid`, read through `seams`, names, or none when it names none or cannot be read: a shell the board did not start has no such variable. */
-function unitOfEnvironment(seams: ScopeSeams, pid: number): string[] {
-  try {
-    const entry = seams.read(`/proc/${pid}/environ`).split("\0").find((line) => line.startsWith(`${RUN_UNIT_ENV}=`));
-    return entry === undefined ? [] : [entry.slice(RUN_UNIT_ENV.length + 1)];
-  } catch {
-    return [];
-  }
-}
-
-/**
  * The board of `context`: the units of its run folders (a ticket's or a batch's) and of its live and parked runs, named as `runUnitName` names them, its herdr session and the scopes its passes saw in a pane.
  * @param context the board
  */
@@ -216,14 +160,6 @@ function foldersIn(path: string): string[] {
   } catch {
     return [];
   }
-}
-
-/** The unit and the time in the `name` of a scope of the runs' slice, or null for a name that is neither a run's nor a command's. PURE. */
-export function nameOf(name: string): ScopeName | null {
-  const command = COMMAND_SCOPE.exec(name);
-  if (command !== null) return { unit: command[1], time: Number(command[2]), command: true };
-  const run = RUN_SCOPE.exec(name);
-  return run === null ? null : { unit: run[1], time: Number(run[2]), command: false };
 }
 
 /**

@@ -15,7 +15,7 @@ import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
-import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { AwaitedWork } from "./index.types.ts";
 import { watchLinkWrites } from "./link-watch.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";

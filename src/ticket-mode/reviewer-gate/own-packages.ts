@@ -14,7 +14,8 @@ import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import type { LinkResult, TreeAndClone } from "./index.types.ts";
 import type { InstallFailure, PackageSteps } from "./own-packages.types.ts";
 import { installArguments, startWithoutThem, unpublishedDeclared } from "./review-install.ts";
-import { declaredPackages, linkCloneVenv, moduleDirectories, REAL_LINK_FS, unlinkIfLink, withOwnSources } from "./review-links.ts";
+import { declaredPackages, moduleDirectories, REAL_LINK_FS, unlinkIfLink } from "./review-links.ts";
+import { linkCloneVenv, withOwnSources } from "./review-links/own-sources.ts";
 
 const LOCKFILE = "pnpm-lock.yaml";
 const UI_LOCKFILE = `ui/${LOCKFILE}`;

@@ -2,7 +2,7 @@
 /** What a filing pass does with a finding that a rule of `tickets.filing.gather` matches (HEY-609): it is held for the rule, and never filed by the pass. */
 import { movedRepositoryOf } from "../repo-holds/owning-board.ts";
 import { currentRepositoryOf } from "../repo-holds/repository-owner.ts";
-import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { Match, Read } from "./gather.types.ts";
 import { didDropIfHappened, lastHeldAs, reposOf } from "./gather-reads.ts";
 import { ruleFor } from "./gathered.ts";

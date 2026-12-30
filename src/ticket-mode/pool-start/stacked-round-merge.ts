@@ -11,7 +11,8 @@ import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
+import { afterMerge, conflictFeedback, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
+import { mergeBaseIn } from "../stacked-pulls/stack-rebase/merge-base-in.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import type { RoundMerge, StackBaseMerge } from "./stacked-round-merge.types.ts";
 

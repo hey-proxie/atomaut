@@ -25,7 +25,7 @@ import { isCapPlanner } from "../queue/queue-cap.ts";
 import { isPlannersRound } from "../queue/queue-decisions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordBriefed, recordFindingsGiven, recordPlannerRead } from "../queue/queue-ticket-text.ts";
-import { keepingStackBase,STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
+import { keepingStackBase, STACK_BASE_FILE } from "../stacked-pulls/stack-rebase/stack-base-file.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";

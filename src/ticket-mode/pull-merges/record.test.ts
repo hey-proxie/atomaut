@@ -9,7 +9,9 @@ import { logEvent } from "../queue/run-log.ts";
 import { writtenForm } from "../queue-store/written-form.ts";
 import { board, COMMIT, mergedEvents, MINUTE, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import type { HostWithOptionalRead } from "./record.types.ts";
-import { MAX_READS, OPEN_READ_MS, syncPullMerges } from "./sweep.ts";
+import { syncPullMerges } from "./sweep.ts";
+import { OPEN_READ_MS } from "./sweep/host-reads.ts";
+import { MAX_READS } from "./sweep/pass.ts";
 
 const MERGED_AT = "2026-12-17T11:42:10Z";
 /** The merged `events`, as the queue file and the board's answers hold them. */

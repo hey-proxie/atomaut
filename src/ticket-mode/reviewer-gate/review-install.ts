@@ -7,7 +7,8 @@
 import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import type { LinkFs, LinkResult } from "./index.types.ts";
 import type { InstallFailure, InstallNote, LackingFacts, TreeFacts, TreeInstallFacts, UiStep, UnpublishedFacts } from "./review-install.types.ts";
-import { declaredPackages, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import { declaredPackages, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import { linkCloneEntries } from "./review-links/clone-entries.ts";
 /**
  * What the clone lacks and how to supply it, the tail of every install refusal.
  * @param given the tree, the clone it takes packages from, and what the clone lacks

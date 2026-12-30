@@ -3,6 +3,7 @@ import type { Dir } from "node:fs";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Budget } from "./bounded-removal.ts";
 import type { EmptierState } from "./set-aside-emptier.types.ts";
+
 /** Where the sweep looks and as whom: the directory (`/tmp`), the user whose entries it takes (the process's own when absent), and the `/proc` it asks which entries are open (the machine's when absent). */
 export type LegacyTemporary = Readonly<{ root: string; uid?: number; procRoot?: string }>;
 
@@ -24,27 +25,6 @@ export type OpenEntriesRead = () => Promise<Set<string> | null>;
 /** The open entries of a legacy directory as they were read once, kept for the rest of the pass. */
 export type OpenEntriesMemo = { open: Set<string> | null };
 
-/** The function each name held open under a directory is given to. */
-export type OpenEntryNote = (target: string) => void;
-
-/** One legacy entry a pass takes: the pass, the name of the entry, and what the sweep keeps between passes. */
-export type TakeOneOptions = { pass: Pass; name: string; state: LegacySweepState };
-
-/** The user, filesystem and clock a legacy entry is judged by. */
-export type LegacyJudge = Readonly<{ uid: number; dev: number; now: number }>;
-
-/** A directory stream checked for activity under its own path, at the pass's clock. */
-export type IdleCheck = { stream: DirectoryStream; path: string; now: number };
-
-/** The names read from a directory after a cursor, and whether the directory ended among them. */
-export type NamesRead = { names: string[]; ended: boolean };
-
-/** The directory stream and cursor a names read is made from. */
-export type NamesReadOptions = { stream: DirectoryStream; skip: number; take: number };
-
-/** One name read from a directory stream, kept when `keep` says so. */
-export type NameReadOptions = { stream: DirectoryStream; names: string[]; keep: boolean };
-
 /** The fields of a stand-in stat a test can change; the rest are as an ordinary file of the user's own. */
 export type InfoOverrides = Partial<{ uid: number; dev: number; mtimeMs: number; file: boolean; dir: boolean; link: boolean }>;
 
@@ -53,11 +33,9 @@ export type PoolLegacyDependencies = { legacyTmp: LegacyTemporary };
 
 /** A step run while a directory has a mode that the test restores after it. */
 export type ModeStep = () => Promise<void>;
+
 /** The mode of the folder a set-aside tree holds, and the directory outside it that its symlink points at. */
 export type LockedTree = { mode: number; outside: string };
 
 /** Whether an entry of the swept directory is one a run owns, which the legacy sweep never takes. */
 export type KeptName = (name: string) => boolean;
-
-/** What one take of a list of names did: how many no longer stand under their names, and how many names it got through before the budget ran out. */
-export type Taken = { gone: number; reached: number };

@@ -13,7 +13,8 @@ import { editTreeRefusal, headTreeRefusal } from "../../pr-open/tree-and-author-
 import { authorshipRefusal, draftRefusal } from "../../pr-open/tree-and-author-refusals/create-only-refusals.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { ticketBodyReports, ticketChecks } from "../../ticket-mode/pull-opening/pr-open-ticket.ts";
+import { ticketChecks } from "../../ticket-mode/pull-opening/pr-open-ticket.ts";
+import { ticketBodyReports } from "../../ticket-mode/pull-opening/pr-open-ticket/body-reports.ts";
 import { INTERACTIVE_SESSION } from "../../worktree/worktree-owner-program.ts";
 import type { AcceptanceStepDependencies, BeforeBodyCheckInput, HeadRefusalDependencies, Invocation, InvocationPair, Seams, Settlement, TicketBodyCheckInput } from "../pr-open.types.ts";
 

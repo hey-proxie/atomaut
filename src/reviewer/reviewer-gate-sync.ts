@@ -25,10 +25,15 @@ import { reviewRefsOf, reviewRepositoryRootOf, reviewTreeLocation } from "../tic
 import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 import { clearedBeforeInstall, installArguments, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
 import type { TreeInstall, TreeInstallFacts } from "../ticket-mode/reviewer-gate/review-install.types.ts";
-import { keyedPlan, linkCloneEntries, linkReviewDependencies, REAL_LINK_FS, reviewDependencyStep, unlinkModules, withOwnSources } from "../ticket-mode/reviewer-gate/review-links.ts";
+import { linkReviewDependencies, REAL_LINK_FS, unlinkModules } from "../ticket-mode/reviewer-gate/review-links.ts";
+import { linkCloneEntries } from "../ticket-mode/reviewer-gate/review-links/clone-entries.ts";
+import { keyedPlan, reviewDependencyStep } from "../ticket-mode/reviewer-gate/review-links/dependency-step.ts";
+import { withOwnSources } from "../ticket-mode/reviewer-gate/review-links/own-sources.ts";
 import { APP_TOKEN_MINT_TIMEOUT_MS, APP_TOKEN_SCRIPT, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, reviewerTokenDirectory } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import type { ReviewerApp } from "../ticket-mode/reviewer-gate/reviewer-environment.types.ts";
-import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { paneEnvironment, startInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation/codex-trust.ts";
+import { reviewerToStart } from "../ticket-mode/reviewer-gate/reviewer-invocation/may-start.ts";
 import { checkoutMismatch, checkoutRefusal, GIT_TIMEOUT_MS, isTokenStale, linkedCheckout, mintedRefusal, mintEnvironment, mintRefusal, OUTSIDE_CHECKOUT_NOTE, removalLine, REVIEW_GIT, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, UNCOMMITTED_STATUS, uncommittedPathsIn } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
 import type { AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, OpenAndStartInputs, PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest, SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource } from "./reviewer-gate-sync.types.ts";

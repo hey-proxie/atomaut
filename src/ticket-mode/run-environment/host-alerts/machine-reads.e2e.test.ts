@@ -4,8 +4,8 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { liveHostAlertReads, softLockupInJournal } from "./host-alerts.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { liveHostAlertReads, softLockupInJournal } from "./machine-reads.ts";
 
 /** An environment whose PATH holds a stand-in for `journalctl` alone: a script that prints `stdout`, then `stderr`, and exits with `code`. */
 function journalctl(stdout: string, code: number, stderr = ""): NodeJS.ProcessEnv {

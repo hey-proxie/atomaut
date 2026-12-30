@@ -5,7 +5,7 @@ import { endReviewHolds, reconcileHolds, retryReviewHolds } from "../../merge-ho
 import { goingOnWhileClaimsWait } from "../../outside-calls/claim-retry.ts";
 import { isBoardStopping, untilStop } from "../../pool/board-stop.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../../reviewer-port/reviewer-port/clone-repositories.ts";
 import { isGreenHeadDue } from "../green-head-due.ts";
 import { leaveIfTaken } from "../rereview-starts/look-guard.ts";
 import { adoptRememberedReviewers } from "../reviewer-start-attempts/memory-file.ts";

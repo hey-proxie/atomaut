@@ -11,7 +11,8 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { realOriginRun, reviewedRepositoriesOf, REVIEWER_LOGIN, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { ScopeSeams, SliceScope } from "../run-scope/scope.types.ts";
 import { fakeHost, inHerdr } from "../run-scope/scope-fixture.ts";
 

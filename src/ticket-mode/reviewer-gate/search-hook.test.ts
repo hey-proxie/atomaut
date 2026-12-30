@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
-import { loadReviewerGate, reviewerGate } from "../reviewer-port/reviewer-port.ts";
+import { reviewerGate } from "../reviewer-port/gate-modules.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import type { SearchRoots } from "../wide-search/wide-search.types.ts";
 import { claudeReviewerArguments } from "./claude-reviewer.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";

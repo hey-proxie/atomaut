@@ -20,7 +20,8 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { TICKET_UNIT } from "../ticket-process/record.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";
 import type { Memory, Pass, PlacedPath, Placing, ProcessSeams, ProcInfo, RunStrays, SparedWorld, Stray, StrayKnown, StrayWorld } from "./end-left-processes.types.ts";
-import { boardOf, currentScopeTimes, openPanes } from "./end-left-scopes.ts";
+import { boardOf, currentScopeTimes } from "./end-left-scopes.ts";
+import { openPanes } from "./end-left-scopes/open-panes.ts";
 import { runUnitName } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
 
