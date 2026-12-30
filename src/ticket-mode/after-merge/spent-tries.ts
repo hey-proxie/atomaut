@@ -6,7 +6,7 @@ import { oneLine } from "../wait-on/wait-types.ts";
 import { routeParked } from "./capability.ts";
 import type { CheckRunner } from "./capability.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { closeCheck, EVIDENCE_CHARS } from "./checks.ts";
+import { closeUnanswered } from "./checks.ts";
 import type { RoutedCheck } from "./spent-tries.types.ts";
 import { MAX_RUN_TRIES } from "./verify.ts";
 
@@ -43,8 +43,6 @@ function isSpentRouted(check: CheckRecord): check is RoutedCheck {
 
 function closedWithNoResult(file: ChecksFile, check: RoutedCheck, now: number): ChecksFile {
   const { capability, routedTo, why } = check.needs;
-  const evidence = oneLine(`no verifier run could answer this in ${triesOf(check)} tries, though ${routedTo} has ${capability}; the last said: ${why}`).slice(0, EVIDENCE_CHARS);
-  const unanswered: ChecksFile = { checks: { ...file.checks, [check.id]: { ...check, noResult: true } } };
-  const closed = closeCheck(unanswered, check.id, { request: { result: "failed", evidence, by: "board" }, now });
-  return closed.ok ? closed.file : file;
+  const evidence = oneLine(`no verifier run could answer this in ${triesOf(check)} tries, though ${routedTo} has ${capability}; the last said: ${why}`);
+  return closeUnanswered(file, check.id, { evidence, now });
 }
