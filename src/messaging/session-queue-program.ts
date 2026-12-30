@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../install/paths.ts";
 import { classifyText, VERDICT } from "./classify.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
+import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "./config.ts";
+import { MessagingConfigRefusal } from "./config/refusal.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { checkMessage } from "./ledger/record-program.ts";

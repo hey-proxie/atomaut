@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { settingsRootOf } from "../../lib/state-files/settings-root.ts";
-import { PROJECT_FILE } from "../config.ts";
+import { PROJECT_FILE } from "../config/refusal.ts";
 import { readSecretFile, secretFileProblem, SecretFileRefusal } from "../providers/secret.ts";
 import type { ChairmanIds } from "./state.types.ts";
 
