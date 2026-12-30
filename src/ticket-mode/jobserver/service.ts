@@ -9,41 +9,35 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
-import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { BudgetView } from "../board-routes/budget-route.types.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { leaseTrees } from "../host-pressure/lease-trees.ts";
 import type { ReadTrees } from "../host-pressure/lease-trees.types.ts";
-import { loadPeaks, peakLearner, savePeaks, withPeak } from "../host-pressure/peaks.ts";
-import type { LearntLease, Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { processorWatch } from "../host-pressure/processor-use.ts";
-import { runKeysOf } from "../host-pressure/run-keys.ts";
 import { liveSampleSeams, SAMPLE_MS, takeSample } from "../host-pressure/sample.ts";
 import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.types.ts";
 import { scopeWatch } from "../host-pressure/scope-use.ts";
 import { serviceWatch } from "../host-pressure/services.ts";
-import { withoutShellPeaks } from "../host-pressure/shell-peaks.ts";
-import type { DroppedKey } from "../host-pressure/shell-peaks.types.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { treeWatch } from "../host-pressure/tree-cores.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { unitNameOfCgroup } from "../run-scope/commands-limit.ts";
-import { keysOfLease } from "./booking.ts";
-import { gigabytes } from "./budget.ts";
 import { CouldHoldWatch } from "./could-hold.ts";
 import type { CouldHold } from "./could-hold.types.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";
 import { isFilledUnit } from "./gives-way.ts";
-import type { Ask, Lease, SmallLease, WaitingAsk } from "./index.types.ts";
-import { usedOf } from "./lease-memory.ts";
-import { sizedJobs } from "./ledger.ts";
+import type { WaitingAsk } from "./index.types.ts";
 import { runCores } from "./run-cores.ts";
 import { isUnseenPid } from "./sandbox-pid.ts";
-import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
+import type { JobserverOptions, Learner, ReadFile } from "./service.types.ts";
+import { budgetView } from "./service/budget-view.ts";
+import { firstLine } from "./service/first-line.ts";
+import { LearntPeaks } from "./service/learnt-peaks.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 import type { JobserverSocket, Serving } from "./socket.types.ts";
 import { isHelpedByCores } from "./waiting.ts";
@@ -60,7 +54,7 @@ export class Jobserver {
   readonly #trees: ReadTrees | null;
   #sample: Sample;
   #pressure: PressureState | null = null;
-  #peaks: Peaks;
+  readonly #learnt: LearntPeaks;
   readonly #services = serviceWatch();
   readonly #scopes = scopeWatch();
   readonly #processors = processorWatch();
@@ -70,7 +64,6 @@ export class Jobserver {
   #socket: JobserverSocket | null = null;
   #timer: NodeJS.Timeout | null = null;
   #unreadSaid = false;
-  #unsavedSaid = false;
   #looking = false;
   /** When the holders of before a restart have had their time to come back; null until the socket is served. */
   #settledAt: number | null = null;
@@ -81,9 +74,9 @@ export class Jobserver {
     this.#seams = options.seams ?? liveSampleSeams();
     this.#trees = this.#seams.procs === undefined ? null : leaseTrees(this.#seams.procs);
     this.#sample = { at: this.#seams.now(), unavailable: "the host has not been looked at yet", cores: this.#seams.cores(), freeBytes: this.#seams.freeBytes() };
-    this.#peaks = loadPeaks(options.stateDir);
+    this.#learnt = new LearntPeaks(options);
     this.#desk = this.#newDesk();
-    this.#learn = this.#newLearner();
+    this.#learn = this.#learnt.learner(this.#desk, () => this.#options.keys());
   }
 
   /** Look at the host, serve the socket, and go on looking every {@link SAMPLE_MS}. */
@@ -97,7 +90,7 @@ export class Jobserver {
   }
 
   #serving(): Serving {
-    return { onError: (error) => this.#options.log(`jobserver: its socket failed: ${firstLine(error)}`), settleMs: this.#settleMs(), onAsk: (ask) => this.#dropShellPeaks(ask) };
+    return { onError: (error) => this.#options.log(`jobserver: its socket failed: ${firstLine(error)}`), settleMs: this.#settleMs(), onAsk: (ask) => this.#learnt.dropShellPeaks(ask) };
   }
 
   #settleMs(): number {
@@ -121,14 +114,7 @@ export class Jobserver {
 
   /** What `GET /api/budget` answers. */
   view(): BudgetView {
-    const small = new Map(this.#desk.small().map((each) => [each.id, each]));
-    const leases = this.#desk.leases().map((lease) => {
-      const { id, unit, service, name, jobs, memoryBytes, at } = lease;
-      return { id, unit, name, jobs, memoryBytes, at, ...(service !== undefined && { service }), ...usedOf(lease, this.#sample), ...tooSmall(small.get(id)) };
-    });
-    const waiting = this.waiting();
-    const runs = this.#runs();
-    return { budget: this.#desk.budget(null), runs, runCores: runCores(this.#desk.leases(), this.#sample, runs), leases, ...(waiting.length > 0 && { waiting }) };
+    return budgetView({ desk: this.#desk, sample: this.#sample, runs: () => this.#runs() });
   }
 
   /** The asks that wait for a lease, in the order they asked. */
@@ -138,7 +124,7 @@ export class Jobserver {
 
   /** The host as last looked at, with the leases, the learnt peaks and the live runs. */
   hostView(): HostView {
-    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks, runs: this.#runs(), ...(this.#figures !== undefined && { couldHold: this.#figures }) };
+    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#learnt.all, runs: this.#runs(), ...(this.#figures !== undefined && { couldHold: this.#figures }) };
   }
 
   async close(): Promise<void> {
@@ -193,15 +179,6 @@ export class Jobserver {
     return this.#treeCores({ ...sample, leaseUses: await this.#trees(leases) }, leases);
   }
 
-  /** Drop, before `ask` is sized, the peaks it shows to be a waiting shell's, and say which (HEY-584). */
-  #dropShellPeaks(ask: Ask): void {
-    const { peaks, dropped } = withoutShellPeaks(this.#peaks, ask);
-    if (dropped.length === 0) return;
-    this.#peaks = peaks;
-    for (const each of dropped) this.#options.log(droppedLine(each));
-    void this.#save();
-  }
-
   /** Take `sample` as how the host is now, with what the board causes itself in `own`. */
   #judge(sample: Sample, own?: readonly OwnResource[]): void {
     this.#sample = sample;
@@ -224,7 +201,7 @@ export class Jobserver {
   #newDesk(): Desk {
     return new Desk({
       look: () => ({ sample: this.#sample, state: this.#pressure, runs: this.#runs() }),
-      peaks: () => this.#peaks,
+      peaks: () => this.#learnt.all,
       unitOf: this.#options.unitOf ?? ((pid) => unitOfProcess(pid)),
       serviceOf: this.#options.serviceOf ?? ((pid) => serviceOfProcess(pid)),
       isAlive: this.#options.isAlive ?? isProcessLive,
@@ -236,51 +213,14 @@ export class Jobserver {
 
   /** When the desk reads, and what the queue says then: the rounds that wait, and whose runs the board queued itself. */
   #deskTimes(): Pick<DeskSeams, "now" | "starts" | "isFilled"> {
-    return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#peaks, this.#sample), isFilled: (unit) => isFilledUnit(this.#options.keys().queue, unit) };
+    return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#learnt.all, this.#sample), isFilled: (unit) => isFilledUnit(this.#options.keys().queue, unit) };
   }
 
   /** What the desk writes: its log lines, the peaks it learns, the stops it says, and the reviews' caps as a lease is given, changes or ends. */
   #deskWrites(): Pick<DeskSeams, "log" | "learn" | "stopped" | "changed"> {
-    return { changed: () => void this.#capReviews(), log: this.#options.log, learn: (keys, peak) => this.#keep(keys, peak), stopped: (unit, body) => this.#options.onStopped?.(unit, body) };
-  }
-
-  #newLearner(): Learner {
-    const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).flatMap(keysOfLease);
-    const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
-    const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
-    const leases = () => this.#desk.leases().map(learntLease);
-    return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs, leases }, (keys, peak) => { void this.#keep(keys, peak); });
-  }
-
-  /** Add `peak`, marked as made of the process tree (HEY-584), under each of `keys`, and write the file. */
-  async #keep(keys: readonly string[], peak: Peak): Promise<void> {
-    for (const key of keys) this.#peaks = withPeak(this.#peaks, key, { ...peak, whole: true });
-    await this.#save();
-  }
-
-  /** Write the peaks. A refused write is said once while it lasts. */
-  async #save(): Promise<void> {
-    const saved = await attemptAsync(() => savePeaks(this.#options.stateDir, this.#peaks));
-    if (!saved.ok && !this.#unsavedSaid) this.#options.log(`jobserver: the learnt peaks cannot be written: ${firstLine(saved.error)}`);
-    this.#unsavedSaid = !saved.ok;
+    return { changed: () => void this.#capReviews(), log: this.#options.log, learn: (keys, peak) => this.#learnt.keep(keys, peak), stopped: (unit, body) => this.#options.onStopped?.(unit, body) };
   }
 }
-
-/** The jobs the `lease` holds at most, or what it holds now, or null for none. PURE. */
-const mostHeld = (lease: Lease | undefined): number | null => (lease === undefined ? null : sizedJobs(lease));
-
-/** `lease` as it is learnt. PURE. */
-const learntLease = (lease: Lease): LearntLease => ({ id: lease.id, ...(lease.scope !== undefined && { scope: lease.scope }), keys: keysOfLease(lease), jobs: sizedJobs(lease) });
-
-/** The journal's line of a `key` whose old peaks were dropped: its `largestBytes` and the `namedBytes`, both for one job when `isPerJob`. PURE. */
-const droppedLine = ({ key, largestBytes, namedBytes, isPerJob }: DroppedKey): string =>
-  `jobserver: dropped the old peaks of ${key}: the largest was ${gigabytes(largestBytes)}${isPerJob ? " a job" : ""}, under a tenth of the ${gigabytes(namedBytes)} named`;
-
-/** What the view adds to a lease that is `small`. PURE. */
-const tooSmall = (small: SmallLease | undefined): SmallView => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
-
-/** The first line of what `error` says. PURE. */
-const firstLine = (error: unknown): string => messageOf(error).split("\n", 1)[0];
 
 const readText: ReadFile = (path) => readFileSync(path, "utf8");
 
