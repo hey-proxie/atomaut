@@ -28,10 +28,13 @@ import type { LeaseHolder, LeaseTest, Lent, WideOf } from "./ledger.types.ts";
 
 /** The memory of `sample` that no lease of `ledger` and no heavy service has a claim on, over the floor the host keeps and {@link heldToGrowBack}. PURE. */
 export const freeMemory = (ledger: Ledger, sample: HostSample): number =>
-  Math.max(0, sample.availableBytes - floorOf(sample) - unusedInScopes(ledger, sample) - unusedByHolders(ledger, sample) - serviceMemory(unleasedServices(ledger, sample.services)) - heldToGrowBack(ledger));
+  Math.max(0, sample.availableBytes - floorOf(sample) - unusedBooked(ledger, sample) - serviceMemory(unleasedServices(ledger, sample.services)) - heldToGrowBack(ledger));
+
+/** The memory the leases of `ledger` have booked and do not use by `sample`. PURE. */
+export const unusedBooked = (ledger: Ledger, sample: HostSample): number => unusedInScopes(ledger, sample) + unusedByHolders(ledger, sample);
 
 /** The most any one running lease of `ledger` could grow back: its `startBytes` less what it books now. A parked one runs nothing. PURE. */
-const heldToGrowBack = (ledger: Ledger): number => Math.max(0, ...ledger.map(({ startBytes, memoryBytes, parked }) => (startBytes === undefined || parked !== undefined ? 0 : startBytes - memoryBytes)));
+export const heldToGrowBack = (ledger: Ledger): number => Math.max(0, ...ledger.map(({ startBytes, memoryBytes, parked }) => (startBytes === undefined || parked !== undefined ? 0 : startBytes - memoryBytes)));
 
 /** `ledger` with nothing held for the leases `isEnded` says are ended, for a look at what their end would free. PURE. */
 export const owingNoneTo = (ledger: Ledger, isEnded: LeaseTest): Ledger => ledger.map((lease) => (isEnded(lease) ? { ...lease, startBytes: undefined } : lease));

@@ -1,15 +1,17 @@
 // @ts-check
 /**
- * Whose turn it is at the desk (HEY-306, HEY-552): the ask cores are kept for, why an ask the host has room for must still wait, and whether one that waits could start. It reads the desk through `judging` and
+ * Whose turn it is at the desk (HEY-306, HEY-552): the ask cores are kept for, why an ask the host has room for must still wait, whether one that waits could start, and what it is told of the cores. It reads the desk through `judging` and
  * changes nothing but an ask's `patience`.
  */
 import type { HostSample } from "../host-pressure/sample.types.ts";
-import { shortOfMemory } from "./budget.ts";
+import { isElasticAsk } from "./booking.ts";
+import { budgetFor, shortOfMemory, tokensFor } from "./budget.ts";
 import type { Bounds, InTurn, Judging, Reservation, Waiter } from "./desk.types.ts";
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { behindWords, heldBehind, inServingOrder } from "./gives-way.ts";
-import type { Lease } from "./index.types.ts";
+import type { Lease, QueueWords } from "./index.types.ts";
 import { holderOf, leaseBytes, owingNoneTo } from "./ledger.ts";
+import { isShortOfCpu, queueWords } from "./queue-words.ts";
 import { capacityOf, isOneJob, PASSED_OVER_MS, roomPast, SHORT_OF_MEMORY_LIMIT_MS } from "./reservation.ts";
 import { isPassedEnough, isWaitingSuite, suiteAhead, turnWords } from "./suite-asks.ts";
 import { keptWords, namedAsk } from "./waiting.ts";
@@ -113,4 +115,20 @@ function isLetBy(judging: Judging, waiter: Waiter, { asks, inOrder }: InTurn): b
   const isUnableSuite = isWaitingSuite(waiter) && !asks.canStart(waiter);
   if (isUnableSuite || waiter.below === true) return true;
   return heldBehind(waiter, asks) !== undefined || suiteAhead(waiter, inOrder, (each) => isKeptFor(judging, each)) !== undefined;
+}
+
+/** What would let `waiter` start on the host now, by `judging`, or null when the cores it needs are there. A host that gives no jobs at all, as under pressure, says nothing of how many memory holds. */
+export function queueWordsFor(judging: Judging, waiter: Waiter): QueueWords | null {
+  const { ask, asker } = waiter;
+  const look = judging.look();
+  const memory = budgetFor(asker, look).jobs === 0 ? {} : { memoryJobs: sizedOn(judging, waiter, look).jobs };
+  return queueWords(asker, { ...ask, elastic: isElasticAsk(ask), ...memory }, look);
+}
+
+/** The free cores by `judging` when they are why `waiter` waits, as `short` says, else null. */
+export function freeWhenShort(judging: Judging, waiter: Waiter, short: string | null): number | null {
+  const look = judging.look();
+  const { sample } = look;
+  if (short === null || "unavailable" in sample || !isShortOfCpu(short)) return null;
+  return tokensFor(waiter.asker, { ...look, sample });
 }

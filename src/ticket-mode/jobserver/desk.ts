@@ -19,13 +19,14 @@
  * A SHARE WHOSE HOLDER LOST ITS CONNECTION, or never had one, IS PUT ON THE LEDGER BY `hold` with no admission check (HEY-339, ADR 0030): the command already runs. The leases may then add up to more than the cores, and nothing more is leased until enough of them end.
  *
  * A COMMAND STOPPED FOR MEMORY RAISES ITS FIGURE (HEY-467): `stopped` records its cap as a peak, since the looks may have seen far less of one that grew fast, and the run's log says it was stopped.
+ A WAIT FOR MEMORY IS SAID ON THE BOARD'S LOG as it starts and as it ends (HEY-615, `memory-wait-log.ts`).
  *
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after `DETACHED_IDLE_MS` (`desk-lapsed.ts`) with no heartbeat.
  */
 import { present } from "../../lib/present.ts";
 import { elasticOf, isElasticAsk } from "./booking.ts";
-import { budgetFor, gigabytes, neverFits, tokensFor, waitReason } from "./budget.ts";
+import { budgetFor, gigabytes, neverFits, waitReason } from "./budget.ts";
 import { calledBy, givingBackOf, NONE_CALLED } from "./called-back.ts";
 import type { CalledBack, GivingBack } from "./called-back.types.ts";
 import type { DeskSeams, Judging, LeaseFigure, LeaseTest, Pending, Reply, Reservation, SuiteCall, Waiter } from "./desk.types.ts";
@@ -35,7 +36,7 @@ import type { Maker } from "./desk-leases.types.ts";
 import { leastNow, sizedOn, underLeastOn, wantedNow } from "./desk-sizing.ts";
 import { noteStop } from "./desk-stop.ts";
 import { answered, answerOf, asStarted, isStartingAtOnce, markedResumed, RunningSuites } from "./desk-suites.ts";
-import { canStart, heldBackFor, isShortOfMemoryFor, reservationOf } from "./desk-turns.ts";
+import { canStart, freeWhenShort, heldBackFor, isShortOfMemoryFor, queueWordsFor, reservationOf } from "./desk-turns.ts";
 import { asOneProcess, narrowest } from "./desk-whole.ts";
 import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "./elastic.ts";
 import type { ElasticLease, ShareNow } from "./elastic.types.ts";
@@ -45,14 +46,16 @@ import type { Asks } from "./gives-way.types.ts";
 import { heldBackLeases } from "./held-back.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import { watchedUse } from "./idle-cores.ts";
-import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Lease, Ledger, Look, QueueWords, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk, Wanted } from "./index.types.ts";
+import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Lease, Ledger, Look, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk, Wanted } from "./index.types.ts";
 import { asLearntLease, learntWanted } from "./learnt-cores.ts";
 import { leaseMemory } from "./lease-memory.ts";
 import type { LeaseMemory } from "./lease-memory.types.ts";
 import { holderOf, isWide, loansReturned } from "./ledger.ts";
 import { capFigure, givingBack, restartedWhenGrown, returnedMemory, returnKept, unusedWhenShort } from "./memory-return.ts";
+import { MemoryWaitLog } from "./memory-wait-log.ts";
+import type { WaitEnding } from "./memory-wait-log.types.ts";
 import { answeredAsSettled, bookResumed, isParked, parkedShare, Parking, resumingWaiter } from "./parking.ts";
-import { isShortOfCpu, queueWords, waitingReason } from "./queue-words.ts";
+import { waitingReason } from "./queue-words.ts";
 import { runCores } from "./run-cores.ts";
 import { askedSince, asSuite, besideWaiter, bookedAsSuite, leaseLeast, notePassed, suiteWaiter } from "./suite-asks.ts";
 import { namedAsk } from "./waiting.ts";
@@ -69,6 +72,7 @@ export class Desk {
   readonly #beats = new Map<string, number>();
   readonly #parking = new Parking();
   readonly #suites = new RunningSuites();
+  readonly #memoryWaits: MemoryWaitLog;
   /** What the turns are judged by. */
   readonly #judging: Judging = { look: () => this.#look(), now: () => this.#seams.now(), peaks: () => this.#seams.peaks(), waiters: () => this.#waiters, ledger: () => this.#ledger, asks: (asking) => this.#asks(asking) };
   #ledger: Lease[] = [];
@@ -78,6 +82,7 @@ export class Desk {
   /** A desk that reads through `seams`. */
   constructor(seams: DeskSeams) {
     this.#seams = seams;
+    this.#memoryWaits = new MemoryWaitLog(seams);
   }
 
   /** What the process `pid` may use now; a person's session, which names none, gives null. */
@@ -101,7 +106,7 @@ export class Desk {
     const since = askedSince(ask, this.#seams.now());
     const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid, ...((ask.single === true) && { single: true as const }) }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since } };
     this.#answer(waiter);
-    return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
+    return this.#withdrawal(waiter);
   }
 
   /** The asks that wait, in the order they asked. */
@@ -166,21 +171,33 @@ export class Desk {
 
   /** How `waiter` is taken from those who wait. */
   #withdrawal(waiter: Waiter): Pending {
-    return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
+    return { withdraw: () => this.#leave(waiter, "given up") };
+  }
+
+  /** Take `waiter` from those who wait, its wait for memory ended as `ending` says. */
+  #leave(waiter: Waiter, ending: WaitEnding): void {
+    this.#waiters = this.#waiters.filter((each) => each !== waiter);
+    this.#memoryWaits.ended(waiter, ending);
   }
 
   /** Book again what the parked lease of the process `pid` had, and tell `reply`: at once when it fits, else first among those who wait, with cores kept for it. */
   resume(pid: number, reply: Reply): Pending {
     const lease = this.#heldBy(pid);
-    if (lease === undefined || !isParked(lease)) {
-      reply(lease === undefined ? { ok: false, reason: `no lease of process ${pid}` } : { ok: true, lease });
-      return { withdraw: () => {} };
-    }
+    if (lease === undefined || !isParked(lease)) return answered(reply, lease === undefined ? { ok: false, reason: `no lease of process ${pid}` } : { ok: true, lease });
     const waiter = resumingWaiter(lease, reply, { now: this.#seams.now(), least: leaseLeast(lease, this.#look().sample) });
     this.#waiters = [waiter, ...this.#waiters];
     this.#serveOne(waiter);
+    this.#noteMemoryWaits();
     if (this.#waiters.includes(waiter)) reply({ ok: false, waiting: true, reason: this.#shortage(waiter, wantedNow(this.#judging, waiter)) ?? NEXT_LOOK });
-    return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
+    return this.#withdrawal(waiter);
+  }
+
+  /** Say each wait for memory among the asks that wait, that has not been said. */
+  #noteMemoryWaits(): void {
+    for (const waiter of this.#waiters) {
+      const wanted = () => wantedNow(this.#judging, waiter);
+      this.#memoryWaits.looked({ waiter, shortage: () => this.#shortage(waiter, wanted()), neededBytes: () => wanted().memoryBytes, look: () => this.#look() });
+    }
   }
 
   /** The lease the process `pid` holds by its own connection. */
@@ -390,15 +407,8 @@ export class Desk {
     if (reason === null) return this.#grant(waiter, wanted, this.#reservation(waiter) === null ? {} : PASSED);
     if (never !== null || ask.wait !== true) return reply({ ok: false, reason });
     this.#waiters.push(waiter);
-    reply({ ok: false, waiting: true, reason: waitingReason(reason, this.#queueWords(waiter)) });
-  }
-
-  /** What would let `waiter` start on the host now, or null when the cores it needs are there. A host that gives no jobs at all, as under pressure, says nothing of how many memory holds. */
-  #queueWords(waiter: Waiter): QueueWords | null {
-    const { ask, asker } = waiter;
-    const look = this.#look();
-    const memory = budgetFor(asker, look).jobs === 0 ? {} : { memoryJobs: sizedOn(this.#judging, waiter, look).jobs };
-    return queueWords(asker, { ...ask, elastic: isElasticAsk(ask), ...memory }, look);
+    this.#noteMemoryWaits();
+    reply({ ok: false, waiting: true, reason: waitingReason(reason, queueWordsFor(this.#judging, waiter)) });
   }
 
   /** Why the host cannot give `waiter` what is `wanted` now, or null when it can. */
@@ -421,22 +431,14 @@ export class Desk {
   #waitingAsk(waiter: Waiter, kept: Waiter | undefined): WaitingAsk {
     const least = leastNow(this.#judging, waiter);
     const short = this.#shortage(waiter, wantedNow(this.#judging, waiter));
-    const free = this.#freeWhenShort(waiter, short);
-    const words = this.#queueWords(waiter);
+    const free = freeWhenShort(this.#judging, waiter, short);
+    const words = queueWordsFor(this.#judging, waiter);
     return {
       ...namedAsk(waiter, this.#seams.now()), ...(!(least === null || least === waiter.ask.jobs) && { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
       ...(free !== null && { freeJobs: free }), ...((waiter === kept) && { reserved: true as const }),
       ...(!(words === null || words.stuck === null) && { cannotStart: words.sentence }),
       ...unusedWhenShort(short, this.#ledger), ...(isShortOfMemoryFor(this.#judging, waiter) && { shortOfMemory: true as const }),
     };
-  }
-
-  /** The free cores when they are why `waiter` waits, as `short` says, else null. */
-  #freeWhenShort(waiter: Waiter, short: string | null): number | null {
-    const look = this.#look();
-    const { sample } = look;
-    if (short === null || "unavailable" in sample || !isShortOfCpu(short)) return null;
-    return tokensFor(waiter.asker, { ...look, sample });
   }
 
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger with its `mark`, and tell it. */
@@ -482,19 +484,17 @@ export class Desk {
   /** Give each waiter whose request now fits its lease, in serving order. One that does not fit is passed over, until cores are kept for it. Also called after requests are withdrawn, since cores may have been kept for one of them. */
   serve(): void {
     for (const waiter of inServingOrder(this.#asks())) this.#serveOne(waiter);
+    this.#noteMemoryWaits();
   }
 
   /** Give `waiter` its lease when it now fits and no cores it would take are kept for another. */
   #serveOne(waiter: Waiter): void {
     for (const marked of markedResumed(waiter, this.#look())) this.#put(marked);
-    if (answeredAsSettled(waiter, this.#ledger)) {
-      this.#waiters = this.#waiters.filter((each) => each !== waiter);
-      return;
-    }
+    if (answeredAsSettled(waiter, this.#ledger)) return this.#leave(waiter, "over with its lease");
     const wanted = wantedNow(this.#judging, waiter);
     if (this.#shortage(waiter, wanted) !== null || this.#heldBack(waiter) !== null) return;
     const kept = this.#reservation();
-    this.#waiters = this.#waiters.filter((each) => each !== waiter);
+    this.#leave(waiter, "granted");
     this.#grant(waiter, wanted, kept === null || kept.waiter === waiter ? {} : PASSED);
   }
 }

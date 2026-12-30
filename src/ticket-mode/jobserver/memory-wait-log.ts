@@ -1,0 +1,54 @@
+// @ts-check
+/**
+ * What the board's log says of a wait for memory (HEY-615): one line when an ask is first seen to wait for it, with what it needs and what holds the rest, and one when that ask stops waiting, with how long it was.
+ * Nothing is said on the looks between, nor of a wait for anything else. A command is named by its lease's name only.
+ */
+import { serviceMemory, unleasedServices } from "../host-pressure/services.ts";
+import { gigabytes, isShortOfMemoryWords, leasableMemory } from "./budget.ts";
+import type { Waiter } from "./desk.types.ts";
+import { holderWords } from "./elastic.ts";
+import { floorOf } from "./floor.ts";
+import type { Look } from "./index.types.ts";
+import { freeMemory, heldToGrowBack, unusedBooked } from "./ledger.ts";
+import type { WaitEnding, WaitLogSeams, WaitLook } from "./memory-wait-log.types.ts";
+import { minutesWords } from "./waiting.ts";
+
+export class MemoryWaitLog {
+  readonly #seams: WaitLogSeams;
+  readonly #since = new Map<Waiter, number>();
+
+  /** A log that writes through `seams`. */
+  constructor(seams: WaitLogSeams) {
+    this.#seams = seams;
+  }
+
+  /** Say that `waiter` waits for memory, with its `neededBytes` and what a `look` shows holds the rest, when this is the first look whose `shortage` is one of memory. */
+  looked({ waiter, shortage, neededBytes, look }: WaitLook): void {
+    if (this.#since.has(waiter)) return;
+    const reason = shortage();
+    if (reason === null || !isShortOfMemoryWords(reason)) return;
+    this.#since.set(waiter, this.#seams.now());
+    this.#seams.log(`jobserver: ${named(waiter)} ${reason}; it needs ${gigabytes(neededBytes())}${heldWords(look())}`);
+  }
+
+  /** Say how long `waiter` waited, and its `ending`, when its wait for memory was said. */
+  ended(waiter: Waiter, ending: WaitEnding): void {
+    const since = this.#since.get(waiter);
+    if (since === undefined) return;
+    this.#since.delete(waiter);
+    this.#seams.log(`jobserver: ${named(waiter)} waited for memory for ${minutesWords(this.#seams.now() - since)}: ${ending}`);
+  }
+}
+
+/** The ask of `waiter` by its name and who made it. PURE. */
+const named = (waiter: Waiter): string => `"${waiter.ask.name}" (${holderWords({ unit: waiter.asker.unit, ...(waiter.service !== null && { service: waiter.service }) })})`;
+
+/** What may be leased on `look` and what holds the rest of what is available; nothing for a host that cannot be read. PURE. */
+function heldWords(look: Look): string {
+  const { sample, ledger, runCores } = look;
+  if ("unavailable" in sample) return "";
+  const leasable = leasableMemory({ sample, state: null, ledger, runCores });
+  const services = serviceMemory(unleasedServices(ledger, sample.services));
+  const shortWork = Math.max(0, freeMemory(ledger, sample) - leasable);
+  return `, ${gigabytes(leasable)} may be leased of ${gigabytes(sample.availableBytes)} available: floor ${gigabytes(floorOf(sample))}, ${gigabytes(unusedBooked(ledger, sample))} booked by running leases and not used, ${gigabytes(heldToGrowBack(ledger))} held for a booking to grow back, ${gigabytes(services)} for services outside runs, ${gigabytes(shortWork)} for short work`;
+}

@@ -21,10 +21,7 @@ import type { Sample } from "../host-pressure/sample.types.ts";
 import type { AskedAgain, Fits, JobsOf, MeasuredPeak, PerJob, TotalFor, TotalJobs } from "./booking.types.ts";
 import { BYTES_PER_GB, heldToHost } from "./budget.ts";
 import type { Ask, Elastic, Lease, NextAllowed, Wanted } from "./index.types.ts";
-import { isSizedByWorkers, workerBytes } from "./worker-memory.ts";
-
-/** The least peaks, each saying how many jobs made it, for a booking to be lowered. */
-export const BOOKED_FROM = 3;
+import { BOOKED_FROM, isSizedByWorkers, workerBytes } from "./worker-memory.ts";
 
 /** What a measured peak is booked with over it. */
 export const MARGIN = 1.2;

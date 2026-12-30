@@ -90,6 +90,9 @@ function leasable(look: ReadLook): TokensAndMemory {
   return { tokens: Math.max(0, tokens - reserve.tokens), memory: isAnyLowered(look.ledger) ? memoryRoom(look) : Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
 }
 
+/** The memory of `look` that one lease may take, as an ask is judged by ({@link shortOfMemory}). PURE. */
+export const leasableMemory = (look: ReadLook): number => leasable(look).memory;
+
 /** The memory of `look` that jobs may take together: what is free less the host's whole reserve, with no floor of half, so that a cut count of jobs never eats the reserve (HEY-246). PURE. */
 export const memoryRoom = (look: ReadLook): number => Math.max(0, free(look).memory - reserveOf(look.sample).memoryBytes);
 
