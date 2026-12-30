@@ -3,15 +3,16 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
-import { dirname, isAbsolute } from "node:path";
+import { dirname } from "node:path";
 
-import type { CheckObject, Delivery, Drain, HeartbeatStep, IdLogInput, ListenTarget, LogLine, Ports, QueueLine, ReceiverArguments, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Subject, Verdict, WebhookPayload } from "./event-receiver.types.ts";
+import type { Delivery, Drain, HeartbeatStep, IdLogInput, LogLine, Ports, QueueLine, ReceiverHandle, Reply, Seen, ServeOptions, StopHeartbeat, StoredDeliveryInput, Verdict } from "./event-receiver.types.ts";
+import { parseArguments } from "./event-receiver/arguments.ts";
+import { boundPort, drainServer, listenWhereTold, LOOPBACK, stopServer } from "./event-receiver/socket.ts";
+import { subjectOf, textOrNull } from "./event-receiver/subject.ts";
+
 export type { QueueLine } from "./event-receiver.types.ts";
-
-/** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
-export const LOOPBACK = "127.0.0.1";
 export const MAX_BODY_BYTES = 1024 * 1024;
 /** The most of an oversize body that is read, and not kept, so that its sender gets the answer. GitHub sends no more than this. */
 const MAX_DISCARDED_BYTES = 25 * 1024 * 1024;
@@ -21,22 +22,10 @@ export const HEARTBEAT_MS = 30_000;
 export const MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 /** The event types the gate reads (design item 3). */
 export const STORED_EVENTS = Object.freeze(["pull_request", "pull_request_review", "check_suite", "check_run", "workflow_run", "issues", "issue_comment", "merge_group"]);
-/** The descriptor systemd hands a socket on: the first after stdin, stdout and stderr (`sd_listen_fds`). */
-const HANDED_FD = 3;
 /** How long a stop waits for the requests already accepted. GitHub gives up on a delivery after 10 seconds, which the drain and the next start both have to fit in. */
 export const DRAIN_MS = 3000;
 const HTTP = { ok: 200, accepted: 202, badRequest: 400, unauthorized: 401, methodNotAllowed: 405, tooLarge: 413, failed: 500 };
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/i;
-const USAGE = "node src/event-receiver.ts --port <n> --secret-file <abs path> --queue <abs path>";
-
-const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
-const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) ? value : null);
-
-/**
- * The pull request a check or workflow event names first, else `null`.
- * @param object the check or workflow payload
- */
-const firstPullRequest = (object: CheckObject | undefined) => numberOrNull(Array.isArray(object?.pull_requests) ? object.pull_requests[0]?.number : null);
 
 export async function main() {
   try {
@@ -65,54 +54,6 @@ async function drainAndExit(drain: Drain) {
 }
 
 /**
- * `--flag value` or `--flag=value` for exactly `--port`, `--secret-file` and `--queue`; there is deliberately no `--host`.
- * @param argv the command-line arguments after the script's path
- */
-export function parseArguments(argv: string[]): ReceiverArguments {
-  const values = flagValues(argv);
-  const [portText, secretFile, queue] = [requiredFlag(values, "port"), requiredFlag(values, "secret-file"), requiredFlag(values, "queue")];
-  const port = Number(portText);
-  if (!/^\d+$/.test(portText) || port > 65_535) throw new Error(`--port ${portText} is not a port`);
-  const paths = { "secret-file": secretFile, queue };
-  for (const [name, path] of Object.entries(paths)) if (!isAbsolute(path)) throw new Error(`--${name} must be an absolute path, got ${path}`);
-  return { port, secretFile, queue };
-}
-
-/**
- * The value the flag `name` was given.
- * @param values the flags read from the command line
- * @param name the flag's name, without its dashes
- * @throws {Error} naming the flag when it was not given
- */
-function requiredFlag(values: ReadonlyMap<string, string>, name: string): string {
-  const value = values.get(name);
-  if (value === undefined) throw new Error(`--${name} is required: ${USAGE}`);
-  return value;
-}
-
-function flagValues(argv: string[]): Map<string, string> {
-  const values = new Map<string, string>();
-  for (let index = 0; index < argv.length; index += 1) index += storeFlagAt(values, argv, index);
-  return values;
-}
-
-/**
- * Stores the flag at `index` and returns 1 when its value was the next argument, so the loop skips that argument, else 0.
- * @param values the flags read so far
- * @param argv the command-line arguments
- * @param index where the flag is
- */
-function storeFlagAt(values: Map<string, string>, argv: string[], index: number): number {
-  const joined = /^--([a-z-]+)=(.*)$/.exec(argv[index]);
-  const name = joined?.[1] ?? /^--([a-z-]+)$/.exec(argv[index])?.[1];
-  if (name === undefined || !["port", "secret-file", "queue"].includes(name)) throw new Error(`unknown argument ${argv[index]}: ${USAGE}`);
-  const value = joined ? joined[2] : argv[index + 1];
-  if (value === undefined) throw new Error(`--${name} needs a value: ${USAGE}`);
-  values.set(name, value);
-  return joined ? 0 : 1;
-}
-
-/**
  * Starts the receiver on 127.0.0.1, on the socket it is handed where there is one. The secret is read FIRST: a start that refuses has written no heartbeat and bound no port.
  * It writes a heartbeat file at start and every 30 seconds, so a reader can tell a quiet queue from a dead receiver.
  * @param options the port, secret file and queue, with the optional log, clock and heartbeat timer
@@ -129,37 +70,6 @@ export async function serve(options: ServeOptions): Promise<ReceiverHandle> {
   beat();
   const stopBeating = every(beat, HEARTBEAT_MS);
   return { server, port: boundPort(server, port), stop: () => stopServer(server, stopBeating), drain: () => drainServer(server, stopBeating) };
-}
-
-/** Makes `server` listen on the socket the process was handed, else on {@link LOOPBACK} and `port` itself. `environment` and `pid` say whether one was handed; a test gives its own. */
-async function listenWhereTold(server: Server, { port, env: environment = process.env, pid = process.pid }: ServeOptions): Promise<void> {
-  const handed = handedSocket(environment, pid);
-  await listening(server, handed === null ? { port, host: LOOPBACK } : { fd: handed });
-  if (handed !== null) refuseForeignSocket(server.address(), port);
-}
-
-/**
- * The descriptor of a socket this process was handed, or null when it has to listen itself (macOS, or a start by hand). `LISTEN_PID` names whom the descriptors are for: another pid's are not ours.
- * @param environment the environment a socket is handed in, as `LISTEN_PID` and `LISTEN_FDS` set it
- * @param pid this process
- * @throws {Error} when more than one socket is handed, since which of them is the receiver's is not said
- */
-export function handedSocket(environment: NodeJS.ProcessEnv, pid: number): number | null {
-  if (environment.LISTEN_PID !== String(pid) || environment.LISTEN_FDS === undefined || environment.LISTEN_FDS === "0") return null;
-  if (environment.LISTEN_FDS !== "1") throw new Error(`LISTEN_FDS is ${environment.LISTEN_FDS}, and the receiver takes exactly one socket`);
-  return HANDED_FD;
-}
-
-/**
- * "Loopback only" holds whoever opened the socket: a handed one on another address or port is refused.
- * @param address where the handed socket listens
- * @param port the port `--port` declares
- * @throws {Error} naming both addresses
- */
-export function refuseForeignSocket(address: ReturnType<Server["address"]>, port: number): void {
-  if (typeof address === "object" && address?.address === LOOPBACK && address.port === port) return;
-  const held = typeof address === "object" && address !== null ? `${address.address}:${address.port}` : String(address);
-  throw new Error(`the handed socket listens on ${held}, not ${LOOPBACK}:${port}: refusing it`);
 }
 
 function readSecret(secretFile: string): string {
@@ -200,33 +110,6 @@ async function decisionFor(request: IncomingMessage, ports: Ports): Promise<Repl
 function respond(response: ServerResponse, log: LogLine, { status, body, log: line }: Reply) {
   if (line !== null) log(line);
   response.writeHead(status, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(body));
-}
-
-function listening(server: Server, at: ListenTarget): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(at, resolve);
-  });
-}
-
-function boundPort(server: Server, port: number): number {
-  const address = server.address();
-  return typeof address === "object" && address !== null ? address.port : port;
-}
-
-/** Stops `server` accepting and its heartbeat (`stopBeating`), and resolves once every accepted connection is answered and closed: each answer says `connection: close`. */
-function drainServer(server: Server, stopBeating: StopHeartbeat): Promise<void> {
-  return new Promise<void>((resolve) => {
-    stopBeating();
-    server.close(() => resolve());
-  });
-}
-
-/** As {@link drainServer} of `server` and `stopBeating`, but what is still open is cut off. */
-function stopServer(server: Server, stopBeating: StopHeartbeat): Promise<void> {
-  const closed = drainServer(server, stopBeating);
-  server.closeAllConnections();
-  return closed;
 }
 
 /**
@@ -287,42 +170,6 @@ function parseJsonBody(rawBody: Buffer | string) {
 
 function refuse(status: number, error: string): Reply {
   return { status, body: { error }, log: `event-receiver: ${status} ${error}` };
-}
-
-/**
- * `number` and `sha` of a payload, by event type: what the event names, `null` where it names nothing.
- * @param event the event type, from the X-GitHub-Event header
- * @param payload the decoded JSON body
- */
-function subjectOf(event: string, payload: WebhookPayload): Subject {
-  switch (event) {
-    case "pull_request":
-    case "pull_request_review": { return pullRequestSubject(payload); }
-    case "issues":
-    case "issue_comment": { return issueSubject(payload); }
-    default: { return checkOrMergeSubject(event, payload); }
-  }
-}
-
-function pullRequestSubject(payload: WebhookPayload): Subject {
-  return { number: numberOrNull(payload.pull_request?.number ?? payload.number), sha: textOrNull(payload.pull_request?.head?.sha) };
-}
-
-function issueSubject(payload: WebhookPayload): Subject {
-  return { number: numberOrNull(payload.issue?.number), sha: null };
-}
-
-function checkOrMergeSubject(event: string, payload: WebhookPayload): Subject {
-  switch (event) {
-    case "check_suite": { return checkSubject(payload.check_suite); }
-    case "check_run": { return checkSubject(payload.check_run); }
-    case "workflow_run": { return checkSubject(payload.workflow_run); }
-    default: { return { number: null, sha: textOrNull(payload.merge_group?.head_sha) }; }
-  }
-}
-
-function checkSubject(object: CheckObject | undefined): Subject {
-  return { number: firstPullRequest(object), sha: textOrNull(object?.head_sha) };
 }
 
 /**

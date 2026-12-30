@@ -1,5 +1,5 @@
 /** What the command's exit status says, and the error that means it could not start. */
-import { MessagingConfigRefusal } from "../../config.ts";
+import { MessagingConfigRefusal } from "../../config/refusal.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.

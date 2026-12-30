@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
 import type { ChatsListing, ChatsOptions, LineSink } from "./chats.types.ts";
-import { chatsSeen } from "./inbound.ts";
+import { chatsSeen } from "./inbound/chat-notices.ts";
 import { describeError, readLedgerLines } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 

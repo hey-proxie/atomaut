@@ -6,8 +6,8 @@
 
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
-import { passOfRun } from "../board-view/plan-steps.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
+import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
 import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";

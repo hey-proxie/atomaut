@@ -1,4 +1,4 @@
-import { chosenProject, projectCounts } from "../../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { chosenProject, projectCounts } from "../../../../src/ticket-mode/board-view/view-types-and-filters/pick-filters.ts";
 import { YOU } from "../../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { goalEntries, mergedTickets, ofPicked, pickerEntries, ticketsInScope } from "../shell-model.ts";
 import type { DerivedInputs } from "./derived-projects.types.ts";

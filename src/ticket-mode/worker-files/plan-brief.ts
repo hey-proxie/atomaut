@@ -4,7 +4,7 @@
  * The planning brief: the brief of a run that plans one ticket, and of a batch of tickets planned together, with the repositories, claims and lessons it is given.
  */
 
-import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
+import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section/format.ts";
 import { connectorsText,MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";

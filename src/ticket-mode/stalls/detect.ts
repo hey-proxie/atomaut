@@ -10,7 +10,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { roundKeptFor } from "../board-view/open-pull-rounds.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
-import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
+import { isAwaitingNextPass } from "../board-view/plan-steps/after-merge.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

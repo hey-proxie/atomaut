@@ -11,11 +11,12 @@ import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
 import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
-import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS } from "./watchdog.ts";
-import type { ActRun, FigureOverrides, HealthAnswer, NotedVerdict, Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
+import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_START_MS, runWatchdog } from "./watchdog.ts";
+import type { ActRun,  NotedVerdict, Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
+import { NO_FILL_MS, STARTING_GRACE_MS } from "./watchdog/figures-verdict.ts";
+import { figures, MINUTE, NOON } from "./watchdog/health-figures.test.support.ts";
+import { probeHealth } from "./watchdog/probe.ts";
 
-const MINUTE = 60_000;
-const NOON = Date.parse("2026-10-27T12:00:00Z");
 
 const answered = (figs: HealthFigures | null, boardSnapshotAgeMs = 1000): Probe => ({ kind: "answered", health: { boardSnapshotAgeMs, figures: figs } });
 const seen = (probe: Probe, over: Partial<Observation> = {}): Observation => ({ probe, probedAt: NOON, now: NOON, unansweredSince: null, activeForMs: 60 * MINUTE, ...over });
@@ -135,70 +136,11 @@ test("a restart waits while a run is still starting (its agent is not open yet),
   assert.equal(stuckStarting(STARTING_GRACE_MS + 10_000).act, "restart", "a start that has taken longer than that is stuck, not starting");
 });
 
-test("the probe reads the figures and the snapshot's age from /api/health, and says why when it gets none", async () => {
-  const figs = figures();
-  const ok = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 2500, figures: figs }, { status: 200 })) as typeof fetch });
-  assert.deepEqual(ok, { kind: "answered", health: { boardSnapshotAgeMs: 2500, figures: figs } satisfies HealthAnswer });
-  const older = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ loop: {} }, { status: 200 })) as typeof fetch });
-  assert.deepEqual(older, { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: null } }, "an instance from before the figures answers, with none");
-  assert.deepEqual(await probeHealth(4747, 1000, { fetchImpl: (async () => new Response("", { status: 503 })) as typeof fetch }), { kind: "unanswered", why: "it answered 503" });
-  for (const status of [401, 403]) {
-    assert.deepEqual(await probeHealth(4747, 1000, { fetchImpl: (async () => new Response("", { status })) as typeof fetch }), { kind: "refused", why: `it answered ${status}` }, "a refusal is an answer");
-  }
-  for (const bad of [{}, { ...figs, runs: { ...figs.runs, startable: "2" } }, { ...figs, fill: null }, { ...figs, uptimeMs: NaN }]) {
-    const answer = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: bad }, { status: 200 })) as typeof fetch });
-    assert.deepEqual(answer, { kind: "unanswered", why: "it answered with figures the watchdog cannot read" }, `figures that are not figures are no answer: ${JSON.stringify(bad)}`);
-  }
-  for (const age of [undefined, "2500", null, -Infinity]) {
-    const answer = await probeHealth(4747, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: age, figures: figs }, { status: 200 })) as typeof fetch });
-    assert.deepEqual(answer, { kind: "unanswered", why: "it answered figures without a readable snapshot age" }, `figures of no readable age are no answer: ${String(age)}`);
-  }
-  const refused = (async () => { throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }); }) as typeof fetch;
-  assert.deepEqual(await probeHealth(4747, 1000, { fetchImpl: refused }), { kind: "unanswered", why: "ECONNREFUSED" });
-  const slow = ((_url: unknown, init?: RequestInit) => new Promise((_done, reject) => { init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)); })) as typeof fetch;
-  assert.deepEqual(await probeHealth(4747, 20, { fetchImpl: slow }), { kind: "unanswered", why: "no answer within 0 s" });
-});
-
 const stuckFor = (sinceStart: number) => judged(figures({ startable: 2, freeSlots: 1, sinceStart }), 0);
 const stuckStarting = (oldestStarting: number) => judged(figures({ sinceFill: 10 * MINUTE, starting: 1, oldestStarting }), 0);
 const stalledAnswer = () => answered(figures({ sinceFill: 9 * MINUTE }), 0);
 const noteOf = (over: Parameters<typeof figures>[0]) => judged(figures({ startable: 0, freeSlots: 9, ...over }), 0);
 const staleProbe = async (): Promise<Probe> => answered(figures({ startable: 0, freeSlots: 9, sinceStart: 15 * MINUTE, queued: 1 }), 0);
-
-/**
- * Figures of an instance that has run an hour, with a pass 4 s ago, a run started 2 min ago, and nothing waiting to start unless a test says so.
- * @param over the figures a test sets, each left at its default when not given
- * @param over.uptimeMs how long the instance has been up, in ms
- * @param over.sinceFill ms since a fill pass last completed, or null when none has
- * @param over.sinceStart ms since a run last started, or null when none has
- * @param over.startable how many queued runs could start
- * @param over.freeSlots how many slots are free
- * @param over.starting how many runs are starting
- * @param over.oldestStarting ms the oldest starting run has been starting, or null
- * @param over.early the reason the last fill pass returned early, when it did
- * @param over.holding the reason the board holds starts on purpose, or null
- * @param over.startableFor ms a run has been startable, or null
- * @param over.queued how many runs are queued
- */
-function figures(over: FigureOverrides = {}): HealthFigures {
-  return {
-    at: NOON, uptimeMs: over.uptimeMs ?? 60 * MINUTE,
-    loop: { lastMinute: { p50Ms: 1, p99Ms: 5 }, lastHour: { p50Ms: 1, p99Ms: 9 } }, syncHolds: { lastHour: 0, holdMs: 100 },
-    calls: { linear: { calls: 0, failures: 0, failuresPer100: 0 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } },
-    outsideCalls: { calls: 0, failures: 0, failuresPer100: 0 },
-    runs: runsOf(over),
-    fill: { sinceLastCompletedMs: over.noFill === true ? null : (over.sinceFill ?? 4000), lastEarlyReturn: over.early === undefined ? null : { reason: over.early, agoMs: 1000 }, held: [] },
-  };
-}
-
-/**
- * The `runs` figures a test gives: each one left to its default when absent.
- * @param over the figures the test overrides
- */
-function runsOf(over: FigureOverrides): HealthFigures["runs"] {
-  return { sinceLastStartMs: over.noStart === true ? null : (over.sinceStart ?? 2 * MINUTE), startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
-    ...(over.noStartableFor === true && { startableForMs: undefined }), ...(over.startableFor !== undefined && { startableForMs: over.startableFor }), ...(over.queued !== undefined && { queued: over.queued }) };
-}
 
 /**
  * A watchdog run over a throwaway record: the probe answers `probes` in turn, the clock is `clock.now`, and every restart and log line is kept.
@@ -378,17 +320,6 @@ test("HEY-49: runWatchdog logs why it left a board with a waiting queue alone, a
   assert.equal(restarts, 0);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^watchdog: no restart: would not restart \(no-start\): 1 queued run waits and none could start/);
-});
-
-test("HEY-49: figures whose startableForMs or queued is not a number are not an answer, so they cannot hold back a restart", async () => {
-  const figs = figures({ startable: 1, freeSlots: 1 });
-  for (const runs of [{ ...figs.runs, startableForMs: "10" }, { ...figs.runs, queued: "1" }]) {
-    const probe = await probeHealth(1, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs } })) as typeof fetch });
-    assert.equal(probe.kind, "unanswered", JSON.stringify(runs));
-  }
-  const probe = await probeHealth(1, 1000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
-  assert.equal(probe.kind, "answered");
-  assert.equal(probe.kind === "answered" && "startableForMs" in (probe.health.figures?.runs ?? {}), false, "a null an earlier release wrote reads as left out");
 });
 
 test("HEY-374: a settings refusal is one line and exit 2, which launchd does not restart", async () => {

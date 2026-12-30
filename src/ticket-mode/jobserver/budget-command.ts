@@ -21,7 +21,7 @@ import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
-import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "./budget-arguments.ts";
 import type { Answered, Asking, Capping, Killed, Scope, Shared, SuiteWaitNoted, Told, Verb } from "./budget-command.types.ts";
 import { liveDependencies } from "./budget-host.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-share.ts";
@@ -416,8 +416,8 @@ async function toldOfStop(dependencies: CommandDependencies, stop: StoppedAsk): 
 
 /** What a command runs with over `dependencies`: the `workers` of a wide share, else the `jobs` and `memoryBytes` of its share (with `bookedBytes`, `perJobBytes` and `allowedPerJobBytes` when it has them), the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
 function environmentUnder(dependencies: CommandDependencies, { jobs, workers = jobs, memoryBytes, bookedBytes = memoryBytes, perJobBytes, allowedPerJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
-  const inherited = Object.fromEntries(Object.entries(dependencies.env).filter(([key]) => key !== SHARE_ENV));
-  const environment = { ...inherited, [JOBS_ENV]: String(workers), ...coresOf(ask, jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun && { [SESSION_BUS_ENV]: NO_SESSION_BUS }) };
+  const inherited = Object.fromEntries(Object.entries(dependencies.env).filter(([key]) => key !== SHARE_ENV && key !== RUN_NAMESPACE_ENV));
+  const environment = { ...inherited, [JOBS_ENV]: String(workers), ...coresOf(ask, jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${dependencies.pid}:${ask.name}`, ...(inRun && { [SESSION_BUS_ENV]: NO_SESSION_BUS }), ...(dependencies.pidNamespace !== undefined && { [RUN_NAMESPACE_ENV]: dependencies.pidNamespace }) };
   if (ask.elastic !== true) return scope === null ? environment : { ...environment, [PYTHON_CPUS_ENV]: inherited[PYTHON_CPUS_ENV] ?? String(workers) };
   const most = { ...(ask.jobs !== undefined && { most: ask.jobs }), ...(ask.minJobs !== undefined && { least: ask.minJobs }) };
   const told: ShareTold = { pid: dependencies.pid, name: ask.name, at: dependencies.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? bookedBytes / jobs, ...(allowedPerJobBytes !== undefined && { allowedPerJobBytes }), ...(scope !== null && { scope: scope.name }), ...(ask.command !== undefined && { command: ask.command }), ...most };

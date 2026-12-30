@@ -154,8 +154,8 @@ export function totalBooking(peaks: Peaks, ask: Ask, { total, jobs }: TotalJobs)
   return bookedAt(total, Math.min(total, worst ?? total));
 }
 
-/** Whether `ask` may be booked under what it is allowed: its client caps by that (`capsApart`). One that named no memory is allowed what was measured, which no booking is under. PURE. */
-const isBookedByPeak = ({ capsApart }: Ask): boolean => capsApart === true;
+/** Whether `ask` may be booked under what it is allowed: its client caps by that (`capsApart`), and it has a `scope` of its own, which holds it to it. One with none, as in a reviewer's sandbox, may take all it is allowed (HEY-610). One that named no memory is allowed what was measured, which no booking is under. PURE. */
+const isBookedByPeak = ({ capsApart, scope }: Ask): boolean => capsApart === true && scope !== undefined;
 
 /** What one job of the command of `ask` was measured to take, or null with no history: the newest of the `peaks` that say how many jobs made them, else the learnt total shared out over the `declared` jobs, which asks for the same total as before. PURE. */
 function measured(peaks: Peaks, ask: Ask, declared: number): number | null {

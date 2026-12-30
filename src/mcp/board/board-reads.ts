@@ -1,7 +1,7 @@
 // @ts-check
 import { withoutNulls } from "../../lib/received.ts";
-import type { FilingState } from "../../ticket-mode/board-filing/route.ts";
 import type { FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
+import type { FilingState } from "../../ticket-mode/board-filing/route/listing.ts";
 import type { BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
 import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";

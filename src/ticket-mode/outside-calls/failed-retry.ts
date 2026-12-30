@@ -5,7 +5,7 @@
  * A FAILED RUN WAITED FOR A PERSON'S RETRY, ALTHOUGH NOTHING ON THE ESCALATION LIST WAS INVOLVED. These runs are not queue entries, so the mark that they were retried is kept on their own records: a writer run's
  * copy carries `retryOf`, and a publish run carries `retried`. A retry never repeats an outward act or work already done: a writer run that made a ticket, or whose record of what it made could not be read, is not
  * retried (a second run would file them twice), and neither is a publish run that was seen working or wrote its links file (it may have posted). A grill run is a person's, and the board's check runs have their own
- * rules (`after-merge/verify.ts`), so only a `quick` writer run is retried.
+ * rules (`after-merge/verify/check-runs.ts`), so only a `quick` writer run is retried.
  */
 import { type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter, STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";

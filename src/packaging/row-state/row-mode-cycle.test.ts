@@ -42,7 +42,7 @@ const startsWithOneOf = (prefixes: readonly string[]) => (path: string): boolean
 const isRowMode = startsWithOneOf(ROW_MODE);
 
 /** One edge of each side that stays, as `[imported, importer]`. */
-const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/causes/rows-offer.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
+const CONTROL_EDGES = [["src/work-gate/vocabulary.ts", "src/work-gate/causes/rows-offer.ts"], ["src/messaging/converse.ts", "src/messaging/answers/liaison-order.ts"]] as const;
 
 /** THE CONTROL: a graph with no edges has no cycle and no seam, so `importers` and `forward` must each hold {@link CONTROL_EDGES}. */
 function assertTheGraphHoldsEdges({ importers, forward }: Graphs): void {

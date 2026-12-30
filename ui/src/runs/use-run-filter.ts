@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { remember } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import { remember } from "../../../src/ticket-mode/board-view/view-types-and-filters/remembered.ts";
 import { browserStorage, recalled } from "../shell/storage.ts";
 import { FILTER_MEMORY, filterFrom } from "./runs-model.ts";
 import type { RunFilter } from "./use-run-filter.types.ts";

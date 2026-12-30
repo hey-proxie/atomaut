@@ -4,7 +4,7 @@
  */
 
 import type { CheckRecord, ChecksFile } from "../../after-merge/checks.ts";
-import { isCheckRun } from "../../after-merge/verify.ts";
+import { isCheckRun } from "../../after-merge/verify/check-runs.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import type { WriterRun } from "../../queue/queue-entries-and-outcomes.ts";
 

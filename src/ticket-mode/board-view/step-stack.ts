@@ -1,6 +1,7 @@
 // @ts-check
-import { pullNumberOf, stepNamed } from "./plan-steps.ts";
 import type { StepBase } from "./plan-steps.types.ts";
+import { pullNumberOf } from "./plan-steps/card-lines.ts";
+import { stepNamed } from "./plan-steps/declaration.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** The name a step base goes by where a stack's base is named by a key: the ticket `ticket`'s, and the step `base` finished (`A11-557-step-1`), which is no ticket on the board. PURE. */
