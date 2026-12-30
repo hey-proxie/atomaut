@@ -10,7 +10,7 @@ import { MAX_PARK_DAYS } from "../../ticket-mode/after-merge/park.ts";
 import { afterMergeQueueView, afterMergeRoute } from "../../ticket-mode/after-merge/route.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../ticket-mode/after-merge/store.ts";
 import { WHO_CHARS } from "../../ticket-mode/decisions/answer-decision.ts";
-import { CHANGES } from "../action-tools.ts";
+import { CHANGES } from "../action-tools/action-tool.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { CONFIRM_SCHEMA } from "../tool-arguments.ts";

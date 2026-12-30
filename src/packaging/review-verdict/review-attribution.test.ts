@@ -32,7 +32,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { attributedSession, ATTRIBUTION_CONTEXT_PREFIX, attributionContext, PARITY, parityOfReview, parityOwner, parityViolationsOnCommit, PER_PR_REVIEWERS_FROM, RETIRED_REVIEWERS, reviewingSession } from "../../review/review-attribution.ts";
+import { attributedSession, ATTRIBUTION_CONTEXT_PREFIX, attributionContext, PARITY, parityOfReview, parityOwner, parityViolationsOnCommit, PER_PR_REVIEWERS_FROM, reviewingSession } from "../../review/review-attribution.ts";
+import { RETIRED_REVIEWERS } from "../../review/review-attribution/reviewer-instance.ts";
 import { DOOR } from "./review-attribution.test.support.ts";
 
 /** A review on #2105, whose owner is `reviewer-2105` (#2401); `reviewer-2` posted it under the old odd/even rule. */

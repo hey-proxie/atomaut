@@ -11,10 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { promptOrQueue } from "../prompt-session/deliver-or-queue.ts";
+import { EXIT } from "../prompt-session/exit-codes.ts";
+import { directRecordPath } from "../prompt-session/order-records.ts";
+import { DEEP_QUEUE } from "../prompt-session/queue-depth-refusals.ts";
+import { STANCE } from "../prompt-session/stance-declaration.ts";
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import type { Case, ChunkSink, ExitCodeBody, QuietRun, Unmute } from "./prompt-session-allowance.types.ts";
-import { DEEP_QUEUE, directRecordPath, EXIT, promptOrQueue, STANCE } from "./prompt-session-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-allowance-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

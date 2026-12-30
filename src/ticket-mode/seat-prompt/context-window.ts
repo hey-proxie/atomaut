@@ -14,7 +14,7 @@ import { claudeTurns, sessionOf } from "../../accounts/token-audit/transcript-tu
 import { statMtime } from "../../claims/pane-and-restart-reads.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
 import { familyMember } from "../../pulls/arm-pr-program.ts";
-import { reviewerInstance } from "../../review/review-attribution.ts";
+import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { compactThresholdFor } from "./compact-threshold.ts";
 import type { FileSizeReading, FileTime, HeadRead, LastTurn, OpenableFileSize, OrderAction, StateFileVerdict, TextRead, TranscriptFile, TranscriptReader, TranscriptSearch, TurnSearchOptions } from "./context-window.types.ts";
 import { sessionsFile } from "./handoff-queue/lead-seats.ts";

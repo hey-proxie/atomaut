@@ -3,8 +3,8 @@
  *
  * The board keeps its own number in `queue.json`, which wins over the host file's `tickets.max` from then on; `board_status` says which is in force. It is the person's: the ticket hook refuses it to every run under any server name (`tool-names.ts`).
  */
-import { actionTool, CHANGES } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import { readQueue } from "../board/board-reads.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";

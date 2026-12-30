@@ -1,6 +1,6 @@
 // @ts-check
 import type { PageAddress } from "../../ticket-mode/board-routes/page-address-route.types.ts";
-import { actionTool, CHANGES } from "../action-tools.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
 import { detailText } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { DETAIL_SCHEMA, isDetailWanted, objectSchema } from "../tool-arguments.ts";

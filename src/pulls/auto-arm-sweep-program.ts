@@ -2,7 +2,7 @@
 /**
  * It must ride the `pull_request` trigger and never a cron: GitHub disables scheduled workflows after 60 days of inactivity, and a cron sweep would stop silently while PRs quietly stopped merging.
  * The imports are relative and never a workspace package, because this job runs with only `actions/checkout` and a package would need an install and a build first.
- * `review-attribution.ts` must stay a leaf with no imports, so that bootstrap still resolves it.
+ * `review-attribution.ts` and what it imports must reach no package, so that bootstrap still resolves it.
  * The armed rule is decided only in `pr-armed-state.ts`, which this file reads and never copies.
  * `armedFromApi` is re-exported, not redefined, because `work-gate.ts` imports it from this file.
  * The blocker decider is `arm-pr`'s and is imported, since a second copy could disagree with it about order.
