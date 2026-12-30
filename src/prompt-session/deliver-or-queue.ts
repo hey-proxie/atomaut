@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 
 import type { SessionOption } from "../agents/herdr-agents.types.ts";
 import { ORG_SESSION } from "../herdr-agents/org-session.ts";
+import { readOrNull } from "../lib/unreadable.ts";
 import { isLeadSeat } from "../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
 import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { allowanceRefusal, pausedNow, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
@@ -36,7 +37,7 @@ export function promptOrQueue(order: PromptOrder & LedgerAndClock): number {
  * @param order.run how herdr is called
  * @param order.label the seat the text goes to
  * @param order.text what is submitted to the seat
- * @param order.agents the roster read from herdr, or null when it could not be read
+ * @param order.agents the roster read from herdr, or why it could not be read
  * @param order.path the handoff queue's file
  * @param order.stance the sender's declaration: a decision, an FYI, or none
  * @param order.sender the session that asked, or null
@@ -66,7 +67,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
  * is queued without the herdr and transcript read (HEY-79).
  */
 function typingRefusal({ label, agents, typedLive, allowance }: TypingRefusalInput): string | null {
-  return (typedLive ? null : promptable(label, agents)) ?? allowance(label);
+  return (typedLive ? null : promptable(label, readOrNull(agents))) ?? allowance(label);
 }
 
 /**
@@ -79,4 +80,4 @@ export function allowanceRead(run: PromptOrder["run"], stateDirectory: string, {
 
 /** Whether `label` is a seat of {@link LIVE_SEATS} that `agents` reports working: a `blocked` or `unknown` one is refused and queued as any seat is. */
 const isTakingChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boolean =>
-  LIVE_SEATS.includes(label) && agents?.find((agent) => agent.label === label)?.status === "working";
+  LIVE_SEATS.includes(label) && readOrNull(agents)?.find((agent) => agent.label === label)?.status === "working";

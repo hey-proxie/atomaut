@@ -1,7 +1,8 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import type { Stance } from "./stance-declaration.types.ts";
 
-/** The roster herdr lists for the seats, or null when it could not be read. */
-export type RosterListing = { label: string; status: string; }[] | null;
+/** The roster herdr lists for the seats, or why it could not be read. */
+export type RosterListing = { label: string; status: string; }[] | Unreadable;
 
 /** What appendOrder takes. */
 export type AppendOrderInput = { label: string; text: string; why: string; agents: RosterListing; path: string; stance: Stance; sender: string | null; fyi?: boolean; };

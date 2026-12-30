@@ -208,7 +208,7 @@ test("a queue that cannot be written says the order is LOST, and exits so", () =
 });
 
 test("a failed ROSTER READ queues, because 'could not ask' is not 'no such session'", () => {
-  assert.equal(queueable("reviewer", null), true,
+  assert.equal(queueable("reviewer", { unreadable: "could not ask herdr" }), true,
     "herdr not answering says nothing about whether reviewer exists; the next tick can ask again");
   assert.equal(queueable("reviewer-2", agents), true, "busy now, free later");
   assert.equal(queueable("worker-judge", agents), true,

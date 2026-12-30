@@ -29,7 +29,7 @@ import { DECISION_FLAG, STANCE, stanceNote } from "./stance-declaration.ts";
  * @param order.label the seat the order is for
  * @param order.text the order's text
  * @param order.why why the order is not typed now
- * @param order.agents the roster read from herdr, or null when it could not be read
+ * @param order.agents the roster read from herdr, or why it could not be read
  * @param order.path the handoff queue's file
  * @param order.stance the sender's declaration, undeclared by default
  * @param order.sender the session that asked, or null
@@ -60,7 +60,7 @@ function queuedWarning({ id, label, why }: QueuedWarningInput): string {
  * @param order the FYI being held
  * @param order.label the seat it is for
  * @param order.text the order's text
- * @param order.agents the roster read from herdr, or null when it could not be read
+ * @param order.agents the roster read from herdr, or why it could not be read
  * @param order.path the handoff queue's file
  * @param order.stance the sender's declaration
  * @param order.sender the session that asked, or null

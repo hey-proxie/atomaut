@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { factOf } from "../lib/unreadable.ts";
 import { promptOrQueue } from "../prompt-session/deliver-or-queue.ts";
 import { EXIT } from "../prompt-session/exit-codes.ts";
 import { resolveSender } from "../prompt-session/sender-identity.ts";
@@ -26,7 +27,7 @@ export function main() {
   const { stance, label, text } = commandOrder(process.argv.slice(2));
   const queue = handoffQueuePath(ledgerPathFrom(process.argv));
   const session = homeSeatSessionOrExit();
-  const agents = readAgents({ run: defaultRun, session });
+  const agents = factOf(readAgents({ run: defaultRun, session }), "herdr did not say which seats exist");
   const sender = resolveSender(defaultRun, process.env.HERDR_WORKSPACE_ID, session);
   process.exit(promptOrQueue({ run: defaultRun, label, text, agents, path: queue, stance, sender, session }));
 }
