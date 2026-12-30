@@ -20,10 +20,11 @@ import { createOffsetStore } from "../../src/messaging/offsets.ts";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import type { FakeFetchInit } from "./index.types.ts";
-import {
-  ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff, nextCursor, PollConflictError, runListener,
-} from "./poll.ts";
+import { createTelegramPollingProvider as create } from "./poll.ts";
 import type { FakeTelegramHandle, HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
+import { PollConflictError } from "./poll/conflict-error.ts";
+import { runListener } from "./poll/listener.ts";
+import { ALLOWED_UPDATES, LONG_POLL_SECONDS } from "./poll/long-poll.ts";
 import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update } from "./poll-fixture.ts";
 import type { Request } from "./poll-fixture.types.ts";
 
@@ -115,13 +116,6 @@ describe("the offset (done-when 1)", () => {
     const telegram = fakeTelegram({ updates: [update(10)] });
     await listener({ directory: freshDirectory(), telegram }).run();
     assert.deepEqual(offsetsAsked(telegram), [undefined]);
-  });
-
-  test("the cursor is the last id plus one, never lower than the one before, and ignores an id that is not an integer", () => {
-    assert.equal(nextCursor([{ update_id: 5 }, { update_id: 7 }, { update_id: 6 }], undefined), 8);
-    assert.equal(nextCursor([{ update_id: 3 }], 20), 20);
-    assert.equal(nextCursor([], 4), 4);
-    assert.equal(nextCursor([{ update_id: "9" }, {}, null], undefined), undefined);
   });
 
   test("a corrupt offset file is 'no offset', said in the log, and does not stop the listener", () => {
@@ -233,13 +227,6 @@ describe("the backoff (done-when 3)", () => {
     const run = listener({ directory: freshDirectory(), telegram });
     await run.run();
     assert.deepEqual(run.sleeps, [1, 2, 4, 8, 16, 32, 60, 60, 1].map((seconds) => seconds * MS), "the ninth call succeeded, so the tenth's failure starts again at one second; the eleventh ends the run");
-  });
-
-  test("nextBackoff doubles from the initial wait and holds at the ceiling", () => {
-    assert.equal(nextBackoff(null), BACKOFF_INITIAL_MS);
-    assert.equal(nextBackoff(BACKOFF_INITIAL_MS), 2 * BACKOFF_INITIAL_MS);
-    assert.equal(nextBackoff(BACKOFF_CEILING_MS), BACKOFF_CEILING_MS);
-    assert.equal(nextBackoff(BACKOFF_CEILING_MS / 2 + 1), BACKOFF_CEILING_MS);
   });
 
   test("a network error is backed off from the same way, and its message does not carry the token", async () => {

@@ -1,5 +1,5 @@
 import type { AsyncGh, FailedCall } from "../index.types.ts";
-import { pullOf } from "./pull-feedback.ts";
+import { pullOf } from "./pull-feedback/pull-address.ts";
 import type { DraftView } from "./set-draft.types.ts";
 
 /**

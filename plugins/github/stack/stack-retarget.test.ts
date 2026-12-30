@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { baseKindOf, type Gh, isBranchLookupNeeded, isComparisonNeeded, sweepRetargets, sweepRetargetsAsync } from "./stack-retarget.ts";
-import type { ComparedBaseCase, HeadOnDefaultCheck, HeadPull, PullBaseAndState, RetargetSweepOptions, RetargetWorld } from "./stack-retarget.types.ts";
+import type { Gh } from "../index.types.ts";
+import { sweepRetargets, sweepRetargetsAsync } from "./stack-retarget.ts";
+import type { ComparedBaseCase, HeadOnDefaultCheck, RetargetSweepOptions, RetargetWorld } from "./stack-retarget.types.ts";
+import { baseKindOf, isBranchLookupNeeded, isComparisonNeeded } from "./stack-retarget/base-kind.ts";
+import type { HeadPull, PullBaseAndState } from "./stack-retarget/base-reads.types.ts";
 
 const STACKED = "https://github.com/a11ign/agent-org/pull/1749";
 const OTHER = "https://github.com/a11ign/agent-org/pull/1750";

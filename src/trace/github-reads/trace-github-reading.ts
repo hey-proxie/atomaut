@@ -4,9 +4,9 @@
 import { dirname } from "node:path";
 
 import { mergedRows } from "../../readings/wakes-per-row.ts";
-import { readValidators, saveValidators } from "../publish-program.ts";
 import { eventsOfKinds } from "../store/report-queries.ts";
 import type { TraceIndex } from "../store/trace-index.types.ts";
+import { readValidators, saveValidators } from "./conditional-github-reads.ts";
 import { budgetedGh, meteredGhApi, PACE_GAP_MS, RATE_FLOOR } from "./github-budget.ts";
 import { githubEventsOfMerged, githubEventsOfNamed, readListings, readMoves, readTrackers } from "./github-merged-reads.ts";
 import type { GithubReadRun, ListingsAndMovesRead, MergedAndNamedRead } from "./trace-github-reading.types.ts";

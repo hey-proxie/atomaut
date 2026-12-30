@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
-import { declarationOf, doesSayNothingRemain, namedTicketClosesReport, ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import { declarationOf, namedTicketClosesReport, ticketClosesReport } from "../ticket-source/ticket-references.ts";
+import { doesSayNothingRemain } from "../ticket-source/ticket-references/partial-line.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1877";
 const LAST_STEP_BODY = "Refs NBF-1\n\nPartial: none; this is the last step.\n";

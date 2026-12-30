@@ -1,6 +1,6 @@
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import type { AsyncGh } from "../index.types.ts";
-import type { RepositoryFlow } from "./merge-flow.types.ts";
+import type { RepositoryFlow } from "./merge-flow/listed-repositories.types.ts";
 
 /** One repository the row judges, with its flow, or null where it could not be read. */
 export type Reading = Readonly<{ repository: string; flow: RepositoryFlow | null }>;

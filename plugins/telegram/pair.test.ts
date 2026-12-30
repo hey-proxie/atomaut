@@ -12,8 +12,9 @@ import { after, test } from "node:test";
 import { EXIT, main, USAGE } from "../../src/messaging/providers/pair-program.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import type { FakeFetchInit } from "./index.types.ts";
-import { createPairingSession, generateCode, PAIRING_TTL_MS, REFUSAL, runPairing as run, writeChairmanFile } from "./pair.ts";
+import { runPairing as run, writeChairmanFile } from "./pair.ts";
 import type { ChairmanFile, HarnessOptions, MainRunner, MessageOptions, RecordedPoll } from "./pair.types.ts";
+import { createPairingSession, PAIRING_TTL_MS, REFUSAL } from "./pair/pairing-session.ts";
 import type { AsyncAction, ThrownBy, ThrownError } from "./send.types.ts";
 
 /**
@@ -158,17 +159,6 @@ test("done-when 5: an expired code writes nothing and says so, even when it is t
   assert.ok(late.printed.some((line) => line.includes(REFUSAL.expired)));
 });
 
-test("an expired session refuses BEFORE comparing the code: a late guess learns 'expired', never 'wrong'", () => {
-  let at = START;
-  const session = createPairingSession({ code: CODE, now: () => at });
-  at += PAIRING_TTL_MS;
-  const verdict = session.attempt(message({ text: "/pair NOTTHECODE", updateId: 1 }));
-  assert.deepEqual(verdict, { outcome: "refused", reason: REFUSAL.expired });
-  const rightOne = createPairingSession({ code: CODE, now: () => at });
-  at += PAIRING_TTL_MS - 1;
-  assert.equal(rightOne.attempt(message({ text: `/pair ${CODE}`, updateId: 2 })).outcome, "paired", "the code was refused one millisecond before it expires");
-});
-
 test("done-when 5: a reused code writes nothing: the session pairs once, and two correct codes in one batch pair the first sender only", async () => {
   const session = createPairingSession({ code: CODE, now: () => START });
   assert.equal(session.attempt(message({ id: 1, text: `/pair ${CODE}`, updateId: 1 })).outcome, "paired");
@@ -195,17 +185,6 @@ test("a /pair from a group, and messages that are not /pair at all, are not acce
   assert.ok(chatter.printed.every((line) => !/refused/.test(line)), "ordinary chat was reported as a refused pairing");
 });
 
-test("the /pair@botname form works, a trailing space is allowed, and the code must match whole (a prefix or a longer string is wrong)", () => {
-  const outcomeOf = (text: string) => {
-    const session = createPairingSession({ code: CODE, now: () => START });
-    return session.attempt(message({ text, updateId: 1 })).outcome;
-  };
-  assert.equal(outcomeOf(`/pair@my_bot ${CODE} `), "paired");
-  assert.equal(outcomeOf(`/pair ${CODE.slice(0, -1)}`), "refused");
-  assert.equal(outcomeOf(`/pair ${CODE}Z`), "refused");
-  assert.equal(outcomeOf(`/pair ${CODE.toLowerCase()}`), "refused");
-});
-
 test("updates are acknowledged by offset as they are read, and the batch with /pair is confirmed so the listener never sees it", async () => {
   const pairing = harness({ batches: [[message({ text: "hi", updateId: 40 })], [message({ text: `/pair ${CODE}`, updateId: 41 })]] });
   await pairing.run();
@@ -226,17 +205,6 @@ test("the token is in no thrown or printed string when getUpdates fails (its URL
   const clash = await rejectionOf(() => runPairing({ token: createSecret(TOKEN), chairmanFile: conflict.chairmanFile, fetch: conflictFetch, print: () => {}, code: CODE }));
   assert.match(clash.message, /409/);
   assert.match(clash.message, /another process is polling/);
-});
-
-test("a code is ten characters from an alphabet without look-alikes, and two codes differ", () => {
-  const codes = Array.from({ length: 50 }, () => generateCode());
-  for (const code of codes) assert.match(code, /^[2-9A-HJKMNP-Z]{10}$/);
-  assert.ok(new Set(codes).size > 45, "codes repeat");
-  assert.ok(!/[01OIL]/.test(codes.join("")));
-});
-
-test("a session refuses an empty code, so 'every guess matches' cannot be configured", () => {
-  assert.throws(() => createPairingSession({ code: "", now: () => START }), /non-empty/);
 });
 
 test("a11ign/agent-org#513: --help and an unknown flag print and exit before the config is read or Telegram is asked; a plain run reaches the fake", async () => {

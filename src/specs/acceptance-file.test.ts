@@ -328,8 +328,10 @@ test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main`
   const source = readFileSync(fileURLToPath(new URL("../pulls/pr-open.ts", import.meta.url)), "utf8");
   assert.match(source, /labelExists: defaultLabelExists, write: writeAcceptanceFile \} \}\);/, "without it the refusal is off in the CLI, which is the only place it matters");
   const start = source.indexOf("export function main(");
-  const step = source.indexOf("acceptanceFileStep(body", start);
-  assert.ok(step > 0 && source.indexOf("checkBody(body", start) > step, "the file step precedes checkBody inside main()");
+  assert.ok(start > 0 && source.indexOf("checksBeforeSend({ named, given }", start) > start, "main() makes the checks of checks-before-send.ts");
+  const checks = readFileSync(fileURLToPath(new URL("../pulls/pr-open/checks-before-send.ts", import.meta.url)), "utf8");
+  const step = checks.indexOf("acceptanceFileStep(body");
+  assert.ok(step > 0 && checks.indexOf("checkBody(body") > step, "the file step precedes checkBody inside main()");
 });
 
 const runWithoutWriter = (git: GitSeam) => {

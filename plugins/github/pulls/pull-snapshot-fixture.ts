@@ -65,3 +65,9 @@ function filesReader(reads: SnapshotReads, options: FixtureOptions): PullSnapsho
     return page;
   };
 }
+
+/** A clock the test moves. */
+export function clock() {
+  let now = Date.parse("2026-10-28T10:00:00Z");
+  return { now: () => now, advance: (ms: number) => { now += ms; } };
+}

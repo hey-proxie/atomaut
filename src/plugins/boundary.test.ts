@@ -176,7 +176,7 @@ test("A11-162: the Tailscale plugin is where the tailscale command is run, and t
   const spawning = walk(join(PLUGINS, "tailscale")).filter((file) => tailscaleSpawns(readFileSync(file, "utf8")).length > 0).map((file) => relative(PLUGINS, file));
   assert.ok(spawning.includes(join("tailscale", "exposure.ts")) && spawning.includes(join("tailscale", "checks.ts")), `exposure.ts and checks.ts run tailscale through deps.exec: ${spawning.join(", ")}`);
   const calling = walk(join(PLUGINS, "telegram")).filter((file) => literalsMatching(readFileSync(file, "utf8"), TELEGRAM).length > 0).map((file) => relative(PLUGINS, file));
-  assert.ok(calling.includes(join("telegram", "send.ts")), "send.ts names api.telegram.org");
+  assert.ok(calling.includes(join("telegram", "send", "bot-api.ts")), "send/bot-api.ts names api.telegram.org");
   const tailnet = walk(join(PLUGINS, "tailscale")).filter((file) => literalsMatching(readFileSync(file, "utf8"), TAILNET).length > 0).map((file) => relative(PLUGINS, file));
   assert.ok(tailnet.length > 0, "and the stand-in names a tailnet host, which is why it lives with the plugin and not in core");
 });

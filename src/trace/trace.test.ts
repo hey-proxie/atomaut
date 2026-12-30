@@ -5,8 +5,10 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { heldTotalsOf } from "./reports/trace-row-report.ts";
-import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, readStore, readStoreLight, subjectOf } from "./store.ts";
+import { appendEvents, appendToStore, costOf, eventsOfTranscript, openStore, readStore, readStoreLight } from "./store.ts";
 import { storedFormOf } from "./store/stored-form.ts";
+import { subjectOf } from "./store/subjects/cause-key.ts";
+import { eventsForRow } from "./store/subjects/events-for-row.ts";
 import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
 import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
 import { at, block, LEDGER, orchestrator, read, readPm, ROW_REPO, turns, usage, wake, WORKER } from "./trace-fixture.ts";

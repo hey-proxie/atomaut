@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 
-import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-queue.ts";
+import { readQueueFailureAsync } from "../../../plugins/github/merge-flow/merge-queue/queue-failure.ts";
 import { present } from "../../lib/present.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host/merge-queue.types.ts";

@@ -19,10 +19,13 @@ import { buildMap } from "../reports/map.ts";
 import { mapSubjects, ofMap, readRowStore, readSourcesStore } from "../reports/report-reading.ts";
 import { heldTotalsOf, subjectsOf } from "../reports/trace-row-report.ts";
 import { wakeCache } from "../reports/wake-cache.ts";
-import { costBy, eventsForRow, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "../store.ts";
+import { openTraceIndex, outcomeSplit, readStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { indexPathOf, openIndexDatabase } from "./index-database.ts";
 import { eventsAbout, eventsOfKinds, mapEvents, REPORT_QUERIES, reportedEvents } from "./report-queries.ts";
+import { costBy } from "./spend/cost-report.ts";
+import { repriceEvents } from "./spend/reprice.ts";
+import { eventsForRow } from "./subjects/events-for-row.ts";
 
 const ROW_REPO = "o/r";
 const DAY = "2026-10-10";

@@ -66,7 +66,7 @@ import { contextWorkNames, contextWorkSettled, underWay } from "./work-under-way
 export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/pool-reviewers.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";
 export { isStartDialog } from "../pool-start/pool-start.ts";
-export { readEdit } from "../ticket-source/outcome.ts";
+export { readEdit } from "../ticket-source/outcome/proposed-edit.ts";
 export { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 export { AnswerNotDelivered } from "./pool-answer.ts";
 export type { Answered } from "./pool-answer.types.ts";

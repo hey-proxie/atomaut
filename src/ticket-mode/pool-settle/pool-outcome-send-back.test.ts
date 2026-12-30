@@ -15,8 +15,8 @@ import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { releasingAfter, untilOnly } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { OutcomeKind } from "../ticket-source/outcome.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
+import type { OutcomeKind } from "../ticket-source/outcome/contract-fields.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
@@ -163,7 +163,7 @@ test("A11-489: the kinds a work run, on a machine that keeps drafts and one that
   assert.deepEqual(offered, [true, true, true]);
 });
 
-const workerFilesText = (): string => ["../worker-files/worker-files.ts", ...readdirSync(new URL("../worker-files/", import.meta.url)).map((name) => `../worker-files/${name}`)].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
+const workerFilesText = (): string => ["../worker-files/worker-files.ts", ...readdirSync(new URL("../worker-files/", import.meta.url), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts")).map((name) => `../worker-files/${name}`)].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
 const textOf = (file: string): string => (file === "worker-files/worker-files.ts" ? workerFilesText() : readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
 

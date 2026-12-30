@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure/body-sections-report.ts";
 import { ASKS_HISTORY, REAL_FILE, startFixtureProject } from "./acceptance-commands-fixture.ts";
 import type { RefusedFixture } from "./executed-nothing.types.ts";
 

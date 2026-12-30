@@ -7,7 +7,8 @@ import { rows as hostRows } from "../plugins/rows.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import type { BranchAgesRead, ClaimActivity, DeadClaimFacts, MinuteOf, StaleClaim } from "./dead-claims.types.ts";
 import type { LabelledIssue } from "./index.types.ts";
-import { codeRepository, ghRun, listUntilShort, pullPages, rowName, trackerRepository } from "./tracker-walk.ts";
+import { codeRepository, rowName, trackerRepository } from "./tracker-walk/audit-scope.ts";
+import { ghRun, listUntilShort, pullPages } from "./tracker-walk/page-walk.ts";
 
 /**
  * The line names the criterion it applied, so a reader can tell a changed rule from a changed row. It is pure, so the string can be tested without spawning `gh`.

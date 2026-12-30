@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { fleetJobStatusVia, readWait } from "./wait-read.ts";
+import { readWait } from "./wait-read.ts";
 import type { WaitSeams } from "./wait-read.types.ts";
+import { fleetJobStatusVia } from "./wait-read/fleet-client.ts";
 
 test("A11-245: the fleet program is run with no shell, answers what it printed, and is cut when it outlives its timeout", async () => {
   const fleetThat = (body: string, timeoutMs?: number) => {

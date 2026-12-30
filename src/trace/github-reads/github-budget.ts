@@ -3,8 +3,8 @@
  */
 import { isShaped } from "../../lib/shaped.ts";
 import { rows } from "../../plugins/rows.ts";
-import { conditionalReader } from "../publish-program.ts";
 import { MS_PER_SECOND } from "../trace-time.ts";
+import { conditionalReader } from "./conditional-github-reads.ts";
 import type { Ask } from "./conditional-github-reads.types.ts";
 import type { AskOptions, BudgetCall, BudgetedGh, BudgetedGhCounters, BudgetedOptions, BudgetLineInput, BudgetState, FailedCall, GithubSummaryInput, KeepRate, MeteredGh, MeteredOptions, RateReading, ReplyOptions, RetryAttempt } from "./github-budget.types.ts";
 import { countingGh } from "./github-events.ts";

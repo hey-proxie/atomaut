@@ -2,7 +2,7 @@
 import { byText } from "../lib/text/by-text.ts";
 import { stripAnsi } from "../lib/text/strip-ansi.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { isTicketKey } from "../ticket-mode/ticket-source/ticket-references.ts";
+import { isTicketKey } from "../ticket-mode/ticket-source/ticket-references/reference-lines.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf } from "../ticket-port/ci-reads.ts";
 import { newestVerdictRun, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import type { TrunkSource } from "../trunk/trunk-red.types.ts";

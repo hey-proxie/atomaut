@@ -5,7 +5,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
-import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filing-arguments.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { primaryMilestoneRefusal, primaryMilestoneTitles } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
