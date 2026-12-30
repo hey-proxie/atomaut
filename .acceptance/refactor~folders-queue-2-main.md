@@ -1,4 +1,4 @@
-Files of `src/ticket-mode/queue` move into folders named for what they do. Only paths change: no line of code differs, and no re-export is left at an old path. This is the second of two. `queue-entries-and-outcomes`, `queue-transitions` and `run-log` stay at the top: the rest of the code imports them most. No file that moves is started by path from outside the repository. No test is removed or renamed.
+Files of `src/ticket-mode/queue` move into folders named for what they do. Only paths change, and with them the order of import lines, which the linter sorts by path. No re-export is left at an old path. This is the second of two. `queue-entries-and-outcomes`, `queue-transitions` and `run-log` stay at the top: the rest of the code imports them most. No file that moves is started by path from outside the repository. No test is removed or renamed.
 
 Acceptance:
 
