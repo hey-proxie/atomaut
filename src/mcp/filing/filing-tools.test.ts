@@ -71,15 +71,15 @@ test("HEY-160: filings refuses a state that is not one of them, and asks the boa
   assert.deepEqual({ text, isError, calls }, { text: "state must be one of held, released, dismissed, all, gathered", isError: true, calls: [] });
 });
 
-const gatheredOne = (id: string, since: number) => group({ id, why: "gathered", rule: "saved page", since, members: [member("A11-1", id)], title: `page finding ${id}` });
+const gatheredOne = (id: string, since: number | null) => group({ id, why: "gathered", rule: "saved page", since, members: [member("A11-1", id)], title: `page finding ${id}` });
 
 test("HEY-609: filings counts the gathered ones and lists them under their rule's heading, the oldest first", async () => {
-  const groups = [group(), gatheredOne("found:A11-1:new", NOW - 1000), gatheredOne("found:A11-1:old", NOW - 2000)];
+  const groups = [group(), gatheredOne("found:A11-1:new", NOW - 1000), gatheredOne("found:A11-1:unknown", null), gatheredOne("found:A11-1:old", NOW - 2000)];
   const { text } = await call("filings", {}, { "GET /api/filings?state=held": view("held", groups) });
   const lines = text.split("\n");
-  assert.equal(lines[0], "1 held filing group, and 2 gathered:");
-  assert.equal(lines[2], "Gathered for \"saved page\" (2), not filed by the board:");
-  assert.deepEqual(lines.slice(3).map((line) => line.split(" ", 2)[1]), ["found:A11-1:old", "found:A11-1:new"]);
+  assert.equal(lines[0], "1 held filing group, and 3 gathered:");
+  assert.equal(lines[2], "Gathered for \"saved page\" (3), not filed by the board:");
+  assert.deepEqual(lines.slice(3).map((line) => line.split(" ", 2)[1]), ["found:A11-1:old", "found:A11-1:new", "found:A11-1:unknown"]);
   assert.match(lines[3], /\[gathered for a rule, not filed one by one\] page finding/);
 });
 

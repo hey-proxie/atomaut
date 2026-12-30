@@ -44,11 +44,9 @@ async function gatheredMatch(state: PassState, read: Read): Promise<Match | unde
  * @param state the pass
  * @param read the finding
  * @param read.run the finding's run
- * @param read.found the finding as its run wrote it
  * @param read.finding the finding as the pass would file it
  */
-function isOfMovedRun(state: PassState, { run, found, finding }: Read): boolean {
-  if (found.repository !== undefined) return false;
+function isOfMovedRun(state: PassState, { run, finding }: Read): boolean {
   if (run.entry === undefined) return lastHeldAs(state, finding.id)?.moved === true;
   return movedRepositoryOf(run.entry, state.ctx.store.get()) !== undefined;
 }

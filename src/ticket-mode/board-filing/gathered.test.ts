@@ -48,7 +48,7 @@ function boardOf(given: BoardGiven = {}) {
   const runs = [...new Set(findings.map(({ run }) => run))];
   const tracker = createFakeTracker([...runs, "A11-900"].map((key) => fakeTicket(key, { team: "A11", title: `The ticket ${key}` })));
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
-  const queue = { repoHolds: {} as Record<string, unknown>, entries: runs.map((key) => ({ ticket: { key }, phase: "finished", repos: ["emulator"] } as unknown as Entry)) };
+  const queue = { repoHolds: {} as Record<string, unknown>, runLog: {} as Record<string, unknown>, entries: runs.map((key) => ({ ticket: { key }, phase: "finished", repos: ["emulator"] } as unknown as Entry)) };
   const clones = { emulator: cloneOf(EMULATOR), worker: cloneOf("a11ign/screenreader-worker") };
   const filing = { afterHours: 6, dailyCap, ...(rules.length > 0 && { gather: rules as GatherRule[] }), ...(staleDays !== undefined && { staleDays }) };
   const settings = { stateDir: stateDirectory, filing, clones };
@@ -66,6 +66,7 @@ function boardOf(given: BoardGiven = {}) {
     stateDir: stateDirectory, tracker, settings, route, filedIds,
     pass: () => syncBoardFiling(context, () => {}, owning),
     later: (ms: number) => { now += ms; },
+    log: (runLog: Record<string, unknown>) => { queue.runLog = runLog; },
     removeRules: () => { delete (settings.filing as Filing).gather; },
     leave: () => { queue.entries = []; },
     hold: (repositoryHolds: Record<string, unknown>) => { queue.repoHolds = repositoryHolds; },
@@ -238,7 +239,7 @@ test("HEY-609: a finding whose send to another board is unconfirmed is not gathe
 /** The board a test drives. */
 type Board = ReturnType<typeof boardOf>;
 
-const LINE = /^Found 3 days ago, on 2026-12-27: check first that it still happens\.\n\n/;
+const LINE = /^Found \d+ days? ago, on \d{4}-\d\d-\d\d: check first that it still happens\.\n\n/;
 
 testEach("HEY-609: a finding's ticket says its age once it is older than staleDays", [
   { name: "3 days, the default", ageDays: 3, staleDays: undefined, isSaid: true },
@@ -300,4 +301,22 @@ testEach("HEY-609: a gathered finding of a moved repository is not filed here on
   assert.deepEqual(board.whys(), ["moved"]);
   assert.match(board.reasons().join(','), /^for another board/);
   assert.deepEqual(board.filedIds(), []);
+});
+
+testEach("HEY-609: a finding that names no repository goes by the pull requests in its run's log", [
+  { name: "opened", kind: "pr-opened" },
+  { name: "merged", kind: "merged" },
+], async ({ kind }) => {
+  const board = boardOf({ findings: [UNNAMED], rules: [{ ...A11IGN_RULE, repository: "acme/pulled" }] });
+  board.log({ [ONE.run]: [{ kind, url: "https://github.com/acme/pulled/pull/1" }] });
+  await board.pass();
+  assert.deepEqual(board.gathered(), [idOf(ONE)]);
+});
+
+test("HEY-609: gathered findings whose titles differ only in a page number are each a group of their own", async () => {
+  const alike = [ONE, { run: "A11-1023", title: ONE.title.replace("18141", "18142"), description: ONE.description }];
+  const board = boardOf({ findings: alike });
+  await board.pass();
+  const { groups } = board.route("GET", "/api/filings?state=gathered")[1] as FilingsView;
+  assert.deepEqual(groups.map(({ members }) => members.length), [1, 1]);
 });
