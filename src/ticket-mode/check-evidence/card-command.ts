@@ -6,16 +6,16 @@
  * draws a card with (`board-view/`), and a run reads the status and the line the person reads, but for what only the running board holds (`card-note.ts`). It calls no route, needs no key and writes nothing. Exit 0 with the card; exit 1 for a key the board holds
  * no run of, or for a host or queue file that cannot be read; exit 2 for wrong arguments.
  */
-import { queueFileOf } from "../install/instance-queue.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { cardNoteLines, NOTE_JOIN } from "./board-view/card-note.ts";
-import { shownStatus } from "./board-view/pull-status-and-notes/shown-status.ts";
-import { RUN_STATUSES } from "./board-view/view-types-and-filters.ts";
+import { queueFileOf } from "../../install/instance-queue.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { cardNoteLines, NOTE_JOIN } from "../board-view/card-note.ts";
+import { shownStatus } from "../board-view/pull-status-and-notes/shown-status.ts";
+import { RUN_STATUSES } from "../board-view/view-types-and-filters.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { readQueueAt } from "../queue-store/read.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
+import { hostSettingsOf } from "../worktree-command.ts";
 import type { Card, CardPrinter, CardRequest, CardResult } from "./card-command.types.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { readQueueAt } from "./queue-store/read.ts";
-import { listEntry } from "./queue-view/queue-view.ts";
-import { hostSettingsOf } from "./worktree-command.ts";
 
 const USAGE = "usage: atomaut ticket:card <KEY> [--json]";
 
@@ -27,7 +27,7 @@ const asJson: CardPrinter = (card) => JSON.stringify(card);
  * @param argv the command line's arguments, after the command's name
  */
 export function runCommand(argv: string[]): void {
-  refuseUnknownFlags(["--json"], { entry: new URL("../commands/ticket-mode/card-cli.ts", import.meta.url).href, command: "atomaut ticket:card" });
+  refuseUnknownFlags(["--json"], { entry: new URL("../../commands/ticket-mode/card-cli.ts", import.meta.url).href, command: "atomaut ticket:card" });
   print(main(argv));
 }
 

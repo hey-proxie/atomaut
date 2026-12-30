@@ -1,7 +1,7 @@
 // @ts-check
-import type { TerminalProgram } from "../install/terminal.types.ts";
-import type { ServedPorts } from "../plugins/contracts/exposure.types.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
+import type { TerminalProgram } from "../../install/terminal.types.ts";
+import type { ServedPorts } from "../../plugins/contracts/exposure.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /** What `ticket:pair` prints: the board's code, the terminal's, or both. */
 export type PairMode = "board" | "terminal" | "both";

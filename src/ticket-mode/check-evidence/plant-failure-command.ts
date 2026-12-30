@@ -11,14 +11,14 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, rmdirSync } from "node:fs";
 
-import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
-import type { Attempted } from "../lib/attempt.types.ts";
-import { readBoardClients } from "../mcp/board/board-client.ts";
-import type { BoardClient } from "../mcp/board/board-client.types.ts";
-import { askErrors } from "../mcp/logs/errors-tool.ts";
-import type { ErrorsRead } from "./failure-alerts/errors.types.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { Attempted } from "../../lib/attempt.types.ts";
+import { readBoardClients } from "../../mcp/board/board-client.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
+import { askErrors } from "../../mcp/logs/errors-tool.ts";
+import type { ErrorsRead } from "../failure-alerts/errors.types.ts";
+import { liveMachine, liveUnitCleaner } from "../ticket-process/machine.ts";
 import type { BoardTry, Clearance, Listing, ListingVerdict, PlantDependencies, PlantedUnit, PlantResult } from "./plant-failure-command.types.ts";
-import { liveMachine, liveUnitCleaner } from "./ticket-process/machine.ts";
 
 export const UNIT_PREFIX = "atomaut-planted-failure-";
 /** How long the errors read has to list the failure, from the plant. */

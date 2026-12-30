@@ -1,4 +1,4 @@
-import type { PullNow } from "../pull-now-command.types.ts";
+import type { PullNow } from "../pull-reading/pull-now-command.types.ts";
 
 /** What the judgment reads: the files of the ticket's folder and the head a pull request has now. */
 export type Reads = Readonly<{ exists: (path: string) => boolean; read: (path: string) => string; pull: (url: string) => PullNow | null }>;

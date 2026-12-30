@@ -18,7 +18,7 @@ import { BOARD_THREAD_ROUTES, ROUTES } from "../../../scripts/loop-load-program/
 import { waitFor } from "../../../scripts/loop-load-program/wait.ts";
 import { isRunning } from "../../lib/processes/stop-child.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { RequestHealthView } from "../health-route.types.ts";
+import type { RequestHealthView } from "../instance-health/health-route.types.ts";
 import type { PausedQueue, RoundAnswerOptions } from "./request-thread-load.types.ts";
 
 const ROUNDS = 3;

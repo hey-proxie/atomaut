@@ -1,4 +1,4 @@
-import type { RunEvent, RunEventKind } from "./queue/run-log.types.ts";
+import type { RunEvent, RunEventKind } from "../queue/run-log.types.ts";
 
 /** What a call asks for: one ticket's log, or one kind over every log, from `since` on. */
 export type RunLogQuery = Readonly<{ key?: string; kind?: RunEventKind; since?: number; isJson: boolean }>;

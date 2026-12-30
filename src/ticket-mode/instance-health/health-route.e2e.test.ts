@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
   const directory = temporaryDirectory("health-counting-");

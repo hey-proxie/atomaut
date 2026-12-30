@@ -7,16 +7,16 @@
  */
 import { existsSync } from "node:fs";
 
-import { queueFileOf } from "../install/instance-queue.ts";
-import { flagValue, nameOf, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { RUN_EVENT_KINDS } from "./after-merge/observe/spec-parsing/windowed-specs.ts";
-import { ISO_TIME } from "./after-merge/verify.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import type { RunEventKind } from "./queue/run-log.types.ts";
-import { readQueueAt } from "./queue-store/read.ts";
-import { writtenForm } from "./queue-store/written-form.ts";
+import { queueFileOf } from "../../install/instance-queue.ts";
+import { flagValue, nameOf, refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { RUN_EVENT_KINDS } from "../after-merge/observe/spec-parsing/windowed-specs.ts";
+import { ISO_TIME } from "../after-merge/verify.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { RunEventKind } from "../queue/run-log.types.ts";
+import { readQueueAt } from "../queue-store/read.ts";
+import { writtenForm } from "../queue-store/written-form.ts";
+import { hostSettingsOf } from "../worktree-command.ts";
 import type { RunLogQuery, RunLogResult, TicketEvent, WrittenEvent } from "./run-log-command.types.ts";
-import { hostSettingsOf } from "./worktree-command.ts";
 
 const USAGE = "usage: atomaut ticket:run-log <KEY> [--kind=<kind>] [--since=<ISO time>] [--json]\n       atomaut ticket:run-log --kind=<kind> [--since=<ISO time>] [--json]";
 
@@ -30,7 +30,7 @@ const ZONELESS = /T[\d:.]+$/;
  * @param argv the command line's arguments, after the command's name
  */
 export function runCommand(argv: string[]): void {
-  refuseUnknownFlags(["--json", ...VALUE_FLAGS], { entry: new URL("../commands/ticket-mode/run-log-cli.ts", import.meta.url).href, command: "atomaut ticket:run-log" });
+  refuseUnknownFlags(["--json", ...VALUE_FLAGS], { entry: new URL("../../commands/ticket-mode/run-log-cli.ts", import.meta.url).href, command: "atomaut ticket:run-log" });
   print(main(argv));
 }
 

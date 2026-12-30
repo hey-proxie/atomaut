@@ -7,13 +7,13 @@
  * sessions. The last update is the one to the version this host runs (else, when the version cannot be read, the newest the file holds). Exit 0 when a page reported it; exit 1 when none did (the answer is still printed) or
  * when the file cannot be read; exit 2 for wrong arguments.
  */
-import { TOOL_ROOT } from "../install/paths.ts";
-import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { PageReport, ReportedUpdate } from "./page-reports/page-reports.types.ts";
-import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
+import { TOOL_ROOT } from "../../install/paths.ts";
+import { toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import type { PageReport, ReportedUpdate } from "../page-reports/page-reports.types.ts";
+import { pageReportsPath, readPageReports } from "../page-reports/page-reports-file.ts";
+import { hostSettingsOf } from "../worktree-command.ts";
 import type { AnswerRenderer, PageReportsAnswer, PageReportsResult } from "./page-reports-command.types.ts";
-import { hostSettingsOf } from "./worktree-command.ts";
 
 const USAGE = "usage: atomaut ticket:page-reports [--json]";
 
@@ -22,7 +22,7 @@ const USAGE = "usage: atomaut ticket:page-reports [--json]";
  * @param argv the command's arguments
  */
 export function runCommand(argv: string[]): void {
-  refuseUnknownFlags(["--json"], { entry: new URL("../commands/ticket-mode/page-reports-cli.ts", import.meta.url).href, command: "atomaut ticket:page-reports" });
+  refuseUnknownFlags(["--json"], { entry: new URL("../../commands/ticket-mode/page-reports-cli.ts", import.meta.url).href, command: "atomaut ticket:page-reports" });
   print(main(argv));
 }
 

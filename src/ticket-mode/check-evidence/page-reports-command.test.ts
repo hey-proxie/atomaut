@@ -4,16 +4,16 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { EMPTY_REPORTS, withReport } from "./page-reports/page-reports.ts";
-import type { PageReport, PageReportsFile } from "./page-reports/page-reports.types.ts";
-import { pageReportsPath } from "./page-reports/page-reports-file.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { EMPTY_REPORTS, withReport } from "../page-reports/page-reports.ts";
+import type { PageReport, PageReportsFile } from "../page-reports/page-reports.types.ts";
+import { pageReportsPath } from "../page-reports/page-reports-file.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
+import { browserSessionsPath } from "../remote-access/browser-sessions.ts";
 import { answerOf, main, runCommand } from "./page-reports-command.ts";
 import type { PackageManifest, PageReportsAnswer } from "./page-reports-command.types.ts";
-import { boardKeyPath } from "./remote-access/board-key.ts";
-import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
 
 const T0 = Date.UTC(2026, 9, 27, 0, 11, 20);
 
@@ -133,10 +133,10 @@ const snapshot = (directory: string): string[] => listing(directory).flatMap((na
 });
 
 
-const PAGE_REPORTS = new URL("../commands/ticket-mode/page-reports-cli.ts", import.meta.url);
+const PAGE_REPORTS = new URL("../../commands/ticket-mode/page-reports-cli.ts", import.meta.url);
 
 test("HEY-22: a real `atomaut ticket:page-reports`, with the host's file and no key or code in its environment, prints the update and exits 0", async () => {
-  const version = `v${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as PackageManifest).version}`;
+  const version = `v${(JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as PackageManifest).version}`;
   const { env, state } = board(filed(report({ to: version })));
   const ran = await inProcess(asProgram(PAGE_REPORTS, [], runCommand), env);
   assert.deepEqual([ran.status, ran.stderr], [0, ""]);

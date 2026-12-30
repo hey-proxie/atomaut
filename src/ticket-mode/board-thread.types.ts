@@ -1,6 +1,6 @@
 import type { EventSourceRow } from "./change-hints/event-source.types.ts";
-import type { HealthView } from "./health-route.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
+import type { HealthView } from "./instance-health/health-route.types.ts";
 import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";

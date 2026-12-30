@@ -6,16 +6,16 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
-import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections } from "./remote-access/connections.ts";
-import type { ConnectionsRead } from "./remote-access/connections.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
+import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
+import { createConnections } from "../remote-access/connections.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
+import { createUi } from "../ui-server.ts";
+import type { ListeningPort } from "../ui-server.types.ts";
 import { main } from "./ui-served-command.ts";
 import type { ReleaseOptions, ServedCheck, UiServed } from "./ui-served-command.types.ts";
-import { createUi } from "./ui-server.ts";
-import type { ListeningPort } from "./ui-server.types.ts";
 
 const ATOMAUT = "<!doctype html><html><head><title>Atomaut: Tickets</title></head><body></body></html>";
 

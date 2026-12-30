@@ -4,19 +4,19 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { statusWordOf } from "../../ui/src/run-detail/run-detail-model.ts";
-import { noteOf } from "../../ui/src/runs/runs-model.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { statusWordOf } from "../../../ui/src/run-detail/run-detail-model.ts";
+import { noteOf } from "../../../ui/src/runs/runs-model.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Entry, PublishRun, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { openQueueFiles } from "../queue-store/files.ts";
+import { listEntry } from "../queue-view/queue-view.ts";
 import { cardOf, main, runCommand } from "./card-command.ts";
 import type { Card, InstanceFiles, ReviewedHead } from "./card-command.types.ts";
-import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { openQueueFiles } from "./queue-store/files.ts";
-import { listEntry } from "./queue-view/queue-view.ts";
 
 const NOW = 1_000_000;
-const CARD = new URL("../commands/ticket-mode/card-cli.ts", import.meta.url);
+const CARD = new URL("../../commands/ticket-mode/card-cli.ts", import.meta.url);
 const HEAD = "abcdef1234567890";
 const AT = "abcdef12";
 

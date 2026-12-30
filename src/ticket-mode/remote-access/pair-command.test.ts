@@ -3,16 +3,16 @@ import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal-release.ts";
-import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
-import { present } from "../lib/present.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { createFakeExposure } from "../plugins/fakes/exposure.ts";
+import { pluginRelease, stageRelease } from "../../install/terminal-holder/terminal-release.ts";
+import { addRelease } from "../../install/terminal-holder/terminal-release-fixture.ts";
+import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
+import { boardKey, boardKeyPath } from "./board-key.ts";
 import { exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair } from "./pair-command.ts";
 import type { AskedRequest, Exposed, PairDependencies, PairDependencyOptions, ProgramArgv, ProgramEnvironment, RanProgram, ServedOption, TerminalDependencies } from "./pair-command.types.ts";
-import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
-import { parseTicketSettings } from "./settings/settings-parse.ts";
 
 /** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
 function releasedDevice() {

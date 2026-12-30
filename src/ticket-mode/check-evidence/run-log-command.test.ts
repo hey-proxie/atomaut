@@ -4,16 +4,16 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "./queue/run-log.types.ts";
-import { openQueueFiles } from "./queue-store/files.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import { openQueueFiles } from "../queue-store/files.ts";
 import { main, runCommand } from "./run-log-command.ts";
 import type { FixtureBoard, ZonedWork } from "./run-log-command.types.ts";
 
-const CLI = new URL("../commands/ticket-mode/run-log-cli.ts", import.meta.url);
+const CLI = new URL("../../commands/ticket-mode/run-log-cli.ts", import.meta.url);
 const at = (time: string): number => Date.parse(time);
 
 const QUEUED: RunEvent = { kind: "queued", model: "sonnet", effort: "medium", planFirst: false, at: at("2026-12-20T10:00:00Z") };

@@ -7,22 +7,22 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { readOrNull } from "../install/paths.ts";
-import { findBun } from "../install/programs/bun.ts";
-import { servicePath } from "../install/service.ts";
-import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../install/terminal.ts";
-import type { TerminalProgram } from "../install/terminal.types.ts";
-import type { PluginRelease } from "../install/terminal-holder/index.types.ts";
-import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../install/terminal-holder/terminal-release.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
-import type { Exposure } from "../plugins/contracts/exposure.types.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import { readOrNull } from "../../install/paths.ts";
+import { findBun } from "../../install/programs/bun.ts";
+import { servicePath } from "../../install/service.ts";
+import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../../install/terminal.ts";
+import type { TerminalProgram } from "../../install/terminal.types.ts";
+import type { PluginRelease } from "../../install/terminal-holder/index.types.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../../install/terminal-holder/terminal-release.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
+import { readTicketSettings } from "../settings/host-file-reading.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import { boardKeyPath, readBoardKey } from "./board-key.ts";
 import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, TerminalCodeOptions, TerminalDependencies, TextWriter, UnservedStatusOptions } from "./pair-command.types.ts";
-import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
-import { readTicketSettings } from "./settings/host-file-reading.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
@@ -229,7 +229,7 @@ async function askPairCode(settings: TicketSettings, key: string, request: typeo
 
 /** The mode the command line names, or an exit for the flags it cannot take. */
 function commandLineMode(): PairMode {
-  refuseUnknownFlags(["--board", "--terminal"], { entry: new URL("../commands/ticket-mode/pair-cli.ts", import.meta.url).href, command: "atomaut ticket:pair" });
+  refuseUnknownFlags(["--board", "--terminal"], { entry: new URL("../../commands/ticket-mode/pair-cli.ts", import.meta.url).href, command: "atomaut ticket:pair" });
   if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
     process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
     process.exit(1);

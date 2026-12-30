@@ -1,7 +1,7 @@
-import type { Attempted } from "../lib/attempt.types.ts";
-import type { BoardClient } from "../mcp/board/board-client.types.ts";
-import type { ErrorsRead } from "./failure-alerts/errors.types.ts";
-import type { ProcessMachine, UnitCleaner } from "./ticket-process/machine.types.ts";
+import type { Attempted } from "../../lib/attempt.types.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
+import type { ErrorsRead } from "../failure-alerts/errors.types.ts";
+import type { ProcessMachine, UnitCleaner } from "../ticket-process/machine.types.ts";
 
 /** What the command reads and does: the machine's systemd and clock, the board's errors read, the new unit's suffix, and the folder, lookup and removal of the mark its first run leaves for its second. */
 export type PlantDependencies = Readonly<{

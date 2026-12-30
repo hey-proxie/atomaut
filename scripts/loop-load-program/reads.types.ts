@@ -2,7 +2,7 @@
  * The types of `reads.ts`.
  */
 
-import type { HealthView,RequestHealthView } from "../../src/ticket-mode/health-route.types.ts";
+import type { HealthView,RequestHealthView } from "../../src/ticket-mode/instance-health/health-route.types.ts";
 
 /** One read route's times and the statuses it answered with: the p50, p99 and max in ms. */
 export type RouteTimes = Readonly<{ route: string; p50Ms: number; p99Ms: number; maxMs: number; statuses: readonly number[] }>;

@@ -9,20 +9,20 @@ import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { present } from "../lib/present.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { figuresOf, snapshotOf } from "./board-thread.ts";
+import { present } from "../../lib/present.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { GithubCallCounts } from "../../plugins/contracts/call-counts.types.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { figuresOf, snapshotOf } from "../board-thread.ts";
+import { createBoard } from "../server.ts";
+import { parseTicketSettings } from "../settings/settings-parse.ts";
+import type { BlockingSite } from "./blocking-ledger.types.ts";
+import { measuredOver } from "./health-fixture.ts";
 import { HEALTH_SITES, healthView, isHoldWatcherOn, memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
 import type { HealthSource, HealthView } from "./health-route.types.ts";
-import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
-import { measuredOver } from "./instance-health/health-fixture.ts";
-import type { LoopReading } from "./instance-health/loop-delay.types.ts";
-import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
-import { createBoard } from "./server.ts";
-import { parseTicketSettings } from "./settings/settings-parse.ts";
+import type { LoopReading } from "./loop-delay.types.ts";
+import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./watchdog-record.ts";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2013, maxMs: 2020, windowMs: 60_000, sinceStartMaxMs: 6680, at: 1_761_400_000_000 };
 

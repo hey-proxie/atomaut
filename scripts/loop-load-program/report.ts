@@ -2,8 +2,8 @@
  * Whether a run passes, and the result as a person reads it.
  */
 
-import type { RequestHealthView } from "../../src/ticket-mode/health-route.types.ts";
 import { HOLD_MS } from "../../src/ticket-mode/instance-health/health-figures.ts";
+import type { RequestHealthView } from "../../src/ticket-mode/instance-health/health-route.types.ts";
 import type { LoopReading } from "../../src/ticket-mode/instance-health/loop-delay.types.ts";
 import { GH_SECONDS, HERDR_SECONDS, SWEEP_MS } from "../loop-load-stand-ins.ts";
 import { READS_FOR_MS,ROUNDS } from "./reads.ts";

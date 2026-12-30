@@ -2,19 +2,19 @@
 /**
  * The board's status line and the scripts `scripts/loop-load.ts` and `scripts/loop-watch.ts` read this health view, so its fields must not change without them.
  */
-import type { BoardLoad } from "./board-load/board-load.ts";
+import type { BoardLoad } from "../board-load/board-load.ts";
+import { loopHoldRecord } from "../loop-holds/record.ts";
+import { startHoldWatcher } from "../loop-holds/watcher.ts";
+import { addCallFigures, callOutcomes, totalOf } from "../outside-calls/call-outcomes.ts";
+import type { CallFigures } from "../outside-calls/call-outcomes.types.ts";
+import { rollingCount } from "../outside-calls/rolling-count.ts";
+import { createBlockingLedger } from "./blocking-ledger.ts";
+import type { BlockingLedger } from "./blocking-ledger.types.ts";
+import { HOLD_MS, HOLD_WINDOW_MS } from "./health-figures.ts";
+import type { HealthFigures } from "./health-figures.types.ts";
 import type { GithubCallsReader, HealthReader, HealthView, HealthViewOptions, KeptReading, LatestSnapshot, LineSink, MillisClock, RequestHealthDependencies, RequestHealthHandle, RequestHealthOptions, RequestHealthView, RequestSpawnCount, ValueReader } from "./health-route.types.ts";
-import { createBlockingLedger } from "./instance-health/blocking-ledger.ts";
-import type { BlockingLedger } from "./instance-health/blocking-ledger.types.ts";
-import { HOLD_MS, HOLD_WINDOW_MS } from "./instance-health/health-figures.ts";
-import type { HealthFigures } from "./instance-health/health-figures.types.ts";
-import { startLoopMonitor } from "./instance-health/loop-delay.ts";
-import type { LoopMonitor, LoopReading } from "./instance-health/loop-delay.types.ts";
-import { loopHoldRecord } from "./loop-holds/record.ts";
-import { startHoldWatcher } from "./loop-holds/watcher.ts";
-import { addCallFigures, callOutcomes, totalOf } from "./outside-calls/call-outcomes.ts";
-import type { CallFigures } from "./outside-calls/call-outcomes.types.ts";
-import { rollingCount } from "./outside-calls/rolling-count.ts";
+import { startLoopMonitor } from "./loop-delay.ts";
+import type { LoopMonitor, LoopReading } from "./loop-delay.types.ts";
 
 /**
  * How long the last hour's reading is kept before it is worked out again, in ms. The hour merges sixty histograms, and the snapshot is read at every queue change, so the reading is kept this long.

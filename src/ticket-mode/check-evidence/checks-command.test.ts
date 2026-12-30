@@ -4,18 +4,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { CheckRecord } from "./after-merge/checks.ts";
-import type { LoopReadings } from "./after-merge/observe/loop-hour.types.ts";
-import { hourOf, NOW } from "./after-merge/observe/loop-hour-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { CheckRecord } from "../after-merge/checks.ts";
+import type { LoopReadings } from "../after-merge/observe/loop-hour.types.ts";
+import { hourOf, NOW } from "../after-merge/observe/loop-hour-fixture.ts";
+import { toolVerdict } from "../hook.ts";
+import { loopMinutesPath } from "../instance-health/loop-minutes.ts";
+import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
+import { boardKeyPath } from "../remote-access/board-key.ts";
 import { main, runCommand } from "./checks-command.ts";
 import type { ChecksFixtureOptions, ChecksInstance } from "./checks-command.types.ts";
-import { toolVerdict } from "./hook.ts";
-import { loopMinutesPath } from "./instance-health/loop-minutes.ts";
-import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
-import { boardKeyPath } from "./remote-access/board-key.ts";
 
 const EVIDENCE = "13:40Z to 14:40Z; loop passed: highest 1-hour event-loop p99 62 ms at 14:04Z";
 
@@ -100,7 +100,7 @@ test("a ticket with no check, no ticket key given, and a host or file that canno
 
 test("`atomaut ticket:checks` runs, and a worker's and a verifier run's hook let it through", async () => {
   const { host } = instance({ records: [closed] });
-  const ran = await inProcess(asProgram(new URL("../commands/ticket-mode/checks-cli.ts", import.meta.url), ["A11-282"], runCommand), { ATOMAUT_TICKET_HOST: host });
+  const ran = await inProcess(asProgram(new URL("../../commands/ticket-mode/checks-cli.ts", import.meta.url), ["A11-282"], runCommand), { ATOMAUT_TICKET_HOST: host });
   assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, `A11-282#1: passed, run by board\nclosed by board: ${EVIDENCE}\n`, ""]);
   for (const options of [{}, { writer: true }]) assert.equal(toolVerdict("Bash", { command: "atomaut ticket:checks A11-282 --json" }, options).code, 0);
 });

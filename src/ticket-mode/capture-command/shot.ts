@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 
 import type { CaptureDependencies, CaptureRequest, DirectoryTest, SessionCookie, StartedBoard } from "../capture-command.types.ts";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
-import { pairingCode } from "../pair-command.ts";
+import { pairingCode } from "../remote-access/pair-command.ts";
 import { readTicketSettings } from "../settings/host-file-reading.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { captureName, CaptureRefusal, READY_SELECTOR, routeAddress } from "../ui-server/capture.ts";

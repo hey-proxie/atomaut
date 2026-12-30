@@ -1,15 +1,15 @@
-import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
-import type { BoardLoadView } from "./board-load/board-load.types.ts";
-import type { EventSourceRow } from "./change-hints/event-source.types.ts";
-import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
-import type { HealthFigures } from "./instance-health/health-figures.ts";
-import type { MeasuredFigures } from "./instance-health/health-figures.types.ts";
-import type { LoopMonitorDependencies, LoopReading } from "./instance-health/loop-delay.types.ts";
-import type { WatchdogView } from "./instance-health/watchdog-record.types.ts";
-import type { HoldRecord } from "./loop-holds/loop-holds.types.ts";
-import type { CallFigures, CallLedger } from "./outside-calls/call-outcomes.types.ts";
-import type { RollingCount } from "./outside-calls/rolling-count.types.ts";
-import type { BoardSnapshot } from "./thread-messages.types.ts";
+import type { GithubCallCounts } from "../../plugins/contracts/call-counts.types.ts";
+import type { BoardLoadView } from "../board-load/board-load.types.ts";
+import type { EventSourceRow } from "../change-hints/event-source.types.ts";
+import type { HoldRecord } from "../loop-holds/loop-holds.types.ts";
+import type { CallFigures, CallLedger } from "../outside-calls/call-outcomes.types.ts";
+import type { RollingCount } from "../outside-calls/rolling-count.types.ts";
+import type { BoardSnapshot } from "../thread-messages.types.ts";
+import type { BlockingSite } from "./blocking-ledger.types.ts";
+import type { HealthFigures } from "./health-figures.ts";
+import type { MeasuredFigures } from "./health-figures.types.ts";
+import type { LoopMonitorDependencies, LoopReading } from "./loop-delay.types.ts";
+import type { WatchdogView } from "./watchdog-record.types.ts";
 
 /**
  * The board thread's health: its loop's reading as `board`, the call sites that held it the longest in total, the worst first, and what it measured for the rolling figures (`measured`, A11-363): its loop over the last

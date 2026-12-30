@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 test("run as a program, `atomaut ticket:card` says a host it cannot read on stderr and exits 1", () => {
-  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("../bin.ts", import.meta.url)), "ticket:card", "HEY-1"], { encoding: "utf8", env: { ...process.env, ATOMAUT_TICKET_HOST: "/nonexistent/host.json" } });
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("../../bin.ts", import.meta.url)), "ticket:card", "HEY-1"], { encoding: "utf8", env: { ...process.env, ATOMAUT_TICKET_HOST: "/nonexistent/host.json" } });
   assert.deepEqual([ran.status, ran.stdout], [1, ""]);
   assert.match(ran.stderr, /^ticket:card: .*\/nonexistent\/host\.json/);
 });

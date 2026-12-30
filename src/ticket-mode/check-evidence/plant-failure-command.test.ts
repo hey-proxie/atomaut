@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { BoardClient } from "../mcp/board/board-client.types.ts";
-import { BoardUnreachable } from "../mcp/board/board-unreachable.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
+import { BoardUnreachable } from "../../mcp/board/board-unreachable.ts";
 import { failsOnce, main } from "./plant-failure-command.ts";
 import type { FakeWorld, FakeWorldOptions, PlantDependencies } from "./plant-failure-command.types.ts";
 

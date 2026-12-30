@@ -1,8 +1,8 @@
 // @ts-check
-import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
-import type { RemoteInfo } from "./remote-access/remote-info-parsing.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import { boardKeyPath, readBoardKey } from "./board-key.ts";
 import type { KeyReader, RemoteInfoOptions } from "./remote-info-command.types.ts";
-import type { TicketSettings } from "./settings/index.types.ts";
+import type { RemoteInfo } from "./remote-info-parsing.types.ts";
 
 /**
  * What this machine's board answers as, for another board to reach it. REFUSES when stdout is a terminal, and when the board has no key yet.
