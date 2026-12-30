@@ -202,8 +202,31 @@ test("HEY-412: a check parked on plant-failing-unit, its ticket filed and one tr
 
 test("A11-361: a routed check whose run cannot run it either is not queued again once its tries are spent", async () => {
   await withMacRunner(async () => {
-    const board = world([check("A11-314#1", { verifier: { run: null, tries: 2 }, needs: { capability: "chairman-mac", why: "opens the app" } })], { merged: mergedOther("A11-314") });
+    const board = world([check("A11-314#1", { verifier: { run: null, tries: 2 }, needs: { capability: "chairman-mac", why: "opens the app", routedTo: "mac-runner" } })], { merged: mergedOther("A11-314") });
     await board.sweep();
-    assert.deepEqual([board.writers(), board.checks()["A11-314#1"].state], [[], "open"]);
+    assert.deepEqual([board.writers().filter(({ mode }) => mode === "verify"), board.checks()["A11-314#1"].state], [[], "failed"]);
+  });
+});
+
+test("HEY-602: a stuck check is closed by the sweep, exactly one follow-up is queued for it, and no verifier run starts", async () => {
+  await withMacRunner(async () => {
+    const board = world([check("A11-314#1", { verifier: { run: null, tries: 2 }, needs: { capability: "chairman-mac", why: "opens the app", routedTo: "mac-runner" } })], { merged: mergedOther("A11-314") });
+    await board.sweep();
+    await board.sweep();
+    assert.deepEqual(board.writers().map(({ mode }) => mode), ["quick"]);
+    assert.match(board.writers()[0].request, /^Follow-up to A11-314: its after-merge check got no result\./);
+    assert.equal(board.checks()["A11-314#1"].followUp, board.writers()[0].id);
+  });
+});
+
+test("HEY-602: a check with spent tries whose capability has just gained a runner is given one verifier run, and closed when that run cannot run it either", async () => {
+  await withMacRunner(async () => {
+    const board = world([check("A11-314#1", { verifier: { run: null, tries: 2 }, needs: needs("chairman-mac") })], { merged: mergedOther("A11-314") });
+    const id = await startVerifier(board);
+    assert.deepEqual(board.writers().map(({ mode, checks }) => [mode, checks]), [["verify", ["A11-314#1"]]]);
+    await board.answers(id, { kind: "cannot-run-here", needs: "chairman-mac", evidence: "the app did not open" });
+    await board.sweep();
+    assert.equal(board.checks()["A11-314#1"].state, "failed");
+    assert.equal(board.writers().filter(({ mode }) => mode === "verify").length, 1);
   });
 });
