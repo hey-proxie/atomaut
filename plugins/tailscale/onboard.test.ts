@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest/module.types.ts";
 import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
 import type { TailscaleState } from "./stub.types.ts";
 import { createTailscale, freshState } from "./stub-program.ts";

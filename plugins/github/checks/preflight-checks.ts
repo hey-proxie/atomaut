@@ -23,7 +23,8 @@ import { join } from "node:path";
 
 import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import { asyncGhRunner } from "../gh.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import { identityOfRole } from "../wrapper/identity-settings.ts";

@@ -1,6 +1,8 @@
 /** The `ticket label` row: the label tickets are filed with is set and in the team, and its repairs. */
 
-import type { PluginCheck, PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest/dependencies.types.ts";
+import type { PluginCheck, PluginRepairs, Repair } from "../../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest/module.types.ts";
 import type { FilingLabels, HostTickets, Making, RepairedSetup, TrackerBlockShape, TrackerPreflight } from "../checks.types.ts";
 import { AGAIN_FIX, failed, messageOf, ok, textOf } from "./check-row.ts";
 import { creating } from "./creating.ts";

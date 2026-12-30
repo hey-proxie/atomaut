@@ -1,5 +1,5 @@
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest/messaging.types.ts";
 import type { FakeFetchInit, LinePrinter } from "./index.types.ts";
 import type { ChatFor } from "./send/audience.types.ts";
 import type { Deadline, Sleep, Wire } from "./send/bot-api.types.ts";

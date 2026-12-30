@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { headlessArguments } from "./headless-claude.ts";
 import { createReadiness, LOW_READINESS, READINESS_BOUNDS,readinessPath, recordFault } from "./readiness.ts";
 import type { AnswerWaiter, KeptFile, LowOnlyView, PostOptions, ReadinessAnswer, ReasonOnlyView, ScoreOnlyView, ScorerOptions } from "./readiness.types.ts";

@@ -1,4 +1,4 @@
-import type { ExecOptions } from "./manifest.types.ts";
+import type { ExecOptions } from "./manifest/dependencies.types.ts";
 /** The `signal` field of an exec result, left out when no signal stopped the program. */
 export type SignalField = { signal?: string };
 

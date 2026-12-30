@@ -5,7 +5,7 @@ import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewState } from "../../../src/plugins/contracts/code-host/review.types.ts";
 import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest/reviewer.types.ts";
 import { postingOrder } from "../posting-order.ts";
 import { rereviewWords, reviewWords } from "../prompt.ts";
 import { checkoutNoteWords } from "../prompt/checkout-rules.ts";

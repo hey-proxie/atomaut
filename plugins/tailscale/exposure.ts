@@ -4,7 +4,7 @@
  */
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
 import { cachedTailnetName, isMissing, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, tailnetHosts, tailnetOrigins, tailnetTerminal, TAILSCALE_MISSING, TAILSCALE_MS, tailscaleResultOf } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";

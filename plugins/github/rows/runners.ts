@@ -1,6 +1,6 @@
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
-import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest/dependencies.types.ts";
 import { failureOf, isPrintedByGh } from "./gate/gate-runner.ts";
 import type { Seams } from "./runners.types.ts";
 

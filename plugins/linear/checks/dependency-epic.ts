@@ -1,7 +1,8 @@
 /** The `dependency epic` row: the ticket the board's own tickets go under, and the repair that creates it. */
 
 import type { TrackerSetup } from "../../../src/plugins/contracts/tracker/setup.types.ts";
-import type { PluginCheck, PluginDependencies, PluginRepairs, Repair } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest/dependencies.types.ts";
+import type { PluginCheck, PluginRepairs, Repair } from "../../../src/plugins/manifest/doctor.types.ts";
 import type { EpicOutcome, EpicRepairSeams, EpicSeams, HostEpicSetting, Making, RepairedSetup, TrackerPreflight } from "../checks.types.ts";
 import { AGAIN_FIX, failed, messageOf, ok } from "./check-row.ts";
 import { creating } from "./creating.ts";

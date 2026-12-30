@@ -11,7 +11,8 @@ import { isFinalRefusal } from "./final-refusal.ts";
 import { hasFeatures } from "./has-features.ts";
 import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import type { ModuleImporter, Thrower } from "./loader.types.ts";
-import type { PluginDependencies, PluginModule } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest/dependencies.types.ts";
+import type { PluginModule } from "./manifest/module.types.ts";
 import { buildCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
 

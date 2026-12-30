@@ -10,9 +10,10 @@ import type { Reading } from "./copy-use.types.ts";
 import { CopyWatch } from "./copy-watch.ts";
 import { heldBy } from "./held-cores.ts";
 import type { Every, Held } from "./held-cores.types.ts";
-import type { Fault, Helpers, Run, RunRequest, Team } from "./index.types.ts";
+import type { Fault, Run, RunRequest } from "./index.types.ts";
 import type { Ending, LookedAtHost, MadeUpHost, MadeUpTrial } from "./more-copies.test.support.types.ts";
 import { runTrials } from "./trials.ts";
+import type { Helpers, Team } from "./trials.types.ts";
 
 const MB = 1024 ** 2;
 const GB = 1024 * MB;

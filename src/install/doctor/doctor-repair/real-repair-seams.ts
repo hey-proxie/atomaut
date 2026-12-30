@@ -3,7 +3,7 @@ import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { loadedCodeHost } from "../../../plugins/code-host-slot.ts";
-import type { ExecResult } from "../../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../../../plugins/real-seams.ts";
 import { RUN_ROOT_ENV } from "../../../test-host/private-temporary.ts";
 import { spliceJson } from "../../../ticket-mode/settings-view/json-edit.ts";

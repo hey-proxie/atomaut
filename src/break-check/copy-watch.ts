@@ -7,8 +7,8 @@ import { present } from "../lib/present.ts";
 import type { Ending, Look } from "./copy-use.types.ts";
 import type { Crowding, Leave, RunWait, ScopeWatch, WatchSetup } from "./copy-watch.types.ts";
 import type { Cover } from "./held-cores.types.ts";
-import type { Team } from "./index.types.ts";
 import { coresFor, coverOf, LOOKS_TO_WAIT, lowLooksAfter, mayRunOf, mostCopies } from "./more-copies.ts";
+import type { Team } from "./trials.types.ts";
 
 const NOT_CROWDED: Crowding = { isCrowded: false };
 

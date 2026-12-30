@@ -5,7 +5,7 @@ import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
-import type { DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
+import type { DoorRunAsync } from "../../../src/plugins/manifest/reviewer-gate.types.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { atomicReviewerPort as portOver, verdictFileIn as verdictFileOver, verdictReader } from "../port.ts";

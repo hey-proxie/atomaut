@@ -8,7 +8,8 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attempt, attemptAsync } from "../lib/attempt.ts";
-import type { Append, Fault, Journal, JournalLine, JournalParts, Opening, Outcome } from "./index.types.ts";
+import type { Fault, Outcome } from "./index.types.ts";
+import type { Append, Journal, JournalLine, JournalParts, Opening } from "./index/journal.types.ts";
 
 const KEPT_DAYS = 7;
 const MS_PER_DAY = 86_400_000;

@@ -1,5 +1,5 @@
 import type { ServeCheck } from "../../install/service.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 /** What the pool last read of its serves: when, and each service's check. Kept in memory: an instance that starts checks at once. */
 export type ExposureState = { at: number | null; checks: readonly ServeCheck[]; said: Map<string, string> };
 

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { makeCopy, treeOfCopy } from "./copies.ts";
 import { FurtherCopies } from "./further-copies.ts";
-import type { Plan } from "./index.types.ts";
+import type { Plan } from "./index/command.types.ts";
 import { bareRepository } from "./own-forms.e2e.test.support.ts";
 
 /** A maker of further copies of a new checkout, whose first copy's tree is taken: its parts, and what it said. */

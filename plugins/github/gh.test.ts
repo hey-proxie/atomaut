@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { dependenciesFor } from "../../src/plugins/loader.ts";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient, RETRY_WAITS_MS } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import { BREAKER_FAILURES } from "../../src/ticket-mode/outside-calls/outside-client/breaker.ts";

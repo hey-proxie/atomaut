@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Fault, Helpers, Run, RunEnd, RunRequest, TestReport, Tried } from "./index.types.ts";
+import type { Fault, Run, RunEnd, RunRequest, TestReport, Tried } from "./index.types.ts";
 import type { ChangedTrial, Faulty, HelpingWith, TrialOf, WholeCommandOf } from "./trials.test.types.ts";
 import { batchesOf, runTrials } from "./trials.ts";
+import type { Helpers } from "./trials.types.ts";
 
 const FAULT: Fault = { file: "src/a.ts", line: 1, words: "invert `a`", start: 0, end: 1, text: "b" };
 const NEAR = { test: "src/a.test.ts", distance: 1 };

@@ -6,7 +6,8 @@ import { isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { parses } from "./faults.ts";
 import { gitIn } from "./git.ts";
-import type { CheckoutFacts, Fault, OwnFault, Placing } from "./index.types.ts";
+import type { Fault } from "./index.types.ts";
+import type { CheckoutFacts, OwnFault, Placing } from "./index/fault-making.types.ts";
 
 const FIELDS = ["name", "path", "old", "new"] as const;
 const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/;

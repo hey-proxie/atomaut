@@ -6,7 +6,8 @@
  */
 import ts from "typescript";
 
-import type { Breaking, Edit, Fault, Hunk } from "./index.types.ts";
+import type { Fault } from "./index.types.ts";
+import type { Breaking, Edit, Hunk } from "./index/fault-making.types.ts";
 import { argumentEdits, bindingDefaultEdits, comparisonEdits, conditionEdits, guardEdits, literalEdits, memberEdits, operandEdits, parameterDefaultEdits } from "./operators.ts";
 
 const TEST_CALLS = /^(test|it|before|after|beforeEach|afterEach|beforeAll|afterAll)(\.\w+)*(\(.*\))?$/s;

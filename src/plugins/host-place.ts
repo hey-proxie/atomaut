@@ -3,7 +3,7 @@ import { GITHUB_ROLES, homeHostConfig, HostConfigRefusal, roleIdentity, stateEnt
 import type { HostConfig } from "../host/host-config.types.ts";
 import type { HostPlace, RoleIdentity, WrapperInputs } from "./contracts/code-host.ts";
 import type { HostConfigReader } from "./host-place.types.ts";
-import type { HostPlaceReading } from "./manifest.types.ts";
+import type { HostPlaceReading } from "./manifest/doctor.types.ts";
 
 /**
  * What the wrapper is rendered from for a host: its place, its accounts' folders and every role's identity.

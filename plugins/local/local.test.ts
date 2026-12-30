@@ -7,7 +7,7 @@ import { loadActive } from "../../src/plugins/active.ts";
 import { runExposureConformance } from "../../src/plugins/conformance/exposure.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
-import type { ProbeRequest } from "../../src/plugins/manifest.types.ts";
+import type { ProbeRequest } from "../../src/plugins/manifest/dependencies.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { localChecks } from "./checks.ts";

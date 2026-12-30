@@ -1,6 +1,6 @@
 /** A doctor row of the plugin, passed or failed, and the words its parts share. */
 
-import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest/doctor.types.ts";
 
 export const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 export const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });

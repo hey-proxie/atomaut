@@ -1,4 +1,4 @@
-import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest/reviewer.types.ts";
 import type { FileStamp, VerdictReader } from "./verdict-reader.types.ts";
 
 /** The pull request and head a verdict file must be for, and the board's reader of verdict lines. */

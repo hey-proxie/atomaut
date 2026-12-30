@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
-import type { ExecOptions } from "../../plugins/manifest.types.ts";
+import type { ExecOptions } from "../../plugins/manifest/dependencies.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { Program, ProgramRunner } from "../gh-account.types.ts";
 import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";

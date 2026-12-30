@@ -1,6 +1,6 @@
 /** What the person is told of their key: where it is kept, the command that stores it, and what the check found. */
 
-import type { OnboardStepDependencies, StepResult } from "../../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies, StepResult } from "../../../src/plugins/manifest/module.types.ts";
 import type { KeySource } from "../index.types.ts";
 import { placeOf } from "../key.ts";
 import type { AnsweredVerdict, Verdict } from "../onboard.types.ts";

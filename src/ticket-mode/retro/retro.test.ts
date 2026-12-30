@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";

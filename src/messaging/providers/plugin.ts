@@ -3,7 +3,9 @@ import { homedir } from "node:os";
 
 import { realPluginDependencies } from "../../plugins/active.ts";
 import { importPlugin } from "../../plugins/loader.ts";
-import type { Catalog, CatalogPlugin, PluginDependencies, PluginModule, PluginSettings } from "../../plugins/manifest.types.ts";
+import type { Catalog, CatalogPlugin } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../plugins/manifest/dependencies.types.ts";
+import type { PluginModule, PluginSettings } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { stateDirectoryOfHostFile } from "../../ticket-mode/jobserver/ticket-state-directory.ts";

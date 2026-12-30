@@ -1,4 +1,4 @@
-import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest/doctor.types.ts";
 import type { CheckPorts, ProgramFinder } from "./checks.types.ts";
 import type { VoiceMatch } from "./enrolment/voiceprint.ts";
 import type { Front } from "./front.ts";

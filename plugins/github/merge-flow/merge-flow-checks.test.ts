@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest/dependencies.types.ts";
 import { mergeFlowChecks } from "./merge-flow-checks.ts";
 import type { Answers, AskedCall, Flow, Flows, MachineOptions } from "./merge-flow-checks.types.ts";
 

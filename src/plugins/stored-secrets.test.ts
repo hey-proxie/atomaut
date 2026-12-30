@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
-import type { PluginDependencies } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest/dependencies.types.ts";
 import { defaultCatalog } from "./registry.ts";
 import { cutOut, storedSecrets } from "./stored-secrets.ts";
 import type { KeychainAnswers, SecretReader, SecretSources } from "./stored-secrets.types.ts";

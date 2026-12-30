@@ -4,7 +4,8 @@
  */
 import type { Exposure } from "../../src/plugins/contracts/exposure.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import { tailnetChecks } from "./checks.ts";
 import { createExposure } from "./exposure.ts";
 export { ONBOARD_STEPS as onboardSteps, release, restore } from "./onboard.ts";

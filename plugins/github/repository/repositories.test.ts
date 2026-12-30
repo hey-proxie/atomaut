@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { hasFeatures } from "../../../src/plugins/has-features.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
-import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../../src/plugins/manifest/dependencies.types.ts";
 import { create } from "../index.ts";
 import { CLONE_TIMEOUT_MS, cloneCommand, createRepositories, REPOSITORY_LIST_LIMIT, repositoryOfRemote } from "./repositories.ts";
 import type { AskedCall, ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";

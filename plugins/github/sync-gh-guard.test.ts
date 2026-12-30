@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";

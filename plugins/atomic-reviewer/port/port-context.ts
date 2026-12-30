@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
-import type { DoorRunAsync, ReviewerGate } from "../../../src/plugins/manifest.types.ts";
+import type { DoorRunAsync, ReviewerGate } from "../../../src/plugins/manifest/reviewer-gate.types.ts";
 import type { Context, QueuedWork, Seat, SleepSeam, TreeMint } from "./port-context.types.ts";
 
 

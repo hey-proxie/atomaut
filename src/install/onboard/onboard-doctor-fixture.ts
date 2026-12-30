@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
 import { present } from "../../lib/present.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings-edit.ts";

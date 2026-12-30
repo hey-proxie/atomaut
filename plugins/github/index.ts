@@ -1,7 +1,8 @@
 // @ts-check
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest/doctor.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { doctorGhDependencies, rateLimitsAsWarnings } from "./checks/doctor-gh.ts";
 import { wrapperChecks } from "./checks/identity-checks.ts";

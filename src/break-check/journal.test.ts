@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import type { Fault, JournalParts, Outcome } from "./index.types.ts";
+import type { Fault, Outcome } from "./index.types.ts";
+import type { JournalParts } from "./index/journal.types.ts";
 import { journalName, openJournal } from "./journal.ts";
 
 const parts: JournalParts = { root: "/r", tree: "t1", folder: "", command: ["x"], selector: null, reportName: null, links: [], memoryBytes: 1 };

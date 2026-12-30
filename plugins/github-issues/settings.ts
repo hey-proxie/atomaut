@@ -2,7 +2,7 @@
 import { isAbsolute } from "node:path";
 
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest/module.types.ts";
 import type { IssuesSettings } from "./index.types.ts";
 import type { FileSource, KeychainSource, TokenSource } from "./settings.types.ts";
 

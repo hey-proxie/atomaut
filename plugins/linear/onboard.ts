@@ -3,7 +3,7 @@
  * Never echoes a key: it goes to `claude` as an argument and is never printed, a message that would carry it carries `<key>` instead, and a stored key is reported by where it is, never what it is.
  */
 
-import type { OnboardStep, OnboardStepDependencies, StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep, OnboardStepDependencies, StepResult } from "../../src/plugins/manifest/module.types.ts";
 import { keyOf } from "./checks.ts";
 import { MCP_NAME, MCP_URL } from "./connectors.ts";
 import type { KeySource } from "./index.types.ts";

@@ -3,7 +3,7 @@
  * The repairs that run an `atomaut` command.
  */
 
-import type { Repair, RepairRuns } from "../../plugins/manifest.types.ts";
+import type { Repair, RepairRuns } from "../../plugins/manifest/doctor.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { agentOrgRepair } from "./doctor-repair/repair-makers.ts";

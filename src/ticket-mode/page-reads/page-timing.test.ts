@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import type { PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginModule } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { PageName } from "../page-reports/page-reports.ts";
 import { PAGE_NAMES } from "../page-reports/page-reports.ts";

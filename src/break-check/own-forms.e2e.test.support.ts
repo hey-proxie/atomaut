@@ -7,7 +7,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { listening, written } from "./break-check.e2e.test.support.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
-import type { BreakCheckDependencies } from "./index.types.ts";
+import type { BreakCheckDependencies } from "./index/command.types.ts";
 import { canSandbox } from "./isolation.ts";
 
 /** A repository whose committed files are `base`, with `changed` written over them and not committed. */

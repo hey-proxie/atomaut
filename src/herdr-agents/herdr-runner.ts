@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 
 import { levelLine } from "../lib/text/level-line.ts";
-import type { ExecResult } from "../plugins/manifest.types.ts";
+import type { ExecResult } from "../plugins/manifest/dependencies.types.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ProgramExit } from "../ticket-mode/outside-calls/outside-client.types.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client/count-program.ts";

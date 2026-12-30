@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { CheckoutFacts, Fault } from "./index.types.ts";
+import type { Fault } from "./index.types.ts";
+import type { CheckoutFacts } from "./index/fault-making.types.ts";
 import { ownFaultsOf } from "./own-faults.ts";
 
 const facts: CheckoutFacts = {

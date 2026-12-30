@@ -1,5 +1,5 @@
 import type { PluginDependencies } from "../../../../src/plugins/manifest.ts";
-import type { PluginRepairs } from "../../../../src/plugins/manifest.types.ts";
+import type { PluginRepairs } from "../../../../src/plugins/manifest/doctor.types.ts";
 import type { Reach } from "../preflight-checks.types.ts";
 
 /** What an absent board's row is made with: how its owner is reached, and the dependencies that give its repair. */

@@ -1,5 +1,5 @@
 import type { PluginDependencies } from "../../../../src/plugins/manifest.ts";
-import type { PluginSettings } from "../../../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../../../src/plugins/manifest/module.types.ts";
 import { asyncGhRunner } from "../../gh.ts";
 import type { AsyncGh } from "../../index.types.ts";
 import { workerAccount } from "../../stack/stack-extension.ts";

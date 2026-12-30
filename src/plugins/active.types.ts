@@ -9,7 +9,10 @@ import type { Publisher } from "./contracts/publisher.types.ts";
 import type { Reviewer } from "./contracts/reviewer.types.ts";
 import type { TicketSource } from "./contracts/tracker.types.ts";
 import type { ImportModule } from "./loader.types.ts";
-import type { Catalog, CodeHostPolicy, LoadedPlugin, PluginDependencies, ReviewerHelpers } from "./manifest.types.ts";
+import type { Catalog, LoadedPlugin } from "./manifest.types.ts";
+import type { CodeHostPolicy } from "./manifest/code-host-policy.types.ts";
+import type { PluginDependencies } from "./manifest/dependencies.types.ts";
+import type { ReviewerHelpers } from "./manifest/reviewer.types.ts";
 import type { buildCatalog } from "./registry.ts";
 
 /** The plugins the host enabled, loaded: ask for a concern's implementation. */

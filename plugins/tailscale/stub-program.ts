@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { ServeRequest, TailscaleExec, TailscaleState } from "./stub.types.ts";
 /** Re-exported for tailnet-rows.test.ts, which is held by another agent and still imports the state from here. */
 export type { TailscaleState } from "./stub.types.ts";

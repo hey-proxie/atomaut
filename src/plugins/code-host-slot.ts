@@ -10,7 +10,10 @@ import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, Row
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows/record-shapes.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
-import type { MessagingHelpers, PluginDependencies, PublishingHelpers, ReviewerHelpers } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest/dependencies.types.ts";
+import type { MessagingHelpers } from "./manifest/messaging.types.ts";
+import type { PublishingHelpers } from "./manifest/publishing.types.ts";
+import type { ReviewerHelpers } from "./manifest/reviewer.types.ts";
 import { corePolicy } from "./policy.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 

@@ -10,7 +10,7 @@ import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } fr
 import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-view/settings-read.ts";
-import type { PluginCheck } from "./manifest.types.ts";
+import type { PluginCheck } from "./manifest/doctor.types.ts";
 import type { MessagingContext } from "./messaging-state.types.ts";
 import { HOST_MESSAGING } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";

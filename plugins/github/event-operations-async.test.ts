@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { CodeHostPolicy } from "../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../src/plugins/manifest/code-host-policy.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { ServiceUnavailable } from "../../src/ticket-mode/outside-calls/outside-client/service-unavailable.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";

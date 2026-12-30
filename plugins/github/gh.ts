@@ -1,5 +1,5 @@
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions, ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.types.ts";
 import type { RunnerOptions } from "./gh.types.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";

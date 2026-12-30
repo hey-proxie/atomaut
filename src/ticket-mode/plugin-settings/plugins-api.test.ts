@@ -5,7 +5,8 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { PluginDependencies, PluginModule } from "../../plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../plugins/manifest/dependencies.types.ts";
+import type { PluginModule } from "../../plugins/manifest/module.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
 import { pluginsApi } from "./plugins-api.ts";
