@@ -79,7 +79,7 @@ test("HEY-598: every pattern of the list has a repeated start here", () => {
 
 test("POSITIVE CONTROL: a pattern that reads the rest of the line again from every start is over the limit", () => {
   const times = growthOf(/a+b/gm, ["", "a"], { short: 1024, long: 16 * 1024 });
-  assert.ok(times >= MOST_TIMES, `16 times the length took ${times.toFixed(1)} times as long`);
+  assert.ok(times > MOST_TIMES, `16 times the length took ${times.toFixed(1)} times as long`);
 });
 
 for (const { name, regex, ignoreCase } of secretPatterns()) {
