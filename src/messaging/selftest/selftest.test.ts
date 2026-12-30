@@ -259,10 +259,10 @@ describe("the command", () => {
     assert.equal(red.code, 1);
   });
 
-  for (const flag of ["--send-to-chat", "--tick"]) test(`a flag it does not read is refused and nothing is sent: ${flag}`, async () => {
+  test("a flag it does not read is refused and nothing is sent", async () => {
     const rig = harness({ roster: IDLE });
-    const code = await main([flag], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: () => {} });
-    assert.equal(code, 2);
+    const send = (flag: string) => main([flag], { home: rig.home, env: {}, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: () => {} });
+    assert.deepEqual([await send("--send-to-chat"), await send("--tick")], [2, 2]);
     assert.deepEqual(rig.port.typed, []);
   });
 });
