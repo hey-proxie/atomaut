@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
-import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -12,7 +11,7 @@ import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
 import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support.ts";
 import type { createPool, QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
-import { createKnownPool } from "../pool-settle/pool-settled-fixture.ts";
+import { createKnownPool, until } from "../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "../queue/start-reads.ts";
@@ -196,7 +195,7 @@ test("a plan download that hangs holds its own ticket, and a ticket whose plan i
     download: (ticket) => (ticket.key === "NBF-1" ? HANGS : Promise.resolve([])) });
   await run.pool.tick();
   assert.deepEqual(run.started(), [], "neither plan is read yet: both are held in the pass that asks");
-  while (run.entry("NBF-2").paths === undefined && run.entry("NBF-1").pathsFailure === undefined) await nextTurn();
+  await until(() => run.entry("NBF-2").paths !== undefined, "NBF-2's plan is recorded");
   assert.deepEqual([run.entry("NBF-2").paths, run.entry("NBF-1").paths], [[], undefined], "NBF-2's plan is recorded as it ends, before NBF-1's is cut off");
   await logged(async () => { await run.pool.startReadsSettled(); });
   assert.deepEqual(run.started(), ["NBF-2"], "NBF-2's plan was read and it started; NBF-1's was cut off and it did not");
