@@ -17,4 +17,4 @@ export interface FallbackRule { matches: (path: string) => boolean; why: string 
 export type Followed = Readonly<{ reached: Map<string, Reach>; byDeclaration: Map<string, Origin> }>;
 
 /** The inputs that decide what a test file reads of the tree. */
-export interface TestReachInput { wide: boolean; usesHelper: boolean; sourceAt: SourceAt }
+export interface TestReachInput { wide: boolean; usesHelper: boolean; readingModules: readonly string[]; sourceAt: SourceAt }
