@@ -17,7 +17,7 @@ export function freeCoresCouldHold(look: Look): ByLease {
   if ("unavailable" in sample || state?.state !== "calm") return { wide: 0, fixed: 0 };
   const read: ReadLook = { ...look, sample };
   const free = Math.max(0, tokensLeft(ledger, sample, runCores) - reserveOf(sample).tokens);
-  const couldTake = (lease: Lease): number => (lease.single === true || lease.parked !== undefined ? 0 : Math.max(0, couldHoldOf(lease, read) - lease.jobs));
+  const couldTake = (lease: Lease): number => (lease.single === true || lease.parked !== undefined || lease.lent !== undefined ? 0 : Math.max(0, couldHoldOf(lease, read) - lease.jobs));
   const sum = (leases: readonly Lease[]): number => Math.min(free, leases.reduce((all, lease) => all + couldTake(lease), 0));
   return { wide: sum(ledger.filter(isWide)), fixed: sum(ledger.filter((lease) => !isWide(lease))) };
 }

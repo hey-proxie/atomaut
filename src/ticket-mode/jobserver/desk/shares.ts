@@ -18,7 +18,7 @@ import { shortReason } from "../floor.ts";
 import { byWhoTheyGiveTo, isKeptFromGrowing, withoutGrowth } from "../gives-way.ts";
 import type { Lease, ShareAnswer, ShareAsk, SmallLease } from "../index.types.ts";
 import { isWide, loanReturned } from "../ledger.ts";
-import { freeLoans, lentAgain } from "../loans.ts";
+import { lentAgain } from "../loans.ts";
 import { capFigure, restartedWhenGrown, returnKept } from "../memory-return.ts";
 import { parkedShare } from "../parking.ts";
 import { isAnyShort, resizable, wideResized } from "../wide.ts";
@@ -42,37 +42,30 @@ export class Shares {
     if (found === null) return { ok: false, reason: `no process ${ask.pid}` };
     if (!isElastic(found) || isWide(found)) return { ok: false, reason: `the lease of process ${ask.pid} is fixed` };
     if (found.parked !== undefined) return parkedShare(found.parked);
-    return found.lent === undefined ? this.#resizedShare(found, ask) : this.#lentShare(found, ask);
+    return this.#resizedShare(found, ask);
   }
 
-  /** Answer the holder of `found`, which has cores on loan and says in `ask` what it can use, what is booked to it and what of the loan is free (HEY-616): its booking follows its use, not what it has under way. */
-  #lentShare(found: ElasticLease, ask: ShareAsk): ShareAnswer {
-    const { book, serve } = this.#parts;
-    const lease = lentAgain(withMost(loanReturned(found) as ElasticLease, ask.jobs), found);
-    book.put(lease);
-    serve();
-    const { sample, runCores } = book.look();
-    const free = "unavailable" in sample ? 0 : (freeLoans(book.leases(), sample, runCores).get(lease.id) ?? 0);
-    return { ok: true, jobs: lease.jobs + free, memoryBytes: capFigure(lease), reason: "it uses less than it holds: what it lent is its own while nobody else is booked it" };
-  }
-
-  /** Resize the lease `found`, whose holder asks `ask`, to its share now. */
+  /** Resize the lease `found`, whose holder asks `ask`, to its share now. What it has on loan is still its own here and is lent again after (HEY-616), so its booking follows its use and not what it has under way. */
   #resizedShare(found: ElasticLease, ask: ShareAsk): ShareAnswer {
     const { seams, book, serve } = this.#parts;
-    const lease = withMost(found, ask.jobs);
-    book.put(lease);
+    const lease = withMost(loanReturned(found) as ElasticLease, ask.jobs);
+    book.put(lentAgain(lease, found));
     const { jobs, reason } = this.#shareOf(lease);
     const resized = resizedTo(lease, Math.max(jobs, ask.running, Math.min(lease.suite ?? 0, lease.jobs)));
-    book.put(restartedWhenGrown(resized, lease, seams.now()));
+    const noted = restartedWhenGrown(resized, lease, seams.now());
+    book.put(lentAgain(noted, found));
     serve();
     return { ok: true, jobs, memoryBytes: capFigure(resized), reason };
   }
 
-  /** What the elastic `lease` may have under way now. */
+  /** What the elastic `lease` may have under way now, by the rules for one that holds all it may use: what it lent counts as its own, so what others took of that is what the host is short of (HEY-616). */
   #shareOf(lease: ElasticLease): ShareNow {
     const { seams, queue, book } = this.#parts;
-    const share = shareNow({ lease, look: book.look(), owed: this.#owed.jobs(lease), settled: this.#isSettled(), kept: queue.reservation() !== null, called: this.#owed.called(lease), isFilled: seams.isFilled, isShortOfMemory: isAnyShort(this.#owed.claims(lease), book.look()) });
-    return withoutGrowth(share, lease, queue.asks());
+    const whole = loanReturned(lease) as ElasticLease;
+    const seen = book.look();
+    const look = { ...seen, ledger: seen.ledger.map((each) => (each.id === whole.id ? whole : each)) };
+    const share = shareNow({ lease: whole, look, owed: this.#owed.jobs(lease), settled: this.#isSettled(), kept: queue.reservation() !== null, called: this.#owed.called(lease), isFilled: seams.isFilled, isShortOfMemory: isAnyShort(this.#owed.claims(lease), seen) });
+    return withoutGrowth(share, whole, queue.asks());
   }
 
   /** The leases that give cores back to those who wait. */
@@ -109,11 +102,24 @@ export class Shares {
   /** Bring each wide lease to its share now, the oldest first (HEY-528). */
   resizeWide(): void {
     const { book } = this.#parts;
-    const whole = resizable(book.leases()).filter((each) => each.lent === undefined);
-    for (const { id } of whole) {
+    for (const { id } of resizable(book.leases())) {
       const lease = book.leases().find((each) => each.id === id) as ElasticLease;
-      book.put(wideResized(lease, { share: this.#shareOf(lease).jobs, called: this.#owed.called(lease).most.get(id) ?? Infinity }));
+      book.put(this.#wideAgain(lease));
     }
+  }
+
+  /** The wide `lease` at its share now, what it lent lent again. One with cores on loan is left as it is unless they are wanted: what it lent goes back to it on a busy host too (HEY-616). */
+  #wideAgain(lease: ElasticLease): Lease {
+    const called = this.#owed.called(lease).most.get(lease.id) ?? Infinity;
+    if (lease.lent !== undefined && called >= lease.jobs && !this.#isHostShort()) return lease;
+    const resized = wideResized(loanReturned(lease) as ElasticLease, { share: this.#shareOf(lease).jobs, called });
+    return lentAgain(resized, lease);
+  }
+
+  /** Whether the host is under pressure or short of what a lease needs. */
+  #isHostShort(): boolean {
+    const { sample, state } = this.#parts.seams.look();
+    return state?.state === "pressure" || (!("unavailable" in sample) && shortReason(sample) !== null);
   }
 
   /** The lease of the process `ask` names, corrected or made again when the board does not know it as it is; null when that process is gone. */

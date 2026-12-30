@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A core that no caller named and that its lease does not use is LENT, NOT BOOKED (HEY-616, `docs/adr/0048-a-core-nobody-named-and-nothing-uses-is-lent.md`). PURE, but for the log.
+ * A core that no caller named and that its lease does not use is LENT, NOT BOOKED (HEY-616, `docs/adr/0049-a-core-nobody-named-and-nothing-uses-is-lent.md`). PURE, but for the log.
  *
  * A LEASE'S `jobs` ARE WHAT IS BOOKED TO IT, and `lent` what it may use beside them for as long as nobody else is booked those cores. So every ask is given a lent core without one word to the lender, whose
  * quota falls only then (`cpu-limits/`), and rises again once that ask ends. Memory and the workers a command was told never change.

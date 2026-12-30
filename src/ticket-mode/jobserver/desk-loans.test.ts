@@ -151,6 +151,51 @@ test("HEY-616: a break check that used 1 of 8 cores is booked 2, and its next co
   assert.equal((share() as GivenShare).jobs, 2, "no copy starts on a core given away");
 });
 
+/** A break check of 8 cores, at most 8 and at least 1, that used 1 of them and lent 6. */
+const lentCheck = (): MadeDesk => {
+  const made = started({ name: BREAK_CHECK_LEASE, jobs: 8, minJobs: 1, ownJobs: true, elastic: true, scope: SCOPE }, 1);
+  looks(made, WINDOW_LOOKS);
+  return made;
+};
+
+/** What the next `share` of the check of {@link lentCheck} answers at the `desk`, with `running` copies of it under way. */
+const shareOf = ({ desk }: MadeDesk, running = 1): number => {
+  const answer = desk.share({ pid: 1, name: BREAK_CHECK_LEASE, scope: SCOPE, at: present(desk.leases()[0], "the check").at, startedJobs: 8, most: 8, least: 1, perJobBytes: GB, running, jobs: 8, ownJobs: true });
+  return (answer as GivenShare).jobs;
+};
+
+test("HEY-616: a lender of a host under pressure is told 1 and has no loan left, as any elastic lease", () => {
+  const made = lentCheck();
+  Object.assign(made.world, { state: { state: "pressure", why: "memory", quiet: 0 } });
+  assert.equal(shareOf(made), 1);
+  assert.deepEqual(bookedAndLent(made), [1, 0]);
+});
+
+test("HEY-616: a lender is not owed an even part beside another elastic lease, which gets what it does not use", () => {
+  const made = lentCheck();
+  const other = granted(asked(made.desk, { pid: 2, name: "sample", jobs: 13, minJobs: 1, elastic: true, scope: "agent-org-run-HEY_2-cmd-2.scope" }));
+  const answer = made.desk.share({ pid: 2, name: "sample", at: other.at, startedJobs: other.jobs, most: 13, least: 1, perJobBytes: GB, running: other.jobs, jobs: 13 });
+  assert.deepEqual([other.jobs, (answer as GivenShare).jobs], [11, 11]);
+});
+
+test("HEY-616: a wide lender still gives cores back to an ask that has waited a minute", () => {
+  const made = started({ ...SUITE, suite: undefined, jobs: 12, minJobs: 1 }, 5);
+  looks(made, WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [7, 5]);
+  const waiting = asked(made.desk, { pid: 2, name: "big", jobs: 10, minJobs: 10, wait: true });
+  looks(made, WINDOW_LOOKS);
+  assert.equal(granted(waiting).jobs, 10);
+});
+
+test("HEY-616: the memory booked to a lender that named none does not fall below what it uses", () => {
+  const made = madeUpDesk();
+  uses(made.world, { cores: 1, bytes: 2 * GB });
+  granted(asked(made.desk, { pid: 1, name: "replay", elastic: true, memoryBytes: undefined, scope: SCOPE }));
+  looks(made, 120);
+  assert.ok((leaseOf(made).lent ?? 0) > 0);
+  assert.ok(leaseOf(made).memoryBytes >= 2 * GB, `booked ${leaseOf(made).memoryBytes / GB} GB`);
+});
+
 test("HEY-616: a lease taken outside any run is measured by its process tree", () => {
   const made = madeUpDesk();
   Object.assign(made.world, { sample: hostSample({ cores: 16 }) });

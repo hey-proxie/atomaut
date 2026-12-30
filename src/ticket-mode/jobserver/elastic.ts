@@ -71,6 +71,9 @@ export function shareNow(state: ShareState): ShareNow {
 /** The most jobs a lease can use, by its `elastic` record. PURE. */
 const mostOf = ({ elastic }: ElasticLease): number => elastic.most ?? Infinity;
 
+/** The most of a pool that `lease` takes: one with cores on loan takes what is booked to it, since it does not use more (HEY-616). PURE. */
+const takenOf = (lease: ElasticLease): number => (lease.lent === undefined ? mostOf(lease) : lease.jobs);
+
 /** {@link shareNow} of `state` before its bounds. PURE. */
 function unbounded(state: ShareState): ShareNow {
   const { sample, state: pressure } = state.look;
@@ -133,10 +136,10 @@ const isKeptWhole = (lease: ElasticLease, { lease: asking, isShortOfMemory }: Sh
 
 /** `pool` cores shared among `leases`, oldest first, each to the most it can use. PURE. */
 function evenParts(leases: readonly ElasticLease[], pool: number): ReadonlyMap<string, number> {
-  const smallestFirst = leases.toSorted((a, b) => mostOf(a) - mostOf(b));
+  const smallestFirst = leases.toSorted((a, b) => takenOf(a) - takenOf(b));
   let left = pool;
   return new Map(smallestFirst.map((each, index) => {
-    const part = Math.min(mostOf(each), Math.ceil(left / (smallestFirst.length - index)));
+    const part = Math.min(takenOf(each), Math.ceil(left / (smallestFirst.length - index)));
     left -= part;
     return [each.id, part];
   }));
