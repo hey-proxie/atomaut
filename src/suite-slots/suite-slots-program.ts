@@ -7,14 +7,6 @@
  * process per test file, up to the available parallelism less one) and `pnpm run verify` runs two long steps side by side, so the number of suites at a moment was the number of
  * engineers that happened to be verifying. This is the one place that says how many may.
  *
- * **A SLOT IS A LOCK FILE THE KERNEL HOLDS, AND IT ONLY RECORDS A SUITE THAT RUNS (HEY-552).** `flock(1)` takes an advisory lock on `slot-<n>.lock` and it is kept for as long as the command that
- * inherited it lives. A holder that is killed, however it is killed, releases it with no clean-up: that is why this is a lock and not a counter file, which a SIGKILL would leave
- * at "held" forever. Nothing here writes a number that has to be put back. There is no highest number: whether a suite may start is its LEASE's to say (`parked-lease.ts`), and a suite that may takes the lowest slot
- * that is free.
- *
- * **THE LOCK TRAVELS WITH THE COMMAND AND NOT WITH THIS PROCESS.** The command is `exec`ed by a shell that took the lock on its own fd (`HOLDER_SCRIPT`), so the process holding the lock IS
- * the suite, a signal this module forwards reaches the suite, and killing this wrapper's parent does not free a slot a suite is still using.
- *
  * **A WAITING SUITE WAITS, AND SAYS SO (#51: a queued run that prints nothing reads as a hang).** It waits before it takes a slot, on the board's socket, starting no program at each look (HEY-506). It prints why and
  * which suites run at once, and then every `WAIT_REPORT_MS`. Suites are served in the order they asked.
  *
@@ -23,9 +15,6 @@
  * its slot: when, the waiter's pid and cwd, how long it waited, the slot, the label. A file and not the journal: `systemd-cat` exists, but the record has to be isolated per slot
  * directory (a test, `SLOT_DIR_ENV`), readable by whoever reads the locks beside it, and not rotated away. A run that never waited writes nothing, and a waiter that is killed while waiting writes
  * nothing either (the line is written on acquire), which is a gap and not a claim that nobody waited.
- *
- * **EVERY SUITE RUNS AT `nice -n 15 ionice -c 3` (chairman, 2026-10-04T21:40Z)**, so the gate, the listener and the seats always win the CPU and the disk. Both values are named below and
- * nothing else in either repository spells them.
  *
  * **A MISSING TOOL IS A REFUSAL, NEVER A SILENT RUN WITHOUT THE LIMIT.** If `flock`, `nice` or `ionice` is not on PATH, nothing runs and the message names it: a limit that quietly does not apply
  * is worse than no limit, because everyone believes it does.
@@ -36,11 +25,10 @@
  * other), and the full atomaut suite, `node src/suite-slots/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slots/suite-slot-hold.ts`, HEY-55).
  */
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, realpathSync } from "node:fs";
-import { constants as osConstants } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { attemptAsync } from "../lib/attempt.ts";
 import type { Attempted } from "../lib/attempt.types.ts";
@@ -50,18 +38,17 @@ import { IDLE_MS } from "./idle-holder.ts";
 import { startLeased } from "./leased-start.ts";
 import { admitSuite } from "./parked-lease.ts";
 import type { Admission } from "./parked-lease.types.ts";
-import { EndOnSignal } from "./suite-slot-end.ts";
-import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
-import type { StopHanding } from "./suite-slot-interrupts.types.ts";
+import { Interrupts } from "./suite-slot-interrupts.ts";
 import { isSlotLocked, labelWithTicket, recordRun, slotHeldByAncestor } from "./suite-slot-record.ts";
-import { lockFileOf, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
-import type { CloseHolderInput, Closing, ListeningRun, PreparedRun, RecordWaitOptions, RunAsIsOptions, RunSetup, RunUnderSlotOptions, SlotAttempt, SlotTools, SlotTries, SpawnedHolder, StartedHolder, TryOnceOptions, TryOutcome } from "./suite-slots.types.ts";
+import { SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
+import type { ListeningRun, PreparedRun, RecordWaitOptions, RunSetup, RunUnderSlotOptions, SlotTools, SlotTries } from "./suite-slots.types.ts";
+import { runAsked, USAGE } from "./suite-slots-program/command-line.ts";
+import { signalStatus } from "./suite-slots-program/exit-status.ts";
+import { SuiteSlotRefusal } from "./suite-slots-program/refusal.ts";
+import { runAsIs } from "./suite-slots-program/run-as-is.ts";
+import { tryOnce } from "./suite-slots-program/slot-attempt.ts";
 export { overrunMessage, type Start, WATCH_SCRIPT, watchArguments } from "./hold-ceiling.ts";
 
-/** `nice -n`: added to the caller's own niceness, so a suite is always at least this far behind the gate. */
-export const NICE_LEVEL = 15;
-/** `ionice -c`: 3 is the idle class, which gets the disk only when nobody else wants it. */
-export const IONICE_CLASS = 3;
 /** How often a waiting suite looks again. */
 export const WAIT_POLL_MS = 1000;
 /** How often a waiting suite says it is still waiting. */
@@ -77,58 +64,18 @@ export { IDLE_MS } from "./idle-holder.ts";
 export { SLOT_DIR_ENV, SLOT_ENV, slotDirectory, WAITS_LOG } from "./suite-slot-record/slot-folder.ts";
 export { describeSlot, span, waitReport } from "./suite-slot-wait-report.ts";
 
-/** `flock`'s own exit code for "the lock is held" (`--conflict-exit-code`): a command that exits it is still told apart, because `held` is read from the command having started, not from this code. */
-export const CONFLICT_EXIT = 200;
-/** What the holder script exits when the lock file cannot be opened: a refusal, and not a held slot. */
-export const REFUSED_EXIT = 201;
 /** Owner only: the directory sits in a world-writable `/tmp`, and nobody else has a reason to take or read a slot. */
 export const SLOT_DIR_MODE = 0o700;
 const LABEL_LIMIT = 120;
-const SIGNAL_EXIT_BASE = 128;
-
-/**
- * What runs in place of the command, as `sh`: open the slot's lock file on fd 9 and take `flock` on it (`flock -n 9`, so a held slot is exit 200 and nothing else happens), record who
- * holds the slot (read by a waiter), say "held" on fd 3 (the one thing that tells the parent the command started, which no exit code can), close fd 3 so the command does not inherit it,
- * and `exec` the command under `nice` and `ionice`. **THE LOCK IS ON THE OPEN FILE DESCRIPTION, WHICH THE `exec`ED COMMAND KEEPS**, so the process holding the slot IS the command: a signal
- * sent to it reaches the suite, and the slot is freed by the command's death and by nothing else. (`flock <file> <command>` forks, and the parent that a SIGTERM reaches is not the suite.)
- * Positional: lock file, since, label, flock, nice, level, ionice, class.
- */
-const HOLDER_SCRIPT = String.raw`lock="$1"; since="$2"; label="$3"; flock="$4"; nice="$5"; level="$6"; ionice="$7"; class="$8"; shift 8
-exec 9>>"$lock" || exit ${REFUSED_EXIT}
-"$flock" --nonblock --conflict-exit-code ${CONFLICT_EXIT} 9 || exit $?
-printf '%s\t%s\t%s\n' "$$" "$since" "$label" > "$lock"
-echo held >&3
-exec 3>&-
-exec "$nice" -n "$level" "$ionice" -c "$class" "$@"`;
-
-/** Refused before anything runs, and the message names what is missing: this is the error a caller prints and exits on. */
-export class SuiteSlotRefusal extends Error {}
 
 /** @param environment @returns {boolean} true on a GitHub runner (or anything else that sets `CI`): not this host, so no slot */
 const isOnRunner = (environment: Record<string, string | undefined>): boolean => Boolean(environment.CI);
-
-/** The shell's convention for a command that closed: its `code`, or 128 plus the number of the `signal` that ended it. */
-const exitStatus = (code: number | null, signal: NodeJS.Signals | null): number => (signal ? SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0) : (code ?? 1));
-
-/** The status of a command that was ended at the ceiling: its own `status`, but never 0, since one that exits 0 on the `SIGTERM` did not pass. */
-const endedStatus = (status: number): number => status || SIGNAL_EXIT_BASE + osConstants.signals.SIGTERM;
-
-/** The status of a run that was told to end by `signal`: the shell's 128 + the signal's number. */
-const signalStatus = (signal: NodeJS.Signals): number => SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0);
 
 /** @param text @returns {string} one line, cut short: what a slot's record and a waiter's message say a command is */
 export const oneLine = (text: string): string => text.replaceAll(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
 
 /** @param environment @returns {boolean} whether this process is already running in a slot, so a script that re-runs itself under one does not do it twice */
 export const isInsideSlot = (environment: Record<string, string | undefined> = process.env): boolean => environment[SLOT_ENV] !== undefined;
-
-/** The root of this repository's checkout: where the full suite's globs are relative to. */
-const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-/** The full atomaut suite, as CI's `gate` runs it: every test file, one `node --test`. */
-export const SUITE_COMMAND = Object.freeze({ command: process.execPath, args: ["--test", "src/**/*.test.ts"], cwd: TOOL_ROOT });
-
-const USAGE = "usage: node src/suite-slots/suite-slots.ts suite                     (the full atomaut suite, in a slot)\n"
-  + "       node src/suite-slots/suite-slots.ts run [--label=<text>] -- <command> [args...]   (any full run, in a slot)\n";
 
 /** @param argv @returns {Promise<number>} the exit code */
 export async function main(argv: string[]): Promise<number> {
@@ -149,12 +96,8 @@ async function statusOf(sub: string | undefined, rest: string[]): Promise<number
 }
 
 async function commandStatus(sub: string | undefined, rest: string[]): Promise<number | null> {
-  if (sub === "suite" && rest.length === 0) return await runLeased({ ...SUITE_COMMAND, label: "atomaut suite" });
-  const split = rest.indexOf("--");
-  const flags = sub === "run" && split !== -1 && rest[split + 1] !== undefined ? rest.slice(0, split) : null;
-  if (flags === null || flags.some((flag) => !flag.startsWith("--label="))) return null;
-  const label = flags.find((flag) => flag.startsWith("--label="))?.slice("--label=".length);
-  return await runLeased({ command: rest[split + 1], args: rest.slice(split + 2), label });
+  const asked = runAsked(sub, rest);
+  return asked === null ? null : await runLeased(asked);
 }
 
 /** {@link runUnderSlot} of `options`, with this command line started again under a lease first when it has none (HEY-546). */
@@ -298,30 +241,6 @@ function startSlot(tries: SlotTries, index: number, pid: number): CeilingEnd {
 }
 
 /**
- * @param run @returns {Promise<number>}
- * @param run.command the string
- * @param run.args the list of string
- * @param run.env the Record
- * @param run.cwd the string
- * @param run.output the literal or literal
- */
-export function runAsIs({ command, args, env, cwd, output }: RunAsIsOptions): Promise<number> {
-  return new Promise((settle, fail) => {
-    const child = spawn(command, args, { cwd, env, stdio: output });
-    const stopForwarding = forwardSignals(child);
-    child.on("error", (cause) => { stopForwarding(); fail(cause); });
-    child.on("close", (code, signal) => { stopForwarding(); settle(exitStatus(code, signal)); });
-  });
-}
-
-/** Send this process's signals on to `child`, until the answer is called. */
-function forwardSignals(child: ChildProcess): StopHanding {
-  const forward = (signal: NodeJS.Signals) => child.kill(signal);
-  for (const signal of SIGNALS) process.on(signal, forward);
-  return () => { for (const signal of SIGNALS) process.off(signal, forward); };
-}
-
-/**
  * Append to `slotDir`'s waits log the line that says a run waited `waited` milliseconds for slot `index`: ISO time `at`, pid, the `cwd`, and the `label` of the run. A record that cannot be written is said on `write` and the suite still runs: the limit
  * is the point, and the record is how it is read afterwards.
  */
@@ -364,61 +283,6 @@ function isExecutable(file: string): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
- * `onStart` is called once, when the command has started in the slot, and answers what is called when it has closed. A signal this process gets while the command runs ends the command and
- * everything it started (HEY-244), and the status is never 0.
- * @param options the slot tried (`index`), the `tools` (`flock`, `nice`, `ionice`), the slot directory `dir`, the command with its `args` and `label`, `since` when the wait began, the `env` and `cwd` it runs in,
- * its `output`, the `onStart` callback, the `interrupts`, where the run's words are `write`n and what `start`s the holder's shell
- * @returns how the try ended
- */
-function tryOnce(options: TryOnceOptions): Promise<TryOutcome> {
-  const { index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write, start } = options;
-  const lockFile = lockFileOf(dir, index);
-  return new Promise((settle, fail) => holdSlot({
-    lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, interrupts, write, start, settle, fail,
-  }));
-}
-
-function holdSlot(attempt: SlotAttempt): void {
-  const { child, started } = spawnHolder(attempt);
-  const ending = new EndOnSignal(child, attempt.write);
-  const stopListening = attempt.interrupts.during((signal) => ending.end(signal));
-  child.on("error", (cause) => {
-    stopListening();
-    attempt.fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`));
-  });
-  child.on("close", (code, signal) => closeHolder({ attempt, started, ending, stopListening, code, signal }));
-}
-
-function spawnHolder({ lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, start }: SlotAttempt): SpawnedHolder {
-  const started: StartedHolder = {};
-  const child = start("/bin/sh", ["-c", HOLDER_SCRIPT, "suite-slot",
-    lockFile, String(since), label, tools.flock, tools.nice, String(NICE_LEVEL), tools.ionice, String(IONICE_CLASS), command, ...args],
-  { cwd, env: { ...env, [SLOT_ENV]: String(index) }, stdio: [output, output, output, "pipe"] });
-  child.stdio[3]?.on("data", () => {
-    if (started.close !== undefined) return;
-    started.close = onStart(child.pid as number);
-  });
-  return { child, started };
-}
-
-function closeHolder({ attempt, started, ending, stopListening, code, signal }: CloseHolderInput): void {
-  stopListening();
-  const status = exitStatus(code, signal);
-  const signalled = ending.finish();
-  const overran = started.close?.() ?? false;
-  if (started.close !== undefined) return attempt.settle({ held: true, status: closedStatus({ status, signalled, overran }) });
-  if (signalled !== null || code === CONFLICT_EXIT) return attempt.settle({ held: false });
-  return attempt.fail(new SuiteSlotRefusal(`suite-slots: taking the slot ended with ${signal ?? code} before the command started (lock ${attempt.lockFile}), so nothing ran and no slot was taken`));
-}
-
-/** The status of the run of a command that `closing` says closed (its `status`, `signalled` and `overran`): never 0 for one that a signal or the ceiling ended. */
-function closedStatus(closing: Closing): number {
-  if (closing.signalled !== null) return closing.status || signalStatus(closing.signalled);
-  return closing.overran ? endedStatus(closing.status) : closing.status;
 }
 
 /**

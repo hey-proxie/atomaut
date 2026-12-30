@@ -2,7 +2,8 @@ import { settleStamp, treeOfWorkingCopy } from "../src/lib/test-runs/check-stamp
 import type { CheckedRun } from "../src/lib/test-runs/check-stamp.types.ts";
 import { startLeased } from "../src/suite-slots/leased-start.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
-import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots-program.ts";
+import { isInsideSlot, runUnderSlot, slotDirectory } from "../src/suite-slots/suite-slots-program.ts";
+import { SuiteSlotRefusal } from "../src/suite-slots/suite-slots-program/refusal.ts";
 import type { ChecksInput, ExecuteBy,RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
 import { needsSlot, parseArguments } from "./check-changed/arguments.ts";
 import type { PlanOptions } from "./check-changed/arguments.types.ts";
