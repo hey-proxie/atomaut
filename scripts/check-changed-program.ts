@@ -10,8 +10,9 @@ import { describePlan } from "./check-changed/describe-plan.ts";
 import { planInChild } from "./check-changed/plan-child.ts";
 import { executePlan, testFilesRun } from "./check-changed/stages.ts";
 import type { CheckPlan } from "./check-plan.types.ts";
-import { describeRun,failedStages, recordRun } from "./check-stages.ts";
 import type { StagedRun } from "./check-stages.types.ts";
+import { describeRun, failedStages } from "./check-stages/outcome.ts";
+import { recordRun } from "./check-stages/run-record.ts";
 import { publishCaches, seedCaches } from "./warm-caches.ts";
 
 /** Run `check:changed` with `argv` in the checkout at `root`: inside one of the host's suite slots when {@link needsSlot} says one is needed, and as it is otherwise. `acts` stand for the real ones in a test. */
