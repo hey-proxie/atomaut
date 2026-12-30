@@ -7,12 +7,12 @@ import { budgetSamples } from "../board-figures/budget-figures.ts";
 import { cpuLimits } from "../cpu-limits/limits.ts";
 import type { HostSample, ScopeSample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { BREAK_CHECK_LEASE } from "./booking/lease-parts.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk, World } from "./desk.test.support.types.ts";
 import type { GivenShare } from "./desk-loans.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
-import { BREAK_CHECK_LEASE } from "./lease-parts.ts";
-import { lentLines, lentLineWords } from "./loans.ts";
+import { lentLines, lentLineWords } from "./resizing/loans.ts";
 
 const LOOK_MS = 5000;
 /** The looks of a whole window, the first included. */

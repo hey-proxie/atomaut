@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { statSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { connectJobserver,JobserverUnreachable } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
-import { UNSEEN_PID } from "./sandbox-pid.ts";
 import { serveJobserver } from "./socket.ts";
+import { connectJobserver,JobserverUnreachable } from "./socket/client.ts";
+import { UNSEEN_PID } from "./socket/sandbox-pid.ts";
 import { leaseOf, raw, served } from "./socket/served-desk.test.support.ts";
 
 test("HEY-143: the socket is the owner's alone, and answers the four ops", async () => {

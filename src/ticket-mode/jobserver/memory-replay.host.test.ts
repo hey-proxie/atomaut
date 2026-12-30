@@ -21,10 +21,10 @@ import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
-import { connectJobserver } from "./client.ts";
 import type { Ending, ReadingOn, Seen, Stand, Stopper, Test } from "./memory-replay.host.types.ts";
 import { Jobserver } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
+import { connectJobserver } from "./socket/client.ts";
 
 const PARENT_SLICE = "agent-org-hosttest.slice";
 const BOARD_URL = "http://127.0.0.1:4747/";

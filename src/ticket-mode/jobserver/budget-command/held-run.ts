@@ -6,11 +6,11 @@
  */
 import { reasonOfWait } from "../../../suite-slots/suite-slot-wait-report.ts";
 import { cappedCommandOf, reviewCapOf } from "../../review-cap/capped-command.ts";
+import { bookedCoresWords } from "../booking/learnt-cores.ts";
 import type { Shared, SuiteWaitNoted } from "../budget-command.types.ts";
-import { shareOf } from "../budget-share.ts";
-import type { Refused } from "../budget-share.types.ts";
 import type { Ask, CommandDependencies, Share } from "../index.types.ts";
-import { bookedCoresWords } from "../learnt-cores.ts";
+import { shareOf } from "../share/budget-share.ts";
+import type { Refused } from "../share/budget-share.types.ts";
 import { runCommand } from "./command-start.ts";
 import { namedWait } from "./lease-ask.ts";
 import { refused } from "./replies.ts";

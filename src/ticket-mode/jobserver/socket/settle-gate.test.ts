@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectJobserver } from "../client.ts";
 import { closedAfter, madeUpDesk, socketPath } from "../desk.test.support.ts";
 import { serveJobserver } from "../socket.ts";
+import { connectJobserver } from "./client.ts";
 
 test("HEY-339: an ask without --wait in the settling time is answered once it passes, and a hold is answered at once", async () => {
   const path = socketPath();

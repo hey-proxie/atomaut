@@ -21,7 +21,7 @@ import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { assertServiceManagerAllowed, SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { liveDependencies } from "../jobserver/budget-host.ts";
-import { verbatimArguments } from "../jobserver/command-cap.ts";
+import { verbatimArguments } from "../jobserver/leased-command/command-cap.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { unitArguments } from "./command/starting.ts";
 import { KILLED } from "./end-others.ts";

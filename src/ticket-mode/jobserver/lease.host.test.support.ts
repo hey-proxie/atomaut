@@ -13,12 +13,12 @@ import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import { isUnitLoaded, liveScopeSeams } from "../run-scope/live.ts";
-import { connectJobserver } from "./client.ts";
 import { socketStateDirectory } from "./desk.test.support.ts";
 import type { JobserverClient } from "./index.types.ts";
 import type { BusyScope, IsMet, Rig, RigNames, ScopeOfRun } from "./lease.host.types.ts";
 import { Jobserver } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
+import { connectJobserver } from "./socket/client.ts";
 
 const MIN_CPUS = 8;
 const WITHIN_MS = 30_000;

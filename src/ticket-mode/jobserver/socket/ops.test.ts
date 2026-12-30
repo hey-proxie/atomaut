@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectJobserver,JobserverUnreachable } from "../client.ts";
 import { asked, closedAfter, UNIT_A, until } from "../desk.test.support.ts";
+import { connectJobserver,JobserverUnreachable } from "./client.ts";
 import { leaseOf, served, servedSandboxed } from "./served-desk.test.support.ts";
 
 test("HEY-560: the budget answer says what each lease booked and uses, and has no leases when there are none", async () => {

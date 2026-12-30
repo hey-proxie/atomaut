@@ -7,11 +7,11 @@
  * A SUITE'S ASK (HEY-552, `suite-asks.ts`) takes its least cores on a host under no pressure, the first asked first. A lease not asked for as a suite's is parked and booked again as one (`suite`).
  */
 import type { Pending, Reply, SuiteCall, Waiter } from "../desk.types.ts";
-import { wantedNow } from "../desk-sizing.ts";
-import { answered, isStartingAtOnce, RunningSuites } from "../desk-suites.ts";
 import type { Lease } from "../index.types.ts";
-import { isParked, resumingWaiter } from "../parking.ts";
-import { askedSince, besideWaiter, leaseLeast, suiteWaiter } from "../suite-asks.ts";
+import { isParked, resumingWaiter } from "../waiting/parking.ts";
+import { askedSince, besideWaiter, leaseLeast, suiteWaiter } from "../waiting/suite-asks.ts";
+import { wantedNow } from "./desk-sizing.ts";
+import { answered, isStartingAtOnce, RunningSuites } from "./desk-suites.ts";
 import type { ParkedParts } from "./parked.types.ts";
 import { NEXT_LOOK } from "./queue.ts";
 

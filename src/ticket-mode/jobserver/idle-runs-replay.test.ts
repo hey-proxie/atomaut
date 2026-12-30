@@ -11,12 +11,12 @@ import { admit } from "../host-pressure/admission.ts";
 import type { Peak } from "../host-pressure/resource-use/peaks.types.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { floorOf } from "./booking/floor.ts";
+import { freeTokens } from "./booking/ledger.ts";
+import { runCores } from "./booking/run-cores.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { Desk } from "./desk.ts";
-import { floorOf } from "./floor.ts";
 import type { Ask, Ledger } from "./index.types.ts";
-import { freeTokens } from "./ledger.ts";
-import { runCores } from "./run-cores.ts";
 
 const AGENTS = { cores: 16, leasedJobs: 8, runsSampled: [[5, 0.6], [6, 0.4]], coresPerRun: 0.16 } as const;
 

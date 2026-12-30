@@ -5,8 +5,8 @@
  */
 import { SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
-import { shareVerb } from "../ticket-mode/jobserver/budget-share-verb.ts";
 import type { CommandDependencies, ShareTold } from "../ticket-mode/jobserver/index.types.ts";
+import { shareVerb } from "../ticket-mode/jobserver/share/budget-share-verb.ts";
 import type { AskShare, CopyKind, CopyPart, Cover, Freed, Held, HeldCoresSetup } from "./held-cores.types.ts";
 import { copyShare, heldJobs, shareOfQuota } from "./share.ts";
 

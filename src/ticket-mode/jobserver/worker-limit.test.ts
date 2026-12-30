@@ -4,14 +4,14 @@ import { test } from "node:test";
 
 import { commandKey, withPeak } from "../host-pressure/resource-use/peaks.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import { isTakingLearntTotal, nextAllowed } from "./booking.ts";
+import { isTakingLearntTotal, nextAllowed } from "./booking/booking.ts";
+import { freeMemory, owingNoneTo } from "./booking/ledger.ts";
+import { isSizedByWorkers } from "./booking/worker-memory.ts";
 import { shortOfMemory } from "./budget.ts";
-import { oneThatDoesNotFit } from "./desk-whole.ts";
+import { oneThatDoesNotFit } from "./desk/desk-whole.ts";
 import type { Lease } from "./index.types.ts";
-import { freeMemory, owingNoneTo } from "./ledger.ts";
-import { returnKept } from "./memory-return.ts";
-import { wideSized } from "./wide.ts";
-import { isSizedByWorkers } from "./worker-memory.ts";
+import { returnKept } from "./resizing/memory-return.ts";
+import { wideSized } from "./resizing/wide.ts";
 
 const PEAKS = withPeak({}, commandKey("sw"), { memoryBytes: 3 * GB, cores: 1, at: 0, jobs: 1 });
 

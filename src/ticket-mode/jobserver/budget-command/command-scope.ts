@@ -4,8 +4,8 @@ import { RUN_SCOPE } from "../../host-memory/reading.ts";
 import { unitNameOfCgroup } from "../../run-scope/commands-limit.ts";
 import { RUN_UNIT_ENV } from "../../run-scope/scope.ts";
 import type { Scope } from "../budget-command.types.ts";
-import { capArguments, capOf, verbatimArguments } from "../command-cap.ts";
 import type { CommandDependencies } from "../index.types.ts";
+import { capArguments, capOf, verbatimArguments } from "../leased-command/command-cap.ts";
 
 /**
  * The unit of the run `dependencies` is in, or null for none. A pane `openCappedPane` opened names it in `env`, and an empty name means no run. A reviewer's pane names none, so its `cgroup` is asked.

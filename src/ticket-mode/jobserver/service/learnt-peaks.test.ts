@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { loadPeaks } from "../../host-pressure/resource-use/peaks.ts";
-import { connectJobserver } from "../client.ts";
 import { closedAfter,UNIT_A } from "../desk.test.support.ts";
 import { jobserverSocket } from "../socket.ts";
+import { connectJobserver } from "../socket/client.ts";
 import { made } from "./made-host.test.support.ts";
 
 /** What a second run of a command is given on a host of `cores`, after a first run of it, under another name, peaked at 5 GB. */

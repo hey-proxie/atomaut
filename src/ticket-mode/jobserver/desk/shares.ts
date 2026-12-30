@@ -8,20 +8,20 @@
  *
  * AN ELASTIC LEASE THAT NAMED A LEAST GIVES CORES BACK to a round that waits for CPU and to an ask that has waited a minute (HEY-526, `called-back.ts`).
  */
-import { givingBackOf } from "../called-back.ts";
-import type { GivingBack } from "../called-back.types.ts";
-import { isFoundAlive } from "../desk-lapsed.ts";
-import { madeAgain } from "../desk-leases.ts";
-import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "../elastic.ts";
-import type { ElasticLease, ShareNow } from "../elastic.types.ts";
-import { shortReason } from "../floor.ts";
-import { byWhoTheyGiveTo, isKeptFromGrowing, withoutGrowth } from "../gives-way.ts";
+import { shortReason } from "../booking/floor.ts";
+import { isWide, loanReturned } from "../booking/ledger.ts";
 import type { Lease, ShareAnswer, ShareAsk, SmallLease } from "../index.types.ts";
-import { isWide, loanReturned } from "../ledger.ts";
-import { lentAgain } from "../loans.ts";
-import { capFigure, restartedWhenGrown, returnKept } from "../memory-return.ts";
-import { parkedShare } from "../parking.ts";
-import { isAnyShort, resizable, wideResized } from "../wide.ts";
+import { givingBackOf } from "../resizing/called-back.ts";
+import type { GivingBack } from "../resizing/called-back.types.ts";
+import { CALM_BEFORE_GROWTH_MS, isElastic, resizedTo, shareNow, smallLeases, withMost } from "../resizing/elastic.ts";
+import type { ElasticLease, ShareNow } from "../resizing/elastic.types.ts";
+import { lentAgain } from "../resizing/loans.ts";
+import { capFigure, restartedWhenGrown, returnKept } from "../resizing/memory-return.ts";
+import { isAnyShort, resizable, wideResized } from "../resizing/wide.ts";
+import { byWhoTheyGiveTo, isKeptFromGrowing, withoutGrowth } from "../waiting/gives-way.ts";
+import { parkedShare } from "../waiting/parking.ts";
+import { isFoundAlive } from "./desk-lapsed.ts";
+import { madeAgain } from "./desk-leases.ts";
 import { Owed } from "./owed.ts";
 import type { SharesParts } from "./shares.types.ts";
 

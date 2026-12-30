@@ -6,9 +6,9 @@ import { test } from "node:test";
 
 import { memoryLines } from "../../install/service/service-memory.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { UNSCOPED_OOM_SCORE } from "../jobserver/command-cap.ts";
 import { asked, madeUpDesk, UNIT_A } from "../jobserver/desk.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
+import { UNSCOPED_OOM_SCORE } from "../jobserver/leased-command/command-cap.ts";
 import { capScopeArguments, PANE_OOM_SCORE } from "../run-scope/scope.ts";
 import { liveCapSeams, reviewCapBytes, ReviewCaps } from "./review-cap.ts";
 import type { CapLook } from "./review-cap.types.ts";

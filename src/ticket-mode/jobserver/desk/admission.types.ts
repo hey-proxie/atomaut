@@ -1,5 +1,5 @@
 import type { DeskSeams } from "../desk.types.ts";
-import type { Parking } from "../parking.ts";
+import type { Parking } from "../waiting/parking.ts";
 import type { LeaseBook } from "./lease-book.ts";
 import type { Queue } from "./queue.ts";
 

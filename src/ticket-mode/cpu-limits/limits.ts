@@ -5,18 +5,18 @@
  * A SCOPE'S LIMIT IS ITS SHARE AND AN EQUAL PART OF WHAT IS FREE. A leased command's share is its lease's jobs. A run's own scope, where a bare command runs, has one core, or the jobs of that run's leases that have
  * no scope when that is more. Nothing is free while an ask that cores could help waits for a lease; one short of memory is not counted, since holding the others to their share gives it nothing. A lease keeps its cores while its command is quiet.
  *
- * A LEASE THAT LENT CORES KEEPS THEM IN ITS LIMIT while nobody else is booked them (HEY-616, `jobserver/loans.ts`): they are part of its share. Once some are, it is held to what is left and gets no part of what is free.
+ * A LEASE THAT LENT CORES KEEPS THEM IN ITS LIMIT while nobody else is booked them (HEY-616, `jobserver/resizing/loans.ts`): they are part of its share. Once some are, it is held to what is left and gets no part of what is free.
  *
  * A WIDE LEASE'S SCOPE GETS NO ANSWER FOR ITS FIRST {@link WIDE_START_MS} (HEY-528), so it keeps the quota of a core a worker that it started with while its runner sizes its pool.
  *
  * A COMMAND'S SCOPE WITH NO LEASE GETS NO ANSWER, so its limit stays as it is: after a restart the holders need a few seconds to come back (ADR 0030).
  */
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
+import { isWide } from "../jobserver/booking/ledger.ts";
+import { runCores, unscopedJobs } from "../jobserver/booking/run-cores.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
-import { isWide } from "../jobserver/ledger.ts";
-import { freeLoans } from "../jobserver/loans.ts";
-import { runCores, unscopedJobs } from "../jobserver/run-cores.ts";
-import { WIDE_START_MS } from "../jobserver/wide.ts";
+import { freeLoans } from "../jobserver/resizing/loans.ts";
+import { WIDE_START_MS } from "../jobserver/resizing/wide.ts";
 import type { LimitsLook, ScopeLimit, SharedHost, SharedScope } from "./limits.types.ts";
 
 /** A run's own scope is named after its unit and the time it was made; a command's has `-cmd-` in it. */

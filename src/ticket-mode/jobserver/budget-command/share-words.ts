@@ -3,8 +3,8 @@
 import { gigabytes } from "../budget.ts";
 import { JOBS_ENV } from "../budget-arguments.ts";
 import type { Capping, Told } from "../budget-command.types.ts";
-import { capOf } from "../command-cap.ts";
 import type { Ask, Share } from "../index.types.ts";
+import { capOf } from "../leased-command/command-cap.ts";
 
 /** A share that no cap is said for, as one `acquire` takes. */
 const UNCAPPED: Capping = { isCapped: false };

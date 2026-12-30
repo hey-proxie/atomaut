@@ -7,8 +7,8 @@ import { hostSample, scopeSample } from "../../host-pressure/samples.test.suppor
 import { command,GB } from "../budget-command.test.support.ts";
 import { main } from "../budget-command.ts";
 import type { CouldHoldLease, JobsAnswer } from "../budget-command.types.ts";
-import { NOT_ANSWERING } from "../budget-share.ts";
 import { asked,UNIT_A } from "../desk.test.support.ts";
+import { NOT_ANSWERING } from "../share/budget-share.ts";
 import { calmDown, onBusyHost, withFourFree } from "./budget-hosts.test.support.ts";
 
 test("HEY-143: budget prints jobs, memory and state, then why", async () => {

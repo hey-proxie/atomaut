@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { signalProcess } from "../host-pressure/host-readings/run-processes.ts";
 import type { SliceDirectory } from "../host-pressure/host-readings/run-processes.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
-import { innermostPid, readOr } from "../jobserver/sandbox-pid.ts";
+import { innermostPid, readOr } from "../jobserver/socket/sandbox-pid.ts";
 import type { CutOffSeams } from "./cut-off-sandboxes.types.ts";
 
 /** What the unit of a review starts with. */

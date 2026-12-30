@@ -111,7 +111,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/messaging/asks/ask-ceo-program.ts": "pnpmCliInvocation returns process.execPath, a PATH file named pnpm, or corepack, and throws otherwise; never git",
   "src/prompt-session/reviewer-repoint/tree-dependencies.ts": "the one spawn is what `pnpmCliInvocation` answers: process.execPath, a PATH file named pnpm, or corepack, and it throws otherwise; never git",
   "src/ticket-mode/capture-command/real-dependencies.ts": "`spawn`'s command is always process.execPath (node), running this checkout's own src/bin.ts with ticket:serve or ticket:ui; never git",
-  "src/ticket-mode/jobserver/interrupted-command.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",
+  "src/ticket-mode/jobserver/leased-command/interrupted-command.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",
   "src/ticket-mode/pair-command.ts":"the command is the bun binary findBun returns: bunHomePath, or a PATH entry joined with bun",
   "src/ticket-mode/pool/pool-herdr.ts": "herdrServerCommand returns only the literals herdr or systemd-run, and the other execFile is the literal herdr",
   "src/ticket-mode/ticket-process/machine.ts": "`run`'s program is typed as the literals systemctl and systemd-run; never git",

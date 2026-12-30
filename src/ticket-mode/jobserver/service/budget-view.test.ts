@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectJobserver } from "../client.ts";
 import { closedAfter,UNIT_A } from "../desk.test.support.ts";
 import { jobserverSocket } from "../socket.ts";
+import { connectJobserver } from "../socket/client.ts";
 import { made } from "./made-host.test.support.ts";
 
 test("HEY-143: the view names the leases without their process or scope", async () => {
