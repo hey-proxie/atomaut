@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -42,8 +43,11 @@ function test(name: string, run: AwaitedWork): void {
 }
 const HANGS = new Promise<never>(() => {});
 
+/** A read limit no case reaches: a case that wants a read cut off gives a short one, and every other case ends its reads itself. */
+const NO_CUT_OFF_MS = 60_000;
+
 /**
- * A pool over a tracker whose `blockers` is `read`, with `keys` queued and `max` slots, a clock the test moves, and a read timeout of 30 ms. `known` keys start with their blockers and plan read at the start.
+ * A pool over a tracker whose `blockers` is `read`, with `keys` queued and `max` slots, and a clock the test moves. `known` keys start with their blockers and plan read at the start.
  * @param keys the ticket keys queued, in order
  * @param read answers the blockers of the keys asked about
  * @param given the pool's options, each one optional
@@ -51,8 +55,9 @@ const HANGS = new Promise<never>(() => {});
  * @param given.known the keys whose blockers are already read when the pool starts
  * @param given.plan whether a ticket's plan is downloaded before it starts
  * @param given.download downloads a ticket's plan, when the case gives one
+ * @param given.readMs how long a read may take before it is cut off
  */
-function world(keys: readonly string[], read: BlockerRead, { max = 5, known = [], plan = false, download }: WorldOptions = {}) {
+function world(keys: readonly string[], read: BlockerRead, { max = 5, known = [], plan = false, download, readMs = NO_CUT_OFF_MS }: WorldOptions = {}) {
   const root = temporaryDirectory("ticket-start-reads-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets: plan ? { plan: String.raw`-plan-[^/]*\.md$` } : {} });
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
@@ -64,7 +69,7 @@ function world(keys: readonly string[], read: BlockerRead, { max = 5, known = []
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const herdr = fakeHerdr(new Map());
   const pool = createKnownPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
-    transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs: 30, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
+    transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   made.push(pool);
   const entry = (key: string) => present(queue.entries.find((each) => each.ticket.key === key), "the queue entry of the ticket");
   const started = () => queue.entries.filter((each) => each.phase !== "queued").map((each) => each.ticket.key);
@@ -94,16 +99,19 @@ function recordStderr(written: string[]): StderrRestore {
 }
 
 test("a hung blockers() read does not delay the start of a ticket whose blockers are known", async () => {
-  const run = world(["NBF-1", "NBF-2"], () => HANGS, { known: ["NBF-1"] });
+  const answer: PromiseWithResolvers<Awaited<ReturnType<BlockerRead>>> = Promise.withResolvers();
+  const run = world(["NBF-1", "NBF-2"], () => answer.promise, { known: ["NBF-1"] });
   await run.pool.tick();
   assert.deepEqual(run.started(), ["NBF-1"], "NBF-1 started in the pass, though the tracker never answered about NBF-2");
   assert.deepEqual(run.asked, [["NBF-2"]], "and only NBF-2 was asked about");
   assert.equal(run.entry("NBF-2").phase, "queued");
-  assert.deepEqual(run.pool.figures().fill.held, [{ key: "NBF-2", reason: "blockers unread: not read yet" }], "held, and the board says for what");
+  const { held } = run.pool.figures().fill;
+  answer.resolve(new Map());
+  assert.deepEqual(held, [{ key: "NBF-2", reason: "blockers unread: not read yet" }], "held, and the board says for what");
 });
 
 test("a read that never answers is cut off at its timeout, and holds only the ticket it was for, with the reason and when it is asked again", async () => {
-  const run = world(["NBF-1", "NBF-2"], () => HANGS, { known: ["NBF-1"] });
+  const run = world(["NBF-1", "NBF-2"], () => HANGS, { known: ["NBF-1"], readMs: 30 });
   const written = await logged(async () => {
     await run.pool.tick();
     await run.pool.startReadsSettled();
@@ -184,15 +192,15 @@ test("a pass that starts nothing says why, once, and a run it started is in the 
 });
 
 test("a plan download that hangs holds its own ticket, and a ticket whose plan is read starts", async () => {
-  const run = world(["NBF-1", "NBF-2"], async (keys) => new Map(keys.map((key) => [key, []])), { plan: true, known: ["NBF-1", "NBF-2"],
+  const run = world(["NBF-1", "NBF-2"], async (keys) => new Map(keys.map((key) => [key, []])), { plan: true, known: ["NBF-1", "NBF-2"], readMs: 1000,
     download: (ticket) => (ticket.key === "NBF-1" ? HANGS : Promise.resolve([])) });
   await run.pool.tick();
   assert.deepEqual(run.started(), [], "neither plan is read yet: both are held in the pass that asks");
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  while (run.entry("NBF-2").paths === undefined && run.entry("NBF-1").pathsFailure === undefined) await nextTurn();
   assert.deepEqual([run.entry("NBF-2").paths, run.entry("NBF-1").paths], [[], undefined], "NBF-2's plan is recorded as it ends, before NBF-1's is cut off");
   await logged(async () => { await run.pool.startReadsSettled(); });
   assert.deepEqual(run.started(), ["NBF-2"], "NBF-2's plan was read and it started; NBF-1's was cut off and it did not");
-  assert.match(run.entry("NBF-1").pathsFailure ?? "", /did not finish within 0\.03s/);
+  assert.match(run.entry("NBF-1").pathsFailure ?? "", /did not finish within 1s/);
   assert.equal(run.entry("NBF-1").pathsRetryAt, START + READ_RETRY_MS);
-  assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", /^Waits: its plan could not be downloaded \(.*did not finish within 0\.03s\); the board asks again at 22:05Z$/);
+  assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", /^Waits: its plan could not be downloaded \(.*did not finish within 1s\); the board asks again at 22:05Z$/);
 });
