@@ -1,6 +1,7 @@
 import type { Outcome } from "../ledger/record.types.ts";
 import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "../ledger/record-program.ts";
-import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "../sources/requests.ts";
+import { NEEDS_CHAIRMAN, requestEvent } from "../sources/requests.ts";
+import { requestKey } from "../sources/requests/request-key.ts";
 import type { AcceptedMessage, BriefCheck, CorrectionRequest, CorrectMainDependencies, CorrectorDependencies, PlanBuilder, PlannedCorrection, Said, VerbInput } from "./correct.types.ts";
 
 /**

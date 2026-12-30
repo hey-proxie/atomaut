@@ -11,7 +11,8 @@ import { PROVENANCE } from "../answers.ts";
 import type { RowRef } from "../answers.types.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import type { Ledger } from "../ledger/record.types.ts";
-import { latestBrief, requestEvent } from "../sources/requests.ts";
+import { requestEvent } from "../sources/requests.ts";
+import { latestBrief } from "../sources/requests/latest-brief.ts";
 import type { CorrectorOptions, FakeGithubOptions } from "./correct.types.ts";
 import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct-program.ts";
 

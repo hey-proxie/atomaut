@@ -29,7 +29,7 @@ export const DROP_REASON = Object.freeze({
 
 const OPTION_PREFIX = "ans:";
 const ACTION_PREFIX = "act:";
-/** The same shape `parseChairmanOptions` accepts for an option id (`sources/requests.ts` `OPTION_ID`); `inbound.test.mjs` pins the two together, because this module is a leaf and does not import it. */
+/** The same shape `parseChairmanOptions` accepts for an option id (`sources/requests/options-block.ts` `OPTION_ID`); `inbound.test.ts` pins the two together, because this module is a leaf and does not import it. */
 const OPTION_ID_SHAPE = /^[A-Za-z0-9_-]{1,16}$/;
 /** The fixed words a button may carry beside an option id: the closed set of the chairman's point 5 (Approve, Done, Stuck, Later, Explain more, Do it for me). */
 export const BUTTON_ACTIONS = Object.freeze(["approve", "done", "stuck", "later", "explain", "forme"]);

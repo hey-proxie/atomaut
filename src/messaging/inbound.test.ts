@@ -12,7 +12,7 @@ import type { Accepted } from "./inbound.types.ts";
 import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, press, PRIVATE_KEY_HEADER, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";
 import { asWritten, createLedger } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
-import { parseChairmanOptions } from "./sources/requests.ts";
+import { parseChairmanOptions } from "./sources/requests/options-block.ts";
 
 after(() => rmSync(scratchDirectory(), { recursive: true, force: true }));
 

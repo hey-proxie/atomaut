@@ -10,10 +10,12 @@ import type { AudiencePolicy, OutgoingText, PlanOptions } from "./audience.types
 import { MessagingConfigRefusal, parseMessagingConfig } from "./config.ts";
 import { createMessenger, DEFAULT_CONFIG, planNotification, resolveConfig } from "./core.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import { ConformanceError } from "./providers/conformance-error.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import type { OutgoingMessage, SentRecord } from "./providers/fake-provider.types.ts";
-import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
+import { runProviderConformance } from "./providers/provider-contract.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
+import { AUDIENCE } from "./providers/provider-contract/audience.ts";
 import { EVENT_KINDS } from "./watch/event.ts";
 import { HOST_SOURCES } from "./watch-program.ts";
 
