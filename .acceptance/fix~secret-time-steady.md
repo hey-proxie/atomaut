@@ -1,4 +1,4 @@
-A pattern fails `src/monitoring/secret-time.test.ts` only when each of five readings is over the limit, and a quadratic pattern still is.
+Each secret pattern takes less than 64 times as long on a line 16 times as long, and a quadratic pattern takes more.
 
 Acceptance:
 ```bash

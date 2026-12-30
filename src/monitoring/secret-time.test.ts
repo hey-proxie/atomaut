@@ -38,22 +38,18 @@ const STARTS: Readonly<Record<string, readonly Start[]>> = {
   "key-last-line": repeats("\r", "\n", " "),
 };
 
-const SHORT = 64 * 1024;
-const LONGER: readonly number[] = [128 * 1024, 256 * 1024];
-/** Four times the length takes about 4 times as long where the time is linear, and 16 where it is quadratic. */
-const MOST_TIMES = 8;
+const LENGTHS: Lengths = { short: 16 * 1024, long: 256 * 1024 };
+/**
+ * Sixteen times the length takes about 16 times as long where the time is linear, and 256 where it is quadratic. The limit is as far from the one as from the other: a CI machine that runs other tests beside this one
+ * slows it to about half its speed for a while, and its CPU time counts that.
+ */
+const MOST_TIMES = 64;
 /** The CPU clock is coarse, so a call is repeated until a sample is this long. */
 const SAMPLE_MICROSECONDS = 20_000;
 const SAMPLES = 3;
-/** A shared CI machine now and then makes one reading of a linear pattern look slow, so a pattern fails only when each of this many readings is over the limit. A quadratic one is over it every time. */
-const READINGS = 5;
 
-/** How many times as long `regex` takes on the `long` line made from `start` as on the `short` one: the first reading under {@link MOST_TIMES}, else the least of {@link READINGS}. */
-function growthOf(regex: RegExp, start: Start, { short, long }: Lengths): number {
-  let least = Infinity;
-  for (let reading = 0; reading < READINGS && least >= MOST_TIMES; reading += 1) least = Math.min(least, timeOf(regex, start, long) / timeOf(regex, start, short));
-  return least;
-}
+/** How many times as long `regex` takes on a line of `long` characters made from `start` as on one of `short`. */
+const growthOf = (regex: RegExp, start: Start, { short, long }: Lengths): number => timeOf(regex, start, long) / timeOf(regex, start, short);
 
 /** The time to find every match of `regex` in a line of `length` characters that begins with the start's `prefix` and goes on with its `repeated` text. */
 function timeOf(regex: RegExp, [prefix, repeated]: Start, length: number): number {
@@ -81,9 +77,9 @@ test("HEY-598: every pattern of the list has a repeated start here", () => {
   assert.deepEqual(inOrder(Object.keys(STARTS)), inOrder(secretPatterns().map(({ name }) => name)));
 });
 
-test("POSITIVE CONTROL: a pattern that reads the rest of the line again from every start is over the limit in every reading", () => {
-  const times = growthOf(/a+b/gm, ["", "a"], { short: 4 * 1024, long: 16 * 1024 });
-  assert.ok(times >= MOST_TIMES, `4 times the length took ${times.toFixed(1)} times as long`);
+test("POSITIVE CONTROL: a pattern that reads the rest of the line again from every start is over the limit", () => {
+  const times = growthOf(/a+b/gm, ["", "a"], { short: 1024, long: 16 * 1024 });
+  assert.ok(times >= MOST_TIMES, `16 times the length took ${times.toFixed(1)} times as long`);
 });
 
 for (const { name, regex, ignoreCase } of secretPatterns()) {
@@ -91,10 +87,8 @@ for (const { name, regex, ignoreCase } of secretPatterns()) {
     const compiled = new RegExp(regex, ignoreCase ? "gim" : "gm");
     const starts = STARTS[name] ?? [];
     for (const start of starts) {
-      for (const length of LONGER) {
-        const times = growthOf(compiled, start, { short: SHORT, long: length });
-        assert.ok(times < MOST_TIMES, `${JSON.stringify(start)}: ${length} characters took ${times.toFixed(1)} times as long as ${SHORT}`);
-      }
+      const times = growthOf(compiled, start, LENGTHS);
+      assert.ok(times < MOST_TIMES, `${JSON.stringify(start)}: ${LENGTHS.long} characters took ${times.toFixed(1)} times as long as ${LENGTHS.short}`);
     }
   });
 }
