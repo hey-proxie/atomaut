@@ -1,5 +1,4 @@
 import type { Gh } from "../worker-state/index.types.ts";
-import type { loadSeamModules } from "./worker-stop-hook.ts";
 
 /** What Claude Code writes to a `Stop` hook's stdin; only the fields read here are typed. */
 export type HookPayload = { stop_hook_active?: boolean };
@@ -25,15 +24,6 @@ export type Count = { row: string; refusals: number };
 /** What the hook is asked with: its payload, arguments, environment, and the seams to ask. */
 export type StopAsk = { payload: HookPayload; argv: string[]; env: NodeJS.ProcessEnv; seams: SeamsSource };
 
-/** The payload of a hook whose JSON is an object: the one field read, as a boolean. */
-export type PayloadAccepted = { payload: HookPayload };
-
-/** The payload of a hook that could not be read: why. */
-export type PayloadUnreadable = { unreadable: string };
-
-/** The result of reading the hook's payload. */
-export type PayloadReading = PayloadAccepted | PayloadUnreadable;
-
 /** The seams the hook is asked for, given its command-line arguments and environment. */
 export type SeamsSource = (argv: string[], environment: NodeJS.ProcessEnv) => Promise<Seams>;
 
@@ -51,21 +41,6 @@ export type RegionClaim = { repo: string; row: number };
 
 /** The result of scanning the other repositories for a pull request the row owns. */
 export type ScanResult = { owned: boolean; unread: string[] };
-
-/** The count file as read, when its text could be read. */
-export type CountFileText = { text: string };
-
-/** The count file as read, when it is absent or cannot be read: its refusals, or `null` for unreadable. */
-export type CountFileRefusals = { refusals: number | null };
-
-/** The count file as read: its text, or its refusals when the file did not give text. */
-export type CountFile = CountFileText | CountFileRefusals;
-
-/** The Region's loaded seam modules, as {@link loadSeamModules} returns them. */
-export type SeamModules = Awaited<ReturnType<typeof loadSeamModules>>;
-
-/** The code the live project declaration gives each repository. */
-export type ProjectCode = ReturnType<SeamModules["homeProjectDeclaration"]>["code"];
 
 /** What the refusal bound settles on: the stopped session `session`, the state directory `stateDir`, the row's claim `claim`, the host's answers `seams`, the count file `countPath` and the row's count word `row`. */
 export type RefusalStopBound = Readonly<{ session: string; stateDir: string; claim: ClaimedRow; seams: Seams; countPath: string; row: string; }>;

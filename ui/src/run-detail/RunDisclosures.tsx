@@ -1,5 +1,5 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { Disclosures } from "./run-detail-model.types.ts";
+import type { Disclosures } from "./run-detail-model/disclosures.types.ts";
 import type { ChangedProps, DiffLineProps, EditTextProps, LearnsLinkProps, LearnsProps, NotedProps, ProposedEditProps, RunDisclosuresProps } from "./RunDisclosures.types.ts";
 const isSayingNothing = ({ changed, learns, proposal, noted }: Disclosures): boolean => changed === null && learns.length === 0 && proposal === null && noted.length === 0;
 

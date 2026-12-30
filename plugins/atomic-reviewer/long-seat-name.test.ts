@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/agents/herdr-agents.ts";
+import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/herdr-agents/agent-start.ts";
 import { present } from "../../src/lib/present.ts";
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";

@@ -361,7 +361,8 @@ async function longRunningUnits(): Promise<string[]> {
 }
 
 async function renderedLongRunningNames(): Promise<string[]> {
-  const { LONG_RUNNING_TEMPLATES, renderedName, readUnitsDeclaration } = await import("./host/host-config.ts");
+  const { readUnitsDeclaration } = await import("./host/host-config.ts");
+  const { LONG_RUNNING_TEMPLATES, renderedName } = await import("./host-config/unit-templates.ts");
   const { prefix } = readUnitsDeclaration();
   return LONG_RUNNING_TEMPLATES.map((template) => renderedName(template, prefix));
 }

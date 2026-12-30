@@ -13,8 +13,11 @@ export type DoorLimits = Readonly<{ queryMs: number; readMs: number; waitMs: num
 /** A listening door: what it is made of, and the slots its reads take. */
 export type Door = Readonly<{ options: DoorOptions; slots: Slots }>;
 
-/** What a read is given: the request's parameters, the time it came in, and the door it came to. */
-export type ReadInput = Readonly<{ parameters: URLSearchParams; now: number; directory: string; stores: DoorStores; limits: DoorLimits }>;
+/** What a read of the stores is given: the request's parameters, the time it came in, and the stores and limits it is read with. */
+export type StoreInput = Readonly<{ parameters: URLSearchParams; now: number; stores: DoorStores; limits: DoorLimits }>;
+
+/** What a read of the door is given: that, and the folder of the door, where its floor is. */
+export type ReadInput = StoreInput & Readonly<{ directory: string }>;
 
 /** What a read answers: the status, the body as sent, and what the door's log line says of it. */
 export type ReadAnswer = Readonly<{ status: number; body: Readonly<Record<string, unknown>>; log?: ReadLog }>;

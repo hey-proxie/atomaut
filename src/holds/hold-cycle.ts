@@ -4,9 +4,9 @@
  * This module is a leaf: it makes no `gh` call and knows nothing of how a refusal is worded, so the caller reads the parties and hands them over.
  */
 
+import { isItemWait } from "../wait-condition/declared-waits.ts";
 import type { CycleParty } from "./hold-cycle.types.ts";
 import type { Wait } from "./wait-condition.ts";
-import { isItemWait } from "./wait-condition.ts";
 
 /**
  * The chain that closes the cycle, or `null` when the hold closes none. `held` is the pull request the hold is taken on, `target` the row its `--until=closed` names, and `closing`

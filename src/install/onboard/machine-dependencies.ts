@@ -7,7 +7,7 @@ import type { Interface } from "node:readline/promises";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 
-import { defaultGh } from "../../lib/versions/tool-version-agreement-program.ts";
+import { defaultGh } from "../../lib/versions/tool-version-agreement/host-commands.ts";
 import { realExec } from "../../plugins/active.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { loadEnabled } from "../../plugins/loader.ts";

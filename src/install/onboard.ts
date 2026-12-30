@@ -36,8 +36,9 @@ import { chromiumProblems, hasMissingLibraries, PLAYWRIGHT_CLI } from "./program
 import type { UpdateChannel } from "./service.ts";
 import { defaultServiceDependencies, updateChannelPath } from "./service.ts";
 import { shimTextFor, writeLauncher } from "./shell-command/launcher.ts";
-import { COMMAND_CHECK_NAME, shellContext } from "./shell-command/shell-command.ts";
 import type { ShellContext } from "./shell-command/shell-command.types.ts";
+import { shellContext } from "./shell-command/shell-command/context.ts";
+import { COMMAND_CHECK_NAME } from "./shell-command/shell-command/verdict.ts";
 import { checkCommand, fixDependenciesFor } from "./shell-command-cli-program.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";

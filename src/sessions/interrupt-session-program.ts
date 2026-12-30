@@ -10,7 +10,8 @@
  * a failure.
  */
 
-import { herdrAgentName, herdrRun, readAgents } from "../agents/herdr-agents.ts";
+import { herdrRun, readAgents } from "../agents/herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents/agent-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
 import { describeError } from "../messaging/ledger/ledger.ts";

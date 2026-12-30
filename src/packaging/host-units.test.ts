@@ -7,7 +7,7 @@ import "./host-units-project.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
+import { LONG_RUNNING_TEMPLATES } from "../host-config/unit-templates.ts";
 import { driftReport, hostUnitsNotChecked } from "../host-units/host-check-report.ts";
 import { systemdUserAvailable, unitDrift, unitState } from "../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { permissionModeDrift } from "../host-units/host-settings-drift.ts";

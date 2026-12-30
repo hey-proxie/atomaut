@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { thrownBy } from "../../lib/processes/thrown-by.ts";
-import { mergeTreeConflict } from "../../queue/queue-stalled-program.ts";
+import { mergeTreeConflict } from "../../queue/queue-stalled-program/merge-conflict.ts";
 import type { CommandFailure } from "./queue-stalled.types.ts";
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../../queue/queue-stalled.ts");

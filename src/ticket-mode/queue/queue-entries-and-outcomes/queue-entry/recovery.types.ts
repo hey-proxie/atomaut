@@ -20,9 +20,9 @@ export type Readopted = Readonly<{ at: number; from: "starting" }> | Readonly<{ 
 
 /** The fields of a queue entry for the copy of atomaut a run uses, and how a run that stopped is held, restarted and moved on. */
 export type EntryRecovery = Readonly<{
-  /** The version of atomaut the run's hooks and commands were written for, when it is known (A11-169). See {@link ToolPin}. */
+  /** The version of atomaut the run's hooks were written for, when it is known (A11-169). See {@link ToolPin}. */
   toolVersion?: string;
-  /** The version folder those hooks and commands name; the folder is kept while this run holds a workspace. */
+  /** The version folder those hooks name; the folder is kept while this run holds a workspace. */
   toolRoot?: string;
   /** The conventions plugins' installs the run's session was started with. Best effort: absent when the install record could not be read. */
   pluginCopy?: readonly PluginCopy[];

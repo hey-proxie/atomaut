@@ -1,4 +1,4 @@
-import type { DecisionUse } from "../decisions/decision-provider.ts";
+import type { DecisionUse } from "../decision-provider/decision-uses.ts";
 import type { QuestionName, TriageState } from "./triage-provider.ts";
 
 /** `drop` is still a label the route understands (it is held, the same as `digest`), but {@link triageOrder} composes only `wake` and `digest`. */

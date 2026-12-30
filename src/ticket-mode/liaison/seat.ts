@@ -17,11 +17,14 @@
  * answered, twice (the second reading is the write's own, as `startSeat`'s is), and shows no liaison that is alive.
  * @module
  */
-import { mkdirSync, readFileSync,writeFileSync } from "node:fs";
-import { dirname,join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { herdrRefusal, readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { openPaneAsync } from "../../herdr-agents/open-pane.ts";
+import { closedNoteAsync } from "../../herdr-agents/close-workspace.ts";
+import { agentStartArguments } from "../../herdr-agents/agent-start.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -33,7 +36,7 @@ import { livenessOf } from "./seat/listing.ts";
 import { LIAISON_SEAT } from "./seat/name.ts";
 import { LIAISON_ROSTER } from "./seat/roster.ts";
 import { liaisonMcpConfig, liaisonPaneEnvironment, liaisonTierOf } from "./seat/start-line.ts";
-import { readHost,wantedSeat } from "./seat-host.ts";
+import { readHost, wantedSeat } from "./seat-host.ts";
 import { seatStartFlags } from "./seat-launch.ts";
 import { continueFlags, keepStyleNote } from "./seat-memory.ts";
 

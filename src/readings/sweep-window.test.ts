@@ -47,10 +47,11 @@ const { standInTrackedListing } = await import("../specs/region-paths.ts");
 const TRACKED = readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(PROJECT, join(entry.parentPath, entry.name))).join("\n");
 standInTrackedListing(() => TRACKED);
 
-const {
-  OVERRUN_ADVICE, OVERRUN_MARKER, STALLED_MARKER, SWEEP_CI_BOX_MINUTES, SWEEP_OVERRUN_KIND, SWEEP_PR_OPEN_MINUTES,
-  readSweepWindows, reportSweepWindows, sweepFilingReason, sweepFreezeReason, sweepMinutesLeft, sweepWindowState,
-} = await import("./sweep-window.ts");
+const { OVERRUN_ADVICE, OVERRUN_MARKER, STALLED_MARKER } = await import("./sweep-window/window-state.ts");
+const { SWEEP_OVERRUN_KIND } = await import("./sweep-window.ts");
+const { readSweepWindows } = await import("./sweep-window/claimed-sweeps.ts");
+const { reportSweepWindows } = await import("./sweep-window/window-reports.ts");
+const { sweepFilingReason, sweepFreezeReason } = await import("./sweep-window/verdicts.ts");
 const { reportB4, sessionEligibilityReason } = await import("../row-claim-program.ts");
 const { createIssue } = await import("../row-file/roadmap-and-milestone-checks/filing-a-row.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
@@ -62,7 +63,6 @@ const SWEEP = 4389;
 const ASKER = 5000;
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 
-
 /**
  * Checks one sweep at `minutes` after its claim or its pull request opened.
  * @param minutes the minutes the check is made after
@@ -71,30 +71,6 @@ const sweepAtMinutes = (minutes: number) => ({ number: SWEEP, session: "worker-4
 
 /** Moved out of its test: it reads only the constants of this file. */
 const readWindows = () => readSweepWindows({ repo: TRACKER, repos: [AGENT_ORG] });
-
-/**
- * Checks one sweep at `minutes` after its claim or its pull request opened.
- * @param minutes the minutes the check is made after
- */
-const minutesLeftAt = (minutes: number) => sweepMinutesLeft({ claimedAt: NOW - 120 * MIN, prOpenedAt: NOW - minutes * MIN, now: NOW });
-
-/**
- * The state of a sweep whose pull request never opened, `minutes` after its claim.
- * @param minutes how many minutes after the claim the check is made
- */
-const unclaimedStateAt = (minutes: number) => sweepWindowState({ claimedAt: NOW - minutes * MIN, prOpenedAt: null, now: NOW });
-
-/**
- * The state of a sweep whose pull request opened 120 minutes after its claim, checked `minutes` after it opened.
- * @param minutes how many minutes after the pull request opened the check is made
- */
-const sweepStateAt = (minutes: number) => sweepWindowState({ claimedAt: NOW - 120 * MIN, prOpenedAt: NOW - minutes * MIN, now: NOW });
-
-/**
- * Checks one sweep at `minutes` after its claim or its pull request opened.
- * @param minutes the minutes the check is made after
- */
-const unopenedStateAt = (minutes: number) => sweepWindowState({ claimedAt: NOW - minutes * MIN, prOpenedAt: null, now: NOW });
 
 /**
  * Checks one sweep at `minutes` after its claim or its pull request opened.
@@ -111,36 +87,6 @@ const reportB4Text = (sweeps?: () => ReturnType<typeof readSweepWindows>) => {
   reportB4(ASKER, { write: (t: string) => { out.push(t); }, mine: () => ["atomaut:src/b.ts"], others: () => [], claimed: () => [], repo: TRACKER, ...(sweeps !== undefined && { sweeps }) });
   return out.join("");
 };
-
-test("the constants are the numbers the row fixes", () => {
-  assert.equal(SWEEP_CI_BOX_MINUTES, 60);
-  assert.equal(SWEEP_PR_OPEN_MINUTES, 15);
-});
-
-test("a sweep at 59 minutes of CI is OPEN, and 61 is OVERRUN; the box is spent only STRICTLY past 60", () => {
-  assert.equal(sweepStateAt(59), "open");
-  assert.equal(sweepStateAt(60), "open", "at exactly 60 the holder still has the box");
-  assert.equal(sweepStateAt(61), "overrun");
-});
-
-test("a sweep with no pull request at 15 minutes is STALLED, and at 14 it is still open", () => {
-  assert.equal(unclaimedStateAt(14), "open");
-  assert.equal(unclaimedStateAt(15), "stalled");
-  assert.equal(sweepWindowState({ claimedAt: NOW - 15 * MIN, prOpenedAt: NOW - 1 * MIN, now: NOW }), "open", "control: the same claim with a pull request is not stalled");
-});
-
-test("a sweep that never opens a pull request is still released: its box runs from the moment the pull request was due", () => {
-  assert.equal(unopenedStateAt(75), "stalled", "15 + 60 minutes is the last minute of the box");
-  assert.equal(unopenedStateAt(76), "overrun");
-});
-
-test("minutes left count down to the release and never read 0 while the window still holds", () => {
-  assert.equal(minutesLeftAt(0), 60);
-  assert.equal(minutesLeftAt(59), 1);
-  assert.equal(minutesLeftAt(59.5), 1, "30 seconds left rounds UP to a minute");
-  assert.equal(minutesLeftAt(61), 0);
-});
-
 
 const rowBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n\nSweep: one rename, or concurrent edits conflict\n`;
 const plainBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n`;
@@ -173,7 +119,6 @@ const claimFor = () => sessionEligibilityReason(ASKER, "worker-5000", { repo: TR
 const ledger = () => { try { return readFileSync(join(STATE_DIR, FAILURE_LEDGER_FILE), "utf8"); } catch { return ""; } };
 
 const sweepRow = listed(rowBody("atomaut:src/"));
-
 
 test("(1) a claim INSIDE a declared window is refused, naming the sweep row and the minutes left -- though the sweep's pull request touches none of the asker's files", () => {
   claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [sweepPr(30)] });
@@ -212,7 +157,6 @@ test("(1) a sweep that could not be read refuses as INCONCLUSIVE, never as clear
   assert.match(claimFor() ?? "", /INCONCLUSIVE/);
 });
 
-
 test("(2) a sweep that OVERRAN is RELEASED: the claim is no longer refused, the overrun is recorded ONCE and the holder is told to revert or split", () => {
   const { written } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(200)], prs: [sweepPr(61)] });
   assert.equal(claimFor(), null, "past the box the freeze stops refusing");
@@ -233,7 +177,6 @@ test("(2) the pure rule agrees: the same sweep refuses at 59 minutes and release
   assert.match(freezeReasonAt(59) ?? "", /1 minute left/);
   assert.equal(freezeReasonAt(61), null);
 });
-
 
 test("(3) a sweep with NO pull request 15 minutes after its claim is reported as stalled on the row, once, and its freeze still holds", () => {
   const { written } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(16)], prs: [] });
@@ -257,7 +200,6 @@ test("(3) a report that cannot be written is one stderr line and never stops the
   reportSweepWindows([sweep], { now: NOW, io: { comment: () => { throw new Error("HTTP 502"); }, report: (line: string) => { lines.push(line); } } });
   assert.match(lines.join("\n"), /could not report #4389 stalled \(HTTP 502\)/);
 });
-
 
 const sweepsAt = (minutes: number | null) => [{ number: SWEEP, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 120 * MIN, prOpenedAt: minutes === null ? null : NOW - minutes * MIN, reported: { stalled: false, overrun: false } }];
 

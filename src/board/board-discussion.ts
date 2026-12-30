@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 
-import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
+import { decisionSwitchesPath, readSwitches } from "../decision-provider/project-files.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { rows } from "../plugins/rows.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
