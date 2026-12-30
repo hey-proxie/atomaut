@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
+import type { LoadResult } from "./activation/loader.types.ts";
 import { attentionOf } from "./attention.ts";
 import type { ClaudePlugin, ClaudePlugins } from "./attention.types.ts";
 import { pluginHealth } from "./health.ts";
 import type { PluginHealth } from "./health.types.ts";
-import type { LoadResult } from "./loader.types.ts";
 import type { PluginCheck } from "./manifest/doctor.types.ts";
 import { defaultCatalog } from "./registry.ts";
 

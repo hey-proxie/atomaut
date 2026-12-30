@@ -12,9 +12,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { RUN_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
-import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import type { JobserverClient } from "../ticket-mode/jobserver/index.types.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
+import { connectJobserver } from "../ticket-mode/jobserver/socket/client.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { Admission, AdmissionRequest, Asking, Release, SuiteCallOf } from "./parked-lease.types.ts";
 import { hasHolderBelow, isThere } from "./suite-slot-record.ts";

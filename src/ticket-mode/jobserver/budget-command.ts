@@ -11,7 +11,7 @@ import { run } from "./budget-command/run-verb.ts";
 import { show } from "./budget-command/show.ts";
 import { liveDependencies } from "./budget-host.ts";
 import type { CommandDependencies } from "./index.types.ts";
-import { watchOutput } from "./output-loss.ts";
+import { watchOutput } from "./leased-command/output-loss.ts";
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
 

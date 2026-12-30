@@ -7,12 +7,12 @@
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldByService, serviceTokens, unleasedServices } from "../host-pressure/resource-use/services.ts";
+import { usedCoresOf, usedOf } from "../jobserver/booking/lease-memory.ts";
+import { freeMemory, freeTokens } from "../jobserver/booking/ledger.ts";
+import { runCores } from "../jobserver/booking/run-cores.ts";
 import { isShortOfMemoryWords } from "../jobserver/budget.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
-import { usedCoresOf, usedOf } from "../jobserver/lease-memory.ts";
-import { freeMemory, freeTokens } from "../jobserver/ledger.ts";
-import { runCores } from "../jobserver/run-cores.ts";
-import { isWaitingForCores } from "../jobserver/waiting.ts";
+import { isWaitingForCores } from "../jobserver/waiting/waiting.ts";
 import type { BudgetReads, CoreReads, LeaseUse, MakeSample, Named, NamedFigure, SentNames } from "./figures.types.ts";
 
 /** The most values of `name` that one figure keeps, {@link OTHER} included; the 0 of a name that has gone comes on top. */

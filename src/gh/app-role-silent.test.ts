@@ -20,7 +20,7 @@ import { hostIdentityInstall as installIdentity } from "../host-units/gh-wrapper
 import { rerenderGhWrapper as rerender, tickRerenderGhWrapper as tickRerender } from "../host-units/gh-wrapper-and-notes/wrapper-tick-rerender.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "../plugins/host-place.ts";
+import { wrapperInputsOf } from "../plugins/handed-to-plugins/host-place.ts";
 import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents } from "./app-role-silent.ts";
 import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app-role-silent.types.ts";
 

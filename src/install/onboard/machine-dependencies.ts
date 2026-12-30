@@ -8,9 +8,9 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 
 import { defaultGh } from "../../lib/versions/tool-version-agreement/host-commands.ts";
+import { loadedCodeHost } from "../../plugins/activation/code-host-slot.ts";
+import { loadEnabled } from "../../plugins/activation/loader.ts";
 import { realExec } from "../../plugins/active.ts";
-import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
-import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { defaultDoctorDependencies } from "../doctor/machine-dependencies.ts";

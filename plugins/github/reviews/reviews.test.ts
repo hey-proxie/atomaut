@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { present } from "../../../src/lib/present.ts";
 import type { ReviewedPull } from "../../../src/plugins/contracts/code-host-review-view.types.ts";
-import { corePolicy } from "../../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createPullSnapshots } from "../pulls/pull-snapshot.ts";
 import { SNAPSHOT_TTL_MS } from "../pulls/pull-snapshot/lifetimes.ts";

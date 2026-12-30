@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 
 import { homeHostConfig } from "../../host/host-config.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import { wrapperInputsOf } from "../../plugins/host-place.ts";
+import { wrapperInputsOf } from "../../plugins/handed-to-plugins/host-place.ts";
 import type { LineReporter, LineReporterOption, RerenderGhWrapperOptions } from "../gh-wrapper-and-notes.types.ts";
 import { wrapperFile, wrapperOf } from "../host-drift-findings-and-notes/identity-files-findings.ts";
 import type { Finding } from "../host-drift-findings-and-notes/index.types.ts";

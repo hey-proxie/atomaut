@@ -2,7 +2,7 @@
 /** Which tickets wait on another ticket or on something outside the board, and what holds the host's work back now (HEY-496). PURE. */
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
-import { isWaitingForCores } from "../jobserver/waiting.ts";
+import { isWaitingForCores } from "../jobserver/waiting/waiting.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { ticketWaits } from "../queue/rounds/queue-cap.ts";

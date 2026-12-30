@@ -15,7 +15,7 @@ const CHECKOUT = join(dirname(HERE), "..", "..", "..");
  */
 export const HOLD_MS = 100;
 /** The modules that only pass a spawn on: a frame in one of them is not the call site. Paths from the checkout's root. */
-export const SEAMS: ReadonlySet<string> = new Set(["src/plugins/real-seams.ts", "plugins/github/gh.ts", "plugins/github/calls/call-counter.ts", "src/agents/herdr-agents.ts", "src/herdr-agents/open-pane.ts", "src/herdr-agents/close-workspace.ts", "src/ticket-mode/pool/pool-herdr.ts", "src/install/service/command-runs.ts"]);
+export const SEAMS: ReadonlySet<string> = new Set(["src/plugins/programs/real-seams.ts", "plugins/github/gh.ts", "plugins/github/calls/call-counter.ts", "src/agents/herdr-agents.ts", "src/herdr-agents/open-pane.ts", "src/herdr-agents/close-workspace.ts", "src/ticket-mode/pool/pool-herdr.ts", "src/install/service/command-runs.ts"]);
 const SYNC_SPAWNS: readonly SyncSpawn[] = ["spawnSync", "execFileSync", "execSync"];
 /** How many frames are read: the seams and the wrappers come first, so Node's default of ten could stop before the code that asked. */
 const STACK_FRAMES = 30;

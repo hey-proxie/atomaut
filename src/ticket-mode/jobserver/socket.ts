@@ -9,9 +9,9 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { join } from "node:path";
 
 import type { Desk } from "./desk.ts";
-import { sandboxPids } from "./sandbox-pid.ts";
 import type { JobserverSocket, Serving } from "./socket.types.ts";
 import { serveConnection } from "./socket/connection.ts";
+import { sandboxPids } from "./socket/sandbox-pid.ts";
 import { Gate } from "./socket/settle-gate.ts";
 
 /** The socket of the instance whose state is at `stateDirectory`. */

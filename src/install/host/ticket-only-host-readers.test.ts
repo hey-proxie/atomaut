@@ -20,9 +20,9 @@ import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketO
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
-import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
-import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
+import { blankRepositoryIn } from "../../plugins/programs/blank-repository.ts";
+import { realExec, realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";
 import { homeRolesDirectory } from "../../project/project-roles.ts";
 import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks/promotion-gate.ts";

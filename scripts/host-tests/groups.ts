@@ -4,7 +4,7 @@ import type { GroupName } from "./groups.types.ts";
 export const GROUPS: Record<GroupName, readonly string[]> = {
   services: [
     "src/ticket-mode/ticket-process/process.host.test.ts",
-    "src/ticket-mode/jobserver/command-cap.host.test.ts",
+    "src/ticket-mode/jobserver/leased-command/command-cap.host.test.ts",
     "src/ticket-mode/host-pressure/pressure-watch/watch.host.test.ts",
     "src/ticket-mode/host-pressure/confined-load.host.e2e.test.ts",
     "src/break-check/copies.host.e2e.test.ts",
@@ -31,8 +31,8 @@ export const GROUPS: Record<GroupName, readonly string[]> = {
 /** Files CI cannot run, for a reason of the runner and not of the code: each is printed when a change reaches it. */
 export const HOST_ONLY: Readonly<Record<string, string>> = {
   "src/ticket-mode/cpu-limits/limits.host.e2e.test.ts": "it needs at least 8 CPUs, to set 16 busy processes against 3 booked cores, and a GitHub runner has 4",
-  "src/ticket-mode/jobserver/learnt-cores.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a busy command cores to grow into beside another lease, and a GitHub runner has 4",
-  "src/ticket-mode/jobserver/loans.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a second ask cores beside an idle lease, and a GitHub runner has 4",
+  "src/ticket-mode/jobserver/booking/learnt-cores.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a busy command cores to grow into beside another lease, and a GitHub runner has 4",
+  "src/ticket-mode/jobserver/resizing/loans.host.e2e.test.ts": "it needs at least 8 CPUs, to leave a second ask cores beside an idle lease, and a GitHub runner has 4",
   "src/ticket-mode/jobserver/wide-lease.host.e2e.test.ts": "it needs at least 8 CPUs, to grow a lease of 6 workers beside another lease, and a GitHub runner has 4",
 };
 

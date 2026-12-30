@@ -13,7 +13,7 @@ import { recordsOfListed } from "../after-merge/checks/seeding.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { currentStepOf } from "../board-view/plan-steps.ts";
+import { currentStepOf } from "../board-view/steps/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { isSameApartFromRecords } from "../decisions/board-records.ts";
 import { postUnlessArchived } from "../missing-tickets/archived.ts";

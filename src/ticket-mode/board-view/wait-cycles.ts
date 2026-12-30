@@ -3,7 +3,7 @@
  * Like the rest of `board-view/`, this file is sent to the browser as one script with its relative imports dropped.
  */
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { overlapHolders } from "./overlap-hold.ts";
+import { overlapHolders } from "./file-holds/overlap-hold.ts";
 import { waitsOn } from "./pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import type { EdgeAdder, TarjanState, WaitCycle, WaitEdge, WaitEdgeKind } from "./wait-cycles.types.ts";

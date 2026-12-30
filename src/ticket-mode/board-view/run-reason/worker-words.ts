@@ -3,7 +3,7 @@
  * What the worker says of a run: its handed-back reason, the board's resume of it, and the login or the Claude allowance it waits for.
  */
 import { workingNote } from "../pull-status-and-notes/run-notes.ts";
-import { clockOf } from "../update-banner.ts";
+import { clockOf } from "../run-view/update-banner.ts";
 import type { ViewEntry } from "../view-types-and-filters.ts";
 
 /**

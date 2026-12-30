@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { lightPluginDependencies } from "../../plugins/code-host-slot.ts";
+import { lightPluginDependencies } from "../../plugins/activation/code-host-slot.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { readMissed, startOutageLines } from "../repeated-reads/board-reads.ts";
 import { callOutcomes, createCallLedger } from "./call-outcomes.ts";

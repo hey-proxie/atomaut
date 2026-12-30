@@ -3,10 +3,10 @@
 import { isNamedFilesRun } from "../../../suite-slots/named-files.ts";
 import { REVIEWER_UNIT } from "../../run-scope/cut-off-sandboxes.ts";
 import type { Asking, Shared } from "../budget-command.types.ts";
-import { commandKeyOf } from "../command-key.ts";
 import type { Ask, BudgetRequest, CommandDependencies } from "../index.types.ts";
-import { oneProcessCommand, pastWrappers } from "../one-process.ts";
-import { isBreakCheck, isYielding } from "../yielding.ts";
+import { commandKeyOf } from "../leased-command/command-key.ts";
+import { oneProcessCommand, pastWrappers } from "../leased-command/one-process.ts";
+import { isBreakCheck, isYielding } from "../leased-command/yielding.ts";
 import { runUnitOf, scopeFor } from "./command-scope.ts";
 import { askOf } from "./lease-ask.ts";
 

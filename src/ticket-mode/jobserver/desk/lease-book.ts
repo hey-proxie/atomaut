@@ -5,10 +5,10 @@
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after `DETACHED_IDLE_MS` (`desk-lapsed.ts`) with no heartbeat.
  */
+import { runCores } from "../booking/run-cores.ts";
 import type { DeskSeams, LeaseTest } from "../desk.types.ts";
-import type { Maker } from "../desk-leases.types.ts";
 import type { Lease, Look } from "../index.types.ts";
-import { runCores } from "../run-cores.ts";
+import type { Maker } from "./desk-leases.types.ts";
 import type { LeaseEnded } from "./lease-book.types.ts";
 
 export class LeaseBook {

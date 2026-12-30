@@ -2,7 +2,7 @@
 /** The brief of a re-review: what answered the review, and what changed of the ticket's Decisions. */
 import type { ReviewBodyLine, ReviewBrief } from "../../../plugins/contracts/reviewer.types.ts";
 import { withoutAutomaticAnswers } from "../../auto-answers/entry.ts";
-import { diffLines } from "../../board-view/ticket-change.ts";
+import { diffLines } from "../../board-view/run-view/ticket-change.ts";
 import { withoutBoardRecords } from "../../decisions/board-records.ts";
 import { isLinksOnly } from "../../decisions/decisions-change.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../../decisions/ticket-decisions.ts";

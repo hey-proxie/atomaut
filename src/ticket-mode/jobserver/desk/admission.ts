@@ -5,23 +5,23 @@
  * A LEASE TAKEN FROM A SERVICE OUTSIDE THE RUNS (HEY-249) records it, so what the service grows by is not counted beside what the lease still reserves.
  */
 import { present } from "../../../lib/present.ts";
-import { elasticOf, isElasticAsk } from "../booking.ts";
+import { elasticOf, isElasticAsk } from "../booking/booking.ts";
+import { asLearntLease } from "../booking/learnt-cores.ts";
 import { neverFits } from "../budget.ts";
 import type { Waiter } from "../desk.types.ts";
-import { leaseOf } from "../desk-leases.ts";
-import { wantedNow } from "../desk-sizing.ts";
-import { answerOf, asStarted, markedResumed } from "../desk-suites.ts";
-import { queueWordsFor } from "../desk-turns.ts";
-import { narrowest } from "../desk-whole.ts";
-import { inServingOrder } from "../gives-way.ts";
 import type { Lease, Wanted } from "../index.types.ts";
-import { asLearntLease } from "../learnt-cores.ts";
-import { givingBack } from "../memory-return.ts";
-import { endingOf } from "../memory-wait-log.ts";
-import { answeredAsSettled, bookResumed } from "../parking.ts";
-import { waitingReason } from "../queue-words.ts";
-import { bookedAsSuite, leaseLeast, notePassed } from "../suite-asks.ts";
+import { givingBack } from "../resizing/memory-return.ts";
+import { inServingOrder } from "../waiting/gives-way.ts";
+import { endingOf } from "../waiting/memory-wait-log.ts";
+import { answeredAsSettled, bookResumed } from "../waiting/parking.ts";
+import { waitingReason } from "../waiting/queue-words.ts";
+import { bookedAsSuite, leaseLeast, notePassed } from "../waiting/suite-asks.ts";
 import type { AdmissionParts } from "./admission.types.ts";
+import { leaseOf } from "./desk-leases.ts";
+import { wantedNow } from "./desk-sizing.ts";
+import { answerOf, asStarted, markedResumed } from "./desk-suites.ts";
+import { queueWordsFor } from "./desk-turns.ts";
+import { narrowest } from "./desk-whole.ts";
 
 /** What marks a lease given past the cores kept for another. */
 const PASSED = { passed: true } as const;

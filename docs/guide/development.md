@@ -25,7 +25,7 @@ The `*.host.test.ts` and `*.host.e2e.test.ts` files need a real machine: systemd
 To run one by hand, on Linux:
 
 ```bash
-ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/jobserver/command-cap.host.test.ts
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/jobserver/leased-command/command-cap.host.test.ts
 ```
 
 The file's header says what it needs. The two files of the `memory` group (`ramp`, `memory-replay`) fill the machine's memory: run them only on a machine nobody uses. A new host test goes in a group of `scripts/host-tests/groups.ts`.

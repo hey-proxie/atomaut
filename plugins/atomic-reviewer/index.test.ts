@@ -7,11 +7,11 @@ import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { gateHelpers } from "../../src/plugins/handed-to-plugins/reviewing-gate.ts";
 import type { ExecResult, PluginDependencies } from "../../src/plugins/manifest/dependencies.types.ts";
 import type { OnboardStepDependencies } from "../../src/plugins/manifest/module.types.ts";
 import type { ReviewerHelpers } from "../../src/plugins/manifest/reviewer.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import * as plugin from "./index.ts";
 import { doctorChecks, onboardSteps } from "./index.ts";
 import type { ExecScript } from "./index.types.ts";

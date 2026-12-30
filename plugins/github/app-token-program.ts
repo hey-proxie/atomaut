@@ -21,7 +21,7 @@
  * nothing to do with the app. Core keeps a reader of the cache this file writes (`src/gh/app-token-cache.ts`: wake refreshes the reviewer's token before it dies) until the reviewer's
  * identity moves in here too (A11-160, step 3); `app-token-cache.test.ts` holds the two to one format.
  *
- * NO TOP-LEVEL `await`: a module graph that has one cannot be `require`d, and this file is in the code host plugin's, which core loads synchronously for row mode (`src/plugins/activate-host-sync.ts`).
+ * NO TOP-LEVEL `await`: a module graph that has one cannot be `require`d, and this file is in the code host plugin's, which core loads synchronously for row mode (`src/plugins/activation/activate-host-sync.ts`).
  * `main` answers an exit code and never rejects, so the code is set when it settles.
  */
 import type { AppTokenDependencies } from "./app-token/cached-token.types.ts";

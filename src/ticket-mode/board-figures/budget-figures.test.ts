@@ -7,7 +7,7 @@ import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import type { ServiceSample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { keptWords } from "../jobserver/waiting.ts";
+import { keptWords } from "../jobserver/waiting/waiting.ts";
 import { ask, lease } from "./budget-figures.test.support.ts";
 import { budgetSamples, cleanedName, MAX_NAMES, sentNames } from "./budget-figures.ts";
 import type { BudgetReads, MakeSample } from "./figures.types.ts";

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
-import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
+import { assertServiceManagerAllowed } from "../plugins/programs/service-manager-under-tests.ts";
 import { clearAlertRulesRecord } from "./alert-rules/refresh-alert-rules.ts";
 import type { GivenKeys, Options, Place, Prepared, PutFilesInput, Seams, Spawner } from "./install.types.ts";
 import { checkStillRunning, installedUnits, removeServices, replaceServices, unitsOf } from "./install-program/services.ts";

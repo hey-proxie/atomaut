@@ -7,7 +7,7 @@ import { basename, dirname, join } from "node:path";
 
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { RUN_SCOPE } from "../../host-memory/reading.ts";
-import { isOfLease } from "../../jobserver/lease-parts.ts";
+import { isOfLease } from "../../jobserver/booking/lease-parts.ts";
 import { unitNameOfCgroup } from "../../run-scope/commands-limit.ts";
 import type { ProcSeams } from "../host-readings/run-processes.types.ts";
 import type { CgroupCpu, CgroupUse, Counting, LeaseUse, LeaseUses, PlacedProcess, Reader, ReadTrees, TreeCgroups, TreeFigures, TreeLease, TreeLook } from "./lease-trees.types.ts";

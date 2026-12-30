@@ -3,9 +3,9 @@
  * `needs_attention`'s queue-held item (HEY-297): slots are free, runs are queued and none of them can start. On 2026-12-22 a host stood idle with 8 runs queued and 2 of 3 slots free, and nothing said so: the board's "starts nothing
  * it could" item counts only runs that are startable. The item names the file that holds the most queued runs, or, when no run waits on a file, the ticket that blocks the most. PURE.
  */
-import { overlapWait } from "../../../ticket-mode/board-view/overlap-hold.ts";
-import { repositoryPath } from "../../../ticket-mode/board-view/overlap-hold/counted-paths.ts";
-import { fileWaits, reservedBy } from "../../../ticket-mode/board-view/overlap-reserve.ts";
+import { overlapWait } from "../../../ticket-mode/board-view/file-holds/overlap-hold.ts";
+import { repositoryPath } from "../../../ticket-mode/board-view/file-holds/overlap-hold/counted-paths.ts";
+import { fileWaits, reservedBy } from "../../../ticket-mode/board-view/file-holds/overlap-reserve.ts";
 import { runActions } from "../../../ticket-mode/board-view/pull-status-and-notes/run-actions.ts";
 import { waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";

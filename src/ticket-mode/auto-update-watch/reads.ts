@@ -12,7 +12,7 @@ import { isUpdateRunning } from "../../install/tool-copy/tool-install/update-loc
 import { toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { stateCall } from "../board-routes/host-route.ts";
 import type { AutoUpdateSeams, Call, Machine, UpdaterState } from "./reads.types.ts";
 

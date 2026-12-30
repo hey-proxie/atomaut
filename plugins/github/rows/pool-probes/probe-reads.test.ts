@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
-import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
+import { rowsReadHelpers } from "../../../../src/plugins/handed-to-plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { factsOf, parseAnswer, probeOf } from "./probe-reads.ts";
 

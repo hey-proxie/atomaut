@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectJobserver } from "../client.ts";
 import { closedAfter, until } from "../desk.test.support.ts";
+import { connectJobserver } from "./client.ts";
 import { raw, served } from "./served-desk.test.support.ts";
 
 test("HEY-143: a request that is none is refused, saying why", async () => {

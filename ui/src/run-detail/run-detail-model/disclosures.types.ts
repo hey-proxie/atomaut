@@ -1,4 +1,4 @@
-import type { DiffLine } from "../../../../src/ticket-mode/board-view/ticket-change.types.ts";
+import type { DiffLine } from "../../../../src/ticket-mode/board-view/run-view/ticket-change.types.ts";
 
 /** The ticket text a run's planner or live worker was told changed: the board's line and the description as a line diff. */
 export type TicketChange = Readonly<{ summary: string; heading: string; lines: readonly DiffLine[] }>;

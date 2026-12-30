@@ -1,7 +1,7 @@
 // @ts-check
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
-import { runOfBlocker, stepBetweenOf } from "../../board-view/chained-step.ts";
+import { runOfBlocker, stepBetweenOf } from "../../board-view/steps/chained-step.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 
 /**

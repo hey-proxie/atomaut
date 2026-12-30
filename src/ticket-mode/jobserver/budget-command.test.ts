@@ -12,7 +12,7 @@ import type { OnRaise } from "./budget-command.types.ts";
 import { BOOKED_PEAKS, calmDown, capped, HEY436, LOCAL, onBusyHost, SHORT, UNDER, withFourFree } from "./budget-command/budget-hosts.test.support.ts";
 import { UNIT_A, until } from "./desk.test.support.ts";
 import type { CommandDependencies } from "./index.types.ts";
-import { HOLD_RETRY_MS } from "./share-hold.ts";
+import { HOLD_RETRY_MS } from "./share/share-hold.ts";
 
 /** A command that asks its share on a host that calmed, under an elastic lease of 3 jobs, its cap at `cap` and each raise of it ending as `onRaise` does; answers what was said, in the order it was said. */
 async function grownShare(cap: number, onRaise: OnRaise = () => {}): Promise<string[]> {

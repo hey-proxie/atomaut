@@ -1,4 +1,4 @@
-import type { ReplanMove } from "../../board-view/moved-paths.types.ts";
+import type { ReplanMove } from "../../board-view/file-holds/moved-paths.types.ts";
 
 /** Why a queued run's plan is written again. */
 export type StaleReason = "description" | "findings" | "moved";

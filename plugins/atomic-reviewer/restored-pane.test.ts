@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { present } from "../../src/lib/present.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
-import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../../src/plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { programStandIns } from "../../src/ticket-mode/pool/fixtures/program-stand-ins.test.support.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";

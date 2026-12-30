@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync } from "node:fs";
 
-import { stepBranchOf } from "./board-view/plan-steps.ts";
+import { stepBranchOf } from "./board-view/steps/plan-steps.ts";
 import { HOST_FILE_ENV,RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
 import { readTicketSettings } from "./settings/host-file-reading.ts";
 import type { TicketSettings } from "./settings/index.types.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { waitedFiles } from "../../board-view/overlap-reserve.ts";
+import { waitedFiles } from "../../board-view/file-holds/overlap-reserve.ts";
 import { runActions } from "../../board-view/pull-status-and-notes/run-actions.ts";
 import { type Entry, type Queue, WAIT_FIELDS } from "../queue-entries-and-outcomes.ts";
 import { isSameList } from "./queue-overlap-stack.ts";

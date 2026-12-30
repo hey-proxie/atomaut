@@ -5,12 +5,12 @@ import { pathToFileURL } from "node:url";
 
 import { realPluginDependencies } from "../active.ts";
 import type { MachineNamed, Outgoing, OutgoingMachine, ReleaseStep } from "../cli.types.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "../contract-compatibility/version.ts";
+import { gateHelpers } from "../handed-to-plugins/reviewing-gate.ts";
 import { PluginCommandRefusal } from "../manage/refusal.ts";
 import type { CatalogPlugin } from "../manifest.types.ts";
 import type { PluginDependencies } from "../manifest/dependencies.types.ts";
 import type { PluginModule, PluginSettings } from "../manifest/module.types.ts";
-import { gateHelpers } from "../reviewing-gate.ts";
-import { doesReadConcernContract, unreadMajorRefusal } from "../version.ts";
 
 /**
  * The plugin's module and implementation, loaded for this machine to release what it put there. A plugin whose code is not a bundled module has nothing to release.

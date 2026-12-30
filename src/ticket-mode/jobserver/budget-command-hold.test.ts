@@ -7,11 +7,11 @@ import { JOBS_ENV } from "./budget-arguments.ts";
 import { command, GB, serveOn, silentBoard } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import type { HeldClock } from "./budget-command-hold.types.ts";
-import { NOT_ANSWERING } from "./budget-share.ts";
-import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, UNIT_A, until } from "./desk.test.support.ts";
 import type { CommandDependencies } from "./index.types.ts";
+import { NOT_ANSWERING } from "./share/budget-share.ts";
 import { serveJobserver } from "./socket.ts";
+import { connectJobserver } from "./socket/client.ts";
 
 const shortPause = (): Promise<void> => new Promise((done) => setTimeout(done, 1));
 

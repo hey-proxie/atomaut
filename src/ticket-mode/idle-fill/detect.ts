@@ -4,8 +4,8 @@
  * reads the tracker and the queue, calls these, and acts.
  */
 import type { Blocker, Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { overlapHits } from "../board-view/overlap-hold.ts";
-import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
+import { overlapHits } from "../board-view/file-holds/overlap-hold.ts";
+import { narrowReservationOf } from "../board-view/file-holds/overlap-reserve.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

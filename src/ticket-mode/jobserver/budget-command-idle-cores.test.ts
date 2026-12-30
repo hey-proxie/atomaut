@@ -7,8 +7,8 @@ import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.suppo
 import { command } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import { UNIT_A } from "./desk.test.support.ts";
-import type { Named } from "./idle-cores.test.types.ts";
 import type { Ask } from "./index.types.ts";
+import type { Named } from "./resizing/idle-cores.test.types.ts";
 
 const scopes = ["agent-org-run-HEY_1-cmd-1.scope", "agent-org-run-HEY_1-cmd-2.scope"];
 

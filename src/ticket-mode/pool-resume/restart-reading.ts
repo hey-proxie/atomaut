@@ -8,7 +8,7 @@ import { writeFileAtomic } from "../../crash-recover-program.ts";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { readBootId } from "../../install/update/reboot-hold.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

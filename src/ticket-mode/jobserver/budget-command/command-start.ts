@@ -14,10 +14,10 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../../lib/processes/session-bus.ts";
 import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "../budget-arguments.ts";
 import type { Scope, Shared } from "../budget-command.types.ts";
-import { capArguments, capOf,UNSCOPED_OOM_SCORE } from "../command-cap.ts";
 import type { Ask, CommandDependencies, Share, ShareTold } from "../index.types.ts";
-import type { StopRest } from "../interrupted-command.types.ts";
-import { isYielding,YIELDING_PROPERTIES } from "../yielding.ts";
+import { capArguments, capOf,UNSCOPED_OOM_SCORE } from "../leased-command/command-cap.ts";
+import type { StopRest } from "../leased-command/interrupted-command.types.ts";
+import { isYielding,YIELDING_PROPERTIES } from "../leased-command/yielding.ts";
 
 /** What Python 3.13 and later answers `os.cpu_count()` with, since it reads no quota. */
 const PYTHON_CPUS_ENV = "PYTHON_CPU_COUNT";

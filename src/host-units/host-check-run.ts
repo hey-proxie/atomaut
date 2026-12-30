@@ -5,7 +5,7 @@ import { homeHostConfig, hostConfigPath } from "../host/host-config.ts";
 import { kernelFindings } from "../host-kernel-program.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { activateCodeHost } from "../plugins/activate-host.ts";
+import { activateCodeHost } from "../plugins/activation/activate-host.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { hostNotes, toolVersionNotes } from "./gh-wrapper-and-notes.ts";
 import { tickAppRoleSilent } from "./gh-wrapper-and-notes/app-role-silent-tick.ts";

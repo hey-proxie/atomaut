@@ -6,12 +6,12 @@
  */
 import { waitReason } from "../budget.ts";
 import type { DeskSeams, Judging, Pending, Reservation, Waiter } from "../desk.types.ts";
-import { underLeastOn, wantedNow } from "../desk-sizing.ts";
-import { canStart, heldBackFor, isShortOfMemoryFor, reservationOf } from "../desk-turns.ts";
-import type { Asks } from "../gives-way.types.ts";
 import type { Wanted } from "../index.types.ts";
-import { MemoryWaitLog } from "../memory-wait-log.ts";
-import type { WaitEnding } from "../memory-wait-log.types.ts";
+import type { Asks } from "../waiting/gives-way.types.ts";
+import { MemoryWaitLog } from "../waiting/memory-wait-log.ts";
+import type { WaitEnding } from "../waiting/memory-wait-log.types.ts";
+import { underLeastOn, wantedNow } from "./desk-sizing.ts";
+import { canStart, heldBackFor, isShortOfMemoryFor, reservationOf } from "./desk-turns.ts";
 import type { LeaseBook } from "./lease-book.ts";
 
 /** Why an ask that nothing holds back is still listed: it fits, and is given at the next look. */

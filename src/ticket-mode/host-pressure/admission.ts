@@ -3,7 +3,7 @@
  * Whether a run or a reviewer fits the host now (HEY-143): its kind's expected peak against what is free. PURE.
  *
  * A START WAITS ON A HOST UNDER PRESSURE, OR ONE WITH LESS FREE THAN ITS KIND HAS TAKEN. What is free is the jobserver's: the live `MemAvailable` less what the leases and heavy services hold back, and a CPU token a
- * core less what the live runs use (`jobserver/run-cores.ts`, HEY-446) and one for each leased job and heavy service. Starts already decided on that the sample does not show yet (`claims`) are counted too. A host that cannot be read holds nothing back.
+ * core less what the live runs use (`jobserver/booking/run-cores.ts`, HEY-446) and one for each leased job and heavy service. Starts already decided on that the sample does not show yet (`claims`) are counted too. A host that cannot be read holds nothing back.
  *
  * A RESERVE IS KEPT FOR SHORT WORK (HEY-156): a long start (a worker, a round, a talk) sees what is free less the reserve of `reserveOf`, so a queued worker cannot take the cores a review needs. SHORT WORK
  * (a reviewer, a planning run, a new-ticket, check or publish run, a stand-off's deciding round: HEY-284) sees all of it and, on a calm host, BORROWS what measured use leaves idle: cores the load does not use and memory
@@ -12,18 +12,18 @@
  * A LONG START THAT NEEDS ONE CORE MAY TAKE ONE OF THE RESERVE'S (HEY-431), so it does not wait out a long lease beside them: on a calm host, when that need was measured (an assumed one was found to be far too small, and a CPU figure of 0 is none), the host
  * keeps at least 2 cores and ALL of them are free. Its run's use then leaves the reserve short, so a second waits until that core is free again, with no flag to keep. Its memory need still fits what is free less the reserve.
  *
- * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/floor.ts`), the idle board's one included.
+ * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/booking/floor.ts`), the idle board's one included.
  *
  * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR STARTS ONE, as a caller that holds nothing may take one job on a full host: with no live run, claim of another start or reviewer still reviewing there is nothing to wait for, so an expected peak past what
  * is free would wait for ever. With a lease held it does so only on a calm host with memory free beyond the leases and the reserve for short work (HEY-290). Where the leases hold all of that, as an hour's reading does, the one BORROWS what measured
  * use leaves idle beyond the reserve, and must fit in it whole: one lease that takes everything would else stop the whole line. A reviewer is never the one: it waits until it fits.
  */
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
+import { floorOf, shortReason } from "../jobserver/booking/floor.ts";
+import { freeMemory, freeTokens, heldFirm } from "../jobserver/booking/ledger.ts";
+import { runCores } from "../jobserver/booking/run-cores.ts";
 import { BYTES_PER_GB, gigabytes, reserveOf, reserveWords, servicesNote } from "../jobserver/budget.ts";
-import { floorOf, shortReason } from "../jobserver/floor.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
-import { freeMemory, freeTokens, heldFirm } from "../jobserver/ledger.ts";
-import { runCores } from "../jobserver/run-cores.ts";
 import type { Admission, Candidate, Claim, FigureOf, Free, HostView, Need, PressedWait, ReadHost, Standing, UnderWay } from "./admission.types.ts";
 import { expectedPeak } from "./resource-use/peaks.ts";
 import type { Expected, Peaks } from "./resource-use/peaks.types.ts";

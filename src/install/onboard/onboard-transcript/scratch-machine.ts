@@ -2,8 +2,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
+import { loadEnabled } from "../../../plugins/activation/loader.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import { loadEnabled } from "../../../plugins/loader.ts";
 import { defaultCatalog } from "../../../plugins/registry.ts";
 import type { ProgramRunner } from "../../github-account/gh-account.types.ts";
 import type { OnboardDependencies } from "../../onboard.ts";

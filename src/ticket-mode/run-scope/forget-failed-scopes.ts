@@ -10,7 +10,7 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { noteCommandStopped } from "../host-pressure/pressure-watch/pool-stopped.ts";
 import { gigabytes } from "../jobserver/budget.ts";
-import { isAtCap } from "../jobserver/command-cap.ts";
+import { isAtCap } from "../jobserver/leased-command/command-cap.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";

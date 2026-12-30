@@ -10,12 +10,12 @@ import { loadPeaks, savePeaks } from "../host-pressure/resource-use/peaks.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import { GB } from "../host-pressure/samples.test.support.ts";
-import { connectJobserver } from "./client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A } from "./desk.test.support.ts";
 import type { Ask } from "./index.types.ts";
 import type { Clock, LeaseOf, RigOf, Said } from "./lease-tree.test.types.ts";
 import { Jobserver } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
+import { connectJobserver } from "./socket/client.ts";
 
 const SCOPE = `${UNIT_A}-cmd-2.scope`;
 const PASS = "/app.slice/run-u1.scope";

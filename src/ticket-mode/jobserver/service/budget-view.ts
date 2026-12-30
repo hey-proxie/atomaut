@@ -1,9 +1,9 @@
 // @ts-check
 /** What `GET /api/budget` answers: the budget, the runs, and each lease with what it uses. */
 import type { BudgetView } from "../../board-routes/budget-route.types.ts";
+import { usedOf } from "../booking/lease-memory.ts";
+import { runCores } from "../booking/run-cores.ts";
 import type { SmallLease } from "../index.types.ts";
-import { usedOf } from "../lease-memory.ts";
-import { runCores } from "../run-cores.ts";
 import type { SmallView, ViewLook } from "../service.types.ts";
 
 /** The view of the `desk`'s leases as `sample` last saw them, beside the live runs, which `liveRuns` (the `runs` of the look) counts. */

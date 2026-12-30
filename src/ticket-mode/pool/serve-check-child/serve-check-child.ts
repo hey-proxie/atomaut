@@ -7,7 +7,7 @@ import type { ServeCheck } from "../../../install/service.ts";
 import { defaultServiceDependencies, reapplyServes, runWithin } from "../../../install/service.ts";
 import type { Run } from "../../../install/service/index.types.ts";
 import type { ExecResult } from "../../../plugins/manifest/dependencies.types.ts";
-import { realExecAsync } from "../../../plugins/real-seams.ts";
+import { realExecAsync } from "../../../plugins/programs/real-seams.ts";
 import type { NotedRun, PrintedAnswer, ServeCheckAnswer } from "./serve-check-child.types.ts";
 
 /** The longest one `systemctl` or `tailscale` call of the check may take. */

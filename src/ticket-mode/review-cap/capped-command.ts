@@ -1,8 +1,8 @@
 // @ts-check
 /** A command of `budget run` that its review's memory cap holds, having no scope of its own (HEY-610). */
-import { LOCAL_LEASE } from "../jobserver/budget-share.ts";
 import type { CommandDependencies } from "../jobserver/index.types.ts";
-import { LOST_OUTPUT_EXIT } from "../jobserver/output-loss.ts";
+import { LOST_OUTPUT_EXIT } from "../jobserver/leased-command/output-loss.ts";
+import { LOCAL_LEASE } from "../jobserver/share/budget-share.ts";
 import type { EndedCommand, HeldInReview, MemoryKills, ReviewCommand, ReviewReading } from "./review-cap.types.ts";
 import { capBytesOf, memoryKillsOf, reviewStopWords, wasKilledIn } from "./review-stop.ts";
 

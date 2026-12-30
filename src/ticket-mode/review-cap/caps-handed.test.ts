@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
-import { connectJobserver } from "../jobserver/client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A } from "../jobserver/desk.test.support.ts";
 import { Jobserver } from "../jobserver/service.ts";
 import { jobserverSocket } from "../jobserver/socket.ts";
+import { connectJobserver } from "../jobserver/socket/client.ts";
 import type { CapLook, HandedHost } from "./review-cap.types.ts";
 
 const SCOPE = `${UNIT_A}-1.scope`;

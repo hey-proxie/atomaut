@@ -4,7 +4,7 @@ import type { Sample } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import type { Desk } from "./desk.ts";
 import type { Answer, Lease } from "./index.types.ts";
-import type { WaitingStart } from "./waiting-starts.types.ts";
+import type { WaitingStart } from "./waiting/waiting-starts.types.ts";
 
 /** What the desk of a test reads, each field moved by the test itself. `dead` processes are gone. */
 export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; services: Record<number, string>; dead: Set<number>; logged: string[]; stopped: [string, CommandStoppedBody][]; starts?: WaitingStart[]; filled?: (string | null)[]; changed?: () => void };

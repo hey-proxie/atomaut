@@ -6,11 +6,11 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { endCutOffSandboxes, liveCutOffSeams } from "../run-scope/cut-off-sandboxes.ts";
+import { usedOf } from "./booking/lease-memory.ts";
 import { directoryOf, looksUntil, rigOf, whyNoScopes } from "./lease.host.test.support.ts";
 import type { Rig } from "./lease.host.types.ts";
-import { usedOf } from "./lease-memory.ts";
-import { innermostPid } from "./sandbox-pid.ts";
 import { jobserverSocket } from "./socket.ts";
+import { innermostPid } from "./socket/sandbox-pid.ts";
 
 const UNIT = "agent-org-run-reviewer_999610";
 const MB = 1024 ** 2;
@@ -21,7 +21,7 @@ const skip = whyNoScopes() || (hasSandbox ? false : "bwrap cannot make a sandbox
 
 /** A `budget run`'s part, as a program: ask the jobserver on `socket` for `memoryBytes`, say when it waits and when it holds, and fill 300 MB once it does. */
 const holder = (socket: string, memoryBytes: number): string => `
-import { connectJobserver } from ${JSON.stringify(import.meta.resolve("./client.ts"))};
+import { connectJobserver } from ${JSON.stringify(import.meta.resolve("./socket/client.ts"))};
 const client = await connectJobserver(${JSON.stringify(socket)});
 await client.acquire({ pid: process.pid, name: "sandboxed", jobs: 1, memoryBytes: ${memoryBytes}, wait: true }, () => console.log("waiting"));
 const held = Buffer.alloc(300 * 1024 ** 2, 1);

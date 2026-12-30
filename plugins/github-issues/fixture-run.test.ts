@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../src/lib/present.ts";
+import { dependenciesFor, settingsOfBlock } from "../../src/plugins/activation/loader.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
 import type { FixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
 import { fixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";

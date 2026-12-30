@@ -2,7 +2,7 @@
 import type { NamingPull } from "../../plugins/contracts/code-host/pull-reads.types.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import type { Keywords } from "../../plugins/contracts/tracker-records.types.ts";
-import { earlierPullsOf } from "../board-view/plan-steps.ts";
+import { earlierPullsOf } from "../board-view/steps/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { OpenedPull } from "../brief-text/brief-ticket-text.types.ts";
 import { lostLine } from "../outside-calls/outage-lines.ts";

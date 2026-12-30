@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { corePolicy } from "../../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/handed-to-plugins/policy.ts";
 import { readPullRecord } from "./pull-record.ts";
 import { snapshotsOf } from "./pull-snapshot-fixture.ts";
 import type { RawPullNode } from "./pull-snapshot-fixture.types.ts";

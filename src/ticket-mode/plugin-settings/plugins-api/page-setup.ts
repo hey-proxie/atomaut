@@ -1,11 +1,11 @@
 // @ts-check
 /** module: what one plugins page is made with: the catalog, the loader, where its checks run, and the checks it holds */
 import type { Secret } from "../../../messaging/providers/secret.types.ts";
+import { loadEnabled } from "../../../plugins/activation/loader.ts";
 import type { CheckScope } from "../../../plugins/check-child.types.ts";
 import { foundInChild, pageDependencies } from "../../../plugins/check-child-program.ts";
 import { CHECK_MS } from "../../../plugins/health-read.ts";
 import type { OutOfProcess } from "../../../plugins/health-read.types.ts";
-import { loadEnabled } from "../../../plugins/loader.ts";
 import { messagingStateOfFile } from "../../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../../plugins/registry.ts";
 import { callOutcomes } from "../../outside-calls/call-outcomes.ts";

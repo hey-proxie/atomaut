@@ -15,7 +15,7 @@ import { test } from "node:test";
 
 import { createCodeHost as createGithubCodeHost } from "../../../../plugins/github/code-host/code-host.ts";
 import { fakePluginDependencies } from "../../../plugins/fakes/dependencies.ts";
-import { corePolicy } from "../../../plugins/policy.ts";
+import { corePolicy } from "../../../plugins/handed-to-plugins/policy.ts";
 import { isSettledGreenOf, unrequiredRedOf } from "../../reviewer-gate/verdict-orders.ts";
 import type { ReviewerPort, ReviewerRef } from "../../reviewer-port/reviewer-port.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";

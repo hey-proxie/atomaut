@@ -17,10 +17,10 @@
  */
 import { heldByService, unleasedServices } from "../host-pressure/resource-use/services.ts";
 import type { HostSample, Sample, ServiceSample } from "../host-pressure/sample.types.ts";
+import { ordinaryFloor, shortReason } from "./booking/floor.ts";
+import { freeMemory, freeTokens, holderOf, isAnyLowered } from "./booking/ledger.ts";
 import type { Cores, TokensAndMemory } from "./budget.types.ts";
-import { ordinaryFloor, shortReason } from "./floor.ts";
 import type { Asker, Budget, Ledger, Look, ReadLook, Reserve, Wanted } from "./index.types.ts";
-import { freeMemory, freeTokens, holderOf, isAnyLowered } from "./ledger.ts";
 
 
 

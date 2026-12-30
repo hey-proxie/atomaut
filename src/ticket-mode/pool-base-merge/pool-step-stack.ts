@@ -1,7 +1,7 @@
 // @ts-check
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import type { MergedStep } from "../board-view/steps/plan-steps.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { pullHeadsOf } from "../pool-settle/pool-settle.ts";

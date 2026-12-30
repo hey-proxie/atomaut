@@ -5,8 +5,8 @@ import { command,GB } from "../budget-command.test.support.ts";
 import type { Host } from "../budget-command.test.support.types.ts";
 import { main } from "../budget-command.ts";
 import type { CappedOptions, Made } from "../budget-command.types.ts";
-import { NOT_ANSWERING } from "../budget-share.ts";
 import type { CommandDependencies } from "../index.types.ts";
+import { NOT_ANSWERING } from "../share/budget-share.ts";
 
 export const LOCAL = new RegExp(String.raw`^budget: ${NOT_ANSWERING} \(.+\)$`);
 

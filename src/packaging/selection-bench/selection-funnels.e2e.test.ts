@@ -50,7 +50,7 @@ const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode
   ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome/pull-requests.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/bin-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
   ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner-program.ts"],
-  ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
+  ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/handed-to-plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
 const forward: Forward = readForward();
 
@@ -107,7 +107,7 @@ test("the command table reaches no file: its plugin programs are named by `plugi
 });
 
 test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
-  const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/dependencies.ts"], isHelperSource);
+  const chains = chainsFrom(forward, ["src/plugins/activation/code-host-slot.ts", "src/plugins/fakes/dependencies.ts"], isHelperSource);
   assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
 });
 

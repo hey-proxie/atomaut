@@ -1,11 +1,11 @@
 // @ts-check
 /** The list of the asks that wait, as it is shown: what each asks for, why it waits, and whether cores are kept for it. It changes nothing. */
 import type { Waiter } from "../desk.types.ts";
-import { leastNow, wantedNow } from "../desk-sizing.ts";
-import { freeWhenShort, isShortOfMemoryFor, queueWordsFor } from "../desk-turns.ts";
 import type { WaitingAsk } from "../index.types.ts";
-import { unusedWhenShort } from "../memory-return.ts";
-import { namedAsk } from "../waiting.ts";
+import { unusedWhenShort } from "../resizing/memory-return.ts";
+import { namedAsk } from "../waiting/waiting.ts";
+import { leastNow, wantedNow } from "./desk-sizing.ts";
+import { freeWhenShort, isShortOfMemoryFor, queueWordsFor } from "./desk-turns.ts";
 import { NEXT_LOOK } from "./queue.ts";
 import type { Listing } from "./waiting-list.types.ts";
 

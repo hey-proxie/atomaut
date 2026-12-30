@@ -1,7 +1,7 @@
 import type { SwitchListener } from "../install/listener/listener-switch.types.ts";
 import type { saveEdit } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
-import type { ImportModule } from "./loader.types.ts";
+import type { ImportModule } from "./activation/loader.types.ts";
 import type { Plan, PlanContext } from "./manage.types.ts";
 import type { Catalog, CatalogPlugin } from "./manifest.types.ts";
 import type { PluginSettings, StepResult } from "./manifest/module.types.ts";

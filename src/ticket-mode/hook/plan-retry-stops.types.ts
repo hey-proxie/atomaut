@@ -1,4 +1,4 @@
-import type { OtherTicketFolder } from "../board-view/other-ticket-folder.types.ts";
+import type { OtherTicketFolder } from "../board-view/file-holds/other-ticket-folder.types.ts";
 import type { StopIo } from "./stop-types.types.ts";
 
 export type RetryCall = Readonly<{ ticketDir: string; given: string; retried: string; mtime: number; io: StopIo }>;

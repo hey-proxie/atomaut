@@ -8,7 +8,7 @@ import { shownStatus, statusCounts } from "./pull-status-and-notes/shown-status.
 import { runStatus } from "./pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "./pull-status-and-notes/waits-text.ts";
 import { reasonOf } from "./run-reason.ts";
-import { clockOf } from "./update-banner.ts";
+import { clockOf } from "./run-view/update-banner.ts";
 import { RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 
 const AT = Date.UTC(2026, 9, 25, 13, 30);

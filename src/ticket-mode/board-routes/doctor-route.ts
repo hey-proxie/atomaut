@@ -1,5 +1,5 @@
 // @ts-check
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { hostDoctorLines } from "../after-merge/observe/host-doctor.ts";
 import type { DoctorAnswer, DoctorRead, DoctorRun, Ending } from "./doctor-route.types.ts";
 

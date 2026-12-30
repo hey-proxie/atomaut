@@ -1,11 +1,11 @@
 /** The items for runs whose card reads Needs you, a trust dialog the board should have prevented as its own kind. */
 import { isParked } from "../../ticket-mode/board-view/crashed-blockers.ts";
 import { hasOwnReason, isDeclarationUnread } from "../../ticket-mode/board-view/declaration-wait.ts";
-import type { PlanStep } from "../../ticket-mode/board-view/plan-steps.types.ts";
-import { remainingStepOf, stalledAfterMerge } from "../../ticket-mode/board-view/plan-steps/after-merge.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { reasonOf } from "../../ticket-mode/board-view/run-reason.ts";
 import { namingItsStop } from "../../ticket-mode/board-view/run-reason/stop-naming.ts";
+import type { PlanStep } from "../../ticket-mode/board-view/steps/plan-steps.types.ts";
+import { remainingStepOf, stalledAfterMerge } from "../../ticket-mode/board-view/steps/plan-steps/after-merge.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { startCallsOf } from "../../ticket-mode/plan-stops/start-calls.ts";

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
+import { publishingHelpers } from "../../src/plugins/handed-to-plugins/publishing-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import * as plugin from "./index.ts";
 import { create, DEFAULT_EFFORT, DEFAULT_MODEL, doctorChecks, onboardSteps } from "./index.ts";

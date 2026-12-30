@@ -10,8 +10,8 @@ import { runCodeHostConformance } from "../../src/plugins/conformance/code-host.
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
+import { corePolicy } from "../../src/plugins/handed-to-plugins/policy.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { corePolicy } from "../../src/plugins/policy.ts";
 import type { ListenSpawn } from "./calls/event-listen.types.ts";
 import { createCodeHost } from "./code-host/code-host.ts";
 import type { ClaimStatus, GhAnswer } from "./conformance.types.ts";

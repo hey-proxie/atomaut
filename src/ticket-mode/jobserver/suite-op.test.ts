@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "./desk.test.support.ts";
 import type { Answer, Ask, JobserverClient, Lease } from "./index.types.ts";
 import { serveJobserver } from "./socket.ts";
+import { connectJobserver } from "./socket/client.ts";
 import type { OnWaiting } from "./suite-op.test.types.ts";
 
 async function served(settleMs: number = 0) {

@@ -17,8 +17,8 @@ import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../../ins
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import { gateHelpers } from "../../plugins/handed-to-plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { readTicketSettings } from "../settings/host-file-reading.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { boardKeyPath, readBoardKey } from "./board-key.ts";

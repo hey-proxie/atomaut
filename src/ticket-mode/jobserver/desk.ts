@@ -8,31 +8,31 @@
  *
  * A COMMAND STOPPED FOR MEMORY RAISES ITS FIGURE (HEY-467): `stopped` records its cap as a peak, since the looks may have seen far less of one that grew fast, and the run's log says it was stopped.
  */
+import { leaseMemory } from "./booking/lease-memory.ts";
+import type { LeaseMemory } from "./booking/lease-memory.types.ts";
+import { holderOf } from "./booking/ledger.ts";
+import { runCores } from "./booking/run-cores.ts";
 import { budgetFor, gigabytes } from "./budget.ts";
-import type { GivingBack } from "./called-back.types.ts";
 import type { DeskSeams, LeaseFigure, Pending, Reply, SuiteCall, Waiter } from "./desk.types.ts";
 import { Admission } from "./desk/admission.ts";
+import { isLapsed } from "./desk/desk-lapsed.ts";
+import { heldLease } from "./desk/desk-leases.ts";
+import { noteStop } from "./desk/desk-stop.ts";
+import { asOneProcess } from "./desk/desk-whole.ts";
 import { LeaseBook } from "./desk/lease-book.ts";
 import { Parked } from "./desk/parked.ts";
 import { Queue } from "./desk/queue.ts";
 import { Shares } from "./desk/shares.ts";
 import { waitingList } from "./desk/waiting-list.ts";
-import { isLapsed } from "./desk-lapsed.ts";
-import { heldLease } from "./desk-leases.ts";
-import { noteStop } from "./desk-stop.ts";
-import { asOneProcess } from "./desk-whole.ts";
-import { heldBackLeases } from "./held-back.ts";
-import type { HeldBack } from "./held-back.types.ts";
-import { watchedUse } from "./idle-cores.ts";
 import type { Ask, Budget, Held, HoldAnswer, HoldAsk, Ledger, ShareAnswer, ShareAsk, SmallLease, StoppedAnswer, StoppedAsk, WaitingAsk } from "./index.types.ts";
-import { leaseMemory } from "./lease-memory.ts";
-import type { LeaseMemory } from "./lease-memory.types.ts";
-import { holderOf } from "./ledger.ts";
-import { lentOut } from "./loans.ts";
-import { returnedMemory } from "./memory-return.ts";
-import { Parking } from "./parking.ts";
-import { runCores } from "./run-cores.ts";
-import { askedSince, asSuite } from "./suite-asks.ts";
+import type { GivingBack } from "./resizing/called-back.types.ts";
+import { heldBackLeases } from "./resizing/held-back.ts";
+import type { HeldBack } from "./resizing/held-back.types.ts";
+import { watchedUse } from "./resizing/idle-cores.ts";
+import { lentOut } from "./resizing/loans.ts";
+import { returnedMemory } from "./resizing/memory-return.ts";
+import { Parking } from "./waiting/parking.ts";
+import { askedSince, asSuite } from "./waiting/suite-asks.ts";
 
 export class Desk {
   readonly #seams: DeskSeams;

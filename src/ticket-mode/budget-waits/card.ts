@@ -8,7 +8,7 @@
  */
 import { groupBy } from "../../lib/values/group-by.ts";
 import type { WaitingAsk } from "../jobserver/index.types.ts";
-import { askedWords, minutesWords } from "../jobserver/waiting.ts";
+import { askedWords, minutesWords } from "../jobserver/waiting/waiting.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { AskWaits, LaidCard, Line, QueueUpdate, RunAsk } from "./card.types.ts";

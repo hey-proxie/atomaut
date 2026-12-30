@@ -5,7 +5,7 @@
  * A SCOPE'S THROTTLED SHARE (HEY-501) is the part of its quota periods it was stopped in over the same window. A scope that appears after the first look, with no more periods than have passed since the last one, was born since,
  * so its first reading counts from nothing: the scopes of a break check's runs often live for one look only. One with more periods is old and was only missed.
  *
- * A RUN MOSTLY WAITS FOR THE MODEL, so it holds what it uses and not a core for being live (`jobserver/run-cores.ts`). One reading of `cpu.stat` counts CPU time since the scope began, so a scope has no figure until it has been seen twice.
+ * A RUN MOSTLY WAITS FOR THE MODEL, so it holds what it uses and not a core for being live (`jobserver/booking/run-cores.ts`). One reading of `cpu.stat` counts CPU time since the scope began, so a scope has no figure until it has been seen twice.
  */
 import { present } from "../../../lib/present.ts";
 import type { HostSample, ScopeSample } from "../sample.types.ts";

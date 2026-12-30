@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { overlapWait } from "../board-view/overlap-hold.ts";
+import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
 import { gitStandIn } from "../pool/fixtures/git-stand-in.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";

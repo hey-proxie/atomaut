@@ -3,9 +3,9 @@
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { reviewCapOf, uncappedInReviewWords } from "../../review-cap/capped-command.ts";
 import type { Killed, Scope } from "../budget-command.types.ts";
-import { onConnection } from "../budget-share.ts";
-import { isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords } from "../command-cap.ts";
 import type { CommandDependencies, NextAllowed, Share, StoppedAsk } from "../index.types.ts";
+import { isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords } from "../leased-command/command-cap.ts";
+import { onConnection } from "../share/budget-share.ts";
 
 /** How a command ends that SIGTERM ended, as systemd's can one whose scope had a process killed for memory. */
 const TERMINATED_EXIT = 143;

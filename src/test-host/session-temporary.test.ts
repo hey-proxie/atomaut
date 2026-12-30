@@ -14,7 +14,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { ReviewClaimEntry } from "../plugins/contracts/code-host/review.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../plugins/fakes/publisher.ts";
-import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
+import { reviewingHelpers } from "../plugins/handed-to-plugins/reviewing-helpers.ts";
 import { REPO } from "../project/project-identity.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";

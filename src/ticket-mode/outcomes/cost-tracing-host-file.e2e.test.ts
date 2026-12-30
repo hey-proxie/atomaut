@@ -67,7 +67,7 @@ const importOf = (file: string): string => JSON.stringify(pathToFileURL(join(SRC
 
 /** What the child does once `entry` is imported: prints what each claim reads, as one JSON line. */
 const probeOf = (entry: string): string => `await import(${importOf(entry)});
-const { hostFileTextForRows, loadedCodeHost } = await import(${importOf("plugins/code-host-slot.ts")});
+const { hostFileTextForRows, loadedCodeHost } = await import(${importOf("plugins/activation/code-host-slot.ts")});
 const refused = (() => { try { loadedCodeHost({ ATOMAUT_HOST: process.env.ATOMAUT_HOST }); return null; } catch (error) { return String(error.message); } })();
 process.stdout.write(JSON.stringify({ named: hostFileTextForRows({ ATOMAUT_HOST: process.env.ATOMAUT_HOST }), unset: hostFileTextForRows({}), refused, defaulted: loadedCodeHost({}).rows?.tracker }));`;
 

@@ -4,7 +4,7 @@
 import { withinTime } from "../../install/time-limit.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
 import { waitNote } from "../board-view/pull-status-and-notes/waits-text.ts";
-import { stepPausedLine } from "../board-view/step-stack.ts";
+import { stepPausedLine } from "../board-view/steps/step-stack.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

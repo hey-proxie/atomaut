@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { dependenciesFor } from "../../src/plugins/activation/loader.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import { dependenciesFor } from "../../src/plugins/loader.ts";
 import type { ExecOptions, ExecResult } from "../../src/plugins/manifest/dependencies.types.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient, RETRY_WAITS_MS } from "../../src/ticket-mode/outside-calls/outside-client.ts";

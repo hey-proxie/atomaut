@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { herdrAnswer } from "../../agents/herdr-agents.ts";
 import type { ExecResult } from "../../plugins/manifest/dependencies.types.ts";
-import { realExecAsync } from "../../plugins/real-seams.ts";
+import { realExecAsync } from "../../plugins/programs/real-seams.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
 import type { HerdrAsync } from "../../ticket-mode/pool/pool-herdr.types.ts";
 import type { ReadyCheck, RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
