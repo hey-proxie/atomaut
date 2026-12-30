@@ -19,22 +19,6 @@ import { hoursSincePreviousRun, watchdogSilenceLine } from "./board-schedule-liv
 const ISSUE = "20";
 const REPORT_WORKFLOW = "board-report.yml";
 
-/**
- * THE WORKFLOWS THIS WATCHDOG GUARDS -- both of them, and this list exists because there was one.
- *
- * #590: `board-liveness.yml`'s own header has always said it watches BOTH -- *"`board-report.yml` and
- * `board-summary-check.yml` report their own refusals... Neither can report not running"* -- and this
- * file guarded only the first, through a single constant. **The header claimed two and the code guarded
- * one, in the one place whose entire job is noticing silence.** So on 2026-09-08 `board-summary-check.yml`
- * stopped running for nineteen hours, nothing said so, and the first anyone knew was the following
- * morning when a missing summary turned main's own tip red and blocked every PR in the repository.
- *
- * A LIST rather than a second constant, because a second constant is what the first one became.
- * `board-liveness.test.ts` derives the expected set from the workflow's own header prose and fails if the
- * two diverge again -- the fact-stated-twice remedy this repository prefers over remembering.
- */
-export const GUARDED_WORKFLOWS = ["board-report.yml", "board-summary-check.yml"];
-
 const summaryExists = (day: string) => existsSync(path.join(ROOT, "docs/board/summaries", `${day}.md`));
 
 /**
