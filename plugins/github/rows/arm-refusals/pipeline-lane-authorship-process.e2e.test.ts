@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { processSweep } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { processSweep } from "../../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 import { casesFor, LEADS, REPO, WORKFLOW, writeLaneHost } from "./pipeline-lane-authorship.test.support.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "pipeline-lane-sweep-"));

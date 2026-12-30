@@ -8,16 +8,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { asProgram, inProcess } from "../../../src/lib/stand-ins/in-process-command.test.support.ts";
-import { answeringPrograms } from "../../../src/lib/stand-ins/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";
-import { FILES, LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
-import { runSweep } from "../../../src/pulls/auto-arm-sweep-program.ts";
-import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repository-red.ts";
+import { asProgram, inProcess } from "../../../../src/lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../../../src/lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { FILES, LAB } from "../../../../src/packaging/fixtures/cross-repository-red-world.ts";
+import { runSweep } from "../../../../src/pulls/auto-arm-sweep-program.ts";
+import { crossRepositoryRedMarker } from "../../../../src/pulls/cross-repository-red.ts";
 import { actionsOf, ghSays } from "./cross-repository-red-refusal.test.support.ts";
 import type { Lab81 } from "./cross-repository-red-refusal.test.support.types.ts";
 
-const SWEEP = new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url);
+const SWEEP = new URL("../../../../src/pulls/auto-arm-sweep.ts", import.meta.url);
 
 /**
  * The sweep over the one open lab PR (#81): what it said, its exit status, whether it merged, and the comments it posted.

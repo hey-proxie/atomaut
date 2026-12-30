@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
+import type { GhCases } from "../../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
 import type { LaneAuthorshipFacts } from "./pipeline-lane-authorship.test.support.types.ts";
 import { printed } from "./sweep-drive.test.support.ts";
 

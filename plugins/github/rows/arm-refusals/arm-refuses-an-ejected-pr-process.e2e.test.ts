@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { processSweep } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { processSweep } from "../../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 import { casesFor, EJECTED_3460, LAST_REMOVAL, REPO } from "./arm-refuses-an-ejected-pr.test.support.ts";
 
 /** The sweep program over `ejection`, the queue read. */

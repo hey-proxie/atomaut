@@ -2,8 +2,8 @@
  * THE AUTO-ARM SWEEP OVER A STAND-IN `gh`, IN THIS PROCESS: the real GitHub plugin, with `deps.exec` answering from a table, and `runSweep` called. No program is started.
  * `src/pulls/auto-arm-sweep-process.test.support.ts` runs the same table as a process, so both ways of driving the sweep answer alike.
  */
-import { sweptFrom } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
-import type { GhCases, GhReply, Swept } from "../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
+import { sweptFrom } from "../../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import type { GhCases, GhReply, Swept } from "../../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
 import type { GhAnswer, Heard, Restore, SaidOptions, StandInOptions, SweepHereOptions, SweepRecordOptions } from "./sweep-drive.test.support.types.ts";
 
 export const printed = (text: string): GhReply => ({ out: `${text}\n` });
@@ -21,9 +21,9 @@ export async function inProcessSweep() {
 }
 
 async function loadTool() {
-  const slot = await import("../../../src/plugins/code-host-slot.ts");
-  const { createCodeHost } = await import("../code-host/code-host.ts");
-  const { runSweep, SWEEP_WAIT_ENV } = await import("../../../src/pulls/auto-arm-sweep-program.ts");
+  const slot = await import("../../../../src/plugins/code-host-slot.ts");
+  const { createCodeHost } = await import("../../code-host/code-host.ts");
+  const { runSweep, SWEEP_WAIT_ENV } = await import("../../../../src/pulls/auto-arm-sweep-program.ts");
   return { slot, createCodeHost, runSweep, waitEnv: SWEEP_WAIT_ENV };
 }
 

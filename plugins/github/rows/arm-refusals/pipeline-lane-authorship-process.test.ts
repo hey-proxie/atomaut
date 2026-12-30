@@ -16,7 +16,7 @@ const scratch = mkdtempSync(join(tmpdir(), "pipeline-lane-sweep-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 process.env.ATOMAUT_HOST = writeLaneHost(scratch);
 const sweep = await inProcessSweep();
-const { authorshipVerdict } = await import("../../../src/ownership/lane-ownership.ts");
+const { authorshipVerdict } = await import("../../../../src/ownership/lane-ownership.ts");
 
 /**
  * The sweep over ONE open PR (#7) that `author` opened, touching `files`, whose branch is at `tip`.
