@@ -30,13 +30,13 @@ const runInherited = ({ command, args, cwd, env }: TypedLintCommand): number => 
  * @param run runs ESLint
  */
 export async function main(arguments_: readonly string[], facts: LintFacts = {}, run: RunTypedLint = runInherited): Promise<number> {
-  const { env: environment = process.env, limit = memoryLimit, lease } = facts;
+  const { env: environment = process.env, limit = memoryLimit, cgroup, lease } = facts;
   const scope = lintScope({ root, eslintEntry: eslintEntryOf(root), args: arguments_ });
   if (scope === "mixed") return refuseMixed();
   const isWhole = scope === "whole";
   const leased = isWhole ? await leaseWholeLint("lint:types", { ...lease, env: environment }) : null;
   if (leased !== null) return leased;
-  const isSingleProcess = isWhole && isOneProcess(environment, limit());
+  const isSingleProcess = isWhole && isOneProcess(environment, limit(), cgroup);
   return run(typedCommand({ targets: isWhole ? TYPED_TARGETS : [], isSingleProcess, args: arguments_, env: environment }));
 }
 

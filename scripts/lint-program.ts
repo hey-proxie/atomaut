@@ -16,11 +16,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
  * @param run runs ESLint in this process
  */
 export async function main(arguments_: readonly string[], facts: LintFacts = {}, run: RunLint = runKeyedEslint): Promise<number> {
-  const { env: environment = process.env, limit = memoryLimit, lease } = facts;
+  const { env: environment = process.env, limit = memoryLimit, cgroup, lease } = facts;
   const eslintEntry = eslintEntryOf(root);
   const scope = lintScope({ root, eslintEntry, args: arguments_ });
   if (scope === "mixed") return refuseMixed();
   const isWhole = scope === "whole";
   const leased = isWhole ? await leaseWholeLint("lint", { ...lease, env: environment }) : null;
-  return leased ?? run({ root, eslintEntry, targets: isWhole ? LINT_TARGETS : [], extraArgs: arguments_, env: environment, isOneProcess: isWhole && isOneProcess(environment, limit()) }).status;
+  return leased ?? run({ root, eslintEntry, targets: isWhole ? LINT_TARGETS : [], extraArgs: arguments_, env: environment, isOneProcess: isWhole && isOneProcess(environment, limit(), cgroup) }).status;
 }

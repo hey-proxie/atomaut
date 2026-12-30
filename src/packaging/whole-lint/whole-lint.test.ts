@@ -45,17 +45,17 @@ async function assertHandedOver(name: WholeLint): Promise<void> {
 
 /** Run the script of `name` as `case_` says: its arguments, what is in the caller's environment, and what the host's board answers. */
 async function ran(name: WholeLint, case_: Case = {}): Promise<Seen> {
-  const { words = [], extra = {}, limit = null, granted = RAN } = case_;
+  const { words = [], extra = {}, limit = null, granted = RAN, cgroup = "", said } = case_;
   const state = temporaryDirectory("whole-lint-");
   const hostFile = join(state, "host.json");
   writeFileSync(hostFile, JSON.stringify({ stateDir: state }));
   mkdirSync(join(state, "slots"));
-  writeFileSync(jobserverSocket(state), "");
+  if (case_.hasNoBoard !== true) writeFileSync(jobserverSocket(state), "");
   const environment: NodeJS.ProcessEnv = { ATOMAUT_HOST: hostFile, ATOMAUT_SUITE_SLOT_DIR: join(state, "slots"), ...extra };
   const seen: Seen = { asked: [], arguments_: null, environment: undefined, status: -1 };
   const facts: LintFacts = {
-    env: environment, limit: () => limit,
-    lease: { platform: "linux", command: COMMAND, write: () => {}, connect: async () => ({ close: () => {} }), start: async (argv) => { seen.asked.push(argv); return granted; } },
+    env: environment, limit: () => limit, cgroup: () => cgroup,
+    lease: { platform: "linux", command: COMMAND, write: (text) => void said?.push(text), connect: async () => ({ close: () => {} }), start: async (argv) => { seen.asked.push(argv); return granted; } },
   };
   const untyped = (run: LintRun) => {
     seen.arguments_ = eslintArguments(run, "key", null);
@@ -75,6 +75,10 @@ test("a whole lint and a whole typed lint each start again under one lease of th
   for (const name of WHOLE) await assertHandedOver(name);
 });
 
+test("`lint` books 3 GB: the 2.5 GB its process held when the host ran out, and 10% over it (HEY-610)", () => {
+  assert.equal(BOOKINGS.lint, "3G");
+});
+
 test("each booking is a size the budget reads", () => {
   for (const name of WHOLE) assert.ok((parseSize(BOOKINGS[name]) ?? 0) > 1024 ** 3, BOOKINGS[name]);
 });
@@ -90,28 +94,45 @@ test("inside a budget run a whole lint asks nothing and lints in one process", a
   for (const name of WHOLE) await assertNestedRunsAlone(name);
 });
 
-async function assertRefusedRunsAlone(name: WholeLint): Promise<void> {
-  const seen = await ran(name, { extra: IN_RUN, granted: REFUSED });
+async function assertUnleasedDoesNotRun(name: WholeLint, extra: NodeJS.ProcessEnv): Promise<void> {
+  const said: string[] = [];
+  const seen = await ran(name, { extra, granted: REFUSED, said });
   assert.deepEqual(seen.asked, [leaseOf(name)]);
-  assert.equal(concurrencyOf(seen), "off");
+  assert.deepEqual([seen.status, seen.arguments_], [1, null], "ESLint is not run");
+  assert.match(said.join(""), /^lint: the budget gave this whole lint no lease, so it does not run/);
 }
 
-test("in a run's shell, a lint the board gave no lease goes on in one process", async () => {
-  for (const name of WHOLE) await assertRefusedRunsAlone(name);
+test("a whole lint the budget gave no lease does not run, in a run and out of one: it says so and answers 1", async () => {
+  for (const name of WHOLE) await assertUnleasedDoesNotRun(name, IN_RUN);
+  for (const name of WHOLE) await assertUnleasedDoesNotRun(name, {});
+});
+
+test("with no board to ask, a lint in a run goes on in one process, a run its cgroup alone names included", async () => {
+  const reviewer = "0::/user.slice/agent-org-runs.slice/agent-org-run-reviewer_1-2.scope\n";
+  for (const name of WHOLE) {
+    assert.equal(concurrencyOf(await ranWithNoBoard(name, { extra: IN_RUN })), "off");
+    assert.equal(concurrencyOf(await ranWithNoBoard(name, { cgroup: reviewer })), "off");
+  }
 });
 
 async function assertLimitedRunsAlone(name: WholeLint): Promise<void> {
-  const seen = await ran(name, { limit: 4 * 1024 ** 3, granted: REFUSED });
+  const seen = await ranWithNoBoard(name, { limit: 4 * 1024 ** 3 });
   assert.equal(concurrencyOf(seen), "off");
+}
+
+/** Run the whole lint of `name`, as `case_` says, with no board to ask: no socket, so nothing is refused. */
+async function ranWithNoBoard(name: WholeLint, case_: Case): Promise<Seen> {
+  return ran(name, { ...case_, hasNoBoard: true });
 }
 
 test("under a memory limit alone, a whole lint lints in one process", async () => {
   for (const name of WHOLE) await assertLimitedRunsAlone(name);
 });
 
-test("off a run, a lint the board gave no lease keeps its own choice of workers", async () => {
-  const untyped = await ran("lint", { granted: REFUSED });
-  const typed = await ran("lint:types", { extra: { ATOMAUT_RUN_UNIT: "" }, granted: REFUSED });
+test("off a run, with no board, a lint keeps its own choice of workers, and an empty run name is no run", async () => {
+  const reviewer = "0::/agent-org-run-reviewer_1-2.scope\n";
+  const untyped = await ranWithNoBoard("lint", {});
+  const typed = await ranWithNoBoard("lint:types", { extra: { ATOMAUT_RUN_UNIT: "" }, cgroup: reviewer });
   assert.deepEqual([concurrencyOf(untyped), concurrencyOf(typed)], ["auto", "2"]);
 });
 

@@ -1,0 +1,178 @@
+/**
+ * HEY-610: an interrupted or cut-off `budget run` ends everything it started and gives its lease back. A real `budget run` on a made-up desk on a served socket, interrupted while it waits and while it runs,
+ * by a signal and by its output going away. It gets no scope, as in a reviewer's sandbox.
+ */
+import assert from "node:assert/strict";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { closeSync, constants, openSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { present } from "../../lib/present.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
+import { startUnderBudget } from "../../suite-slots/leased-start.ts";
+import { closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
+import { jobserverSocket, serveJobserver } from "./socket.ts";
+
+const BUDGET = fileURLToPath(new URL("../../commands/ticket-mode/jobserver/budget-cli.ts", import.meta.url));
+const PRESSED = { state: "pressure", why: "memory some 12.0%", quiet: 0 } as const;
+const CALM = { state: "calm", why: "", quiet: 0 } as const;
+const SKIP = { skip: process.platform === "linux" ? false : "processes are followed through /proc" };
+
+/**
+ * A command that starts three things that would go on by themselves, each writing its pid: a grandchild, one that ignores the signals, and one whose parent ends at once, so it is no descendant any more. The
+ * command then waits on the first two.
+ */
+const COMMAND = `
+sh -c 'sleep 300 & echo $! > "$0/grandchild"; wait' "$1" &
+sh -c 'trap "" INT TERM HUP; echo $$ > "$0/stubborn"; while :; do sleep 1; done' "$1" &
+( sleep 300 & echo $! > "$1/orphan" )
+echo started > "$1/started"
+wait
+`;
+
+const scratch = temporaryDirectoryForFile("interrupted-");
+const fresh = freshIn(scratch);
+const started: ChildProcess[] = [];
+after(() => killAll(started, scratch));
+
+type MadeHost = Awaited<ReturnType<typeof host>>;
+
+/** `budget run` on `made` with its output in a pipe, and what closes the only reader of it. */
+function runPiped(made: MadeHost) {
+  const pipe = join(made.directory, "output");
+  execFileSync("mkfifo", [pipe]);
+  const reader = openSync(pipe, constants.O_RDONLY | constants.O_NONBLOCK);
+  const writer = openSync(pipe, "w");
+  const running = run(made, writer);
+  closeSync(writer);
+  return { ...running, cut: () => closeSync(reader) };
+}
+
+/** `budget run` on `made`, its output to `stdio`. */
+function run(made: MadeHost, stdio: "ignore" | "pipe" | number) {
+  const child = spawn(process.execPath, made.argv, { env: made.environment_, cwd: made.directory, stdio: ["ignore", stdio, stdio], detached: true });
+  started.push(child);
+  return { child, exit: new Promise<number | string | null>((done) => child.once("exit", (code, signal) => done(code ?? signal))) };
+}
+
+const isRunning = (pid: number): boolean => {
+  try {
+    return !/\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+};
+
+const readText = (path: string): string => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+};
+
+/** The pids of what the command of `made` started, once all of it has. */
+async function startedBy(made: MadeHost): Promise<number[]> {
+  const files = ["grandchild", "stubborn", "orphan"].map((name) => join(made.directory, name));
+  await until("the command to start all of it", () => readText(join(made.directory, "started")) !== "" && files.every((file) => readText(file).endsWith("\n")));
+  return files.map((file) => Number(readText(file)));
+}
+
+async function assertNothingLeft(made: MadeHost, pids: readonly number[]): Promise<void> {
+  assert.deepEqual(pids.filter(isRunning), []);
+  await until("the lease and the ask to be gone", () => made.desk.leases().length === 0 && made.desk.waiting().length === 0);
+}
+
+/** A `budget run` on a host under pressure, once its ask waits. */
+async function waitingHost() {
+  const made = await host();
+  made.world.state = PRESSED;
+  return made;
+}
+
+/** A made-up host with a desk served on its socket, and what `budget run` of `script` needs to ask it. */
+async function host(script = COMMAND) {
+  const state = socketStateDirectory();
+  const directory = fresh("run");
+  writeFileSync(join(directory, "host.json"), JSON.stringify({ stateDir: state, clones: { fixture: directory } }));
+  writeFileSync(join(directory, "command.sh"), script);
+  const made = madeUpDesk();
+  const served = await serveJobserver(jobserverSocket(state), made.desk);
+  closedAfter(() => served.close());
+  const environment_ = { ...environment(join(directory, "slots")), ATOMAUT_HOST: join(directory, "host.json"), ATOMAUT_TICKET_HOST: undefined, ATOMAUT_BUDGET_RUN: undefined, ATOMAUT_BUDGET_JOBS: undefined, ATOMAUT_RUN_UNIT: "" };
+  const argv = [BUDGET, "run", "--name=probe", "--jobs=1", "--memory=1G", "--", "sh", join(directory, "command.sh"), directory];
+  return { ...made, directory, environment_, argv };
+}
+
+const untilAsked = (made: MadeHost): Promise<void> => until("the ask to wait", () => made.desk.waiting().length === 1);
+
+test("a signal to a `budget run` that waits ends it, and the desk holds no ask and no lease", SKIP, async () => {
+  const made = await waitingHost();
+  const { child, exit } = run(made, "ignore");
+  await untilAsked(made);
+  child.kill("SIGINT");
+  assert.equal(await exit, "SIGINT");
+  await assertNothingLeft(made, []);
+});
+
+test("a `budget run` that waits gives up its ask when its pipe has no reader left, though it writes nothing more", SKIP, async () => {
+  const made = await waitingHost();
+  const { exit, cut } = runPiped(made);
+  await untilAsked(made);
+  cut();
+  assert.equal(await exit, 130);
+  await assertNothingLeft(made, []);
+});
+
+test("a `budget run` whose grant cannot be written to its socket, which says nothing before, ends its command and answers 130", SKIP, async () => {
+  const made = await waitingHost();
+  const { child, exit } = run(made, "pipe");
+  await untilAsked(made);
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+  made.world.state = CALM;
+  made.desk.sweep();
+  assert.equal(await exit, 130);
+  await assertNothingLeft(made, []);
+});
+
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  test(`${signal} to a \`budget run\` that runs ends all its command started, what ignores it and what has lost its parent too`, SKIP, async () => {
+    const made = await host();
+    const { child, exit } = run(made, "ignore");
+    const pids = await startedBy(made);
+    child.kill(signal);
+    await exit;
+    await assertNothingLeft(made, pids);
+  });
+}
+
+test("a `budget run` that runs ends all its command started when its pipe has no reader left, and answers 130", SKIP, async () => {
+  const made = await host();
+  const { exit, cut } = runPiped(made);
+  const pids = await startedBy(made);
+  cut();
+  assert.equal(await exit, 130);
+  await assertNothingLeft(made, pids);
+});
+
+test("a command that ends by itself keeps its status, and what it left running is not touched", SKIP, async () => {
+  const made = await host('sleep 30 > /dev/null 2>&1 &\necho $! > "$1/left"\nexit 7\n');
+  const { exit } = run(made, "ignore");
+  assert.equal(await exit, 7);
+  const left = Number(readText(join(made.directory, "left")));
+  assert.equal(isRunning(left), true);
+  process.kill(left, "SIGKILL");
+});
+
+test("a `budget run` that a signal ends before it started its command is a stop for who started it, not a refusal", SKIP, async () => {
+  const made = await waitingHost();
+  const marking = { markerEnv: "ATOMAUT_LEASED_START", env: made.environment_ };
+  const going = startUnderBudget(["budget", ...made.argv.slice(1)], marking);
+  await untilAsked(made);
+  process.kill(present(made.desk.waiting()[0].pid, "the pid of the budget run"), "SIGKILL");
+  assert.deepEqual(await going, { kind: "ran", code: 137 });
+});
