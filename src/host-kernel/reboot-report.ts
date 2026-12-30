@@ -6,7 +6,7 @@ import type { RebootDependencies, RebootLine, RebootResult, TraceWriter } from "
 import { notPutBack, putBackWords, untilBoot } from "../install/update/reboot-drain.ts";
 import { followStreak, rebootExitCode } from "./deferral-streak.ts";
 import type { Streak, StreakSeams } from "./deferral-streak.types.ts";
-import { drainedReboot,REBOOT_ARGV } from "./drained-reboot.ts";
+import { drainedReboot, REBOOT_ARGV } from "./drained-reboot.ts";
 
 /**
  * The drained reboot with what `--reboot` says and exits with. A throw is said too: the board quotes the last journal entry, and a stack's tail says nothing.

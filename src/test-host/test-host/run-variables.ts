@@ -1,5 +1,5 @@
 /** The names of the variables of a run that no test may see, and the drop of them from a test run's environment. */
-import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "../../ticket-mode/jobserver/budget-arguments.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "../../ticket-mode/jobserver/budget-arguments.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";
@@ -17,7 +17,7 @@ const TICKET_RUN_ENV = [TICKET_HOST_ENV, "ATOMAUT_TICKET", "GH_CONFIG_DIR"] as c
  * WHAT `atomaut budget run` TELLS ITS COMMAND (HEY-546), taken out of the environment of a run as it is laid. CI has none of it, and a whole run is now under a lease however it was started: a test that found these
  * took itself to be inside that lease. They are taken out only when a host is laid, so that a test may still give them to a process of its own.
  */
-const BUDGET_RUN_ENV = [RUN_ENV, JOBS_ENV, CORES_ENV, MEMORY_ENV, SHARE_ENV] as const;
+const BUDGET_RUN_ENV = [RUN_ENV, RUN_NAMESPACE_ENV, JOBS_ENV, CORES_ENV, MEMORY_ENV, SHARE_ENV] as const;
 
 /**
  * WHAT THE `gh` WRAPPER ROUTES BY BESIDES `GH_CONFIG_DIR` (HEY-133), taken out of the run's environment the same way. On the agents host the `gh` first on `PATH` is

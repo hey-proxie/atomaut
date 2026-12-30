@@ -21,8 +21,8 @@ import type { IdleTailPr, ReseatPr, WatchedRun } from "../pool-resume.types.ts";
 import { isOwed, wakeStillOwed } from "../restart-wake.ts";
 import { onResumeMenu } from "../resume-menu.ts";
 import { utcClock } from "../resume-prompt.ts";
-import { hasBackgroundWork, hasIdleBackgroundWork,isOnItsWait } from "./run-waiting.ts";
-import { isRefusedJustNow,isStillResumable, resumeOrReseat } from "./send-resume.ts";
+import { hasBackgroundWork, hasIdleBackgroundWork, isOnItsWait } from "./run-waiting.ts";
+import { isRefusedJustNow, isStillResumable, resumeOrReseat } from "./send-resume.ts";
 
 /** Whether the run of `entry`, as `context` holds it now, has the idle clock it had at `since`: a person's typing (HEY-5) clears it while herdr is asked, and the run is then not resumed as well. */
 const isStillIdleSince = (context: PoolContext, entry: Entry, since: number): boolean => context.store.get().entries.find((error) => error.ticket.key === entry.ticket.key)?.idleSince === since;

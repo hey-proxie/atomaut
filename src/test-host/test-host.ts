@@ -37,8 +37,8 @@ import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run
 import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
 import { markRunRefused } from "./run-refusal.ts";
 import type { AmendLaidHost, BrowsersEnvironment, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
-import { dropAgentRunVariables,dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
-import { changedLine,failOn, watchRun } from "./test-host/sentinel.ts";
+import { dropAgentRunVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
+import { changedLine, failOn, watchRun } from "./test-host/sentinel.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
 /**

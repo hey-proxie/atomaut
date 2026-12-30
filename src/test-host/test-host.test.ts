@@ -131,7 +131,7 @@ test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by
 });
 
 test("HEY-546: what `budget run` told its command is taken out as a host is laid, and kept for a process a test gives it to", async () => {
-  const told = { ATOMAUT_BUDGET_RUN: "1:check:changed", ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_CORES: "2", ATOMAUT_BUDGET_MEMORY: "1", ATOMAUT_BUDGET_SHARE: "{}" };
+  const told = { ATOMAUT_BUDGET_RUN: "1:check:changed", ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_CORES: "2", ATOMAUT_BUDGET_MEMORY: "1", ATOMAUT_BUDGET_SHARE: "{}", ATOMAUT_BUDGET_PID_NAMESPACE: "pid:[1]" };
   const laying: NodeJS.ProcessEnv = { ...told };
   layTestHost(laying, git)();
   assert.deepEqual(Object.keys(told).filter((name) => Object.hasOwn(laying, name)), []);

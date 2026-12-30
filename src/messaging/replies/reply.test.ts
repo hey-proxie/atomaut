@@ -5,10 +5,11 @@ import { afterEach, describe, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { asWritten, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { describeAge, MASK, parsePlaceholders, QUOTE_LIMIT } from "../placeholders.ts";
+import { MASK, parsePlaceholders } from "../placeholders.ts";
+import { QUOTE_LIMIT } from "../placeholders/vocabulary.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createReply, prepareReply } from "./reply.ts";
-import { fixtureReaders, harness, HOUR, MINUTE, NOW, PLACEHOLDERS_ONLY, replyOver, REPO, scratch, STAMP } from "./reply-fixture.ts";
+import { fixtureReaders, harness, NOW, PLACEHOLDERS_ONLY, replyOver, REPO, scratch, STAMP } from "./reply-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -57,14 +58,6 @@ describe("done-when 1: a placeholder renders what its reader returns, and the me
     const empty = harness({ overrides: { issue: async (number) => ({ number, state: "open", labels: [] }) } });
     await empty.reply.send("{{issue:1.labels}}");
     assert.equal(empty.provider.sent[0].text, `no labels\n\n${STAMP}`);
-  });
-
-  test("an age is the two most significant units", () => {
-    assert.equal(describeAge(0), "0m");
-    assert.equal(describeAge(59 * MINUTE + 59_000), "59m");
-    assert.equal(describeAge(HOUR), "1h 0m");
-    assert.equal(describeAge(26 * HOUR + 30 * MINUTE), "1d 2h");
-    assert.throws(() => describeAge(-1), /not an age/);
   });
 });
 

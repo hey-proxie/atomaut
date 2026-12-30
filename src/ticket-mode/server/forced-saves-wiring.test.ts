@@ -29,6 +29,17 @@ test("a look is handed to the scan, which the rest of the look does not wait for
   assert.deepEqual([seen, later], [[sample], ["watch"]]);
 });
 
+test("HEY-610: a look is handed to what ends the cut-off sandboxes", async () => {
+  const seen: unknown[] = [];
+  const parts = {
+    load: { noteSetAside: () => {} }, relief: { onSample: nothing }, stalled: { onSample: () => {} }, watch: { onSample: nothing }, forcedSaves: { onSample: nothing },
+    cutOff: async (sample: unknown) => void seen.push(sample),
+  } as unknown as LookedOn;
+  const sample = hostSample();
+  await afterLook(parts, sample, null);
+  assert.deepEqual(seen, [sample]);
+});
+
 test("the pressure the board serves holds what the scan saw, and nothing of it on a calm disk", () => {
   const view = { sample: hostSample(), state: { state: "calm", why: "", quiet: 0 }, ledger: [], peaks: {}, runs: 0 };
   const saves = { waiting: 0, programs: [] };

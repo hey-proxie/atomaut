@@ -260,7 +260,7 @@ test("HEY-520: after three such peaks a break check is booked at what its copies
     see(hostSample({ at, scopes: [leaseScope(GB / 4), copyOf(COMMAND, 1, GB / 2), copyOf(COMMAND, 2, GB / 2)] }));
     see(hostSample({ at: at + 5000 }));
   }
-  const ask = { pid: 1, name: "break-check", jobs: 2, memoryBytes: 3 * GB, capsApart: true, elastic: true };
+  const ask = { pid: 1, name: "break-check", jobs: 2, memoryBytes: 3 * GB, capsApart: true, elastic: true, scope: leaseScope(1).scope };
   assert.equal(bookedBytes(peaks, ask, { jobs: 2, basis: 2 }), Math.ceil((GB / 4 + GB / 2 + GB / 2) * 1.2));
 });
 
@@ -328,4 +328,13 @@ test("HEY-581: the busiest stretch is read back from the file, one that is no re
   const kept = { ...peak(100), busiest: { cores: 2, of: 4 } };
   await savePeaks(stateDirectory, { "cmd:suite": [peak(1), kept, { ...peak(2), busiest: { cores: 2, of: 0 } }, { ...peak(3), busiest: { of: 4 } as never }] });
   assert.deepEqual(loadPeaks(stateDirectory)["cmd:suite"], [peak(1), kept]);
+});
+
+test("HEY-610: a peak of 0 bytes is not learnt, and one on file is dropped as it is read", async () => {
+  const learnt = withPeak({}, "cmd:lint", peak(5));
+  assert.equal(withPeak(learnt, "cmd:lint", peak(0)), learnt);
+  assert.deepEqual(withPeak({}, "cmd:lint", peak(0)), {});
+  const stateDirectory = temporaryDirectory("peaks-");
+  await savePeaks(stateDirectory, { "cmd:lint": [peak(0), peak(7)], "cmd:none": [peak(0)] });
+  assert.deepEqual(loadPeaks(stateDirectory), { "cmd:lint": [peak(7)] });
 });

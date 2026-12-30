@@ -3,7 +3,8 @@ import { describe, test } from "node:test";
 
 import { createFakeProvider } from "../../providers/fake-provider.ts";
 import type { WatchReader } from "../../watch.types.ts";
-import { runWatch, WATCHED } from "../../watch-program.ts";
+import { runWatch } from "../pass.ts";
+import { WATCHED } from "../sources.ts";
 import { clock, freshLedger, listOver, MESSAGE, world } from "../watch-list.test.support.ts";
 import type { WatchThing, WatchThingRef } from "./kinds.types.ts";
 import { foldWatches } from "./ledger-fold.ts";
