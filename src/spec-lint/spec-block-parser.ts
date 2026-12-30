@@ -37,7 +37,7 @@ const isItem = (text: string): boolean => text === "-" || text.startsWith("- ");
 const DOUBLE_QUOTED = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
 const SINGLE_QUOTED = /^'((?:[^']|'')*)'\s*(?:#.*)?$/;
 
-function flowList(text: string, no: number): SpecValue[] {
+function flowList(text: string, no: number): (SpecValue | null)[] {
   if (!text.endsWith("]")) refuse(no, "a `[` list that does not close on its line; write one item per `- ` line");
   return flowItems(text.slice(1, -1)).map((item) => {
     if (/^\s*[[{]/.test(item)) refuse(no, "a list inside a flow list; write one item per `- ` line");
@@ -84,7 +84,7 @@ function refuse(line: number, reason: string): never {
   throw Object.assign(new Error(reason), { specLine: line });
 }
 
-function underItem(current: Cursor, indent: number): SpecValue {
+function underItem(current: Cursor, indent: number): SpecValue | null {
   const next = current.current();
   return next !== undefined && next.indent > indent ? parseNode(current, next) : null;
 }
@@ -95,7 +95,7 @@ function underItem(current: Cursor, indent: number): SpecValue {
  * @param current the reader, on the line after the key
  * @param indent the key's indent
  */
-function underKey(current: Cursor, indent: number): SpecValue {
+function underKey(current: Cursor, indent: number): SpecValue | null {
   const next = current.current();
   return next !== undefined && next.indent === indent && isItem(next.text) ? parseSequence(current, indent) : underItem(current, indent);
 }
@@ -106,8 +106,8 @@ function underKey(current: Cursor, indent: number): SpecValue {
  * @param current the reader, on the first item
  * @param indent the items' indent
  */
-function parseSequence(current: Cursor, indent: number): SpecValue[] {
-  const items: SpecValue[] = [];
+function parseSequence(current: Cursor, indent: number): (SpecValue | null)[] {
+  const items: (SpecValue | null)[] = [];
   for (let line = current.current(); line !== undefined && line.indent === indent && isItem(line.text); line = current.current()) {
     items.push(sequenceItem(current, indent, line));
   }
@@ -121,7 +121,7 @@ function parseSequence(current: Cursor, indent: number): SpecValue[] {
  * @param indent the items' indent
  * @param line the item's line
  */
-function sequenceItem(current: Cursor, indent: number, line: BlockLine): SpecValue {
+function sequenceItem(current: Cursor, indent: number, line: BlockLine): SpecValue | null {
   const rest = line.text.slice(1).trimStart();
   if (rest === "") {
     current.advance();
@@ -146,7 +146,7 @@ function openItemMapping(current: Cursor, indent: number, line: BlockLine): Spec
   return parseMapping(current, inner);
 }
 
-function scalar(raw: string, no: number): SpecValue {
+function scalar(raw: string, no: number): SpecValue | null {
   const text = raw.trim();
   if (text.startsWith("[")) return flowList(text, no);
   if (/^["']/.test(text)) return quoted(text, no);
@@ -186,7 +186,7 @@ function parseMapping(current: Cursor, indent: number): SpecMap {
  * @param map the mapping the entry goes into, which is read here and not written
  * @param line the entry's line, at the mapping's indent
  */
-function readMappingEntry(current: Cursor, map: SpecMap, line: BlockLine): [string, SpecValue] {
+function readMappingEntry(current: Cursor, map: SpecMap, line: BlockLine): [string, SpecValue | null] {
   const match = KEY.exec(line.text);
   if (match === null) refuse(line.no, `expected \`key: value\`, found \`${line.text}\`; quote a value that contains \`: \``);
   const [, key, rest = ""] = match as RegExpExecArray;
@@ -215,7 +215,7 @@ export function parseSpec(text: string): ParseResult {
  *
  * @param text the text between a `spec` block's fences
  */
-function readBlock(text: string): SpecValue {
+function readBlock(text: string): SpecValue | null {
   const lines = linesOf(text);
   if (lines.length === 0) refuse(1, "the block is empty");
   const current = new Cursor(lines);
@@ -242,7 +242,7 @@ function refusalOf(error: unknown): ParseResult {
  * @param current the reader
  * @param first the line the reader is on
  */
-function parseNode(current: Cursor, first: BlockLine): SpecValue {
+function parseNode(current: Cursor, first: BlockLine): SpecValue | null {
   return isItem(first.text) ? parseSequence(current, first.indent) : parseMapping(current, first.indent);
 }
 

@@ -6,8 +6,8 @@ import type { Finding, Rule } from "./spec-findings.types.ts";
 
 export const finding = (field: string, rule: Rule, message: string): Finding => ({ field, rule, message });
 
-export const isMap = (value: SpecValue | undefined): value is SpecMap => typeof value === "object" && value !== null && !Array.isArray(value);
-export const isBlank = (value: SpecValue | undefined): boolean => value === undefined || value === null || (typeof value === "string" && value.trim() === "")
+export const isMap = (value: SpecValue | null): value is SpecMap => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isBlank = (value: SpecValue | null): boolean => value === undefined || value === null || (typeof value === "string" && value.trim() === "")
   || (Array.isArray(value) && value.length === 0);
 
 export const REPO_PREFIX = /^([A-Za-z0-9_.-]+):(?!\/)/;
