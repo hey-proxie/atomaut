@@ -16,7 +16,7 @@ import { createForwarder } from "../listen/forwarder.ts";
 import { NEEDS_CHAIRMAN, requestEvent } from "../sources/requests.ts";
 import type { RequestRow } from "../sources/requests.types.ts";
 import { parseSteps, readWalk } from "../sources/requests/steps.ts";
-import { runWatch } from "../watch-program.ts";
+import { runWatch } from "./pass.ts";
 import { walkPosition } from "./walk.ts";
 import type { ChatAction, HarnessOptions, OutgoingMessage, SentMessage } from "./walk.types.ts";
 

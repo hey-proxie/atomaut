@@ -20,7 +20,7 @@ import { runProviderConformance } from "./providers/provider-contract.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import { AUDIENCE } from "./providers/provider-contract/audience.ts";
 import { EVENT_KINDS } from "./watch/event.ts";
-import { HOST_SOURCES } from "./watch-program.ts";
+import { HOST_SOURCES } from "./watch/sources.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");
 const EVERY_ASK_KIND = ["request"];

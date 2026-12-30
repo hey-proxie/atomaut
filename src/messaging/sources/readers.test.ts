@@ -8,7 +8,9 @@ import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { assertReadOnlyGh, createGhReader, HOST_SOURCES, main, runWatch } from "../watch-program.ts";
+import { runWatch } from "../watch/pass.ts";
+import { HOST_SOURCES } from "../watch/sources.ts";
+import { assertReadOnlyGh, createGhReader, main } from "../watch-program.ts";
 import { freshDirectory, healthy, linesLoggedByWatch, NOW, readersFor, REPO, stateFileAged, waitingRow } from "./readers/readers-fixture.test.support.ts";
 import { unreadGithub } from "./requests-fixture.ts";
 
