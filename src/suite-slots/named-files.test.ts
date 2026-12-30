@@ -34,9 +34,37 @@ test("an option that is not read here makes it a suite, so that no value of one 
   assert.equal(isNamed("--coverage", "a.test.ts"), false);
 });
 
-test("only an `rstest run` is read at all", () => {
-  assert.equal(isRstestRun(RSTEST), true);
-  assert.equal(isRstestRun(["node", "rstest.js", "list"]), false);
-  assert.equal(isRstestRun(["node", "other.js", "run"]), false);
+const FORMS = [["rstest"], ["node", "/repo/node_modules/@rstest/core/bin/rstest.js"]];
+
+test("HEY-599: a one-shot run is read with the word `run` or without, and with its verb behind options", () => {
+  const oneShot = [
+    [], ["src"], ["--coverage"], ["a.test.ts"], ["run"], ["run", "-w"], ["--config", "c.ts", "run"], ["-c", "list"], ["--config", "list"], ["--coverage", "-t", "list"],
+    ["--config=c.ts", "src", "list"], ["-t", "list"], ["--testNamePattern", "list"], ["--project", "list"], ["--reporter", "list"], ["--reporters", "list"], ["--config=c.ts"],
+    ["src", "list"], ["--coverage", "src"], ["--", "list"], ["--", "-w"], ["-t", "one", "--", "--watch"], ["--watch=false"], ["-w=false"], ["--watch", "false"], ["-w", "false"],
+    ["--no-watch"], ["--watch", "--no-watch"], ["--no-watch", "-w"], ["--watch=false", "-w"], ["-w=false", "--watch"], ["-w", "false", "--no-watch"], ["--watch=true", "run"],
+  ];
+  for (const rstest of FORMS) for (const words of oneShot) assert.equal(isRstestRun([...rstest, ...words]), true, [...rstest, ...words].join(" "));
+});
+
+test("HEY-599: a run that watches, lists, merges or initialises is no one-shot run", () => {
+  const other = [
+    ["watch"], ["-t", "one", "watch"], ["-w"], ["--watch"], ["--watch=true"], ["src", "-w"], ["-uw"], ["-wu"], ["-w", "--", "src"], ["-w", "run"], ["--watch", "run"],
+    ["--no-watch", "--watch"], ["-w", "--no-watch"], ["-uw", "--no-watch"], ["-w", "--watch=false"], ["--no-watch", "-w", "--watch"], ["--watch", "-t", "run"], ["-w", "-c", "run"], ["list"], ["--config", "c.ts", "list"], ["--config=c.ts", "list"], ["--shard", "1/1", "list"], ["--globals", "list"], ["merge-reports"], ["init"],
+  ];
+  for (const rstest of FORMS) for (const words of other) assert.equal(isRstestRun([...rstest, ...words]), false, [...rstest, ...words].join(" "));
+});
+
+test("HEY-599: a program that is not rstest is no run of it, with the word `run` or without", () => {
+  for (const argv of [["node", "other.js"], ["node", "other.js", "run"], ["node"], ["sh", "rstest.js"], ["not-rstest", "run"]]) assert.equal(isRstestRun(argv), false, argv.join(" "));
   assert.equal(isNamedFilesRun(["node", "--test", "a.test.ts"], { exists: () => true }), false);
+});
+
+test("HEY-599: named files are no suite without the word `run` too, and a run that watches them is none of these", () => {
+  const seams = { exists: () => true };
+  for (const rstest of FORMS) {
+    for (const words of [["a.test.ts"], ["--config", "c.ts", "a.test.ts"], ["-t", "list", "a.test.ts"], ["--config", "c.ts", "run", "a.test.ts"]]) {
+      assert.equal(isNamedFilesRun([...rstest, ...words], seams), true, words.join(" "));
+    }
+    for (const words of [["-w", "a.test.ts"], ["watch", "a.test.ts"], ["list", "a.test.ts"], ["src"]]) assert.equal(isNamedFilesRun([...rstest, ...words], seams), false, words.join(" "));
+  }
 });

@@ -116,7 +116,7 @@ test("the run that was started under the budget says it started, once, and no pr
   assert.equal(run.environment[STARTED_ENV], undefined);
 });
 
-test("a run of a few named test files, and an `rstest list`, go on in this process", async () => {
-  assert.equal(await leaseSuiteRun(["node", "rstest.js", "run", "src/lib/attempt.test.ts"]), undefined);
-  assert.equal(await leaseSuiteRun(["node", "rstest.js", "list"]), undefined);
+test("a run of a few named test files, an `rstest list` and a watching run go on in this process", async () => {
+  const goesOn = [["run", "src/lib/attempt.test.ts"], ["list"], ["src/suite-slots/named-files.test.ts"], ["watch"], ["-w"]];
+  for (const words of goesOn) assert.equal(await leaseSuiteRun(["node", "rstest.js", ...words]), undefined, words.join(" "));
 });

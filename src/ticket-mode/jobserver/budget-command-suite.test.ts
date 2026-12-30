@@ -83,6 +83,13 @@ test("HEY-552: a run of a few named test files asks as no suite", async () => {
   assert.equal(ask.suite, undefined);
 });
 
+test("HEY-599: a bare `rstest` asks as a suite, and one of a named test file as none", async () => {
+  const bare = await askedOf(["pnpm", "exec", "rstest"]);
+  assert.equal(bare.suite, true);
+  const named = await askedOf(["pnpm", "exec", "rstest", "src/lib/attempt.test.ts"]);
+  assert.equal(named.suite, undefined);
+});
+
 /** What the desk is asked by `budget run` of `argv`, started in the repository. */
 async function askedOf(argv: readonly string[]): Promise<Ask> {
   const made = await command();
