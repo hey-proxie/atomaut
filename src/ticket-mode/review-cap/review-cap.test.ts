@@ -1,13 +1,16 @@
 /** HEY-610: the board holds a review's scope to 6 GB plus each lease held in it, never under what the scope holds, and a review at its cap stops its command and not its reviewer */
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { memoryLines } from "../../install/service/service-memory.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { UNSCOPED_OOM_SCORE } from "../jobserver/command-cap.ts";
 import { asked, madeUpDesk, UNIT_A } from "../jobserver/desk.test.support.ts";
 import type { Lease } from "../jobserver/index.types.ts";
 import { capScopeArguments, PANE_OOM_SCORE } from "../run-scope/scope.ts";
-import { reviewCapBytes, ReviewCaps } from "./review-cap.ts";
+import { liveCapSeams, reviewCapBytes, ReviewCaps } from "./review-cap.ts";
 import type { CapLook } from "./review-cap.types.ts";
 import { isReviewScope, REVIEW_BASE_BYTES } from "./review-scope.ts";
 
@@ -49,10 +52,10 @@ async function assertKept(anonymous: number, shared: number, look: CapLook): Pro
 }
 
 /** A review's scope that shows the caps `max` and `swap`, and `anonymous` and `shared` bytes held, under a `ReviewCaps`; `refuse` has the manager refuse, and `isGone` is one that has ended. */
-function scopeShowing({ max = "max", swap = "max", anonymous = 0, shared = 0, refuse = false, isGone = false }) {
+function scopeShowing({ max = "max", swap = "max" as string | null, anonymous = 0, shared = 0, refuse = false, isGone = false }) {
   const writes: (readonly string[])[] = [];
   const logged: string[] = [];
-  const files: Record<string, string> = { "memory.max": `${max}\n`, "memory.swap.max": `${swap}\n`, "memory.stat": `anon ${anonymous}\nfile 999999999999\nshmem ${shared}\n` };
+  const files: Record<string, string> = { "memory.max": `${max}\n`, ...(swap !== null && { "memory.swap.max": `${swap}\n` }), "memory.stat": `anon ${anonymous}\nfile 999999999999\nshmem ${shared}\n` };
   const state = { isGone, refuse };
   const caps = new ReviewCaps({
     sliceDir: async () => "/slice",
@@ -132,4 +135,35 @@ test("HEY-610: at a review's cap the command is stopped first, then the reviewer
   const board = Number(/OOMScoreAdjust=(\d+)/.exec(memoryLines("instance"))?.[1]);
   assert.deepEqual([UNSCOPED_OOM_SCORE, PANE_OOM_SCORE, board], [1000, 500, 100]);
   assert.equal(REVIEW_BASE_BYTES, 6 * GB);
+});
+
+test("HEY-610: a kernel that accounts no swap shows none to take away", async () => {
+  const scope = scopeShowing({ max: String(6 * GB), swap: null });
+  await scope.caps.apply(lookOf());
+  assert.deepEqual(scope.writes, []);
+});
+
+test("HEY-610: a write refused because the scope ended meanwhile is not said", async () => {
+  const logged: string[] = [];
+  let isGone = false;
+  const caps = new ReviewCaps({
+    sliceDir: async () => "/slice",
+    read: async (path) => {
+      if (isGone) throw new Error("ENOENT");
+      return path.endsWith("memory.stat") ? "anon 0\nshmem 0\n" : "max\n";
+    },
+    busctl: async () => {
+      isGone = true;
+      throw new Error("Unit not loaded");
+    },
+    log: (line) => void logged.push(line),
+  });
+  await caps.apply(lookOf());
+  assert.deepEqual([isGone, logged], [true, []]);
+});
+
+test("HEY-610: the machine's own reads give a file of a scope as text", async () => {
+  const file = join(temporaryDirectory("review-cap-"), "memory.max");
+  writeFileSync(file, "max\n");
+  assert.equal(await liveCapSeams(async () => null, async () => {}, () => {}).read(file), "max\n");
 });

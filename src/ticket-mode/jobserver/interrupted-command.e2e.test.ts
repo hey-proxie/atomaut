@@ -50,8 +50,9 @@ test("the signals are listened for before the command starts, so none that follo
 
 test("HEY-610: the command starts with the score it is given, and this process then has its own again", { skip: !existsSync("/proc/self/oom_score_adj") && "no /proc" }, async () => {
   const own = readFileSync("/proc/self/oom_score_adj", "utf8");
+  const score = Number(own) === 1000 ? 999 : 1000;
   const seen = join(temporaryDirectory("score-"), "seen");
-  assert.equal(await runInterruptibly(["sh", "-c", `cat /proc/self/oom_score_adj > "${seen}"`], {}, { output: UNWATCHED, oomScore: 1000 }), 0);
-  assert.equal(readFileSync(seen, "utf8"), "1000\n");
+  assert.equal(await runInterruptibly(["sh", "-c", `cat /proc/self/oom_score_adj > "${seen}"`], {}, { output: UNWATCHED, oomScore: score }), 0);
+  assert.equal(readFileSync(seen, "utf8"), `${score}\n`);
   assert.equal(readFileSync("/proc/self/oom_score_adj", "utf8"), own);
 });

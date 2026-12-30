@@ -38,3 +38,6 @@ export type ReviewReading = Readonly<{ before: MemoryKills | null; after: Memory
 
 /** The cap a scope should have, and whether the board has settled, so that it may be lowered to it. */
 export type WantedCap = Readonly<{ wanted: number; isSettled: boolean }>;
+
+/** The host a test of the hand-over shows: its time, and `broken` when its pressure cannot be read. */
+export type HandedHost = Readonly<{ clock: number; broken?: true }>;

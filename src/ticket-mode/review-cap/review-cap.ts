@@ -6,9 +6,11 @@
  * A CAP IS NEVER LOWERED UNDER WHAT THE SCOPE HOLDS: it would kill the review for memory that is about to be freed, so the old cap stays until a later look. Nor is one lowered before the commands that
  * run have told a restarted board of their leases.
  */
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import { capScopeArguments } from "../run-scope/scope.ts";
 import type { CapLook, CapSeams, ScopeMemory, WantedCap } from "./review-cap.types.ts";
@@ -29,6 +31,9 @@ export function reviewCapBytes(leases: Ledger, unit: string, baseBytes: number =
 
 /** Whether a scope that shows `capBytes`, and `isSwapless`, is held to `wanted` already. PURE. */
 const isHeldTo = ({ capBytes, isSwapless }: ScopeMemory, wanted: number): boolean => capBytes === wanted && isSwapless;
+
+/** This machine's reads and writes of the caps, for the runs' slice at `sliceDirectory`, through the user manager that `busctl` calls, saying what could not be written to `log`. */
+export const liveCapSeams = (sliceDirectory: SliceDirectory, busctl: CapSeams["busctl"], log: CapSeams["log"]): CapSeams => ({ sliceDir: sliceDirectory, read: (path) => readFile(path, "utf8"), busctl, log });
 
 /** Writes the caps of the reviews' scopes, one look after another, so that the newest ledger is written last. */
 export class ReviewCaps {

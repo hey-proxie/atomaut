@@ -2,8 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { present } from "../../lib/present.ts";
+import { hasFeatures } from "../../plugins/has-features.ts";
 import { command, GB } from "../jobserver/budget-command.test.support.ts";
 import { main } from "../jobserver/budget-command.ts";
+import { liveDependencies } from "../jobserver/budget-host.ts";
 import type { CommandDependencies } from "../jobserver/index.types.ts";
 import { capBytesOf, memoryKillsOf } from "./review-stop.ts";
 
@@ -99,4 +102,22 @@ test("HEY-610: a text with no counts, or a cap of none, is read as nothing", () 
   assert.equal(memoryKillsOf("oom 1\n"), null);
   assert.deepEqual(memoryKillsOf(events(3, 2)), { oom: 3, killed: 2 });
   assert.deepEqual([capBytesOf("max\n"), capBytesOf(null), capBytesOf(""), capBytesOf("42\n")], [null, null, null, 42]);
+});
+
+test("HEY-610: a cap that cannot be read once the command has ended names no stop", async () => {
+  const caps = [`${8 * GB}\n`, `${8 * GB}\n`, null];
+  const kills = [events(0, 0), events(1, 1)];
+  const ownCgroupFile = (file: string): string | null => (file === "memory.events" ? (kills.shift() ?? null) : (caps.shift() ?? null));
+  const { code, said } = await ran({ exit: 1, over: { ownCgroupFile } });
+  assert.equal(code, 1);
+  assert.ok(said.every((line) => !line.includes("was stopped")), said.join("\n"));
+});
+
+const ownGroup = liveDependencies().cgroup();
+
+test("HEY-610: the live read of this process's cgroup gives a file's text, and null for one that is not there", { skip: ownGroup === null && "this process is in no cgroup" }, () => {
+  const live = liveDependencies();
+  assert.ok(hasFeatures(live, "ownCgroupFile"));
+  assert.match(present(live.ownCgroupFile("cgroup.procs"), "the live list of this cgroup's processes"), /^\d+$/m);
+  assert.equal(live.ownCgroupFile("no.such.file"), null);
 });
