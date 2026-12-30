@@ -9,7 +9,8 @@ import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.suppo
 import { diagnose } from "../doctor/diagnose.ts";
 import { onboard, OnboardRefusal } from "../onboard.ts";
 import { greenDoctor } from "./onboard-doctor-fixture.ts";
-import { hostOf, KEY, laptop, onboardWorld, options, PEM, PLUGIN, pluginWorld, seedProfile, snapshot, TERMINAL } from "./onboard-world-fixture.ts";
+import { hostOf, KEY, laptop, onboardWorld, options, PEM, snapshot, TERMINAL } from "./onboard-world-fixture.ts";
+import { PLUGIN, pluginWorld, seedProfile } from "./onboard-world-fixture/example-plugin.ts";
 
 after(standInForFile(hostProbes));
 
