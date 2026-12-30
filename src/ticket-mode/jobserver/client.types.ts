@@ -14,4 +14,7 @@ export type Outcome = Readonly<{ done: (message: Message) => void; failed: (erro
 export type Taking = Readonly<{ done: (message: Message) => void; fail: (why: string) => void; onWaiting?: (reason: string) => void; timer: NodeJS.Timeout }>;
 
 /** How a connection sends: how long a first answer is waited for, and whose numbers the pids it names are. */
-export type Sending = Readonly<{ answerMs: number; numbering: Message }>;
+export type Sending = Readonly<{ answerMs: number; numbering: Numbering }>;
+
+/** What a request says of whose numbers its `pid` is. */
+export type Numbering = (pid: number) => Message;

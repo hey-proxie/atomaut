@@ -37,7 +37,7 @@ import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../li
 import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
 import { SLOT_DIR_ENV } from "../suite-slots/suite-slot-record.ts";
-import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
+import { CORES_ENV, JOBS_ENV, MEMORY_ENV, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "../ticket-mode/jobserver/budget-arguments.ts";
 import { markRunRefused } from "./run-refusal.ts";
 import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
@@ -56,7 +56,7 @@ const TICKET_RUN_ENV = [TICKET_HOST_ENV, "ATOMAUT_TICKET", "GH_CONFIG_DIR"] as c
  * WHAT `atomaut budget run` TELLS ITS COMMAND (HEY-546), taken out of the environment of a run as it is laid. CI has none of it, and a whole run is now under a lease however it was started: a test that found these
  * took itself to be inside that lease. They are taken out only when a host is laid, so that a test may still give them to a process of its own.
  */
-const BUDGET_RUN_ENV = [RUN_ENV, JOBS_ENV, CORES_ENV, MEMORY_ENV, SHARE_ENV] as const;
+const BUDGET_RUN_ENV = [RUN_ENV, RUN_NAMESPACE_ENV, JOBS_ENV, CORES_ENV, MEMORY_ENV, SHARE_ENV] as const;
 /**
  * WHAT THE `gh` WRAPPER ROUTES BY BESIDES `GH_CONFIG_DIR` (HEY-133), taken out of the run's environment the same way. On the agents host the `gh` first on `PATH` is
  * `plugins/github/wrapper/gh`: a call with no `GH_CONFIG_DIR` goes to the workers' App when `HERDR_WORKSPACE_ID` is set, and `ATOMAUT_GH_ROLE` names a role's App

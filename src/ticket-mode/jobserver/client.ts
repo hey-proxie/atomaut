@@ -6,8 +6,9 @@ import { readlink } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
 
 import { attemptAsync } from "../../lib/attempt.ts";
+import { RUN_ENV, RUN_NAMESPACE_ENV } from "./budget-arguments.ts";
 import type { GivingBack } from "./called-back.types.ts";
-import type { Outcome, Send, Sending, Taking, Waiting } from "./client.types.ts";
+import type { Numbering, Outcome, Send, Sending, Taking, Waiting } from "./client.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { IdleCores } from "./idle-cores.types.ts";
 import type { Answer, Budget, BudgetAnswer, Held, JobserverClient, Message, Released, ShareAnswer, SmallLease, StoppedAnswer, WaitingAsk } from "./index.types.ts";
@@ -22,9 +23,9 @@ export class JobserverUnreachable extends Error {}
 /** How long a first answer is waited for. A request that waits for its turn is not timed. */
 const ANSWER_MS = 10_000;
 
-/** Connect to the jobserver on `path`, giving each first answer `answerMs`. */
-export async function connectJobserver(path: string, answerMs: number = ANSWER_MS): Promise<JobserverClient> {
-  const numbering = await ownNumbering();
+/** Connect to the jobserver on `path`, giving each first answer `answerMs`, for a caller with `environment`. */
+export async function connectJobserver(path: string, answerMs: number = ANSWER_MS, environment: NodeJS.ProcessEnv = process.env): Promise<JobserverClient> {
+  const numbering = await numberingIn(environment);
   const socket = await connected(path);
   return clientOf(socket, sender(socket, { answerMs, numbering }));
 }
@@ -75,14 +76,20 @@ function sender(socket: Socket, { answerMs, numbering }: Sending): Send {
   return (request, onWaiting) => new Promise((done, failed) => {
     if (socket.destroyed) return void failed(new JobserverUnreachable("the connection closed"));
     current = waitingFor({ done, failed, onWaiting }, answerMs);
-    sendLine(socket, typeof request.pid === "number" ? { ...request, ...numbering } : request);
+    sendLine(socket, typeof request.pid === "number" ? { ...request, ...numbering(request.pid) } : request);
   });
 }
 
-/** The pid namespace this process's pids are of, as `pidNamespace`; nothing where `/proc` does not say, as off Linux. */
-async function ownNumbering(): Promise<Message> {
+/**
+ * Whose numbers a pid is, as `pidNamespace`: this process's own, but for the pid of the `budget run` that `environment` is inside, which is in that run's, as a command in a sandbox of its own still sends it. Nothing where
+ * `/proc` does not say, as off Linux.
+ */
+async function numberingIn(environment: NodeJS.ProcessEnv): Promise<Numbering> {
   const read = await attemptAsync(() => readlink("/proc/self/ns/pid"));
-  return read.ok ? { pidNamespace: read.value } : {};
+  const own = read.ok ? { pidNamespace: read.value } : {};
+  const told = environment[RUN_NAMESPACE_ENV];
+  const runPid = Number(environment[RUN_ENV]?.split(":", 1)[0]);
+  return (pid) => (pid === runPid && told !== undefined ? { pidNamespace: told } : own);
 }
 
 /** The wait for one answer, which calls `done` or `failed` once, after `answerMs` at the latest unless the jobserver says the request waits, which `onWaiting` is told. */

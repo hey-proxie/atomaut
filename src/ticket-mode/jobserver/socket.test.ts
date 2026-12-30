@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 import type { Answer } from "./index.types.ts";
+import { UNSEEN_PID } from "./sandbox-pid.ts";
 import { serveJobserver } from "./socket.ts";
 
 async function served() {
@@ -274,4 +275,25 @@ test("HEY-610: a request that says no namespace is taken as it is", async () => 
   const { path, looked } = await servedSandboxed();
   await raw(path, `${JSON.stringify({ op: "budget", pid: 21 })}\n`);
   assert.deepEqual(looked, []);
+});
+
+test("HEY-610: a sandbox of its own inside a run sends the run's pid as the run's, and its own as its own", { skip: process.platform !== "linux" }, async () => {
+  const { path, looked } = await servedSandboxed();
+  const client = await connectJobserver(path, 1000, { ATOMAUT_BUDGET_RUN: "21:build", ATOMAUT_BUDGET_PID_NAMESPACE: "pid:[7]" });
+  closedAfter(() => client.close());
+  await client.budget(21);
+  await client.budget(5);
+  assert.deepEqual(looked, [[21, "pid:[7]"], [5, readlinkSync("/proc/self/ns/pid")]]);
+});
+
+test("HEY-610: a share of a pid that was not found in its sandbox makes no lease, which nothing would end", async () => {
+  const path = socketPath();
+  const { desk } = madeUpDesk();
+  const server = await serveJobserver(path, desk, { hostPidOf: async () => UNSEEN_PID });
+  closedAfter(() => server.close());
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  const answer = await client.share({ pid: 21, name: "lint", at: 0, startedJobs: 1, perJobBytes: 1, running: 1 });
+  assert.deepEqual(answer, { ok: false, reason: `no process ${UNSEEN_PID}` });
+  assert.deepEqual(desk.leases(), []);
 });
