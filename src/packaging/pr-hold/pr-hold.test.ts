@@ -14,7 +14,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { holdOverFake, type HoldPull, type HoldRepositorySpec } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
-import { holdDecision } from "../../pulls/pr-hold.ts";
+import { holdDecision } from "../../pr-hold/hold-decision.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../../pulls/pr-hold-state.ts";
 import { DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
@@ -144,7 +144,7 @@ test("CONTROL: the ordinary readings are untouched -- null is disarmed, non-null
 test("#822's two writes are verified the SAME WAY -- the source proves the marker is read back, not "
   + "trusted to `gh pr edit`'s exit code", () => {
   const source = readFileSync(
-    fileURLToPath(new URL("../../pulls/pr-hold.ts", import.meta.url)), "utf8");
+    fileURLToPath(new URL("../../pr-hold/take-hold.ts", import.meta.url)), "utf8");
   const marker = source.slice(source.indexOf("function markForRearm"));
   const body = marker.slice(0, marker.indexOf("\n}"));
   assert.match(body, /prLabels\(pr\.number, pr\.repo\)/,
