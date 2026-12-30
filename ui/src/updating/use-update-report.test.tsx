@@ -2,8 +2,9 @@ import { act, cleanup, render } from "@testing-library/react";
 
 import { pageReportOf } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
-import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
+import { standFetch } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import { HERE, queueOf } from "../../test/fixtures/stand-defaults.ts";
 import type { Fetch } from "../api/request.types.ts";
 import type { QueueView } from "../api/types.ts";
 import type { Page } from "../shell/routes.types.ts";

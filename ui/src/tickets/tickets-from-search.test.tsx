@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { present } from "../../../src/lib/present.ts";
-import { OTHER, queueingConfig, standFetch, ticket, VIEWER } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, standFetch, ticket } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
+import { VIEWER } from "../../test/fixtures/stand-defaults.ts";
 import { A11_312, palette, searchFor, searching, standOf } from "../search/search-harness.tsx";
 import { HANDOFF_MEMORY, NOT_A_HANDOFF } from "../search/search-memory.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";

@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 
-import { HERE, standFetch } from "../../test/fixtures.ts";
+import { standFetch } from "../../test/fixtures.ts";
 import type { Failure, Stand } from "../../test/fixtures.types.ts";
+import { HERE } from "../../test/fixtures/stand-defaults.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
 import { outcomesFetch, outcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";

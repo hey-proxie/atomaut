@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
-import { HERE, OTHER, PERSONAL, queueOf, standFetch, ticket, WORK } from "../../test/fixtures.ts";
+import { OTHER, PERSONAL, standFetch, ticket, WORK } from "../../test/fixtures.ts";
 import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import { HERE, queueOf } from "../../test/fixtures/stand-defaults.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton } from "../lifecycle/Skeleton.tsx";

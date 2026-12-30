@@ -8,7 +8,8 @@ import { join } from "node:path";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound, PriceRow } from "../../../src/ticket-mode/outcomes/index.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
-import { HERE, standFetch } from "../fixtures.ts";
+import { standFetch } from "../fixtures.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import type { OutcomesFetch, OutcomesFetchOptions, OutcomesFiles, Run } from "./outcomes-stand.types.ts";
 
 export const DAY = 24 * 60 * 60 * 1000;

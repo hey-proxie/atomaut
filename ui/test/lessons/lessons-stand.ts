@@ -7,7 +7,8 @@ import { join } from "node:path";
 
 import { lessonsRoute } from "../../../src/ticket-mode/retro/lessons-route.ts";
 import { type Lesson, writeLessons } from "../../../src/ticket-mode/retro/lessons-store.ts";
-import { HERE, standFetch } from "../fixtures.ts";
+import { standFetch } from "../fixtures.ts";
+import { HERE } from "../fixtures/stand-defaults.ts";
 import type { LessonsAnswerInputs, LessonsFetch, LessonsFetchOptions } from "./lessons-stand.types.ts";
 
 export const CONFIRMED = Date.parse("2026-11-14T06:00:00Z");
