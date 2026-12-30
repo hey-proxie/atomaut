@@ -6,13 +6,11 @@ import { afterEach, test } from "node:test";
 
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { CLAIM_LABEL } from "./claims/claim-labels.ts";
+import { claimedBranchReport, claimedBranchStep, claimedBranchVerdict } from "./closes-mismatch/claimed-branch-check.ts";
 import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
 import { AT, BRANCH, claim, comment, FIXTURE, FIXTURE_DECLARATION, OTHER, OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
 import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
-import {
-  claimedBranchReport, claimedBranchStep, claimedBranchVerdict, closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main,
-  trackerReposFor,
-} from "./closes-mismatch-check-program.ts";
+import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main, trackerReposFor } from "./closes-mismatch-check-program.ts";
 import { present } from "./lib/present.ts";
 import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
