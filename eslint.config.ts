@@ -141,14 +141,8 @@ const ENTRY_POINTS: Linter.Config = {
 /** A function of `node:path` may be imported by its name, as well as the whole module: `join` says what it does, and a variable may then be called `path`. */
 const PATH_BY_NAME: Linter.Config = { files: ["**/*.{js,mjs,ts,tsx,astro}"], rules: { "unicorn/import-style": ["error", { styles: { path: { named: true } } }] } };
 
-/** This file is installed as CommonJS, which any Node a repository runs can load, so it has `require` where others have `import`. */
-const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["src/ticket-mode/memory-folder/preload.ts"], rules: { "@typescript-eslint/no-require-imports": "off" } };
-
-/**
- * The package's limit is 200 lines. This stays at the 500 the repository already keeps until the longer files are split, so that no file grows past 500 meanwhile.
- * `docs/lint-burndown.md` counts the files that are left.
- */
-const LONGEST_FILE: Linter.Config = { files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,astro}"], rules: { "max-lines": ["error", { max: 500 }] } };
+/** These files are installed as CommonJS, which any Node a repository runs can load, so they have `require` where others have `import`. */
+const INSTALLED_AS_COMMONJS: Linter.Config = { files: ["src/ticket-mode/memory-folder/preload.ts", "src/ticket-mode/memory-folder/preload/*.ts"], rules: { "@typescript-eslint/no-require-imports": "off" } };
 
 /**
  * Modules that do their work when they are loaded. ES modules load in the order they are imported, so a file that imports one of these imports it before the rest, or the others read the
@@ -180,7 +174,6 @@ export default [
   PLAIN_HTTP,
   STORED_FILE_NAME,
   REFUSED_COMMENTS,
-  LONGEST_FILE,
   ENTRY_POINTS,
   PATH_BY_NAME,
   INSTALLED_AS_COMMONJS,

@@ -6,3 +6,6 @@ export type MemoryPlaceSeams = Readonly<{ root: string; uid: number; filesystemT
 
 /** What {@link MemoryFolderPlace} is made from. */
 export type MemoryPlaceGiven = Readonly<{ stateDir: string; say: (line: string) => void; seams?: MemoryPlaceSeams }>;
+
+/** A file of the installed preload: its path in the folder, and its JavaScript. */
+export type InstalledFile = Readonly<{ name: string; text: string }>;

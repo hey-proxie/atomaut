@@ -1,9 +1,9 @@
 /** HEY-487: where the memory folders are, and the hosts that get none. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { userInfo } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
@@ -28,8 +28,12 @@ test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the p
   assert.equal(place?.base, join(root, `atomaut-${userInfo().uid}`));
   assert.equal(statSync(place.base).mode & 0o777, 0o700);
   assert.ok(place.preload.startsWith(join(stateDirectory, "preloads", "memory-folder-")));
-  const source = readFileSync(new URL("preload.ts", import.meta.url), "utf8");
-  assert.equal(readFileSync(place.preload, "utf8"), stripTypeScriptTypes(source));
+  const folder = dirname(place.preload);
+  for (const file of ["preload", "preload/folder-plan", "preload/links"]) {
+    const source = readFileSync(new URL(`${file}.ts`, import.meta.url), "utf8");
+    assert.equal(readFileSync(join(folder, `${file}.cjs`), "utf8"), stripTypeScriptTypes(source), file);
+  }
+  assert.deepEqual(readdirSync(join(stateDirectory, "preloads")), [basename(folder)], "nothing is left of the writing");
   assert.deepEqual(said, []);
 });
 
@@ -55,13 +59,15 @@ test("HEY-487: a base another user made, or a link in its place, is not used", (
 
 test("HEY-487: an update installs beside the preload a live run names, and leaves that one", () => {
   const stateDirectory = temporaryDirectory("memory-state-");
-  const source = join(temporaryDirectory("memory-source-"), "preload.cjs");
-  writeFileSync(source, "// one\n");
-  const first = installPreload(stateDirectory, source);
-  assert.equal(installPreload(stateDirectory, source), first);
-  writeFileSync(source, "// two\n");
-  assert.notEqual(installPreload(stateDirectory, source), first);
-  assert.equal(readFileSync(first, "utf8"), "// one\n");
+  const sources = temporaryDirectory("memory-source-");
+  mkdirSync(join(sources, "preload"));
+  for (const file of ["preload.ts", "preload/folder-plan.ts", "preload/links.ts"]) writeFileSync(join(sources, file), "// one\n");
+  const first = installPreload(stateDirectory, sources);
+  assert.equal(installPreload(stateDirectory, sources), first);
+  writeFileSync(join(sources, "preload/links.ts"), "// two\n");
+  const second = installPreload(stateDirectory, sources);
+  assert.notEqual(second, first, "a change of any of the files is another preload");
+  assert.deepEqual([first, second].map((preload) => readFileSync(join(dirname(preload), "preload/links.cjs"), "utf8")), ["// one\n", "// two\n"]);
 });
 
 const options = (preload: string, nodeOptions: string | undefined) => memoryEnvironment({ place: { base: "/shm", preload }, name: "run-t-x", temporaryDirectory: "/t", nodeOptions }).NODE_OPTIONS;
@@ -96,7 +102,7 @@ test("HEY-487: a refusal is one line, another board's base carries 8 hex digits,
   assert.match(closed.said[0], /EACCES: first$/);
   const other = placeOn({ temporaryBase: "/elsewhere/tmp" });
   assert.match(present(other.place, "the memory folder place of a rootless board").base, /\/atomaut-\d+-[0-9a-f]{8}$/);
-  assert.match(present(other.place, "the memory folder place of a rootless board").preload, /\/memory-folder-[0-9a-f]{16}\.cjs$/);
+  assert.match(present(other.place, "the memory folder place of a rootless board").preload, /\/memory-folder-[0-9a-f]{16}\/preload\.cjs$/);
   writeFileSync(present(other.place, "the memory folder place of a rootless board").preload, "kept");
   assert.equal(installPreload(other.stateDirectory), present(other.place, "the memory folder place of a rootless board").preload);
   assert.equal(readFileSync(present(other.place, "the memory folder place of a rootless board").preload, "utf8"), "kept");
@@ -105,4 +111,13 @@ test("HEY-487: a refusal is one line, another board's base carries 8 hex digits,
 test("HEY-487: the account's memory base is named by its user id under /dev/shm", () => {
   assert.equal(accountMemoryBase(), `/dev/shm/atomaut-${userInfo().uid}`);
   assert.equal(accountMemoryBase(7, "/shm"), "/shm/atomaut-7");
+});
+
+test("a preload that cannot be put in place is thrown, and nothing is left of the writing", () => {
+  const stateDirectory = temporaryDirectory("memory-state-");
+  const folder = dirname(installPreload(stateDirectory));
+  rmSync(folder, { recursive: true });
+  symlinkSync("/nonexistent-preload", folder);
+  assert.throws(() => installPreload(stateDirectory), /ENOTDIR|EEXIST|ENOENT/);
+  assert.deepEqual(readdirSync(join(stateDirectory, "preloads")), [basename(folder)]);
 });

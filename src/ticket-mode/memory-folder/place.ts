@@ -1,24 +1,27 @@
 /**
- * Where the sessions' memory folders are and the preload that sends small folders into them (HEY-487, ADR 0037): `/dev/shm/atomaut-<uid>`, and `<state>/preloads/memory-folder-<hash>.cjs`.
+ * Where the sessions' memory folders are and the preload that sends small folders into them (HEY-487, ADR 0037): `/dev/shm/atomaut-<uid>`, and `<state>/preloads/memory-folder-<hash>/preload.cjs`.
  * A host with no `/dev/shm`, or one that is not a writable tmpfs, has no place, and everything is as it was.
  */
 import { createHash } from "node:crypto";
-import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { homedir, userInfo } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
-import type { MemoryFolderPlace, MemoryPlaceGiven, MemoryPlaceSeams } from "./place.types.ts";
+import type { InstalledFile, MemoryFolderPlace, MemoryPlaceGiven, MemoryPlaceSeams } from "./place.types.ts";
 
 const SHARED_MEMORY = "/dev/shm";
 
 /** `statfs`'s type of a tmpfs. */
 const TMPFS = 0x01_02_19_94;
 
-const PRELOAD_SOURCE = fileURLToPath(new URL("preload.ts", import.meta.url));
+/** The preload's files, the one Node is told to load first. Each is installed at the same path, as `.cjs`. */
+const PRELOAD_FILES = ["preload.ts", "preload/folder-plan.ts", "preload/links.ts"];
+
+const PRELOAD_SOURCES = fileURLToPath(new URL(".", import.meta.url));
 
 /**
  * The base of the account's own memory folders, where a test run of a session may also keep its run root.
@@ -90,19 +93,32 @@ export function ensureMemoryBase(base: string, uid: number = process.getuid?.() 
 }
 
 /**
- * The preload, copied under the state directory as JavaScript, its types stripped, and named by its content. It is written beside its name and renamed, so no process reads half of it, and an older one is never removed: a live run may name it, and a missing
- * `--require` file stops every `node` command of that run.
+ * The preload, copied under the state directory as JavaScript, its types stripped, in a folder named by its content. The folder is written beside its name and renamed, so no process finds a part of it, and an older one is never
+ * removed: a live run may name it, and a missing `--require` file stops every `node` command of that run. Answers the file to require.
  * @param stateDirectory the board's state directory
- * @param source the preload's source file
+ * @param sources the folder the preload's source files are in
  */
-export function installPreload(stateDirectory: string, source: string = PRELOAD_SOURCE): string {
-  const text = stripTypeScriptTypes(readFileSync(source, "utf8"));
-  const directory = join(stateDirectory, "preloads");
-  const path = join(directory, `memory-folder-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.cjs`);
-  if (existsSync(path)) return path;
-  mkdirSync(directory, { recursive: true });
-  const scratch = `${path}.${process.pid}`;
-  writeFileSync(scratch, text);
-  renameSync(scratch, path);
-  return path;
+export function installPreload(stateDirectory: string, sources: string = PRELOAD_SOURCES): string {
+  const files = PRELOAD_FILES.map((file) => ({ name: file.replace(/\.ts$/, ".cjs"), text: stripTypeScriptTypes(readFileSync(join(sources, file), "utf8")) }));
+  const hash = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16);
+  const folder = join(stateDirectory, "preloads", `memory-folder-${hash}`);
+  if (!existsSync(folder)) writeWhole(folder, files);
+  return join(folder, files[0].name);
+}
+
+/**
+ * Writes `files` in `folder`, which is there with all of them or not at all. Another process that made the same folder first is no failure: its files are the same.
+ * @param folder the folder to make
+ * @param files the names and texts of its files
+ */
+function writeWhole(folder: string, files: readonly InstalledFile[]): void {
+  const scratch = `${folder}.${process.pid}`;
+  for (const { name, text } of files) {
+    mkdirSync(dirname(join(scratch, name)), { recursive: true });
+    writeFileSync(join(scratch, name), text);
+  }
+  const renamed = attempt(() => renameSync(scratch, folder));
+  if (renamed.ok) return;
+  rmSync(scratch, { recursive: true, force: true });
+  if (!existsSync(folder)) throw renamed.error;
 }
