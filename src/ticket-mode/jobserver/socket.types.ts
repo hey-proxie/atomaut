@@ -4,7 +4,7 @@ import type { Desk } from "./desk.ts";
 import type { Pending } from "./desk.types.ts";
 import type { Ask, Message } from "./index.types.ts";
 import type { HostPidOf } from "./sandbox-pid.types.ts";
-import type { Gate } from "./socket.ts";
+import type { Gate } from "./socket/settle-gate.ts";
 
 /** A jobserver's listening socket, and how to close it: its listener, and the close that ends its connections. */
 export type JobserverSocket = Readonly<{ listener: Server; close: () => Promise<void> }>;
