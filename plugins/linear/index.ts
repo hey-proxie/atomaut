@@ -4,11 +4,13 @@
  */
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { PluginCheck, PluginDependencies, PluginSettings } from "../../src/plugins/manifest.types.ts";
-import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
+import { keyCheck, keyOf, mcpCheck, trackerRows } from "./checks.ts";
+import { callsCheck } from "./checks/calls-check.ts";
+import { ticketLabelOf } from "./checks/ticket-label.ts";
 import { keySource } from "./key.ts";
 import { linearSource } from "./linear.ts";
 
-export { ticketLabelOf } from "./checks.ts";
+export { ticketLabelOf } from "./checks/ticket-label.ts";
 export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
 
 /**
