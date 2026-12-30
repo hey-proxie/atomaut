@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { loneHost, statText } from "./lone-host.test.support.ts";
 import type { LoneHost } from "./lone-host.test.support.types.ts";
-import { LONE_GAP_MS, takeLoneSample } from "./lone-sample.ts";
+import { takeLoneSample } from "./lone-sample.ts";
 import type { SampleSeams } from "./sample.types.ts";
 import { pressureState } from "./state.ts";
 
@@ -37,7 +37,7 @@ test("HEY-605: a host with no /proc/stat is not waited for", async () => {
 for (const [what, host] of [["only the load is past the cores", { load: 16.1 }], ["only cpu some is at its mark", { cpuSome: 40 }]] as const) {
   test(`HEY-605: when ${what}, one pause gives the share in use`, async () => {
     const { sample, pauses, statReads } = await lookAt(host);
-    assert.deepEqual([inUseOf(sample), pauses, statReads], [0.3, [LONE_GAP_MS], 2]);
+    assert.deepEqual([inUseOf(sample), pauses, statReads], [0.3, [2000], 2]);
   });
 }
 
