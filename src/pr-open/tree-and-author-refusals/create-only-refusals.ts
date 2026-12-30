@@ -1,6 +1,7 @@
 /**
  * The refusals only a `create` meets, for what is being opened and by whom: a draft without a reason, a review-only lane's owner, and no live session to own it.
  */
+import { factOf, readOrNull } from "../../lib/unreadable.ts";
 import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../../ownership/lane-ownership.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { isLiveSession } from "../../pulls/arm-pr-program.ts";
@@ -42,16 +43,17 @@ export function draftRefusal(mode: string, rest: string[], body: string): string
  * @param dependencies the git reader, the login reader and the lanes
  * @param dependencies.git runs one git command
  * @param dependencies.login reads the login the pull request is opened as
- * @param dependencies.lanes the review-only lanes, or null when they cannot be read
+ * @param dependencies.lanes the review-only lanes, or why they cannot be read
  */
-export function authorshipRefusal(mode: string, rest: string[], { git = defaultGit, login = defaultLogin, lanes = loadLanes() }: AuthorshipDependencies = {}): string | null {
+export function authorshipRefusal(mode: string, rest: string[], { git = defaultGit, login = defaultLogin, lanes = factOf(loadLanes(), "the lanes file is absent or is not well formed") }: AuthorshipDependencies = {}): string | null {
   if (mode !== "create") return null;
   const diff = localDiffReading(rest, git);
   if (!diff.ok) return `pr-open: REFUSED -- could not read the diff to check lane authorship (#3254): ${diff.why}. Nothing was sent.`;
-  if (reviewOnlyPathsIn(diff.files, lanes).length === 0) return null;
+  const known = readOrNull(lanes);
+  if (reviewOnlyPathsIn(diff.files, known).length === 0) return null;
   const author = loginOrWhy(login);
   if ("why" in author) return `pr-open: REFUSED -- this diff touches a review-only lane and \`gh api user\` (and the GraphQL \`viewer\` read after it) could not say who is opening it: ${author.why}. Nothing was sent (#3254).`;
-  const refusal = laneAuthorshipRefusal({ author: author.login, files: diff.files, lanes });
+  const refusal = laneAuthorshipRefusal({ author: author.login, files: diff.files, lanes: known });
   return refusal === null ? null : `pr-open: REFUSED -- ${refusal} Nothing was sent.`;
 }
 
