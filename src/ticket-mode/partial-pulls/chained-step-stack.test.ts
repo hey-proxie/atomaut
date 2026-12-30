@@ -12,7 +12,7 @@ import { retargetStacked } from "../pool-tracker/pool-tracker/retarget-stacked.t
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStepBranches } from "../queue/queue-step-branches.ts";
 import { recordBlockers, recordHeads } from "../queue/queue-transitions.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 
 const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;

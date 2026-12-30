@@ -2,7 +2,8 @@
  * Claude Code asks, before it resumes a large session, whether to resume from a summary (HEY-398). Nobody answers on an unattended run, so the board picks the summary itself, once for each menu: the run's log says
  * when it pressed. A menu it could not answer waits for a person, and never gets a fresh agent, which would lose the session the menu is about. It never picks "Don't ask again", a setting of the host's Claude Code.
  */
-import { chooseFromBoard, PaneInputRefusal } from "../pane-screen/pool-pane-input.ts";
+import { chooseFromBoard } from "../pane-screen/pool-pane-input.ts";
+import { PaneInputRefusal } from "../pane-screen/pool-pane-input/refusal.ts";
 import { readSafetyPrompt, RESUME_SUMMARY } from "../pane-screen/safety-prompt.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";

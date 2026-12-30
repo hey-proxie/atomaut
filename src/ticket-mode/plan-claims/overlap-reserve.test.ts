@@ -13,7 +13,8 @@ import { enqueue, type Entry, type Queue, retry } from "../queue/queue-entries-a
 import { recordWaits } from "../queue/queue-long-waits.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { finish, markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
-import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import { listEntry } from "../queue-view/queue-view.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

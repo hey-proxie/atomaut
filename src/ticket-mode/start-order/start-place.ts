@@ -9,7 +9,7 @@ import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
-import { walkStarts } from "../queue-store/queue.ts";
+import { walkStarts } from "../queue-store/queue/starts.ts";
 import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { shortRunTurns } from "../short-run-turn/turn.ts";
 import type { ShortRunTurn } from "../short-run-turn/turn.types.ts";

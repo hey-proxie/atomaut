@@ -11,7 +11,8 @@ import { amend, byIdentifier, childOrder, dismiss, enqueue, isLive, leaveBatch, 
 import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";
 import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
 import { batchPlanDone, finish, markResumed, markRunning, markStarting, observe, park, pauseQueue, planDone, publishDone, queuePublish, recordBlockers, recordPullStates, recordRepos, recordTrackerStates, resumeQueue, setMax, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
-import { emptyQueue, loadQueue, nextStarts, saveQueue } from "./queue.ts";
+import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
+import { nextStarts } from "./queue/starts.ts";
 
 const at = (q: Queue, key: string) => present(q.entries.find((entry) => entry.ticket.key === key), "the queue entry at the given key");
 

@@ -9,7 +9,7 @@ import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { nextStarts } from "../queue-store/queue.ts";
+import { nextStarts } from "../queue-store/queue/starts.ts";
 import type { BoardRoom, Changed } from "./open-pull-rounds.types.ts";
 
 const [URGENT, HIGH, LOW] = [1, 2, 4];

@@ -13,7 +13,7 @@ import { personHoldWords } from "../../holds/person-hold.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
+import { commonRefusal, whoOf } from "../board-routes/tracker-write-route/request-checks.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { recordHoldEnd } from "../merge-holds/ends.ts";
