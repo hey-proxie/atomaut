@@ -13,14 +13,11 @@
  *   path itself refuses them loudly (`fetchLabels` never falls through to an empty list).
  */
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach,test } from "node:test";
 
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fetchLabels, filedByLine } from "../../row-claim-program.ts";
-
-const REPO = "a11ign/a11ign";
+import { forgetActivation } from "../../plugins/active.ts";
+import { filedByLine } from "../../row-claim-program.ts";
+import { REPO } from "./claimed-row-line.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -38,17 +35,6 @@ const RECORDED: Record<string, string> = {
   "issue view 758 --repo a11ign/a11ign --json body":
     "{\"body\":\"#685's remainder, filed at `ceo`'s instruction because a flagged gap with no row is the kind that gets\\nlost. Filed by `orchestrator`; **not claimed**.\\n\\n## What is known, and what cannot be established\\n\\n`domCensus.targetMatch` now tells you whether the **census** described the requested page (#699), and\\n`documentIdentity` (#687/#722) gives a **capture** one identity. **Neither says which document any given\\nSWEEP STEP was walking**, and that is what the calendly case turns on.\\n\\nMeasured 2026-09-09 on `https://calendly.com/`, same URL, task and worker, one flag apart, both\\n`targetMatch: matched`, **identical censuses** (33 headings, 76 links, 63 graphics):\\n\\n| sweep | `--probe-forms` ON | OFF |\\n|---|---|---|\\n| formField | 18 | 46 |\\n| graphic | 1 | 10 |\\n| link | 5 | 82 |\\n| wall clock | 254 s | 424 s |\\n\\n**Every sweep in both arms stopped `exhausted`. None hit `deadline`.** Nothing was starved of time — the\\nsweeps ran to completion and found different amounts, which means the document changed underneath them.\\n\\n## Why this is not #677 and not #685\\n\\n- **Not #677.** That row's budget is for IKEA's case: `formField` hitting `deadline` at 322 s of a 471 s\\n  run, with five sweeps never starting. **A budget does not fix an `exhausted` sweep**, and sizing one\\n  against these numbers would be sizing it against the wrong defect.\\n- **Not #685.** That row was the census describing a page the capture navigated to; it is fixed and\\n  closed. #699 stopped the navigation corrupting the oracle. **It did not stop the navigation.**\\n\\n## The candidate mechanism, explicitly NOT asserted\\n\\n`formField` is third of eight sweeps, before `link`, `graphic`, `list`, `frame` and `postSubmit`; the\\nform probe activates controls; `routeChange` records a move to a Google sign-in. That fits.\\n\\n**\\\"Fits\\\" has been wrong three times on this exact page in one day** — twice by me. It is a candidate and\\nthis row must not be built on it.\\n\\n## What would settle it\\n\\n**A per-step record of which document the sweep was on.** The `sweep` mark already carries `phrases`,\\n`found`, `prevStop`/`nextStop` and trip counts; what it does not carry is any identity of the document\\neach step walked. With one, the two arms above stop being a puzzle: either the later sweeps walked a\\ndifferent document or they did not, and the mark says so.\\n\\nCheapest shape worth considering, and this row should choose rather than inherit:\\n- a document fingerprint sampled **per sweep**, reusing `FINGERPRINT_KEYS` so it is comparable with\\n  `documentIdentity` rather than a second spelling;\\n- or a single `navigatedDuringSweep` flag per sweep, which is cheaper and answers less.\\n\\n## Acceptance\\n\\n1. On the two captures already on disk — `runs/witness/2026-09-09T12-49-29-716Z-calendly-com.json` and\\n   `…T12-59-26-678Z-…` — the evidence says whether the later sweeps walked a different document.\\n2. A mutation that drops the per-step record goes red.\\n3. It costs nothing measurable on a page that does not navigate. **The sweep is already the largest phase\\n   of a real page** (#397); an identity check per step must not become the next thing that is.\\n\\nAcceptance 1 and 2 need no fleet if the record can be derived from marks already taken; if it needs new\\ninstrumentation, acceptance 1 becomes a re-capture and is `orchestrator`'s to run.\\n\\n## Region\\n\\n`packages/nvda-worker/src/capture-probes.mjs` (`collectByType`, the `sweep` mark),\\n`packages/evidence/src/document-identity.ts` (`FINGERPRINT_KEYS`, for comparability).\\n\\n" + ATTRIBUTION_ROBOT + " Generated with [Claude Code](https://claude.com/claude-code)\\n\\nhttps://claude.ai/code/session_01MfEpJWCGK9Nx1cKfx3GEjg\\n\\n## Open-check — the command that shows this row is still open\\n\\n```bash\\nnode -e \\\"const c=require('fs').readdirSync('runs',{recursive:true}).filter(f=>String(f).endsWith('capture.json')).slice(0,1); if(!c.length){console.log('no capture on disk here');process.exit(0)} const j=JSON.parse(require('fs').readFileSync('runs/'+c[0])); console.log('sweep steps carrying a document identity:', JSON.stringify(j.sweeps?.[0]?.documentIdentity ?? 'none'))\\\"\\n```\\n\\n**Run by whoever drives the fleet or the lab** — a `runs/` copy in any other checkout is only as fresh as its last sync, so this is a pre-check anywhere else.\\n\\nOpen while a sweep step carries no record of which document it was walking. `domCensus.targetMatch` answers it for the census and `documentIdentity` answers it for the capture; **neither answers it per step**, which is exactly what the calendly case turns on — two runs, identical censuses, and no way to say whether the same document was under both sweeps.\\n\\n---\\n\\n*Sections written by the PM from the filing, filer to confirm — #735 backfill, 2026-09-09.*\\n\"}\n",
 };
-
-test("fetchLabels reads #55 through the code host -- a closed row with no labels, as the recorded REST answer reads (the plugin's test of that recording)", () => {
-  const fake = createFakeCodeHost();
-  fake.rowsWorld.repo = REPO;
-  fake.rowsWorld.rows.set(55, fakeRow(fake.rowsWorld, 55, { title: "A row can be claimed twice", state: "CLOSED", labels: [] }));
-  substituteCodeHost(fake);
-  const result = fetchLabels(55);
-  assert.equal(result.number, 55);
-  assert.equal(result.state, "CLOSED");
-  assert.deepEqual(result.labels, []);
-});
 
 function assertOlderProseIsNotFiledBy(rowNumber: number): void {
   const body = recordedBody(rowNumber);
@@ -79,11 +65,4 @@ test("#771 ACCEPTANCE, RECORDED: #737 and #758 both carry only the OLDER 'Filed 
 test("#1406 POSITIVE CONTROL: the same recorded body WITH a `Filed-by:` line reads that session -- the null "
   + "above is the body's, not a reader that answers null for everything", () => {
   assert.equal(filedByLine(`${recordedBody(737)}\n\nFiled-by: orchestrator`), "orchestrator");
-});
-
-test("#1406 a row the code host cannot read is refused by number and repository, never answered with no labels", () => {
-  const fake = createFakeCodeHost();
-  fake.rowsWorld.repo = REPO;
-  substituteCodeHost(fake);
-  assert.throws(() => fetchLabels(56), /could not read issue #56 from a11ign\/a11ign -- refusing to guess whether it is claimed/);
 });
