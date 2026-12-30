@@ -35,7 +35,7 @@ const ALLOWED: Record<string, string> = {
   "plugins/voice/enrolment/enrol-command.ts": "the voiceprint's default folder: a plugin imports core's types only, so it cannot import the leaf",
   "src/test-host/private-temporary.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
   "src/test-host/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
-  "src/ticket-mode/config-schema/config-schema.ts": "the text the settings page shows for `stateDir`",
+  "src/ticket-mode/config-schema/config-schema/machine.ts": "the text the settings page shows for `stateDir`",
   "src/install/migration/state-directory-migration.ts": "the state-dir migration, whose work is the move itself: it names the directory it moves out of and the one it moves into",
   "src/install/update/update-cut-short-in-process.test.support.ts": "the update test's stand-in for a unit, which looks for the queue at its new place",
   "src/monitoring/line-cases.test.support.ts": "a sample log line, read as text",
