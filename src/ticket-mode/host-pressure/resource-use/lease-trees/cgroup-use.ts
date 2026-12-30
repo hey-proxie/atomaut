@@ -3,7 +3,8 @@
  * What one cgroup of a lease's tree holds for the lease.
  *
  * A CGROUP IS THE LEASE'S WHOLE when every process in it and below it is of the tree, and it stays so while it lives, since a helper whose parent has ended is adopted elsewhere. In a shared one, and one with no memory controller,
- * only the private memory (`RssAnon`) and swap of the lease's own processes count, which leaves out shared and tmpfs pages: it can read low and never charges the lease with somebody else's memory. The `agent` and
+ * only the private memory (`RssAnon`) and swap of the lease's own processes count, which leaves out shared and tmpfs pages: it can read low and never charges the lease with somebody else's memory. Their CPU time is
+ * that of each process and of the children it has reaped (HEY-616), so a command in a person's shell, whose cgroup is the shell's, has a figure too. The `agent` and
  * `commands` groups of a run's scope are always shared (HEY-612).
  */
 import { join } from "node:path";
@@ -13,7 +14,7 @@ import { isScopeSubGroup } from "../../../run-scope/commands-limit.ts";
 import type { ProcSeams } from "../../host-readings/run-processes.types.ts";
 import type { CgroupUse, TreeLook } from "../lease-trees.types.ts";
 import { CGROUP_ROOT, privateUse, wholeUse } from "./memory-figures.ts";
-import { listedOrGone, readOrGone, strangerParentOf } from "./proc-reading.ts";
+import { listedOrGone, processUsec, readOrGone, strangerParentOf } from "./proc-reading.ts";
 
 /** What `cgroup`, in which the processes `own` of the tree of `look` run, holds for the lease; null when it is gone. */
 export async function cgroupUse(look: TreeLook, cgroup: string, own: readonly number[]): Promise<CgroupUse | null> {
@@ -21,7 +22,7 @@ export async function cgroupUse(look: TreeLook, cgroup: string, own: readonly nu
   if (isWhole === null) return null;
   const read = isWhole ? await wholeUse(look.procs, cgroup) : "no memory figures";
   if (read !== "no memory figures") return read;
-  return { ...(await privateUse(look.procs, own)), cgroup, usec: null, isWhole: false };
+  return { ...(await privateUse(look.procs, own)), cgroup, usec: await processUsec(look.procs, own), isWhole: false };
 }
 
 /** Whether every process in `cgroup` is of the tree of `look`, or it was seen so before; null when it is gone. A group of a run's scope never is: it lives as long as the run and holds other commands later (HEY-612). */

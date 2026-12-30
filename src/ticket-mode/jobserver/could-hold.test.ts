@@ -48,3 +48,7 @@ test("HEY-528: the figures of a look say the free cores beside the ages", () => 
   const seen = new CouldHoldWatch().look({ look: lookOf([wide("a")]), small: [], now: 0 });
   assert.deepEqual(seen, { cores: { wide: 7, fixed: 0 }, seconds: { wide: 0, fixed: 0 } });
 });
+
+test("HEY-616: a lease with cores on loan could hold none of the free cores, which it does not use", () => {
+  assert.deepEqual(couldHoldOn([{ ...fixed("a"), lent: 3 }]), { wide: 0, fixed: 0 });
+});

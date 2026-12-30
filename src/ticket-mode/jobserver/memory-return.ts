@@ -12,7 +12,7 @@ import { MARGIN } from "./booking.ts";
 import { BYTES_PER_GB, isShortOfMemoryWords, memoryRoom } from "./budget.ts";
 import { IDLE_WINDOW_MS } from "./idle-cores.ts";
 import type { Ask, Lease, Ledger, UnusedBooking, WaitingAsk } from "./index.types.ts";
-import { isWide, leaseBytes } from "./ledger.ts";
+import { fullJobs, isWide, leaseBytes } from "./ledger.ts";
 import type { Booking, Peaked, ReadSeen, Returning, ReturnSeen, UseSeen } from "./memory-return.types.ts";
 
 /** What marks the lease of an ask that named no `memoryBytes`, so what its command does not use goes back: none for a `detached` one, whose process is gone. PURE. */
@@ -99,7 +99,8 @@ function neededBytes(lease: Returning, now: number): number {
 
 /** The jobs the booking of `lease` is worked out over: an elastic one's is for the most it has held, of which it holds a share now; a wide one's is for all its workers, as a fixed one's (HEY-528). PURE. */
 function bookingOf(lease: Lease): Booking {
-  const { elastic, jobs, memoryBytes, allowedBytes = memoryBytes, mostJobs = jobs } = lease;
+  const jobs = fullJobs(lease);
+  const { elastic, memoryBytes, allowedBytes = memoryBytes, mostJobs = jobs } = lease;
   if (elastic === undefined || isWide(lease)) return { most: 1, share: 1, allowed: allowedBytes };
   const { perJobBytes, allowedPerJobBytes = perJobBytes } = elastic;
   return { most: mostJobs, share: jobs / mostJobs, allowed: allowedPerJobBytes * mostJobs };
@@ -117,7 +118,8 @@ function bookedAs(lease: Lease, full: number, { most, allowed }: Booking): Lease
   if (elastic === undefined || isWide(lease)) return { ...lease, memoryBytes: Math.round(full), allowedBytes: Math.round(allowed) };
   const perJobBytes = full / most;
   const allowedPerJobBytes = allowed / most;
-  return { ...lease, memoryBytes: Math.round(perJobBytes * lease.jobs), allowedBytes: Math.round(allowedPerJobBytes * lease.jobs), elastic: { ...elastic, perJobBytes, allowedPerJobBytes } };
+  const jobs = fullJobs(lease);
+  return { ...lease, memoryBytes: Math.round(perJobBytes * jobs), allowedBytes: Math.round(allowedPerJobBytes * jobs), elastic: { ...elastic, perJobBytes, allowedPerJobBytes } };
 }
 
 /** Who holds memory it does not use, by `ledger`, when memory is why an ask waits, as `short` says. PURE. */

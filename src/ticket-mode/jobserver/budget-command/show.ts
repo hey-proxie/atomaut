@@ -12,6 +12,7 @@ import { idleCoresWords } from "../idle-cores.ts";
 import type { BudgetRequest, CommandDependencies } from "../index.types.ts";
 import { learntLineWords } from "../learnt-cores.ts";
 import { bookedLine } from "../lease-memory.ts";
+import { lentLineWords } from "../loans.ts";
 import { parkedWords } from "../parking.ts";
 import { waitingLine } from "../waiting.ts";
 
@@ -37,9 +38,9 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
   return asked.ok ? asked.value : { ...(await dependencies.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `learnt`, `idleCores`, `parked` or `givingBack` cores, of `unleasedHolders` of a suite slot and each ask that is `waiting`, then its `note` when it has one. The `leases` say what each has booked and uses. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [], leases = [], learnt = [], unleasedHolders = [] }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, each one `heldBack` by its CPU quota, of `learnt`, `lent`, `idleCores`, `parked` or `givingBack` cores, of `unleasedHolders` of a suite slot and each ask that is `waiting`, then its `note` when it has one. The `leases` say what each has booked and uses. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [], heldBack = [], idleCores = [], parked = [], givingBack = [], leases = [], learnt = [], lent = [], unleasedHolders = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
-  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...learnt.map(learntLineWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...unleasedHolders.map(unleasedHolderWords), ...leases.map(bookedLine), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
+  return [figures, reason, ...held, ...heldBack.map(heldBackWords), ...learnt.map(learntLineWords), ...lent.map(lentLineWords), ...idleCores.map(idleCoresWords), ...givingBack.map(givingBackWords), ...parked.map(parkedWords), ...unleasedHolders.map(unleasedHolderWords), ...leases.map(bookedLine), ...waiting.map(waitingLine), ...(note === undefined ? [] : [note])].join("\n");
 }

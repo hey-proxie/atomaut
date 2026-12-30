@@ -10,6 +10,7 @@ import type { MadeDesk } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
 import type { BeforeLook, MovedWorld, StartedIdle, Step, Stepping } from "./idle-cores.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
+import { fullJobs } from "./ledger.ts";
 
 const LOOK_MS = 5000;
 const MINUTE = 60_000;
@@ -76,10 +77,9 @@ test("HEY-541: a lease with no named cores, over a scope using about one core, s
   const waiting = asked(desk, { pid: 2, name: "sample-suite", jobs: 8, wait: true });
   assert.equal(lease.jobs, 12);
   looks(made, WINDOW_LOOKS - 1);
-  assert.deepEqual([leaseOf(desk).jobs, waiting.answers.length], [12, 1]);
+  assert.deepEqual([leaseOf(desk).jobs, leaseOf(desk).lent, granted(waiting).jobs], [3, 9, 8], "lent after 60 s, and not given back yet (HEY-616)");
   looks(made, 1);
-  assert.equal(leaseOf(desk).jobs, 2);
-  assert.equal(granted(waiting).jobs, 8);
+  assert.deepEqual([leaseOf(desk).jobs, leaseOf(desk).lent], [2, undefined]);
 });
 
 test("HEY-541: a lease held back by its quota grows 2, 4, 8, 12, not before 60 s of calm and at least 30 s between two steps", () => {
@@ -157,8 +157,9 @@ test("HEY-541: a lease put back after a restart has its first cores again, and g
   const { name, jobs, memoryBytes, at, scope } = first.lease;
   assert.ok(made.desk.hold({ pid: 1, name, jobs, memoryBytes, at, scope: present(scope, "the scope of the first lease") }).ok);
   looks(made, WINDOW_LOOKS - 1);
-  assert.equal(leaseOf(made.desk).jobs, 12);
+  assert.equal(fullJobs(leaseOf(made.desk)), 12, "lent, and not given back yet (HEY-616)");
   looks(made, 1);
+  assert.equal(leaseOf(made.desk).lent, undefined);
   assert.equal(leaseOf(made.desk).jobs, 2);
 });
 

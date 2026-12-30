@@ -89,3 +89,16 @@ test("HEY-501: a board that says nothing of leases held back, as an older one, p
   assert.doesNotMatch(out[0], /held back/);
   assert.equal("heldBack" in JSON.parse(out[1]), false);
 });
+
+test("HEY-616: budget says how many cores of a lease are lent and the most it used", async () => {
+  const { deps, desk, world, out } = await command();
+  const scope = "agent-org-run-HEY_1-cmd-1.scope";
+  world.sample = hostSample({ scopes: [scopeSample({ unit: UNIT_A, scope, bytes: GB, cores: 2 })] });
+  desk.acquire({ pid: 1, name: "check:changed", jobs: 8, ownJobs: true, suite: true, wide: true, scope }, () => {});
+  for (let look = 0; look <= 12; look++) {
+    world.now += 5000;
+    desk.sweep();
+  }
+  await main([], deps);
+  assert.match(out[0], /^check:changed \(HEY-1\) has 5 of its 8 cores lent: it used at most 2 in 60 s$/m);
+});

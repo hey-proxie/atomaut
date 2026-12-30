@@ -106,7 +106,7 @@ async function isTaken(socket: string, connect: NonNullable<LeasedStart["connect
 /** The `budget run` of the lease `name` for `command`, this one by default: a suite's, at half the machine's `cores`, which starts on the least a suite may and is served in turn (HEY-552). */
 function leaseArguments({ name, cpus: cores = cpus().length, command = thisCommand() }: LeasedStart): string[] {
   const jobs = Math.max(1, Math.floor(cores / 2));
-  return ["budget", "run", `--name=${name}`, "--suite", `--jobs=${jobs}`, "--", ...command];
+  return ["budget", "run", `--name=${name}`, "--suite", "--own-jobs", `--jobs=${jobs}`, "--", ...command];
 }
 
 const thisCommand = (): string[] => [process.execPath, ...process.execArgv, ...process.argv.slice(1)];
