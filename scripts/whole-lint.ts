@@ -14,8 +14,8 @@ import { RUN_UNIT_ENV } from "../src/ticket-mode/run-scope/scope.ts";
 import type { CgroupText, CreateEslintOptions, LintScope, LintWords, ParsedWords, WholeLint } from "./whole-lint.types.ts";
 
 /**
- * What each whole lint books: the `memory.peak` of one cold run in one process on ai-server, plus 10%, rounded up to 512 MB. The limit is the one every lease has (`capOf`, ADR 0035).
- * `lint:types` (heap 5120 MB, no cache): peak 5.01 GiB (5378666496 bytes), 2026-12-29. `lint` (cache removed first): peak 1.63 GiB (1746755584 bytes), 2026-12-29.
+ * What each whole lint books: the most one cold run in one process was seen to hold on ai-server, plus 10%, rounded up to 512 MB. The limit is the one every lease has (`capOf`, ADR 0035).
+ * `lint:types` (heap 5120 MB, no cache): peak 5.01 GiB (5378666496 bytes), 2026-12-29. `lint`: its process held 2.48 GiB (650017 pages) when the host ran out of memory on 2026-12-30, more than the 1.71 GiB `memory.peak` (1837391872 bytes) of a run with its cache removed first.
  */
 export const BOOKINGS: Readonly<Record<WholeLint, string>> = { lint: "3G", "lint:types": "6G" };
 

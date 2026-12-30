@@ -120,6 +120,7 @@ function listen(interrupt: Interrupt, output: Output): Act {
 class Interrupt {
   private ending: Promise<void> | null = null;
   private answer: number | null = null;
+  private signal: NodeJS.Signals | null = null;
   private readonly child: ChildProcess;
   private readonly marker: string | null;
   private readonly graceMs: number;
@@ -135,15 +136,16 @@ class Interrupt {
   begin(signal: NodeJS.Signals, answer: number | null = null): void {
     if (this.ending !== null) return;
     this.answer = answer;
+    this.signal = signal;
     this.ending = endAll(new CommandTree(this.child, this.marker), { signal, graceMs: this.graceMs });
   }
 
-  /** The exit status of the command that ended with `code`, once all it started has ended and `stopRest` is done, when it was interrupted. */
+  /** The exit status of the command that ended with `code`, once all it started has ended and `stopRest` is done, when it was interrupted. One that had to be killed answers as the interrupt's signal would, so it is not read as a kill to explain. */
   async settle(code: number, stopRest: Interruptible["stopRest"]): Promise<number> {
-    if (this.ending === null) return code;
+    if (this.ending === null || this.signal === null) return code;
     await this.ending;
     await stopRest?.();
-    return this.answer ?? code;
+    return this.answer ?? (code === exitCodeOf(null, "SIGKILL") ? exitCodeOf(null, this.signal) : code);
   }
 }
 

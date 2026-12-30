@@ -176,3 +176,14 @@ test("a `budget run` that a signal ends before it started its command is a stop 
   process.kill(present(made.desk.waiting()[0].pid, "the pid of the budget run"), "SIGKILL");
   assert.deepEqual(await going, { kind: "ran", code: 137 });
 });
+
+test("a command that had to be killed after an interrupt answers as the interrupt, and no kill is explained", SKIP, async () => {
+  const made = await host('trap "" INT\necho started > "$1/started"\nwhile :; do sleep 1; done\n');
+  const { child, exit } = run(made, "pipe");
+  let said = "";
+  child.stderr?.on("data", (text) => { said += text; });
+  await until("the command to start", () => readText(join(made.directory, "started")) !== "");
+  child.kill("SIGINT");
+  assert.equal(await exit, 130);
+  assert.doesNotMatch(said, /was killed/);
+});
