@@ -135,7 +135,7 @@ test("HEY-490: the line of a board's health starts with the board's name", () =>
   const directory = temporaryDirectory("loop-hold-health-");
   const probe = join(directory, "probe.mjs");
   writeFileSync(probe, [
-    `const { startHealth } = await import(${moduleAt("../health-route.ts")});`,
+    `const { startHealth } = await import(${moduleAt("../instance-health/health-route.ts")});`,
     "startHealth(\"probe\");",
     "const until = Date.now() + 1400;",
     "while (Date.now() < until);",

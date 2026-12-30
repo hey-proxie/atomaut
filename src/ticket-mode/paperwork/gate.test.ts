@@ -245,7 +245,7 @@ test("a fresh reviewer held for a head whose reviewer ended with no verdict keep
 });
 
 test("HEY-413: the note of a held head is one journal line, judged info though a file it names says failure, and the worker's list keeps its line breaks", async () => {
-  const named = "src/ticket-mode/plant-failure-command.e2e.test.ts";
+  const named = "src/ticket-mode/check-evidence/plant-failure-command.e2e.test.ts";
   const miss = { kind: "region" as const, what: `${named} is outside the Region and no line says why`, add: `Outside-Region: ${named} — <reason>` };
   const run = await board({ miss });
   let asked: string[] = [];

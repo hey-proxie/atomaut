@@ -13,7 +13,7 @@ export const FIRST_BASELINE: readonly string[] = [
   "plugins/github/calls/command-exec.ts",
   "plugins/linear/key.ts",
   "src/ticket-mode/hook.ts",
-  "src/ticket-mode/pair-command.ts",
+  "src/ticket-mode/remote-access/pair-command.ts",
   "src/ticket-mode/plugin-settings/plugin-contract.ts",
   "src/ticket-mode/pool/pool-herdr.ts",
   "src/ticket-mode/pool-resume/pool-resume.ts",

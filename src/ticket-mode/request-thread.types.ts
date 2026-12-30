@@ -2,7 +2,7 @@
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
 import type { TicketSource } from "../plugins/contracts/tracker.types.ts";
-import type { RequestHealthDependencies } from "./health-route.types.ts";
+import type { RequestHealthDependencies } from "./instance-health/health-route.types.ts";
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
 import type { Api, ReadBoard } from "./read-routes.types.ts";
