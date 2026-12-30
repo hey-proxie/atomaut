@@ -8,8 +8,11 @@ import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../.
 import { CANARY_STATE_FILE, emptyCanaryState } from "../../ticket-mode/seat-prompt/canary-state.ts";
 import type { FlagRecord } from "../../ticket-mode/seat-prompt/canary-state.types.ts";
 import { FALLBACK_RECIPIENT, RECIPIENT } from "../converse.ts";
-import { chairmanUpdate, fakeQueue, harness, IDLE_ROSTER, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
-import type { PromptOrder } from "./converse-fixture.test.support.types.ts";
+import { harness } from "./converse-fixture.test.support.ts";
+import { chairmanUpdate, IDLE_ROSTER, ROSTER, WITHOUT_LIAISON } from "./converse-fixture/chairman-and-seats.test.support.ts";
+import { fakeQueue, realQueue } from "./converse-fixture/queue-ports.test.support.ts";
+import type { PromptOrder } from "./converse-fixture/queue-ports.test.support.types.ts";
+import { skipReason } from "./converse-fixture/real-queue-modules.test.support.ts";
 
 describe("real queue (prompt-session.ts)", () => {
 

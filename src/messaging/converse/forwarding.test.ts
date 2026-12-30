@@ -5,8 +5,13 @@ import { describe } from "node:test";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, RECIPIENT } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { acceptedIfAny, CHAIRMAN, chairmanUpdate, converseLineOf, fakeQueue, harness, kitFor, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
+import { acceptedIfAny, converseLineOf, harness, kitFor } from "./converse-fixture.test.support.ts";
 import type { CaseKit } from "./converse-fixture.test.support.types.ts";
+import { CHAIRMAN, chairmanUpdate, OTHER_CHAIRMAN, ROSTER } from "./converse-fixture/chairman-and-seats.test.support.ts";
+import { START } from "./converse-fixture/queue-file.test.support.ts";
+import { fakeQueue, realQueue } from "./converse-fixture/queue-ports.test.support.ts";
+import { skipReason } from "./converse-fixture/real-queue-modules.test.support.ts";
+import { scratch } from "./converse-fixture/scratch.test.support.ts";
 import { buttonOrderText, SOURCE_LINE } from "./order-text.ts";
 
 /**
