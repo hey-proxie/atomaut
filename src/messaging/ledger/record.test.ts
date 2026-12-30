@@ -153,7 +153,7 @@ async function run(argv: string[], { messaging = true, env: environment = GH_ACC
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], ...(messaging && { messaging: messagingKey }) }));
-  const ledgerPath = defaultLedgerPath(home);
+  const ledgerPath = defaultLedgerPath(home, {});
   if (inbound) takeIn(createLedger({ path: ledgerPath, now: () => NOW }));
   const [out, error] = [([]), ([])];
   const code = await main(argv, { root, home, env: environment, now: () => NOW, stdin: async () => stdin, github, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });

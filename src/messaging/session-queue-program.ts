@@ -4,7 +4,6 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { defaultStateDirectory } from "../host/default-state-directory.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { classifyText, VERDICT } from "./classify.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
@@ -69,7 +68,7 @@ async function runVerb(argv: string[], { root, env, home, now, stdin, out, err }
   const [verb = "", ...rest] = positionals;
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   if (verb === "add" && !hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
-  const queue = createSessionQueue({ path: defaultQueuePath(home), ledger: createLedger({ path: defaultLedgerPath(home), now }), now });
+  const queue = createSessionQueue({ path: defaultQueuePath(home, env), ledger: createLedger({ path: defaultLedgerPath(home, env), now }), now });
   const { lines, code } = await perform(queue, { verb, positionals: rest, values, stdin });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:queue: ${line}`);
   return code;
@@ -305,8 +304,9 @@ function exitCodeFor(error: Error): number {
 
 /**
  * Where the queue lives: beside the delivery log, in the same 0700 directory. No directory a credential lives in is named here.
- * @param home the home directory the queue is under
+ * @param home the account's home directory
+ * @param environment the environment, which may name the host file
  */
-export function defaultQueuePath(home: string): string {
-  return join(defaultStateDirectory(home), "messaging", QUEUE_FILE);
+export function defaultQueuePath(home: string, environment: Readonly<Record<string, string | undefined>>): string {
+  return join(dirname(defaultLedgerPath(home, environment)), QUEUE_FILE);
 }

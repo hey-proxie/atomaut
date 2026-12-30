@@ -140,7 +140,7 @@ function checkStart(message: CommandMessage, dependencies: CommandDependencies):
   const config = hostMessagingConfig({ ...commandSite(dependencies), home });
   if (!config.enabled) return { refusal: offRefusal(dependencies) };
   if (!isAccountDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
-  if (!isKnownInbound(message.replyTo, defaultLedgerPath(home))) {
+  if (!isKnownInbound(message.replyTo, defaultLedgerPath(home, env))) {
     return { refusal: `chairman:reply: REFUSED --to ${message.replyTo}: no message from the chairman with that ref is in the ledger, so the reply would answer nothing; nothing was sent` };
   }
   return { config };
@@ -195,9 +195,9 @@ async function commandReaders(dependencies: CommandDependencies) {
  * @param dependencies the command's dependencies
  */
 async function sendChecked(message: CommandMessage, checked: CheckedCommand, dependencies: CommandDependencies): Promise<number> {
-  const { home, now, out, err } = dependencies;
+  const { env, home, now, out, err } = dependencies;
   const provider = await configuredProvider(checked.config, dependencies);
-  const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
+  const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home, env), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
   return report(await reply.send(message.text, { replyTo: message.replyTo }), { out, err });
 }
 

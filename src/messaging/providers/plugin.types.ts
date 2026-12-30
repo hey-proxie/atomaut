@@ -16,6 +16,7 @@ export type MessagingContext = Readonly<{
   log?: (line: string) => void;
   env?: Readonly<Record<string, string | undefined>>;
   home?: string;
+  hostPath?: string;
   catalog?: Catalog;
   importModule?: (url: string) => Promise<unknown>;
 }>;

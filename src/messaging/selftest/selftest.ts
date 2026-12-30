@@ -84,14 +84,15 @@ async function tickAnswer(ports: Omit<Parameters<typeof tickSelftest>[0], "curre
  * `forward` throws after writing its line when the acknowledgement cannot be sent, so the line is judged and the throw is only kept as a word.
  * @param options the parts a test may replace, all optional
  * @param options.home the home directory the ledger is under
+ * @param options.env the environment, which may name the host file
  * @param options.now returns the current time in ms
  * @param options.queue the queue port, the real one when left out
  * @param options.queuePath the queue file, the port's own default when left out
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider whose `send` is given to `converse`
  */
-export async function sendSelftest({ home = homedir(), now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
-  const ledger = createLedger({ path: selftestPaths(home).ledger, now });
+export async function sendSelftest({ home = homedir(), env: environment = process.env, now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: SelftestOptions = {}) {
+  const ledger = createLedger({ path: selftestPaths(home, environment).ledger, now });
   const updateId = 1 + Math.max(0, ...ledger.read().map((line) => (Number.isSafeInteger(line.updateId) ? Number(line.updateId) : 0)));
   const port = queue ?? (await realQueue());
   const where = queuePath ?? port.defaultQueuePath?.();
@@ -250,6 +251,7 @@ function markOf(ok: boolean | null): string {
  * THE WORK TICK'S CALL: never waits. A queued entry is remembered in the state file and settled by a later tick; everything else is judged now.
  * @param options the release, the clock and the ports; the release is always given, the rest are optional
  * @param options.home the home directory the state and ledger are under
+ * @param options.env the environment, which may name the host file
  * @param options.now returns the current time in ms
  * @param options.current the checkout's release version, or null when it is at no tag
  * @param options.changedFiles the files changed between two versions, or null when that cannot be read
@@ -258,14 +260,14 @@ function markOf(ok: boolean | null): string {
  * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
  * @param options.recorder the recording provider, a fresh one when left out
  */
-export async function tickSelftest({ home = homedir(), now = Date.now, current, changedFiles, queue, queuePath, agents, recorder }: TickOptions): Promise<TickOutcome> {
-  const paths = selftestPaths(home);
+export async function tickSelftest({ home = homedir(), env: environment = process.env, now = Date.now, current, changedFiles, queue, queuePath, agents, recorder }: TickOptions): Promise<TickOutcome> {
+  const paths = selftestPaths(home, environment);
   const state = readState(paths.state);
   const at = now();
   if (state.pending !== null) return settlePending({ paths, state, at, queue, queuePath });
   const due = dueSinceLastPass({ state, current, changedFiles, at });
   if (current === null || !due.run) return skipRun({ path: paths.state, state, current, due });
-  const reading = await sendSelftest({ home, now, queue, queuePath, agents, recorder });
+  const reading = await sendSelftest({ home, env: environment, now, queue, queuePath, agents, recorder });
   return settleSent({ paths, state, current, at, reading, reason: due.reason });
 }
 

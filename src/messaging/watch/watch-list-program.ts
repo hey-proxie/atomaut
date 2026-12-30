@@ -128,7 +128,7 @@ async function runVerb(argv: string[], { root, env, home, now, readers, out, err
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
-  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepository(site.root), { now }), now });
+  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home, env), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepository(site.root), { now }), now });
   const [verb = "", ...rest] = positionals;
   const { lines, code } = await perform({ watches, verb, positionals: rest, ref: values.message });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:watch: ${line}`);

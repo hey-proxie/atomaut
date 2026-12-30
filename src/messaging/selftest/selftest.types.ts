@@ -9,7 +9,7 @@ export type Stage = { name: string; ok: boolean | null; note: string };
 
 /** The ports and output a self-test run is given, each optional, the real one when left out. */
 export type CommandDependencies = {
-  home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>;
+  env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>;
   queue?: QueuePort;
   agents?: SeatRoster;
 };
@@ -21,7 +21,7 @@ export type SeatStatus = { label: string; status: string; };
 export type SeatRoster = () => SeatStatus[] | null;
 
 /** The options a self-test send is given, each optional. */
-export type SelftestOptions = { home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
+export type SelftestOptions = { env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
 
 /** A message the recording provider took, with the ref it was given. */
 export type RecordedMessage = { messageRef: string; text: string; replyTo?: string; };
@@ -45,7 +45,7 @@ export type QueueLocation = { queue: QueuePort; queuePath?: string; };
 export type ChangedFilesSeam = (lastPassed: string, current: string) => string[] | null;
 
 /** The options a tick decides whether to run with: the release, the clock and the ports. */
-export type TickOptions = { home?: string; now?: () => number; current: string | null; changedFiles?: ChangedFilesSeam; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
+export type TickOptions = { env?: Readonly<Record<string, string | undefined>>; home?: string; now?: () => number; current: string | null; changedFiles?: ChangedFilesSeam; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
 
 /** What the tick needs to decide whether a run is due. */
 export type DueInput = { state: ReturnType<typeof readState>; current: string | null; changedFiles: ChangedFilesSeam | undefined; at: number; };

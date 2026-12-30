@@ -114,7 +114,7 @@ function watchWithFullHour() {
   mkdirSync(join(root, ".agent-org"));
   const messaging = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman", summary: {} };
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: REPO }], messaging }));
-  const ledger = createLedger({ path: defaultLedgerPath(home), now: () => NOW });
+  const ledger = createLedger({ path: defaultLedgerPath(home, {}), now: () => NOW });
   for (let sent = 0; sent < 12; sent += 1) ledger.append({ key: `release:${sent}`, status: "sent" });
   const github = { ...unreadGithub(), issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
   const tick = async () => {

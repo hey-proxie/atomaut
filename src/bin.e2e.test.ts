@@ -80,8 +80,8 @@ function assertFailure(site: Site, extra: Record<string, string>): void {
 
 test("a failure that is not a refusal exits 1 with or without the variable, so launchd restarts it", () => {
   const site = installation(ticketHost({ messaging: { provider: "voice" } }));
-  mkdirSync(dirname(stateDirectory(site.home)), { recursive: true });
-  writeFileSync(stateDirectory(site.home), "not a directory");
+  mkdirSync(dirname(stateDirectory(site.home, {})), { recursive: true });
+  writeFileSync(stateDirectory(site.home, {}), "not a directory");
   assertFailure(site, {});
   assertFailure(site, UNDER_LAUNCHD);
 });

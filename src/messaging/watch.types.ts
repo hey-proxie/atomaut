@@ -77,7 +77,7 @@ export type ReaderAndRefusesInput = { github: WatchReader | undefined; refusesAs
 export type ReaderAndRefuses = { reader: WatchReader; refuses: boolean; };
 
 /** What one pass of the watch is asked with. */
-export type WatchArgumentsInput = { refuses: boolean; reader: WatchReader; provider: MessagingProvider; root: string; config: MessagingOn; github: WatchReader | undefined; readers: IncidentReaders | undefined; watchReaders: Readers | undefined; now: () => number; home: string; err: LineWriter; };
+export type WatchArgumentsInput = { refuses: boolean; reader: WatchReader; provider: MessagingProvider; root: string; config: MessagingOn; github: WatchReader | undefined; readers: IncidentReaders | undefined; watchReaders: Readers | undefined; now: () => number; home: string; env: Record<string, string | undefined>; err: LineWriter; };
 
 /** What a provider is built from: its configuration, the providers, the fetch and the error writer. */
 export type BuildProviderInput = { config: MessagingOn; providers: ProviderTable; fetch: typeof fetch; err: LineWriter; };

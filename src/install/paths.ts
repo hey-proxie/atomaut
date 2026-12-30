@@ -5,9 +5,8 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { hostInstallHostFile } from "./host-file/host-install-units.ts";
-import type { DeclaredGhSettings, Environment, ReadOrNull } from "./paths.types.ts";
+import type { Environment, ReadOrNull } from "./paths.types.ts";
 
 /**
  * The checkout this module runs from: `update` moves it, and the services run its `src/bin.ts`.
@@ -55,6 +54,15 @@ export const instanceUnitPaths = (home: string) => [
 ];
 
 const unescapeXml = (text: string) => text.replaceAll('&quot;', "\"").replaceAll('&lt;', "<").replaceAll('&gt;', ">").replaceAll('&amp;', "&");
+
+/**
+ * The host file that owns the messaging state: the one the installed `host:install` services name, else {@link hostFilePath}'s.
+ * THE SERVICES COME BEFORE `$ATOMAUT_HOST` here and nowhere else. A host can have two host files, the project's (named by the listener's unit) and the instance's, and every process must name ONE ledger:
+ * reading each process's own would split it between the listener, the board and the updater.
+ * @param environment the environment, which may name the host file
+ * @param home the home folder the units, the pointer and `host.json` are looked for in
+ */
+export const messagingHostFilePath = (environment: Environment, home: string): string => hostInstallHostFile(home, readOrNull) ?? hostFilePath(environment, home);
 
 /**
  * The host file: `$ATOMAUT_HOST` when set; else the path onboard recorded in `<home>/host-file`; else the `ATOMAUT_HOST` of the instance
@@ -111,28 +119,4 @@ export function unitHostFile(text: string): string | null {
   if (systemd) return systemd[1].replaceAll(/\\(.)/g, "$1").replaceAll('%%', "%").replaceAll('$$', "$");
   const launchd = /<key>ATOMAUT_HOST<\/key>\s*<string>([^<]*)<\/string>/.exec(text);
   return launchd ? unescapeXml(launchd[1]) : null;
-}
-
-/**
- * The `gh` account directory the host file declares for workers, `<gh.workers>/gh`, or null when it declares none. An org host routes every `gh`
- * through a wrapper (`plugins/github/wrapper/gh`) that refuses a call with no workspace id and no `GH_CONFIG_DIR`, so a `ticket:*` command run from a plain shell,
- * or a service, must name the same account the workers use (measured 2026-10-17: `atomaut ticket:review <pr>` from an ssh shell could not read
- * the pull request). A laptop's host file declares no `gh`, and its `gh` is the person's own.
- * @param hostText the host file's text, or null when it cannot be read
- */
-export function hostGhConfigDirectory(hostText: string | null): string | null {
-  return hostText === null ? null : declaredGhConfigDirectory(hostText);
-}
-
-/**
- * `resolveKnownProviders` reads `gh` from the code host's block, or from where it lived before, which is the same account.
- * @param hostText the host file's text
- */
-function declaredGhConfigDirectory(hostText: string): string | null {
-  try {
-    const workers = (resolveKnownProviders(JSON.parse(hostText)).blocks.codeHost.settings.gh?.value as DeclaredGhSettings | undefined)?.workers;
-    return typeof workers === "string" && isAbsolute(workers) ? join(workers, "gh") : null;
-  } catch {
-    return null;
-  }
 }

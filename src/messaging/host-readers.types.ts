@@ -5,6 +5,7 @@ import type { Github } from "./sources/readers.types.ts";
 export type HostReadersNeed = {
   root: string;
   home: string;
+  env: Readonly<Record<string, string | undefined>>;
   err: LineSink;
   github: Github;
 };

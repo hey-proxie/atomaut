@@ -8,12 +8,14 @@ import { fileURLToPath } from "node:url";
 
 import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
 import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "./commands.ts";
-import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
+import { hostGhConfigDirectory } from "./install/gh-config-directory.ts";
+import { hostFilePath, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { guardCopy, type Guarded, isGuarded } from "./install/shell-command/command-guard.ts";
 import { shellContext } from "./install/shell-command/shell-command/context.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import { messagingStateDirectory } from "./messaging/ledger/ledger-path.ts";
 
 const SIGNAL_EXIT_BASE = 128;
 const SRC = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +46,7 @@ async function runCommand(argv: readonly string[]): Promise<number> {
     console.error(plan.refusal);
     return REFUSED_EXIT;
   }
-  return runProgram(plan.run.program, plan.run.args, programEnvironment(argv[0] ?? "", process.env, { hostFile: () => hostFilePath(process.env, homedir()), ghConfigDir: (host) => hostGhConfigDirectory(readOrNull(host)) }));
+  return runProgram(plan.run.program, plan.run.args, programEnvironment(argv[0] ?? "", process.env, { hostFile: () => hostFilePath(process.env, homedir()), ghConfigDir: (host) => hostGhConfigDirectory(readOrNull(host)), stateDir: () => messagingStateDirectory(homedir(), process.env) }));
 }
 
 /**
@@ -68,13 +70,16 @@ function runProgram(program: string, commandArguments: string[], environment: No
  * to the host file `hostFile` resolves; a `ticket:*` command with no `GH_CONFIG_DIR` also gets the `gh` account `ghConfigDir` reads from that host file. Only those two get the host file, because every other program resolves a project from `ATOMAUT_HOST`, and setting it there would change which project it serves. PURE over its arguments.
  * @param name the command the caller ran
  * @param environment the caller's environment
- * @param options the host file and the `gh` account folder reader
+ * `voice:enrol` alone gets `ATOMAUT_STATE_DIR`: its program is a plugin's, which may not read a host file.
+ * @param options the host file, the `gh` account folder reader and the state directory's
  * @param options.hostFile returns the host file's path, used when `ATOMAUT_HOST` is unset
+ * @param options.stateDir returns the state directory the messaging files are under
  * @param options.ghConfigDir returns the workers' `gh` account folder that the host file at a path declares, or null
  */
 export function programEnvironment(name: string, environment: NodeJS.ProcessEnv, options: ProgramEnvironmentOptions): NodeJS.ProcessEnv {
-  const { hostFile, ghConfigDir: ghConfigDirectory = () => null } = options;
+  const { hostFile, ghConfigDir: ghConfigDirectory = () => null, stateDir: stateDirectory } = options;
   const inherited = withoutRefusedExit(environment);
+  if (name === "voice:enrol" && stateDirectory !== undefined) return { ...inherited, ATOMAUT_STATE_DIR: stateDirectory() };
   const isReadsGitHub = name.startsWith("ticket:");
   if (!isReadsGitHub && name !== "state:path") return inherited;
   const host = (environment.ATOMAUT_HOST ?? "") === "" ? hostFile() : environment.ATOMAUT_HOST as string;

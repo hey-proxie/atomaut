@@ -90,7 +90,7 @@ function entriesToMove(seams: StateFolderSeams, warn: Warn): MovableFolder[] {
 export function stateEntries({ home, hostPath }: StateFolderSeams, warn: Warn = () => {}): MovableFolder[] {
   if (hasStateDirectory(hostPath)) return [];
   const [from, to] = [join(home, ".cache/atomaut"), defaultStateDirectory(home)];
-  return entryNames(from, warn).map((name) => stateEntry(from, to, name)).filter((entry) => !isOneAtBothPaths(entry));
+  return entryNames(from, warn).filter((name) => name !== TEMPORARY_FILES).map((name) => stateEntry(from, to, name)).filter((entry) => !isOneAtBothPaths(entry));
 }
 
 /** The entry `name` of `from`, which moves into `to`. When it stands at both, the one in `to` stays and the old one is set aside beside it. */
@@ -99,14 +99,14 @@ const stateEntry = (from: string, to: string, name: string): MovableFolder => ({
   asideIn: () => join(to, `left-in-old-${nameStamp()}-${name}`),
 });
 
-/** The names of the entries of `directory` that move; one that is there and cannot be listed is said on `warn`. A prepared link names its entry, so a move cut short after the rename is finished. */
-function entryNames(directory: string, warn: Warn): string[] {
+/** The names of the entries of `directory`; one that is there and cannot be listed is said on `warn`. A prepared link names its entry, so a move cut short after the rename is finished. */
+export function entryNames(directory: string, warn: Warn): string[] {
   const listed = attempt(() => readdirSync(directory));
   if (!listed.ok) {
     sayUnlisted(directory, listed.error, warn);
     return [];
   }
-  return [...new Set(listed.value.map((name) => name.replace(PREPARED_LINK_SUFFIX, "")))].filter((name) => name !== TEMPORARY_FILES);
+  return [...new Set(listed.value.map((name) => name.replace(PREPARED_LINK_SUFFIX, "")))];
 }
 
 /** Say on `warn` why `directory` could not be listed, from the `error` of the listing; one that is not there, or is no folder, has no entry to move. */
@@ -119,7 +119,7 @@ function sayUnlisted(directory: string, error: unknown, warn: Warn): void {
  * Whether both paths of `entry`, its `old` and its `next`, already lead to one file, as when a person linked one folder to the other. Setting "the old one" aside would then move the only copy.
  * The link a held move leaves at the new path is not that: it is what the next move replaces.
  */
-function isOneAtBothPaths({ old, next }: MovableFolder): boolean {
+export function isOneAtBothPaths({ old, next }: MovableFolder): boolean {
   if (isOneFile(dirname(old), dirname(next))) return true;
   return !isLinkTo(next, old) && !isLinkTo(old, next) && isOneFile(old, next);
 }
