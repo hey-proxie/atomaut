@@ -1,5 +1,5 @@
 // @ts-check
-import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { settledByPulls } from "../../board-view/pull-requests/pull-settled.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import type { AfterMergeLine } from "../../board-view/view-types-and-filters.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";

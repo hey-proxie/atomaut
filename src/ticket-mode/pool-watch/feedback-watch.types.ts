@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { StaleBlock } from "../board-view/stale-block.types.ts";
+import type { StaleBlock } from "../board-view/pull-reviews/stale-block.types.ts";
 import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
 import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";

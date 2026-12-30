@@ -1,8 +1,8 @@
 /** Whether a run can be ticked for Publish, and whether its work has reached the point this machine publishes at. */
-import { isParked } from "../crashed-blockers.ts";
 import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "../publish-when.ts";
-import { isWaitingOnlyOnReview } from "../pull-readiness.ts";
+import { isWaitingOnlyOnReview } from "../pull-requests/pull-readiness.ts";
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
+import { isParked } from "../waits/crashed-blockers.ts";
 import { isAwaitingReviewOutOfDraft, isBeingPublished } from "./publish-state.ts";
 import type { ViewPublish } from "./publish-state.types.ts";
 import { workStatus } from "./status-and-holds.ts";

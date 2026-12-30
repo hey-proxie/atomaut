@@ -1,7 +1,7 @@
 // @ts-check
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-declared.types.ts";
-import { settledByPulls } from "../../board-view/pull-settled.ts";
+import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-requests/pull-declared.types.ts";
+import { settledByPulls } from "../../board-view/pull-requests/pull-settled.ts";
 import { earlierPullsOf } from "../../board-view/steps/plan-steps.ts";
 import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
 import { mergedUrlsOf } from "../../board-view/steps/plan-steps/after-merge.ts";

@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "../../background-work/background-transcript-fixture.ts";
-import { BACKGROUND_WAIT_MS } from "../../board-view/wait-deadline.ts";
+import { BACKGROUND_WAIT_MS } from "../../board-view/waits/wait-deadline.ts";
 import { liveRuns, MIN } from "../../claude-account/allowance-fixture.ts";
 import { IDLE_RESUME_MS } from "../../pool-resume/pool-resume.ts";
 import { RESUME_PROMPT } from "../../pool-resume/resume-prompt.ts";

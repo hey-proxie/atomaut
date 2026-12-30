@@ -1,5 +1,5 @@
 import type { Keywords } from "../../../plugins/contracts/tracker-records.types.ts";
-import type { PullDeclared } from "../../board-view/pull-declared.types.ts";
+import type { PullDeclared } from "../../board-view/pull-requests/pull-declared.types.ts";
 import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
 import type { Declaration } from "../../ticket-source/ticket-references.types.ts";
 

@@ -6,8 +6,8 @@
  * FEWER THAN SEVEN DAYS IS NEITHER A PASS NOR A FAIL. A breach is a WARNING row and never a failing one, as a long wait is (`longWaitChecks`): a failing row would block an update.
  */
 import { messageOf } from "../../lib/attempt.ts";
-import { LONG_WAIT_MS, waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
 import { parsePull } from "../../ticket-mode/board-view/pull-url.ts";
+import { LONG_WAIT_MS, waitedWords } from "../../ticket-mode/board-view/waits/long-waits.ts";
 import { loadWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
 import { dayOf, type FileDay, isBreach, type RecordedWait, type WaitDay, type WaitDays, waitLength } from "../../ticket-mode/wait-days/record.ts";
 import { hostSettings } from "../instance-queue.ts";

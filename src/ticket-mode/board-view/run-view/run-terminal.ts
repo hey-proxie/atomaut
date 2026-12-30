@@ -1,5 +1,5 @@
-import { isParked } from "../crashed-blockers.ts";
 import { type ViewEntry } from "../view-types-and-filters.ts";
+import { isParked } from "../waits/crashed-blockers.ts";
 
 /**
  * The line a batch planner's ticket shows while its agent waits for a person in the batch's one terminal (parked, or in a Talk session): the tickets that share that pane now, as

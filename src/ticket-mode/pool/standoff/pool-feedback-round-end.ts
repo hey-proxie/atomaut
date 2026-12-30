@@ -1,7 +1,7 @@
 // @ts-check
 /** module: the reads of a feedback round's pull requests -- whether the round answered the reviewer's block as it ended, and the findings a round about to start answers (HEY-83) */
 import { attemptAsync } from "../../../lib/attempt.ts";
-import { isStandoffOf } from "../../board-view/stale-block.ts";
+import { isStandoffOf } from "../../board-view/pull-reviews/stale-block.ts";
 import { lostLine } from "../../outside-calls/outage-lines.ts";
 import { isReviewerLookingAgain } from "../../pool-reviewers/pool-reviewers/head-standing.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";

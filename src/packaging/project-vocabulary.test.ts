@@ -169,7 +169,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/board-routes/run-changes-route.ts", ['"started"'], "the same run event, one of the kinds the route answers as news, not a board label"),
   ...nonVocabulary("ticket-mode/ticket-process/pass.ts", ['"started"'], "the step of a `ticket-process` event in the run log, that a ticket's process was started (HEY-261), not a board label"),
   ...nonVocabulary("ticket-mode/idle-fill/sweep.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see how its last run ended (A11-559), not a board label"),
-  ...nonVocabulary("ticket-mode/board-view/idle-blocker.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
+  ...nonVocabulary("ticket-mode/board-view/waits/idle-blocker.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/file-holds/overlap-stack.ts", ['"started"'], "Linear's state type for work begun, as a run it stacks on stands in for a blocker the tracker lists (A11-374), not a board label"),
   ...nonVocabulary("ticket-mode/board-view/waits-on.ts", ['"started"'], "Linear's state type for work begun, on the blocker the overlap stack stands in for (A11-374), not a board label"),
   ...nonVocabulary("plugins/contracts/tracker/setup.types.ts", ['"started"'], "the state type the contract's setup creates a state with (HEY-8), the tracker's own word, not a board label"),

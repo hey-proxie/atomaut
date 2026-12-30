@@ -13,7 +13,7 @@
 import type { Review } from "../../plugins/contracts/code-host/review.types.ts";
 import { reviewVerdict as verdictOfBody } from "../../review/review-verdict.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
-import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
+import type { ReviewWord } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
 import { held, reviewerGate,settleGate } from "./gate-modules.ts";
 import type { HeadWord, ReviewerAccount, ReviewKeep, ReviewWordEntry,WorkersAccount } from "./reviewer-port.types.ts";

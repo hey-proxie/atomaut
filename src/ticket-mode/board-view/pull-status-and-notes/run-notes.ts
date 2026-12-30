@@ -1,6 +1,6 @@
 /** The notes the board shows on a run's row: its worker's working note, a verdict or a retarget still owed, and the override of an overlap. */
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
-import { untilOf } from "../wait-deadline.ts";
+import { untilOf } from "../waits/wait-deadline.ts";
 import type { WorkingNote } from "./run-notes.types.ts";
 
 /**

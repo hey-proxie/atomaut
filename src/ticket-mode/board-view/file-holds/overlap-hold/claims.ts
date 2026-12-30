@@ -2,9 +2,9 @@
 /**
  * What a run claims: a queued one's paths, and what one that holds its footprint holds against those behind it.
  */
-import { isWaitingOnPerson } from "../../person-wait.ts";
 import { currentStepOf, currentStepPaths } from "../../steps/plan-steps.ts";
 import { openPulls, type ViewEntry } from "../../view-types-and-filters.ts";
+import { isWaitingOnPerson } from "../../waits/person-wait.ts";
 import { repositoryOf } from "../../waits-on.ts";
 import { throughMoves } from "../moved-paths.ts";
 import type { Claim } from "../overlap-hold.types.ts";

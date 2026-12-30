@@ -3,7 +3,7 @@
  * Which runs have their ticket's text followed: the runs a change in a description or in the Decisions can still do something to.
  */
 
-import type { PullRead } from "../../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../../board-view/pull-reviews/pull-review-state.types.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { isPlanning } from "../../pool/pool-state.ts";

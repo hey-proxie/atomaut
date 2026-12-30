@@ -1,7 +1,7 @@
 // @ts-check
 
 import { attemptAsync } from "../../lib/attempt.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";

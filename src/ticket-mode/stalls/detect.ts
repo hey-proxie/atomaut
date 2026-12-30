@@ -9,12 +9,12 @@
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { overlapWait } from "../board-view/file-holds/overlap-hold.ts";
 import { reservedBy } from "../board-view/file-holds/overlap-reserve.ts";
-import { roundKeptFor } from "../board-view/open-pull-rounds.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { roundKeptFor } from "../board-view/pull-reviews/open-pull-rounds.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { isAwaitingNextPass } from "../board-view/steps/plan-steps/after-merge.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { deadlineOf } from "../board-view/wait-deadline.ts";
+import { deadlineOf } from "../board-view/waits/wait-deadline.ts";
 import { respondRefusal } from "../queue/person-actions/queue-respond-refusal.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";

@@ -7,7 +7,7 @@ import type { TicketComment } from "../../plugins/contracts/tracker-records.type
 import { closeCheck, emptyChecks } from "../after-merge/checks.ts";
 import { seedChecks } from "../after-merge/checks/seeding.ts";
 import { afterMergeComment } from "../after-merge/list-comment.ts";
-import { cycleSentence } from "../board-view/wait-cycles.ts";
+import { cycleSentence } from "../board-view/waits/wait-cycles.ts";
 import { commentOf } from "../brief-text/closed-work.ts";
 import { doneComment } from "../pool-settle/pool-outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

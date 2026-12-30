@@ -1,7 +1,7 @@
 /** The items for crashed runs whose ticket is not done. */
-import { crashedHoldsNote, crashedRunOf } from "../../ticket-mode/board-view/crashed-blockers.ts";
 import { waitsOn } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import { crashedHoldsNote, crashedRunOf } from "../../ticket-mode/board-view/waits/crashed-blockers.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 
 const ENDED_TICKET: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);

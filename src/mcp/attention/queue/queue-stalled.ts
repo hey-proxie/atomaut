@@ -5,9 +5,9 @@
  * a person no longer holds files it has not named (`holderClaimOf`), so this mostly fires for one that holds named files; it also catches any return of the repository-wide hold. PURE.
  */
 import { overlapWait } from "../../../ticket-mode/board-view/file-holds/overlap-hold.ts";
-import { isWaitingOnPerson } from "../../../ticket-mode/board-view/person-wait.ts";
 import { waitsOn } from "../../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import type { ViewEntry } from "../../../ticket-mode/board-view/view-types-and-filters.ts";
+import { isWaitingOnPerson } from "../../../ticket-mode/board-view/waits/person-wait.ts";
 import type { AttentionItem } from "../../needs-attention.types.ts";
 
 /**

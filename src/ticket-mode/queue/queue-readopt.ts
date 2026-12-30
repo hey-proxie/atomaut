@@ -1,6 +1,6 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { listedOpenPulls } from "../board-view/listed-pulls.ts";
+import { listedOpenPulls } from "../board-view/pull-requests/listed-pulls.ts";
 import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
 import type { Entry, Outcome, Queue } from "./queue-entries-and-outcomes.ts";
 import { find, replace, retry } from "./queue-entries-and-outcomes.ts";

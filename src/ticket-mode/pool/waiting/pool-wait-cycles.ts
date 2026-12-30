@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 
 import { attempt, attemptAsync } from "../../../lib/attempt.ts";
 import { hasFeatures } from "../../../plugins/has-features.ts";
-import { waitCycles } from "../../board-view/wait-cycles.ts";
-import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
+import { waitCycles } from "../../board-view/waits/wait-cycles.ts";
+import type { WaitCycle } from "../../board-view/waits/wait-cycles.types.ts";
 import { boardGuard } from "../../missing-tickets/board.ts";
 import { GONE, postOnTicket } from "../../missing-tickets/post.ts";
 import { POLL_EVERY_MS } from "../../wait-on/wait-watch.ts";

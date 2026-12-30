@@ -1,6 +1,6 @@
 // @ts-check
 /** What a look leaves on the pool's read of a pull request, and says of it. */
-import type { PullRead } from "../../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../../board-view/pull-reviews/pull-review-state.types.ts";
 import { decisionsOf } from "../../decisions/ticket-decisions.ts";
 import { missList } from "../../paperwork/list.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";

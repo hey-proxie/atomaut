@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
-import type { StaleBlock } from "../../board-view/stale-block.types.ts";
+import type { StaleBlock } from "../../board-view/pull-reviews/stale-block.types.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
 import type { CheckAnswer } from "../../pool-checks/pool-checks.types.ts";
 import type { ForeignReds } from "../../pool-checks/pool-foreign-checks.types.ts";

@@ -7,7 +7,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
-import { ARM, FIRST_FLOW_NOTE, MINUTE as MIN, NO_FLOW } from "../board-view/not-merging.test.support.ts";
+import { ARM, FIRST_FLOW_NOTE, MINUTE as MIN, NO_FLOW } from "../board-view/pull-requests/not-merging.test.support.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";

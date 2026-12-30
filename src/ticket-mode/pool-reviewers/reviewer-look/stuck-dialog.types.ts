@@ -1,6 +1,6 @@
 // @ts-check
 import type { ReviewerRef } from "../../../plugins/contracts/reviewer.types.ts";
-import type { PullRead } from "../../board-view/pull-review-state.types.ts";
+import type { PullRead } from "../../board-view/pull-reviews/pull-review-state.types.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 

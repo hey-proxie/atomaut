@@ -1,5 +1,5 @@
-import { baseMergeWords } from "../../../../src/ticket-mode/board-view/base-merge-words.ts";
 import { pullLabel } from "../../../../src/ticket-mode/board-view/pull-label.ts";
+import { baseMergeWords } from "../../../../src/ticket-mode/board-view/pull-requests/base-merge-words.ts";
 import type { TimelineEvent } from "../../../../src/ticket-mode/board-view/run-view/run-timeline.types.ts";
 import type { BaseMergeStep, TrackerWriteStep } from "../../../../src/ticket-mode/queue/run-log.types.ts";
 import type { DotTone, TimelineRow } from "../run-timeline-model.types.ts";

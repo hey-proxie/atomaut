@@ -1,6 +1,6 @@
 /** A planning run that stopped for a person (HEY-499): its planner has finished, and only its workspace is left of it. PURE. */
-import { isParked } from "../board-view/crashed-blockers.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 
 /** The outcomes a plan stops on: the planner's question or a refused plan, and a planning run that ended with none. */
 const PLAN_STOPS: ReadonlySet<string> = new Set(["needs-human", "no-outcome"]);

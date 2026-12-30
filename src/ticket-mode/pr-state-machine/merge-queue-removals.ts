@@ -4,7 +4,7 @@
  */
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";
+import { NOT_MERGING_MINUTES } from "../board-view/pull-requests/not-merging.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { RearmedWithoutRound } from "./merge-queue-removals.types.ts";
 import { answer, hasStartedRound, isNamedOnly, withoutNote } from "./merge-queue-removals/head-records.ts";

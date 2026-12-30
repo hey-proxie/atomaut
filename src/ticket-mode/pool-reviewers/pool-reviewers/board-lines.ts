@@ -1,6 +1,6 @@
 // @ts-check
 /** The lines the board shows of its reviewer: one warning, and each open pull request's review state. */
-import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText,REVIEWER_OFF_LINE } from "../../board-view/pull-review-state.ts";
+import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText,REVIEWER_OFF_LINE } from "../../board-view/pull-reviews/pull-review-state.ts";
 import { withBoardHolds } from "../../merge-holds/review.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { boardPullsOf } from "../../pull-reading/kept-pulls.ts";

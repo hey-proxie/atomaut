@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { longWaits } from "../../../ticket-mode/board-view/long-waits.ts";
+import { longWaits } from "../../../ticket-mode/board-view/waits/long-waits.ts";
 import { diagnose } from "../diagnose.ts";
 import { byName, dependencies as dependencies, HOUR } from "../fake-machine-fixture.ts";
 import type { LongWaitOptions } from "./queue-wait-rows.types.ts";

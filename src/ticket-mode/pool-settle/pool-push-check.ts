@@ -2,7 +2,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";

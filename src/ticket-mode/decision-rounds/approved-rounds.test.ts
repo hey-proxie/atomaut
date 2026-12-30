@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PullRead, ReviewWord } from "../board-view/pull-review-state.types.ts";
+import type { PullRead, ReviewWord } from "../board-view/pull-reviews/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

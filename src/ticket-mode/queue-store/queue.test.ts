@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { amend, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, type Queue, refuseParents, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";

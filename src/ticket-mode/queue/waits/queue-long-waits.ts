@@ -1,6 +1,6 @@
 // @ts-check
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
-import { waitTarget } from "../../board-view/long-waits.ts";
+import { waitTarget } from "../../board-view/waits/long-waits.ts";
 import type { Queue } from "../queue-entries-and-outcomes.ts";
 
 /**

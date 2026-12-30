@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
-import type { deadlineOf } from "../../board-view/wait-deadline.ts";
+import type { deadlineOf } from "../../board-view/waits/wait-deadline.ts";
 
 /** The options a waiting run of the wait tests is given. */
 export type WaitOptions = Readonly<{

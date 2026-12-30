@@ -1,7 +1,7 @@
 // @ts-check
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host/merge-queue.types.ts";
-import { settledByPulls } from "../board-view/pull-settled.ts";
+import { settledByPulls } from "../board-view/pull-requests/pull-settled.ts";
 import { stackBlockersOf } from "../board-view/waits-on.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";

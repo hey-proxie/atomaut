@@ -1,7 +1,7 @@
 /**
  * A step the merged body calls a part and the run's own outcome says is finished (HEY-530): a worker can correct the body after its pull request merged, or never reach it, and the next run was then sent back to the step it had finished.
  */
-import type { PullDeclared } from "../../board-view/pull-declared.types.ts";
+import type { PullDeclared } from "../../board-view/pull-requests/pull-declared.types.ts";
 import type { PlanStep } from "../../board-view/steps/plan-steps.types.ts";
 import { stepNamed } from "../../board-view/steps/plan-steps/declaration.ts";
 import type { Entry } from "../queue-entries-and-outcomes.ts";

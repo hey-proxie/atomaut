@@ -3,7 +3,7 @@
  * Which run a person's answer may go to: one waiting on them, or one whose automatic answer they overrule, and a request that is well formed.
  */
 
-import { isParked } from "../../board-view/crashed-blockers.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import { isBadName,WHO_CHARS } from "../../decisions/answer-decision.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../../queue/queue-entries-and-outcomes.ts";

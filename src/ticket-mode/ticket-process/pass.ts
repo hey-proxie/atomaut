@@ -8,8 +8,8 @@
  * THE UNITS ARE LISTED BEFORE THE RECORDS ARE READ, so a unit that ended in between has already written its last state. `board.json` holds what was last logged of each process, so a restarted board logs nothing twice.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import { isParked } from "../board-view/crashed-blockers.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { isParked } from "../board-view/waits/crashed-blockers.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";

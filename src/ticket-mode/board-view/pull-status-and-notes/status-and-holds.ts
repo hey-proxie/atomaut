@@ -1,16 +1,16 @@
 /** The status a run shows, the blockers that hold it back, and the blockers it stacks on. These read each other, so they stay in one module. */
 import { blockersFailureNote } from "../../queue/waits/start-reads.ts";
-import { isParked, liveRunOf } from "../crashed-blockers.ts";
-import { isAwaitingDeclaration, isDeclarationUnread } from "../declaration-wait.ts";
 import { overlapWait } from "../file-holds/overlap-hold.ts";
 import { reservedBy } from "../file-holds/overlap-reserve.ts";
-import { pullAnswer } from "../pull-answer.ts";
-import { isNotMerging, isReadyToMerge } from "../pull-readiness.ts";
-import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
+import { pullAnswer } from "../pull-requests/pull-answer.ts";
+import { isNotMerging, isReadyToMerge } from "../pull-requests/pull-readiness.ts";
+import { isCompletedEarly, settledByPulls } from "../pull-requests/pull-settled.ts";
 import { isAwaitingNextPass } from "../steps/plan-steps/after-merge.ts";
 import { passOfRun } from "../steps/plan-steps/card-lines.ts";
 import { HANDED_BACK, type ViewBlocker, type ViewEntry } from "../view-types-and-filters.ts";
 import type { RunStatus } from "../view-types-and-filters.types.ts";
+import { isParked, liveRunOf } from "../waits/crashed-blockers.ts";
+import { isAwaitingDeclaration, isDeclarationUnread } from "../waits/declaration-wait.ts";
 import { doesNeverFinish, doesWaitEndIn, hasTicketWaitEnded, isStoppedFor, sequencedBlockers, stackBlockersOf } from "../waits-on.ts";
 import { arePullsMerged, hasUnread, isBroken, liveWord, partialMergeOf, partialWord } from "./blocker-facts.ts";
 import { isStackedOn, stackBaseOf } from "./blocker-stacking.ts";

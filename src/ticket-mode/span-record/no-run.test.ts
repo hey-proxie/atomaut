@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { holderMove } from "../board-view/long-waits.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { holderMove } from "../board-view/waits/long-waits.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { noRunHolders } from "./no-run.ts";
 

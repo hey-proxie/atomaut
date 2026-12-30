@@ -1,7 +1,7 @@
 // @ts-check
-import { isParked } from "../../board-view/crashed-blockers.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { CONCLUDED, RESULT_KINDS } from "../../board-view/view-types-and-filters.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import { queueToContinue } from "../steps/queue-next-step.ts";
 
 /**

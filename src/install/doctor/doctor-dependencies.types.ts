@@ -7,7 +7,7 @@ import type { DeclaredProject, HostPlaceReading } from "../../plugins/manifest/d
 import type { ReviewerHelpers } from "../../plugins/manifest/reviewer.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.types.ts";
-import type { LongWait } from "../../ticket-mode/board-view/long-waits.types.ts";
+import type { LongWait } from "../../ticket-mode/board-view/waits/long-waits.types.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.types.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.types.ts";

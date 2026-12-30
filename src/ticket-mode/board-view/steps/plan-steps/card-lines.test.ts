@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PR } from "../../blocker-cleared.test.support.ts";
+import { PR } from "../../waits/blocker-cleared.test.support.ts";
 import { stepQueuedLine, stepRunningLine } from "./card-lines.ts";
 
 test("A11-168: the line names the last merged step and the next, queued until it runs", () => {

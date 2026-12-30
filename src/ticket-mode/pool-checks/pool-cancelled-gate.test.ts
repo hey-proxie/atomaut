@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost, type FakePull, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
+import { cancelledRerunWords } from "../board-view/pull-requests/cancelled-rerun-words.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

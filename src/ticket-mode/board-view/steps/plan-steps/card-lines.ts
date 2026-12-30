@@ -2,9 +2,9 @@
 /**
  * The lines a card carries of a plan's steps: a step or a pass queued, or running.
  */
-import { blockerClearedHead } from "../../blocker-cleared.ts";
 import { pullLabel } from "../../pull-label.ts";
 import type { ViewEntry } from "../../view-types-and-filters.ts";
+import { blockerClearedHead } from "../../waits/blocker-cleared.ts";
 import type { RunPass, StepFields, StepOnCard } from "../plan-steps.types.ts";
 import { repeatingStepOf } from "./declaration.ts";
 

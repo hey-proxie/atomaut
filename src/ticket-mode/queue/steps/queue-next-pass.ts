@@ -5,10 +5,10 @@
  * A plan step that repeats (HEY-140) has one pull request for each pass, and the worker of a pass has ended by the time its pass merges, so the board starts the next one: `pool-step-stack.ts` asks {@link passesDue} on every sweep and applies
  * {@link queueNextPass}. A pass is queued through the run's `continues` (HEY-225). The count of passes with nothing merged is read from the run log, which outlives the entry each pass replaces.
  */
-import { isParked } from "../../board-view/crashed-blockers.ts";
 import type { RunPass } from "../../board-view/steps/plan-steps.types.ts";
 import { isAwaitingNextPass, loopPullsOf } from "../../board-view/steps/plan-steps/after-merge.ts";
 import { passOfRun } from "../../board-view/steps/plan-steps/card-lines.ts";
+import { isParked } from "../../board-view/waits/crashed-blockers.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { replace, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "../run-log.ts";
