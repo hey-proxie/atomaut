@@ -188,8 +188,8 @@ test("A11-154: a round never starts beside a Talk session that is working: it st
 });
 
 test("A11-154: a leftover that is idle, done or has no pane is closed before the round starts, in the log and on the run, and its note goes when the round ends", async () => {
-  await eachCaseAsync(([["idle", talkLeftover("idle")], ["done", talkLeftover("done")], ["no pane, held by the run's name alone", talkLeftover("unknown", { name: null, session: null })],
-    ["held by the session alone, under another name", talkLeftover("idle", { label: "claude", name: null })]] as const), async ([why, leftover]) => {
+  await eachCaseAsync(([["idle", talkLeftover("idle")], ["done", talkLeftover("done")], ["no pane, held by the run's name alone", talkLeftover("unknown", { without: ["name", "session"] })],
+    ["held by the session alone, under another name", talkLeftover("idle", { label: "claude", without: ["name"] })]] as const), async ([why, leftover]) => {
     const context = await needsHumanRun(ghFor({ 1: feedbackPull({ head: FIRST_HEAD }) }));
     await context.pool.respond("NBF-1");
     context.fakeHerdr.extra.push(leftover);

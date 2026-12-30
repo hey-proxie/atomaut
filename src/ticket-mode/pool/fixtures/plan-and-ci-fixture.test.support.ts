@@ -52,10 +52,11 @@ export async function parkedOnQuestion(gh: World, tracker?: TicketSource) {
 /**
  * A workspace of the talk session NBF-1 left behind, as herdr lists it: under the run's name and holding its Claude session, doing `status`.
  * @param status the status herdr lists the workspace with
- * @param fields the fields the session holds, over the defaults
+ * @param options the fields the session holds, over the defaults
+ * @param options.without the fields herdr lists as null
  */
-export const talkLeftover = (status: string, fields: TalkLeftoverFields = {}) =>
-  ({ workspace_id: "w9", label: "t-nbf-1", name: "t-nbf-1", session: "session-t-nbf-1", status, ...fields });
+export const talkLeftover = (status: string, { without = [], ...fields }: TalkLeftoverFields = {}) =>
+  ({ workspace_id: "w9", label: "t-nbf-1", name: "t-nbf-1", session: "session-t-nbf-1", status, ...fields, ...Object.fromEntries(without.map((field) => [field, null])) });
 
 export const STEP_1_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/811";
 export const STEP_2_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/812";

@@ -52,7 +52,7 @@ export type PullRecord = { author?: unknown };
 export type LineMatcher = (said: string) => boolean;
 
 /** What a fake exec answers in a sweep test: its status, stdout, signal and spawn error. */
-export type ExecOutcome = Partial<{ status: number | null; stdout: string; signal: string; spawnError: string }>;
+export type ExecOutcome = { status: number | null; stdout?: string; signal?: string; spawnError?: string };
 
 /** One prompt a sweep test's fake model was asked, with the model and budget it was asked within. */
 export type AskedPrompt = { prompt: string; model: string; maxBudgetUsd: number };

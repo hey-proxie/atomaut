@@ -17,7 +17,7 @@ import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
 import { board } from "./board-fixture.ts";
 
 test("A11-255: a writer that is off, or full, records no request, so a later sweep asks", async () => {
-  const off = board({ writer: null });
+  const off = board({ writer: "off" });
   off.major();
   await off.sweep();
   assert.equal(off.writers().length, 0);

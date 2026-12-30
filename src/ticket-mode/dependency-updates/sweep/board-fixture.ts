@@ -54,13 +54,14 @@ export function board(over: Overrides = {}) {
 function worldOf(over: Overrides) {
   return {
     queue: cellOf<Queue>({ ...emptyQueue(2), paused: false }),
-    release: cellOf<string | null>(over.release === undefined ? "v1.0.0" : over.release),
+    release: cellOf(over.release === "unreadable" ? null : over.release ?? "v1.0.0"),
     epic: cellOf(epicOf(over)),
   };
 }
 
 function epicOf(over: Overrides): Ticket | null | "throws" {
-  return over.epic === undefined ? ({ key: DEPENDENCY_EPIC, title: "Dependencies", team: "A11" } as Ticket) : over.epic;
+  if (over.epic === "none") return null;
+  return over.epic ?? ({ key: DEPENDENCY_EPIC, title: "Dependencies", team: "A11" } as Ticket);
 }
 
 function cellOf<T>(initial: T) {
@@ -101,7 +102,7 @@ function placesOf(over: Overrides, dependencies: Dependencies) {
     source: { read: trackerRead(over, dependencies.world) },
     store: dependencies.store,
     statePath: dependencies.statePath,
-    dependencyEpic: over.dependencyEpic === undefined ? DEPENDENCY_EPIC : over.dependencyEpic,
+    dependencyEpic: over.dependencyEpic ?? DEPENDENCY_EPIC,
     toolRepository: over.toolRepository ?? null,
     repositories: over.repositories ?? (() => [REPO]),
     clones: over.clones ?? {},
@@ -122,7 +123,7 @@ function cloneKeyOf(over: Overrides): Pick<DependencySweepDependencies, "cloneKe
 
 function choicesOf(over: Overrides, dependencies: Dependencies) {
   return {
-    writer: () => (over.writer === undefined ? { model: "opus", effort: "high" } : over.writer),
+    writer: () => (over.writer === "off" ? null : over.writer ?? { model: "opus", effort: "high" }),
     runChoice: () => ({ model: "sonnet", effort: "medium" }),
     wake: () => {},
     now: () => dependencies.clock.at,
