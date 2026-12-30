@@ -11,7 +11,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import { missList } from "../paperwork/list.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { couldNotRun } from "./block.ts";

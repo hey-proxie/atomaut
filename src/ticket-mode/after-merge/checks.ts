@@ -3,7 +3,7 @@ import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
 import { lineKey } from "../brief-text/line-key.ts";
 import { escalationItem } from "../decisions/escalation.ts";
-import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.ts";
+import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move/moved-line.ts";
 import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition } from "./checks.types.ts";
 import { followUpOf, isFollowUpDecided } from "./follow-up.ts";

@@ -9,7 +9,7 @@ import { goingOnWhileClaimsWait } from "../outside-calls/claim-retry.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
