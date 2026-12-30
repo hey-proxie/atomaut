@@ -41,7 +41,7 @@ async function rejectionOf(action: AsyncAction): Promise<ThrownError> {
  * What `action` threw, or null when it threw nothing.
  * @param action the action run
  */
-async function thrownBy(action: AsyncAction): Promise<ThrownBy> {
+async function thrownBy(action: AsyncAction): Promise<ThrownBy | null> {
   try {
     await action();
     return null;

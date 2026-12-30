@@ -1,7 +1,7 @@
 import type { QueueTimelineNode } from "../../../../src/plugins/contracts/code-host-rows/answer-shapes.types.ts";
-import type { HoldEvent, QueueEjection } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { ArmedNode, HoldEvent, QueueEjection } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { presentFields } from "../../present-fields.ts";
-import type { ArmedNode, ArmedNodeArguments, ArmedQueryRequest, PullTimeline } from "./armed-state.types.ts";
+import type { ArmedNodeArguments, ArmedQueryRequest, PullTimeline } from "./armed-state.types.ts";
 
 /**
  * The armed query is GraphQL rather than REST, because `mergeQueueEntry` exists on neither the REST pull request nor `gh pr view --json`: a REST read cannot see the queued state.
@@ -14,7 +14,7 @@ export const ARMED_QUERY ="query($o:String!,$r:String!,$n:Int!){repository(owner
  * Never a default: {@link armedFromApi} decides, and this only names what it decided.
  * @param pr the pull request's node in the armed query, or null
  */
-export function armedReason(pr: ArmedNode): string | null {
+export function armedReason(pr: ArmedNode | null): string | null {
   if (!armedFromApi(pr)) return null;
   if (pr?.merged === true) return "it is already merged";
   if (pr?.mergeQueueEntry !== null && pr?.mergeQueueEntry !== undefined) return "it is already queued to merge";
@@ -26,7 +26,7 @@ export function armedReason(pr: ArmedNode): string | null {
  * A pull request is armed while auto-merge is pending, once it is merged, and while it sits in the merge queue after leaving auto-merge. This is the one place that decides it, since a read that did not call it let the arming doors disagree.
  * @param pr the pull request's node in the armed query, or null
  */
-export function armedFromApi(pr: ArmedNode): boolean {
+export function armedFromApi(pr: ArmedNode | null): boolean {
   if (!pr) return false;
   return pr.merged === true || (pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined) || (pr.mergeQueueEntry !== null && pr.mergeQueueEntry !== undefined);
 }
@@ -38,7 +38,7 @@ export function armedFromApi(pr: ArmedNode): boolean {
  * @param ask.repo the repository, as `owner/name`
  * @param ask.run the runner the caller hands the read to
  */
-export function armedNodeOf({ number, repo, run }: ArmedNodeArguments): ArmedNode {
+export function armedNodeOf({ number, repo, run }: ArmedNodeArguments): ArmedNode | null {
   return JSON.parse(run(armedQueryArguments({ number, repo })));
 }
 

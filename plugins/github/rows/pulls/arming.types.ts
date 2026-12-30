@@ -1,7 +1,7 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 
 /** A row's blocked-by edges as `gh issue view --json blockedBy` returns them. */
-export type BlockedByRow = { blockedBy?: { nodes?: unknown; totalCount?: unknown } } | null;
+export type BlockedByRow = { blockedBy?: { nodes?: unknown; totalCount?: unknown } };
 
 /** The arguments of a read of one row, by its number, in one repository. */
 export type RowOfRepositoryArguments = { repo: string; number: number; run: RowsRun };

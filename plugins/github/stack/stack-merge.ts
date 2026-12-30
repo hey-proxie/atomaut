@@ -1,10 +1,10 @@
 import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host/merge-queue.types.ts";
+import type { ArmedNode } from "../../../src/plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { presentFields } from "../present-fields.ts";
 import { pullOf } from "../pulls/pull-feedback/pull-address.ts";
 import { armedNodeOf, armedQueryArguments } from "../rows/pulls/armed-state.ts";
-import type { ArmedNode } from "../rows/pulls/armed-state.types.ts";
 import type { PullAddress } from "./index.types.ts";
 import type { AsyncReading, PullAnswer, PullOpening, Reading, StackMergeRefusal } from "./stack-merge.types.ts";
 
@@ -40,7 +40,7 @@ const pullArguments = (repository: string, number: number): string[] => ["api", 
  * What the queue's node says of a stacked, open pull request: merged, queued, or neither.
  * @param queued the queue's node of the pull request, as the armed query reads it
  */
-const settledBy = (queued: NonNullable<ArmedNode>): StackMergeFacts["settled"] => {
+const settledBy = (queued: ArmedNode): StackMergeFacts["settled"] => {
   if (queued.merged === true) return "merged";
   const isWaiting = [queued.mergeQueueEntry, queued.autoMergeRequest].some((entry) => entry !== null && entry !== undefined);
   return isWaiting ? "queued" : null;
@@ -128,7 +128,7 @@ async function stackMergeFactsOfPullAsync(pull: PullAddress, gh: AsyncGh): Promi
   const repository = `${pull.owner}/${pull.repo}`;
   const { facts, open } = openingOf(await gh(pullArguments(repository, pull.number)));
   if (open === null) return facts;
-  const queued: ArmedNode = JSON.parse(await gh(armedQueryArguments({ number: pull.number, repo: repository })));
+  const queued: ArmedNode | null = JSON.parse(await gh(armedQueryArguments({ number: pull.number, repo: repository })));
   if (queued === null) return null;
   const settled = settledBy(queued);
   return { ...open, settled, refusal: settled === "merged" ? null : newestRefusalIn(await gh(refusalsArguments(repository, pull.number))) };

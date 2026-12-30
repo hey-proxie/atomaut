@@ -154,6 +154,6 @@ export async function readCiRunAsync(repository: string, runId: number, gh: Asyn
 async function withFacts(at: RunAddress, text: string, gh: AsyncGh): Promise<CiRun | null> {
   const run = runIn(text);
   if (run?.jobList === undefined) return run;
-  const listed = JSON.parse(text).jobs as readonly ListedJob[];
+  const listed = JSON.parse(text).jobs as readonly (ListedJob | null)[];
   return { ...run, jobList: await withUnacquiredFacts(run.jobList, { ...at, listed }, gh) };
 }
