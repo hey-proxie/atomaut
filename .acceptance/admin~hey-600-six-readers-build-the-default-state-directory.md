@@ -4,16 +4,5 @@ The block runs the real queue program (`chairman:queue list`) in a temporary hom
 
 Acceptance:
 ```bash
-set -euo pipefail
-home="$(mktemp -d)"
-trap 'rm -rf "${home:?}"' EXIT
-printf '{"clones":{"app":"/tmp/app"},"tickets":{},"stateDir":"%s/declared"}\n' "$home" > "$home/host.json"
-for where in declared .local/state/atomaut; do
-  mkdir -p -m 700 "$home/$where/messaging"
-  printf '{"id":"q-%s","askedAt":"2026-12-30T00:00:00.000Z","approvedByMessage":"1","what":"w","why":"y","resultWanted":"r"}\n' "${where##*/}" > "$home/$where/messaging/chairman-session-queue.jsonl"
-done
-listed="$(HOME="$home" ATOMAUT_HOST="$home/host.json" node src/messaging/session-queue.ts list)"
-echo "$listed"
-grep -q '^q-declared' <<<"$listed"
-test "$(grep -c '^q-atomaut' <<<"$listed")" = 0
+bash .acceptance/hey-600-queue-follows-statedir.sh
 ```
