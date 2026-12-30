@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { reasonOf, updateLines } from "../board-view/run-reason.ts";
+import { reasonOf } from "../board-view/run-reason.ts";
+import { updateLines } from "../board-view/run-reason/update-lines.ts";
 import { herdrName, ticketDirectory, ticketFolder } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { pluginCopiesOf } from "../pool-prepare/pool-pin.ts";

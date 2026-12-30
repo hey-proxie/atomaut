@@ -8,7 +8,7 @@ import type { CheckRunner } from "./capability.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { closeUnanswered } from "./checks.ts";
 import type { RoutedCheck } from "./spent-tries.types.ts";
-import { MAX_RUN_TRIES } from "./verify.ts";
+import { MAX_RUN_TRIES } from "./verify/check-runs.ts";
 
 const triesOf = (check: CheckRecord): number => check.verifier?.tries ?? 0;
 

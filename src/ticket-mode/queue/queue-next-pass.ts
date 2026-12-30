@@ -6,8 +6,9 @@
  * {@link queueNextPass}. A pass is queued through the run's `continues` (HEY-225). The count of passes with nothing merged is read from the run log, which outlives the entry each pass replaces.
  */
 import { isParked } from "../board-view/crashed-blockers.ts";
-import { isAwaitingNextPass, loopPullsOf, passOfRun } from "../board-view/plan-steps.ts";
 import type { RunPass } from "../board-view/plan-steps.types.ts";
+import { isAwaitingNextPass, loopPullsOf } from "../board-view/plan-steps/after-merge.ts";
+import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { replace, SETTLED } from "./queue-entries-and-outcomes.ts";
 import type { HandedBackAt, PassDue } from "./queue-next-pass.types.ts";

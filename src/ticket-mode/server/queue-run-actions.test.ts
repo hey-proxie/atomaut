@@ -13,7 +13,7 @@ import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
 import type { FlakesView } from "../pull-reading/flakes.types.ts";
 import type { InterventionsView } from "../queue/interventions.types.ts";
 import { logEvent } from "../queue/run-log.ts";
-import type { ConfigView } from "../read-routes.ts";
+import type { ConfigView } from "../read-routes/page-reads.ts";
 import { board, queueFinished, ticket } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { CiBudgetView, CiQueueView, CiStateView, DayDate, DayTotal, FlakeCount, IdleView, PhaseView, RecordsView, RecordView, StartedAnswer, TalkView } from "./queue-run-actions.types.ts";

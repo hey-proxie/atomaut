@@ -1,6 +1,6 @@
 /** The choices and words of the Pick and Queue controls: a batch's model and effort, the Queue and Workers labels, and the unplanned count. */
-import { hasPlan } from "../view-types-and-filters.ts";
 import type { ViewTicket } from "../view-types-and-filters.types.ts";
+import { hasPlan } from "../view-types-and-filters/pick-filters.ts";
 import type { Choice } from "./pick-and-queue-labels.types.ts";
 
 

@@ -4,7 +4,8 @@ import { after, test } from "node:test";
 import { gunzipSync } from "node:zlib";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { cutListNote, footprintOf, overlapWait } from "../board-view/overlap-hold.ts";
+import { cutListNote, overlapWait } from "../board-view/overlap-hold.ts";
+import { footprintOf } from "../board-view/overlap-hold/claims.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { shownStatus } from "../board-view/pull-status-and-notes/shown-status.ts";
 import { stackedOn, waitsOn } from "../board-view/pull-status-and-notes/status-and-holds.ts";

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { levelLine } from "../../lib/text/level-line.ts";
-import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
+import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section/format.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isSameRun, log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";

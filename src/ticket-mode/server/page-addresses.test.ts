@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { refusal } from "../board-routes/local-http.ts";
-import type { ConfigView } from "../read-routes.ts";
+import type { ConfigView } from "../read-routes/page-reads.ts";
 import { board, sayingOnStderr } from "./board-fixture.ts";
 import type { BoardFixtureOptions } from "./board-fixture.types.ts";
 import type { ExposurePorts, TerminalConfig } from "./page-addresses.types.ts";

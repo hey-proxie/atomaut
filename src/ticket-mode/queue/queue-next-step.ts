@@ -1,8 +1,11 @@
 // @ts-check
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
-import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, passOfRun, rangeCounting, recordedBefore, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
+import { stepBranchOf } from "../board-view/plan-steps.ts";
 import type { MergedStep, PlanStep, RunPass } from "../board-view/plan-steps.types.ts";
+import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, stepAfterDeclaration } from "../board-view/plan-steps/after-merge.ts";
+import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
+import { rangeCounting, stepNamed } from "../board-view/plan-steps/declaration.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
