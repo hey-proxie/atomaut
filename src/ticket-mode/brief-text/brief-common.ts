@@ -2,6 +2,7 @@
 
 import { defaultCatalog, trackerRenamedTools } from "../../plugins/registry.ts";
 import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
+import { COMMANDS_BYTES } from "../run-scope/commands-limit.ts";
 
 /** What a worker does when a skill its brief names is missing: a copy of the skill's files, read by hand, is not the skill and its helpers. */
 export const MISSING_SKILL = "If a skill this brief names is not available in this session, write a `needs-human` outcome naming it, rather than following a copy of its files.";
@@ -21,7 +22,7 @@ const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pool
 /**
  * What a run under the worker settings is told of the limit its bare commands share (HEY-612, `run-scope/commands-limit.ts`). A reviewer's brief has no such line: its whole scope is capped (HEY-610).
  */
-export const BARE_COMMANDS_LINE = "**Bare commands share 4 GiB**: all the commands you and your subagents start without `atomaut budget run` share 4 GiB of memory, apart from your own. Exit code 137 or `Killed` means one outgrew it: start such a command under `atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>`, which gives it memory of its own. A typecheck or typed lint of a whole program, or a check that runs both, can outgrow the 4 GiB: run it that way.";
+export const BARE_COMMANDS_LINE = `**Bare commands share ${COMMANDS_BYTES / 1024 ** 3} GiB**: all the commands you and your subagents start without \`atomaut budget run\` share ${COMMANDS_BYTES / 1024 ** 3} GiB of memory, apart from your own. Exit code 137 or \`Killed\` means one outgrew it: start such a command under \`atomaut budget run --name=<what it is> --memory=<size, such as 8G> -- <command>\`, which gives it memory of its own. A typecheck or typed lint of a whole program, or a check that runs both, can outgrow the ${COMMANDS_BYTES / 1024 ** 3} GiB: run it that way.`;
 
 /**
  * Where a worker searches (HEY-159): one run's `ugrep -rli` over the folder that holds every clone read gigabytes of captured pages for four minutes and held every other start. The data folders carry an `.ignore` that `rg` and Claude
