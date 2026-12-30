@@ -124,7 +124,7 @@ test("HEY-597: what the hook says to a run names no version folder, at a refusal
 test("HEY-597: what a local review reads after it starts is named through `current`, so it outlives the folder its command started in", () => {
   const root = copiedIntoVersionFolder();
   const moduleAt = (...parts: string[]) => join(root, "src", ...parts);
-  const review = moduleAt("review", "review-eval.ts");
+  const review = moduleAt("review", "review-eval", "reviewer.ts");
   const hook = moduleAt("ticket-mode", "reviewer-gate", "search-hook.ts");
   const script = `
     const { SKILL_SOURCE } = await import("${review}");

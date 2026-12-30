@@ -4,7 +4,7 @@ import { isUnreadable } from "../../lib/unreadable.ts";
 import type { PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { CheckFailure } from "../../ticket-mode/check-failures/read-failures.types.ts";
 import { missList } from "../../ticket-mode/paperwork/list.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";

@@ -1,5 +1,5 @@
 import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
-import type { RepositorySubject } from "../../review/review-attribution.types.ts";
+import type { RepositorySubject } from "../../review/review-attribution/seat-names.types.ts";
 
 /** A pull request as the gate judges its checks: the rollup. */
 export type CheckedRollup = { statusCheckRollup?: RollupEntry[] };
