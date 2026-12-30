@@ -50,7 +50,9 @@ export { CLAIM_REFUSAL_TEXTS, latestCheckFor, recordCheck, recordClaimRefusal, r
 export { claimRecordComment, declineRow, ensureLabelsExist, fetchLabels, recordPredecessorGone } from "./row-claim/claim-release-and-decline.ts";
 export { CLAIM_CALL_MS, claimGh, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
 export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
-export { b4Lines, filedByLine, reportB4, trackerFor } from "./row-claim/claim-status-report.ts";
+export { b4Lines, reportB4 } from "./row-claim/claim-status-report/b4-report.ts";
+export { filedByLine } from "./row-claim/claim-status-report/claimed-row-line.ts";
+export { trackerFor } from "./row-claim/claim-status-report/tracker-lookup.ts";
 export { adoptFor, claimCloneFor, implicitAdoptSession, predecessorGoneReading, worktreeFlagsReason } from "./row-claim/claim-worktree-creation.ts";
 export { worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
 export { worktreeCleanliness } from "./row-claim/worktree-git-readings/tree-cleanliness.ts";

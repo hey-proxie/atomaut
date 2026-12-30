@@ -15,7 +15,7 @@ import { activeDrain } from "../wake/release-line-and-seats/drain-and-cycle-coun
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import type { ClaimNames, ClaimSessionInputs, ClaimWorktreeInputs, InstanceHold, TrackerClaimInputs } from "./claim-instance-state.types.ts";
 import { recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
-import { trackerFor } from "./claim-status-report.ts";
+import { trackerFor } from "./claim-status-report/tracker-lookup.ts";
 import type { ClaimIdentity, TrackerDeclaration } from "./index.types.ts";
 import { lookupOtherHeldIssues } from "./own-pr-health-rule/held-row-facts.ts";
 
