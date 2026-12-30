@@ -1,4 +1,6 @@
-/** Which of the two checkouts a run is of. */
+/**
+ * The types of `trace-store-compare.ts`.
+ */
 
 import type { Inputs } from "./trace-store-compare/child-ingest.types.ts";
 import type { Side } from "./trace-store-compare/runs.types.ts";
