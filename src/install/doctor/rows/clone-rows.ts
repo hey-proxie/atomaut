@@ -5,6 +5,8 @@
 
 import { isAbsolute } from "node:path";
 
+import { isUnreadable } from "../../../lib/unreadable.ts";
+import type { Unreadable } from "../../../lib/unreadable.types.ts";
 import type { CurrentName } from "../../../plugins/contracts/code-host/repository-access.types.ts";
 import type { Repair } from "../../../plugins/manifest/doctor.types.ts";
 import { cloneOfDeclared, repositoryOfClone } from "../../../project/declared-clone.ts";
@@ -178,25 +180,25 @@ function missingCloneRow(missing: Readonly<MissingClone>): Check {
 /**
  * Why `repository` is not cloned when the code host names it `answer`, or `null` when it is to be: the same name in other letters is the transfer check's own comparison.
  * @param repository the declared repository
- * @param answer what the code host calls it now, when a rate limit lets it be asked, or `null` when it did not answer
+ * @param answer what the code host calls it now, when a rate limit lets it be asked, or why it could not be asked when it did not answer
  * @returns the reason, or `null`
  */
-function notClonedBecause(repository: string, answer: CurrentName): string | null {
-  if (answer !== null && typeof answer !== "string") return `could not check what ${repository} is called now: rate limited, retry after ${answer.rateLimitedUntil}, so it is not cloned on this pass and the next pass asks again`;
-  if (answer === null) return `the code host did not answer about ${repository} (it may be unreachable, or closed to this account), so it is not cloned on this pass and the next pass asks again`;
+function notClonedBecause(repository: string, answer: CurrentName | Unreadable): string | null {
+  if (typeof answer !== "string" && !isUnreadable(answer)) return `could not check what ${repository} is called now: rate limited, retry after ${answer.rateLimitedUntil}, so it is not cloned on this pass and the next pass asks again`;
+  if (isUnreadable(answer)) return `the code host did not answer about ${repository} (it may be unreachable, or closed to this account), so it is not cloned on this pass and the next pass asks again`;
   return answer.toLowerCase() === repository.toLowerCase() ? null : `${repository} is now ${answer}, so it is not cloned from its old name (the transfer check would hold it again)`;
 }
 
 /**
- * The current name of a repository from the code host's reader, or null when that reading fails; undefined when there is no reader.
+ * The current name of a repository from the code host's reader, or why it could not be asked when that reading fails; undefined when there is no reader.
  * @param reader the code host's reader of a repository's current name, when there is one
  * @param repository the repository whose current name is asked
  */
-async function answerOrUndefined(reader: DoctorDependencies["currentRepositoryName"], repository: string): Promise<CurrentName | undefined> {
+async function answerOrUndefined(reader: DoctorDependencies["currentRepositoryName"], repository: string): Promise<CurrentName | Unreadable | undefined> {
   try {
     return await reader?.(repository);
   } catch {
-    return null;
+    return { unreadable: "the code host did not answer" };
   }
 }
 

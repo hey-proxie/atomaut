@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Unreadable } from "../../../lib/unreadable.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import { originChecks } from "./origin-rows.ts";
 
 const SETTINGS = { clones: { "agent-org": "/r/agent-org", plugin: "/r/plugin", unread: "/r/unread" } } as unknown as TicketSettings;
 const ORIGINS: Record<string, string> = { "/r/agent-org": "git@github.com:a11ign/agent-org.git", "/r/plugin": "https://github.com/hey-proxie/plugin.git", "/r/unread": "https://github.com/x/unread.git" };
-const NAMES: Record<string, string | null> = { "a11ign/agent-org": "hey-proxie/atomaut", "hey-proxie/plugin": "Hey-Proxie/Plugin", "x/unread": null };
+const UNANSWERED = { unreadable: "the code host did not answer" };
+const NAMES: Record<string, string | Unreadable> = { "a11ign/agent-org": "hey-proxie/atomaut", "hey-proxie/plugin": "Hey-Proxie/Plugin", "x/unread": UNANSWERED };
 const originOf = (path: string) => ORIGINS[path];
 const originReader = async () => originOf;
 const nameReader = async (repository: string) => NAMES[repository];
@@ -26,7 +28,7 @@ test("HEY-392: a name that cannot be read gives no row", async () => {
 });
 
 /** The name read of a `repository` that a rate limit refused: `x/unread` only. */
-const unreadNameReader = async (repository: string) => (repository === "x/unread" ? { rateLimitedUntil: "2026-12-25T10:32:00Z" } : null);
+const unreadNameReader = async (repository: string) => (repository === "x/unread" ? { rateLimitedUntil: "2026-12-25T10:32:00Z" } : UNANSWERED);
 
 /** The origin of a clone `path`, from `ORIGINS`. */
 const originOfPath = (path: string) => ORIGINS[path];

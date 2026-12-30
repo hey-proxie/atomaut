@@ -2,8 +2,8 @@
 
 import type { RepositoryPathRead } from "../code-host-repository-path.types.ts";
 
-/** What `readRepositoryName` answers: the name, when a rate limit lets it be asked for again (ISO 8601, UTC), or null for any other "could not ask". */
-export type CurrentName = string | Readonly<{ rateLimitedUntil: string }> | null;
+/** What `readRepositoryName` answers: the name, or when a rate limit lets it be asked for again (ISO 8601, UTC). Any other "could not ask" is `null`. */
+export type CurrentName = string | Readonly<{ rateLimitedUntil: string }>;
 
 /** Reaching a repository: the commands that view and clone it, the account that acts, its name, its paths and whether it can be pushed to. */
 export interface CodeHostRepositoryAccess {
@@ -24,7 +24,7 @@ export interface CodeHostRepositoryAccess {
    * `currentRepositoryName` does: the one the board works as.
    * @param repository the `owner/name` asked about
    */
-  readRepositoryName?(repository: string): Promise<CurrentName>;
+  readRepositoryName?(repository: string): Promise<CurrentName | null>;
   /**
    * Whether the board's workers can push to `repository` (`owner/name`, as {@link currentRepositoryName} answers it), asked `from` a checkout on this host (`from.checkout`), whose `origin` says the form of the address: true, false for a refusal that
    * was positive, or null for "could not ask". Null is never "no". It creates nothing. The board holds a repository answered false (HEY-392). A host without it is read as one that cannot be asked (contract 5.4).

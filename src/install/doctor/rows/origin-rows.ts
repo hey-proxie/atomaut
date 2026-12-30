@@ -2,6 +2,7 @@
 /**
  * HEY-392: a clone whose `origin` redirects is named, with the new name. A read through the old name works and a push does not, so nothing else notices until a run's push is refused.
  */
+import { readOrNull } from "../../../lib/unreadable.ts";
 import type { CurrentName } from "../../../plugins/contracts/code-host/repository-access.types.ts";
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
@@ -46,9 +47,9 @@ async function originCheck(clone: Readonly<CloneOrigin>, dependencies: Pick<Doct
  * @param currentRepositoryName the reader of a repository's current name, when there is one
  * @param configured the repository name the clone's origin names
  */
-async function currentNameOrNull(currentRepositoryName: DoctorDependencies["currentRepositoryName"], configured: string): Promise<CurrentName> {
+async function currentNameOrNull(currentRepositoryName: DoctorDependencies["currentRepositoryName"], configured: string): Promise<CurrentName | null> {
   try {
-    return (await currentRepositoryName?.(configured)) ?? null;
+    return readOrNull(await currentRepositoryName?.(configured)) ?? null;
   } catch {
     return null;
   }

@@ -10,6 +10,8 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { factOf } from "../../lib/unreadable.ts";
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import { isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { loadedCodeHost } from "../../plugins/activation/code-host-slot.ts";
 import { loadEnabled } from "../../plugins/activation/loader.ts";
@@ -207,13 +209,13 @@ function unclonedRepositoriesOf(clones: Readonly<Record<string, string>>) {
 }
 
 /**
- * What `codeHost`, the live one, calls `repository` now, read with the operation that says a rate limit where it has one; `undefined` when it cannot be asked (contract 4.9 or older).
+ * What `codeHost`, the live one, calls `repository` now, read with the operation that says a rate limit where it has one; `undefined` when it cannot be asked (contract 4.9 or older), and Unreadable when it was asked and did not answer.
  * @param repository the `owner/name` asked about
  * @param codeHost the code host asked
  */
-export async function currentNameOf(repository: string, codeHost: Pick<CodeHost, "currentRepositoryName" | "readRepositoryName"> = loadedCodeHost()): Promise<CurrentName | undefined> {
-  if (codeHost.readRepositoryName !== undefined) return codeHost.readRepositoryName(repository);
-  return codeHost.currentRepositoryName?.(repository);
+export async function currentNameOf(repository: string, codeHost: Pick<CodeHost, "currentRepositoryName" | "readRepositoryName"> = loadedCodeHost()): Promise<CurrentName | Unreadable | undefined> {
+  const read = codeHost.readRepositoryName === undefined ? codeHost.currentRepositoryName?.(repository) : codeHost.readRepositoryName(repository);
+  return factOf(await read, "the code host did not answer");
 }
 
 /** The project's declaration, read now and not by `homeProjectDeclaration`, which reads it once: the diagnosis after a repair must see the board number it wrote (HEY-8). */

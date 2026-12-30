@@ -1,3 +1,4 @@
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import type { LoadResult } from "../../plugins/activation/loader.types.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host/repository-access.types.ts";
 import type { MessagingState } from "../../plugins/management/view.types.ts";
@@ -180,10 +181,10 @@ export type DoctorDependencies = Readonly<{
   /** What a row's repair runs on this machine (A11-500). Absent, no row carries a repair but one that names an escalation item: a reader of the rows (the board, onboard's last report) is given none to run. */
   repairs?: RepairSeams;
   /**
-   * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. `null`: the host
-   * did not answer, or a rate limit refused and it says until when. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
+   * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. Unreadable: the host
+   * did not answer. `rateLimitedUntil`: a rate limit refused, and it says until when. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
    */
-  currentRepositoryName?: (repository: string) => Promise<CurrentName | undefined>;
+  currentRepositoryName?: (repository: string) => Promise<CurrentName | Unreadable | undefined>;
 }>;
 
 /** A pull request's reviewer that herdr refused to start for `count` starts in a row, with herdr's reason for the last (A11-241). */

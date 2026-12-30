@@ -43,7 +43,7 @@ const nameOf = (printed: string): string | null => {
  * @param repository the `owner/name` a clone's origin names
  * @param gh the plugin's `gh`
  */
-export async function readRepositoryName(repository: string, gh: AsyncGh): Promise<CurrentName> {
+export async function readRepositoryName(repository: string, gh: AsyncGh): Promise<CurrentName | null> {
   return FULL_NAME.test(repository) ? readName(repository, gh) : null;
 }
 
@@ -53,7 +53,7 @@ export async function readRepositoryName(repository: string, gh: AsyncGh): Promi
  * @param repository the `owner/name` a clone's origin names
  * @param gh the plugin's `gh`
  */
-async function readName(repository: string, gh: AsyncGh): Promise<CurrentName> {
+async function readName(repository: string, gh: AsyncGh): Promise<CurrentName | null> {
   try {
     return nameOf(await gh(repositoryNameArguments(repository)));
   } catch (error) {
@@ -62,7 +62,7 @@ async function readName(repository: string, gh: AsyncGh): Promise<CurrentName> {
 }
 
 /** When the rate limit that the `error` of a name read names is over, or null where it names none. */
-function limitedOnly(error: unknown): CurrentName {
+function limitedOnly(error: unknown): CurrentName | null {
   const until = error instanceof GhFailure ? rateLimitedUntilIn(error.stderr) : null;
   return until === null ? null : { rateLimitedUntil: until };
 }
