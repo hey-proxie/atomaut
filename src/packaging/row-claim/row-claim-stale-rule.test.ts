@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { ruleDirectoryOf, ruleFiles, rulePathspec, staleRuleReason as guardReason }
-  from "../../row-claim/stale-rule-guard.ts";
+import { staleRuleReason as guardReason } from "../../row-claim/stale-rule-guard.ts";
+import { ruleDirectoryOf, ruleFiles, rulePathspec } from "../../row-claim/stale-rule-guard/rule-files.ts";
 import type { StaleRuleQuery } from "./row-claim-stale-rule.types.ts";
 import type { SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
 import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";

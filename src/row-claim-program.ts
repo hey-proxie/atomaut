@@ -34,7 +34,8 @@ import { claimGh, CODE_HOST_COMMAND, defaultExec, defaultRun, WORKTREE_CAP } fro
 import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 import { runStatus } from "./row-claim/claim-status-report.ts";
 import { installLockedDependencies, takenBack, undoCreatedWorktree } from "./row-claim/claim-worktree-creation.ts";
-import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
+import { staleRuleReason } from "./row-claim/stale-rule-guard.ts";
+import { REPOSITORY as INSTALLED_RULE_REPOSITORY } from "./row-claim/stale-rule-guard/installed-copy.ts";
 import { branchTaking, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
 import { liveWorktreeCount, worktreeCapReason } from "./row-claim/worktree-git-readings/worktree-cap.ts";
 import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";

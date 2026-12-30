@@ -7,7 +7,7 @@ import ts from "typescript";
 
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { installedLayoutOf } from "../../row-claim/stale-rule-guard.ts";
+import { installedLayoutOf } from "../../row-claim/stale-rule-guard/installed-copy.ts";
 
 /**
  * THE INSTALLED LAYOUT (#3188), in the shape that broke: a consumer repository that tracks NOTHING under `node_modules/`, holding the tool at
@@ -25,6 +25,7 @@ const { importFresh, TOOL_ROOT } = await import("./row-claim-stale-rule-fixture.
 
 /** The parts `blank-comments.ts` imports, which an install holds beside it. */
 const BLANKING_PARTS = ["code-frames", "code-tokens", "frame-stack", "jsx-frames", "scan", "token-patterns"];
+const GUARD_PARTS = ["checkout-copy", "git-comparison", "installed-copy", "rule-files"];
 
 /**
  * Writes the guard and its modules under `directory` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
@@ -37,6 +38,7 @@ async function guardInstalled(directory: string = PNPM_DIR) {
   const built = (relativePath: string) => ts.transpileModule(source(relativePath), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
   const files = { "package.json": '{"type":"module"}\n',
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
+    ...Object.fromEntries(GUARD_PARTS.map((part) => [`src/row-claim/stale-rule-guard/${part}.js`, built(`src/row-claim/stale-rule-guard/${part}.ts`)])),
     "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-environment.js": built("src/lib/git-environment.ts"),
     "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
     ...Object.fromEntries(BLANKING_PARTS.map((part) => [`src/lib/blank-comments/${part}.js`, built(`src/lib/blank-comments/${part}.ts`)])),
@@ -48,13 +50,14 @@ async function guardInstalled(directory: string = PNPM_DIR) {
     writeFileSync(join(root, directory, relativePath), text);
   }
   const guard = await importFresh(join(root, directory, "src/row-claim/stale-rule-guard.js"), `installed=${encodeURIComponent(root)}`);
-  return { root, guard };
+  const installedCopy = await importFresh(join(root, directory, "src/row-claim/stale-rule-guard/installed-copy.js"), `installed=${encodeURIComponent(root)}`);
+  return { root, guard, installedCopy };
 }
 
 const RULE = "src/row-claim/own-pr-health-rule.ts";
 
 test("#3188: the installed layout names the install and never answers 'matches no tracked file'", async () => {
-  const { guard } = await guardInstalled();
+  const { guard, installedCopy } = await guardInstalled();
   const asked: string[] = [];
   const level = guard.staleRuleReason({ compare: (sha: string) => { asked.push(sha); return { status: "identical", files: [] }; } });
   assert.equal(level, null, "POSITIVE CONTROL: an install level with main is the PASS, and it is reachable from a layout git does not track");
@@ -67,7 +70,7 @@ test("#3188: the installed layout names the install and never answers 'matches n
 
   const unasked = guard.staleRuleReason();
   assert.match(unasked, /CANNOT ASK.*INSTALLED copy[\s\S]*nothing was given to ask GitHub with/, "named, so a caller that forgot the question is not read as a network outage");
-  assert.equal(guard.REPOSITORY, "a11ign/agent-org", "the repository the caller aims the code host's compare at");
+  assert.equal(installedCopy.REPOSITORY, "a11ign/agent-org", "the repository the caller aims the code host's compare at");
 });
 
 test("#3188: POSITIVE CONTROL -- an installed pin BEHIND main on a rule file is REFUSED as stale, naming the file and the commit", async () => {
