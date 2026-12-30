@@ -217,3 +217,9 @@ test("HEY-446: an elastic run booked at its peak raises its cap by what each job
   await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...dependencies, run });
   assert.deepEqual(said, ["3", `set-property --runtime ${UNIT_A}-cmd-771.scope MemoryMax=${16 * GB}`, "12"]);
 });
+
+test("HEY-616: the command of an elastic lease whose --jobs are atomaut's own is told to say so at each share", async () => {
+  const { deps, ran } = await command();
+  await main(["run", "--elastic", "--own-jobs", "--jobs=8", "--name=break-check", "--", "check"], deps);
+  assert.equal(JSON.parse(present(ran[0].env[SHARE_ENV], "the share variable")).ownJobs, true);
+});

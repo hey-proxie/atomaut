@@ -219,6 +219,8 @@ test("HEY-477: once settled, a look hands the leases, the waiting asks and the s
   host.clock = 5000;
   await jobserver.tick();
   assert.deepEqual(looks.map(({ leases, waiting, sample }) => [leases.length, waiting, sample.at]), [[0, 0, 5000]]);
+  assert.equal(looks[0].runs, jobserver.view().runs, "the live runs, which the loans are counted by (HEY-616)");
+  assert.notEqual(looks[0].runs, undefined);
 });
 
 /** How many asks the limits are told of while a second ask, for `wanted`, waits behind one of 4 jobs on 8 cores and 24 GB. */

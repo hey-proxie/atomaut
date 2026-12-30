@@ -176,3 +176,16 @@ test("HEY-526: a board that was down is told the least of an elastic run, by its
   };
   assert.equal(await main(["run", "--name=check", "--elastic", "--jobs=8", "--min-jobs=2", "--", "make"], { ...deps, run, pause: shortPause }), 0);
 });
+
+test("HEY-616: a run started while the board is down with atomaut's own --jobs is held as such, so it lends once the board is up", async () => {
+  const { deps, desk, path, world } = await command({ served: false });
+  let held: boolean | undefined;
+  const run: CommandDependencies["run"] = async () => {
+    await serveOn(path, { desk, world });
+    await until(() => desk.leases().length === 1);
+    held = desk.leases()[0].ownJobs;
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=suite", "--own-jobs", "--jobs=3", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+  assert.equal(held, true);
+});

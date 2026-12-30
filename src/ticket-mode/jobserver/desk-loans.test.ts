@@ -190,10 +190,11 @@ test("HEY-616: a wide lender still gives cores back to an ask that has waited a 
 test("HEY-616: the memory booked to a lender that named none does not fall below what it uses", () => {
   const made = madeUpDesk();
   uses(made.world, { cores: 1, bytes: 2 * GB });
-  granted(asked(made.desk, { pid: 1, name: "replay", elastic: true, memoryBytes: undefined, scope: SCOPE }));
+  const { allowedBytes, memoryBytes } = granted(asked(made.desk, { pid: 1, name: "replay", elastic: true, memoryBytes: undefined, scope: SCOPE }));
   looks(made, 120);
+  assert.equal(leaseOf(made).allowedBytes, allowedBytes ?? memoryBytes, "what it is allowed stays");
   assert.ok((leaseOf(made).lent ?? 0) > 0);
-  assert.ok(leaseOf(made).memoryBytes >= 2 * GB, `booked ${leaseOf(made).memoryBytes / GB} GB`);
+  assert.ok(leaseOf(made).memoryBytes >= 2 * GB && leaseOf(made).memoryBytes <= 3 * GB, `booked ${leaseOf(made).memoryBytes / GB} GB`);
 });
 
 test("HEY-616: a lease taken outside any run is measured by its process tree", () => {
@@ -234,4 +235,32 @@ test("HEY-616: a lender that is parked for its suite is parked with all it had",
   made.desk.park(1, {});
   assert.equal(leaseOf(made).parked?.jobs !== undefined &&  leaseOf(made).lent === undefined, true);
   assert.deepEqual(lentLines(made.desk.leases()), []);
+});
+
+test("HEY-616: a lease of one process's memory lends nothing", () => {
+  const made = started({ name: "install", jobs: undefined, single: true, scope: SCOPE }, 0);
+  const { jobs } = leaseOf(made);
+  looks(made, WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [jobs, 0]);
+});
+
+test("HEY-616: a lease with cores on loan that could hold more is not named too small", () => {
+  const made = lentSuite();
+  looks(made, 15 * WINDOW_LOOKS);
+  assert.deepEqual(made.desk.small(), []);
+});
+
+test("HEY-616: a call-back that can take nothing booked from a lender leaves its loan", () => {
+  const made = lentSuite();
+  asked(made.desk, { pid: 2, name: "big", jobs: 11, minJobs: 11, wait: true });
+  looks(made, 2 * WINDOW_LOOKS);
+  assert.deepEqual(bookedAndLent(made), [3, 5]);
+});
+
+test("HEY-616: a wide lender of a host short of memory is cut as any wide lease, and has no loan left", () => {
+  const made = lentSuite();
+  uses(made.world, { cores: 2 });
+  made.world.sample = { ...(made.world.sample as HostSample), availableBytes: GB / 4 };
+  looks(made, 1);
+  assert.equal(leaseOf(made).lent, undefined);
 });
