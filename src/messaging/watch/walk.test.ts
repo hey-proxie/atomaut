@@ -12,7 +12,7 @@ import { briefSource } from "../brief-source.test.support.ts";
 import { createInbound } from "../inbound.ts";
 import { actionData } from "../inbound/button-data.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { createForwarder } from "../listen-program.ts";
+import { createForwarder } from "../listen/forwarder.ts";
 import { NEEDS_CHAIRMAN, requestEvent } from "../sources/requests.ts";
 import type { RequestRow } from "../sources/requests.types.ts";
 import { parseSteps, readWalk } from "../sources/requests/steps.ts";

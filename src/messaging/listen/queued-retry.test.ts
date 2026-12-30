@@ -4,7 +4,7 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import { rs } from "@rstest/core";
 
-import { retryQueuedEveryMinute } from "../listen-program.ts";
+import { retryQueuedEveryMinute } from "./queued-retry.ts";
 
 const MINUTE = 60_000;
 
