@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isRetryTransientOn, MERGED_READ_ATTEMPTS, readWithRetry } from "../../close-rows-sweep.ts";
+import { isRetryTransientOn, MERGED_READ_ATTEMPTS, readWithRetry } from "../../close-rows-sweep/merged-pull-window.ts";
 
 /**
  * A read that answers `answers` in order (an Error throws, anything else returns); the last answer repeats. Counts its calls.

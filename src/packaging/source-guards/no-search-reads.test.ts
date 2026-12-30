@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { fetchReadyIssueNumbers } from "../../board-snapshot/ready-rows/ready-issue-numbers.ts";
-import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
+import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
