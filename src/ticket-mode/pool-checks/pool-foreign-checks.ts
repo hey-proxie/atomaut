@@ -5,7 +5,7 @@
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { DefaultBranchRed } from "../../plugins/contracts/code-host/ci.types.ts";
-import { doesPathsOverlap as pathsOverlap } from "../board-view/overlap-hold.ts";
+import { doesPathsOverlap as pathsOverlap } from "../board-view/overlap-hold/path-overlap.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { stackBlockersOf } from "../board-view/waits-on.ts";
