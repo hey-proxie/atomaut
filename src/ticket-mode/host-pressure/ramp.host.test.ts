@@ -291,8 +291,11 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
   assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: present(shell.pid, "the process id of the test shell") }), null);
   const made = cgroupOf(present(shell.pid, "the process id of the test shell"));
   assert.match(made, /\/agent-org-runs\.slice\/agent-org-run-HOSTTEST_9-\d+\.scope\/agent$/);
-  assert.deepEqual([limitsOf(dirname(made)), limitsOf(made)], [["max", "max"], ["max", "max"]]);
-  assert.deepEqual(limitsOf(join(dirname(made), COMMANDS_GROUP)), [String(COMMANDS_BYTES), String(COMMANDS_SWAP_BYTES)]);
+  const scope = dirname(made);
+  assert.deepEqual(limitsOf(scope), ["max", "max"]);
+  assert.deepEqual(limitsOf(made), ["max", "max"]);
+  const commands = join(scope, COMMANDS_GROUP);
+  assert.deepEqual(limitsOf(commands), [String(COMMANDS_BYTES), String(COMMANDS_SWAP_BYTES)]);
   assert.equal(cgroupOf(child), made, "the child born before the move was moved too");
   for (const pid of [present(shell.pid, "the process id of the test shell"), child]) assert.equal(readFileSync(`/proc/${pid}/oom_score_adj`, "utf8").trim(), "500");
 
