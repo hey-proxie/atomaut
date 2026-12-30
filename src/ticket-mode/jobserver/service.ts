@@ -40,6 +40,7 @@ import type { Ask, Lease, SmallLease, WaitingAsk } from "./index.types.ts";
 import { usedOf } from "./lease-memory.ts";
 import { sizedJobs } from "./ledger.ts";
 import { runCores } from "./run-cores.ts";
+import { isUnseenPid } from "./sandbox-pid.ts";
 import type { JobserverOptions, Learner, ReadFile, SmallView } from "./service.types.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 import type { JobserverSocket, Serving } from "./socket.types.ts";
@@ -289,8 +290,9 @@ export function serviceOfProcess(pid: number, read: ReadFile = readText): string
   return name.endsWith(".service") && !BOARD_SERVICES.has(name) ? name : null;
 }
 
-/** Whether the process `pid` lives. */
+/** Whether the process `pid` lives. One that could not be found in its sandbox is taken to: only its connection ends its lease (HEY-610). */
 export function isProcessLive(pid: number): boolean {
+  if (isUnseenPid(pid)) return true;
   const signalled = attempt(() => process.kill(pid, 0));
   return signalled.ok || (signalled.error as NodeJS.ErrnoException).code === "EPERM";
 }

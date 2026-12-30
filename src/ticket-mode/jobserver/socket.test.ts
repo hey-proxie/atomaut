@@ -1,6 +1,6 @@
 /** HEY-143: the jobserver's socket serves budget, acquire, release and heartbeat, and a lease ends when its holder's connection closes */
 import assert from "node:assert/strict";
-import { statSync, writeFileSync } from "node:fs";
+import { readlinkSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { test } from "node:test";
 
@@ -224,4 +224,54 @@ test("HEY-581: a hold keeps what a lease booked by use knows, and refuses a reco
   const taken = await client.hold({ ...hold, learnt, wasFixed: true });
   assert.ok(taken.ok);
   assert.deepEqual(desk.leases().map((lease) => [lease.learnt, lease.coresUsed]), [[learnt, { jobs: 2, wasFixed: true }]]);
+});
+
+/** A desk served with a lookup that knows the sandboxed pid 21 as the host's `1`, which is in a run, and keeps what it was asked. */
+async function servedSandboxed() {
+  const path = socketPath();
+  const made = madeUpDesk();
+  const looked: [number, string][] = [];
+  const server = await serveJobserver(path, made.desk, { hostPidOf: async (pid, namespace) => {
+    looked.push([pid, namespace]);
+    return pid === 21 ? 1 : pid;
+  } });
+  closedAfter(() => server.close());
+  return { ...made, path, looked };
+}
+
+test("HEY-610: a client says whose numbers its pid is, and the desk knows the host's", { skip: process.platform !== "linux" }, async () => {
+  const { path, looked, desk } = await servedSandboxed();
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  const lease = leaseOf(await client.acquire({ pid: 21, name: "lint", jobs: 1 }, () => assert.fail("it fits")));
+  assert.deepEqual(looked, [[21, readlinkSync("/proc/self/ns/pid")]]);
+  assert.equal(lease.pid, 1);
+  assert.equal(lease.unit, UNIT_A);
+  assert.deepEqual(await client.park(21), { ok: true });
+  assert.equal(desk.leases()[0].pid, 1);
+});
+
+test("HEY-610: a sandboxed caller finds its own wait by the pid it sent", { skip: process.platform !== "linux" }, async () => {
+  const { path, desk } = await servedSandboxed();
+  asked(desk, { pid: 2, jobs: 12, memoryBytes: 1 });
+  const client = await connectJobserver(path);
+  let isWaiting = false;
+  const pending = client.acquire({ pid: 21, name: "suite", jobs: 4, wait: true }, () => { isWaiting = true; });
+  const dropped = assert.rejects(pending, JobserverUnreachable);
+  closedAfter(() => {
+    client.close();
+    return dropped;
+  });
+  await until(() => isWaiting);
+  const looker = await connectJobserver(path);
+  closedAfter(() => looker.close());
+  const [own, others] = [await looker.budget(21), await looker.budget(5)];
+  assert.deepEqual(own.waiting?.map((each) => each.pid), [21]);
+  assert.deepEqual(others.waiting?.map((each) => each.pid), [1]);
+});
+
+test("HEY-610: a request that says no namespace is taken as it is", async () => {
+  const { path, looked } = await servedSandboxed();
+  await raw(path, `${JSON.stringify({ op: "budget", pid: 21 })}\n`);
+  assert.deepEqual(looked, []);
 });

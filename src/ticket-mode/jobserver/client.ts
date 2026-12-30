@@ -1,9 +1,13 @@
 // @ts-check
-/** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds. */
+/** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds.
+ *
+ * A REQUEST THAT NAMES A PID ALSO SAYS WHOSE NUMBERS THOSE ARE (HEY-610): the pid namespace of this process, as a sandboxed command's pid is another process's on the host. */
+import { readlink } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
 
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { GivingBack } from "./called-back.types.ts";
-import type { Outcome, Send, Taking, Waiting } from "./client.types.ts";
+import type { Outcome, Send, Sending, Taking, Waiting } from "./client.types.ts";
 import type { HeldBack } from "./held-back.types.ts";
 import type { IdleCores } from "./idle-cores.types.ts";
 import type { Answer, Budget, BudgetAnswer, Held, JobserverClient, Message, Released, ShareAnswer, SmallLease, StoppedAnswer, WaitingAsk } from "./index.types.ts";
@@ -20,8 +24,9 @@ const ANSWER_MS = 10_000;
 
 /** Connect to the jobserver on `path`, giving each first answer `answerMs`. */
 export async function connectJobserver(path: string, answerMs: number = ANSWER_MS): Promise<JobserverClient> {
+  const numbering = await ownNumbering();
   const socket = await connected(path);
-  return clientOf(socket, sender(socket, answerMs));
+  return clientOf(socket, sender(socket, { answerMs, numbering }));
 }
 
 /** The client that sends over `socket` with `send`. */
@@ -61,8 +66,8 @@ const connected = (path: string): Promise<Socket> => new Promise((done, failed) 
   socket.once("error", (error) => failed(new JobserverUnreachable(error.message)));
 });
 
-/** A {@link Send} over `socket`, giving each first answer `answerMs`. One request at a time. */
-function sender(socket: Socket, answerMs: number): Send {
+/** A {@link Send} over `socket`, giving each first answer `answerMs` and saying of each pid the `numbering` it is of. One request at a time. */
+function sender(socket: Socket, { answerMs, numbering }: Sending): Send {
   let current: Waiting | null = null;
   readLines(socket, (message) => current?.take(message));
   socket.on("error", () => socket.destroy());
@@ -70,8 +75,14 @@ function sender(socket: Socket, answerMs: number): Send {
   return (request, onWaiting) => new Promise((done, failed) => {
     if (socket.destroyed) return void failed(new JobserverUnreachable("the connection closed"));
     current = waitingFor({ done, failed, onWaiting }, answerMs);
-    sendLine(socket, request);
+    sendLine(socket, typeof request.pid === "number" ? { ...request, ...numbering } : request);
   });
+}
+
+/** The pid namespace this process's pids are of, as `pidNamespace`; nothing where `/proc` does not say, as off Linux. */
+async function ownNumbering(): Promise<Message> {
+  const read = await attemptAsync(() => readlink("/proc/self/ns/pid"));
+  return read.ok ? { pidNamespace: read.value } : {};
 }
 
 /** The wait for one answer, which calls `done` or `failed` once, after `answerMs` at the latest unless the jobserver says the request waits, which `onWaiting` is told. */
