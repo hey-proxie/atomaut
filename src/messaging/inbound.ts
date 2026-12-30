@@ -90,7 +90,7 @@ function handleInbound(book: InboundBook, update: unknown): Handled {
 }
 
 function classified(book: InboundBook, accepted: Accepted, facts: Facts): Handled {
-  if (accepted.kind === "button" && parseButtonData(accepted.data) === null) return dropped(book, facts, DROP_REASON.unknownCallbackData);
+  if (accepted.kind === "button" && parseButtonData(accepted.data).kind === "unknown") return dropped(book, facts, DROP_REASON.unknownCallbackData);
   const result = accepted.kind === "button" ? { verdict: VERDICT.forward } : classifyText(accepted.text);
   if (result.verdict === VERDICT.forward) {
     record(book, facts, { verdict: VERDICT.forward, reason: null });

@@ -9,7 +9,7 @@ describe("a button's callback_data is a closed vocabulary", () => {
     const ids = ["A", "B", "a-1", "x_y", "0", "A".repeat(16), "A".repeat(17), "", "a b", "a;b", "é", "a.b"];
     for (const id of ids) {
       const isParsedByBrief = parseChairmanOptions(`<!-- chairman-options: ${id}=label -->`).options.length === 1;
-      assert.equal(parseButtonData(optionData(id)) !== null, isParsedByBrief, JSON.stringify(id));
+      assert.equal(parseButtonData(optionData(id)).kind !== "unknown", isParsedByBrief, JSON.stringify(id));
     }
   });
 });

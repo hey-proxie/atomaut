@@ -24,7 +24,7 @@ export type ExitStatusError = { status?: number };
 export type HostShape = (host: unknown) => boolean;
 
 /** A refusal the test caught, as the error it was thrown with. */
-export type ThrownRefusal = { error: unknown } | null;
+export type ThrownRefusal = { error: unknown };
 
 /** The field a refusal names. */
 export type NamedField = { field: string };

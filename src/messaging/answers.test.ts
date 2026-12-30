@@ -151,7 +151,7 @@ describe("the keyboard a request carries", () => {
   });
 
   test("every button it draws is in the vocabulary inbound accepts (the drawing and the reading cannot disagree)", () => {
-    for (const { data } of [...requestActions(OPTIONS), ...requestActions([])]) assert.notEqual(parseButtonData(data), null, data);
+    for (const { data } of [...requestActions(OPTIONS), ...requestActions([])]) assert.notEqual(parseButtonData(data).kind, "unknown", data);
     assert.deepEqual(parseButtonData(requestActions(OPTIONS)[1].data), { kind: "option", id: "B" });
   });
 

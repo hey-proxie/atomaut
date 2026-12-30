@@ -1,5 +1,5 @@
-/** The text of a state file, `null` when there is none. */
-export type KeptText = string | null;
+/** The text of a state file. */
+export type KeptText = string;
 
 /** A write asked and not yet on the drive. */
 export interface Unlanded {

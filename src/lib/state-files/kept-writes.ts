@@ -94,11 +94,11 @@ export async function keptLanded(before = keptFailures()): Promise<void> {
  * The text of the state file at `path` as last written, `null` when there is none.
  * @param path the state file
  */
-export function readKept(path: string): KeptText {
+export function readKept(path: string): KeptText | null {
   return unlanded.get(path)?.text ?? readOnDrive(path);
 }
 
-function readOnDrive(path: string): KeptText {
+function readOnDrive(path: string): KeptText | null {
   try {
     return readFileSync(path, "utf8");
   } catch (error) {

@@ -28,9 +28,9 @@ export async function walkPress(dependencies: PressDependencies, press: WalkPres
   const { walks } = dependencies;
   if (walks === undefined) return reply({ accepted, reason: "no-walk", request, text: "I cannot read a step back from here, so I cannot walk you through this. Nothing was written." });
   const button = parseButtonData(accepted.data);
-  if (button?.kind === "action" && button.name === "done") return walkDone(dependencies, walks, press);
-  if (button?.kind === "action" && button.name === "stuck") return orderLiaison(dependencies, { ...press, step: "stuck", walkStep: stepAt(lines, request, ref), stepCount: press.walk.steps.length });
-  if (button?.kind === "action" && SIDE_ACTIONS.has(button.name)) return sideAction(dependencies, press, button.name);
+  if (button.kind === "action" && button.name === "done") return walkDone(dependencies, walks, press);
+  if (button.kind === "action" && button.name === "stuck") return orderLiaison(dependencies, { ...press, step: "stuck", walkStep: stepAt(lines, request, ref), stepCount: press.walk.steps.length });
+  if (button.kind === "action" && SIDE_ACTIONS.has(button.name)) return sideAction(dependencies, press, button.name);
   return reply({ accepted, reason: "not-a-step-button", request, text: `That is not one of the buttons of this walk-through. Nothing was written.` });
 }
 

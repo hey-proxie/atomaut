@@ -136,7 +136,7 @@ export function loadLanes(path = projectPath(LANES_FILE_PATH)): LanesFile | null
   }
 }
 
-function hasWellFormedLanes(parsed: LanesFileDraft): boolean {
+function hasWellFormedLanes(parsed: LanesFileDraft | null): boolean {
   if (!Array.isArray(parsed?.lanes) || parsed.lanes.length === 0) return false;
   return parsed.lanes.every((lane: Lane) =>
     typeof lane?.lane === "string" && typeof lane?.owner === "string"

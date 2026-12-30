@@ -8,7 +8,7 @@ export type Lane = {lane: string, owner: string, branchPrefixes: string[], paths
 export type LanesFile = { lanes: Lane[]; };
 
 /** A lanes file as it may be read, before it is known to be well formed: its lanes may be absent. */
-export type LanesFileDraft = { lanes?: Lane[] } | null;
+export type LanesFileDraft = { lanes?: Lane[] };
 
 /** The verdict on one pull request's authorship: clear, or refused or unanswerable for a stated reason. */
 export type AuthorshipVerdict = { kind: "clear"; } | { kind: "refused" | "cannot-ask"; why: string; };

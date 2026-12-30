@@ -11,8 +11,8 @@ export interface RunRequest {
   deadline: number;
 }
 
-/** What one run said of each of its files, or `null` when it was ended at the deadline. */
-export type RunReadings = Finished | null;
+/** What one run said of each of its files, or that it was ended at the deadline. */
+export type RunReadings = Finished | "ended at the deadline";
 
 /** What a run that ended by itself said of each of its files. */
 export type Finished = ReadonlyMap<string, Reading>;

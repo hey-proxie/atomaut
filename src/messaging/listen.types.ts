@@ -2,7 +2,7 @@ import type { Answered, GithubWriter } from "./answers.types.ts";
 import type { LineSink } from "./chats.types.ts";
 import type { MessagingOn } from "./config.types.ts";
 import type { createConverse } from "./converse.ts";
-import type { QueuePort } from "./converse.types.ts";
+import type { AgentRoster, QueuePort } from "./converse.types.ts";
 import type { Accepted } from "./inbound.types.ts";
 import type { createLedger } from "./ledger/ledger.ts";
 import type { readChairman } from "./ledger/state.ts";
@@ -22,7 +22,7 @@ export type AcceptedHandler = (accepted: Accepted) => Promise<void> | void;
 export type AcceptedConsumer = (accepted: Accepted) => Promise<void>;
 
 /** A test's own queue for converse: the port, its file, and the roster that says who is idle. */
-export type ConversePorts = { queue: QueuePort; queuePath: string; agents: () => { label: string; status: string }[] | null };
+export type ConversePorts = { queue: QueuePort; queuePath: string; agents: () => AgentRoster };
 
 /** The chairman the listener answers for: the one paired, or the room's ids for a provider with an identity. */
 export type Chairman = ReturnType<typeof readChairman>;
