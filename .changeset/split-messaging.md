@@ -2,4 +2,4 @@
 "atomaut": patch
 ---
 
-The long files of messaging are split into modules with one job each. Nothing behaves differently.
+Eight long files of messaging are split into modules with one job each. Nothing behaves differently.
