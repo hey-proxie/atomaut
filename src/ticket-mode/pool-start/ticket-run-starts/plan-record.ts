@@ -8,7 +8,7 @@ import { hasPlan } from "../../board-view/view-types-and-filters/pick-filters.ts
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { update } from "../../pool/pool-state.ts";
 import { plannedStepsOf } from "../../pool-ticket-text/pool-plan-steps.ts";
-import { recordPlannedSteps } from "../../queue/queue-run-detail.ts";
+import { recordPlannedSteps } from "../../queue/steps/queue-run-detail.ts";
 
 /**
  * Whether the ticket has a plan of its own in the tracker now.

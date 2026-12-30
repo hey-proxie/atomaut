@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { present } from "../../../lib/present.ts";
 import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
-import { releaseWait } from "../../queue/queue-blocker-wait.ts";
+import { releaseWait } from "../../queue/waits/queue-blocker-wait.ts";
 import { herdrName } from "../pool.ts";
 import { BLOCKER, deadlock, T0, tracker, WAITER, WAITS_ON_BLOCKER } from "./pool-ticket-wait.test.support.ts";
 

@@ -9,7 +9,7 @@ import { DEFAULT_KEYWORDS } from "../../../plugins/contracts/tracker-records.ts"
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../../pool/pool-state.ts";
 import type { PassReader } from "../../pool-tracker/merged-description.types.ts";
-import { declaredByBlockerPull } from "../../queue/queue-declarations.ts";
+import { declaredByBlockerPull } from "../../queue/merge/queue-declarations.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordBlockerDeclared } from "../../queue/queue-ticket-text.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";

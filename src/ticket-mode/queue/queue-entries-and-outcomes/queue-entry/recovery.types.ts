@@ -3,11 +3,11 @@ import type { CiHold } from "../../../ci-spend/store.types.ts";
 import type { CrashRetry } from "../../../outside-calls/crash-retry.types.ts";
 import type { FallbackSite, FreshAgent } from "../../../outside-calls/fallback-once.types.ts";
 import type { AutoAnswer } from "../../auto-answer-record.types.ts";
-import type { StoppedForBlocker } from "../../queue-blocker-wait.types.ts";
 import type { CapRound, TicketWait } from "../../queue-cap.types.ts";
-import type { BrokenBlocker, CycleRound } from "../../queue-cycle.types.ts";
 import type { PluginCopy, StoppedForUpdate } from "../../queue-pins.types.ts";
 import type { Standoff } from "../../queue-standoff.types.ts";
+import type { StoppedForBlocker } from "../../waits/queue-blocker-wait.types.ts";
+import type { BrokenBlocker, CycleRound } from "../../waits/queue-cycle.types.ts";
 
 /**
  * The board sent a running run the resume prompt (A11-279): when, and why, after a restart or after its agent sat idle since `idleSince`; `refused` is herdr's reason when it would not take the prompt, which the card

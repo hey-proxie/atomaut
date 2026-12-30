@@ -5,7 +5,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { repositoryOf } from "../board-view/waits-on.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
+import { READ_RETRY_MS } from "../queue/waits/start-reads.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { GENERATED_DECLARATION, parseGenerated, prefixedGenerated } from "./declared.ts";
 import type { Generated } from "./declared.types.ts";

@@ -8,11 +8,11 @@ import { earlierPullsOf } from "../../board-view/plan-steps.ts";
 import { settledByPulls } from "../../board-view/pull-settled.ts";
 import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-filters.ts";
 import { withProjectRepository } from "../project-repository-read.ts";
-import { noteListedStops } from "../queue-blocker-wait.ts";
 import { type Entry, type Queue, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
-import { onStepBranches } from "../queue-step-branches.ts";
 import { hasLogEvent, logEvent } from "../run-log.ts";
-import { isPathsUnread } from "../start-reads.ts";
+import { onStepBranches } from "../steps/queue-step-branches.ts";
+import { noteListedStops } from "../waits/queue-blocker-wait.ts";
+import { isPathsUnread } from "../waits/start-reads.ts";
 import type { VerdictNotPostedGiven } from "./recorded-reads.types.ts";
 
 /**

@@ -6,7 +6,7 @@ import type { Entry, Queue, WorkingNote } from "../queue-entries-and-outcomes.ts
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS, replace } from "../queue-entries-and-outcomes.ts";
 import type { Background } from "../queue-entries-and-outcomes.types.ts";
 import type { WatchedNow, WatchOptions, WatchTiming, WorkingNoteOptions, WorkingNoteWait } from "../queue-transitions.types.ts";
-import { withSlotMark } from "../slot-free-wait.ts";
+import { withSlotMark } from "../waits/slot-free-wait.ts";
 
 /**
  * A running run's worker wrote a `working` outcome at `at`: record its reason, and the job or declared events and the time it gave in `wait`, as the run's latest note, with its agent idle since `now`, and keep

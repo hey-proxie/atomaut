@@ -1,6 +1,6 @@
 /** What `queue` says the board recorded for each key. */
 import { pullNumberOf } from "../../ticket-mode/board-view/plan-steps/card-lines.ts";
-import type { QueuedChoice } from "../../ticket-mode/queue/queue-rechoose.types.ts";
+import type { QueuedChoice } from "../../ticket-mode/queue/person-actions/queue-rechoose.types.ts";
 import { phaseOf } from "./run-phase.ts";
 
 /** The sentences for `choices`, as the board recorded them: the keys it added together (each group ends with `plannedNote`), then one for each key already on the board, which says whether its model changed, changes from its next round, stayed, or, for a finished run, which step it queued or why it queued none. `answer` is the board's queue, which says each run's phase. PURE. */

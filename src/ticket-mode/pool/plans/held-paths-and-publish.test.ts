@@ -21,7 +21,7 @@ import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { finish, pauseQueue, queuePublish, respond } from "../../queue/queue-transitions.ts";
-import { READ_RETRY_MS } from "../../queue/start-reads.ts";
+import { READ_RETRY_MS } from "../../queue/waits/start-reads.ts";
 import { eachCaseAsync } from "../fixtures/each-case.test.support.ts";
 import { parkedReview, PUBLISH, publishing, readRatherReady, readyRun } from "../fixtures/pull-and-reviewer-fixture.test.support.ts";
 import { feedbackPull, ghFor } from "../fixtures/pull-and-reviewer-fixture/described-pulls.test.support.ts";

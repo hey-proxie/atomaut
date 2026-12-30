@@ -21,7 +21,7 @@ import { worktreesIn } from "../pool/pool-paths.ts";
 import { log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { READ_RETRY_MS } from "../queue/start-reads.ts";
+import { READ_RETRY_MS } from "../queue/waits/start-reads.ts";
 import { sayUnmarked, sharingRun, writeMark } from "./mark.ts";
 import type { EntryChange, Found, NoteStamp, ReadResult } from "./read.types.ts";
 import { unmergedFiles } from "./unmerged.ts";

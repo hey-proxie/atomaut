@@ -1,4 +1,4 @@
-import type { BlockersUnread } from "../../ticket-mode/queue/queue-start-reads.types.ts";
+import type { BlockersUnread } from "../../ticket-mode/queue/waits/queue-start-reads.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Call } from "../board/fake-board.test.support.types.ts";
 import type { Arguments } from "../tool-arguments.types.ts";

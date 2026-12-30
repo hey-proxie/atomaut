@@ -6,7 +6,7 @@
 
 import { quoted } from "../brief-text/brief-common.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
+import type { ReleasedWait } from "../queue/waits/queue-blocker-wait.types.ts";
 import { commentsText } from "../ticket-source/ticket-comments.ts";
 import type { ParentTicket, TicketCommentsInput } from "./brief-sections.types.ts";
 

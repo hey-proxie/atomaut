@@ -6,7 +6,7 @@ import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
 import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes/shown-status.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
-import { isSlotFree } from "../../../src/ticket-mode/queue/slot-free-wait.ts";
+import { isSlotFree } from "../../../src/ticket-mode/queue/waits/slot-free-wait.ts";
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView } from "../api/types.ts";
 import type { AutoAnswerLine, CiLine, NoteContext, Paged, PhaseOf, PoolOf, Rail, RailSection, RunEntry, RunGroup, Slot, TimingLines, Workers, WorkerWords } from "./index.types.ts";

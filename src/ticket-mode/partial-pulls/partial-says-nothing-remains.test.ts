@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
-import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
+import { declare, declaredByBlockerPull } from "../queue/merge/queue-declarations.ts";
 import { declarationOf, namedTicketClosesReport, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { doesSayNothingRemain } from "../ticket-source/ticket-references/partial-line.ts";
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { declare } from "../queue/queue-declarations.ts";
+import { declare } from "../queue/merge/queue-declarations.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { clones, review, ticket } from "./brief-fixture.ts";
 import type { BriefOptions, ClosingSentences } from "./outcome-and-wait-rules.types.ts";

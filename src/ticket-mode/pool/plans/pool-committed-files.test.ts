@@ -10,8 +10,8 @@ import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts
 import { holderClaimOf } from "../../board-view/overlap-hold/claims.ts";
 import { readCommittedFiles, takeWorktreesToRead } from "../../pool-start/pool-overlap.ts";
 import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordCommittedFiles } from "../../queue/queue-overlap-stack.ts";
 import { markRunning, markStarting, resumeQueue } from "../../queue/queue-transitions.ts";
+import { recordCommittedFiles } from "../../queue/waits/queue-overlap-stack.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { gitStandIn } from "../fixtures/git-stand-in.test.support.ts";
 import type { Repository } from "../fixtures/git-stand-in.test.support.types.ts";

@@ -9,8 +9,8 @@ import { changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } f
 import { isPlanKept } from "../../decisions/decisions-change.ts";
 import { withoutDecisions } from "../../decisions/ticket-decisions.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
-import { doesResumeStoppedSession } from "../../queue/queue-blocker-wait.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { doesResumeStoppedSession } from "../../queue/waits/queue-blocker-wait.ts";
 import { descriptionHash } from "../../ticket-source/ticket-read.ts";
 import type { ReplanningContext } from "../pool-ticket-text.types.ts";
 import { unnamedFindings } from "./blocker-findings.ts";

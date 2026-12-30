@@ -6,8 +6,8 @@ import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.t
 import { movedFieldsOf } from "../pool-settle/plan-writes.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes/resumed-rounds.ts";
-import { queueNextStep } from "../queue/queue-next-step.ts";
 import { planReadOf, recordStampedPlan, replan } from "../queue/queue-ticket-text.ts";
+import { queueNextStep } from "../queue/steps/queue-next-step.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { branchWith, land, movedPool, PREDICT, REPO, SPLIT } from "./moved.test.support.ts";
 import type { Branch, Commit } from "./moved.test.support.types.ts";

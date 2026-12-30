@@ -1,8 +1,8 @@
 import { present } from "../../lib/present.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { enqueue, type Entry, find, type Outcome, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { queueNextStep } from "../queue/queue-next-step.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
+import { queueNextStep } from "../queue/steps/queue-next-step.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { FinishedWithOptions, NextStepQueuedOptions } from "./kept-pulls-fixture.types.ts";
 

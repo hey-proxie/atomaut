@@ -9,7 +9,7 @@ import { namingItsStop } from "../../ticket-mode/board-view/run-reason/stop-nami
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { openPulls } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { startCallsOf } from "../../ticket-mode/plan-stops/start-calls.ts";
-import { idlePassOf } from "../../ticket-mode/queue/queue-pass-ending.ts";
+import { idlePassOf } from "../../ticket-mode/queue/steps/queue-pass-ending.ts";
 import { isDefectSentence } from "../../ticket-mode/run-environment/trust-defect.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import { answersWith, paneShows, paneWords } from "./dialog-words.ts";

@@ -19,8 +19,8 @@ export type { PluginsAnswer, SecretDone } from "../../../src/ticket-mode/plugin-
 export type { FlakesView, FlakyTest } from "../../../src/ticket-mode/pull-reading/flakes.types.ts";
 export type { DayView, InterventionsView } from "../../../src/ticket-mode/queue/interventions.types.ts";
 export type { RunChoice } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
-export type { RunWorker } from "../../../src/ticket-mode/queue/queue-run-detail.types.ts";
 export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-log.types.ts";
+export type { RunWorker } from "../../../src/ticket-mode/queue/steps/queue-run-detail.types.ts";
 export type { AfterMergeCheck, TicketCheck, ViewConnection } from "../../../src/ticket-mode/queue-view/board-view.types.ts";
 export type { ChoiceView, ConfigView, PickView, ProjectView, QueueChildrenView, HeldEntryView as QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView } from "../../../src/ticket-mode/server.ts";
 export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.types.ts";

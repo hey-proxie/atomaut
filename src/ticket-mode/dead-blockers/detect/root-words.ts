@@ -1,6 +1,6 @@
 // @ts-check
 /** Why a root holds the tickets it holds, and the calls that end it. */
-import { unlinkCall } from "../../queue/unlink-call.ts";
+import { unlinkCall } from "../../queue/waits/unlink-call.ts";
 import type { Death, Edge, Graph, Held, Root, Stuck } from "../detect.types.ts";
 import { addUnseen, byKey, nextOf } from "./graph-steps.ts";
 

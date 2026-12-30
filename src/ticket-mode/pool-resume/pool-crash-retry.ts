@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { crashed, log, messageOf, update } from "../pool/pool-state.ts";
 import { type Entry, find, type Queue, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
-import { retryTime } from "../queue/start-reads.ts";
+import { retryTime } from "../queue/waits/start-reads.ts";
 import type { FinishCrashedGiven, RetryClosedGiven } from "./pool-crash-retry.types.ts";
 
 /**

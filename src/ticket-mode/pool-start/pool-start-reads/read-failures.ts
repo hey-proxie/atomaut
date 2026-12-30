@@ -6,8 +6,8 @@
 import { attempt } from "../../../lib/attempt.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../../pool/pool-state.ts";
-import { recordBlockersFailure } from "../../queue/queue-start-reads.ts";
-import { retryTime } from "../../queue/start-reads.ts";
+import { recordBlockersFailure } from "../../queue/waits/queue-start-reads.ts";
+import { retryTime } from "../../queue/waits/start-reads.ts";
 import type { KeysReadFailure, ReadFailure } from "./read-failures.types.ts";
 
 /**

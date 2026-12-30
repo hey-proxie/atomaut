@@ -70,7 +70,7 @@ export type WrittenOutcome = Outcome | WorkingOutcome;
 export type WorkingNote = Readonly<{
   reason: string; at: number; idleSince?: number; stalled?: boolean; stallReason?: string; noBackgroundSince?: number; resumed?: boolean;
   waitingOn?: string; until?: number; waiting?: true;
-  /** HEY-447: when the board stopped counting this run to the slots, because it only waits (`queue/slot-free-wait.ts`); absent from a run that holds one. */
+  /** HEY-447: when the board stopped counting this run to the slots, because it only waits (`queue/waits/slot-free-wait.ts`); absent from a run that holds one. */
   slotFreedAt?: number;
   waits?: readonly Wait[]; waitText?: string; woke?: Woke; wakeTries?: number; wakeRefusal?: string; ended?: readonly Wait[]; repeat?: true;
   fed?: Readonly<Record<string, FedTrouble>>;

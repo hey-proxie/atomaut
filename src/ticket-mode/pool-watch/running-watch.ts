@@ -22,8 +22,8 @@ import { isRoundBeingChecked } from "../pool-settle/pool-settle/feedback-round.t
 import { readoptCrashed } from "../pool-start/pool-readopt/crashed-readopt.ts";
 import { currentPlanText } from "../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { refreshPlannedSteps } from "../queue/queue-run-detail.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
+import { refreshPlannedSteps } from "../queue/steps/queue-run-detail.ts";
 import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { watchPublish } from "./board-runs/publish-run.ts";

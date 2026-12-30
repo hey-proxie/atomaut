@@ -43,7 +43,7 @@ A newer `working` outcome is a new note, with a fresh deadline and a fresh wake.
 A ticket can take hours or days, and a run left `running` that long holds a slot and its whole footprint: on 2026-10-25 A11-231 waited on A11-229 while A11-229 was held behind A11-231's files. So a `ticket` item is not waited on in the pane. Once the wait's reading is pending and finds a ticket wait not over, the board (`pool-ticket-wait.ts`, on the tick before slots are filled):
 
 1. closes the run's workspace, as an update's drain does (a workspace herdr will not close is left running and tried again next tick);
-2. queues the ticket again behind it (`requeueBehindBlocker`, `queue/queue-blocker-wait.ts`), with the Claude session its agent had, and `stoppedForBlocker` naming the tickets, the wait's other items and the `until` the worker wrote;
+2. queues the ticket again behind it (`requeueBehindBlocker`, `queue/waits/queue-blocker-wait.ts`), with the Claude session its agent had, and `stoppedForBlocker` naming the tickets, the wait's other items and the `until` the worker wrote;
 3. records that ticket as a blocker of this one in the tracker (`link`, or `addBlockers` where the tracker has no `link`; a tracker that cannot, or refuses, is said in the log), and notes in `stoppedForBlocker.recorded` the relations that were not there before: those are the board's own.
 
 A live run whose `until` has already passed is not queued behind the ticket: its worker is woken for the deadline where it is.

@@ -6,7 +6,7 @@
 import { pullLabel } from "../../../board-view/pull-label.ts";
 import { readOpenedRecord } from "../../../pull-reading/opened-record.ts";
 import type { Entry } from "../../../queue/queue-entries-and-outcomes.ts";
-import { recordOpened } from "../../../queue/queue-wait-pulls.ts";
+import { recordOpened } from "../../../queue/waits/queue-wait-pulls.ts";
 import type { PoolContext } from "../../pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../../pool-state.ts";
 import { watchableOpened } from "../pool-opened-repos.ts";

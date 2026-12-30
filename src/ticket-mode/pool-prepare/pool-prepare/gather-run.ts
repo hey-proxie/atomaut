@@ -7,8 +7,8 @@ import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts
 import { replacedThisStart } from "../../outside-calls/fallback-once.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { findingsOf } from "../../pool-ticket-text/pool-ticket-text/blocker-findings.ts";
-import { doesResumeStoppedSession } from "../../queue/queue-blocker-wait.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { doesResumeStoppedSession } from "../../queue/waits/queue-blocker-wait.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import type { ParentTicket } from "../../worker-files/worker-files.ts";
 import { clearedRunFolder } from "./run-folder.ts";

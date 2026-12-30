@@ -1,6 +1,6 @@
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
+import type { QueuedChoice } from "../queue/person-actions/queue-rechoose.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueuedChoice } from "../queue/queue-rechoose.types.ts";
 import type { QueueView } from "../queue-view/queue-view.ts";
 
 /** What `/api/queue-children` answers: the queue after, the keys it queued, and a note on any it left out or ordered by identifier, or null. */

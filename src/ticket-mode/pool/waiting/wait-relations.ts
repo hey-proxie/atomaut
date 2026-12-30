@@ -2,8 +2,8 @@
 /** module: the "blocks" relations of a worker's wait on a ticket in the tracker: writing them, telling which of them the board made (HEY-557), and removing them */
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { Blocker } from "../../../plugins/contracts/tracker-records.types.ts";
-import { isSameKey } from "../../queue/queue-blocker-wait.ts";
-import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
+import { isSameKey } from "../../queue/waits/queue-blocker-wait.ts";
+import type { BlockerWait } from "../../queue/waits/queue-blocker-wait.types.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { BlockedTicket, ExpiredWait, WaitRelation } from "./pool-ticket-wait.types.ts";

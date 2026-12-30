@@ -8,8 +8,8 @@ import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../.
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { reviewRound } from "../../queue/queue-entries-and-outcomes/resumed-rounds.ts";
-import { onStepBelow } from "../../queue/queue-stacked-step.ts";
 import { logEvent, shortReason } from "../../queue/run-log.ts";
+import { onStepBelow } from "../../queue/steps/queue-stacked-step.ts";
 import { conflictLine } from "../../worker-files/worker-files.ts";
 import type { KeptRoundInput } from "./conflict-round.types.ts";
 import type { OpenPull } from "./kept-reads.types.ts";

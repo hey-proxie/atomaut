@@ -2,10 +2,10 @@
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
-import { recordRelations, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
-import type { BlockerWait, PullWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
+import { recordRelations, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "../../queue/waits/queue-blocker-wait.ts";
+import type { BlockerWait, PullWait } from "../../queue/waits/queue-blocker-wait.types.ts";
 import type { TicketWait, Wait } from "../../wait-on/index.types.ts";
 import { waitKey } from "../../wait-on/wait-types.ts";
 import type { Judged } from "../../wait-on/wait-verdict.types.ts";

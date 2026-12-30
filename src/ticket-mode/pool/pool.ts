@@ -47,7 +47,7 @@ import { tick } from "../pool-watch/pass-loop.ts";
 import { quickWatch } from "../pool-watch/quick-look.ts";
 import { transcriptActivity } from "../pool-watch/run-activity.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
+import type { LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import { noteDiskSearch } from "../retro-figures/record.ts";
 import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hostAlertsSettled } from "../run-environment/host-alerts.ts";

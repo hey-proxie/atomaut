@@ -19,7 +19,7 @@ import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/le
 import type { FilingLedger } from "../board-filing/ledger.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import { isOpenBlocker } from "../idle-fill/detect.ts";
-import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
+import { READ_TIMEOUT_MS } from "../queue/waits/start-reads.ts";
 import type { Checked, Filed, FiledItem, FiledReads, Filing, FilingWindow, OpenTicketRead, OpenTitle, RecentFilings } from "./filed.types.ts";
 
 /** How long a key the search did not find open, or found blocked, is left alone. */

@@ -7,8 +7,8 @@ import type { PullRead } from "../../board-view/pull-review-state.types.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { isPlanning } from "../../pool/pool-state.ts";
-import { doesResumeStoppedSession } from "../../queue/queue-blocker-wait.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { doesResumeStoppedSession } from "../../queue/waits/queue-blocker-wait.ts";
 import { doesFollowDecisions, doesHoldSessionDecisions, isToldNoChange } from "../pool-decisions-change.ts";
 import { canReplan } from "./plan-staleness.ts";
 

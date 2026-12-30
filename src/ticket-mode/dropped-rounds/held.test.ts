@@ -11,15 +11,15 @@ import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncPullMerges } from "../pull-merges/sweep.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { rechoose } from "../queue/person-actions/queue-rechoose.ts";
+import { talk } from "../queue/person-actions/talk.ts";
 import { decisionsRound } from "../queue/queue-decisions.ts";
 import { dismiss, enqueue, type Entry, find, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { queueNextStep } from "../queue/queue-next-step.ts";
-import { rechoose } from "../queue/queue-rechoose.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { feedbackRound, recordPullStates } from "../queue/queue-transitions.ts";
 import { logEvent } from "../queue/run-log.ts";
 import type { RoundCause } from "../queue/run-log.types.ts";
-import { talk } from "../queue/talk.ts";
+import { queueNextStep } from "../queue/steps/queue-next-step.ts";
 import { droppedRoundSignals } from "./detect.ts";
 import type { StateOnlyRound } from "./detect.types.ts";
 

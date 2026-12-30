@@ -6,10 +6,10 @@ import { waitsOn } from "../../board-view/pull-status-and-notes/status-and-holds
 import { isStepPaused } from "../../board-view/step-stack.ts";
 import { isCiHeld } from "../../ci-spend/hold.ts";
 import { hasLoginHold } from "../../claude-account/claude-login.ts";
-import { isCyclePlanner } from "../../queue/queue-cycle.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";
-import { isPathsUnread, startReadHold } from "../../queue/start-reads.ts";
+import { isCyclePlanner } from "../../queue/waits/queue-cycle.ts";
+import { isPathsUnread, startReadHold } from "../../queue/waits/start-reads.ts";
 import { heldRepositoryOf } from "../../repo-holds/holds.ts";
 import { hasPriority } from "../../self-queued/after-priority.ts";
 import { isAwaitingReadsAfterPlanning } from "../../start-order/kept-slot.ts";

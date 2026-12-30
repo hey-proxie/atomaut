@@ -2,7 +2,7 @@ import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { LinkWrite } from "../queue/queue-start-reads.types.ts";
+import type { LinkWrite } from "../queue/waits/queue-start-reads.types.ts";
 import type { AwaitedWork } from "./index.types.ts";
 
 /** The reads that are out: each ends by itself, and `reading` holds what they are for (`blockers:<key>`, `plan:<key>`), so a run is not read twice at once. */
