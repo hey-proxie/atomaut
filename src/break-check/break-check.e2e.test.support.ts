@@ -21,6 +21,7 @@ const SELECTOR = `const files = process.argv.slice(3);
 console.log(JSON.stringify({ command: [process.execPath, "runner.mjs"], bailArguments: [], reportName: "REPORT",
   files: Object.fromEntries(files.map((file) => [file, [{ test: "check.mjs", distance: 1 }]])) }));`;
 const RUNNER = `import { writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 const tests = [];
 for (const file of process.argv.slice(2)) {
   const { check } = await import("./" + file);
