@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { homeHostConfig } from "../../host/host-config.ts";
-import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes/identity-install.ts";
 import { hostIdentityDrift, ownedIdentityFiles } from "../../host-units/host-drift-findings-and-notes/identity-files-findings.ts";
 import { seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes/seat-wrapper-notes.ts";
 import { autoMemorySeatLabels, SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES } from "../../host-units/shipped-unit-texts-and-declarations.ts";

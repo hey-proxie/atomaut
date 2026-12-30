@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { present } from "../../lib/present.ts";
 import type { TemporaryBinBody } from "./reviewer-door-install.types.ts";
 
-const { reviewerDoorDrift, reviewerDoorInstall } = await import("../../host-units/gh-wrapper-and-notes.ts");
+const { reviewerDoorDrift, reviewerDoorInstall } = await import("../../host-units/gh-wrapper-and-notes/reviewer-door.ts");
 const { activeCodeHost } = await import("../../plugins/active.ts");
 import type { reviewerDoorPath } from "../../reviewer/reviewer-door-path.ts";
 

@@ -14,7 +14,7 @@ import type { GhWrapperCheckOptions, ProgramOutcome, ProgramOutcomeHandler } fro
  */
 const STARTUP_PROGRAM = `import(${JSON.stringify(new URL("../../plugins/activate-host.ts", import.meta.url).href)})`
   + ".then((activation) => activation.activateCodeHost())"
-  + `.then(() => import(${JSON.stringify(new URL("../../host-units/gh-wrapper-and-notes.ts", import.meta.url).href)}))`
+  + `.then(() => import(${JSON.stringify(new URL("../../host-units/gh-wrapper-and-notes/wrapper-start-up.ts", import.meta.url).href)}))`
   + ".then((host) => host.startupGhWrapper())"
   + ".catch((cause) => { process.stderr.write(`ERROR gh wrapper: cannot be checked (${String(cause?.message ?? cause).split(\"\\n\")[0]})\\n`); });";
 

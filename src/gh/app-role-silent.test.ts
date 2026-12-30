@@ -15,7 +15,9 @@ import { test } from "node:test";
 import { createWrapper } from "../../plugins/github/wrapper.ts";
 import { wrapperIdentity } from "../../plugins/github/wrapper/rendered-text.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import * as core from "../host-units/gh-wrapper-and-notes.ts";
+import { tickAppRoleSilent } from "../host-units/gh-wrapper-and-notes/app-role-silent-tick.ts";
+import { hostIdentityInstall as installIdentity } from "../host-units/gh-wrapper-and-notes/identity-install.ts";
+import { rerenderGhWrapper as rerender, tickRerenderGhWrapper as tickRerender } from "../host-units/gh-wrapper-and-notes/wrapper-tick-rerender.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
@@ -28,10 +30,9 @@ import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app
  */
 const githubWrapper = (read: TemplateReader = (path) => readFileSync(path, "utf8")): CodeHostWrapper =>
   createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: read, env: {} });
-const { tickAppRoleSilent } = core;
-const hostIdentityInstall = (dependencies: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...dependencies });
-const rerenderGhWrapper = (dependencies: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
-const tickRerenderGhWrapper = (dependencies: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
+const hostIdentityInstall = (dependencies: Parameters<typeof installIdentity>[0] = {}) => installIdentity({ wrapper: githubWrapper(), ...dependencies });
+const rerenderGhWrapper = (dependencies: Parameters<typeof rerender>[0] = {}) => rerender({ wrapper: githubWrapper(), ...dependencies });
+const tickRerenderGhWrapper = (dependencies: Parameters<typeof tickRerender>[0] = {}) => tickRerender({ wrapper: githubWrapper(), ...dependencies });
 /**
  * The wrapper as the plugin renders it for a host.
  * @param host the host whose declarations the wrapper is rendered from

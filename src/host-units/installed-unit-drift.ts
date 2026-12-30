@@ -9,7 +9,7 @@ import { pnpmDrift } from "../host/host-pnpm.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { LATEST } from "../lib/versions/release-tag.ts";
 import { installPendingFindings } from "../update-tool/pending-findings.ts";
-import { reviewerDoorDrift } from "./gh-wrapper-and-notes.ts";
+import { reviewerDoorDrift } from "./gh-wrapper-and-notes/reviewer-door.ts";
 import { codexTrustDrift } from "./host-drift-findings-and-notes/codex-trust-reading.ts";
 import { humanLoginOnHost } from "./host-drift-findings-and-notes/host-gh-login-reading.ts";
 import { hostIdentityDrift } from "./host-drift-findings-and-notes/identity-files-findings.ts";

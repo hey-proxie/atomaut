@@ -1,5 +1,5 @@
 import type { parseHostConfig } from "../../host/host-config.ts";
-import type * as core from "../../host-units/gh-wrapper-and-notes.ts";
+import type { startupGhWrapper } from "../../host-units/gh-wrapper-and-notes/wrapper-start-up.ts";
 
 /** What a mint probe is given, and what it answers: the script, the role and the environment it is run with. */
 export type MintRun = (script: string, role: string, environment: Record<string, string>) => { status: number | null; stdout: string; stderr: string };
@@ -8,7 +8,7 @@ export type MintRun = (script: string, role: string, environment: Record<string,
 export type Host = ReturnType<typeof parseHostConfig>;
 
 /** A `startupGhWrapper` request, which may also be given the stand-in minter. */
-export type StartupRequest = Parameters<typeof core.startupGhWrapper>[0] & { run?: MintRun };
+export type StartupRequest = Parameters<typeof startupGhWrapper>[0] & { run?: MintRun };
 
 /** A `mintFailure` probe: the host declaration and the stand-in minter. */
 export type MintFailureRequest = { host: Host; run: MintRun };

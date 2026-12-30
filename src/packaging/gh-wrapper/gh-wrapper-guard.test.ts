@@ -13,7 +13,10 @@ import { test } from "node:test";
 import { createWrapper } from "../../../plugins/github/wrapper.ts";
 import { wrapperRoles } from "../../../plugins/github/wrapper/rendered-text.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
-import * as core from "../../host-units/gh-wrapper-and-notes.ts";
+import { hostIdentityInstall as coreHostIdentityInstall } from "../../host-units/gh-wrapper-and-notes/identity-install.ts";
+import { ghWrapperDivergence as coreGhWrapperDivergence, startupGhWrapper as coreStartupGhWrapper } from "../../host-units/gh-wrapper-and-notes/wrapper-start-up.ts";
+import { rerenderGhWrapper as coreRerenderGhWrapper, tickRerenderGhWrapper as coreTickRerenderGhWrapper } from "../../host-units/gh-wrapper-and-notes/wrapper-tick-rerender.ts";
+import { writeGhWrapper as coreWriteGhWrapper } from "../../host-units/gh-wrapper-and-notes/wrapper-write.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
@@ -30,12 +33,12 @@ const unreadableKeyMint: MintRun = () => ({ status: 2, stdout: "", stderr: "coul
  * @param run the stand-in for the minter, which a test that does not mint leaves unasked
  */
 const githubWrapper = (run: MintRun = noMint): CodeHostWrapper => createWrapper({ exec: (_file, commandArguments, options) => run(commandArguments[0], commandArguments[1], { ...options?.env }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
-const writeGhWrapper = (request: Parameters<typeof core.writeGhWrapper>[0]) => core.writeGhWrapper({ wrapper: githubWrapper(), ...request });
-const hostIdentityInstall = (dependencies: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...dependencies });
-const ghWrapperDivergence = (dependencies: Parameters<typeof core.ghWrapperDivergence>[0] = {}) => core.ghWrapperDivergence({ wrapper: githubWrapper(), ...dependencies });
-const rerenderGhWrapper = (dependencies: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
-const tickRerenderGhWrapper = (dependencies: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
-const startupGhWrapper = ({ run = noMint, ...dependencies }: StartupRequest = {}) => core.startupGhWrapper({ wrapper: githubWrapper(run), ...dependencies });
+const writeGhWrapper = (request: Parameters<typeof coreWriteGhWrapper>[0]) => coreWriteGhWrapper({ wrapper: githubWrapper(), ...request });
+const hostIdentityInstall = (dependencies: Parameters<typeof coreHostIdentityInstall>[0] = {}) => coreHostIdentityInstall({ wrapper: githubWrapper(), ...dependencies });
+const ghWrapperDivergence = (dependencies: Parameters<typeof coreGhWrapperDivergence>[0] = {}) => coreGhWrapperDivergence({ wrapper: githubWrapper(), ...dependencies });
+const rerenderGhWrapper = (dependencies: Parameters<typeof coreRerenderGhWrapper>[0] = {}) => coreRerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
+const tickRerenderGhWrapper = (dependencies: Parameters<typeof coreTickRerenderGhWrapper>[0] = {}) => coreTickRerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
+const startupGhWrapper = ({ run = noMint, ...dependencies }: StartupRequest = {}) => coreStartupGhWrapper({ wrapper: githubWrapper(run), ...dependencies });
 /**
  * The wrapper's own mint probe for `role`, as the instance's start-up and doctor ask it.
  * @param role the App role whose token is minted
