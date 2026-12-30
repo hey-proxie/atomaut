@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { createMessenger, DEFAULT_CONFIG } from "../core.ts";
+import { createMessenger } from "../core.ts";
+import { DEFAULT_CONFIG } from "../core/config.ts";
 import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { requestEvent } from "../sources/requests.ts";
