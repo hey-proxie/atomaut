@@ -3,9 +3,9 @@
  * Imports are relative, never the package specifier, because this job runs with actions/checkout and nothing else.
  * Running it twice against the same window closes nothing twice: the common outcome is ALREADY CLOSED, closurePlan's own already bucket.
  */
-import { closeRowsExit, closurePlan, fileVerifyRowsFor, isLivePullRequest, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, planClosesNone, pullRequestNotRowLine, stripClaimLabels }
-  from "./close-rows-for-merged-pr.ts";
+import { closeRowsExit, closurePlan, fileVerifyRowsFor, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, planClosesNone, stripClaimLabels } from "./close-rows-for-merged-pr.ts";
 import type { ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.types.ts";
+import { isLivePullRequest, pullRequestNotRowLine } from "./close-rows-for-merged-pr/declared-row-lookups.ts";
 import type { ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, ClosesNoneSweepFacts, CloseSweptRowInput, ClosingRead, ClosingRowBuild, FailedAttempt, MergedPr, OwnRowPlan, Pause, PlannedPr, ReadAttempt, StripAndSettleDependencies, StripAndSettleInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
 import type { LabelledRow } from "./index.types.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
