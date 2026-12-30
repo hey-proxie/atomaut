@@ -5,11 +5,11 @@ import type { PluginsAnswer, SettingsView, ViewConnection } from "../api/types.t
 import { usePoll } from "../api/use-poll.ts";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { OutcomeBanner } from "../settings/Banners.tsx";
-import { ReviewDialog } from "../settings/ReviewDialog.tsx";
+import { ReviewDialog } from "../settings/host-file/ReviewDialog.tsx";
+import { UnsavedBars } from "../settings/host-file/UnsavedBar.tsx";
+import { useDrafts } from "../settings/host-file/use-drafts.ts";
+import { useHostFile } from "../settings/host-file/use-host-file.ts";
 import { editableRows, filesStaged, idOf, remoteNote, stagedIn } from "../settings/settings-model.ts";
-import { UnsavedBars } from "../settings/UnsavedBar.tsx";
-import { useDrafts } from "../settings/use-drafts.ts";
-import { useHostFile } from "../settings/use-host-file.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { ClaudeTab } from "./ClaudeTab.tsx";
 import { ConcernCard } from "./ConcernCard.tsx";

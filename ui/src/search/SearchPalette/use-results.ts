@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 
 import type { ShellValue } from "../../shell/ShellProvider.types.ts";
 import { browserStorage } from "../../shell/storage.ts";
-import { SEARCH_MIN_CHARS, useWorkspaceSearch } from "../../tickets/use-workspace-search.ts";
+import { SEARCH_MIN_CHARS, useWorkspaceSearch } from "../../tickets/list/use-workspace-search.ts";
 import { recentOf } from "../search-memory.ts";
 import { matchesOf, withRun } from "../search-model.ts";
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
-import type { Editing } from "../settings/HostFileSection.types.ts";
+import type { Editing } from "../settings/host-file/HostFileSection.types.ts";
 import type { useChangeFlows, usePluginsReads } from "./PluginsPage.tsx";
 import type { Tab } from "./PluginTabs.types.ts";
 import type { Changes } from "./use-changes.types.ts";

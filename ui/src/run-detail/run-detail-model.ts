@@ -10,9 +10,9 @@ import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and
 import { terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes/terminal-links.ts";
 import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { QueueView, RunAction } from "../api/types.ts";
+import { actionsOf } from "../runs/actions/run-actions.ts";
+import type { RowAction } from "../runs/actions/run-actions.types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
-import { actionsOf } from "../runs/run-actions.ts";
-import type { RowAction } from "../runs/run-actions.types.ts";
 import { labelOf, since, timingOf } from "../runs/runs-model.ts";
 import type { ButtonTone, HeaderAction, RunBoard, RunTimes, TerminalTarget } from "./run-detail-model.types.ts";
 

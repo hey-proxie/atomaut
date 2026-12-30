@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 
-import { draftsKey, useDrafts } from "../settings/use-drafts.ts";
+import { draftsKey, useDrafts } from "../settings/host-file/use-drafts.ts";
 import { cacheKey, clearCached, forgetMisses, readCached, wasMissedAtStart, writeCached } from "./session-cache.ts";
 import type { Assertions, StorageGetter } from "./session-cache.types.ts";
 import type { ViewConnection } from "./types.ts";

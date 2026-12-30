@@ -5,7 +5,7 @@ import { ANYONE } from "../../../src/ticket-mode/ticket-picking/assignee-filter.
 import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import { browserStorage } from "../shell/storage.ts";
-import type { BatchState, Selection } from "../tickets/use-queue-state.types.ts";
+import type { BatchState, Selection } from "../tickets/queueing/use-queue-state.types.ts";
 import { HANDOFF_EVENT, takeHandoff, wasInScope } from "./search-memory.ts";
 import type { Handoff } from "./search-memory.types.ts";
 import type { FromSearchState, HandoffDone, Latest, MoveResult, MoveToHandoffProps, Shown, ShownSetter, StayOnHandoffProps } from "./use-from-search.types.ts";

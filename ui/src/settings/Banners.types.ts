@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { SettingsView } from "../api/types.ts";
-import type { Outcome } from "./use-host-file.types.ts";
+import type { Outcome } from "./host-file/use-host-file.types.ts";
 
 /** The props of the alert that lists the files the readers refused. */
 export type ReadRefusalsProps = Readonly<{ refusals: SettingsView["refusals"] }>;

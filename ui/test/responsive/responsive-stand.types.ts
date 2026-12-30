@@ -1,4 +1,4 @@
-import type { Suggestion } from "../../src/tickets/use-suggestion.types.ts";
+import type { Suggestion } from "../../src/tickets/queueing/use-suggestion.types.ts";
 
 /** The SSH link to the instance: while `down`, its queue read cannot reach it, which the Unreachable page draws. */
 export type Link = { down: boolean };
