@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { loadLabels, main, renderPrompt } from "./triage-sample-program.ts";
+import { main } from "./triage-sample-program.ts";
+import { renderPrompt } from "./triage-sample-program/sheet.ts";
+import { loadLabels } from "./triage-sample-program/wake-labels.ts";
 
 const SCRIPT = fileURLToPath(new URL("triage-sample.ts", import.meta.url));
 const run = (...arguments_: string[]) => spawnSync(process.execPath, [SCRIPT, ...arguments_], { encoding: "utf8" });

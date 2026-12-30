@@ -1,5 +1,5 @@
 import type { TraceEvent } from "../store.ts";
-import type { scoreTriage } from "./triage-sample-program.ts";
+import type { scoreTriage } from "./triage-sample-program/score.ts";
 
 /** One row of the labelled sheet: its position, its session and cause, its ledger key, its cost, and the label a person gave it. */
 export type LabelRow = { position: number; session: string; cause: string; causeKey: string; cost: string; label: string; excluded: boolean };
