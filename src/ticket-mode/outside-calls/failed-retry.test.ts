@@ -19,7 +19,7 @@ import { loseInRestart, LOST_IN_RESTART } from "../queue/queue-readopt.ts";
 import { finish, markStarting } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
-import { CREATED_FILE } from "../run-filing/writer.ts";
+import { CREATED_FILE } from "../run-filing/writer/created-tickets.ts";
 import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { PUBLISHED_FILE } from "../worker-files/worker-files.ts";
 import { crashRetryAfter } from "./crash-retry.ts";

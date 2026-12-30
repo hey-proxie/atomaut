@@ -10,7 +10,7 @@ import { poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.t
 import { queueWriter, writerOf } from "../../queue-store/queue.ts";
 import type { RepostAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../reviewer-port/reviewer-port.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import { CREATED_FILE } from "../../run-filing/writer.ts";
+import { CREATED_FILE } from "../../run-filing/writer/created-tickets.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";
 import { herdrName, ticketDirectory } from "../pool.ts";
 import { idleTeardown, idleVerdict, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";

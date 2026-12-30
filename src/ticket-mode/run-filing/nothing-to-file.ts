@@ -22,7 +22,8 @@ import { logEvent } from "../queue/run-log.ts";
 import { writerEnded } from "../queue-store/queue.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
 import type { Ended, NothingEnding, NothingToFile, Telling } from "./nothing-to-file.types.ts";
-import { parseWriterOutcome, TICKET_KEY } from "./writer.ts";
+import { parseWriterOutcome } from "./writer.ts";
+import { TICKET_KEY } from "./writer/ticket-key.ts";
 
 /**
  * What the run whose folder is `directory` found, when its outcome says there is nothing to file, or null: how a run cleared off the board before the dependency sweep read it is still told from one that is lost.

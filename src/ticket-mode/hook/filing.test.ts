@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../hook.ts";
-import { CREATED_FILE } from "../run-filing/writer.ts";
+import { CREATED_FILE } from "../run-filing/writer/created-tickets.ts";
 import type { GrantedRun } from "./filing.types.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
 

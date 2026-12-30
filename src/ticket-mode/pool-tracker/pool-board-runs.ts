@@ -27,7 +27,8 @@ import { joined, writerEnded, writerFiled, writerOf, writerWaiting } from "../qu
 import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
 import { endNothingToFile } from "../run-filing/nothing-to-file.ts";
 import type { NothingToFile } from "../run-filing/nothing-to-file.types.ts";
-import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
+import { DECISIONS_FILE, parseWriterOutcome } from "../run-filing/writer.ts";
+import { CREATED_FILE, readCreatedKeys } from "../run-filing/writer/created-tickets.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
 import { noteFiled } from "../tracker-upkeep/sweep.ts";
