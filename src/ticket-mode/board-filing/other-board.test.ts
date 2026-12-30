@@ -17,8 +17,8 @@ import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { findingHash, FOUND_FILE } from "./found.ts";
-import { loadHeld } from "./held.ts";
+import { findingHash, FOUND_FILE } from "./agent-filing/found.ts";
+import { loadHeld } from "./held/held.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
 

@@ -5,10 +5,10 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 
 import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
-import { AGENT_REQUESTS_FILE } from "../board-filing/agent-requests.ts";
-import { HELD_FILE } from "../board-filing/held.ts";
+import { AGENT_REQUESTS_FILE } from "../board-filing/agent-filing/agent-requests.ts";
+import { HELD_FILE } from "../board-filing/held/held.ts";
+import { MARKS_FILE } from "../board-filing/held/marks.ts";
 import { FILING_LEDGER_FILE } from "../board-filing/ledger.ts";
-import { MARKS_FILE } from "../board-filing/marks.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { IDLE_FILL_FILE } from "../idle-fill/ledger.ts";
 import { OPERATOR_LEDGER_FILE } from "../operator/ledger.ts";

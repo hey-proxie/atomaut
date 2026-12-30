@@ -16,7 +16,7 @@ import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";
-import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
+import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/review-tree/dependencies-refusal.ts";
 import type { RefusalFailure, Refused, SignalAt, Tracked } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;

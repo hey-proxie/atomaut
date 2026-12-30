@@ -5,15 +5,15 @@
  */
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
-import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
 import { connectorsText, MISSING_SKILL, WORKER_STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { closedWorkText } from "../brief-text/closed-work-account.ts";
-import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
-import { LIVE_HOST_RULE } from "../brief-text/live-host-rule.ts";
-import { ONE_CALL_LINE } from "../brief-text/one-call-line.ts";
+import { BREAK_CHECK_RULE } from "../brief-text/worker-rules/break-check-rule.ts";
+import { EVIDENCE_BUDGET_RULE } from "../brief-text/worker-rules/evidence-budget.ts";
+import { LIVE_HOST_RULE } from "../brief-text/worker-rules/live-host-rule.ts";
+import { ONE_CALL_LINE } from "../brief-text/worker-rules/one-call-line.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { localReviewStep } from "../pull-opening/local-review-record.ts";

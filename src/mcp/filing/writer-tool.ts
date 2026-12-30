@@ -3,7 +3,7 @@
  * `atomaut mcp`'s tool that hands the ticket writer a request (HEY-161): write_tickets.
  *
  * IT IS THE NEW TICKET DIALOG'S SUBMIT, FOR AN AGENT. It posts the request to the board's `/api/writer`, marked `agent: "mcp"`, so the board holds it as it holds an agent's filing: past `tickets.filing.dailyCap` for the UTC day,
- * or while the tracker is near or at its issue limit, it is refused with the hold's sentence and nothing is queued (`ticket-mode/board-filing/agent-hold.ts`). It answers one line naming the request this call made, not the list.
+ * or while the tracker is near or at its issue limit, it is refused with the hold's sentence and nothing is queued (`ticket-mode/board-filing/agent-filing/agent-hold.ts`). It answers one line naming the request this call made, not the list.
  * `mode` takes only `quick` and `placement` only `auto`: a grill needs a person's terminal, and placing by hand needs the form's fields, which this tool does not offer.
  *
  * A RUN NEVER CALLS IT: it is this server's, so the ticket hook refuses it under any server name (`tool-names.ts`). A run writes `writer-request.json` in its ticket's folder, and the board hands the request over.

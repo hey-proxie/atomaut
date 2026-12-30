@@ -6,17 +6,17 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
-import { agentFilingHold } from "./agent-hold.ts";
-import type { HoldReason } from "./agent-hold.types.ts";
-import { agentRequestsToday } from "./agent-requests.ts";
+import { agentFilingHold } from "./agent-filing/agent-hold.ts";
+import type { HoldReason } from "./agent-filing/agent-hold.types.ts";
+import { agentRequestsToday } from "./agent-filing/agent-requests.ts";
 import { candidatesOf } from "./detectors.ts";
 import type { Candidate } from "./detectors.types.ts";
-import type { HeldMeta } from "./held.types.ts";
-import { readMarked, writeHeld } from "./held-pass.ts";
-import type { Marked } from "./held-pass.types.ts";
+import type { MovedPass } from "./gather/moved.types.ts";
+import type { HeldMeta } from "./held/held.types.ts";
+import { readMarked, writeHeld } from "./held/held-pass.ts";
+import type { Marked } from "./held/held-pass.types.ts";
 import { comparedAt, comparedOnly, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger } from "./ledger.ts";
 import type { FilingLedger } from "./ledger.types.ts";
-import type { MovedPass } from "./moved.types.ts";
 import type { FilingContext, Hold, Holding, LedgerChange, Say } from "./pass-state.types.ts";
 
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */

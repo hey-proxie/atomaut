@@ -2,11 +2,11 @@
 /**
  * `POST /api/filings/dismiss`: a person drops a held filing, with one reason. A dismissal also takes a detector item `needs_attention` lists that is not held yet (`listed-detectors.ts`, HEY-327). It is dismissed alone. It takes one `id` or several `ids` (HEY-265), all or nothing.
  */
-import type { HeldEntry, HeldGroup } from "../held.types.ts";
+import type { HeldEntry, HeldGroup } from "../held/held.types.ts";
+import { saveMarks, withDismissed } from "../held/marks.ts";
+import type { FilingMarks } from "../held/marks.types.ts";
 import { loadLedger } from "../ledger.ts";
 import { listedDetectors, settledWords } from "../listed-detectors.ts";
-import { saveMarks, withDismissed } from "../marks.ts";
-import type { FilingMarks } from "../marks.types.ts";
 import type { Answer, Body, FilingsBoard, Unheld } from "../route.types.ts";
 import { answerFor, refuse } from "./answers.ts";
 import { readAll } from "./held-read.ts";

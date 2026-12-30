@@ -7,9 +7,9 @@ import { firstLine } from "../../agents/herdr-agents.ts";
 import { isTokenRefreshNeeded } from "../../gh/app-token-cache.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
-import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./index.types.ts";
-import type { ReviewRefusal } from "./review-checkout.types.ts";
+import { DEPENDENCIES_REFUSAL_PREFIX } from "./review-tree/dependencies-refusal.ts";
+import type { ReviewRefusal } from "./review-tree/review-checkout.types.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
 import type { CheckoutAnswer, CheckoutMismatchFacts, CheckoutRequest, StderrCarrier } from "./reviewer-start-steps.types.ts";
 
@@ -36,6 +36,7 @@ export const REVIEW_GIT = {
   add: (path: string, head: string) => ["worktree", "add", "--quiet", "--force", "--detach", path, head],
   at: () => ["rev-parse", "HEAD"],
   remove: (path: string) => ["worktree", "remove", "--force", path],
+  prune: () => ["worktree", "prune"],
   dropRef: (ref: string) => ["update-ref", "-d", ref],
   /**
    * The branch `branch` (a pull request's base, or its head when the pull reference is missing), by name, into the private ref `ref` and no other (A11-375): never `origin/<branch>`, which is only as fresh as the clone's last

@@ -2,7 +2,7 @@
 /**
  * The checks a plan's `## After-merge checks` sections name, as the board can record them, or why they are refused.
  */
-import { afterMergeLines } from "../brief-text/done-when.ts";
+import { afterMergeLines } from "../brief-text/ticket-lines/done-when.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import { isBoardMoved } from "../pool-ticket-text/after-merge-move/moved-line.ts";
 import { lineKey } from "./checks.ts";

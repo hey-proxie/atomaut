@@ -6,7 +6,7 @@ import { PLANNER_TICKET_DECISIONS } from "../../brief-text/brief-decisions.ts";
 import { PLANNER_SCOPE_RULE } from "../../brief-text/brief-scope.ts";
 import { findingsText,readLine } from "../../brief-text/brief-ticket-text.ts";
 import { closedWorkText } from "../../brief-text/closed-work-account.ts";
-import { PLANNER_EVIDENCE_BUDGET_RULE } from "../../brief-text/evidence-budget.ts";
+import { PLANNER_EVIDENCE_BUDGET_RULE } from "../../brief-text/worker-rules/evidence-budget.ts";
 import { MOVE_RULE } from "../../pool-ticket-text/after-merge-move.ts";
 import { lessonsText } from "../../retro/lessons-brief.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../../ticket-source/outcome.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { recordedInputs } from "../../src/review/review-eval/review-inputs.ts";
 import type { RecordedCase } from "../../src/review/review-eval/review-inputs.types.ts";
-import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
+import { contractOf } from "../../src/ticket-mode/brief-text/ticket-lines/done-when.ts";
 import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
 import { CHOSEN_SET_RULE, DECLARED_GAP_FINDING, DECLARED_GAP_RULE, TIME_SPENT_RULE } from "./declared-gap-rule.ts";
 import { rereviewWords, reviewWords } from "./prompt.ts";

@@ -3,9 +3,9 @@
  * `POST /api/filings/merge`: the filings a person names are marked as one.
  */
 import { loadUpkeep } from "../../tracker-upkeep/state.ts";
-import { groupOf } from "../held.ts";
-import type { HeldEntry } from "../held.types.ts";
-import { isTicketKey, saveMarks, withMerged } from "../marks.ts";
+import { groupOf } from "../held/held.ts";
+import type { HeldEntry } from "../held/held.types.ts";
+import { isTicketKey, saveMarks, withMerged } from "../held/marks.ts";
 import type { Answer, Body, FilingActionView, FilingsBoard, Merged, ResolvedId } from "../route.types.ts";
 import { movedRefusal, refuse } from "./answers.ts";
 import { readAll } from "./held-read.ts";

@@ -6,7 +6,7 @@
 import type { PullState } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { flagAfter, messageOf } from "../../pr-open/invocation-arguments.ts";
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
-import { BRING_IN_MERGED_WORK } from "../brief-text/stacked-step-text.ts";
+import { BRING_IN_MERGED_WORK } from "../brief-text/plan-step/stacked-step-text.ts";
 import { defaultBranchOf } from "./pr-base-rule.ts";
 import type { StepVerdict } from "./pr-open-ticket.types.ts";
 import type { BaseAsked, RecordedBaseInputs, StackedBase, StackedBaseInputs } from "./stacked-base-check.types.ts";

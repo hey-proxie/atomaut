@@ -4,8 +4,8 @@
  *
  * @module
  */
+import { loadMarks } from "../board-filing/held/marks.ts";
 import { detectorId, isFiled, loadLedger } from "../board-filing/ledger.ts";
-import { loadMarks } from "../board-filing/marks.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

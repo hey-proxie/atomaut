@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { uiSteps } from "../../ticket-mode/reviewer-gate/review-install.ts";
+import { uiSteps } from "../../ticket-mode/reviewer-gate/review-tree/review-install.ts";
 import { linkReviewTreeAsync } from "../../ticket-mode/reviewer-gate/reviewer-start-async/tree-dependencies.ts";
 import type { Cleanup, PnpmStep } from "./review-tree-ui-dependencies.types.ts";
 

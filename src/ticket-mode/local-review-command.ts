@@ -13,7 +13,7 @@ import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { verdictOf } from "../review/review-eval/reply-verdict.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE } from "../review/review-eval/reviewer.ts";
 import { runLocalReview } from "./pull-opening/local-review.ts";
-import { guardedCodexReview } from "./reviewer-gate/search-hook-start.ts";
+import { guardedCodexReview } from "./reviewer-gate/refused-calls/search-hook-start.ts";
 import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 
