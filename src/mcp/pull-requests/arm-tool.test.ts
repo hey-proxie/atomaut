@@ -2,7 +2,7 @@
  * A11-506: arm asks the board's route to ask the arm bot, then reads the pull request a bounded number of times to say whether it reached the merge queue
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync,readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
@@ -167,10 +167,15 @@ test("A11-506 acceptance: arm goes MCP to HTTP to the board's route to the fake 
   assert.deepEqual(host.armed, [], "the board armed nothing itself: only the arm bot was asked");
 });
 
+/** The modules of `folder`, where a route's parts are, each by its path from here. */
+const partsOf = (folder: string): string[] => readdirSync(new globalThis.URL(folder, import.meta.url)).filter((name) => !name.endsWith(".test.ts")).map((name) => `${folder}${name}`);
+
 test("A11-506: arm is offered after close_pr, and the only way to GitHub is the board's code host: the tool and the route run no program and import no GitHub plugin", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.deepEqual(names.slice(names.indexOf("close_pr"), names.indexOf("close_pr") + 2), ["close_pr", "arm"]);
-  for (const file of ["./arm-tool.ts", "../check-state.ts", "../../ticket-mode/pull-routes/pull-arm-route.ts"]) {
+  const files = ["./arm-tool.ts", "../check-state.ts", "../../ticket-mode/pull-routes/pull-arm-route.ts", ...partsOf("../../ticket-mode/pull-routes/pull-arm-route/")];
+  assert.ok(files.includes("../../ticket-mode/pull-routes/pull-arm-route/record-then-act.ts"), "the route's parts are read too");
+  for (const file of files) {
     const source = readFileSync(new globalThis.URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /from "node:child_process"|plugins\/github|\bgh\(|mergePull|armMerge/, `${file} reaches GitHub only through the board's code host, and never merges`);
   }
