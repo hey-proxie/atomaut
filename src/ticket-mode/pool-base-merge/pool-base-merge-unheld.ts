@@ -21,7 +21,8 @@ import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
-import { hasWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
+import { MERGE_GRACE_MS, needOf } from "./pool-base-merge/base-update.ts";
+import { hasWorkspace } from "./pool-base-merge/run-standing.ts";
 import type { Listed, Need, Report } from "./pool-base-merge-unheld.types.ts";
 
 

@@ -7,7 +7,7 @@ import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { decliningSentence } from "../board-filing/descent/declined.ts";
 import { TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
-import { decisionsChangeSince, rereviewBrief } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { decisionsChangeSince, rereviewBrief } from "../pool-reviewers/reviewer-start-attempts/rereview-brief.ts";
 import { closeDecisionOf } from "../pull-routes/pull-close-decision.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";

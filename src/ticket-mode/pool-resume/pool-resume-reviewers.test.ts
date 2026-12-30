@@ -14,7 +14,7 @@ import { programStandIns } from "../pool/fixtures/program-stand-ins.test.support
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
+import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { resumeAfterRestart } from "./pool-resume.ts";

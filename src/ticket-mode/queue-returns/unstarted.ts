@@ -6,7 +6,8 @@ import { timeOf } from "../../lib/values/time-of.ts";
 import type { PullFeedback, PullQueue, QueueFailure, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows/record-shapes.types.ts";
-import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
+import { isApprovedAtHead } from "../pr-state-machine/merge-queue-removals/head-records.ts";
+import { isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals/removal-reading.ts";
 import { withoutRollUp } from "../pull-routes/queue-jobs.ts";
 import type { QueueReturn, UnstartedCause, UnstartedReturn } from "./queue-returns.types.ts";
 

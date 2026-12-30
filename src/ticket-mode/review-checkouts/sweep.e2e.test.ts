@@ -10,7 +10,7 @@ import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { INSIDE } from "../../review/review-trust.ts";
-import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
+import { reviewNewHeads } from "../pool-reviewers/pool-reviewers/new-head-sweep.ts";
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
 import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/reviewer-start-async.ts";
 import { contextOf, MINUTE, REPO, signalsOf } from "./sweep.test.support.ts";

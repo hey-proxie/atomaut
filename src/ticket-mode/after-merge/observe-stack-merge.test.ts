@@ -11,7 +11,8 @@ import { watchedStackMerges } from "./observe/event-checks.ts";
 import { parseObserve } from "./observe/spec-parsing.ts";
 import { windowEnd } from "./observe/watch-model.ts";
 import type { ObserveFacts, ObserveSpec } from "./observe/watch-model.types.ts";
-import { describeObserve, watchStep, watchWindows } from "./observe/window-steps.ts";
+import { watchStep, watchWindows } from "./observe/window-steps.ts";
+import { describeObserve } from "./observe/window-steps/spec-words.ts";
 
 const DAY = 24 * 60 * 60_000;
 const REPOSITORY = "a11ign/agent-org";

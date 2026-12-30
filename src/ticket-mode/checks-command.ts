@@ -13,7 +13,7 @@ import type { CheckRecord } from "./after-merge/checks.ts";
 import { loopHourVerdict, verdictLines } from "./after-merge/loop-hour.ts";
 import type { LoopHourVerdict } from "./after-merge/loop-hour.types.ts";
 import type { ObserveSpec } from "./after-merge/observe/watch-model.types.ts";
-import { describeObserve } from "./after-merge/observe/window-steps.ts";
+import { describeObserve } from "./after-merge/observe/window-steps/spec-words.ts";
 import { afterMergeChecksPath, loadChecks, loadLoopReadings } from "./after-merge/store.ts";
 import type { ChecksPrinter, ChecksRequest, ChecksResult, CheckStanding, HeldStanding, UnheldStanding } from "./checks-command.types.ts";
 import { hostSettingsOf } from "./worktree-command.ts";

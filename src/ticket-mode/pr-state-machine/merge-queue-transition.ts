@@ -4,7 +4,10 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { afterHold, answer, atHead, hasStartedRound, holdStep, removedNote, sayingFirst } from "./merge-queue-removals.ts";
+import { atHead } from "./merge-queue-removals.ts";
+import { answer, hasStartedRound, sayingFirst } from "./merge-queue-removals/head-records.ts";
+import { afterHold, holdStep } from "./merge-queue-removals/hold.ts";
+import { removedNote } from "./merge-queue-removals/removal-reading.ts";
 import { onFailure, onRerunJobs, onRuns } from "./merge-queue-reruns.ts";
 import type { LaterEvent } from "./merge-queue-transition.types.ts";
 import { MAX_REARMS } from "./merge-queue-types.ts";
