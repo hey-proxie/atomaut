@@ -1,5 +1,5 @@
 // @ts-check
-import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
+import type { MergedStep, StepBase } from "../../board-view/plan-steps.types.ts";
 import type { StackedStepBrief, StepRule } from "./stacked-step-text.types.ts";
 
 /** How a stacked run brings in what merged below it before it opens its pull request: said alike of a blocker and of a plan step. */

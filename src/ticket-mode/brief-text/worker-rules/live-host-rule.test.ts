@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { WORKER_NOTES } from "../../install/host/house-notes.ts";
-import { briefText } from "../worker-files/worker-files.ts";
-import { TICKET_ENV } from "../worktree-command.ts";
+import { WORKER_NOTES } from "../../../install/host/house-notes.ts";
+import { briefText } from "../../worker-files/worker-files.ts";
+import { TICKET_ENV } from "../../worktree-command.ts";
 import { LIVE_HOST_RULE } from "./live-host-rule.ts";
 
 const brief = () => briefText({

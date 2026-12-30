@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { LIVE_HOST_RULE } from "../../ticket-mode/brief-text/live-host-rule.ts";
+import { LIVE_HOST_RULE } from "../../ticket-mode/brief-text/worker-rules/live-host-rule.ts";
 import { CHECK_CHANGED_RULE, PUSH_ONCE_RULE } from "../../ticket-mode/ci-spend/rules.ts";
 import { escalationList } from "../../ticket-mode/decisions/escalation.ts";
 import { END_AT_PUSH } from "../../ticket-mode/hook/ci-wait.ts";

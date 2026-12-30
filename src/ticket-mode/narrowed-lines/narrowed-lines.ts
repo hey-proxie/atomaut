@@ -4,7 +4,7 @@
  * The plan section that names each line of the ticket a plan reads narrower (HEY-452): its form, and the check that it quotes lines the ticket holds. The board writes each into the ticket's Decisions before the
  * building run, so the reviewer's declared-gaps rule can accept the gap.
  */
-import { contractOf } from "../brief-text/done-when.ts";
+import { contractOf } from "../brief-text/ticket-lines/done-when.ts";
 import { linesOf, sectionEnd, withoutDecisions } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
 import type { DraftNarrowing, FieldRead, Narrowing, PlannedNarrowings, SectionDrafts } from "./narrowed-lines.types.ts";

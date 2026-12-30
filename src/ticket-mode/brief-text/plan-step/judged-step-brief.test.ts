@@ -7,13 +7,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { reviewWords } from "../../../plugins/atomic-reviewer/prompt.ts";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
-import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { reviewWords } from "../../../../plugins/atomic-reviewer/prompt.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import { briefOf } from "../../pool-reviewers/pool-reviewers.ts";
+import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 
 const PIN = "https://github.com/a11ign/control/pull/224";
 const PARTS = ["https://github.com/a11ign/screenreader-worker/pull/203", "https://github.com/a11ign/nvda-speech-stream/pull/15"];

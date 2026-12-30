@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { briefWith } from "../worker-files/brief-fixture.ts";
+import { briefWith } from "../../worker-files/brief-fixture.ts";
 import { ONE_CALL_LINE } from "./one-call-line.ts";
 
 test("HEY-471: the work brief says in one line not to put a long heredoc and a command substitution in one call", () => {

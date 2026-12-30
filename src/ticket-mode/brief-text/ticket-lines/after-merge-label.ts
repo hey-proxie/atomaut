@@ -4,7 +4,7 @@
  * A checkbox may stand before it, and it may be bold only when the bold closes right after it, so the board's own Decisions entry `**After merge: x** is an After-merge check` is no line.
  */
 
-import { present } from "../../lib/present.ts";
+import { present } from "../../../lib/present.ts";
 import type { Labelled } from "./after-merge-label.types.ts";
 
 const CHECKBOX = /^\[[ x]\]\s+/i;

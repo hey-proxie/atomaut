@@ -7,7 +7,7 @@ import type { CloseOptions, Transition, Unanswered } from "./checks.types.ts";
 import { CLOSER_WORDS } from "./checks/closer-words.ts";
 import { followUpOf, isFollowUpDecided } from "./follow-up.ts";
 
-export { lineKey } from "../brief-text/line-key.ts";
+export { lineKey } from "../brief-text/ticket-lines/line-key.ts";
 export type { CheckRecord, CheckResult, ChecksFile, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 
 export const emptyChecks = (): ChecksFile => ({ checks: {} });

@@ -2,7 +2,7 @@
 /**
  * Who runs a check: the words for each runner, the owner a line may name, and when only a plan may give a line its runner.
  */
-import { RUNNER_PREFIX } from "../../brief-text/done-when.ts";
+import { RUNNER_PREFIX } from "../../brief-text/ticket-lines/done-when.ts";
 import type { RecordedRunner, Runner } from "../check-record.types.ts";
 
 const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", ticket: "answered by a follow-up ticket", person: "run by the person", session: "run by the session (retired)" };

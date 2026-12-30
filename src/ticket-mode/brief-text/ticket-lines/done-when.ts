@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
+import type { AfterMergeLine } from "../../board-view/view-types-and-filters.ts";
 import { afterMergeBlocks } from "./after-merge-blocks.ts";
 import { labelOf, unlabelled } from "./after-merge-label.ts";
 import type { Labelled } from "./after-merge-label.types.ts";

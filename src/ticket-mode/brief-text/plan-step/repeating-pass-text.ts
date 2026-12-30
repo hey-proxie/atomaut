@@ -2,7 +2,7 @@
 /**
  * The brief's section for a pass of a repeating step that the board queued (HEY-301) -- PURE
  */
-import type { RunPass } from "../board-view/plan-steps.types.ts";
+import type { RunPass } from "../../board-view/plan-steps.types.ts";
 import type { TicketWords } from "./repeating-pass-text.types.ts";
 
 /**

@@ -3,7 +3,7 @@
  * The Region a pull request is checked against (HEY-527), PURE. The reviewer judges a plan step's pull request against that step's section, so the paperwork check and `pr:open` read
  * that step's paths too: a file of another step needs its `Outside-Region:` line.
  */
-import { judgedStepOf } from "../brief-text/judged-step.ts";
+import { judgedStepOf } from "../brief-text/plan-step/judged-step.ts";
 import { regionOfPaths } from "./overlap.ts";
 import type { StepPaths, StepRegion } from "./step-region.types.ts";
 

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files/worker-files.ts";
+import type { Ticket } from "../../../plugins/contracts/tracker-records.types.ts";
+import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../../worker-files/worker-files.ts";
 import { EVIDENCE_BUDGET_MINUTES, EVIDENCE_BUDGET_RULE, PLANNER_EVIDENCE_BUDGET_RULE } from "./evidence-budget.ts";
 
 const ticket = { key: "A11-1", title: "The view is slow", description: "Make it fast.", url: "https://linear.app/x/issue/A11-1", branch: "a11-1", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 1 } as Ticket;

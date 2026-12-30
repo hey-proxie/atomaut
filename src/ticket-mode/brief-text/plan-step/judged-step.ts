@@ -1,7 +1,7 @@
 /** @file The plan step a pull request is judged against (HEY-323), PURE. A step may take several pull requests, and until its last one each says `Partial: step N of M` with N the last step finished, so N is not the step under review. */
 
-import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
-import { partialLineOf, partOfStepOf, stepNamed } from "../board-view/plan-steps/declaration.ts";
+import type { MergedStep, PlanStep } from "../../board-view/plan-steps.types.ts";
+import { partialLineOf, partOfStepOf, stepNamed } from "../../board-view/plan-steps/declaration.ts";
 import type { DeliveredStep, JudgedStep } from "./judged-step.types.ts";
 
 /** The steps of `record` that pull requests other than `url` delivered. An `open` record is a step only stacked on, not merged; a `counted` one is the board's guess at a step no `Partial:` line named; and this pull request's own record must not make its own step count as delivered. */
