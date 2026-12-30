@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { describeSelection } from "./check-changed-program.ts";
+import { describeSelection } from "./check-changed/describe-plan.ts";
 import type { CheckPlan } from "./check-plan.types.ts";
 import { changedSince, mergeBaseOf, planChecksIn, readTree, textsAt } from "./check-plan-program.ts";
 import { planGitCli } from "./plan-git.ts";
