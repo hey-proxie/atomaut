@@ -3,7 +3,7 @@
  * What the board's log says of a wait for memory (HEY-615): one line when an ask is first seen to wait for it, with what it needs and what holds the rest, and one when that ask stops waiting, with how long it was.
  * Nothing is said on the looks between, nor of an ask that is not short of memory. One short of cores and of memory at once waits for both, and is said. A command is named by its lease's name only.
  */
-import { serviceMemory, unleasedServices } from "../host-pressure/services.ts";
+import { serviceMemory, unleasedServices } from "../host-pressure/resource-use/services.ts";
 import { gigabytes, isNamingNeed, isShortOfMemoryWords, leasableMemory } from "./budget.ts";
 import type { Waiter } from "./desk.types.ts";
 import { holderWords } from "./elastic.ts";

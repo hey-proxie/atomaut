@@ -8,7 +8,7 @@
  * NOTHING IS LOST BY CLEARING: a command stopped at its cap is first said on its run's log, or, for a run no longer live, in the board's own, unless `budget run` already told the board of it.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
+import { noteCommandStopped } from "../host-pressure/pressure-watch/pool-stopped.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { isAtCap } from "../jobserver/command-cap.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

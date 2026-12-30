@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { waitersIn } from "../../suite-slots/suite-slot-record.ts";
 import { slotDirectory } from "../../suite-slots/suite-slots-program.ts";
-import { liveProcessReads } from "../host-pressure/run-processes.ts";
+import { liveProcessReads } from "../host-pressure/host-readings/run-processes.ts";
 import type { SliceDirectory } from "./live.types.ts";
 import type { FileState, GuardSeams } from "./watch.types.ts";
 

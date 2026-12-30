@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { present } from "../../lib/present.ts";
 import type { LimitsLook } from "../cpu-limits/limits.types.ts";
 import { admit } from "../host-pressure/admission.ts";
-import { loadPeaks } from "../host-pressure/peaks.ts";
+import { loadPeaks } from "../host-pressure/resource-use/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { shareOf } from "./budget-share.ts";

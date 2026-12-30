@@ -4,7 +4,7 @@
  */
 import { readFile } from "node:fs/promises";
 
-import { parseStat } from "../host-pressure/run-processes.ts";
+import { parseStat } from "../host-pressure/host-readings/run-processes.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { PaneClaudeStart, TextReader } from "./claude-process-start.types.ts";

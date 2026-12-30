@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 
 import { attempt } from "../../lib/attempt.ts";
 import { descendantsOf, textOf } from "../../suite-slots/suite-slot-record.ts";
-import { parseStat } from "../host-pressure/run-processes.ts";
+import { parseStat } from "../host-pressure/host-readings/run-processes.ts";
 import type { Seen } from "./interrupted-command.types.ts";
 
 const ENDED_STATE = /\) [ZX] [^)]*$/;

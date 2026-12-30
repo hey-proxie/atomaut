@@ -1,4 +1,4 @@
-import type { Pause } from "../host-pressure/lone-sample.types.ts";
+import type { Pause } from "../host-pressure/host-readings/lone-sample.types.ts";
 import type { HostSample, SampleSeams } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 

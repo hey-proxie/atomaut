@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { PressureFigures } from "../board-routes/host-route.types.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { ForcedSaves } from "../host-pressure/forced-saves.ts";
+import { ForcedSaves } from "../host-pressure/pressure-watch/forced-saves.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { closedAfter, socketStateDirectory } from "../jobserver/desk.test.support.ts";
 import { MemoryLimits } from "../memory-folder/limits.ts";

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { confinedHost } from "../host-pressure/lone-host.test.support.ts";
+import { confinedHost } from "../host-pressure/host-readings/lone-host.test.support.ts";
 import { localBudget } from "./share-seams.ts";
 
 const estimateAt = (share: number) => localBudget(confinedHost(share).fresh(), async () => {});

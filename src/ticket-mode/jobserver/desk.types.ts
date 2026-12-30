@@ -1,5 +1,5 @@
-import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
-import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
+import type { CommandStoppedBody } from "../host-pressure/pressure-watch/pool-stopped.types.ts";
+import type { Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import type { Asks } from "./gives-way.types.ts";
 import type { Answer, Ask, Asker, Budget, Lease, Ledger, Look, Wanted } from "./index.types.ts";
 import type { WaitingStart } from "./waiting-starts.types.ts";

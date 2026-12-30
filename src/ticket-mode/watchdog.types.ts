@@ -1,4 +1,4 @@
-import type { Pause } from "./host-pressure/lone-sample.types.ts";
+import type { Pause } from "./host-pressure/host-readings/lone-sample.types.ts";
 import type { SampleSeams } from "./host-pressure/sample.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import type { WatchdogReason } from "./instance-health/watchdog-record.types.ts";

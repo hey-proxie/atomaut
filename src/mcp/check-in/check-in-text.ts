@@ -6,7 +6,7 @@ import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.t
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
-import type { ProgramThreads } from "../../ticket-mode/host-pressure/forced-saves.types.ts";
+import type { ProgramThreads } from "../../ticket-mode/host-pressure/pressure-watch/forced-saves.types.ts";
 import type { LoopHoldFigures } from "../../ticket-mode/loop-holds/loop-holds.types.ts";
 import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import type { ToldPull } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";

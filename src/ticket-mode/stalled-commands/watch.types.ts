@@ -1,4 +1,4 @@
-import type { RunProcess } from "../host-pressure/run-processes.types.ts";
+import type { RunProcess } from "../host-pressure/host-readings/run-processes.types.ts";
 import type { Command } from "./commands.types.ts";
 
 /** What became of one telling: `told`; `later`, the run does not wait on it now; `refused`, the pane or the transcript could not be used; `never`, there is nothing to tell of this command. */

@@ -13,16 +13,16 @@
  * cores is, when the host stalls and every stall there is, is the board's; and then until it is back under the cores or something else stalls, since the 1-minute load falls long after the stall that made it.
  * Pressure does not ease over those samples once all that pressed is the board's: it holds nothing from that look on. After memory pressed it eases as ever, whatever the board stalls meanwhile.
  */
-import { IO_FULL_MARK } from "./io-full-mark.ts";
-export {IO_FULL_MARK} from "./io-full-mark.ts";
-import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
-import { IO_SOME_MARK } from "./io-some-mark.ts";
-import { MEMORY_SOME_MARK } from "./memory-some-mark.ts";
-export { CPU_SOME_MARK } from "./cpu-some-mark.ts";
+import { IO_FULL_MARK } from "./marks/io-full-mark.ts";
+export {IO_FULL_MARK} from "./marks/io-full-mark.ts";
+import { CPU_SOME_MARK } from "./marks/cpu-some-mark.ts";
+import { IO_SOME_MARK } from "./marks/io-some-mark.ts";
+import { MEMORY_SOME_MARK } from "./marks/memory-some-mark.ts";
+export { CPU_SOME_MARK } from "./marks/cpu-some-mark.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
-import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./processor-use.ts";
-import { QUIET_SAMPLES } from "./quiet-samples.ts";
-import { heldUnits } from "./runnable.ts";
+import { FULL_SHARE, percentOf, PROCESSOR_WINDOW_MS } from "./host-readings/processor-use.ts";
+import { heldUnits } from "./host-readings/runnable.ts";
+import { QUIET_SAMPLES } from "./marks/quiet-samples.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
 import type { LastLook, LoadReading, Mark, PressureState, SetAside } from "./state.types.ts";
 

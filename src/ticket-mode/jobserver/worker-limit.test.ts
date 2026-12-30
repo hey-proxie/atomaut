@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commandKey, withPeak } from "../host-pressure/peaks.ts";
+import { commandKey, withPeak } from "../host-pressure/resource-use/peaks.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { isTakingLearntTotal, nextAllowed } from "./booking.ts";
 import { shortOfMemory } from "./budget.ts";

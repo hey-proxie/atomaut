@@ -1,8 +1,8 @@
 import type { HostMemory, MemorySeams } from "../host-memory/reading.types.ts";
-import type { LeaseUses } from "./lease-trees.types.ts";
-import type { ProcessorTicks } from "./processor-use.types.ts";
-import type { Psi } from "./psi.types.ts";
-import type { ProcSeams } from "./run-processes.types.ts";
+import type { ProcessorTicks } from "./host-readings/processor-use.types.ts";
+import type { Psi } from "./host-readings/psi.types.ts";
+import type { ProcSeams } from "./host-readings/run-processes.types.ts";
+import type { LeaseUses } from "./resource-use/lease-trees.types.ts";
 
 export type Resource = "memory" | "cpu" | "io";
 

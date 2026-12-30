@@ -5,8 +5,8 @@
  */
 import { readFileSync } from "node:fs";
 
-import { IO_FULL_MARK } from "../ticket-mode/host-pressure/io-full-mark.ts";
-import { parsePsi } from "../ticket-mode/host-pressure/psi.ts";
+import { parsePsi } from "../ticket-mode/host-pressure/host-readings/psi.ts";
+import { IO_FULL_MARK } from "../ticket-mode/host-pressure/marks/io-full-mark.ts";
 import type { ClockReader, PaceSeams, Pacing, PauseWait, PressureReader } from "./pace.types.ts";
 
 export const REMOVALS_PER_PAUSE = 100;
