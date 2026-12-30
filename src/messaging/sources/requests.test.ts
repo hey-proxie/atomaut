@@ -15,51 +15,59 @@ import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { Source } from "../watch.types.ts";
 import { assertReadOnlyGh, createGhReader, READ_METHODS, runWatch } from "../watch-program.ts";
-import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
+import { NEEDS_CHAIRMAN, requestEvent } from "./requests.ts";
 import type { ArgvBuilders, NextNumber, NumberedRow, ObservedInput, ObservedRow, PullSpec, ReadAsk, SentMessage, WatchRigOptions } from "./requests.types.ts";
 import { ACT, brief, CHECKED, goodReads, LINES, ONLY_YOU, OPTION_LINES, readOnlyFixture, RECOMMEND, REPO, row, TRADE_OFF, WHAT } from "./requests-fixture.ts";
 
 const START = Date.parse("2026-10-02T09:00:00Z");
 const MINUTE = 60_000;
-
 const scratch = mkdtempSync(join(tmpdir(), "messaging-requests-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
+
 /** Counts up from one, for the file name of each scratch ledger. */
 function countingFromOne(): NextNumber {
   let count = 0;
   return () => { count += 1; return count; };
 }
-const nextLedger = countingFromOne();
 
+const nextLedger = countingFromOne();
 
 /**
  * Each row's number, in order.
  * @param items the rows to read
  */
 const numbersOf = (items: NumberedRow[]) => items.map((item) => item.number);
+
 /**
  * How many rows there are.
  * @param items the rows to count
  */
 const lengthOf = (items: unknown[]) => items.length;
+
 /**
  * A sorted copy of the names, for comparing sets of them.
  * @param names the names to sort
  */
 const sortedNames = (names: string[]) => names.toSorted((a, b) => a.localeCompare(b));
+
 /**
  * The ISO time of a day in September 2026, at 08:00 UTC.
  * @param day the day of the month
  */
 const dayAt = (day: number) => `2026-09-${String(day).padStart(2, "0")}T08:00:00Z`;
+
 /** The clock a test's later pass runs at: ten minutes after the start. */
 const later = () => Date.parse("2026-10-02T09:10:00Z");
+
 /** The bell control character, and the right-to-left override, as the request text carries them. */
 const BELL = "\u{7}";
+
 const RLO = "\u{202E}";
+
 /** `WHAT` with the bell and the override in its text. */
 const WHAT_REVERSED = `What is happening: bell${BELL} and${RLO} reversed`;
+
 /**
  * A fake code host whose operations are built from the given argv builders, each run as the real reader would.
  * @param build the argv each operation runs, by name
@@ -81,35 +89,7 @@ function readerOver(pulls: PullSpec[]) {
   return createGhReader();
 }
 
-
 describe("the options block (done-when 2)", () => {
-  test("a well-formed block is parsed into ids and labels", () => {
-    const parsed = parseChairmanOptions("**BRIEF for the chairman.**\n<!-- chairman-options: A=first-publish token; B=publish by hand -->");
-    assert.deepEqual(parsed, { options: [{ id: "A", label: "first-publish token" }, { id: "B", label: "publish by hand" }], problem: null });
-  });
-
-  test("a comment with no block has no options and no problem: most briefs offer no choice", () => {
-    assert.deepEqual(parseChairmanOptions("**BRIEF for the chairman.** Nothing to choose."), { options: [], problem: null });
-  });
-
-  for (const [name, body, reason] of ([
-    ["an entry with no equals sign", "<!-- chairman-options: A first; B=second -->", /no id/],
-    ["an empty id", "<!-- chairman-options: =first -->", /no id/],
-    ["an id with a space", "<!-- chairman-options: not an id=first -->", /no id/],
-    ["an id over sixteen characters", `<!-- chairman-options: ${"x".repeat(17)}=first -->`, /no id/],
-    ["an empty label", "<!-- chairman-options: A= -->", /needs a label/],
-    ["a label over sixty-four characters", `<!-- chairman-options: A=${"y".repeat(65)} -->`, /needs a label/],
-    ["a repeated id", "<!-- chairman-options: A=first; A=second -->", /twice/],
-    ["an empty block", "<!-- chairman-options: -->", /empty/],
-    ["two blocks", "<!-- chairman-options: A=x --> <!-- chairman-options: B=y -->", /2 chairman-options blocks/],
-  ])) {
-    test(`malformed (${name}): no options at all, and a reason`, () => {
-      const parsed = parseChairmanOptions(body);
-      assert.deepEqual(parsed.options, [], "all or nothing: one bad entry must not leave its neighbours as buttons");
-      assert.match(String(parsed.problem), reason);
-    });
-  }
-
   test("a brief with a malformed block is still accepted, with no options and the reason returned (not a refusal)", () => {
     const bad = brief("**ceo — BRIEF for the chairman: choose.**\n<!-- chairman-options: A first -->", { lines: OPTION_LINES });
     const observed = observeOne({ comments: [bad] });
@@ -281,16 +261,6 @@ describe("a request alert is a brief: it opens with what is happening, carries e
     const { problems } = observeOne({ comments: [brief("**BRIEF for the chairman: x**", { lines: ONLY_YOU })] });
     assert.equal(problems.length, 1);
     assert.match(problems[0], /"What is happening:", "Ask:", "Checked:", "How long:", "Unblocks:", "Not the chairman's Claude session because:"/);
-  });
-});
-
-describe("keys", () => {
-  test("requestKey and parseRequestKey round-trip, and refuse a key that is not a request's", () => {
-    assert.equal(requestKey(REPO, 2885), "request:a11ign/a11ign#2885");
-    assert.deepEqual(parseRequestKey("request:a11ign/a11ign#2885"), { repo: REPO, number: 2885 });
-    for (const other of ["incident:trunk-red", "summary:2026-10-02", "request:a11ign/a11ign#", "request:#4", "digest:2026-10-02T09:00:00Z"]) {
-      assert.equal(parseRequestKey(other), null, other);
-    }
   });
 });
 

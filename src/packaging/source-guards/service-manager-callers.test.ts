@@ -32,7 +32,7 @@ const ROUTED = [
 const EXEMPT: Readonly<Record<string, string>> = {
   "src/messaging/host-readers.ts": "reads: `--user show`",
   "src/messaging/replies/reply-cli-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
-  "src/messaging/watch/watch-list-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
+  "src/messaging/watch/watch-list/real-readers.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
   "src/monitoring/load-program.ts": "reads: `show`",
   "src/ticket-mode/board-routes/host-route.ts": "reads: the state probes of `service-state.ts`, and `show` for `units-down`",
   "src/ticket-mode/host-memory/reading.ts": "reads: `show`",

@@ -5,7 +5,7 @@ import type { Readers } from "./placeholders.types.ts";
 import type { ProviderFactory } from "./providers/plugin.types.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import type { IncidentReaders } from "./sources/incidents.types.ts";
-import type { Github } from "./sources/readers.types.ts";
+import type { Github } from "./sources/readers/repository.types.ts";
 import type { SummaryReader } from "./sources/summary.types.ts";
 
 /** The reads the watch asks GitHub through: a GET of a REST path, and the reads the summary counts. */

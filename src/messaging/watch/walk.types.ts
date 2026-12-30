@@ -1,6 +1,6 @@
 import type { LedgerHandle } from "../ledger/ledger.types.ts";
 import type { Readers } from "../placeholders.types.ts";
-import type { Walk } from "../sources/requests.types.ts";
+import type { Walk } from "../sources/requests/steps.types.ts";
 
 /** `position` is the step awaiting Done (1-based; one past the last once every step is confirmed). `shown` is by message ref. */
 export type Progress = { position: number; shown: Map<string, { step: number; text: string; request: string }>; shownSteps: Set<number> };

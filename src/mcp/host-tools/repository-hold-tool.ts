@@ -6,8 +6,8 @@
  * this tool is the person's way to clear either by hand, as the card has no button for it. The board's route refuses a hold that would only be set again, a transfer while the clone's origin still names the moved repository, in its own
  * words, and the tool answers that refusal unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).
  */
-import { actionTool, CHANGES } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, textArgument } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";

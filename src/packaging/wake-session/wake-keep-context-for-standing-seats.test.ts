@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { clearThenPrompt, promptOrQueue, promptWithContext, queueOrLose } from "../../sessions/prompt-session-program.ts";
+import { promptOrQueue } from "../../prompt-session/deliver-or-queue.ts";
+import { queueOrLose } from "../../prompt-session/queue-order.ts";
+import { clearThenPrompt, promptWithContext } from "../../prompt-session/terminal-prompt.ts";
 import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { prepareContext } from "../../ticket-mode/seat-prompt/context-reset.ts";

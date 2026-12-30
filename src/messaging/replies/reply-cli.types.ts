@@ -1,4 +1,5 @@
 import type { MessagingOn } from "../config.ts";
+import type { isSpokenProvider } from "../providers/plugin.ts";
 import type { MessagingProvider } from "../providers/provider-contract.types.ts";
 import type { Prepared, PrepareOptions, SendOutcome } from "./reply.types.ts";
 import type { run } from "./reply-cli-fixture.ts";
@@ -62,3 +63,11 @@ export type CliRun = Awaited<ReturnType<typeof run>>;
 
 /** Which of the host files a test writes into the project: the fleet-watch files, and the tick completion record. */
 export type HostFileOptions = { files?: boolean; gate?: boolean; };
+
+/** What the command runs on: the host it is in, the clock, the providers and readers, and the two streams. */
+export type CommandDependencies = {
+  root: string; env: Record<string, string | undefined>; home: string; now: () => number; fetch: typeof fetch;
+  providers: Record<string, ProviderFactory>; isSpoken: typeof isSpokenProvider; readStdin: () => Promise<string>;
+  wakeLedgerPath: (input: HostPathInput) => Promise<string>; gh: (argv: readonly string[]) => Promise<string>; systemctl: CommandRunner;
+  out: LineWriter; err: LineWriter;
+};

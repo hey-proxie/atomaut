@@ -1,5 +1,5 @@
 import type { Ticket } from "../plugins/contracts/tracker-records.types.ts";
-import type { Label } from "../review/review-eval.types.ts";
+import type { Label } from "../review/review-eval/reply-verdict.types.ts";
 import type { StoreOptions } from "../run-eval/asked-run.types.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
 import type { TicketResult } from "../run-eval/score-table.types.ts";

@@ -8,9 +8,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import {
-  DIRECT_RECORD_FILE, directRecordPath, EXIT, PROMPT_REFUSED_PREFIX, promptOrQueue as settlingPromptOrQueue, recordDirectDelivery, STANCE,
-} from "../../sessions/prompt-session-program.ts";
+import { promptOrQueue as settlingPromptOrQueue } from "../../prompt-session/deliver-or-queue.ts";
+import { EXIT } from "../../prompt-session/exit-codes.ts";
+import { DIRECT_RECORD_FILE, directRecordPath, recordDirectDelivery } from "../../prompt-session/order-records.ts";
+import { STANCE } from "../../prompt-session/stance-declaration.ts";
+import { PROMPT_REFUSED_PREFIX } from "../../prompt-session/terminal-prompt.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { HANDOFF_QUEUE_FILE, handoffQueuePath, readHandoffs } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { QuietRun, RunBody } from "../index.types.ts";

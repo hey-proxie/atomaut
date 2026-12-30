@@ -8,6 +8,8 @@ export const DEFAULT_WINDOW_MS = 3_600_000;
 export const DEFAULT_LINES = 100;
 export const MAX_LINES = 500;
 export const FIELD_CHARS = 1000;
+/** A row whose texts hold more together is hidden unread, and no more is judged in one turn of the thread. */
+export const JUDGED_CHARS = 65_536;
 export const MAX_SERIES = 50;
 export const MAX_POINTS = 200;
 export const MAX_EXPRESSION_CHARS = 2000;

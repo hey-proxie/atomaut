@@ -1,4 +1,4 @@
-import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.ts";
+import type { ListenOptions } from "../../../src/messaging/providers/provider-contract.types.ts";
 import type { FrontAnswer } from "../front.types.ts";
 import type { IntentMatcher } from "../intent.types.ts";
 import type { Lane } from "../queue/lane.ts";

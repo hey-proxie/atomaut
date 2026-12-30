@@ -9,8 +9,9 @@ import { after, describe, test } from "node:test";
 
 import { createMessenger } from "../../src/messaging/core.ts";
 import { createLedger } from "../../src/messaging/ledger/ledger.ts";
-import { AUDIENCE, runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
+import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import type { MessagingProvider } from "../../src/messaging/providers/provider-contract.types.ts";
+import { AUDIENCE } from "../../src/messaging/providers/provider-contract/audience.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import type { RecordedRequest, TelegramWireOptions, TextMessage } from "./audience.types.ts";
 import type { FakeFetchInit } from "./index.types.ts";

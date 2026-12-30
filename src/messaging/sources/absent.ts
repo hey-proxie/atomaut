@@ -4,7 +4,7 @@
  */
 import { refusalStatus } from "../../lib/text/gh-status.ts";
 import type { ProjectFileRead, WorkflowLocation, WorkflowRunsRead } from "./absent.types.ts";
-import type { Repository } from "./readers.types.ts";
+import type { Repository } from "./readers/repository.types.ts";
 import { NotApplicable } from "./stall.ts";
 
 /**

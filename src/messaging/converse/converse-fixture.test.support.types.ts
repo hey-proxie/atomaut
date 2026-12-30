@@ -1,4 +1,9 @@
-import type * as promptSessionProgramModule from "../../sessions/prompt-session-program.ts";
+import type * as deliverOrQueueModule from "../../prompt-session/deliver-or-queue.ts";
+import type * as exitCodesModule from "../../prompt-session/exit-codes.ts";
+import type * as depthModule from "../../prompt-session/queue-depth-refusals.ts";
+import type * as queueOrderModule from "../../prompt-session/queue-order.ts";
+import type * as identityModule from "../../prompt-session/sender-identity.ts";
+import type * as stanceModule from "../../prompt-session/stance-declaration.ts";
 import type * as handoffQueueModule from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { createConverse } from "../converse.ts";
 import type { QueuePort } from "../converse.types.ts";
@@ -23,7 +28,7 @@ export type Rig = ReturnType<typeof harness>;
 export type PromptOrder = Parameters<QueuePort["promptOrQueue"]>[0];
 
 /** The order `queueOrLose` takes. */
-export type QueueOrder = Parameters<typeof promptSessionProgramModule.queueOrLose>[0];
+export type QueueOrder = Parameters<typeof queueOrderModule.queueOrLose>[0];
 
 /** The converse module as the tests hold it: created by `createConverse`. */
 export type Converse = ReturnType<typeof createConverse>;
@@ -31,8 +36,8 @@ export type Converse = ReturnType<typeof createConverse>;
 /** The accepted update the inbound core hands to the converse module. */
 export type Accepted = Extract<Handled, { action: "forward" }>["accepted"];
 
-/** The real queue's two modules, as the tests load them. */
-export type RealModules = { session: typeof promptSessionProgramModule; wake: typeof handoffQueueModule; };
+/** The real queue's modules, as the tests load them. */
+export type RealModules = { session: typeof identityModule & typeof stanceModule & typeof depthModule & typeof deliverOrQueueModule & typeof queueOrderModule & typeof exitCodesModule; wake: typeof handoffQueueModule; };
 
 /** The outcome of loading the real queue: its modules, or the reason it would not load here. */
 export type RealLoad = { port: RealModules; } | { reason: string; };

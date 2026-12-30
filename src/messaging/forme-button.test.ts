@@ -12,8 +12,9 @@ import type { RecordingProvider, RowOptions, SentToChat, WatchedRun } from "./fo
 import { actionData, createInbound } from "./inbound.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { FORME_STEP } from "./session-queue-program.ts";
-import { NEEDS_CHAIRMAN, parseChairmanAct } from "./sources/requests.ts";
+import { NEEDS_CHAIRMAN } from "./sources/requests.ts";
 import type { RequestRow } from "./sources/requests.types.ts";
+import { parseChairmanAct } from "./sources/requests/chairman-act.ts";
 import { runWatch } from "./watch-program.ts";
 
 const REPO = "a11ign/a11ign";

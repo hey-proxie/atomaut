@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 
-import { linesOf, secretPatterns, UNIT_FIELDS, unitOf } from "./journal.ts";
+import { isSecretMatch, linesOf, secretPatterns, UNIT_FIELDS, unitOf } from "./journal.ts";
 import type { SecretPattern } from "./journal.types.ts";
 
 /** The count of one scan. */
@@ -25,7 +25,7 @@ export class SecretScan {
     const entry = JSON.parse(json) as Record<string, unknown>;
     const message = messageOf(entry.MESSAGE);
     this.lines += 1;
-    const names = this.patterns.filter(([, regex]) => regex.test(message)).map(([name]) => name);
+    const names = this.patterns.filter(([, regex]) => isSecretMatch(regex, message)).map(([name]) => name);
     if (names.length === 0) return;
     this.matched += 1;
     for (const name of names) this.count(`${unitOf(entry)}  ${name}`);
