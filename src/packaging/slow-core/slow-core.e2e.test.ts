@@ -72,7 +72,7 @@ test("a steady file is green, and so is a listed one whose count depends on when
 
 test("a run that is not over at its deadline is ended and says nothing of its files", async () => {
   const root = checkoutWith({ "src/steady.e2e.test.ts": STEADY });
-  assert.equal(await runFiles({ root, mode: "normal", files: ["src/steady.e2e.test.ts"], core: 0, deadline: Date.now() }), null);
+  assert.equal(await runFiles({ root, mode: "normal", files: ["src/steady.e2e.test.ts"], core: 0, deadline: Date.now() }), "ended at the deadline");
 });
 
 test("the files of a change are chosen from git, and a change to no module chooses none", () => {

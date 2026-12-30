@@ -215,13 +215,17 @@ async function namedBy(source: TicketSource, line: string): Promise<Named> {
 /** The key of an open ticket of `source` that names `line` as a whole, none when none does, or unknown (said) when the tracker cannot be searched: nothing is filed then, and the next sweep asks again. */
 async function searchFor(source: Offering<TicketSource, "search">, line: string): Promise<Named> {
   try {
-    const found = await source.search(line);
-    const ticket = found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line));
-    return ticket === undefined ? "none" : { key: ticket.key };
+    return ticketNaming(line, await source.search(line));
   } catch (error) {
     log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(error)}`);
     return "unknown";
   }
+}
+
+/** The key of the ticket among `found` that names `line` as a whole, or none. PURE. */
+function ticketNaming(line: string, found: Awaited<ReturnType<Offering<TicketSource, "search">["search"]>>): Named {
+  const naming = found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line));
+  return naming === undefined ? "none" : { key: naming.key };
 }
 
 /** Whether `text` names `line` as a whole, not as the start or end of a longer run of the characters a key or an address is made of. PURE. */
