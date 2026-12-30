@@ -22,6 +22,10 @@ import { WHOLE_CHECK_RULE } from "./whole-check-rule.ts";
  * The two prompts the reviewer is sent: {@link reviewWords} for a first review and a reprompt, {@link rereviewWords} for a head already reviewed. Each part of their words is in `prompt/`, one module for each thing the reviewer is told.
  */
 
+/** What the reviewer is told of the memory its commands have (HEY-610): the board caps a review's scope, and a command that outgrows the cap is stopped while the review carries on. */
+export const MEMORY_RULE = "**Memory**: your commands are held to 6 GB plus the memory their `budget run` lease holds, with no swap. `Killed` or exit code 137 means that a command outgrew it, and you carry on: "
+  + "run it again alone, under `atomaut budget run` with a `--memory` that fits it, and do not read the stop as a fault of the pull request unless the change is what made it grow.";
+
 /**
  * The words that follow the gate's prompt in a first review and in a reprompt, or a re-review: what was left red, the ticket's decisions and the rule that they come first, then the contract, the word that names the ticket (A11-274) and the CI cost rule (A11-261).
  * @param brief the contract, decisions, closing word and step the brief gives
@@ -39,7 +43,7 @@ const afterGateWords = (brief: Pick<ReviewBrief, "doneWhen" | "decisions" | "pla
  */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions !== undefined && { decisions: brief.decisions }), ...(brief?.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief?.escalation !== undefined && { escalation: brief.escalation }), ...(brief?.step !== undefined && { step: brief.step }), ...(brief?.closing !== undefined && { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${WHOLE_CHECK_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions !== undefined && { decisions: brief.decisions }), ...(brief?.planDecisions !== undefined && { planDecisions: brief.planDecisions }), ...(brief?.escalation !== undefined && { escalation: brief.escalation }), ...(brief?.step !== undefined && { step: brief.step }), ...(brief?.closing !== undefined && { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${WHOLE_CHECK_RULE}\n\n${MEMORY_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /**
@@ -75,7 +79,7 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
     ...diffWordsOf(diff), ...checkoutNoteWords(checkoutNote), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
     afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
-    SEARCH_RULE, WHOLE_CHECK_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, TESTS_KEPT_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, SEND_BACK_RULE, POST_MERGE_RULE,
+    SEARCH_RULE, WHOLE_CHECK_RULE, MEMORY_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, TESTS_KEPT_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, SEND_BACK_RULE, POST_MERGE_RULE,
     askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }

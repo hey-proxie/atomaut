@@ -1,7 +1,10 @@
 /** HEY-610: how a command of `budget run` is started: one that cannot be, and that no signal finds this process deaf to it. */
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runInterruptibly } from "./interrupted-command.ts";
 import { UNWATCHED } from "./output-loss.ts";
 
@@ -43,4 +46,12 @@ test("the signals are listened for before the command starts, so none that follo
   assert.equal(await runInterruptibly(["true"], environment, { output: UNWATCHED }), 0);
   assert.equal(atStart, before + 1);
   assert.equal(process.listenerCount("SIGINT"), before);
+});
+
+test("HEY-610: the command starts with the score it is given, and this process then has its own again", { skip: !existsSync("/proc/self/oom_score_adj") && "no /proc" }, async () => {
+  const own = readFileSync("/proc/self/oom_score_adj", "utf8");
+  const seen = join(temporaryDirectory("score-"), "seen");
+  assert.equal(await runInterruptibly(["sh", "-c", `cat /proc/self/oom_score_adj > "${seen}"`], {}, { output: UNWATCHED, oomScore: 1000 }), 0);
+  assert.equal(readFileSync(seen, "utf8"), "1000\n");
+  assert.equal(readFileSync("/proc/self/oom_score_adj", "utf8"), own);
 });

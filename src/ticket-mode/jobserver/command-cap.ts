@@ -25,6 +25,9 @@ const MOST_HEADROOM = 4 * BYTES_PER_GB;
 /** A peak this near the cap reached it: the kernel refuses a charge that would pass the cap, so the peak can stand a little under it. */
 const REACHED = 0.95;
 
+/** The out-of-memory score of a command that has no scope of its own: above its pane (500) and the board (100), so that in a review at its cap the command is stopped and not the reviewer (HEY-610). */
+export const UNSCOPED_OOM_SCORE = 1000;
+
 const SETTLE_TRY_MS = 100;
 const SETTLE_TRIES = 20;
 /** A command killed for memory is waited for longer, 10 seconds: a scope that settles after its `budget run` has gone stays failed. */

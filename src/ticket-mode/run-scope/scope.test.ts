@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { liftCapsArguments, paneIdsOf, PROCESS_ENDED_FIRST, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
-import type { IsLoaded } from "./scope.types.ts";
+import type { IsLoaded, RunShell } from "./scope.types.ts";
 import { fakeHost, HERDR_CGROUP, inHerdr } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
@@ -148,4 +148,18 @@ test("HEY-465: a shell that ended before the scope was asked for is nothing to p
 
 test("HEY-465: a shell that cannot be read and was refused for another reason is not in a scope", async () => {
   assert.equal(await saidOfEndedShell("Failed to connect to bus"), "run scope not made (Failed to connect to bus); the run is not in a scope");
+});
+
+const REVIEW: RunShell = { unit: "agent-org-run-reviewer_3173", at: 9, shellPid: 10 };
+
+test("HEY-610: a reviewer's scope starts capped at 6 GB with no swap, and keeps its cap at the next pass; a ticket run's does neither", async () => {
+  const host = fakeHost({ 10: inHerdr() });
+  assert.equal(await scopeShell(host.seams, REVIEW), null);
+  const [started] = host.calls;
+  const property = (name: string) => started.slice(started.indexOf(name) + 1, started.indexOf(name) + 3);
+  assert.deepEqual([property("MemoryMax"), property("MemorySwapMax")], [["t", String(6 * 1024 ** 3)], ["t", "0"]]);
+  assert.equal(started[started.indexOf("fail") + 1], "8", "the count of its properties holds the two");
+  assert.equal(await scopeShell(host.seams, REVIEW), null);
+  assert.equal(host.calls.length, 1, "no cap is lifted");
+  assert.ok(!startScopeArguments(SCOPE, 10).includes("MemoryMax"));
 });

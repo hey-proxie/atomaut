@@ -11,8 +11,8 @@ export type Answered = BudgetAnswer & Readonly<{ note?: string; unleasedHolders?
 /** A command's scope: its unit name, whether it can be held to a memory cap, and the `systemd-run` arguments that keep the command's words. */
 export type Scope = Readonly<{ name: string; isCapped: boolean; verbatim: readonly string[] }>;
 
-/** A command to run under a share: what to ask for, the command, whether it is a run's, the scope it gets, if any, when it was read as one that runs one process, the words that name it (HEY-434), and whether the caller itself asked for an elastic lease (HEY-526). */
-export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null; oneProcess?: string; askedElastic?: true }>;
+/** A command to run under a share: what to ask for, the command, whether it is a run's, the scope it gets, if any, when it was read as one that runs one process, the words that name it (HEY-434), whether the caller itself asked for an elastic lease (HEY-526), and whether it is a review's (HEY-610). */
+export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null; oneProcess?: string; askedElastic?: true; isReview?: true }>;
 
 /** A callback that runs when a `systemctl` change of a scope's cap is made. */
 export type OnRaise = () => void;

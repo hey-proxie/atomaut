@@ -149,6 +149,7 @@ export class Jobserver {
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
     this.#figures = this.#couldHoldNow();
+    void this.#capReviews();
     await this.#options.onSample?.(this.#sample, this.#pressure);
     await this.#limit();
   }
@@ -166,6 +167,14 @@ export class Jobserver {
     const sample = this.#sample;
     if ("unavailable" in sample || this.#settledAt === null || this.#seams.now() < this.#settledAt) return;
     await this.#options.limits?.({ leases: this.#desk.leases(), waiting: this.#desk.waiting().filter(isHelpedByCores).length + this.#desk.calledRounds(), sample, now: this.#seams.now() });
+  }
+
+  /** Hand on what the reviews' memory caps are worked out from: nothing for a host that cannot be read. */
+  async #capReviews(): Promise<void> {
+    const sample = this.#sample;
+    if ("unavailable" in sample) return;
+    const isSettled = this.#settledAt !== null && this.#seams.now() >= this.#settledAt;
+    await this.#options.caps?.({ scopes: sample.scopes, leases: this.#desk.leases(), isSettled });
   }
 
   /** `sample` with what the watches over the looks know of it. */
@@ -225,9 +234,9 @@ export class Jobserver {
     return { now: this.#seams.now, starts: () => waitingStarts(this.#options.keys(), this.#peaks, this.#sample), isFilled: (unit) => isFilledUnit(this.#options.keys().queue, unit) };
   }
 
-  /** What the desk writes: its log lines, the peaks it learns and the stops it says. */
-  #deskWrites(): Pick<DeskSeams, "log" | "learn" | "stopped"> {
-    return { log: this.#options.log, learn: (keys, peak) => this.#keep(keys, peak), stopped: (unit, body) => this.#options.onStopped?.(unit, body) };
+  /** What the desk writes: its log lines, the peaks it learns, the stops it says, and the reviews' caps as a lease is given or ends. */
+  #deskWrites(): Pick<DeskSeams, "log" | "learn" | "stopped" | "changed"> {
+    return { changed: () => void this.#capReviews(), log: this.#options.log, learn: (keys, peak) => this.#keep(keys, peak), stopped: (unit, body) => this.#options.onStopped?.(unit, body) };
   }
 
   #newLearner(): Learner {

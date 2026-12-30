@@ -27,10 +27,10 @@ export function liveDependencies(environment: NodeJS.ProcessEnv = process.env, o
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(environment, () => hostSettingsOf(environment).stateDir),
     canScope, leaseWait: () => namedLeaseWait(environment), suiteWait: (reason, reasonNow) => recordedSuiteWait(environment, reason, reasonNow), unleasedHolders: () => unleasedHoldersIn(slotDirectory(environment), Date.now()),
-    cgroup: ownCgroup, sliceMemoryEvents,
+    cgroup: ownCgroup, ownCgroupFile, sliceMemoryEvents,
     ...liveCheckoutReads,
     systemctl: userManager,
-    run: (argv, commandEnvironment, stopRest) => runInterruptibly(argv, commandEnvironment, { output, stopRest }),
+    run: (argv, commandEnvironment, how) => runInterruptibly(argv, commandEnvironment, { output, ...how }),
   };
 }
 
@@ -90,6 +90,12 @@ const canScope = (properties: readonly string[]): Promise<boolean> => new Promis
 function ownCgroup(): string | null {
   const read = attempt(() => readFileSync("/proc/self/cgroup", "utf8"));
   return read.ok ? (/^0::(.*)$/m.exec(read.value)?.[1] ?? null) : null;
+}
+
+/** The text of `file` of this process's own cgroup, or null. */
+function ownCgroupFile(file: string): string | null {
+  const read = attempt(() => readFileSync(`/sys/fs/cgroup${ownCgroup()}/${file}`, "utf8"));
+  return read.ok ? read.value : null;
 }
 
 /** The `memory.events` of the slice this process is in, which a scope made with `--slice-inherit` counts into, or null. */

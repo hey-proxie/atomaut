@@ -40,8 +40,10 @@ export type CommandDependencies = ShareSeams & UnitControl & CheckoutReads & Rea
   unleasedHolders?: () => readonly UnleasedHolder[];
   /** The text of the `memory.events` of the slice this process is in, or null when it cannot be read; left out, it cannot. */
   sliceMemoryEvents?: () => string | null;
-  /** Run `argv` with `env`, and answer how it ended. An interrupt ends all it started, and then `stopRest`. */
-  run: (argv: readonly string[], environment: NodeJS.ProcessEnv, stopRest?: () => Promise<unknown>) => Promise<number>;
+  /** The text of `file` of the cgroup this process is in, or null when it cannot be read; left out, it cannot (HEY-610). */
+  ownCgroupFile?: (file: string) => string | null;
+  /** Run `argv` with `env`, and answer how it ended. An interrupt ends all it started, and then `stopRest`. The command starts with the out-of-memory score `oomScore`, when one is given. */
+  run: (argv: readonly string[], environment: NodeJS.ProcessEnv, how?: RunHow) => Promise<number>;
   pid: number;
   now: () => number;
 }>;
@@ -154,3 +156,6 @@ export type LeaseAsk<T> = () => Promise<T>;
 
 /** Says that a recorded wait is over. */
 export type EndWait = () => void;
+
+/** How a command is run, beside its words and environment. */
+export type RunHow = Readonly<{ stopRest?: () => Promise<unknown>; oomScore?: number }>;

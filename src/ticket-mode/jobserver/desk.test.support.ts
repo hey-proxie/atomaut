@@ -31,7 +31,7 @@ function deskOn(world: World): Desk {
 }
 
 /** What the desk of `world` learns, and the stops it says. */
-const writesOf = (world: World): Pick<DeskSeams, "learn" | "stopped"> => ({
+const writesOf = (world: World): Pick<DeskSeams, "learn" | "stopped" | "changed"> => ({
   learn: (keys, peak) => {
     let { peaks } = world;
     for (const key of keys) peaks = withPeak(peaks, key, peak);
@@ -40,10 +40,11 @@ const writesOf = (world: World): Pick<DeskSeams, "learn" | "stopped"> => ({
   stopped: (unit, body) => {
     world.stopped.push([unit, body]);
   },
+  changed: () => world.changed?.(),
 });
 
 /** What the desk of `world` reads of the host, its runs, its processes and its clock. */
-function readsOf(world: World): Omit<DeskSeams, "newId" | "log" | "learn" | "stopped"> {
+function readsOf(world: World): Omit<DeskSeams, "newId" | "log" | "learn" | "stopped" | "changed"> {
   return {
     look: () => ({ sample: world.sample, state: world.state, runs: world.runs }),
     peaks: () => world.peaks,

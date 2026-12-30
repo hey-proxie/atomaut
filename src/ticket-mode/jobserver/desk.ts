@@ -373,7 +373,7 @@ export class Desk {
   /** Put `lease` on the ledger. */
   #add(lease: Lease): void {
     this.#ledger = [...this.#ledger, lease.givesBack === true ? { ...lease, stepAt: this.#seams.now() } : lease];
-    this.#beats.set(lease.id, this.#seams.now());
+    this.#beats.set(lease.id, this.#seams.now()); this.#seams.changed?.();
   }
 
   /** Put `lease` in the place of the one of its id. */
@@ -467,7 +467,7 @@ export class Desk {
   #takeBack(isGone: LeaseTest): boolean {
     const released = this.#ledger.filter(isGone);
     if (released.length === 0) return false;
-    this.#ledger = this.#ledger.filter((lease) => !released.includes(lease));
+    this.#ledger = this.#ledger.filter((lease) => !released.includes(lease)); this.#seams.changed?.();
     for (const { id } of released) this.#forget(id);
     return true;
   }

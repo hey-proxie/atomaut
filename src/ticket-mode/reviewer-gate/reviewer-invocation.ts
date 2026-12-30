@@ -42,7 +42,12 @@ export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
  * @param options.tmpBase the base of the reviewer's private `TMPDIR`, when the board gives it one
  */
 export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, options: PaneEnvironmentOptions): Record<string, string> =>
-  ({ ...testRunsIn(options.tmpBase, session), ...(trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd)) });
+  ({ ...testRunsIn(options.tmpBase, session), ...REVIEW_HEAP, ...(trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd)) });
+
+/**
+ * The heap of the Node programs a review runs: under the memory cap of its scope (HEY-610) Node 24 lowers its default from 4.2 GB to about 2.2 GB, and `tsc --noEmit` then aborts. It is what `lint:types` asks for.
+ */
+const REVIEW_HEAP = { NODE_OPTIONS: "--max-old-space-size=5120" };
 
 /**
  * Where a test run of the reviewer makes its own directories: in the reviewer's private `TMPDIR`. The run's own default is beside that directory, under `~/.cache`, which the reviewer's sandbox does not let it write,

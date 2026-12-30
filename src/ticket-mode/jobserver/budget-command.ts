@@ -8,6 +8,8 @@
  * `run` inside a `run` is REFUSED at once (HEY-223): each level is a live process waiting on its child, so a child that re-launches itself under `run` grew a chain without bound (537 levels, 1,078 processes, the host
  * unreachable). The child is told it is inside a run by `ATOMAUT_BUDGET_RUN=<pid>:<name>`.
  *
+ * IN A REVIEW, whose sandbox can start no scope, the command is held by the review's own cap (HEY-610, `review-cap/`): it starts with the highest out-of-memory score, and one that is stopped for memory is told so.
+ *
  * A FIXED COMMAND'S SCOPE STARTS WITH A CPU QUOTA OF ONE CORE A JOB (HEY-477), so a program that sizes itself from the machine sees its share; the board sets it again at each look (`cpu-limits/`). An elastic
  * command starts without one, so that a pool sized at its start can still grow. THE SCOPE OF A CHECK ALSO GETS A LOW CPU WEIGHT (HEY-501, `yielding.ts`), so it yields a busy core to a reading or a measurement.
  */
@@ -19,6 +21,8 @@ import { isNamedFilesRun } from "../../suite-slots/named-files.ts";
 import { reasonOfWait } from "../../suite-slots/suite-slot-wait-report.ts";
 import { unleasedHolderWords } from "../../suite-slots/unleased-holders.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
+import { cappedCommandOf, reviewCapOf, uncappedInReviewWords } from "../review-cap/capped-command.ts";
+import { REVIEWER_UNIT } from "../run-scope/cut-off-sandboxes.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { CORES_ENV, JOBS_ENV, MEMORY_ENV, ownArguments, requestOf, RUN_ENV, RUN_NAMESPACE_ENV, SHARE_ENV } from "./budget-arguments.ts";
@@ -28,7 +32,7 @@ import { LOCAL_LEASE, NOT_ANSWERING, onConnection, shareOf } from "./budget-shar
 import type { Refused } from "./budget-share.types.ts";
 import { isUnderRun, shareVerb } from "./budget-share-verb.ts";
 import { givingBackWords } from "./called-back.ts";
-import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, verbatimArguments } from "./command-cap.ts";
+import { capArguments, capOf, isOomKilled, oomCountOf, stoppedWords, uncappedOomWords, uncappedWords, UNSCOPED_OOM_SCORE, verbatimArguments } from "./command-cap.ts";
 import { commandKeyOf } from "./command-key.ts";
 import { holderWords, smallWords } from "./elastic.ts";
 import { heldBackWords } from "./held-back.ts";
@@ -245,7 +249,8 @@ async function sharedOf(dependencies: CommandDependencies, request: BudgetReques
   const scope = await scopeFor(dependencies, unit);
   const sized = await asked(dependencies, asSized(request, oneProcess, dependencies.cwd()), { name, scope });
   const ask = isLearningCores(request, oneProcess) ? { ...sized, learnCores: true } : sized;
-  return { ask, command, inRun: unit !== null, scope, ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
+  const isReview = unit?.startsWith(REVIEWER_UNIT) === true;
+  return { ask, command, inRun: unit !== null, scope, ...(isReview && { isReview: true as const }), ...(oneProcess !== null && { oneProcess }), ...(elastic && { askedElastic: true as const }) };
 }
 
 /** What is asked for `sized`, over `dependencies`, under `name`: wide when it has a `scope` and may start so (HEY-528), or is a suite's, which lends what it holds above its least with a scope or without (HEY-552); with what its command is. */
@@ -357,9 +362,10 @@ async function suiteShare(dependencies: CommandDependencies, asked: Ask): Promis
   }
 }
 
-/** Say on the stderr of `dependencies` why the command of `ask` is held to no memory, when it is `inRun` and its `scope` cannot hold it. */
-function sayUncapped(dependencies: CommandDependencies, { ask, inRun, scope }: Shared): void {
-  if (inRun && scope === null) dependencies.err(`budget: ${ask.name} gets no scope here, so it runs without a memory cap`);
+/** Say on the stderr of `dependencies` what holds the command of `shared` to memory, when it is in a run and has no scope that does. */
+function sayUncapped(dependencies: CommandDependencies, shared: Shared): void {
+  const { ask, inRun, scope } = shared;
+  if (inRun && scope === null) dependencies.err(`budget: ${ask.name} gets no scope here, so ${reviewCapOf(dependencies, shared) === null ? "it runs without a memory cap" : "this review's memory cap holds it"}`);
   if (scope?.isCapped === false) dependencies.err(`budget: ${ask.name} gets no memory cap here: systemd-run refuses one`);
 }
 
@@ -374,21 +380,34 @@ async function underShare(dependencies: CommandDependencies, share: Share, share
 
 /** Run the `command` over `dependencies` with the environment of `share`, in its `scope` when it has one, held to the share's memory, and say why it was killed when it was; `shared` is what was asked. */
 async function runHeld(dependencies: CommandDependencies, share: Share, shared: Shared): Promise<number> {
-  const { ask, command, scope } = shared;
-  const environment = environmentUnder(dependencies, share, shared);
-  const cap = scope?.isCapped === true ? capArguments(share.isLimitBooked === true ? share.memoryBytes : capOf(share.memoryBytes)) : [];
-  const argv = scope === null ? command : scoped(scope, [...cap, ...quotaArguments(ask, share.workers ?? share.jobs), ...weightArguments(shared)], command);
+  const review = cappedCommandOf(dependencies, shared);
   const oomBefore = sliceOomCount(dependencies);
-  const ended = await dependencies.run(argv, environment, stopOf(dependencies, scope));
-  const code = (await isTerminatedForMemory(dependencies, scope, ended)) ? KILLED_EXIT : ended;
+  const ended = await runCommand(dependencies, share, shared);
+  const stoppedInReview = review?.stopWords(shared.ask.name, share, ended) ?? null;
+  if (stoppedInReview !== null) return stoppedFor(dependencies, stoppedInReview);
+  const code = (await isTerminatedForMemory(dependencies, shared.scope, ended)) ? KILLED_EXIT : ended;
   if (code === KILLED_EXIT) dependencies.err(await killedWords(dependencies, share, { ...shared, oomBefore, isTerminated: code !== ended }));
   return code;
 }
 
-/** What kills, over `dependencies`, what an interrupt left in `scope`: one that is gone, or a manager that refuses, leaves nothing more to do. */
-function stopOf(dependencies: CommandDependencies, scope: Scope | null): StopRest | undefined {
-  return scope === null ? undefined : () => attemptAsync(() => dependencies.systemctl(["kill", "--signal=SIGKILL", scope.name]));
+/** Say over `dependencies` the `line` of a command that was stopped for memory, and answer its exit code. */
+function stoppedFor(dependencies: CommandDependencies, line: string): number {
+  dependencies.err(line);
+  return KILLED_EXIT;
 }
+
+/** Start over `dependencies` the command of `shared`, in its `scope` when it has one, with what `share` holds; one of a run with no scope is the first the kernel stops for memory. Answers how it ended. */
+function runCommand(dependencies: CommandDependencies, share: Share, shared: Shared): Promise<number> {
+  const { ask, command, inRun, scope } = shared;
+  const environment = environmentUnder(dependencies, share, shared);
+  if (scope === null) return dependencies.run(command, environment, inRun ? { oomScore: UNSCOPED_OOM_SCORE } : {});
+  const cap = scope.isCapped ? capArguments(share.isLimitBooked === true ? share.memoryBytes : capOf(share.memoryBytes)) : [];
+  const argv = scoped(scope, [...cap, ...quotaArguments(ask, share.workers ?? share.jobs), ...weightArguments(shared)], command);
+  return dependencies.run(argv, environment, { stopRest: stopOf(dependencies, scope) });
+}
+
+/** What kills, over `dependencies`, what an interrupt left in `scope`: one that is gone, or a manager that refuses, leaves nothing more to do. */
+const stopOf = (dependencies: CommandDependencies, scope: Scope): StopRest => () => attemptAsync(() => dependencies.systemctl(["kill", "--signal=SIGKILL", scope.name]));
 
 /** Whether the command that `ended` in `scope` was ended by the SIGTERM of a stop for memory, read over `dependencies`. */
 async function isTerminatedForMemory(dependencies: CommandDependencies, scope: Scope | null, ended: number): Promise<boolean> {
@@ -398,9 +417,10 @@ async function isTerminatedForMemory(dependencies: CommandDependencies, scope: S
 /** The `oom` count of the parent slice as `sliceMemoryEvents` reads it now, or null. */
 const sliceOomCount = ({ sliceMemoryEvents }: CommandDependencies): number | null => oomCountOf(sliceMemoryEvents?.() ?? null);
 
-/** Why the command of `ask` under `share`, which ended killed, was stopped, read from its `scope` over `dependencies`; `oomBefore` is its slice's `oom` count from before it started, and `isTerminated` says SIGTERM ended it after a memory kill. */
-async function killedWords(dependencies: CommandDependencies, share: Share, { ask, scope, oomBefore, isTerminated }: Killed): Promise<string> {
-  if (scope === null) return uncappedWords(ask.name);
+/** Why the command of `killed`, its `ask`, under `share`, which ended killed, was stopped, read from its `scope` over `dependencies`; `oomBefore` is its slice's `oom` count from before it started, and `isTerminated` says SIGTERM ended it after a memory kill. */
+async function killedWords(dependencies: CommandDependencies, share: Share, killed: Killed): Promise<string> {
+  const { ask, scope, oomBefore, isTerminated } = killed;
+  if (scope === null) return reviewCapOf(dependencies, killed) === null ? uncappedWords(ask.name) : uncappedInReviewWords(ask.name);
   if (!scope.isCapped) return isTerminated ? uncappedOomWords(dependencies, scope.name, ask.name) : uncappedWords(ask.name);
   const oomAfter = sliceOomCount(dependencies);
   const rise = oomBefore === null || oomAfter === null ? {} : { oomRise: oomAfter - oomBefore };
