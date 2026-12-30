@@ -28,7 +28,8 @@ import { drainedNow, instanceNow, isPersistentNow } from "./row-claim/claim-inst
 import { moveProjectStatus } from "./row-claim/claim-project-status.ts";
 import { claimStatus } from "./row-claim/claim-record-reading.ts";
 import { recordClaimRefusal } from "./row-claim/claim-refusal-and-check-logs.ts";
-import { declineRow, fetchLabels, withLandedWrites } from "./row-claim/claim-release-and-decline.ts";
+import { declineRow, withLandedWrites } from "./row-claim/claim-release-and-decline.ts";
+import { fetchLabels } from "./row-claim/claim-release-and-decline/row-read.ts";
 import { claimGh, CODE_HOST_COMMAND, defaultExec, defaultRun, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
 import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 import { runStatus } from "./row-claim/claim-status-report.ts";
@@ -47,7 +48,10 @@ export { claimNames, trackerClaimRefusal } from "./row-claim/claim-instance-stat
 export { moveProjectStatus, NO_BOARD_DECLARED } from "./row-claim/claim-project-status.ts";
 export { claimRecordFrom, claimStatus, fetchClaimComments } from "./row-claim/claim-record-reading.ts";
 export { CLAIM_REFUSAL_TEXTS, latestCheckFor, recordCheck, recordClaimRefusal, recordConflict } from "./row-claim/claim-refusal-and-check-logs.ts";
-export { claimRecordComment, declineRow, ensureLabelsExist, fetchLabels, recordPredecessorGone } from "./row-claim/claim-release-and-decline.ts";
+export { declineRow, recordPredecessorGone } from "./row-claim/claim-release-and-decline.ts";
+export { ensureLabelsExist } from "./row-claim/claim-release-and-decline/label-creation.ts";
+export { claimRecordComment } from "./row-claim/claim-release-and-decline/release-record.ts";
+export { fetchLabels } from "./row-claim/claim-release-and-decline/row-read.ts";
 export { CLAIM_CALL_MS, claimGh, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
 export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 export { b4Lines, reportB4 } from "./row-claim/claim-status-report/b4-report.ts";

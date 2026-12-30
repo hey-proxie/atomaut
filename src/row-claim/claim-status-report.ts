@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { claimedObjects, claimStatus, fetchClaimComments } from "./claim-record-reading.ts";
 import { recordCheckSafely, recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
 import type { CheckReachability } from "./claim-refusal-and-check-logs.types.ts";
-import { fetchLabels } from "./claim-release-and-decline.ts";
+import { fetchLabels } from "./claim-release-and-decline/row-read.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import type { SpawnFailure, StatusFacts, StatusRecord, TrackerStatusInputs, UnclaimedRow } from "./claim-status-report.types.ts";

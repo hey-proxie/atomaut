@@ -3,7 +3,7 @@
  */
 
 import { homeProjectDeclaration,PROJECT_DECLARATION_PATH } from "../../project/project-config.ts";
-import { trackerSpelling } from "../claim-release-and-decline.ts";
+import { trackerSpelling } from "../claim-release-and-decline/row-read.ts";
 import type { TrackerDeclaration } from "../index.types.ts";
 import type { TrackerLookup } from "./tracker-lookup.types.ts";
 
