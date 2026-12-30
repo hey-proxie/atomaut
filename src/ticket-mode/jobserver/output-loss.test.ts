@@ -43,3 +43,15 @@ test("what takes over is done in place of abandoning, and at once when the outpu
   late.output.whenLost(() => void late.done.push("ended"));
   assert.deepEqual(late.done, ["abandoned", "ended"]);
 });
+
+test("a look that finds no reader left abandons the run, once, and a look that finds one does nothing", (context) => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  let isGone = false;
+  const done: string[] = [];
+  watchOutput({ streams: [], isReaderGone: () => isGone, abandon: () => void done.push("abandoned") });
+  context.mock.timers.tick(500);
+  assert.deepEqual(done, []);
+  isGone = true;
+  context.mock.timers.tick(5000);
+  assert.deepEqual(done, ["abandoned"]);
+});

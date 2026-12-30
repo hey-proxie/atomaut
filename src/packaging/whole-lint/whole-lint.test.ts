@@ -13,10 +13,11 @@ import type { LintRun } from "../../../scripts/lint-cache.types.ts";
 import { main as lint } from "../../../scripts/lint-program.ts";
 import { main as lintTypes } from "../../../scripts/lint-types-program.ts";
 import type { TypedLintCommand } from "../../../scripts/typed-lint.types.ts";
-import { BOOKINGS, lintScope } from "../../../scripts/whole-lint.ts";
+import { BOOKINGS, isOneProcess, lintScope } from "../../../scripts/whole-lint.ts";
 import type { LintFacts, WholeLint } from "../../../scripts/whole-lint.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Granted } from "../../suite-slots/leased-start.types.ts";
+import { runUnitIn } from "../../suite-slots/run-of-process.ts";
 import { parseSize } from "../../ticket-mode/jobserver/budget-arguments.ts";
 import { jobserverSocket } from "../../ticket-mode/jobserver/socket.ts";
 import type { Case, Manifest, Seen } from "./whole-lint.test.types.ts";
@@ -134,6 +135,16 @@ test("off a run, with no board, a lint keeps its own choice of workers, and an e
   const untyped = await ranWithNoBoard("lint", {});
   const typed = await ranWithNoBoard("lint:types", { extra: { ATOMAUT_RUN_UNIT: "" }, cgroup: reviewer });
   assert.deepEqual([concurrencyOf(untyped), concurrencyOf(typed)], ["auto", "2"]);
+});
+
+test("with no board and no run named, a lint takes its cgroup's word for being in no run", async () => {
+  const none = "0::/user.slice/session-1.scope\n";
+  assert.deepEqual([concurrencyOf(await ranWithNoBoard("lint", { cgroup: none })), concurrencyOf(await ranWithNoBoard("lint:types", { cgroup: none }))], ["auto", "2"]);
+});
+
+test("a lint asks its own cgroup when it is given none to ask", { skip: process.platform === "linux" ? false : "there are cgroups on Linux only" }, () => {
+  const own = readFileSync("/proc/self/cgroup", "utf8");
+  assert.equal(isOneProcess({}, null), runUnitIn(own) !== null);
 });
 
 test("a typed lint in one process names its heap before the caller's NODE_OPTIONS, which wins", async () => {

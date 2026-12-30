@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { environment, freshIn, killAll, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
+import { environment, freshIn, killAll, pause, until } from "../../packaging/slot-ceiling/slot-ceiling.test.support.ts";
 import { startUnderBudget } from "../../suite-slots/leased-start.ts";
 import { closedAfter, madeUpDesk, socketStateDirectory } from "./desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
@@ -32,6 +32,9 @@ sh -c 'trap "" INT TERM HUP; echo $$ > "$0/stubborn"; for turn in $(seq 120); do
 echo started > "$1/started"
 wait
 `;
+
+/** Long enough for the output's readers to be looked for twice. */
+const LOOKS_MS = 1200;
 
 const scratch = temporaryDirectoryForFile("interrupted-");
 const fresh = freshIn(scratch);
@@ -154,6 +157,8 @@ test("a `budget run` that runs ends all its command started when its pipe has no
   const made = await host();
   const { exit, cut } = runPiped(made);
   const pids = await startedBy(made);
+  await pause(LOOKS_MS);
+  assert.deepEqual(pids.filter(isRunning), pids, "a pipe with a reader is not lost");
   cut();
   assert.equal(await exit, 130);
   await assertNothingLeft(made, pids);
@@ -186,4 +191,38 @@ test("a command that had to be killed after an interrupt answers as the interrup
   child.kill("SIGINT");
   assert.equal(await exit, 130);
   assert.doesNotMatch(said, /was killed/);
+});
+
+/** A command that, interrupted, takes a second to clean up and then ends with status 3. */
+const CLEANS_UP = 'trap \'sleep 1; echo cleaned > "$1/cleaned"; exit 3\' INT\necho started > "$1/started"\nfor turn in $(seq 120); do sleep 1 & wait; done\n';
+/** A command that ends at once, with status 3, when interrupted. */
+const ENDS_AT_ONCE = 'trap \'exit 3\' INT\necho started > "$1/started"\nfor turn in $(seq 120); do sleep 1 & wait; done\n';
+
+const untilStarted = (made: MadeHost): Promise<void> => until("the command to start", () => readText(join(made.directory, "started")) !== "");
+
+test("what is interrupted has its time to clean up", SKIP, async () => {
+  const made = await host(CLEANS_UP);
+  const { child, exit } = run(made, "ignore");
+  await untilStarted(made);
+  child.kill("SIGINT");
+  assert.equal(await exit, 3);
+  assert.equal(readText(join(made.directory, "cleaned")), "cleaned\n");
+});
+
+test("what ends at once is not waited for: the lease is back well before the grace is over", SKIP, async () => {
+  const made = await host(ENDS_AT_ONCE);
+  const { child, exit } = run(made, "ignore");
+  await untilStarted(made);
+  const interruptedAt = Date.now();
+  child.kill("SIGINT");
+  assert.equal(await exit, 3);
+  assert.ok(Date.now() - interruptedAt < 2000, `took ${Date.now() - interruptedAt} ms`);
+});
+
+test("lost output answers 130 whatever status the command ends with", SKIP, async () => {
+  const made = await host(ENDS_AT_ONCE);
+  const { exit, cut } = runPiped(made);
+  await untilStarted(made);
+  cut();
+  assert.equal(await exit, 130);
 });
