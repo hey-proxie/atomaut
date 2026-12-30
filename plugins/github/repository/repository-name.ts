@@ -6,7 +6,7 @@
  * (`ticket-mode/repo-holds/transfer-check.ts`). Null is "could not ask": a refused or failed call, an answer that is no `owner/name`, and a repository GitHub does not know are all null, never "it has not moved".
  */
 import type { CurrentName } from "../../../src/plugins/contracts/code-host/repository-access.types.ts";
-import { rateLimitedUntilIn } from "../app-token-program.ts";
+import { rateLimitedUntilIn } from "../app-token/rate-limit.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 

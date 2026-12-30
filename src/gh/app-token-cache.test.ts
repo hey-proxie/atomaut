@@ -6,9 +6,11 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import * as minter from "../../plugins/github/app-token-program.ts";
+import * as jwt from "../../plugins/github/app-token/jwt.ts";
+import * as roles from "../../plugins/github/app-token/roles.ts";
+import * as cache from "../../plugins/github/app-token/token-cache.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG as flagOfTheScript } from "../../plugins/github/author-flag-program.ts";
-import { CANARY_STATE_NAME as canaryOfTheWrapper } from "../../plugins/github/wrapper.ts";
+import { CANARY_STATE_NAME as canaryOfTheWrapper } from "../../plugins/github/wrapper/render.ts";
 import { appJwt as signedByTheFeed } from "../event-tunnel-program.ts";
 import { CANARY_STATE_NAME, GITHUB_ROLES } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
@@ -16,6 +18,8 @@ import { expiryOf, isTokenRefreshNeeded, REFRESH_MARGIN_SECONDS, tokenPath } fro
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "./gh-author-fallback.ts";
 
 const NOW = 1_800_000_000;
+/** The minter's side of the facts, from the modules of `app-token/` that hold them. */
+const minter = { ...jwt, ...roles, ...cache };
 
 test("the roles are the plugin's roles, in the same order: the wrapper lists them in it", () => {
   assert.deepEqual([...GITHUB_ROLES], [...minter.GITHUB_ROLES]);

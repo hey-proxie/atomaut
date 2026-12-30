@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../../../src/lib/present.ts";
-import { readQueuedHead } from "../../merge-flow/merge-queue.ts";
+import { readQueuedHead } from "../../merge-flow/merge-queue/queued-head.ts";
 import { readApprovedUnqueued, unqueuedArguments } from "./unqueued.ts";
 import type { CheckListPage, CheckReadOptions, GhAnswer } from "./unqueued.types.ts";
 

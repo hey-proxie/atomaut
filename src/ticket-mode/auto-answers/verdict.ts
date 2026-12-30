@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * module: what a reviewer's `needs a decision` verdict says, as far as the answerer may read it (HEY-52) -- PURE. The reviewer is told to quote the plan's decision, give `Reading 1 (hold the plan):` and
- * `Reading 2 (accept the departure):`, and say which it recommends (`plugins/atomic-reviewer/prompt.ts`). Only an unconditional recommendation of Reading 2 is for the answerer; anything else waits for a person.
+ * `Reading 2 (accept the departure):`, and say which it recommends (`plugins/atomic-reviewer/prompt/decisions.ts`). Only an unconditional recommendation of Reading 2 is for the answerer; anything else waits for a person.
  */
 import type { VerdictRead } from "./verdict.types.ts";
 

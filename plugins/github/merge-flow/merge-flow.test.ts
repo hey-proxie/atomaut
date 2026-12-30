@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { GhFailure } from "../gh.ts";
-import { ARM_WORKFLOW_PATH, hasHeadMergeBot, isMergeBotFlow, MERGE_BOT_WORKFLOW_PATH, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows } from "./merge-flow.ts";
+import { readMergeFlow, readMergeFlows } from "./merge-flow.ts";
 import type { AnsweringOptions, ListedOptions } from "./merge-flow.types.ts";
+import { readRepositoryFlows } from "./merge-flow/listed-repositories.ts";
+import { hasHeadMergeBot, isMergeBotFlow } from "./merge-flow/merge-bot.ts";
+import { readOrganisationFlows } from "./merge-flow/organisation.ts";
+import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH } from "./merge-flow/workflow-files.ts";
 
 /**
  * What GitHub answers for one repository: the setting, whether it is private, the default branch, and `arm` and `bot`, which are null where the head holds no such workflow.

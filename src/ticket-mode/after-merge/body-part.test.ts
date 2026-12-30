@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
+import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt/after-merge-rules.ts";
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands/pr-body-section-reading.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";

@@ -14,16 +14,16 @@ const PER_PULL_READ = /"pr",\s*"(?:view|list|diff)"|pullRequest\(number|\/pulls\
  * the snapshot itself, the head's file behind `PullSnapshots.headHoldsMergeBot`, a merged pull request's diff (content, not state), and the operations the board makes on an event, not on every sweep, which a snapshot of the whole repository cannot serve.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
-  "merge-flow/merge-queue.ts": "`holdFromQueue`, done on an event (HEY-305): whether the pull request is armed or queued, read before it is disarmed and again after, which a snapshot taken before the writes cannot answer",
-  "pulls/pull-snapshot.ts": "the snapshot: the one query per repository, and the read by number of a pull request that is not open or was opened since, remembered",
-  "merge-flow/merge-flow.ts": "the merge bot's file on a head (`refs/pull/<n>/head`), asked through `PullSnapshots.headHoldsMergeBot`, which asks once per head",
+  "merge-flow/merge-queue/arm-state.ts": "`holdFromQueue`, done on an event (HEY-305): whether the pull request is armed or queued, read before it is disarmed and again after, which a snapshot taken before the writes cannot answer",
+  "pulls/pull-snapshot/queries.ts": "the snapshot: the one query per repository, and the read by number of a pull request that is not open or was opened since, remembered",
+  "merge-flow/merge-flow/merge-bot.ts": "the merge bot's file on a head (`refs/pull/<n>/head`), asked through `PullSnapshots.headHoldsMergeBot`, which asks once per head",
   "pulls/merged-findings.ts": "the diff of a merged pull request: the REST read of `pulls/<n>` asked for a diff, through the conditional reads, so it costs nothing after the first (a diff is content, not state, and is not in a snapshot)",
   "pulls/pull-merge.ts": "`readPullMerge` (HEY-171), done on an event: one `gh pr view` for the state, the merge time and the merge commit of a finished run's pull request, at most every ten minutes for each pull request and once for each merge the run log holds, where the snapshot holds neither the time nor the commit",
   "pulls/set-draft.ts": "`setDraft` (HEY-561), done on an event: one `gh pr view` for the draft state right after it was changed, which a snapshot taken before the write cannot answer",
   "closed-work.ts": "`readClosedWork`, done on an event: read once for a pull request that was closed",
   "stack/stack-merge.ts": "`stackMergeFactsOf`, done on an event: read for the approved and green pull requests of a stack",
   "merge-flow/equal-patch-approval.ts": "`readEqualPatchApproval` (A11-482), done on an event: read only for a settled head with no review whose reviewer's approval sits at another commit, once per head when it answers and at most every five minutes when it cannot (its reviews, base and diffs are not in a snapshot)",
-  "stack/stack-retarget.ts": "`sweepRetargets`, done on an event: read for the finished runs stacked on a blocker's branch",
+  "stack/stack-retarget/base-reads.ts": "`sweepRetargets`, done on an event: read for the finished runs stacked on a blocker's branch",
   "stack/stack-live-check.ts": "the live check of the stacked retarget, a command a person runs on a real repository, which reads back the pull requests it just made",
 };
 
@@ -62,7 +62,7 @@ test("A11-365: each module named as allowed still reads a pull request that way,
 });
 
 test("A11-365: the readers of a pull request are the snapshot's: each takes `PullSnapshots` and none asks `gh` for a pull request", () => {
-  for (const file of ["reviews/reviews.ts", "pulls/pull-feedback.ts", "reviews/replies.ts", "pulls/open-pulls.ts", "pulls/dependency-pulls.ts", "pulls/merged-findings.ts"]) {
+  for (const file of ["reviews/reviews.ts", "pulls/pull-feedback.ts", "pulls/pull-feedback/changed-files.ts", "reviews/replies.ts", "pulls/open-pulls.ts", "pulls/dependency-pulls.ts", "pulls/merged-findings.ts"]) {
     assert.match(textOf(file), /PullSnapshots/, `${file} reads from the snapshots`);
     assert.doesNotMatch(textOf(file), /readHeadHoldsMergeBot/, `${file} asks the head's file through the snapshots, which ask it once`);
   }

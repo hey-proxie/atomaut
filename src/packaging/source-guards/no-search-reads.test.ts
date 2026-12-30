@@ -123,7 +123,7 @@ test("POSITIVE CONTROL (source, #5074): `row-file.ts` is walked, and it still li
 });
 
 test("POSITIVE CONTROL (source, #5050): the plugin's open-list read is SEEN -- it still names `issue list`, so the walk is reading a file that lists", () => {
-  assert.match(readFileSync(join(PLUGIN_ROWS, "pulls/gate-pull-reads.ts"), "utf8"), /\["issue", "list", "--state", "open", "--limit"/, "the whole open list is still an `issue list` (it is no search), so the guard is looking at real list calls");
+  assert.match(readFileSync(join(PLUGIN_ROWS, "pulls/gate-pull-reads/rows-and-labels.ts"), "utf8"), /\["issue", "list", "--state", "open", "--limit"/, "the whole open list is still an `issue list` (it is no search), so the guard is looking at real list calls");
 });
 
 test("POSITIVE CONTROL (source): the guard sees a fixture that lists with `--label` or `--search`, and passes one that does not", () => {

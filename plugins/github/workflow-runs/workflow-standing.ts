@@ -8,7 +8,7 @@
 import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host/ci.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { FAILED, failedJobsIn, jobsArguments } from "../merge-flow/merge-queue.ts";
+import { FAILED, failedJobsIn, jobsArguments } from "../merge-flow/merge-queue/failed-jobs.ts";
 import type { FailedJobs, FailedJobsOf, Run, WorkflowOnBranch } from "./workflow-standing.types.ts";
 
 /** The most runs GitHub answers in one page, which is all that is read. */
