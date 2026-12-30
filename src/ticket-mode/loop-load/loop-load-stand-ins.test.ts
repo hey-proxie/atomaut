@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { createWrapper } from "../../../plugins/github/wrapper.ts";
-import { controlsOf } from "../../../scripts/loop-load-program.ts";
+import { controlsOf } from "../../../scripts/loop-load-program/instance.ts";
 import { memoryBaseIn, removeEmptyMemoryBase, throwaway } from "../../../scripts/loop-load-stand-ins.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { startupGhWrapper } from "../../host-units/gh-wrapper-and-notes.ts";

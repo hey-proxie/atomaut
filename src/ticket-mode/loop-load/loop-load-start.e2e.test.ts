@@ -3,7 +3,8 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { awaitAnswerOrExit, OutputTail } from "../../../scripts/loop-load-program.ts";
+import { OutputTail } from "../../../scripts/loop-load-program/output-tail.ts";
+import { awaitAnswerOrExit } from "../../../scripts/loop-load-program/start-wait.ts";
 import { deadPort } from "./loop-load-start.test.support.ts";
 
 test("an instance killed by a signal ends the wait at once, and the error names the signal and carries its stderr", async () => {

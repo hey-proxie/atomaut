@@ -4,8 +4,10 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { Throwaway } from "../../../scripts/loop-load.types.ts";
-import { QUIET_LOG, startThrowawayInstance, waitFor } from "../../../scripts/loop-load-program.ts";
+import { QUIET_LOG } from "../../../scripts/loop-load-program.ts";
+import { startThrowawayInstance } from "../../../scripts/loop-load-program/instance.ts";
+import type { Throwaway } from "../../../scripts/loop-load-program/instance.types.ts";
+import { waitFor } from "../../../scripts/loop-load-program/wait.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
