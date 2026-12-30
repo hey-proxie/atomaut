@@ -3,7 +3,7 @@
  */
 
 import type { Answered, CarryPress, GatedPress, GatedReading, OptionChoice, PressDependencies, PressTarget, RowComment, RowFacts, RowRef } from "../answers.types.ts";
-import { parseButtonData } from "../inbound.ts";
+import { parseButtonData } from "../inbound/button-data.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { latestBrief } from "../sources/requests/latest-brief.ts";
 import { parseChairmanOptions } from "../sources/requests/options-block.ts";

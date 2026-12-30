@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { actionData } from "../inbound.ts";
+import { actionData } from "../inbound/button-data.ts";
 import { STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { ASK_REF, harness, KEY, openRow, press, REPO, stepsDone } from "./answers-fixture.test.support.ts";

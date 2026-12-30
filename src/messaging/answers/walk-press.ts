@@ -6,8 +6,8 @@
  */
 
 import type { Answered, PressDependencies, WalkPress, Walks } from "../answers.types.ts";
-import { parseButtonData } from "../inbound.ts";
 import type { Accepted } from "../inbound.types.ts";
+import { parseButtonData } from "../inbound/button-data.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { stepOf, walkProgress } from "../watch/walk.ts";
 import type { WalkReply } from "../watch/walk.types.ts";

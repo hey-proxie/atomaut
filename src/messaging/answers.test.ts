@@ -7,7 +7,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ACTION_LABELS, buttonData, requestActions } from "./answers.ts";
 import { STEPS } from "./answers/answer-writes.ts";
 import { ANSWER_LABEL, harness, harnessFailingOn, lastCommentOf, press, REMINDER_REF, reply, stepsDone } from "./answers/answers-fixture.test.support.ts";
-import { parseButtonData } from "./inbound.ts";
+import { parseButtonData } from "./inbound/button-data.ts";
 import { NEEDS_CHAIRMAN } from "./sources/requests.ts";
 import { parseChairmanOptions } from "./sources/requests/options-block.ts";
 

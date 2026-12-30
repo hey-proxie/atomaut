@@ -126,7 +126,7 @@ describe("it has no route to the secret", () => {
 
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
     assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));
-    assert.ok(importsOf(SOURCE).includes("./inbound.ts"));
+    assert.ok(importsOf(SOURCE).includes("./inbound/chat-notices.ts"));
     assert.deepEqual(importsOf('import { x } from "./providers/secret.ts";\nimport y from "./config.ts";'), ["./providers/secret.ts", "./config.ts"]);
   });
 
