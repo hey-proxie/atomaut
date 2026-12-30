@@ -76,8 +76,12 @@ test("HEY-600: one folder under two names is left as it is", () => {
   assert.equal(isLink(join(host.declared, "messaging", "ledger.jsonl")), false);
 });
 
+const short = mkdtempSync("/tmp/hey600-");
 const closers: Closing[] = [];
-after(() => { for (const close of closers) close(); });
+after(() => {
+  for (const close of closers) close();
+  rmSync(short, { recursive: true, force: true });
+});
 
 test("HEY-600: a socket is passed over", async () => {
   const host = declaredHost();
@@ -92,7 +96,6 @@ test("HEY-600: a socket is passed over", async () => {
 
 /** A server on the socket at `path`, reached through a short link: a socket's path has a length limit a temporary folder's exceeds. */
 async function listeningAt(path: string): Promise<Closing> {
-  const short = mkdtempSync("/tmp/hey600-");
   symlinkSync(dirname(path), join(short, "l"));
   const server = createServer();
   await new Promise<void>((done, fail) => {
@@ -101,7 +104,6 @@ async function listeningAt(path: string): Promise<Closing> {
   });
   return () => {
     server.close();
-    rmSync(short, { recursive: true });
   };
 }
 
