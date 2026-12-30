@@ -20,7 +20,7 @@ export const REVIEWER_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdict
 export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
 
 /**
- * The first half of a reviewer's start, shared with the async form: the session to start, or the refusal. PURE but for the registry read.
+ * The first half of a reviewer's start: the session to start, or the refusal. PURE but for the registry read.
  * #1311: AN ORDER THAT DOES NOT SAY WHETHER ITS PULL REQUEST IS INSIDE IS NOT STARTED. The trust is decided where the order is made (`review-trust.ts`);
  * a spawn that found it missing would be deciding it itself, and it must not be the default.
  * @param order the order to start a reviewer for

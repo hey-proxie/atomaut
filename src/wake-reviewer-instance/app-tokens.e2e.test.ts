@@ -1,5 +1,5 @@
 /**
- * #1348: the one mint that starts a real minter, through the real default. The other cases hand `ensureReviewerToken` a spawn that answers in their own process (`app-tokens.test.ts`).
+ * #1348: the one mint that starts a real minter, through the real default. The other cases answer the mint in their own process (`app-tokens.test.ts`).
  */
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { ensureReviewerToken } from "../reviewer/reviewer-gate-sync.ts";
+import { ensureReviewerTokenAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async/token.ts";
 import { APP, APP_KEY, NOW_MS } from "./app-tokens.test.support.ts";
 
 /**
@@ -25,11 +25,11 @@ writeFileSync(join(process.env.A11Y_APP_TOKEN_DIR, "reviewer.token"), \`\${Math.
   return { script, calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : []) };
 }
 
-test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory through the minter, with the KEY PATH given to the minter alone", () => {
+test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory through the minter, with the KEY PATH given to the minter alone", async () => {
   const directory = temporaryDirectoryForFile("reviewer-token-mint-");
   const tree = join(directory, "tree");
   const stub = stubMinter(directory);
-  assert.equal(ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script }), null);
+  assert.equal(await ensureReviewerTokenAsync(tree, APP, { now: NOW_MS, script: stub.script }), null);
   assert.equal(readFileSync(join(tree, "node_modules/.cache/app-tokens/reviewer.token"), "utf8"), `${NOW_MS / 1000 + 3600} minted-token\n`);
   assert.deepEqual(stub.calls(), [APP_KEY], "the minter was handed the key's path");
   assert.deepEqual(readdirSync(join(tree, "node_modules/.cache/app-tokens")), ["reviewer.token"], "the scratch directory is gone");

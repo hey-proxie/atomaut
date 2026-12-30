@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { repointedForReviewer } from "../../reviewer/reviewer-gate-sync.ts";
+import { repointedForReviewer } from "../../prompt-session/reviewer-repoint/repointed-order.ts";
 import type { LinkedPath } from "./wake-review-recheckout.types.ts";
 
 const REVIEW_ROOT = "/reviews-root";

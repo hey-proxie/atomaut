@@ -37,7 +37,7 @@ function hasDeclaredDependencies(fs: LinkFs, path: string, directories: string[]
 }
 
 /**
- * What `linkKeyedDependencies` (`reviewer-gate-sync.ts`) does before it installs or links: the answer when the manifest cannot be read, else the names the tree declares and those the clone lacks.
+ * What the keyed step (`linkKeyedDependenciesAsync`) does before it installs or links: the answer when the manifest cannot be read, else the names the tree declares and those the clone lacks.
  *
  * @param fs the filesystem the manifests are read through
  * @param path the tree's path

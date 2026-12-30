@@ -11,9 +11,9 @@
 
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { herdrAgentName } from "../../herdr-agents/agent-start.ts";
+import { defaultRun } from "../../herdr-agents/herdr-runner.ts";
 import { ORG_SESSION } from "../../herdr-agents/org-session.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareContext } from "./context-reset.ts";
 import { CONTEXT_ACTION } from "./context-window.ts";
 import { addressed, engineerRoles } from "./delivered-text.ts";

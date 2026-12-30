@@ -22,7 +22,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { linkKeyedDependencies } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { linkKeyedDependencies } = await import("../../prompt-session/reviewer-repoint/tree-dependencies.ts");
 
 /** Resolves `path` as the kernel does for the shim: `..` after a link leaves the link's target, where `join` would collapse it as text. */
 const resolvedAsTheShellDoes = (path: string): string => realpathSync.native(path);

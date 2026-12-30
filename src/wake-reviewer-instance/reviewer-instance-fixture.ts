@@ -42,7 +42,7 @@ export const headOf = (pr: number, gen = 1) => `${String(gen).padStart(8, "d")}$
 export function fakeCheckout(given: FakeCheckoutOptions = {}) {
   const { events = [], failFetch = false, failRemove = false, failLink = false } = given;
   const state: CheckoutState = { events, trees: new Map(), gen: new Map(), refs: new Set(), failFetch, failRemove, failLink };
-  const git = (_command: string, arguments_: string[]) => {
+  const git = async (_command: string, arguments_: string[]) => {
     state.events.push(`git ${arguments_.join(" ")}`);
     return answerGit(state, arguments_);
   };

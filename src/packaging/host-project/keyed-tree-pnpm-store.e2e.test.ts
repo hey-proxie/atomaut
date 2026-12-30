@@ -20,7 +20,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { linkKeyedDependencies } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { linkKeyedDependencies } = await import("../../prompt-session/reviewer-repoint/tree-dependencies.ts");
 
 test("a keyed tree's pnpm shim resolves its target through the linked store", () => {
   const clone = join(SCRATCH, "shim/clone");

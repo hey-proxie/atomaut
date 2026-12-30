@@ -42,7 +42,7 @@ export const runTemporaryDirectory = (base: string, label: string): string => jo
 /**
  * The environment that gives the session `label` its private `TMPDIR` under `base`, made before the session's shell exists, and with `memory` its memory folder for browser profiles (HEY-487). `{ env: {} }` for no `base` (a caller that gives sessions none, as every test does) and, with
  * the reason, for a directory that could not be made.
- * Every pane goes through `openPane` (`herdr-agents.ts`) to get this, so a kind of session added later has a `TMPDIR` without remembering to ask.
+ * Every pane goes through `openPaneAsync` (`herdr-agents/open-pane.ts`) to get this, so a kind of session added later has a `TMPDIR` without remembering to ask.
  * @param base the directory the sessions' directories are kept in
  * @param label the session's label
  * @param memory the memory folders' place and the `NODE_OPTIONS` the session already has, for a session that gets one

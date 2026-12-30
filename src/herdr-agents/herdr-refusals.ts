@@ -45,7 +45,7 @@ function herdrRefusalMessage(error: unknown): string | undefined {
 }
 
 /**
- * The part of a refusal that is herdr's: `herdr refused to start "<name>" (<reason>)` plus any note about codex, without the clause {@link closedNote} appends, which names the workspace it closed and so differs
+ * The part of a refusal that is herdr's: `herdr refused to start "<name>" (<reason>)` plus any note about codex, without the clause {@link closedNoteAsync} appends, which names the workspace it closed and so differs
  * each time. Null for a refusal that is not herdr refusing to start an agent (a claim another instance holds, checks not green, a head that moved): those are not what herdr said. Two starts that herdr
  * refused for the same reason read the same here.
  *

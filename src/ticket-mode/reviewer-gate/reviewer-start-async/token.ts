@@ -13,7 +13,7 @@ import { isTokenStale, mintEnvironment, mintRefusal,tokenCacheRefusal } from "..
 import { exactly } from "./real-programs.ts";
 import type { TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest } from "./token.types.ts";
 
-/** The mint for a reviewer's token in `tree`, async: {@link ensureReviewerTokenAsync}, or the reason it cannot be asked when the app is unknown.
+/** The mint for a reviewer's token in `tree`: {@link ensureReviewerTokenAsync}, or the reason it cannot be asked when the app is unknown.
  *
  * @param app the reviewer's app identity, or the reason it is unknown
  */
@@ -22,8 +22,10 @@ export function reviewerTokenMinterAsync(app: ReviewerApp): TreeTokenMinter {
 }
 
 /**
- * {@link import("../../../reviewer/reviewer-gate-sync.ts").ensureReviewerToken} with the mint run through `realExecAsync`: the token is minted into a scratch directory that is renamed over the old one only when it succeeds,
- * and the key reaches the mint's environment and nothing else's (the mint is given that environment and none of this process's).
+ * Make sure the reviewer's token in `tree` lasts past `REVIEWER_TOKEN_REFRESH_SECONDS`, minting one when it does not. The minter writes into a
+ * SCRATCH directory that is renamed over the token only when it succeeds, so a failed refresh keeps the token there is. Its key is passed to the
+ * minter's environment and to nothing else (the mint is given that environment and none of this process's): the reviewer's environment names the token directory and never the key.
+ * A filesystem failure in the cache (a checkout that is a file, a read-only disk) is a named reason too, not a rejection: the start must not die on it.
  *
  * @param tree the review tree the token is for
  * @param app the app the token is minted for, or null when there is none

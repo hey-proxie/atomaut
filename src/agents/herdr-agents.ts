@@ -121,7 +121,7 @@ function listingOfWorkspaces(workspaces: unknown): AgentsAndPanes | null {
 }
 
 /**
- * A workspace's root pane, by herdr's own naming: every agent's pane is `<workspace>:p1`, and `openPane` takes the root pane from `workspace create`.
+ * A workspace's root pane, by herdr's own naming: every agent's pane is `<workspace>:p1`, and `openPaneAsync` takes the root pane from `workspace create`.
  * A pane named this way that herdr does not have is then `pane_not_found` and marks nothing else, so a convention that ever failed would leave an agent unmarked, never ended.
  *
  * @param workspace the workspace's id

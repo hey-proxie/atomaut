@@ -1,5 +1,8 @@
 /**
- * Each form runs in a world of its own (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
+ * The start and the end of a reviewer: what each step answers, and the programs it calls.
+ *
+ * The checkout and its dependency step have a second, synchronous form, for a prompt typed to a live reviewer (`prompt-session/reviewer-repoint/`). The two are held to the same calls and answers here, each in a world of its own
+ * (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,22 +14,21 @@ import { present } from "../../lib/present.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Asked, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
-import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer, uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
+import { prepareReviewCheckout } from "../../prompt-session/reviewer-repoint/checkout.ts";
+import { linkKeyedDependencies } from "../../prompt-session/reviewer-repoint/tree-dependencies.ts";
+import { INSIDE, OUTSIDE, type ReviewTrust } from "../../review/review-trust.ts";
 import { runTemporaryName } from "../../test-host/session-temporary.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
 import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
-import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import type { DoorFailure } from "./reviewer-start-async.test.types.ts";
+import type { CloseCase, DoorFailure, HerdrAnswer, RemovalCase, SpawnCase, UncommittedCase } from "./reviewer-start-async.test.types.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";
-import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, ScopePane, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
+import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, ScopePane } from "./reviewer-start-async.types.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async/checkout.ts";
 import { runDoorAsync } from "./reviewer-start-async/real-programs.ts";
 import { removeReviewCheckoutAsync, uncommittedPathsOfAsync } from "./reviewer-start-async/removal.ts";
 import { ensureReviewerTokenAsync } from "./reviewer-start-async/token.ts";
 import { linkKeyedDependenciesAsync } from "./reviewer-start-async/tree-dependencies.ts";
-import { closeReviewer, didCloseReviewerAsync } from "./reviewer-workspaces.ts";
-import type { HerdrRun } from "./reviewer-workspaces.types.ts";
+import { didCloseReviewerAsync } from "./reviewer-workspaces.ts";
 
 const HEAD_SHA = "abc12345abc12345";
 
@@ -45,13 +47,13 @@ async function startWithMemory(order: Partial<Parameters<typeof spawnReviewerAsy
 }
 
 /**
- * The same recording runner under `herdr`'s one-argument shape.
+ * A recording runner under `herdr`'s one-argument shape.
  * @param answer what herdr answers to the arguments of one call
  */
-function herdrRecording(answer: HerdrRun) {
+function herdrRecording(answer: HerdrAnswer) {
   const calls: string[][] = [];
   const step = (arguments_: string[]): string => { calls.push(arguments_); return answer(arguments_); };
-  return { calls, sync: step, later: async (arguments_: string[]) => step(arguments_) };
+  return { calls, later: async (arguments_: string[]) => step(arguments_) };
 }
 
 /**
@@ -120,34 +122,31 @@ for (const [name, make, extra] of CHECKOUT_CASES) {
   });
 }
 
-const REMOVE_CASES: [string, () => ReturnType<typeof gitWorld>][] = [
-  ["a tree that is there", () => gitWorld({ present: true })],
-  ["a tree that is already gone", () => gitWorld()],
-  ["a tree that is still there after the remove", () => gitWorld({ present: true, keeps: true })],
-  ["a git that refuses the remove", () => gitWorld({ present: true, fail: "worktree remove" })],
-  ["a git that refuses to drop the ref", () => gitWorld({ fail: "update-ref" })],
+const TREE = "/reviews/reviewer-12";
+const WORKTREE_REMOVE = `-C /repo worktree remove --force ${TREE}`;
+const DROP_REFS = ["-C /repo update-ref -d refs/review/pr-12", "-C /repo update-ref -d refs/review/pr-12-base"];
+
+const REMOVE_CASES: RemovalCase[] = [
+  { name: "a tree that is there", world: { present: true }, answer: null, calls: [WORKTREE_REMOVE, ...DROP_REFS], ledger: [{ event: "removing" }, { event: "removed" }] },
+  { name: "a tree that is already gone", world: {}, answer: null, calls: DROP_REFS, ledger: [] },
+  { name: "a tree that is still there after the remove", world: { present: true, keeps: true }, answer: `${TREE} is still there after \`git worktree remove\``, calls: [WORKTREE_REMOVE], ledger: [{ event: "removing" }, { event: "removed" }] },
+  { name: "a git that refuses the remove", world: { present: true, fail: "worktree remove" }, answer: `could not remove ${TREE} (git refused: worktree remove)`, calls: [WORKTREE_REMOVE], ledger: [{ event: "removing" }, { event: "failed", detail: "git refused: worktree remove" }] },
+  { name: "a git that refuses to drop the ref", world: { fail: "update-ref" }, answer: `could not remove ${TREE} (git refused: update-ref)`, calls: DROP_REFS.slice(0, 1), ledger: [] },
 ];
 
-for (const [name, make] of REMOVE_CASES) {
-  test(`removeReviewCheckoutAsync answers as removeReviewCheckout does for ${name}, with the same git calls and ledger lines`, async () => {
-    const sync = make();
-    const later = make();
-    const expected = await outcome(() => removeReviewCheckout({ ...COMMON, key: "", git: sync.sync, exists: sync.exists, record: sync.record as never }));
-    const actual = await outcome(() => removeReviewCheckoutAsync({ ...COMMON, key: "", git: later.later, exists: later.exists, record: later.record as never }));
-    assert.deepEqual(actual, expected);
-    assert.deepEqual(later.calls, sync.calls);
-    assert.deepEqual(later.records, sync.records);
+for (const { name, world, answer, calls, ledger } of REMOVE_CASES) {
+  test(`removeReviewCheckoutAsync gives its answer, its git calls and its ledger lines for ${name}`, async () => {
+    const made = gitWorld(world);
+    assert.equal(await removeReviewCheckoutAsync({ ...COMMON, key: "", git: made.later, exists: made.exists, record: made.record as never }), answer);
+    assert.deepEqual(made.calls.map((arguments_) => arguments_.join(" ")), calls);
+    assert.deepEqual(made.records, ledger.map((line) => ({ path: TREE, caller: "removeReviewCheckout", reason: "the reviewer instance reviewer-12 ended (#2401)", ...line })));
   });
 }
 
-test("A11-375: removing a review checkout drops the pull request's head ref and then its base ref, in both forms, so a retired seat leaves no ref behind", async () => {
-  const sync = gitWorld({ present: true });
-  const later = gitWorld({ present: true });
-  assert.equal(removeReviewCheckout({ ...COMMON, key: "plugin", git: sync.sync, exists: sync.exists, record: sync.record as never }), null);
-  assert.equal(await removeReviewCheckoutAsync({ ...COMMON, key: "plugin", git: later.later, exists: later.exists, record: later.record as never }), null);
-  for (const calls of [sync.calls, later.calls]) {
-    assert.deepEqual(calls.filter((arguments_) => arguments_.includes("update-ref")), [["-C", "/repo", "update-ref", "-d", "refs/review/plugin/pr-12"], ["-C", "/repo", "update-ref", "-d", "refs/review/plugin/pr-12-base"]]);
-  }
+test("A11-375: removing a review checkout drops the pull request's head ref and then its base ref, so a retired seat leaves no ref behind", async () => {
+  const world = gitWorld({ present: true });
+  assert.equal(await removeReviewCheckoutAsync({ ...COMMON, key: "plugin", git: world.later, exists: world.exists, record: world.record as never }), null);
+  assert.deepEqual(world.calls.filter((arguments_) => arguments_.includes("update-ref")), [["-C", "/repo", "update-ref", "-d", "refs/review/plugin/pr-12"], ["-C", "/repo", "update-ref", "-d", "refs/review/plugin/pr-12-base"]]);
 });
 
 test("removeReviewCheckoutAsync writes `removing` before the remove and `failed` after a remove that git refused", async () => {
@@ -159,14 +158,17 @@ test("removeReviewCheckoutAsync writes `removing` before the remove and `failed`
   assert.deepEqual(lines.map((line) => line.split(" ", 1)[0] === "git" ? "git" : line), ["removing", "git", "failed"]);
 });
 
-for (const [name, make] of [["a clean tree", () => gitWorld({ status: "" })], ["a tree with changes", () => gitWorld({ status: " M a.ts\n?? b.ts\n" })], ["a git that cannot read the tree", () => gitWorld({ fail: "status" })]] as const) {
-  test(`uncommittedPathsOfAsync answers as uncommittedPathsOf does for ${name}`, async () => {
-    const sync = make();
-    const later = make();
-    const expected = await outcome(() => uncommittedPathsOf("/reviews/reviewer-12", sync.sync));
-    const actual = await outcome(() => uncommittedPathsOfAsync("/reviews/reviewer-12", later.later));
-    assert.deepEqual(actual, expected);
-    assert.deepEqual(later.calls, sync.calls);
+const UNCOMMITTED_CASES: UncommittedCase[] = [
+  { name: "a clean tree", world: { status: "" }, expected: { answer: [] } },
+  { name: "a tree with changes", world: { status: " M a.ts\n?? b.ts\n" }, expected: { answer: ["a.ts", "b.ts"] } },
+  { name: "a git that cannot read the tree", world: { fail: "status" }, expected: { threw: "git refused: status" } },
+];
+
+for (const { name, world, expected } of UNCOMMITTED_CASES) {
+  test(`uncommittedPathsOfAsync gives the changed paths, or git's error, for ${name}`, async () => {
+    const made = gitWorld(world);
+    assert.deepEqual(await outcome(() => uncommittedPathsOfAsync(TREE, made.later)), expected);
+    assert.deepEqual(made.calls, [["-C", TREE, "status", "--porcelain"]]);
   });
 }
 
@@ -184,27 +186,40 @@ const herdrFor = (starts: string | Error) => (arguments_: string[]): string => {
   return "{}";
 };
 
-const SPAWN_CASES: [string, Record<string, unknown>, HerdrRun, SpawnCaseOptions][] = [
-  ["an inside reviewer", {}, herdrFor("{}"), { token: null }],
-  ["an order that does not say whether its pull request is inside", {}, herdrFor("{}"), { token: null, order: { trust: undefined } }],
-  ["an outside reviewer", {}, herdrFor("{}"), { token: null, order: { trust: OUTSIDE } }],
-  ["a token that could not be minted", {}, herdrFor("{}"), { token: "the app key is unreadable" }],
-  ["herdr refusing to open a pane", {}, () => { throw new Error("no room"); }, { token: null }],
-  ["herdr refusing to start the agent, which closes the workspace", {}, herdrFor(new Error("agent_not_ready: blocked during startup")), { token: null }],
-  ["herdr refusing to start the agent and the close", {}, (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return herdrFor(new Error("no"))(arguments_); }, { token: null }],
-  ["a reviewer that is already listed", { agents: [{ label: "reviewer-12", status: "working" }] }, herdrFor("{}"), { token: null }],
+/** The options every reviewer's pane is opened with: those of this process, which the pane inherits, then the review's heap. */
+const PANE_NODE_OPTIONS = [process.env.NODE_OPTIONS, "--max-old-space-size=5120"].filter(Boolean).join(" ");
+
+/** The herdr call that opens the pane of a reviewer in `tree`. By its `trust`, an inside reviewer's names its account and its token, and an outside one's names neither. */
+const createCall = (tree: string, trust: ReviewTrust = INSIDE): string[] => ["--session", "org", "workspace", "create", "--label", "reviewer-12", "--no-focus", "--cwd", tree, "--env", "DBUS_SESSION_BUS_ADDRESS=disabled:", "--env", `NODE_OPTIONS=${PANE_NODE_OPTIONS}`,
+  ...(trust === OUTSIDE ? [] : ["--env", "GH_CONFIG_DIR=/home/agent/reviewer/gh", "--env", "ATOMAUT_GH_ROLE=reviewer"]), "--env", "A11Y_REVIEWER_SESSION=reviewer-12",
+  ...(trust === OUTSIDE ? [] : ["--env", `npm_config_cache=${tree}/node_modules/.cache/npm`, "--env", `A11Y_APP_TOKEN_DIR=${tree}/node_modules/.cache/app-tokens`])];
+
+/** The herdr call that starts the reviewer's agent in the pane, in `sandbox`. */
+const startCall = (sandbox: string): string[] => ["--session", "org", "agent", "start", "reviewer-12", "--kind", "codex", "--pane", "w9:p1", "--", "-m", "gpt-5.6-luna", "-c", 'model_reasoning_effort="medium"', "-c", 'approval_policy="never"', "-c", `sandbox_mode="${sandbox}"`];
+
+const CLOSE_CALL = ["--session", "org", "workspace", "close", "w9"];
+const STARTED = { label: "reviewer-12", workspace: "w9", kind: "codex", model: "gpt-5.6-luna", effort: "medium" };
+
+const SPAWN_CASES: SpawnCase[] = [
+  { name: "an inside reviewer", herdr: herdrFor("{}"), answer: STARTED, calls: (tree) => [createCall(tree), startCall("workspace-write")] },
+  { name: "an order that does not say whether its pull request is inside", herdr: herdrFor("{}"), order: { trust: undefined }, answer: 'no reviewer spawn for "reviewer-12": the order does not say whether its pull request is inside the org', calls: () => [] },
+  { name: "an outside reviewer", herdr: herdrFor("{}"), order: { trust: OUTSIDE }, answer: STARTED, calls: (tree) => [createCall(tree, OUTSIDE), startCall("read-only")] },
+  { name: "a token that could not be minted", herdr: herdrFor("{}"), token: "the app key is unreadable", answer: 'no reviewer spawn for "reviewer-12": the app key is unreadable', calls: () => [] },
+  { name: "herdr refusing to open a pane", herdr: () => { throw new Error("no room"); }, answer: 'herdr could not open a pane for "reviewer-12" (no room)', calls: (tree) => [createCall(tree)] },
+  { name: "herdr refusing to start the agent, which closes the workspace", herdr: herdrFor(new Error("agent_not_ready: blocked during startup")),
+    answer: 'herdr refused to start "reviewer-12" (agent_not_ready: blocked during startup) -- the workspace it opened (w9) was closed', calls: (tree) => [createCall(tree), startCall("workspace-write"), CLOSE_CALL] },
+  { name: "herdr refusing to start the agent and the close", herdr: (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return herdrFor(new Error("no"))(arguments_); },
+    answer: 'herdr refused to start "reviewer-12" (no) -- AND the workspace it opened (w9) could NOT be closed (busy): close it by hand, or that role reads `unknown` to every tick and is never woken again', calls: (tree) => [createCall(tree), startCall("workspace-write"), CLOSE_CALL] },
+  { name: "a reviewer that is already listed", herdr: herdrFor("{}"), agents: [{ label: "reviewer-12", status: "working" }], answer: 'no reviewer spawn: a workspace labelled "reviewer-12" already exists', calls: () => [] },
 ];
 
-for (const [name, extra, answer, { token, order = {} }] of SPAWN_CASES) {
-  test(`spawnReviewerAsync answers as spawnReviewer does for ${name}, with the same herdr calls in the same order`, async () => {
-    const sync = herdrRecording(answer);
-    const later = herdrRecording(answer);
-    const agents = (extra.agents ?? []) as WorkspaceAgent[];
+for (const { name, herdr, agents = [], order = {}, token = null, answer, calls } of SPAWN_CASES) {
+  test(`spawnReviewerAsync gives its answer and its herdr calls, in order, for ${name}`, async () => {
+    const recorded = herdrRecording(herdr);
     const tree = temporaryDirectory("spawn-async-tree-");
-    const expected = await outcome(() => spawnReviewer({ ...ORDER, ...order }, agents, { run: sync.sync, cwd: tree, token: () => token }));
-    const actual = await outcome(() => spawnReviewerAsync({ ...ORDER, ...order }, agents, { run: later.later, cwd: tree, token: async () => token }));
-    assert.deepEqual(actual, expected);
-    assert.deepEqual(later.calls, sync.calls);
+    const spawned = await spawnReviewerAsync({ ...ORDER, ...order }, agents, { run: recorded.later, cwd: tree, token: async () => token });
+    assert.deepEqual("refusal" in spawned ? spawned.refusal : { label: spawned.label, workspace: spawned.workspace, kind: spawned.profile.kind, model: spawned.profile.model, effort: spawned.profile.effort }, answer);
+    assert.deepEqual(recorded.calls, calls(tree));
   });
 }
 
@@ -227,11 +242,10 @@ const writesToken: MintRun = (environment) => {
 
 const APP = { appId: "123", keyPath: "/keys/app.pem", installationId: "456" };
 
-async function mintResultOf(form: "sync" | "async", { mint, cacheIsFile }: MintSettings): Promise<MintResult> {
+async function mintResultOf({ mint, cacheIsFile }: MintSettings): Promise<MintResult> {
   const tree = temporaryDirectory("mint-tree-");
   if (cacheIsFile) makeTokenCacheAFile(tree);
-  const options = { script: MINT_SCRIPT };
-  const answer = await answeringPrograms(mintAnswering(mint), () => (form === "sync" ? ensureReviewerToken(tree, APP, options) : ensureReviewerTokenAsync(tree, APP, options)));
+  const answer = await answeringPrograms(mintAnswering(mint), () => ensureReviewerTokenAsync(tree, APP, { script: MINT_SCRIPT }));
   const directory = join(tree, "node_modules", ".cache", "app-tokens");
   const read = (file: string) => { try { return readFileSync(join(directory, file), "utf8"); } catch { return null; } };
   return { answer: answer === null ? null : answer.replaceAll(tree, "<tree>"), token: read("reviewer.token") };
@@ -242,41 +256,41 @@ function makeTokenCacheAFile(tree: string): void {
   writeFileSync(join(tree, "node_modules", ".cache", "app-tokens"), "not a directory");
 }
 
-/** The names of the variables the mint of `form` is given, which mints a token. */
-async function mintEnvironmentOf(form: "sync" | "async"): Promise<string[]> {
-  const tree = temporaryDirectory("mint-env-tree-");
+/** The names of the variables the mint is given, which mints a token. */
+async function mintEnvironment(): Promise<string[]> {
   const names: string[] = [];
   const records: MintRun = (environment) => {
     names.push(...Object.keys(environment).toSorted(compareCodeUnits));
     return writesToken(environment);
   };
-  const options = { script: MINT_SCRIPT };
-  assert.equal(await answeringPrograms(mintAnswering(records), () => (form === "sync" ? ensureReviewerToken(tree, APP, options) : ensureReviewerTokenAsync(tree, APP, options))), null);
+  assert.equal(await answeringPrograms(mintAnswering(records), () => ensureReviewerTokenAsync(temporaryDirectory("mint-env-tree-"), APP, { script: MINT_SCRIPT })), null);
   return names;
 }
 
-const MINT_CASES: [string, MintRun, boolean][] = [
-  ["a mint that writes the token", writesToken, false],
-  ["a mint that exits non-zero with a reason", () => ({ status: 1, stderr: "the key is expired\n" }), false],
-  ["a mint that exits non-zero with no reason", () => ({ status: 2 }), false],
-  ["a mint that writes no token", () => ({}), false],
-  ["a token cache that is a file", writesToken, true],
+const NOT_MINTED = "the reviewer's app token could not be minted";
+const NOT_REFRESHED = "the reviewer's token cache at <tree>/node_modules/.cache/app-tokens could not be refreshed";
+
+const MINT_CASES: [string, MintSettings, RegExp | null, string | null][] = [
+  ["a mint that writes the token", { mint: writesToken, cacheIsFile: false }, null, "9999999999 ghs_token\n"],
+  ["a mint that exits non-zero with a reason", { mint: () => ({ status: 1, stderr: "the key is expired\n" }), cacheIsFile: false }, new RegExp(`^${NOT_MINTED}: the key is expired$`), null],
+  ["a mint that exits non-zero with no reason", { mint: () => ({ status: 2 }), cacheIsFile: false }, new RegExp(`^${NOT_MINTED}: no reason was given$`), null],
+  ["a mint that writes no token", { mint: () => ({}), cacheIsFile: false }, new RegExp(`^${NOT_REFRESHED}: ENOENT: no such file or directory, rename`), null],
+  ["a token cache that is a file", { mint: writesToken, cacheIsFile: true }, new RegExp(`^${NOT_REFRESHED}: EEXIST: file already exists, mkdir`), null],
 ];
 
-for (const [name, mint, cacheIsFile] of MINT_CASES) {
-  test(`ensureReviewerTokenAsync answers as ensureReviewerToken does for ${name}`, async () => {
-    const results = await Array.fromAsync(["sync", "async"] as const, (form) => mintResultOf(form, { mint, cacheIsFile }));
-    assert.deepEqual(results[1], results[0]);
+for (const [name, settings, reason, token] of MINT_CASES) {
+  test(`ensureReviewerTokenAsync gives its answer, and leaves the token or none, for ${name}`, async () => {
+    const result = await mintResultOf(settings);
+    if (reason === null) assert.equal(result.answer, null);
+    else assert.match(String(result.answer), reason);
+    assert.equal(result.token, token);
   });
 }
 
-test("the mint is given a PATH and the app's identity and nothing else of this process's environment, in both forms", async () => {
+test("the mint is given a PATH and the app's identity and nothing else of this process's environment", async () => {
   process.env.A11Y_SECRET_OF_THE_BOARD = "do not pass";
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
-  const seen = await Array.fromAsync(["sync", "async"] as const, mintEnvironmentOf);
-  assert.deepEqual(seen[1], seen[0]);
-  assert.ok(!seen[1].includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
-  assert.ok(seen[1].includes("A11Y_APP_KEY_PATH"));
+  assert.deepEqual(await mintEnvironment(), ["A11Y_APP_ID", "A11Y_APP_INSTALLATION_ID", "A11Y_APP_KEY_PATH", "A11Y_APP_TOKEN_DIR", "PATH"]);
 });
 
 test("ensureReviewerTokenAsync mints nothing for a reviewer with no app, and nothing for a token that is good", async () => {
@@ -337,25 +351,27 @@ for (const [name, declared, held, manifest, installs] of INSTALL_CASES) {
 
 const LISTING = (...labels: string[]) => JSON.stringify({ result: { workspaces: labels.map((label, i) => ({ label, workspace_id: `w${i}` })) } });
 
-const CLOSE_CASES: [string, HerdrRun][] = [
-  ["one workspace", () => LISTING("reviewer-12")],
-  ["no workspace under the label", () => LISTING("worker-1")],
-  ["two workspaces under the label", () => LISTING("reviewer-12", "reviewer-12")],
-  ["a workspace that will not close", (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return LISTING("reviewer-12", "reviewer-12"); }],
-  ["herdr not answering", () => { throw new Error("no herdr"); }],
+const LIST_CALL = "--session org workspace list";
+const NONE_LISTED = 'reviewer teardown: "reviewer-12" is finished but no workspace is listed under its label -- left running.';
+const notClosed = (id: string) => `reviewer teardown: "reviewer-12" (${id}) could not be closed (busy) -- retried next tick.`;
+const closeCall = (id: string) => `--session org workspace close ${id}`;
+
+const CLOSE_CASES: CloseCase[] = [
+  { name: "one workspace", herdr: () => LISTING("reviewer-12"), closed: true, calls: [LIST_CALL, closeCall("w0")], warned: [] },
+  { name: "no workspace under the label", herdr: () => LISTING("worker-1"), closed: false, calls: [LIST_CALL], warned: [NONE_LISTED] },
+  { name: "two workspaces under the label", herdr: () => LISTING("reviewer-12", "reviewer-12"), closed: true, calls: [LIST_CALL, closeCall("w0"), closeCall("w1")], warned: ['reviewer teardown: "reviewer-12" held 2 workspaces (w0, w1); 2 closed.'] },
+  { name: "a workspace that will not close", herdr: (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return LISTING("reviewer-12", "reviewer-12"); }, closed: false,
+    calls: [LIST_CALL, closeCall("w0"), closeCall("w1")], warned: [notClosed("w0"), notClosed("w1"), 'reviewer teardown: "reviewer-12" held 2 workspaces (w0, w1); 0 closed.'] },
+  { name: "herdr not answering", herdr: () => { throw new Error("no herdr"); }, closed: false, calls: [LIST_CALL], warned: [NONE_LISTED] },
 ];
 
-for (const [name, answer] of CLOSE_CASES) {
-  test(`closeReviewerAsync answers as closeReviewer does for ${name}, with the same calls and warnings`, async () => {
-    const sync = herdrRecording(answer);
-    const later = herdrRecording(answer);
-    const warnedSync: string[] = [];
-    const warnedLater: string[] = [];
-    const expected = closeReviewer("reviewer-12", { run: sync.sync, warn: (line) => { warnedSync.push(line); } });
-    const actual = await didCloseReviewerAsync("reviewer-12", { run: later.later, warn: (line) => { warnedLater.push(line); } });
-    assert.equal(actual, expected);
-    assert.deepEqual(later.calls, sync.calls);
-    assert.deepEqual(warnedLater, warnedSync);
+for (const { name, herdr, closed, calls, warned } of CLOSE_CASES) {
+  test(`didCloseReviewerAsync gives its answer, its calls and its warnings for ${name}`, async () => {
+    const recorded = herdrRecording(herdr);
+    const lines: string[] = [];
+    assert.equal(await didCloseReviewerAsync("reviewer-12", { run: recorded.later, warn: (line) => { lines.push(line); } }), closed);
+    assert.deepEqual(recorded.calls.map((arguments_) => arguments_.join(" ")), calls);
+    assert.deepEqual(lines, warned);
   });
 }
 

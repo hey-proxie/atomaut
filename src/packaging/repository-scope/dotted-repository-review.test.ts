@@ -28,7 +28,8 @@ writeFileSync(HOST_FILE, hostFile({ ".github": DOT_CLONE, "agent-org": "/repos/a
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { cloneOfKey } = await import("../../claim-stall/stall-causes-and-claim-readings.ts");
-const { prepareReviewCheckout, removeReviewCheckout } = await import("../../reviewer/reviewer-gate-sync.ts");
+const { prepareReviewCheckoutAsync } = await import("../../ticket-mode/reviewer-gate/reviewer-start-async/checkout.ts");
+const { removeReviewCheckoutAsync } = await import("../../ticket-mode/reviewer-gate/reviewer-start-async/removal.ts");
 const { reviewCloneOf } = await import("../../ticket-mode/reviewer-gate/review-checkout.ts");
 const { cloneOfDeclared } = await import("../../project/declared-clone.ts");
 const { reviewerInstance } = await import("../../review/review-attribution/reviewer-instance.ts");
@@ -40,7 +41,7 @@ const HEAD = "abc12345deadbeefcafe000011112222";
 function fakeGit() {
   const calls: string[][] = [];
   const trees = new Set<string>();
-  const git = (_command: string, commandArguments: string[]) => {
+  const git = async (_command: string, commandArguments: string[]) => {
     calls.push(commandArguments);
     const line = commandArguments.join(" ");
     if (line.includes("rev-parse --verify")) return `${HEAD}\n`;
@@ -70,14 +71,14 @@ test("A11-292: the reviewer's seat for a pull request of .github carries the dec
   assert.deepEqual(reviewerInstance(label), { key: "github", number: 6 });
 });
 
-test("A11-292: a reviewer of .github is checked out from clones[\".github\"]: the key finds the clone by the repository's name", () => {
+test("A11-292: a reviewer of .github is checked out from clones[\".github\"]: the key finds the clone by the repository's name", async () => {
   const git = fakeGit();
-  const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...git.seams });
+  const made = await prepareReviewCheckoutAsync({ pr: 6, session: SESSION, ...git.seams });
   assert.deepEqual(made, { path: `/reviews-root/${SESSION}`, head: HEAD });
   const fetched = git.calls.find((commandArguments) => commandArguments.includes("fetch"));
   assert.deepEqual(fetched, ["-C", DOT_CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/github/pr-6"], "fetched from the clone the host lists under `.github`, into the key's ref");
   assert.ok(git.calls.some(ranInDotClone("worktree", "add")), "the worktree is added IN that clone");
-  assert.equal(removeReviewCheckout({ pr: 6, session: SESSION, key: "github", ...git.seams, record: () => {} }), null);
+  assert.equal(await removeReviewCheckoutAsync({ pr: 6, session: SESSION, key: "github", ...git.seams, record: () => {} }), null);
   assert.ok(git.calls.some(ranInDotClone("update-ref", "refs/review/github/pr-6")), "and taken down from the same clone");
 });
 

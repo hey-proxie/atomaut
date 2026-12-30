@@ -1,13 +1,13 @@
 /** A new herdr workspace and the pane to start an agent in, with the pane's environment and private folders. */
 import { utimes } from "node:fs/promises";
 
-import type { HerdrRun, HerdrRunAsync } from "../agents/herdr-agents.types.ts";
+import type { HerdrRunAsync } from "../agents/herdr-agents.types.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/processes/session-bus.ts";
 import { privateTemporaryEnvironment, runTemporaryDirectory, TMPDIR_ENV } from "../test-host/session-temporary.ts";
 import { NODE_OPTIONS_ENV } from "../ticket-mode/memory-folder/environment.ts";
-import { closedNote, closedNoteAsync } from "./close-workspace.ts";
+import { closedNoteAsync } from "./close-workspace.ts";
 import { herdrReason } from "./herdr-refusals.ts";
-import type { CreateAnswer, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusal, PaneRefusalCaused, WorkspaceCreated } from "./open-pane.types.ts";
+import type { CreateAnswer, NamedWorkspaceRefusal, OpenedPane, OpenPaneOptions, PaneCreateOptions, PaneRefusalCaused, WorkspaceCreated } from "./open-pane.types.ts";
 import { ORG_SESSION } from "./org-session.ts";
 import { defaultSay } from "./stderr-line.ts";
 
@@ -33,26 +33,7 @@ import { defaultSay } from "./stderr-line.ts";
  * EVERY PANE THE BOARD OPENS HAS A PRIVATE `TMPDIR`. Given `tmpBase`, the pane's directory `<tmpBase>/run-t-<label>` is made here and named in the pane's environment, unless `env` already names one (a ticket's run carries the
  * one `runEnvironmentOf` built, made before this). Reviewers had none, and every acceptance and mutation run of theirs wrote into the shared `/tmp`. A directory that cannot be made opens the pane without a `TMPDIR`, said on stderr.
  *
- * @param run the herdr call, the real one unless a test hands it another
- * @param label the label the new workspace is made for
- * @param options the pane's environment, the directory it starts in, and its options: the session and the private `TMPDIR` base
- * @param options.env the pane's environment, which decides who the spawn acts as
- * @param options.cwd the directory the pane's shell starts in
- * @param options.session the session the pane is opened under, the org's by default
- * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
- */
-export function openPane(run: HerdrRun, label: string, options: OpenPaneOptions): OpenedPane | PaneRefusal {
-  const { env, cwd, session = ORG_SESSION, tmpBase, memory } = options;
-  const create = paneCreateArguments({ label, env, cwd, session, tmpBase, ...(memory !== undefined && { memory }) });
-  const answer = createAnswer(run, create);
-  if (!answer.ok) return paneRefusal(label, answer.err);
-  const opened = openedPane(answer.value, label);
-  if (!("refusal" in opened)) return opened;
-  return { refusal: `${opened.refusal}${opened.workspace === undefined ? "" : closedNote(run, opened.workspace, { session })}` };
-}
-
-/**
- * {@link openPane} without holding the loop: the same call, the same answers, over an async runner. It also makes the folders of a session started again young before the call (HEY-513).
+ * The folders of a session started again are made young before the call (HEY-513).
  *
  * @param run the herdr call, over an async runner
  * @param label the label the new workspace is made for
@@ -92,20 +73,6 @@ async function touchIfThere(directory: string, at: Date): Promise<void> {
 
 /**
  * The parsed answer of the `workspace create` call, or the failure it threw.
- *
- * @param run the herdr call
- * @param create the `workspace create` arguments
- */
-function createAnswer(run: HerdrRun, create: string[]): CreateAnswer {
-  try {
-    return { ok: true, value: JSON.parse(run(create)) };
-  } catch (error) {
-    return { ok: false, err: error };
-  }
-}
-
-/**
- * {@link createAnswer} over an async runner.
  *
  * @param run the herdr call, over an async runner
  * @param create the `workspace create` arguments

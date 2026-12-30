@@ -1,9 +1,9 @@
 import type { LinkFs } from "./index.types.ts";
-/** The shared facts of `installIntoTree` (`reviewer-gate-sync.ts`) and its async form: the tree, the clone it takes packages from, what the tree declares and what the clone lacks. */
+/** The facts of an install into a review tree: the tree, the clone it takes packages from, what the tree declares and what the clone lacks. */
 export type TreeInstallFacts = { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; };
 
 /**
- * The install `linkKeyedDependencies` (`reviewer-gate-sync.ts`) makes, as a seam so a test can count it, fail it or fake what it writes.
+ * The install `linkKeyedDependencies` (`prompt-session/reviewer-repoint/tree-dependencies.ts`) makes, as a seam so a test can count it, fail it or fake what it writes.
  */
 export type TreeInstall = (run: {cwd: string, args: string[]}) => void;
 

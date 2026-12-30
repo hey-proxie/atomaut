@@ -1,13 +1,13 @@
 /** An order typed into its seat, idle or working, and what is recorded of it. */
 import { ORG_SESSION } from "../herdr-agents/org-session.ts";
 import { attempt } from "../lib/attempt.ts";
-import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
 import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { PromptOrder } from "./deliver-or-queue.types.ts";
 import { EXIT } from "./exit-codes.ts";
 import { recordDirectDelivery } from "./order-records.ts";
 import { queueOrLose } from "./queue-order.ts";
+import { repointedForReviewer } from "./reviewer-repoint/repointed-order.ts";
 import { STANCE } from "./stance-declaration.ts";
 import { deliveredText, PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt } from "./terminal-prompt.ts";
 

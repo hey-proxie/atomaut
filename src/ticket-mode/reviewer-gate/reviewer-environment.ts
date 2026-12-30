@@ -25,7 +25,7 @@ import type { DeclarationOutcome, HostDeclarationRead, ReviewerApp } from "./rev
  * under the reviewer's own policy (`workspace-write`, `writable_roots = ["/tmp"]`): the checkout and `/tmp` are writable and
  * `~/.npm` and the checkout's parent are not, so `npx` in a tree with no dependencies died with `rofs` writing `~/.npm/_logs`.
  * `/tmp` is RAM-backed ({@link REVIEW_CHECKOUT_ROOT}); `node_modules/.cache` is gitignored and goes with the tree when
- * `removeReviewCheckout` (`reviewer-gate-sync.ts`) removes it, so nothing outlives the pull request.
+ * `removeReviewCheckoutAsync` (`reviewer-start-async/removal.ts`) removes it, so nothing outlives the pull request.
  *
  * THE APP TOKEN IS CACHED THERE TOO (agent-org#1342): `A11Y_APP_TOKEN_DIR` is `node_modules/.cache/app-tokens` in the same tree. `plugins/github/wrapper/gh`'s
  * `app_token` writes the minted token, its `.err` and its `.failed` to that directory, and its default (`~/.cache/a11ign/app-tokens`) is read-only
@@ -50,7 +50,7 @@ export function reviewerEnvironment(session: string, override: Record<string, st
 }
 
 /**
- * Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and `ensureReviewerToken` (`reviewer-gate-sync.ts`) writes it.
+ * Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and `ensureReviewerTokenAsync` (`reviewer-start-async/token.ts`) writes it.
  * @param tree the reviewer instance's checkout, which holds the token folder
  */
 export const reviewerTokenDirectory = (tree: string) => `${tree}/node_modules/.cache/app-tokens`;
@@ -70,7 +70,7 @@ export const APP_TOKEN_MINT_TIMEOUT_MS = 30_000;
 
 /**
  * agent-org#1348: `homeHostConfig` REFUSES and never defaults, so an UNREADABLE declaration is not "no app" -- the reviewer's app is unknown, and a mint for it
- * is refused by name by `reviewerTokenMinter` in `reviewer-gate-sync.ts`. Reading the declaration is `read`, so a test can make it fail.
+ * is refused by name by `reviewerTokenMinterAsync` in `reviewer-start-async/token.ts`. Reading the declaration is `read`, so a test can make it fail.
  */
 export function reviewerAppOf(read: HostDeclarationRead = homeHostConfig): ReviewerApp {
   const declaration = declarationOf(read);
