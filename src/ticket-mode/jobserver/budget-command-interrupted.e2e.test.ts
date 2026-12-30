@@ -27,7 +27,7 @@ const SKIP = { skip: process.platform === "linux" ? false : "processes are follo
  */
 const COMMAND = `
 sh -c 'sleep 300 & echo $! > "$0/grandchild"; wait' "$1" &
-sh -c 'trap "" INT TERM HUP; echo $$ > "$0/stubborn"; while :; do sleep 1; done' "$1" &
+sh -c 'trap "" INT TERM HUP; echo $$ > "$0/stubborn"; for turn in $(seq 120); do sleep 1; done' "$1" &
 ( sleep 300 & echo $! > "$1/orphan" )
 echo started > "$1/started"
 wait
@@ -178,7 +178,7 @@ test("a `budget run` that a signal ends before it started its command is a stop 
 });
 
 test("a command that had to be killed after an interrupt answers as the interrupt, and no kill is explained", SKIP, async () => {
-  const made = await host('trap "" INT\necho started > "$1/started"\nwhile :; do sleep 1; done\n');
+  const made = await host('trap "" INT\necho started > "$1/started"\nfor turn in $(seq 120); do sleep 1; done\n');
   const { child, exit } = run(made, "pipe");
   let said = "";
   child.stderr?.on("data", (text) => { said += text; });

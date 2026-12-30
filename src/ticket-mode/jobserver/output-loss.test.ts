@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { watchOutput } from "./interrupted-command.ts";
 import type { FailingStream, WriteFailed } from "./interrupted-command.types.ts";
+import { watchOutput } from "./output-loss.ts";
 
 const ignore: WriteFailed = () => {};
 

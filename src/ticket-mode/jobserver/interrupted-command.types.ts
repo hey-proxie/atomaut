@@ -37,3 +37,6 @@ export type ReaderLook = () => boolean;
 
 /** A command's exit code to be, and what ends the listening for interrupts of it. */
 export type Settling = Readonly<{ code: Promise<number>; stopListening: Act }>;
+
+/** An interrupt under way: the signal it began with, the exit status it answers in place of the command's, and when all it was sent to has ended. */
+export type Begun = Readonly<{ signal: NodeJS.Signals; answer: number | null; ended: Promise<void> }>;
