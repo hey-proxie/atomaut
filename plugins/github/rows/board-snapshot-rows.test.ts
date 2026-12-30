@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { fakeRow } from "../../../src/plugins/fakes/code-host-rows.ts";
-import { boardItemsPageOf, touchedItemTextOf } from "./board-rows.ts";
+import { boardItemsPageOf, touchedItemTextOf } from "./board-rows/project-items.ts";
 import type { RefusedStdout } from "./board-snapshot-rows.types.ts";
 import { readRowsByLabel } from "./row-lifecycle/rows-by-label.ts";
 
