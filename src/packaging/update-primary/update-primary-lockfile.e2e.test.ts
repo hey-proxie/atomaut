@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import { changedFiles } from "../../lib/changed-files.ts";
 import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
-import { lockfileMoved } from "../../update-primary-program.ts";
+import { lockfileMoved } from "../../update-primary/lockfile-install.ts";
 
 test("#1384 lockfileMoved through the REAL changed-files helper: the root lockfile, across one commit or several", () => {
   withGitSandbox((sandbox) => {
