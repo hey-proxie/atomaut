@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupHeld } from "../../ticket-mode/board-filing/held.ts";
-import type { HeldEntry } from "../../ticket-mode/board-filing/held.types.ts";
-import { REAL_HELD } from "../../ticket-mode/board-filing/held-titles.test.support.ts";
+import { groupHeld } from "../../ticket-mode/board-filing/held/held.ts";
+import type { HeldEntry } from "../../ticket-mode/board-filing/held/held.types.ts";
+import { REAL_HELD } from "../../ticket-mode/board-filing/held/held-titles.test.support.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import { withGroupedFilings } from "./filing-items.ts";

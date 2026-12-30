@@ -17,10 +17,10 @@ import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
-import { clearOverStaleBlocks } from "../feedback-flags.ts";
 import type { FeedbackReads, ReadsOfRun } from "../feedback-watch.types.ts";
 import type { UrlRead } from "../index.types.ts";
 import { finishedNow } from "../run-state.ts";
+import { clearOverStaleBlocks } from "./feedback-flags.ts";
 
 /**
  * The pass before the finished runs: {@link tendBoard} for the full watch. Then every finished run's pull requests are read before any is answered: a red check that another run's pull request fails too is not this run's (A11-179). Null when the pass ends before the answers.

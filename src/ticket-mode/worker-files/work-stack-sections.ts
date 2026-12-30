@@ -11,9 +11,9 @@ import { passOfRun } from "../board-view/plan-steps/card-lines.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes/blocker-stacking.types.ts";
 import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
-import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
-import { BRING_IN_MERGED_WORK, stackedStepText } from "../brief-text/stacked-step-text.ts";
-import { stepPartText } from "../brief-text/step-part-text.ts";
+import { repeatingPassText } from "../brief-text/plan-step/repeating-pass-text.ts";
+import { BRING_IN_MERGED_WORK, stackedStepText } from "../brief-text/plan-step/stacked-step-text.ts";
+import { stepPartText } from "../brief-text/plan-step/step-part-text.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { StackBasesInput, StackOverlapInput, StackRepositoryInput, StackStepInput } from "./work-stack-sections.types.ts";
 

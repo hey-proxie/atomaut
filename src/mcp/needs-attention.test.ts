@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { present } from "../lib/present.ts";
 import { testEach } from "../lib/test-each.ts";
-import { groupHeld } from "../ticket-mode/board-filing/held.ts";
-import type { HeldEntry } from "../ticket-mode/board-filing/held.types.ts";
-import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.ts";
+import { groupHeld } from "../ticket-mode/board-filing/held/held.ts";
+import type { HeldEntry } from "../ticket-mode/board-filing/held/held.types.ts";
+import { REAL_HELD } from "../ticket-mode/board-filing/held/held-titles.test.support.ts";
 import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
 import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";

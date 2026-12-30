@@ -6,7 +6,7 @@
  * (`ticket-mode/board-filing/`). These tools are the person's way to act on one. They call the board's routes (`board-filing/route.ts`), which only write the person's marks: THE BOARD'S FILING PASS IS THE ONE FILER, and files what was
  * released at its next tracker refresh, so nothing is filed twice. A refusal is the route's own sentence, unchanged. They are the person's, so the ticket hook refuses them to every run under any server name (`tool-names.ts`).
  */
-import { foundByWords, moreLikeIt, whyWords } from "../../ticket-mode/board-filing/held-words.ts";
+import { foundByWords, moreLikeIt, whyWords } from "../../ticket-mode/board-filing/held/held-words.ts";
 import type { FilingActionView, FilingGroupView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { FilingState } from "../../ticket-mode/board-filing/route/listing.ts";
 import { actionTool, CHANGES } from "../action-tools/action-tool.ts";

@@ -4,7 +4,7 @@
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Listed } from "./run-state.types.ts";
-import { correctWorkingStatus } from "./working-screens.ts";
+import { correctWorkingStatus } from "./run-stops/working-screens.ts";
 
 /** How long a pass waits for one of herdr's listings, in ms: the cut a synchronous `herdr` call has always had. The wait holds no loop (A11-282). */
 export const HERDR_READ_MS = 30_000;

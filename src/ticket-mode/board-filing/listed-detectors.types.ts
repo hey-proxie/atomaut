@@ -1,5 +1,5 @@
+import type { FilingMarks } from "./held/marks.types.ts";
 import type { FilingLedger } from "./ledger.types.ts";
-import type { FilingMarks } from "./marks.types.ts";
 import type { FilingActionView } from "./route.types.ts";
 
 /** What says which detector items are settled: the person's marks, the filing ledger and the time (ms). */

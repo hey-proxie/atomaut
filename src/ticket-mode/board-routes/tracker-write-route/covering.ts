@@ -2,10 +2,10 @@
 /** module: a filing asked with `unlessCovered`: not filed when the tracker already has a ticket that covers it */
 import type { TicketSource } from "../../../plugins/contracts/tracker.types.ts";
 import { hasFeatures } from "../../../plugins/has-features.ts";
-import { coveredBy } from "../../board-filing/covering.ts";
-import type { Covering } from "../../board-filing/covering.types.ts";
-import { commentFoundOnce, coveringOf } from "../../board-filing/same-defect.ts";
-import type { Found } from "../../board-filing/same-defect.types.ts";
+import { coveredBy } from "../../board-filing/settle-group/covering.ts";
+import type { Covering } from "../../board-filing/settle-group/covering.types.ts";
+import { commentFoundOnce, coveringOf } from "../../board-filing/settle-group/same-defect.ts";
+import type { Found } from "../../board-filing/settle-group/same-defect.types.ts";
 import { firstLine } from "../../decisions/decision-route.ts";
 import type { Answer, Body } from "../index.types.ts";
 import type { SearchingDependencies, TrackerWriteDependencies } from "../tracker-write-route.types.ts";

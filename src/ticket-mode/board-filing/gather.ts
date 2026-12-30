@@ -3,12 +3,12 @@
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
  * govern is settled on the way (`gather/aside.ts`) and not answered.
  */
-import { sendElsewhere } from "./elsewhere.ts";
 import { dueDetectors } from "./gather/due-detectors.ts";
+import { sendElsewhere } from "./gather/elsewhere.ts";
 import { pendingFindings } from "./gather/findings.ts";
+import type { Bound } from "./gather/moved.types.ts";
 import { pendingRequests } from "./gather/requests.ts";
 import { filesOf, runsOf } from "./gather/runs.ts";
-import type { Bound } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
 import type { Pending, PendingFinding } from "./pending.types.ts";
 

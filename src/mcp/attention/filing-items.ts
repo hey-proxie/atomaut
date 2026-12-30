@@ -1,9 +1,9 @@
 // @ts-check
 /**
- * `needs_attention`'s held filings (HEY-160): one item for each group of held filings (`ticket-mode/board-filing/held.ts`), where the board's signals have one for each filing. Four workers who found that the agents host's pnpm 12 breaks
+ * `needs_attention`'s held filings (HEY-160): one item for each group of held filings (`ticket-mode/board-filing/held/held.ts`), where the board's signals have one for each filing. Four workers who found that the agents host's pnpm 12 breaks
  * `installed-layout.test.ts` are one item, with the tools that release or dismiss all four. A finding held for an escalation item is a person's, and goes under needs you; the rest wait.
  */
-import { whyWords } from "../../ticket-mode/board-filing/held-words.ts";
+import { whyWords } from "../../ticket-mode/board-filing/held/held-words.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import type { AttentionLane } from "./lanes.types.ts";
