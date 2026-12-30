@@ -2,6 +2,7 @@
 /**
  * Where ticket mode keeps its state, and so where the jobserver's socket is. A leaf, apart from `settings.ts`, so the trace jobs find the board's socket without loading ticket mode's settings (HEY-249): row mode imports
  * the trace, and may not reach those.
+ * It is also where every other reader learns a host file's `stateDir` (messaging, a plugin's files, the live-folder guard: HEY-600), so it stays a leaf.
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
