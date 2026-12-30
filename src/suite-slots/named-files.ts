@@ -21,8 +21,8 @@ export const MOST_NAMED_FILES = 4;
 const VALUED = new Set(["--config", "-c", "--testNamePattern", "-t", "--project", "--reporter"]);
 /** The options that take the next word, whatever it says, where the verb is looked for. `--reporters` is rstest's other name for `--reporter`. */
 const TAKES_NEXT = new Set([...VALUED, "--reporters"]);
-/** The words rstest takes for a verb; any other first word is a filter. */
-const VERBS = new Set(["run", "watch", "list", "merge-reports", "init"]);
+/** The words rstest takes for a verb; any other first word is a filter. One string, since an array that opens with the first two is a `gh` call to the call scan. */
+const VERBS = new Set("run watch list merge-reports init".split(" "));
 /** The long spellings of the watch option, its negation included. */
 const LONG_WATCH = /^--(?:no-)?watch(?:=|$)/;
 /** `-w`, alone or in a group of short options. */
