@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { prepareReviewCheckout } from "../../prompt-session/reviewer-repoint/checkout.ts";
+import { defaultGitAsync } from "../../ticket-mode/reviewer-gate/reviewer-start-async/real-programs.ts";
 import { removeReviewCheckoutAsync } from "../../ticket-mode/reviewer-gate/reviewer-start-async/removal.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
@@ -58,7 +59,7 @@ async function assertRealGitCheckout(directory: string) {
   assert.equal(readFileSync(join(root, "reviewer-7", "a.txt"), "utf8"), "two\n");
 
   git(primary, "update-ref", "refs/review/pr-7-base", second);
-  assert.equal(await removeReviewCheckoutAsync({ pr: 7, session: "reviewer-7", root, repoRoot: primary }), null);
+  assert.equal(await removeReviewCheckoutAsync({ pr: 7, session: "reviewer-7", root, repoRoot: primary, git: defaultGitAsync, record: () => {} }), null);
   assert.equal(existsSync(join(root, "reviewer-7")), false, "the tree is gone");
   assert.equal(git(primary, "worktree", "list", "--porcelain").includes("reviewer-7"), false, "and so is its metadata");
   assert.equal(spawnSync("git", ["-C", primary, "rev-parse", "--verify", "-q", "refs/review/pr-7"], { env: sandboxGitEnvironment() }).status, 1, "and its ref");
