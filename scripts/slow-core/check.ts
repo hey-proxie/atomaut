@@ -30,7 +30,7 @@ async function judgeFrom(request: CheckRequest, files: readonly string[], deadli
 async function runBatch(request: CheckRequest, batch: Batch, [mode, ...later]: readonly Mode[]): Promise<[Mode, Finished][]> {
   if (mode === undefined) return [];
   const readings = await runMode(request, { ...batch, mode });
-  return readings === null ? [] : [[mode, readings], ...(await runBatch(request, batch, later))];
+  return readings === "ended at the deadline" ? [] : [[mode, readings], ...(await runBatch(request, batch, later))];
 }
 
 function runMode({ root, onTime, core, run }: CheckRequest, { mode, files, deadline }: BatchRun): Promise<RunReadings> {

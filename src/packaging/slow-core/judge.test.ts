@@ -68,19 +68,19 @@ test("a red file makes the check red", async () => {
 });
 
 test("files the time did not reach are warned about and are not red", async () => {
-  const { green, said } = await checked((request) => (request.files[0] === "e" ? null : reading(request, 5)));
+  const { green, said } = await checked((request) => (request.files[0] === "e" ? "ended at the deadline" : reading(request, 5)));
   assert.equal(green, true);
   assert.match(said, /^::warning::e: not judged in full, the 210 s for test runs ended first\.$/m);
 });
 
 test("a batch with one unfinished run warns of every file left, and what a finished run showed is still red", async () => {
-  const unfinished = await checked((request) => (request.mode === "slow" ? null : reading(request, 5)));
+  const unfinished = await checked((request) => (request.mode === "slow" ? "ended at the deadline" : reading(request, 5)));
   assert.equal(unfinished.green, true);
   assert.equal(unfinished.said.match(/^::warning::/gm)?.length, FILES.length);
-  const shown = await checked((request) => (request.mode === "slow" ? null : reading(request, request.mode === "late" ? 9 : 5)));
+  const shown = await checked((request) => (request.mode === "slow" ? "ended at the deadline" : reading(request, request.mode === "late" ? 9 : 5)));
   assert.equal(shown.green, false);
   assert.match(shown.said, /^::error::a: started 5 programs in the normal run and 9/m);
-  const redBefore = await checked((request) => (request.files[0] === "e" ? null : reading(request, request.mode === "late" ? 9 : 5)));
+  const redBefore = await checked((request) => (request.files[0] === "e" ? "ended at the deadline" : reading(request, request.mode === "late" ? 9 : 5)));
   assert.equal(redBefore.green, false);
 });
 

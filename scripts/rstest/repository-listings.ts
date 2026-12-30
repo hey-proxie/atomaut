@@ -9,6 +9,7 @@
  */
 import ts from "typescript";
 
+import { readOrNull } from "../../src/lib/unreadable.ts";
 import type { Importing, Module, Place, SourceAt, SourceText } from "./index.types.ts";
 import { PathPlaces } from "./path-places.ts";
 import { importingFrom, moduleOf } from "./repository-listings/parsed-source.ts";
@@ -31,7 +32,7 @@ function placesListed(call: ts.CallExpression, module: Module, importing: Import
   const canBeRepository = (path: ts.Expression, of: Module): boolean => isOrMayBeRepository(path, of, importing);
   const [path] = call.arguments;
   if (!canBeRepository(path, module)) return [];
-  const listed = calleeName(call) === "globSync" ? null : new PathPlaces(importing, canBeRepository).placesOf(path, module);
+  const listed = calleeName(call) === "globSync" ? null : readOrNull(new PathPlaces(importing, canBeRepository).placesOf(path, module));
   return listed !== null && isDescending(call) ? listed.map((place) => ({ ...place, open: true })) : listed;
 }
 
