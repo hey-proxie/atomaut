@@ -19,7 +19,7 @@ const ROW = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
   + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
 const COMPLETE = `files:
-  - src/row-file.ts
+  - src/row-file/row-file.ts
   - src/packaging/row-specification/spec-block-refusal.test.ts
 tests:
   path: src/packaging/row-specification/spec-block-refusal.test.ts

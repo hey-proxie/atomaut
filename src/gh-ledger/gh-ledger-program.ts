@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 
-import type { Asked, CliOptions, Ledger } from "../gh-ledger.types.ts";
+import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
 import { parseRollup, perHour, perHourCallers, renderPerHour, rollupPathOf } from "./hourly-callers.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { readGroups, renderByRead } from "./read-groups.ts";
@@ -55,7 +55,7 @@ function valueOption(flag: string, value: string): CliOptions | undefined {
 }
 
 function printReport({ file, perHour: hourly, byRead, byQuery, since, until, ...where }: CliOptions): void {
-  if (file === undefined) refuse("usage: node src/gh-ledger.ts <path to gh-calls.tsv> [--account <login>] [--resource graphql|core] [--top <n>] [--per-hour] [--by-read] [--by-query [--since <iso>] [--until <iso>]]  (--by-query: the graphql calls grouped by the read they made; --per-hour --top <n>: each hour's top <n> callers; --by-read: the reads grouped by caller, subcommand, repository and digest, with their misses by why)");
+  if (file === undefined) refuse("usage: node src/gh-ledger/gh-ledger.ts <path to gh-calls.tsv> [--account <login>] [--resource graphql|core] [--top <n>] [--per-hour] [--by-read] [--by-query [--since <iso>] [--until <iso>]]  (--by-query: the graphql calls grouped by the read they made; --per-hour --top <n>: each hour's top <n> callers; --by-read: the reads grouped by caller, subcommand, repository and digest, with their misses by why)");
   const entries = parseLedger(readFileSync(file, "utf8"));
   const rollup = parseRollup(readIfThere(rollupPathOf(file)));
   if ([since, until].some((t) => t !== undefined && Number.isNaN(t))) refuse("gh-ledger: --since and --until take a time such as 2026-10-16T13:00:00Z");

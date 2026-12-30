@@ -1,5 +1,5 @@
+import type { BuildRow } from "../close-rows-for-merged-pr/verify-row.types.ts";
 import type { DeclaredRow } from "../plugins/contracts/code-host-rows-closing.types.ts";
-import type { BuildRow } from "../verify-row.types.ts";
 
 /** A merged pull request's closing references, read in one lookup: its rows with their labels, their build rows, and the merge facts. */
 export type ClosingRead = { issues: DeclaredRow[]; builds: Map<number, BuildRow | null>; sha: string; prMergedAt: string | null; headRefName: string | null; prBody: string; };

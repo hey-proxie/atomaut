@@ -7,16 +7,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
-import { DUPLICATE_SIMILARITY } from "./board-truth-audit/board-truth-shapes.ts";
-import { similarity, wordsOf } from "./board-truth-audit/duplicate-questions.ts";
+import { DUPLICATE_SIMILARITY } from "../board-truth-audit/board-truth-shapes.ts";
+import { similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
+import { parseHostConfig } from "../host/host-config.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { freshState } from "../routes/triage-provider.ts";
 import { appendDistinctFrom, CANDIDATE_OVERLAP, candidatesFor, DISTINCT_FROM_FLAG, distinctFromOf, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";
 import type { FakeRequest, FetchInit, Open, Says, SaysOf } from "./duplicate-row.types.ts";
-import { parseHostConfig } from "./host/host-config.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { freshState } from "./routes/triage-provider.ts";
-import { withFiledBy } from "./row-file/issue-body-and-region-checks/filing-arguments.ts";
+import { withFiledBy } from "./issue-body-and-region-checks/filing-arguments.ts";
 
 afterEach(() => forgetActivation());
 

@@ -12,14 +12,14 @@ import { fileURLToPath } from "node:url";
 
 import { parse as parseYaml } from "yaml";
 
-import { closeOnePr } from "../close-rows-sweep.ts";
+import type { VerifyEffects } from "../close-rows-for-merged-pr/verify-row.types.ts";
+import { closeOnePr } from "../close-rows-sweep/close-rows-sweep.ts";
 import { present } from "../lib/present.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { CommentRead } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { sweepTrunk } from "../trunk/trunk-sweep.ts";
-import type { VerifyEffects } from "../verify-row.types.ts";
 import { findingKey, isAlreadyReported, isOutsideNightlyOn, JOBS, OUTSIDE_NIGHTLY_FLAG, RECENT_MINUTES, runJobs } from "./outside-nightly.ts";
 import type { CommentRowReads, Dependencies, IssueComment, IssueWorldOptions, MergedRowSpec, NightlyWorkflow, Reads, RestoreConsole } from "./outside-nightly.types.ts";
 

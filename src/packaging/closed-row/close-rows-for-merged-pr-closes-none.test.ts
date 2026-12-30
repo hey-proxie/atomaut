@@ -5,17 +5,17 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { closesNoneOwnRow, closingComment, type ClosureBasis, fileVerifyRowsFor, main, planClosesNone } from "../../close-rows-for-merged-pr.ts";
 import { applyClosurePlan } from "../../close-rows-for-merged-pr/apply-closure-plan.ts";
-import { closeOnePr } from "../../close-rows-sweep.ts";
+import { closesNoneOwnRow, closingComment, type ClosureBasis, fileVerifyRowsFor, main, planClosesNone } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { planLeftoverVerifyRow, verifyMarker } from "../../close-rows-for-merged-pr/verify-row.ts";
+import type { BuildRow, VerifyEffects, VerifyPlan } from "../../close-rows-for-merged-pr/verify-row.types.ts";
+import { closeOnePr } from "../../close-rows-sweep/close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { planLeftoverVerifyRow, verifyMarker } from "../../verify-row.ts";
-import type { BuildRow, VerifyEffects, VerifyPlan } from "../../verify-row.types.ts";
 import type { LogSink, MergedPrFixture, RestoreLog, RowState, SilencedRun } from "./close-rows-for-merged-pr-closes-none.types.ts";
 
 const REPO = "a11ign/agent-org";

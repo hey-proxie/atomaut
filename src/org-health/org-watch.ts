@@ -2,13 +2,13 @@
 /**
  * One script serves both cadences: the weekly table and the hourly watch ask the same question of the same API, and a second script would copy that query.
  */
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { mainColour } from "../org-watch/main-colour-reading.ts";
+import { renderTable, weeklyRedHoursFigure } from "../org-watch/weekly-table.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { MainColourReading, WatchArguments, WatchReading } from "./org-watch.types.ts";
-import { mainColour } from "./org-watch/main-colour-reading.ts";
-import { renderTable, weeklyRedHoursFigure } from "./org-watch/weekly-table.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
 
-export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "./org-watch/main-colour-reading.ts";
+export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "../org-watch/main-colour-reading.ts";
 
 /** Exit codes are the contract: 0 nothing needs attention, 1 something does, 2 could not ask. */
 export const EXIT = { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2 };
@@ -66,6 +66,6 @@ function redLine(colour: MainColourReading): string {
 }
 
 function parseArguments(): WatchArguments {
-  refuseUnknownFlags(["--weekly"], { entry: new URL("commands/org-watch-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-watch-cli.ts" });
+  refuseUnknownFlags(["--weekly"], { entry: new URL("../commands/org-watch-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-watch-cli.ts" });
   return { weekly: process.argv.includes("--weekly") };
 }

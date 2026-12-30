@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { withMachineryFlag } from "../org-health.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { type CanaryState, emptyCanaryState } from "../org-health/fleet-build-readings.ts";
+import { withMachineryFlag } from "../org-health/org-health.ts";
 import {
   ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, accountLimitFlag, accountLimitLogPath, nextLimit, pausedNow, pauseRefusal, readAccountLimits, tickAccountLimit, UNREADABLE_RECORD,
   writeAccountLimits,

@@ -1,5 +1,5 @@
 /**
- * `src/holds/wait-condition.ts`, `src/queue/unpark-satisfied.ts` and signal 9 of `src/org-health.ts`, #4230: A PARKED ROW IS A WAIT THE STALL SIGNALS READ.
+ * `src/holds/wait-condition.ts`, `src/queue/unpark-satisfied.ts` and signal 9 of `src/org-health/org-health.ts`, #4230: A PARKED ROW IS A WAIT THE STALL SIGNALS READ.
  *
  * THE INCIDENT, REPLAYED (the chairman's root cause 3, 2026-10-08): #4090 was `parked` on a free-text wait. `waitFieldsOf` did not list `parked`, so the stale-wait signal
  * (8) and the wait-without-reason signal (9) never looked at it, `unpark-satisfied` left it "untouched, a different defect", and `org-health` repaired its LABELS (`backlog`

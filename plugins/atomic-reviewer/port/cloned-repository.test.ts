@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cloneKeys } from "../../../src/derived-name.ts";
+import { cloneKeys } from "../../../src/herdr-agents/derived-name.ts";
 import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
 import { present } from "../../../src/lib/present.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";

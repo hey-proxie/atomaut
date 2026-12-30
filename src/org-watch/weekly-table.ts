@@ -2,7 +2,7 @@
  * The weekly table: the metrics declared once, the figure each one carries, and how a row is rendered.
  */
 
-import type { Figure, FigureFields, MainColourReading, MetricRow, RedHoursFigure } from "../org-watch.types.ts";
+import type { Figure, FigureFields, MainColourReading, MetricRow, RedHoursFigure } from "../org-health/org-watch.types.ts";
 import type { redWindows } from "./main-colour-reading.ts";
 import { RUNS_PAGE_SIZE } from "./main-colour-reading.ts";
 

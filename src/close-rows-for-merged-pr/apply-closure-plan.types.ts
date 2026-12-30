@@ -1,7 +1,7 @@
-import type { CloseOneOptions, StripClaimLabelsOptions } from "../close-rows-for-merged-pr.types.ts";
 import type { LabelledRow, OwedAnswer } from "../index.types.ts";
-import type { Refusal, SettleOutcome } from "../settle-closed-status.types.ts";
+import type { CloseOneOptions, StripClaimLabelsOptions } from "./close-rows-for-merged-pr.types.ts";
 import type { ClosureBasis } from "./closure-plan.types.ts";
+import type { Refusal, SettleOutcome } from "./settle-closed-status.types.ts";
 
 /** The rows a closure plan names: to close, already closed, skipped, owing an answer, and unreadable. */
 export type ClosurePlanRows = { close: LabelledRow[]; already: LabelledRow[]; skip?: LabelledRow[]; owed?: OwedAnswer[]; unreadable?: number[]; };

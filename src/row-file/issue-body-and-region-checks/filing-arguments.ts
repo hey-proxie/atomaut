@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 
-import { DISTINCT_FROM_FLAG } from "../../duplicate-row.ts";
+import { DISTINCT_FROM_FLAG } from "../duplicate-row.ts";
 import type { BodyFlag } from "./filing-arguments.types.ts";
 import { ALLOW_SAME_TITLE_FLAG, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG } from "./filing-flags.ts";
 

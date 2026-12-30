@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { main } from "../../../src/close-rows-for-merged-pr.ts";
+import { main } from "../../../src/close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
 import { asProgram, inProcess } from "../../../src/lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../../src/lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";

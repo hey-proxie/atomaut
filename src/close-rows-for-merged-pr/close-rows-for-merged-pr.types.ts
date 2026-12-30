@@ -1,6 +1,6 @@
-import type { closurePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
-import type { ClosesNonePlan, ClosureBasis } from "./close-rows-for-merged-pr/closure-plan.types.ts";
-import type { LeftoverRow } from "./index.types.ts";
+import type { LeftoverRow } from "../index.types.ts";
+import type { closurePlan } from "./closure-plan.ts";
+import type { ClosesNonePlan, ClosureBasis } from "./closure-plan.types.ts";
 
 /** The repository and the pull request number, both as the command line gives them. */
 export type RepositoryAndNumber = { repo: string; number: string; };

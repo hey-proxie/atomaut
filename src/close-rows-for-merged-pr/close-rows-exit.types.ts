@@ -1,5 +1,5 @@
-import type { unsettledVerdict } from "../settle-closed-status.ts";
-import type { Refusal } from "../settle-closed-status.types.ts";
+import type { unsettledVerdict } from "./settle-closed-status.ts";
+import type { Refusal } from "./settle-closed-status.types.ts";
 
 /** The rows that could not be closed, and the refusals of the Statuses that did not move */
 export type CloseRowsOutcome = { failed: number[]; unsettled: Refusal[]; };

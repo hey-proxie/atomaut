@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { closesOf } from "../board-truth-audit/row-readings.ts";
-import { declaredRowsFromBody } from "../close-rows-for-merged-pr.ts";
+import { declaredRowsFromBody } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
 import { forgetActivation } from "../plugins/active.ts";
 
 afterEach(() => forgetActivation());

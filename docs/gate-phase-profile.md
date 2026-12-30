@@ -197,7 +197,7 @@ lines whose gateSpans hold exactly five entries: 401 of 401
 These are candidates for the follow-up row, not findings. None of them has been run or measured.
 
 - `deadMansSwitch+retrospective` (`src/work-gate.ts:707`) makes 33 `gh` calls per tick. The `deadMansSwitch` comment (`src/work-gate/causes/org-health-host.ts:98-102`, `#1938`) says the switch was changed to take the open rows `main` already holds, because "asking again was a second `gh` call for a subset of a list already fetched". So the switch should not be the source of those calls. The other half of the span, `retrospectiveTick`, is the candidate to trace, and it has not been traced.
-- `orgHealth` (`src/work-gate.ts:690`, calling `orgHealthTogether`; the read path is `src/org-health.ts:2276` `orgHealthTick` and `src/work-gate/org-health.ts:482` `orgHealthNow`) makes 42 `gh` calls per tick, the most of any span. Whether those reads can be cached across ticks or read less often is not traced here.
+- `orgHealth` (`src/work-gate.ts:690`, calling `orgHealthTogether`; the read path is `src/org-health/org-health.ts:2276` `orgHealthTick` and `src/work-gate/org-health.ts:482` `orgHealthNow`) makes 42 `gh` calls per tick, the most of any span. Whether those reads can be cached across ticks or read less often is not traced here.
 - The largest named whole-tick command, `gh api graphql` (p50 18.9 s, p95 23.8 s, 401 of 401 ticks), is not attributed to a span, so this file cannot say which gate step issues it.
 
 ## Script

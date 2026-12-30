@@ -1,4 +1,4 @@
-import type { mainColour } from "./org-watch/main-colour-reading.ts";
+import type { mainColour } from "../org-watch/main-colour-reading.ts";
 
 /** One row of the weekly table: what is measured, its 9 September baseline, its target, and which direction is the improvement. */
 export type MetricRow = { key: string; label: string; baseline: string; target: string; better: "up" | "down"; };

@@ -19,7 +19,7 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
   const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   const script = `
     const { homeProjectDeclaration, toolRepositoryIn } = await import(${module("../../project/project-config.ts")});
-    const { rowTracker } = await import(${module("../../row-tracker.ts")});
+    const { rowTracker } = await import(${module("../../row-file/row-tracker.ts")});
     const { productRegionsOf } = await import(${module("../../work-gate/causes/rows-offer.ts")});
     const declaration = homeProjectDeclaration();
     console.log(JSON.stringify({

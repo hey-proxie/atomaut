@@ -22,10 +22,10 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { type FakeRow, fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { boardRow } from "../../row-file.ts";
 import { boardArgvRefusal, boardFromArgv } from "../../row-file/roadmap-and-milestone-checks/board-existing.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "../../row-file/roadmap-and-milestone-checks/board-writes.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
+import { boardRow } from "../../row-file/row-file.ts";
 import { unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals/filing-read-back.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepositoryOnly, RepositoryScope } from "./row-file-board.types.ts";
@@ -240,7 +240,7 @@ const ONE_TRACKER = { tracker: [HOME_TRACKER], code: CODE, dora: DORA };
 
 const rowBody = (region: string) => `## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnode --test src/x.test.mjs\n\`\`\`\n\n`
   + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
-const ORG_ROW = rowBody("agent-org:src/row-tracker.ts");
+const ORG_ROW = rowBody("agent-org:src/row-file/row-tracker.ts");
 const PRODUCT_ROW = rowBody("packages/cli/src/index.ts");
 const OUT_OF_RELEASE_FLAGS = ["--label", "out-of-release"];
 const CI_RESET = ["--milestone", "CI reset"];
@@ -365,7 +365,7 @@ test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed i
 
 test("#4078 ACCEPTANCE: a PRODUCT row (one entry under a product releasable path, the others agent-org's) is filed in the product tracker, "
   + "and gh is not told a repository -- the home tracker runs as it always did", () => {
-  const outcome = fileRow({ argv: filing(rowBody("agent-org:src/row-file.ts\npackages/cli/src/index.ts"), ...CI_RESET), declaration: TWO_TRACKERS });
+  const outcome = fileRow({ argv: filing(rowBody("agent-org:src/row-file/row-file.ts\npackages/cli/src/index.ts"), ...CI_RESET), declaration: TWO_TRACKERS });
   assert.equal(outcome.code, 0, outcome.err);
   assert.ok(!outcome.gh.spawned[0].includes("--repo"));
   assert.match(outcome.out, /a11ign\/a11ign\/issues\/900/);
@@ -452,7 +452,7 @@ test("#4078 ACCEPTANCE: a Region that could not be read goes to the org tracker 
 });
 
 test("#4078 ACCEPTANCE: with ONE declared tracker every Region files exactly as before -- the home repository, board 1, no `--repo`, a milestone read", () => {
-  for (const region of ["agent-org:src/row-tracker.ts", "packages/cli/src/index.ts"]) assertFilesToHomeBoard(region);
+  for (const region of ["agent-org:src/row-file/row-tracker.ts", "packages/cli/src/index.ts"]) assertFilesToHomeBoard(region);
 });
 
 test("#4078: `unverifiedFilingFields` names the board the filing asked, and the home board when none is said", () => {

@@ -1,9 +1,9 @@
-import type { PlannedPr } from "./close-rows-sweep/closing-plan.types.ts";
-import type { ClosingRead } from "./close-rows-sweep/closing-read.types.ts";
-import type { SettleRow, StripClaimLabels } from "./close-rows-sweep/strip-and-settle.types.ts";
-import type { LeftoverRow } from "./index.types.ts";
-import type { Refusal } from "./settle-closed-status.types.ts";
-import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
+import type { Refusal } from "../close-rows-for-merged-pr/settle-closed-status.types.ts";
+import type { BuildRow, VerifyEffects } from "../close-rows-for-merged-pr/verify-row.types.ts";
+import type { LeftoverRow } from "../index.types.ts";
+import type { PlannedPr } from "./closing-plan.types.ts";
+import type { ClosingRead } from "./closing-read.types.ts";
+import type { SettleRow, StripClaimLabels } from "./strip-and-settle.types.ts";
 
 /** Where a refused verify row is said: the rows that failed, the Status refusals, the rows left alone, and the closed builds whose verify row was not filed. */
 export type SweepOutcome = { failed: number[]; unsettled: Refusal[]; skipped: number[]; lost?: number[]; };

@@ -4,17 +4,17 @@
  * Running it twice against the same window closes nothing twice: the common outcome is ALREADY CLOSED, closurePlan's own already bucket.
  */
 
-import { closeRowsExit, fileVerifyRowsFor, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, stripClaimLabels } from "./close-rows-for-merged-pr.ts";
+import { closeRowsExit, fileVerifyRowsFor, LIVE_SETTLE_DEPS, liveVerifyEffects, logRateLimit, stripClaimLabels } from "../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { settleClosedStatus } from "../close-rows-for-merged-pr/settle-closed-status.ts";
+import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { rows } from "../plugins/rows.ts";
 import type { ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, CloseSweptRowInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
-import { planOfMergedPr } from "./close-rows-sweep/closing-plan.ts";
-import { readClosingRowsOrNull } from "./close-rows-sweep/closing-read.ts";
-import { gh } from "./close-rows-sweep/code-host-call.ts";
-import { isRetryTransientOn, mergedPrsInWindow, readWithRetry } from "./close-rows-sweep/merged-pull-window.ts";
-import type { MergedPr } from "./close-rows-sweep/merged-pull-window.types.ts";
-import { settleAlreadyClosed, stripAndSettle } from "./close-rows-sweep/strip-and-settle.ts";
-import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { rows } from "./plugins/rows.ts";
-import { settleClosedStatus } from "./settle-closed-status.ts";
+import { planOfMergedPr } from "./closing-plan.ts";
+import { readClosingRowsOrNull } from "./closing-read.ts";
+import { gh } from "./code-host-call.ts";
+import { isRetryTransientOn, mergedPrsInWindow, readWithRetry } from "./merged-pull-window.ts";
+import type { MergedPr } from "./merged-pull-window.types.ts";
+import { settleAlreadyClosed, stripAndSettle } from "./strip-and-settle.ts";
 
 /**
  * A failed lookup exits 2, which is inconclusive and never fine. Exit 3 names the rows whose Status did not move, so a board still showing them live is never reported done.
@@ -32,7 +32,7 @@ export const DEFAULT_WINDOW_MINUTES = 45;
  * Every line says SWEEP, so a sweep that does all the work shows that the pull_request trigger has degraded.
  */
 export function main() {
-  refuseUnknownFlags(["--window"], { entry: new URL("commands/close-rows-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/close-rows-sweep-cli.ts" });
+  refuseUnknownFlags(["--window"], { entry: new URL("../commands/close-rows-sweep-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/close-rows-sweep-cli.ts" });
   const repository = repositoryOrExit();
   const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
   logRateLimit("before sweep (push)");

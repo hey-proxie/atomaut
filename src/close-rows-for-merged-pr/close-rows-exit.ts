@@ -1,5 +1,5 @@
-import { unsettledVerdict } from "../settle-closed-status.ts";
 import type { CloseRowsExit, CloseRowsOutcome, NamedRow, UnsettledLinesInput } from "./close-rows-exit.types.ts";
+import { unsettledVerdict } from "./settle-closed-status.ts";
 
 /**
  * Exit 1 names the rows it could not close, and exit 2 means a lookup failed: that is inconclusive, never fine.

@@ -1,8 +1,8 @@
 import type { loadLanes } from "../../ownership/lane-ownership.ts";
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim/row-claim-program.ts";
-import type { rowTracker } from "../../row-tracker.ts";
 import type { defaultRun } from "../issue-body-and-region-checks/command-run.ts";
 import type { roadmapFieldOf, roadmapItemsOf } from "../roadmap-value-reading.ts";
+import type { rowTracker } from "../row-tracker.ts";
 import type { fetchIssueBoardStatus } from "../title-kind-and-label-refusals/filing-read-back.ts";
 import type { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
 import type { TrackerDeclaration } from "./index.types.ts";

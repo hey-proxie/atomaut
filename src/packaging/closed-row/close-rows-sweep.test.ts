@@ -4,15 +4,15 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { closurePlan } from "../../close-rows-for-merged-pr.ts";
-import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT,main, sweepExit } from "../../close-rows-sweep.ts";
+import { closurePlan } from "../../close-rows-for-merged-pr/close-rows-for-merged-pr.ts";
+import { refusalCause } from "../../close-rows-for-merged-pr/settle-closed-status.ts";
+import { closeOnePr, DEFAULT_WINDOW_MINUTES, EXIT,main, sweepExit } from "../../close-rows-sweep/close-rows-sweep.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";
 import { asProgram,inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { refusalCause } from "../../settle-closed-status.ts";
 import { ago,mergedPull, worldWith } from "./close-rows-sweep.test.support.ts";
 import type { SweepInvocation } from "./close-rows-sweep.types.ts";
 

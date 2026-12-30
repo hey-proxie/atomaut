@@ -92,7 +92,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/work-gate-orders/work-gate-awaiting-evidence.test.ts` | 2 / 13 | `.claude/rules/org-routing-and-timers.md` | project content |
 | `src/packaging/work-gate-reviews/work-gate-unordered-review-pr.test.ts` | 2 / 12 | not identified | unresolved (read the test body) |
 | `src/ci/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
-| `src/duplicate-row.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
+| `src/row-file/duplicate-row.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
 | `src/event-tunnel.test.ts` | 1 / 18 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance/acceptance-exit-code.test.ts` | 1 / 23 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance/acceptance-prose.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
@@ -247,7 +247,7 @@ Results:
 
 | Subtest file | Subtest | Reader | Class | Action |
 |---|---|---|---|---|
-| `src/duplicate-row.test.ts` | the state sent is the two titles and the two Region lists, and never a body | tracked top-level dir `docs/` of the project checkout (git ls-files in HOME_CHECKOUT) | project-content | Not skipped: reads the fixture's `docs/`; passes once the Acceptance copy is committed (see above) |
+| `src/row-file/duplicate-row.test.ts` | the state sent is the two titles and the two Region lists, and never a body | tracked top-level dir `docs/` of the project checkout (git ls-files in HOME_CHECKOUT) | project-content | Not skipped: reads the fixture's `docs/`; passes once the Acceptance copy is committed (see above) |
 | `src/packaging/row-claim/row-claim-session-eligibility.test.ts` | #462's own acceptance shape: a CONSTRUCTED region overlap refuses, end to end | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-claim/row-claim-session-eligibility.test.ts` | MUTATION TARGET: --blocked-by given while the refusal is B4 (file overlap), not  | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file/row-file-refuses-duplicate-title.test.ts` | 1. THE LAYOUT CASE: the same title filed twice while the first is open is refuse | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
@@ -391,7 +391,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/multi-board/multi-board-gate.test.ts` | declared brief path in pinned prompts | declaration | Not skipped; open |
 | `src/packaging/seat-orders/fyi-does-not-wake-a-seat.test.ts` | roster must know `ceo` and `liaison` | declaration | Not skipped; open |
 | `src/packaging/worktree/worktree-owner.test.ts` | `HOME_CHECKOUT` as a git repo with a HEAD commit | project-content | Not guarded; open |
-| `src/duplicate-row.test.ts` | tracked `docs/` (the 1603 section's record) | project-content | Classified pure by keyword pass; corrected here. Passes once the copy is committed |
+| `src/row-file/duplicate-row.test.ts` | tracked `docs/` (the 1603 section's record) | project-content | Classified pure by keyword pass; corrected here. Passes once the copy is committed |
 | `src/packaging/host-install/host-install-atomaut-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
 | `src/packaging/acceptance/acceptance-exit-code.test.ts` | tmp dirs; inert path strings | pure | None needed |
 | `src/packaging/acceptance/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |

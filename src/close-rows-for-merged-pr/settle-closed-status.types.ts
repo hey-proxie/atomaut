@@ -1,5 +1,5 @@
 /** One item of the board as the board read reports it. */
-export type { BoardItem } from "./board-snapshot/board-status-health.types.ts";
+export type { BoardItem } from "../board-snapshot/board-status-health.types.ts";
 
 /** A refusal to settle one closed row's Status: the row, the class of the cause, and the reason. */
 export type Refusal = { row: number, cause: "project-unreadable" | "other", message: string };

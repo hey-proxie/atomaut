@@ -1,10 +1,10 @@
 // @ts-check
 /** This file reaches no network: every read and write arrives as an argument, so the tests reach none. */
-import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "./project/project-vocabulary.ts";
-import { unfinishableItems } from "./specs/unsplit-done-when.ts";
-import type { UnfinishableItem } from "./specs/unsplit-done-when.types.ts";
-import { doneWhenItems } from "./specs/unsplit-done-when/done-when-items.ts";
-import { liveCheckItems } from "./specs/unsplit-done-when/live-checks.ts";
+import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
+import { unfinishableItems } from "../specs/unsplit-done-when.ts";
+import type { UnfinishableItem } from "../specs/unsplit-done-when.types.ts";
+import { doneWhenItems } from "../specs/unsplit-done-when/done-when-items.ts";
+import { liveCheckItems } from "../specs/unsplit-done-when/live-checks.ts";
 import type { BuildRow, CreateOptions, CreateResult, DeclinedItem, FilePlanOptions, FindExistingOptions, FindExistingResult, LeftoverBodyOptions, LeftoverContext, LeftoverItem, LinkOptions, LinkStep, MergeContext, PlanContext, ReadingItem, StampedWait, TimeOf, VerifyBodyOptions, VerifyEffects, VerifyOutcome, VerifyPlan } from "./verify-row.types.ts";
 
 const MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 30 * 86_400_000 } as const;

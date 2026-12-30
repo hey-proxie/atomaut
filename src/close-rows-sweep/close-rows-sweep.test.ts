@@ -4,13 +4,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { verifyMarker } from "../close-rows-for-merged-pr/verify-row.ts";
+import type { VerifyEffects, VerifyPlan } from "../close-rows-for-merged-pr/verify-row.types.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { closeOnePr, EXIT, sweepExit } from "./close-rows-sweep.ts";
 import type { LogRun, WorldRow, WorldRowOverride } from "./close-rows-sweep.types.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { verifyMarker } from "./verify-row.ts";
-import type { VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
 
 const MERGED = "2026-10-10T18:00:00Z";
 const bodyWith = (doneWhen: string) => `## Region\n\nsrc/foo.ts\n\n## Done-when\n\n${doneWhen}\n`;
@@ -195,11 +195,11 @@ function sourceFiles(directory: URL): string[] {
 }
 
 test("8. every path that closes a row from a merge calls fileVerifyRowsFor (the positive control: both known paths are found first)", () => {
-  const roots = [new URL("./", import.meta.url), new URL("../plugins/", import.meta.url)];
+  const roots = [new URL("../", import.meta.url), new URL("../../plugins/", import.meta.url)];
   const nameOf = (path: string): string => (path.startsWith(fileURLToPath(roots[1])) ? `plugins/${path.slice(fileURLToPath(roots[1]).length)}` : path.slice(fileURLToPath(roots[0]).length));
   const closers = roots.flatMap((root) => sourceFiles(root)).filter((path) => CLOSES_A_ROW.test(readFileSync(path, "utf8")));
   const names = new Set(closers.map(nameOf));
-  for (const known of ["close-rows-for-merged-pr.ts", "close-rows-sweep.ts"]) {
+  for (const known of ["close-rows-for-merged-pr/close-rows-for-merged-pr.ts", "close-rows-sweep/close-rows-sweep.ts"]) {
     assert.ok(names.has(known), `the walk found ${known}, so an emptiness result below is a result`);
   }
   const unfiled = closers.filter((path) => !Object.hasOwn(NOT_FROM_A_MERGE, nameOf(path)) && !CALLS_THE_VERIFY_ROW.test(readFileSync(path, "utf8")));

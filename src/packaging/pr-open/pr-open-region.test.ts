@@ -310,7 +310,7 @@ test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `mai
 });
 
 /** The Region paths of a row filed in one repository's tree; `agentOrgRow` puts them under a sentence saying whose root they are relative to. */
-const ATOMAUT_ROW_PATHS = ["src/row-file.ts", "src/packaging/pr-open/pr-open-region.test.ts"];
+const ATOMAUT_ROW_PATHS = ["src/row-file/row-file.ts", "src/packaging/pr-open/pr-open-region.test.ts"];
 const agentOrgRow = (stated: string) => `The repository is **\`${stated}\`**; paths are relative to its root.\n\n${regionBody(ATOMAUT_ROW_PATHS)}`;
 const CLOSES_STATED_ROW = prBody("Closes a11ign/a11ign#3083");
 const inAgentOrg = (body: string) => ["create", "--draft", "--repo", "a11ign/agent-org", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
@@ -325,7 +325,7 @@ test("#3083 done-when 1: a path the row does NOT name is still refused, and it i
   const result = drive(inAgentOrg(CLOSES_STATED_ROW), { rows: { 3083: agentOrgRow("a11ign/agent-org") }, changed: [...ATOMAUT_ROW_PATHS, "src/board.ts"] });
   assert.equal(result.code, EXIT_NOTHING_SENT);
   assert.match(result.err, /^ {2}src\/board\.ts$/m);
-  assert.doesNotMatch(result.err, /^ {2}src\/row-file\.ts$/m, "a path the row names is not listed as an offender");
+  assert.doesNotMatch(result.err, /^ {2}src\/row-file\/row-file\.ts$/m, "a path the row names is not listed as an offender");
   assert.match(result.err, /1 path\(s\) changed outside/);
 });
 
@@ -368,16 +368,16 @@ test("#1182 done-when 2: a path the qualified row does NOT name is still refused
   const result = drive(inAgentOrg(CLOSES_QUALIFIED_ROW), { rows: { 805: BARE_REGION_ROW }, changed: [...ATOMAUT_ROW_PATHS, "src/board.ts"] });
   assert.equal(result.code, EXIT_NOTHING_SENT);
   assert.match(result.err, /^ {2}src\/board\.ts$/m);
-  assert.doesNotMatch(result.err, /^ {2}src\/row-file\.ts$/m);
+  assert.doesNotMatch(result.err, /^ {2}src\/row-file\/row-file\.ts$/m);
   assert.match(result.err, /1 path\(s\) changed outside/);
 });
 
 test("#1182 done-when 2: a path keyed to ANOTHER repository in the row is still refused, though the bare path beside it is covered", () => {
-  const keyed = regionBody(["nvda-worker:src/row-file.ts", "src/packaging/pr-open/pr-open-region.test.ts"]);
+  const keyed = regionBody(["nvda-worker:src/row-file/row-file.ts", "src/packaging/pr-open/pr-open-region.test.ts"]);
   const result = drive(inAgentOrg(CLOSES_QUALIFIED_ROW), { rows: { 805: keyed }, changed: ATOMAUT_ROW_PATHS });
   assert.equal(result.code, EXIT_NOTHING_SENT);
-  assert.match(result.err, /^ {2}src\/row-file\.ts$/m, "a path keyed to another repository covers nothing in this tree");
-  assert.doesNotMatch(result.err, /^ {2}src\/packaging\/pr-open-region\.test\.ts$/m);
+  assert.match(result.err, /^ {2}src\/row-file\/row-file\.ts$/m, "a path keyed to another repository covers nothing in this tree");
+  assert.doesNotMatch(result.err, /^ {2}src\/packaging\/pr-open\/pr-open-region\.test\.ts$/m);
 });
 
 test("#1182: a row of the home repository is still the first repository's, so its bare paths are refused in agent-org", () => {
@@ -387,10 +387,10 @@ test("#1182: a row of the home repository is still the first repository's, so it
 });
 
 const ATOMAUT_ORIGINS = ["https://github.com/a11ign/agent-org", "https://github.com/a11ign/agent-org.git", "git@github.com:a11ign/agent-org.git\n"];
-const PREFIXED_PATHS = ["agent-org:src/row-file.ts", "agent-org:src/packaging/pr-open/pr-open-region.test.ts"];
+const PREFIXED_PATHS = ["agent-org:src/row-file/row-file.ts", "agent-org:src/packaging/pr-open/pr-open-region.test.ts"];
 const PREFIXED_ROW = regionBody(PREFIXED_PATHS);
 const CLOSES_PREFIXED_ROW = prBody("Closes a11ign/a11ign#3149");
-const FILE_PATHS = ["src/row-file.ts", "src/packaging/pr-open/pr-open-region.test.ts"];
+const FILE_PATHS = ["src/row-file/row-file.ts", "src/packaging/pr-open/pr-open-region.test.ts"];
 
 for (const origin of ATOMAUT_ORIGINS) {
   test(`#3149 done-when 1: from an agent-org checkout (origin ${JSON.stringify(origin)}) WITHOUT --repo, the refusal names \`--repo a11ign/agent-org\``, () => {

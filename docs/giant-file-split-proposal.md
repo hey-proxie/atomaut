@@ -17,9 +17,9 @@ The two files, as they stand at `a640c3c38`:
 
 A standalone CLI, registered in `src/commands.ts:61` as `"row-claim": "row-claim.ts"` and entered through a `main()` guard at the foot of the file -- so it is run, not imported, by the command layer. It is also a library: its 46 exports are consumed by 66 files. Five of those are production modules, not tests:
 
-- `src/close-rows-for-merged-pr.ts:100` -- `moveProjectStatus`
+- `src/close-rows-for-merged-pr/close-rows-for-merged-pr.ts:100` -- `moveProjectStatus`
 - `src/merge-guard/claimed-row-rule.ts:39` -- `claimStatus`, `decideClaim`
-- `src/row-file.ts:96` -- `fetchLabels`
+- `src/row-file/row-file.ts:96` -- `fetchLabels`
 - `src/row-file/roadmap-and-milestone-checks.ts`, `src/row-file/title-kind-and-label-refusals.ts`
 
 The other 61 are test files, and they reach further than the name suggests: the 15 `src/row-claim*` tests, the `src/claim-stall*` and `src/work-gate*` families, sixteen `src/packaging/` tests, and readers like `src/packaging/seat-orders/liaison-seat.test.ts`, `src/readings/sweep-window.test.ts` and `src/agents/worker-state.test.ts` that take one export. The count holds every form of import -- 44 static imports on one line, 3 whose `import` statement spans lines, and 14 that load the module with a dynamic `await import()` -- and counts no file that only names the path: `src/claims/claim-labels.ts:15` quotes an import in a comment, and two `plugins/github/rows/` tests carry `"src/row-claim.ts"` as fixture data, none of them importers. A split therefore has a broad blast radius: it must keep all 46 exports working for 66 importers, or update every one of them.

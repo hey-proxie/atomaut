@@ -183,7 +183,7 @@ test("#4148: the CLI prints the per-hour reading from a ledger and its rollup", 
   writeFileSync(ledger, `${line("2026-10-08T14:00:00Z")}\n`);
   writeFileSync(rollupPathOf(ledger), `2026-10-08T13\t${WORKERS}\tgraphql\t2026\t0\t2026\n`);
   const commandArguments = [ledger, "--per-hour", "--account", WORKERS, "--resource", "graphql"];
-  const result = await inProcess(asProgram(new URL("../../gh-ledger.ts", import.meta.url), commandArguments, main));
+  const result = await inProcess(asProgram(new URL("../../gh-ledger/gh-ledger.ts", import.meta.url), commandArguments, main));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^2026-10-08T13Z +2026 calls +0 points read +2026 floor points$/m, "the 13:00Z baseline is reproduced from the rollup");
   assert.match(result.stdout, /^2026-10-08T14Z +1 calls/m);

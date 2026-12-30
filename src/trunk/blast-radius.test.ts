@@ -53,8 +53,8 @@ test("ACCEPTANCE: a 21-file Region is refused, and the POSITIVE CONTROL, a 20-fi
 });
 
 test("ACCEPTANCE: a Region overlapping 6 open rows is refused; one overlapping 5 files", () => {
-  const sixRows = Array.from({ length: 6 }, (_, i) => row({ number: 100 + i, region: "agent-org:src/row-file.ts" }));
-  const mine = regionOf("agent-org:src/row-file.ts");
+  const sixRows = Array.from({ length: 6 }, (_, i) => row({ number: 100 + i, region: "agent-org:src/row-file/row-file.ts" }));
+  const mine = regionOf("agent-org:src/row-file/row-file.ts");
   const over = blastRadiusGate(mine, reads({ rows: sixRows }).stub);
   assert.match(over.refusal ?? "", /overlaps 6 open row\(s\) and pull request\(s\) \(limit 5\)/);
   const fiveRows = sixRows.slice(0, 5);

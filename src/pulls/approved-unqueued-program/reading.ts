@@ -2,7 +2,7 @@
  * The reading of one day over the approved open pull requests: which have stood unarmed too long, why, and which could not be read.
  */
 
-import { UNQUEUED_MINUTES } from "../../org-health.ts";
+import { UNQUEUED_MINUTES } from "../../org-health/org-health.ts";
 import { openPullsOf, reviewsOf } from "../../ticket-port/approved-unqueued-reads.ts";
 import type { ArmedReadInput, ListedPr, ListingInput, OpenPr, Reading, ReadingInput, ReadOnePr, Run, Unqueued, Unread } from "../approved-unqueued.types.ts";
 import { armedFromApi, armedQueryArguments } from "../pr-state/pr-armed-state.ts";

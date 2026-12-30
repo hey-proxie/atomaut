@@ -1,6 +1,6 @@
 /** How an agent is started by name: herdr's rule for a name, the one function that makes one, and the `agent start` arguments. */
-import { derivedName, HERDR_AGENT_RULE } from "../derived-name.ts";
 import type { AgentStartOptions } from "./agent-start.types.ts";
+import { derivedName, HERDR_AGENT_RULE } from "./derived-name.ts";
 import { ORG_SESSION } from "./org-session.ts";
 
 /** herdr 0.9.3's rule for an agent's name: a lowercase letter, then up to 31 lowercase letters, digits, `-` or `_`. */

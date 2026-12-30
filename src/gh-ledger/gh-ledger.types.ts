@@ -1,5 +1,5 @@
-import type { parseRollup } from "./gh-ledger/hourly-callers.ts";
-import type { parseLedger } from "./gh-ledger/parse-ledger.ts";
+import type { parseRollup } from "./hourly-callers.ts";
+import type { parseLedger } from "./parse-ledger.ts";
 
 /** The options the report reads from its command line: where the ledger is, the filters, and what to print. */
 export type CliOptions = { file?: string; account?: string; resource?: string; limit?: number; perHour?: boolean; byRead?: boolean; byQuery?: boolean; since?: number; until?: number; };

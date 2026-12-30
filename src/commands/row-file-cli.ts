@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { main } from "../row-file.ts";
+import { main } from "../row-file/row-file.ts";
 
 try {
   await main();
