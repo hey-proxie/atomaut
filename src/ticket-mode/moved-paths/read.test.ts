@@ -5,7 +5,7 @@ import { present } from "../../lib/present.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { movedFieldsOf } from "../pool-settle/plan-writes.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
-import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes.ts";
+import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes/resumed-rounds.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { planReadOf, recordStampedPlan, replan } from "../queue/queue-ticket-text.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

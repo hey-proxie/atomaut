@@ -10,7 +10,7 @@ import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import { projectRepositoryFields } from "../queue/project-repository-read.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { byIdentifier } from "../queue/queue-entries-and-outcomes.ts";
+import { byIdentifier } from "../queue/queue-entries-and-outcomes/child-order.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { nextStarts } from "../queue-store/queue/starts.ts";
 import { priorityRank } from "../start-order/order.ts";

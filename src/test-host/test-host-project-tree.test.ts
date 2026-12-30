@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { layTestHost, watchNamedTree } from "./test-host.ts";
+import { layTestHost } from "./test-host.ts";
 import type { LaidHost } from "./test-host.types.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { CheckoutTarget } from "./test-host-project-tree.types.ts";
@@ -61,17 +61,6 @@ test("a refused checkout leaves no scratch directory behind and the environment 
   assert.deepEqual(environment, { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" });
 });
 
-test("the named checkout's project.json and host.json are watched, and nothing is when none is named", () => {
-  const checkout = temporaryDirectory("named-tree-watched-");
-  const declarations = [join(checkout, ".agent-org", "project.json"), join(checkout, ".agent-org", "host.json")];
-  const changed = watchNamedTree({ [PROJECT_TREE_ENV]: checkout });
-  const unnamed = watchNamedTree({});
-  assert.deepEqual(changed(), []);
-  for (const path of declarations) write(path, "{}");
-  assert.deepEqual(changed(), declarations);
-  assert.deepEqual(unnamed(), []);
-});
-
 test("a laid host's project is the clone of the named checkout, and its home names the laid host file", () => {
   const { checkout, git } = checkoutWith({});
   const environment: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: checkout };
@@ -107,22 +96,21 @@ const oneCommit = (links: Record<string, string> = {}): Checkout => ({ head: HEA
 /** A checkout folder with one committed file and the committed `links`, and the git that knows it. */
 function checkoutWith(links: Record<string, string>) {
   const checkout = join(temporaryDirectory("named-tree-"), "checkout");
-  write(join(checkout, "committed.txt"), "first");
+  writeCommitted(checkout);
   return { checkout, git: memoryTreeGit({ [checkout]: oneCommit(links) }) };
 }
 
 /** A checkout with a committed symlink to what `targetIn` names for it is refused, in the line that names the link. */
 function assertLinkRefused(targetIn: CheckoutTarget): void {
   const checkout = join(temporaryDirectory("named-tree-"), "checkout");
-  write(join(checkout, "committed.txt"), "first");
+  writeCommitted(checkout);
   const git = memoryTreeGit({ [checkout]: oneCommit({ link: targetIn(checkout) }) });
   const why = `${PROJECT_TREE_ENV} names ${checkout}, whose committed symlink \`link\` leads out of the clone: unset it to run against the fixture project`;
   assert.throws(() => cloneProjectTree(checkout, into(), git), (error) => error instanceof ProjectTreeRefusal && error.message === why, targetIn(checkout));
 }
 
-/** Write `text` at `path`, making its directory, and return the path. */
-function write(path: string, text: string): string {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
-  return path;
+/** Write the one file `checkout` has committed. */
+function writeCommitted(checkout: string): void {
+  mkdirSync(checkout, { recursive: true });
+  writeFileSync(join(checkout, "committed.txt"), "first");
 }

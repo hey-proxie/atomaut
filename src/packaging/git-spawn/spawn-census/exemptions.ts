@@ -82,7 +82,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/monitoring/idle-connections-fixture.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run with `--config <file>`, for a host test nothing runs without it; the other command is the literal docker",
   "src/install/shell-command/shell-command/login-shell.ts": "the commands are the person's login shell (`$SHELL`, run as `-lic 'type agent-org'` or `-n <file>`), which is a shell and never git",
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",
-  "src/host-kernel-program.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value before the spawn; the other argv literals are systemctl",
+  "src/host-kernel-program.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value in `host-kernel/drained-reboot.ts` before the spawn; the other argv literals are systemctl",
   "src/host/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",
   "src/suite-slots/suite-slot-hold-program.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
   "src/plugins/program-thread-worker.ts": "starts, on a thread of its own, the program `execAsync` of `real-seams.ts` asks for, in the environment that file built: the same programs as that file's, never git",

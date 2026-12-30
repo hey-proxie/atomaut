@@ -21,7 +21,8 @@ import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns } from "./queue-stacked-step.ts";
 import type { EventCause, EventWhy } from "./queue-stacked-step.types.ts";
-import { finish, markStarting, planDone } from "./queue-transitions.ts";
+import { finish, markStarting } from "./queue-transitions.ts";
+import { planDone } from "./queue-transitions/plan-done.ts";
 import { logOf } from "./run-log.ts";
 
 const REPO = "agent-org";

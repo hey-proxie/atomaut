@@ -13,7 +13,7 @@ import { hasAfterMergeRefusal, pastSendBacks, sendBack, toSendBack } from "../po
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import { planReadOf } from "../queue/queue-decisions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { noteWorking } from "../queue/queue-transitions.ts";
+import { noteWorking } from "../queue/queue-transitions/working-note.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import type { AttachFailure, CheckedAttach, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";

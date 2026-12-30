@@ -26,7 +26,7 @@ export type { ChoiceView, ConfigView, PickView, ProjectView, QueueChildrenView, 
 export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.types.ts";
 export type { View as SettingsView } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 export type { SuggestionView } from "../../../src/ticket-mode/ticket-picking/suggest-model.types.ts";
-export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
+export type { ConnectionsView } from "../../../src/ticket-mode/ui-server/paired-routes.ts";
 /** What a Settings save and a restore answer, as the functions that make them return it. */
 export type SettingsSaved = Awaited<ReturnType<typeof saveEdit>>;
 export type SettingsRestored = Awaited<ReturnType<typeof restoreBackup>>;

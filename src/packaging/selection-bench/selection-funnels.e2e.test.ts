@@ -40,6 +40,8 @@ const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 
 /** The queue's entry module and its run log: what the outcome file and ticket references must not load. */
 const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"]);
+/** The entry module's parts, which are the queue as much as it is. */
+const QUEUE_PARTS = "src/ticket-mode/queue/queue-entries-and-outcomes/";
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
@@ -91,7 +93,8 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
 test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
   const parts = [...runtimeFilesUnder("src/ticket-mode/ticket-source/outcome/"), ...runtimeFilesUnder("src/ticket-mode/ticket-source/ticket-references/")];
   assert.ok(parts.length > 1, "the parts of the two files are in the graph");
-  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts", ...parts], (path) => QUEUE_FILES.has(path));
+  assert.ok(runtimeFilesUnder(QUEUE_PARTS).length > 1, "the parts of the queue's entry module are in the graph");
+  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts", ...parts], (path) => QUEUE_FILES.has(path) || path.startsWith(QUEUE_PARTS));
   assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
 });
 

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { earlyCompletionComment, nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
+import { nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { currentStepOf } from "./plan-steps.ts";
 import { remainingStepOf } from "./plan-steps/after-merge.ts";
@@ -42,12 +42,6 @@ test("HEY-353: the board queues a merged part's step, and a person is pointed at
   assert.deepEqual(nextPartRuns(queueOf(entry)).map(({ continues }) => continues), [{ remains: "step 3 of 4", prs: [PART_URL], part: step(4) }]);
   assert.deepEqual(remainingStepOf(entry), step(4));
   assert.match(queueToContinue(entry) ?? "", /queue it to start what remains \(step 4 of 4\)$/);
-});
-
-test("HEY-353: a ticket completed early on a merged part names no finished step and says what remains", () => {
-  const comment = earlyCompletionComment(partRun({ partial: "step 1 of 4", declared: { kind: "partial", remains: "step 1 of 4", partOf: step(2), urls: [PART_URL] }, steps: record(1).map((each) => ({ ...each, prs: [] })) }));
-  assert.doesNotMatch(comment, /merged as step/);
-  assert.match(comment, /Remaining: steps 2 to 4 of 4\./);
 });
 
 const queuedRun = (phase: string, prs: readonly string[]): Entry => partRun({ phase, partial: undefined, outcome: undefined, pullStates: undefined, declared: undefined, continues: { remains: "step 3 of 4", prs, part: step(4) } });

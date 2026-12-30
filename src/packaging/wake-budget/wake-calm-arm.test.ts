@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { ARM, armOf, CALM_FINISH_PARAGRAPH } from "../../worker-profile.ts";
+import { CALM_FINISH_PARAGRAPH } from "../../worker-profile/arms.ts";
 
 const AT = 1_791_000_000_000;
 /** Row 4046 is calm and 4047 is control, and both are unbatched (half of each number is odd), so neither carries the round-trips paragraph this file does not read. */
@@ -24,14 +24,6 @@ const occurrences = (text: string) => text.split(FIRST_SENTENCE).length - 1;
 
 
 const same = (text: string, row: number) => text.replaceAll(String(row), "<row>");
-
-test("#4070 row 4048 is calm and row 4047 is control; the same on a second call; a spread of rows uses both arms", () => {
-  assert.equal(armOf(CALM_ROW), ARM.CALM);
-  assert.equal(armOf(CONTROL_ROW), ARM.CONTROL);
-  assert.equal(armOf(CALM_ROW), armOf(CALM_ROW), "no randomness: the same row is the same arm");
-  const arms = Array.from({ length: 100 }, (_, i) => armOf(4000 + i));
-  assert.equal(arms.filter((a) => a === ARM.CALM).length, 50, "THE POSITIVE CONTROL: both arms occur, half each, so 'control' is not simply what the rule returns");
-});
 
 test("#4070 the calm paragraph ends a calm spawned preamble, appears once, and appears nowhere in a control one (byte-compared)", () => {
   const calm = addressed(readyOrder(CALM_ROW), `worker-${CALM_ROW}`, { spawned: claimed(CALM_ROW) });

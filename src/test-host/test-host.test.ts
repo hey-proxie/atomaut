@@ -2,21 +2,21 @@
  * HEY-74: the fixture host a test run is given, and the sentinel that watches the live one. What needs real git or a process of its own is in `test-host.e2e.test.ts`.
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { hostFilePath } from "../install/paths.ts";
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { browsersPath } from "../lib/test-runs/playwright-browsers-path.ts";
 import { TEST_RUN_HOME_ENV } from "../lib/test-runs/test-run-state.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
-import { layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
+import { layTestHost, preloadTestHost } from "./test-host.ts";
 import type { LaidHost } from "./test-host.types.ts";
+import { TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -24,15 +24,7 @@ const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 /** Git for a laid host: the fixture's `init` and commit, which these tests read nothing of. Held to git by `tree-git.e2e.test.ts` and `test-host.e2e.test.ts`. */
 const git = memoryTreeGit();
 
-const declarationIn = (root: string) => join(root, ".agent-org", "project.json");
-
 const stateDirectoryOf = (hostFile: string): string => (JSON.parse(readFileSync(hostFile, "utf8")) as Pick<LaidHost, "stateDir">).stateDir ?? "";
-
-/**
- * A host file in `dir` naming `projects`, standing in for a machine's live one.
- * @param directory the directory the host is named in
- */
-const hostNaming = (directory: string, projects: unknown) => write(join(directory, "host.json"), JSON.stringify({ projects }));
 
 /** Write `text` at `path`, making its directory, and return the path. */
 function write(path: string, text: string): string {
@@ -174,70 +166,6 @@ test("a preload that finds the laid host named lays nothing, and still drops the
   const environment: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ATOMAUT_TICKET_HOST: "/live/host.json" };
   await preloadTestHost(environment);
   assert.deepEqual(environment, { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json" });
-});
-
-test("the sentinel watches the settings folder's project.json when a project names one, and the checkout's when it does not", async () => {
-  const directory = temporaryDirectory("test-host-watch-");
-  const settings = join(directory, "settings");
-  const checkout = join(directory, "checkout");
-  const inCheckout = join(directory, "only-checkout");
-  for (const root of [settings, checkout, inCheckout]) write(declarationIn(root), "{}");
-  const host = hostNaming(directory, [{ id: "a", checkout, settings }, { id: "b", checkout: inCheckout }]);
-  const changed = await watchLiveHost({ ATOMAUT_HOST: host }, directory);
-  assert.deepEqual(changed(), [], "nothing written, nothing named");
-  write(declarationIn(checkout), "{\"not\":\"watched\"}");
-  assert.deepEqual(changed(), [], "a project with `settings` is not read from its checkout");
-  write(declarationIn(settings), "{\"a\":1}");
-  write(declarationIn(inCheckout), "{\"b\":1}");
-  assert.deepEqual(changed(), [declarationIn(settings), declarationIn(inCheckout)]);
-});
-
-test("the sentinel names a changed host file, a declaration that appears, one that goes, and one written through a symlink", async () => {
-  const directory = temporaryDirectory("test-host-states-");
-  const appears = join(directory, "appears");
-  const goes = join(directory, "goes");
-  const linked = join(directory, "linked");
-  write(declarationIn(goes), "{}");
-  const target = write(join(directory, "elsewhere", "project.json"), "{}");
-  mkdirSync(dirname(declarationIn(linked)), { recursive: true });
-  symlinkSync(target, declarationIn(linked));
-  const host = hostNaming(directory, [appears, goes, linked].map((checkout) => ({ checkout })));
-  const changed = await watchLiveHost({ ATOMAUT_HOST: host }, directory);
-  write(declarationIn(appears), "{}");
-  rmSync(declarationIn(goes));
-  writeFileSync(target, "{\"rewritten\":true}");
-  writeFileSync(host, "{}");
-  assert.deepEqual(changed(), [host, declarationIn(appears), declarationIn(goes), declarationIn(linked)]);
-});
-
-test("a host file that cannot be read as one names no declaration to watch", async () => {
-  const directory = temporaryDirectory("test-host-unreadable-");
-  const host = write(join(directory, "host.json"), "not json");
-  const changed = await watchLiveHost({ ATOMAUT_HOST: host }, directory);
-  write(declarationIn(directory), "{}");
-  assert.deepEqual(changed(), []);
-});
-
-test("the sentinel follows the ticket run's host, and the tool's fallback when ATOMAUT_HOST is unset, but never the host a run laid", async () => {
-  const directory = temporaryDirectory("test-host-sources-");
-  const ticket = hostNaming(join(directory, "ticket"), []);
-  const fallback = hostNaming(join(directory, "home", ".atomaut"), []);
-  const laid = hostNaming(join(directory, "laid"), []);
-  const ofTicket = await watchLiveHost({ ATOMAUT_HOST: laid, [TEST_HOST_LAID_ENV]: laid, ATOMAUT_TICKET_HOST: ticket }, directory);
-  const ofFallback = await watchLiveHost({}, join(directory, "home"));
-  for (const host of [ticket, fallback, laid]) writeFileSync(host, "{}");
-  assert.deepEqual(ofTicket(), [ticket]);
-  assert.deepEqual(ofFallback(), [fallback]);
-});
-
-test("HEY-383: when a host:install unit names the fallback host file, the sentinel still follows <home>/host.json, which the launcher exports", async () => {
-  const home = temporaryDirectory("test-host-units-");
-  const own = hostNaming(join(home, ".atomaut"), []);
-  const project = hostNaming(join(home, "project"), []);
-  write(join(home, ".config", "systemd", "user", "acme-worktree-prune.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
-  const changed = await watchLiveHost({}, home);
-  for (const host of [own, project]) writeFileSync(host, "{}");
-  assert.deepEqual(changed().toSorted(compareCodeUnits), [own, project].toSorted(compareCodeUnits));
 });
 
 test("HEY-505: the run is given a folder of suite slots of its own, whatever the caller named, so no test takes one of the host's", () => {

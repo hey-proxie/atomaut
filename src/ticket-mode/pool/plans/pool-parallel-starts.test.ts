@@ -11,7 +11,8 @@ import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts
 import { waitNote } from "../../board-view/pull-status-and-notes/waits-text.ts";
 import { createKnownPool, poolWorkSettled, until } from "../../pool-settle/pool-settled-fixture.ts";
 import { enqueue, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { batchPlanDone, resumeQueue } from "../../queue/queue-transitions.ts";
+import { resumeQueue } from "../../queue/queue-transitions.ts";
+import { batchPlanDone } from "../../queue/queue-transitions/plan-done.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { parseTicketSettings } from "../../settings/settings-parse.ts";
 import { programStandIns } from "../fixtures/program-stand-ins.test.support.ts";

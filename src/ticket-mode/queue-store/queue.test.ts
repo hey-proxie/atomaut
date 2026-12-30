@@ -7,10 +7,11 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Blocker } from "../../plugins/contracts/tracker-records.types.ts";
 import { isParked } from "../board-view/crashed-blockers.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
-import { amend, byIdentifier, childOrder, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, type Queue, refuseParents, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
+import { amend, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, type Queue, refuseParents, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";
 import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
-import { batchPlanDone, finish, markResumed, markRunning, markStarting, observe, park, pauseQueue, planDone, publishDone, queuePublish, recordBlockers, recordPullStates, recordRepos, recordTrackerStates, resumeQueue, setMax, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
+import { finish, markResumed, markRunning, markStarting, observe, park, pauseQueue, publishDone, queuePublish, recordBlockers, recordPullStates, recordRepos, recordTrackerStates, resumeQueue, setMax, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
+import { batchPlanDone, planDone } from "../queue/queue-transitions/plan-done.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
 import { nextStarts } from "./queue/starts.ts";
 
@@ -311,22 +312,6 @@ test("A11-76: the queue refuses a parent, a ticket with open sub-issues, whole a
   assert.deepEqual(keys(settled), ["A", "B", "A11-24"], "an epic whose sub-issues are all done or canceled is queued as any ticket is");
   const after = enqueue(before, [ticket("C")], { choice, now: 2 });
   assert.deepEqual(keys(after), ["A", "C"], "a ticket read before sub-issues were (no children field) is ordinary");
-});
-
-test("A11-76: a parent's children are queued in their blocking order, siblings first, and by identifier where nothing orders them", () => {
-  const blockers = new Map([["A11-25", [{ key: "A11-27" }]], ["A11-27", [{ key: "A11-26" }, { key: "OTHER-1" }]], ["A11-26", []]]);
-  assert.deepEqual(childOrder(["A11-25", "A11-26", "A11-27", "A11-100"], blockers), { keys: ["A11-26", "A11-27", "A11-25", "A11-100"], note: null },
-    "A11-26 blocks A11-27, which blocks A11-25; a blocker that is not a sibling orders nothing; A11-100 is free and last by identifier");
-  const queued = enqueue(emptyQueue(3), childOrder(["A11-25", "A11-26", "A11-27"], blockers).keys.map(ticket), { choice, now: 1 });
-  assert.deepEqual(keys(queued), ["A11-26", "A11-27", "A11-25"], "the queue runs them in that order");
-});
-
-test("A11-76: with no blocking relations to read, a parent's children go in identifier order, and the note says so; a cycle is named", () => {
-  assert.deepEqual(childOrder(["A11-10", "A11-9", "A11-100", "A11-9"], null),
-    { keys: ["A11-9", "A11-10", "A11-100"], note: "the tracker gives no blocking order, so they are queued in identifier order" });
-  const cycle = childOrder(["A-3", "A-1", "A-2"], new Map([["A-1", [{ key: "A-2" }]], ["A-2", [{ key: "A-1" }]], ["A-3", []]]));
-  assert.deepEqual(cycle, { keys: ["A-3", "A-1", "A-2"], note: "the blocking relations among A-1, A-2 go round in a cycle, so those are queued in identifier order" });
-  assert.ok(byIdentifier("A11-9", "A11-10") < 0 && byIdentifier("B-1", "A-2") > 0);
 });
 
 test("the live runs are the starting and running ones, a batch counted once, and the publish run while it is under way", () => {

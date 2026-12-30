@@ -11,7 +11,7 @@ import { cycleSentence } from "../board-view/wait-cycles.ts";
 import { commentOf } from "../brief-text/closed-work.ts";
 import { doneComment } from "../pool-settle/pool-outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { earlyCompletionComment } from "../queue/queue-next-step.ts";
+import { earlyCompletionComment } from "../queue/queue-next-step/early-completion.ts";
 import { commentsText, isBoardComment, MAX_COMMENT_CHARS, MAX_COMMENTS, readTicketComments } from "./ticket-comments.ts";
 import type { CommentsRead, CommentsReadOptions } from "./ticket-comments.types.ts";
 

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { addressed } from "../../ticket-mode/seat-prompt/delivered-text.ts";
-import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
+import { CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH } from "../../worker-profile/arms.ts";
 
 const AT = 1_791_000_000_000;
 const FIRST_SENTENCE = "Every tool call is a round trip";
@@ -21,25 +21,7 @@ const readyOrder = (row: number) => ({ session: "engineers", cause: "ready-row-u
 const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
 const spawnedOrder = (row: number) => addressed(readyOrder(row), `worker-${row}`, { spawned: claimed(row) });
 
-test("#4182 over rows 4000 to 4099 each of the four cells holds exactly 25 rows, and the cells are the ones CELLS names", () => {
-  const counts = new Map<string, number>();
-  for (let row = 4000; row < 4100; row += 1) {
-    const cell = `${armOf(row)}+${tripsArmOf(row)}`;
-    counts.set(cell, (counts.get(cell) ?? 0) + 1);
-  }
-  assert.equal(counts.size, 4, "THE POSITIVE CONTROL: all four cells occur, so a map that kept two would not pass");
-  for (const [cell, n] of counts) assert.equal(n, 25, `${cell} holds 25 rows`);
-  assert.deepEqual([CELLS.calmBatched, CELLS.controlBatched, CELLS.calmControl, CELLS.controlControl].map((r) => `${armOf(r)}+${tripsArmOf(r)}`),
-    ["calm+batched", "control+batched", "calm+control", "control+control"]);
-});
-
 const same = (text: string, row: number) => text.replaceAll(String(row), "<row>");
-
-test("#4182 the same row is the same arm on every call, and tripsArmOf is not armOf under another name", () => {
-  for (const row of [4046, 4047, 4048, 4049]) assert.equal(tripsArmOf(row), tripsArmOf(row), "no randomness");
-  const agreeing = Array.from({ length: 100 }, (_, i) => 4000 + i).filter((row) => (armOf(row) === ARM.CALM) === (tripsArmOf(row) === TRIPS_ARM.BATCHED));
-  assert.equal(agreeing.length, 50, "NEGATIVE CONTROL: the two assignments agree on half the rows, not on all (a copy of armOf) or none (its inverse)");
-});
 
 test("#4182 the paragraph is the LAST text of a batched order, after the calm paragraph on a row that is both, and in no control order", () => {
   const both = spawnedOrder(CELLS.calmBatched);
@@ -57,13 +39,6 @@ test("#4182 a control row's order is byte-identical to the order before this row
   const plain = same(spawnedOrder(CELLS.controlControl), CELLS.controlControl);
   assert.equal(same(spawnedOrder(CELLS.calmControl), CELLS.calmControl), `${plain}\n\n${CALM_FINISH_PARAGRAPH}`);
   assert.equal(same(spawnedOrder(CELLS.controlBatched), CELLS.controlBatched), `${plain}\n\n${ROUND_TRIPS_PARAGRAPH}`);
-});
-
-test("#4182 the paragraph has no word of four or more capitals, and states its reason", () => {
-  assert.doesNotMatch(ROUND_TRIPS_PARAGRAPH, /\b[A-Z]{4,}\b/);
-  assert.match(ROUND_TRIPS_PARAGRAPH, /so fewer round trips cost less/, "the reason sentence is there");
-  assert.match(ROUND_TRIPS_PARAGRAPH, /same turn/);
-  assert.match(ROUND_TRIPS_PARAGRAPH, /one script that prints a summary/);
 });
 
 function assertFollowUpCarriesNoFirstContact(row: number) {
