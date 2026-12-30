@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { present } from "../lib/present.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { appears, EMPTY, ENDLESS, failedScopesOf, repository, startedBreakCheck } from "./break-check.e2e.test.support.ts";
-import { scopeProperties } from "./limited-run.ts";
+import { scopeProperties } from "./one-run/limited-run.ts";
 
 const hasScopes = await liveDependencies().canScope(scopeProperties({ memoryBytes: 300 * 1024 * 1024, timeLimitMs: 60_000 }));
 

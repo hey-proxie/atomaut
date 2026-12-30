@@ -6,7 +6,7 @@ import { present } from "../../lib/present.ts";
 import type { Fault, Selection } from "../index.types.ts";
 import type { Options, Plan } from "../index/command.types.ts";
 import type { ScopeName } from "../index/runner.types.ts";
-import { WHOLE_COMMAND } from "../output-verdict.ts";
+import { WHOLE_COMMAND } from "../one-run/output-verdict.ts";
 
 const MOST_OUTPUT = 64 * 1024 * 1024;
 const OUTSIDE_SELECTION = "it is outside this repository's test selection: give the test command after `--`";

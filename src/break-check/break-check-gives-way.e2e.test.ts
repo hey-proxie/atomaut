@@ -9,8 +9,8 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { clearWaiting, hasSlotHolderBelow, holdersIn, recordWaiting } from "../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
-import type { Condition, Slot } from "./give-way.types.ts";
-import { slotOf } from "./give-way-board.ts";
+import type { Condition, Slot } from "./host-share/give-way.types.ts";
+import { slotOf } from "./host-share/give-way-board.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 
 const skip = process.platform !== "linux" && "suite slots are taken on Linux only";

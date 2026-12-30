@@ -14,7 +14,7 @@ import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import { breakCheck } from "./command.ts";
 import type { CanScope } from "./index/command.types.ts";
-import { canSandbox } from "./isolation.ts";
+import { canSandbox } from "./one-run/isolation.ts";
 
 /** The selector of the made-up repository: every file is reached by the one check, which its runner imports. */
 const SELECTOR = `const files = process.argv.slice(3);

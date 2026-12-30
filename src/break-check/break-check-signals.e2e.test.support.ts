@@ -9,7 +9,7 @@ import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { present } from "../lib/present.ts";
 import { appears, copiesLeft, listening } from "./break-check.e2e.test.support.ts";
 import { breakCheck } from "./command.ts";
-import { canSandbox } from "./isolation.ts";
+import { canSandbox } from "./one-run/isolation.ts";
 import { bareRepository, faultsFile } from "./own-forms.e2e.test.support.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));

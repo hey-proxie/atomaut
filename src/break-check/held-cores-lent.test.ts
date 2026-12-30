@@ -7,8 +7,8 @@ import { hostSample, scopeSample } from "../ticket-mode/host-pressure/samples.te
 import { command, GB } from "../ticket-mode/jobserver/budget-command.test.support.ts";
 import { main } from "../ticket-mode/jobserver/budget-command.ts";
 import type { CommandDependencies } from "../ticket-mode/jobserver/index.types.ts";
-import { askerOver, heldBy } from "./held-cores.ts";
-import type { HeldCoresSetup } from "./held-cores.types.ts";
+import { askerOver, heldBy } from "./host-share/held-cores.ts";
+import type { HeldCoresSetup } from "./host-share/held-cores.types.ts";
 
 const heldCoresOf = (setup: HeldCoresSetup) => heldBy(setup).take;
 
