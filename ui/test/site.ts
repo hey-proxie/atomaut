@@ -18,6 +18,8 @@ const STARTUP_MS = 30_000;
 /** Under the 30 seconds a test has (`testTimeout` in `rstest.config.ts`), so a page wait fails first, with Playwright's message, which names the selector or the address. */
 const PAGE_WAIT_MS = 20_000;
 const POLL_MS = 100;
+/** The longest one ask of the server is waited on, so that one it never answers is asked again and does not use up `STARTUP_MS`. */
+const ASK_MS = 5000;
 const STOP_MS = 5000;
 const MS_PER_SECOND = 1000;
 
@@ -67,7 +69,7 @@ async function awaitAnswerOrStop(origin: string, stderr: TextReader, stop: Site[
 export async function waitUntilAnswering(origin: string, stderr: TextReader, limitMs: number = STARTUP_MS): Promise<void> {
   const deadline = Date.now() + limitMs;
   while (Date.now() < deadline) {
-    if (await isTicketsAnswering(origin, deadline - Date.now())) return;
+    if (await isTicketsAnswering(origin, Math.min(ASK_MS, deadline - Date.now()))) return;
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
   throw new Error(`astro preview did not answer at ${origin} within ${limitMs / MS_PER_SECOND} seconds: ${stderr().trim()}`);
