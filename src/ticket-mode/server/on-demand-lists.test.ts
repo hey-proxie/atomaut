@@ -7,8 +7,8 @@ import { test } from "node:test";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { ConfigView } from "../read-routes.ts";
 import type { TicketsPageView,TicketView } from "../read-routes.types.ts";
+import type { ConfigView } from "../read-routes/page-reads.ts";
 import { board, ticket } from "./board-fixture.ts";
 
 const HOLDS = { people: [{ id: "dan", name: "Dan Beck", count: 1 }, { id: "ana", name: "Ana Ruiz", count: 2 }], unassigned: 3, total: 6 };

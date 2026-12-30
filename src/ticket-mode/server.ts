@@ -32,9 +32,10 @@ import { REQUEST_THREAD } from "./thread-messages.ts";
 
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export type { HeldEntryView, QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
-export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";
+export type { SavedChoice, WritersView } from "./read-routes.ts";
 export { hasKey } from "./read-routes.ts";
 export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-routes.types.ts";
+export type { ConfigView } from "./read-routes/page-reads.ts";
 export type { BoardDependencies } from "./server/board-types.types.ts";
 export { createBoard } from "./server/create-board.ts";
 export { FEEDBACK_MS, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";

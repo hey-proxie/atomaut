@@ -17,7 +17,7 @@ import { recordToolPin, requeueForUpdate } from "../queue/queue-pins.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import type { QueueView } from "../queue-view/queue-view.ts";
-import type { ConfigView } from "../read-routes.ts";
+import type { ConfigView } from "../read-routes/page-reads.ts";
 import { createBoard } from "../server.ts";
 import { ticket } from "../server/board-fixture.ts";
 import { parseTicketSettings } from "../settings/settings-parse.ts";
