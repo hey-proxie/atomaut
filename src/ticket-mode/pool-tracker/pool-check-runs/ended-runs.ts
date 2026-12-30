@@ -6,7 +6,7 @@
 import type { CheckRecord, ChecksFile } from "../../after-merge/checks.ts";
 import { closeCheck } from "../../after-merge/checks.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../../after-merge/store.ts";
-import { isCheckRun,MAX_RUN_TRIES } from "../../after-merge/verify.ts";
+import { isCheckRun, MAX_RUN_TRIES } from "../../after-merge/verify/check-runs.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { update } from "../../pool/pool-state.ts";
 import { dismissWriter } from "../../queue-store/queue.ts";

@@ -5,8 +5,13 @@ import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
 import { type CheckRecord, type ChecksFile, closeCheck, emptyChecks } from "./checks.ts";
 import { seedChecks } from "./checks/seeding.ts";
 import { auditChecks, isUnmigrated } from "./checks/standing.ts";
-import { applyMigration, giveToAgent, isCheckRun, migrationBriefSections, migrationOf, unmigratedChecks, verifierBriefSections, verifierRequest, verifyOutcomeOf } from "./verify.ts";
+import { verifierRequest, verifyOutcomeOf } from "./verify.ts";
 import type { MigrationEntry, ReadAgainOutcome } from "./verify.types.ts";
+import { isCheckRun } from "./verify/check-runs.ts";
+import { applyMigration, giveToAgent, unmigratedChecks } from "./verify/migration-apply.ts";
+import { migrationBriefSections } from "./verify/migration-brief.ts";
+import { migrationOf } from "./verify/migration-outcome.ts";
+import { verifierBriefSections } from "./verify/verifier-brief.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
