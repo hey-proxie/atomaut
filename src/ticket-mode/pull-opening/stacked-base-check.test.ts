@@ -8,7 +8,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { PullState } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { defaultBranchPulls } from "../../pr-open/git-and-row-reads.ts";
+import { defaultBranchPulls, defaultPrHead } from "../../pr-open/git-and-row-reads.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { EXIT_NOTHING_SENT, main } from "../../pulls/pr-open.ts";
 import { clearedRunFolder } from "../pool-prepare/pool-prepare.ts";
@@ -17,7 +17,7 @@ import { readStackBase, stackBaseFile, writeStackBase } from "../stacked-pulls/s
 import type { GitSync } from "./index.types.ts";
 import { readTicketContext } from "./pr-open-ticket.ts";
 import { BODY, BRANCH, gitFor, KEY, open, ticket, TREE } from "./pr-open-ticket-fixture.ts";
-import type { BranchPullsReader, StackedBase } from "./stacked-base-check.types.ts";
+import type { BranchPullsReader, Carried, CreateOnTree, Heads, PullHeadReader, StackedBase } from "./stacked-base-check.types.ts";
 
 const BASE_BRANCH = "admin/a11-1-lower";
 const BASE_SHA = "feed123";
@@ -25,12 +25,29 @@ const BASE_SHA = "feed123";
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
-/** The `git` of {@link gitFor}, given `commandArguments`, where the recorded commit is on `origin/main`. */
-const gitWithBaseMerged: GitSync = (commandArguments) => {
+const BASE_REF = `refs/remotes/origin/${BASE_BRANCH}`;
+
+/**
+ * The `git` of {@link gitFor} over a tree that holds `carried`.
+ * @param carried the merge bases and what each target holds
+ * @param carried.bases the merge bases, or none for a ref that is gone
+ * @param carried.holds the commits in the history of each target
+ */
+const gitCarrying = ({ bases, holds }: Carried): GitSync => (commandArguments) => {
+  if (commandArguments[0] === "for-each-ref") return bases === undefined ? "" : BASE_REF;
   if (commandArguments[0] !== "merge-base") return gitFor()(commandArguments);
-  assert.deepEqual(commandArguments, ["merge-base", "--is-ancestor", BASE_SHA, "origin/main"]);
+  if (commandArguments[1] === "--all") {
+    assert.deepEqual(commandArguments, ["merge-base", "--all", "HEAD", BASE_REF]);
+    return (bases ?? []).join("\n");
+  }
+  const commit = commandArguments[2];
+  const target = commandArguments[3];
+  if (!holds[target]?.includes(commit)) throw new Error("exit 1");
   return "";
 };
+
+/** The tree where the recorded commit is on `origin/main`. */
+const gitWithBaseMerged = gitCarrying({ holds: { "origin/main": [BASE_SHA] } });
 
 /** The `git` of {@link gitFor}, given `commandArguments`, where the recorded commit is not on `origin/main`, or cannot be read. */
 const gitWithBaseUnmerged: GitSync = (commandArguments) => {
@@ -38,28 +55,11 @@ const gitWithBaseUnmerged: GitSync = (commandArguments) => {
   return gitFor()(commandArguments);
 };
 
+/** A head reader that names none. */
+const noHead: PullHeadReader = () => null;
+
 /** A reader for a test that never reads. */
 const unused: BranchPullsReader = () => [];
-
-/**
- * A `create` on a tree built on a base with the pull requests `found`, and the reads made of them.
- * @param found the pull requests of the base branch
- * @param git the tree's git, where the recorded commit is not on the default branch unless given
- */
-function createOn(found: PullState[], git: GitSync = gitWithBaseUnmerged) {
-  const { stackBase, asked } = baseWith(found);
-  return { ...open(["--body", BODY], { ticket: ticket({ stackBase }), git }), asked };
-}
-
-/**
- * A recorded base whose branch has the pull requests `found`, and the reads made of it.
- * @param found the pull requests of the branch
- */
-function baseWith(found: PullState[]) {
-  const asked: string[][] = [];
-  const stackBase: StackedBase = { branch: BASE_BRANCH, sha: BASE_SHA, pulls: (repository, branch) => { asked.push([repository, branch]); return found; } };
-  return { stackBase, asked };
-}
 
 const refusedAndUnsent = (run: ReturnType<typeof open>) => {
   assert.equal(run.code, EXIT_NOTHING_SENT);
@@ -67,7 +67,7 @@ const refusedAndUnsent = (run: ReturnType<typeof open>) => {
 };
 
 test("HEY-567: a create is refused while a pull request of the base branch is open, with what to wait on, even beside a merged one", () => {
-  const run = createOn([{ number: 6, state: "MERGED" }, { number: 7, state: "OPEN" }], gitWithBaseMerged);
+  const run = createOn([{ number: 6, state: "MERGED" }, { number: 7, state: "OPEN" }], { git: gitWithBaseMerged });
   refusedAndUnsent(run);
   assert.match(run.refused, /built on `admin\/a11-1-lower`, whose pull request #7 is still open/);
   assert.match(run.refused, /would carry that unreviewed work/);
@@ -78,7 +78,7 @@ test("HEY-567: a create is refused while a pull request of the base branch is op
 });
 
 test("HEY-567: a create is sent once the base has merged, with its one acceptance file, closed pull requests or not", () => {
-  const run = createOn([{ number: 5, state: "CLOSED" }, { number: 7, state: "MERGED" }]);
+  const run = createOn([{ number: 5, state: "CLOSED" }, { number: 7, state: "MERGED" }], { git: gitWithBaseMerged });
   assert.equal(run.code, 0, run.refused);
   assert.equal(run.sent.length, 1);
   assert.match(run.said, /STACK BASE: pull request #7 of `admin\/a11-1-lower` has merged/);
@@ -92,7 +92,7 @@ test("HEY-567: a base closed without merging is sent, with a note that names it"
 });
 
 test("HEY-567: a base with no pull request is sent when its recorded commit is on the default branch", () => {
-  const run = createOn([], gitWithBaseMerged);
+  const run = createOn([], { git: gitWithBaseMerged });
   assert.equal(run.code, 0, run.refused);
   assert.equal(run.sent.length, 1);
   assert.match(run.said, /STACK BASE: `admin\/a11-1-lower` has no pull request, and feed123 is on origin\/main/);
@@ -107,10 +107,10 @@ test("HEY-567: a base with no pull request is refused when its recorded commit i
 });
 
 test("HEY-567: a base whose pull requests cannot be read, or whose repository cannot be named, is refused", () => {
-  const unreadable: StackedBase = { branch: BASE_BRANCH, sha: BASE_SHA, pulls: () => { throw new Error("HTTP 502\nmore"); } };
+  const unreadable: StackedBase = { branch: BASE_BRANCH, sha: BASE_SHA, head: () => null, pulls: () => { throw new Error("HTTP 502\nmore"); } };
   const failed = open(["--body", BODY], { ticket: ticket({ stackBase: unreadable }) });
   refusedAndUnsent(failed);
-  assert.match(failed.refused, /could not read the pull requests of `admin\/a11-1-lower`.*\(HTTP 502\).*Run pr:open again/);
+  assert.match(failed.refused, /could not read what has merged of `admin\/a11-1-lower`.*\(HTTP 502\).*Run pr:open again/);
   const { stackBase, asked } = baseWith([{ number: 7, state: "MERGED" }]);
   const noOrigin = open(["--body", BODY], { ticket: ticket({ stackBase }), git: (commandArguments) => (commandArguments[0] === "remote" ? "/a/local/path" : gitFor()(commandArguments)) });
   refusedAndUnsent(noOrigin);
@@ -123,13 +123,29 @@ test("HEY-567: a base whose pull requests cannot be read, or whose repository ca
  * @param flag the args that name the repository
  */
 function askedWith(flag: string[]): string[][] {
-  const { stackBase, asked } = baseWith([{ number: 7, state: "MERGED" }]);
-  open(["--body", BODY, ...flag], { ticket: ticket({ stackBase }) });
-  return asked;
+  const { stackBase, asked, headAsked } = baseWith([{ number: 7, state: "MERGED" }]);
+  open(["--body", BODY, ...flag], { ticket: ticket({ stackBase }), git: gitCarrying({ holds: { HEAD: [BASE_SHA] } }) });
+  return [...asked, ...headAsked];
+}
+
+/**
+ * A recorded base whose branch has the pull requests `found`, and the reads made of it.
+ * @param found the pull requests of the branch
+ * @param heads the head of each pull request, by number
+ */
+function baseWith(found: PullState[], heads: Heads = {}) {
+  const asked: string[][] = [];
+  const headAsked: string[][] = [];
+  const stackBase: StackedBase = { branch: BASE_BRANCH, sha: BASE_SHA, pulls: (repository, branch) => { asked.push([repository, branch]); return found; },
+    head: (repository, number) => {
+      headAsked.push([repository, number]);
+      return heads[number] === undefined ? null : { ref: BASE_BRANCH, oid: heads[number] };
+    } };
+  return { stackBase, asked, headAsked };
 }
 
 test("HEY-567: the repository asked is the one --repo, or -R, names", () => {
-  for (const flag of [["--repo", "o/other"], ["--repo=o/other"], ["-R", "o/other"]]) assert.deepEqual(askedWith(flag), [["o/other", BASE_BRANCH]], flag.join(" "));
+  for (const flag of [["--repo", "o/other"], ["--repo=o/other"], ["-R", "o/other"]]) assert.deepEqual(askedWith(flag), [["o/other", BASE_BRANCH], ["o/other", "7"]], flag.join(" "));
 });
 
 test("HEY-567: an edit of a stack that is already open is not refused, and the base is not read", () => {
@@ -165,7 +181,9 @@ async function assertRecordCarried(directory: string): Promise<void> {
   assert.equal(await carried(), undefined, "no record");
   const path = stackBaseFile(settings(), KEY);
   writeStackBase(path, { repo: "agent-org", branch: BASE_BRANCH, sha: BASE_SHA });
-  assert.deepEqual(await carried(), { branch: BASE_BRANCH, sha: BASE_SHA, pulls: unused });
+  assert.deepEqual(await carried(), { branch: BASE_BRANCH, sha: BASE_SHA, pulls: unused, head: defaultPrHead });
+  const given = await readTicketContext({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH }, { settings, git: gitFor(), exists: () => false, head: noHead, source: () => createFakeTracker([fakeTicket(KEY)]) });
+  assert.equal(given.stackBase?.head, noHead);
   const byDefault = await readTicketContext({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH }, { settings, git: gitFor(), exists: () => false, source: () => createFakeTracker([fakeTicket(KEY)]) });
   assert.equal(byDefault.stackBase?.pulls, defaultBranchPulls, "the code host reads it unless told otherwise");
   writeStackBase(path, { repo: "another", branch: BASE_BRANCH, sha: BASE_SHA });
@@ -217,4 +235,123 @@ function staticallyImported(path: string, reached = new Set<string>()): Set<stri
   reached.add(path);
   for (const [, specifier] of readFileSync(path, "utf8").matchAll(/^(?:import|export)\s+(?!type\b)[^";]*?"(\.[^"\n]+\.ts)";/gm)) staticallyImported(resolve(dirname(path), specifier), reached);
   return reached;
+}
+
+const MERGED_7: PullState[] = [{ number: 7, state: "MERGED" }];
+const NEWER = "cafe456";
+
+test("HEY-601: a create is refused when a base pull request merged and the tree carries a commit of that branch that has not", () => {
+  const run = createOn(MERGED_7, { git: gitCarrying({ bases: [NEWER], holds: {} }), heads: { 7: "0ld1234" } });
+  refusedAndUnsent(run);
+  assert.match(run.refused, /built on `admin\/a11-1-lower`, whose pull request #7 has merged, but it also carries cafe456 of that branch, which is neither on origin\/main nor in the head of a merged pull request/);
+  assert.match(run.refused, /`git fetch origin` and `git fetch origin pull\/7\/head`, and then pr:open again/);
+  assert.match(run.refused, /git push -u origin HEAD.*`waitingOn` says you wait for a pull request of that branch that holds the commit and whose `until` is 30 minutes ahead/);
+  assert.deepEqual(run.headAsked, [[REPO, "7"]]);
+});
+
+test("HEY-601: a merged recorded commit does not pass a newer carried one that has not merged", () => {
+  const run = createOn(MERGED_7, { git: gitCarrying({ bases: [NEWER], holds: { "origin/main": [BASE_SHA] } }) });
+  refusedAndUnsent(run);
+  assert.match(run.refused, /carries cafe456/);
+});
+
+test("HEY-601: every carried commit on the default branch is sent, and no head is read", () => {
+  const run = createOn(MERGED_7, { git: gitCarrying({ bases: [NEWER], holds: { "origin/main": [NEWER] } }) });
+  assert.equal(run.code, 0, run.refused);
+  assert.equal(run.sent.length, 1);
+  assert.deepEqual(run.headAsked, []);
+});
+
+test("HEY-601: a squashed commit in the head of any merged pull request is sent, and the note names the newest", () => {
+  const run = createOn([{ number: 4, state: "MERGED" }, { number: 9, state: "MERGED" }], { git: gitCarrying({ bases: [NEWER], holds: { "head-4": [NEWER] } }), heads: { 4: "head-4", 9: "head-9" } });
+  assert.equal(run.code, 0, run.refused);
+  assert.equal(run.sent.length, 1);
+  assert.match(run.said, /pull request #9 of `admin\/a11-1-lower` has merged/);
+});
+
+test("HEY-601: of two merge bases, one unmerged refuses", () => {
+  const run = createOn(MERGED_7, { git: gitCarrying({ bases: [BASE_SHA, NEWER], holds: { "origin/main": [BASE_SHA] } }) });
+  refusedAndUnsent(run);
+  assert.match(run.refused, /carries cafe456/);
+});
+
+test("HEY-601: with the branch's ref gone the recorded commit decides", () => {
+  assert.equal(createOn(MERGED_7, { git: gitCarrying({ holds: { HEAD: [BASE_SHA], "head-7": [BASE_SHA] } }), heads: { 7: "head-7" } }).code, 0);
+  refusedAndUnsent(createOn(MERGED_7, { git: gitCarrying({ holds: { HEAD: [BASE_SHA] } }), heads: { 7: "head-7" } }));
+});
+
+/** The tree of {@link gitWithBaseMerged}, given `commandArguments`, whose only ref is another branch under the base's name. */
+const gitWithOtherRef: GitSync = (commandArguments) => (commandArguments[0] === "for-each-ref" ? `${BASE_REF}/other` : gitWithBaseMerged(commandArguments));
+
+test("HEY-601: with the branch's ref gone, a recorded commit the tree no longer holds does not refuse it", () => {
+  const run = createOn(MERGED_7, { git: gitCarrying({ holds: {} }) });
+  assert.equal(run.code, 0, run.refused);
+  assert.equal(run.sent.length, 1);
+});
+
+test("HEY-601: the refusal fetches every merged head, names the newest, and says what to do with a rewritten commit", () => {
+  const run = createOn([{ number: 4, state: "MERGED" }, { number: 9, state: "MERGED" }], { git: gitCarrying({ bases: [NEWER], holds: {} }) });
+  refusedAndUnsent(run);
+  assert.match(run.refused, /whose pull request #9 has merged/);
+  assert.match(run.refused, /`git fetch origin pull\/9\/head pull\/4\/head`/);
+  assert.match(run.refused, /rewritten before it merged.*rebuild your branch from `origin\/main` with only your own commits/);
+});
+
+test("HEY-601: a ref under the branch's name is another branch, so the recorded commit decides", () => {
+  assert.equal(createOn(MERGED_7, { git: gitWithOtherRef }).code, 0);
+});
+
+test("HEY-601: an uncovered commit passes with a note only for a pull request closed after every merged one", () => {
+  const git = gitCarrying({ bases: [NEWER], holds: {} });
+  const newer = createOn([{ number: 7, state: "MERGED" }, { number: 8, state: "CLOSED" }], { git });
+  assert.equal(newer.code, 0, newer.refused);
+  assert.match(newer.said, /pull request #8 of `admin\/a11-1-lower` was closed without merging/);
+  refusedAndUnsent(createOn([{ number: 6, state: "CLOSED" }, { number: 7, state: "MERGED" }], { git }));
+});
+
+test("HEY-601: with no pull request, a carried commit off the default branch refuses though the recorded one is on it", () => {
+  const run = createOn([], { git: gitCarrying({ bases: [NEWER], holds: { "origin/main": [BASE_SHA] } }) });
+  refusedAndUnsent(run);
+  assert.match(run.refused, /which has no pull request, and cafe456 is not on origin\/main/);
+});
+
+test("HEY-601: with no pull request, an unmerged recorded commit refuses though the carried one has merged", () => {
+  const run = createOn([], { git: gitCarrying({ bases: [NEWER], holds: { "origin/main": [NEWER] } }) });
+  refusedAndUnsent(run);
+  assert.match(run.refused, /feed123 is not on origin\/main/);
+});
+
+test("HEY-601: a head, a ref list or a merge base that cannot be read refuses", () => {
+  const unmerged = gitCarrying({ bases: [NEWER], holds: {} });
+  const { stackBase } = baseWith(MERGED_7);
+  const unreadHead = open(["--body", BODY], { ticket: ticket({ stackBase: { ...stackBase, head: () => { throw new Error("HTTP 502"); } } }), git: unmerged });
+  refusedAndUnsent(unreadHead);
+  assert.match(unreadHead.refused, /could not read what has merged of.*\(HTTP 502\)/);
+  for (const command of ["for-each-ref", "merge-base"]) assertUnreadRefuses(command);
+});
+
+/**
+ * A create whose `git` fails `command` is refused as unread.
+ * @param command the git subcommand that fails
+ */
+function assertUnreadRefuses(command: string): void {
+  const run = createOn(MERGED_7, { git: (commandArguments) => {
+    if (commandArguments[0] === command) throw new Error(`${command} failed`);
+    return gitCarrying({ bases: [NEWER], holds: {} })(commandArguments);
+  } });
+  refusedAndUnsent(run);
+  assert.ok(run.refused.includes("could not read what has merged of"), run.refused);
+  assert.ok(run.refused.includes(`(${command} failed)`), run.refused);
+}
+
+/**
+ * A `create` on a tree built on a base with the pull requests `found`, and the reads made of them.
+ * @param found the pull requests of the base branch
+ * @param tree what the create is read with
+ * @param tree.git the tree's git, where the recorded commit is not on the default branch unless given
+ * @param tree.heads the head of each pull request, by number
+ */
+function createOn(found: PullState[], { git = gitWithBaseUnmerged, heads = {} }: CreateOnTree = {}) {
+  const { stackBase, asked, headAsked } = baseWith(found, heads);
+  return { ...open(["--body", BODY], { ticket: ticket({ stackBase }), git }), asked, headAsked };
 }
