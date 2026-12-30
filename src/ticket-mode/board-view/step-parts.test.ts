@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
-import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
+import { declare, declaredByBlockerPull } from "../queue/merge/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { nextPartRuns, nextStepRuns, queueToContinue } from "../queue/queue-next-step.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";

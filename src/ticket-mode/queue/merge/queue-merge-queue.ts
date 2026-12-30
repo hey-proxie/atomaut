@@ -1,6 +1,6 @@
 // @ts-check
-import type { QueueHead } from "../board-view/queue-head.types.ts";
-import { type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import type { QueueHead } from "../../board-view/queue-head.types.ts";
+import { type Queue, replace } from "../queue-entries-and-outcomes.ts";
 
 /**
  * Record what the board did about the merge queue's removals of a finished run's pull requests (`heads`, by URL, the whole record as the entry should hold it): written when no round is queued for it, and before the round that is, while the run is still

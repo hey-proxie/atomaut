@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { run, seedPullAt, type World, world } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { declare, recordDeclared } from "../queue/queue-declarations.ts";
-import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
+import { declare, recordDeclared } from "../queue/merge/queue-declarations.ts";
+import type { ReadDeclaration } from "../queue/merge/queue-declarations.types.ts";
 import { doesSayStepFinishesOnMerge } from "../ticket-source/ticket-references/partial-line.ts";
 import type { PullEnd } from "./parts-finish-step.types.ts";
 

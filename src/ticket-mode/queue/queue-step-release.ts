@@ -6,7 +6,7 @@ import { stepNamed } from "../board-view/plan-steps/declaration.ts";
 import { isBroken, isWaitingToMerge } from "../board-view/pull-status-and-notes/blocker-facts.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { isStoppedFor, repositoryOf } from "../board-view/waits-on.ts";
-import { runPullUrls } from "./queue-declarations.ts";
+import { runPullUrls } from "./merge/queue-declarations.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { replace } from "./queue-entries-and-outcomes.ts";
 import type { StepWait } from "./queue-step-release.types.ts";

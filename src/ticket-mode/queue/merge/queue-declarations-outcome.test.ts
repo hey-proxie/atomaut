@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PullDeclared } from "../board-view/pull-declared.types.ts";
+import type { PullDeclared } from "../../board-view/pull-declared.types.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { recordDeclared } from "./queue-declarations.ts";
 import type { RecordedDeclaration } from "./queue-declarations.types.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 
 const DECLARED: PullDeclared = { kind: "partial", remains: "step 3 of 4 finished: the run's outcome says so", urls: ["https://github.com/o/r/pull/1"] };
 const FINISHED = { ticket: { key: "A-1" }, phase: "finished", partial: "step 2 of 4" };

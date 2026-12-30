@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
 import { emptyQueue, queueAsRead } from "../queue-store/queue.ts";
-import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "./queue-after-merge.ts";
+import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "./merge/queue-after-merge.ts";
 import { enqueue, type Outcome, type Queue, recordMove, retry } from "./queue-entries-and-outcomes.ts";
 import { talkRound } from "./queue-entries-and-outcomes/resumed-rounds.ts";
 import { choice, queuedA, ticket } from "./queue-fixture.ts";

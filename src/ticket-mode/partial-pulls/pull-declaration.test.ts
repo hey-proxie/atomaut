@@ -14,8 +14,8 @@ import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { declarationsDue, declare, recordDeclared } from "../queue/queue-declarations.ts";
-import type { ReadDeclaration } from "../queue/queue-declarations.types.ts";
+import { declarationsDue, declare, recordDeclared } from "../queue/merge/queue-declarations.ts";
+import type { ReadDeclaration } from "../queue/merge/queue-declarations.types.ts";
 import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DEFAULT_KEYWORDS } from "../../plugins/contracts/tracker-records.ts";
-import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "../queue/queue-declarations.ts";
+import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "../queue/merge/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
 import { doesSayCompletesOnMerge, pullsNamedIn } from "../ticket-source/ticket-references/partial-line.ts";

@@ -8,7 +8,7 @@ import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.
 import { reasonOf } from "../board-view/run-reason.ts";
 import { checkedRuns } from "../checked-runs/detect.ts";
 import { listEntry } from "../queue-view/queue-view.ts";
-import { runPullUrls } from "./queue-declarations.ts";
+import { runPullUrls } from "./merge/queue-declarations.ts";
 import { type Entry, type Queue, retry } from "./queue-entries-and-outcomes.ts";
 import { passesDue, queueNextPass } from "./queue-next-pass.ts";
 import type { CheckedOptions, RefusedContinuation } from "./queue-next-pass.types.ts";

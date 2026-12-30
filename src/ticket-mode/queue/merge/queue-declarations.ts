@@ -1,18 +1,18 @@
 // @ts-check
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { earlierPullsOf } from "../board-view/plan-steps.ts";
-import type { PlanStep } from "../board-view/plan-steps.types.ts";
-import { mergedUrlsOf } from "../board-view/plan-steps/after-merge.ts";
-import { partOfStepOf, repeatingStepOf, stepNamed } from "../board-view/plan-steps/declaration.ts";
-import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.types.ts";
-import { settledByPulls } from "../board-view/pull-settled.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { declarationOf } from "../ticket-source/ticket-references.ts";
-import type { Declaration } from "../ticket-source/ticket-references.types.ts";
-import { doesSayCompletesOnMerge, doesSayNothingRemain, doesSayStepFinishesOnMerge, pullsNamedIn } from "../ticket-source/ticket-references/partial-line.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { earlierPullsOf } from "../../board-view/plan-steps.ts";
+import type { PlanStep } from "../../board-view/plan-steps.types.ts";
+import { mergedUrlsOf } from "../../board-view/plan-steps/after-merge.ts";
+import { partOfStepOf, repeatingStepOf, stepNamed } from "../../board-view/plan-steps/declaration.ts";
+import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-declared.types.ts";
+import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { pullsOf } from "../../board-view/view-types-and-filters.ts";
+import { declarationOf } from "../../ticket-source/ticket-references.ts";
+import type { Declaration } from "../../ticket-source/ticket-references.types.ts";
+import { doesSayCompletesOnMerge, doesSayNothingRemain, doesSayStepFinishesOnMerge, pullsNamedIn } from "../../ticket-source/ticket-references/partial-line.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import { replace } from "../queue-entries-and-outcomes.ts";
 import type { BlockerDeclarationRead, Part, PartialDeclaration, ReadDeclaration, RecordedDeclaration } from "./queue-declarations.types.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { replace } from "./queue-entries-and-outcomes.ts";
 
 /**
  * The part of a step that `declaration` and the `Part-of:` step `partOf` make, or null: a partial declaration that names that step and is no pass of a repeating step, which keeps its own rule. PURE.

@@ -1,11 +1,11 @@
 // @ts-check
-import { settledByPulls } from "../board-view/pull-settled.ts";
-import { runStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { afterMergeLines } from "../brief-text/ticket-lines/done-when.ts";
+import { settledByPulls } from "../../board-view/pull-settled.ts";
+import { runStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import type { AfterMergeLine } from "../../board-view/view-types-and-filters.ts";
+import { pullsOf } from "../../board-view/view-types-and-filters.ts";
+import { afterMergeLines } from "../../brief-text/ticket-lines/done-when.ts";
+import { type Entry, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import type { AfterMergeDue } from "./queue-after-merge.types.ts";
-import { type Entry, type Queue, replace } from "./queue-entries-and-outcomes.ts";
 
 /** How long before the board's first pass a run may have finished and still be listed by it (HEY-549). */
 const LISTED_AT_FIRST_PASS_MS = 24 * 60 * 60 * 1000;

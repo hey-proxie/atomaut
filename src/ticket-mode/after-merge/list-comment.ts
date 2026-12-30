@@ -9,7 +9,7 @@ import { boardGuard } from "../missing-tickets/board.ts";
 import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "../queue/queue-after-merge.ts";
+import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, passOverOldAfterMerge, recordAfterMerge } from "../queue/merge/queue-after-merge.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type ChecksFile } from "./checks.ts";
 import { namedOwner, runnerPhrase } from "./checks/runners.ts";

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { PullDeclared } from "../board-view/pull-declared.types.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { PullDeclared } from "../../board-view/pull-declared.types.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 import { finishedByOutcome } from "./queue-part-finished.ts";
 
 const PART: PullDeclared = { kind: "partial", remains: "step 2 of 4", partOf: { step: 3, of: 4 }, urls: ["u"] };

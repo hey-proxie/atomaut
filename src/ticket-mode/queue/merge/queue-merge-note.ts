@@ -1,8 +1,8 @@
 // @ts-check
-import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes/status-and-holds.ts";
-import { find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
-import type { NoteAt } from "./queue-pull-heads.types.ts";
-import { logEvent, shortReason } from "./run-log.ts";
+import { WAITS_ON_REVIEW, workStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import type { NoteAt } from "../queue-pull-heads.types.ts";
+import { logEvent, shortReason } from "../run-log.ts";
 
 /**
  * The board's note on a finished run whose pull request is approved and green and that nothing merges: it becomes the run's `mergeNote`, which reads Needs you, and a null note (the pull request is queued, merged, moved on or no longer ready) clears it,

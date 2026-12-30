@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";
 import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
-import { mergedPullUrls } from "../queue/queue-declarations.ts";
+import { mergedPullUrls } from "../queue/merge/queue-declarations.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { replace, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { hasLogEvent, logEvent } from "../queue/run-log.ts";

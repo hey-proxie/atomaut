@@ -10,10 +10,10 @@ import { decisionNoteOf, isDecisionVerdictNote } from "../../decisions/decision-
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../../pool/pool-state.ts";
 import { isAwaitingAnsweredRereview, judgedReads } from "../../pool-reviewers/pool-answered-question.ts";
+import { recordMergeNote } from "../../queue/merge/queue-merge-note.ts";
 import { recordDecisionVerdict } from "../../queue/queue-decision-verdict.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordMergeNote } from "../../queue/queue-merge-note.ts";
 import { recordStaleBlock } from "../../queue/queue-pull-heads.ts";
 import { recordReviewerDialog } from "../../queue/queue-reviewer-dialog.ts";
 import type { UrlRead } from "../index.types.ts";
