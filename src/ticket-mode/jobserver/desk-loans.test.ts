@@ -203,7 +203,8 @@ test("HEY-616: a lease taken outside any run is measured by its process tree", (
   const lease = granted(asked(made.desk, { pid: 9, name: "reading" }));
   Object.assign(made.world, { sample: hostSample({ treeCores: { [lease.id]: 2 } }) });
   looks(made, WINDOW_LOOKS);
-  assert.deepEqual(bookedAndLent(made, 9), [3, lease.jobs - 3]);
+  assert.equal(lease.jobs, 12);
+  assert.deepEqual(bookedAndLent(made, 9), [3, 9]);
 });
 
 test("HEY-616: a caller's own --jobs is kept", () => {
