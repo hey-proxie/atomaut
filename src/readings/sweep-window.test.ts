@@ -12,70 +12,55 @@
  * The argument list of the REST listing is held by plugins/github/rows/misc-rows.test.ts.
  */
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
-import { forgetActivation } from "../plugins/active.ts";
-import { AGENT_ORG, ASKER, claimRecord, claimWorld, listed, MIN, plainBody,SWEEP, sweepPr, sweepRow, TRACKER } from "./sweep-window.test.support.ts";
-import type { CapturedRun,FileThroughInput, RunOnce } from "./sweep-window.types.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
+import type { CapturedRun, FileThroughInput, RunOnce } from "./sweep-window.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "sweep-window-"));
-
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-
 const PROJECT = join(SCRATCH, "project");
-
 cpSync(fileURLToPath(new URL("../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
-
 /** The state directory is named in the host file so the overrun's ledger line lands in the scratch directory, never the host's own. */
 const STATE_DIR = join(SCRATCH, "state");
-
 const HOST_FILE = join(SCRATCH, "host.json");
-
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), stateDir: STATE_DIR, primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-
 process.env.ATOMAUT_HOST = HOST_FILE;
-
 for (const directory of ["packages", "scripts", "docs", ".github", ".claude"]) {
   mkdirSync(join(PROJECT, directory), { recursive: true });
   writeFileSync(join(PROJECT, directory, "tracked"), "");
 }
-
 process.chdir(PROJECT);
-
 const { standInRootListing } = await import("../region-paths/root-file-reading.ts");
-
 standInRootListing(() => "");
-
 const { standInTrackedListing } = await import("../specs/region-paths.ts");
-
 /** What `git ls-files` listed when the fixture's files were added: every file of the project. */
 const TRACKED = readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(PROJECT, join(entry.parentPath, entry.name))).join("\n");
-
 standInTrackedListing(() => TRACKED);
 
 const { OVERRUN_ADVICE, OVERRUN_MARKER, STALLED_MARKER } = await import("./sweep-window/window-state.ts");
-
 const { SWEEP_OVERRUN_KIND } = await import("./sweep-window.ts");
-
 const { readSweepWindows } = await import("./sweep-window/claimed-sweeps.ts");
-
 const { reportSweepWindows } = await import("./sweep-window/window-reports.ts");
-
 const { sweepFilingReason, sweepFreezeReason } = await import("./sweep-window/verdicts.ts");
-
-const { sessionEligibilityReason } = await import("../row-claim-program.ts");
-
+const { reportB4, sessionEligibilityReason } = await import("../row-claim-program.ts");
 const { createIssue } = await import("../row-file/roadmap-and-milestone-checks/filing-a-row.ts");
-
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
 
+const MIN = 60_000;
+const TRACKER = "a11ign/a11ign";
+const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };
+const SWEEP = 4389;
+const ASKER = 5000;
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 
 /**
@@ -84,18 +69,56 @@ const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
  */
 const sweepAtMinutes = (minutes: number) => ({ number: SWEEP, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 120 * MIN, prOpenedAt: NOW - minutes * MIN, reported: { stalled: false, overrun: false } });
 
+/** Moved out of its test: it reads only the constants of this file. */
+const readWindows = () => readSweepWindows({ repo: TRACKER, repos: [AGENT_ORG] });
+
 /**
  * Checks one sweep at `minutes` after its claim or its pull request opened.
  * @param minutes the minutes the check is made after
  */
 const freezeReasonAt = (minutes: number) => sweepFreezeReason({ myFiles: ["atomaut:src/b.ts"], issueNumber: ASKER, sweeps: [sweepAtMinutes(minutes)], now: NOW });
 
+/**
+ * What the sweep report says to the asker, as one text, with the sweeps the report is given (none by default).
+ * @param sweeps the sweep windows the report reads, or none
+ */
+const reportB4Text = (sweeps?: () => ReturnType<typeof readSweepWindows>) => {
+  const out: string[] = [];
+  reportB4(ASKER, { write: (t: string) => { out.push(t); }, mine: () => ["atomaut:src/b.ts"], others: () => [], claimed: () => [], repo: TRACKER, ...(sweeps !== undefined && { sweeps }) });
+  return out.join("");
+};
+
+const rowBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n\nSweep: one rename, or concurrent edits conflict\n`;
+const plainBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n`;
+const listed = (body: string) => ({
+  number: SWEEP, labels: [{ name: "in-progress" }, { name: "session:worker-4389" }], body, blockedBy: { nodes: [] },
+});
+/**
+ * A claim record comment, posted `minutesAgo` minutes before now by `session`. A sweep's window starts at its claim record, so a sweep with no claim record has no start.
+ * @param minutesAgo how long before now the claim was made, in minutes
+ */
+const claimRecord = (minutesAgo: number) => ({
+  body: `<!-- row-claim: claim record -->\n**Claim record** -- claimed by \`worker-4389\`.`, createdAt: new Date(Date.now() - minutesAgo * MIN).toISOString(), author: { login: "a11ign-ai-workers" },
+});
+const sweepPr = (minutesAgo: number) => ({
+  number: 529, changedFiles: 1, headRefName: "agent/rename-4389", body: `Closes ${TRACKER}#${SWEEP}`, created_at: new Date(Date.now() - minutesAgo * MIN).toISOString(),
+  files: [{ path: "src/a.ts" }], labels: [],
+});
+
 afterEach(() => forgetActivation());
 
-const claimFor = () => sessionEligibilityReason(ASKER, "worker-5000", { repo: TRACKER, repos: [AGENT_ORG] });
+/**
+ * The pull request the world holds for what the sweep's pull request is: open, naming the row it closes, with the files it changes.
+ * @param pr the sweep's pull request, as `sweepPr` makes it
+ */
+const pullOf = (pr: ReturnType<typeof sweepPr>) => ({ number: pr.number, body: pr.body, headRefName: pr.headRefName, labels: [] as string[], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: pr.created_at,
+  comments: [] as string[], files: pr.files.map((file) => file.path) });
 
+const claimFor = () => sessionEligibilityReason(ASKER, "worker-5000", { repo: TRACKER, repos: [AGENT_ORG] });
 /** The failure ledger keeps one line per overrun, so the same ref is recorded once. */
 const ledger = () => { try { return readFileSync(join(STATE_DIR, FAILURE_LEDGER_FILE), "utf8"); } catch { return ""; } };
+
+const sweepRow = listed(rowBody("atomaut:src/"));
 
 test("(1) a claim INSIDE a declared window is refused, naming the sweep row and the minutes left -- though the sweep's pull request touches none of the asker's files", () => {
   claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [sweepPr(30)] });
@@ -118,6 +141,15 @@ test("(1) CONTROL: the same Region held by a row that DECLARES NO SWEEP is not f
 test("(1) a sweep at 59 minutes of CI still refuses", () => {
   claimWorld({ sweeps: [sweepRow], comments: [claimRecord(120)], prs: [sweepPr(59)] });
   assert.match(claimFor() ?? "", /#4389, a declared SWEEP/);
+});
+
+test("(1) `check` predicts the claim: the same refusal through `reportB4`, and it writes nothing", () => {
+  const { written } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [sweepPr(30)] });
+  assert.match(reportB4Text(readWindows), /B4 REFUSES THIS CLAIM: overlaps the Region of #4389, a declared SWEEP/);
+  assert.deepEqual(written.all, [], "check is read-only");
+  assert.match(reportB4Text(() => null), /B4 REFUSES THIS CLAIM: .*INCONCLUSIVE/, "an unread sweep list is said, never silence");
+  assert.match(reportB4Text(() => []), /no row already claimed holds any file/, "control: the same check with no sweep claimed is clear");
+  assert.match(reportB4Text(), /no row already claimed holds any file/, "and a check that injects `claimed` reads no sweep of its own, so it never reaches the code host");
 });
 
 test("(1) a sweep that could not be read refuses as INCONCLUSIVE, never as clear", () => {
@@ -222,6 +254,41 @@ function filingWorld(prMinutesAgo: number, body: string) {
   world.tail.readouts.trees.set(AGENT_ORG.repo, ["src/a.ts", "src/follow-up.ts"]);
   seedFiledRow(world, body);
   return world;
+}
+/**
+ * The fake code host the claim runs on: the sweep rows (claimed, with the comments the claim record is read from), the asker's row with the Region it asks for, and the open pull requests. It RECORDS the writes
+ * the code host was asked for (`written`: the bodies of the comments posted on any row since), so a row write can be counted.
+ * The sweep's pull request is in the code repository, so its files are read there. Open pull requests are read over REST, which spends the core pool rather than the GraphQL pool the managers App shares.
+ * @param options the sweep rows, the comments, the pull requests and the asker's Region
+ * @param options.sweeps the sweep rows, each one claimed
+ * @param options.comments the comments the claim record is read from
+ * @param options.prs the open pull requests of the code repository
+ * @param options.asker the Region the asker's row names
+ */
+function claimWorld({ sweeps, comments, prs = [], asker = ["atomaut:src/b.ts"] }: {
+  sweeps: ReturnType<typeof listed>[]; comments: { body: string; createdAt: string; author?: { login: string } }[]; prs?: ReturnType<typeof sweepPr>[]; asker?: string[];
+}) {
+  const host = createFakeCodeHost();
+  const world = host.rowsWorld;
+  world.repo = TRACKER;
+  world.rows.set(ASKER, fakeRow(world, ASKER, { title: "A row", body: plainBody(...asker) }));
+  for (const sweep of sweeps) {
+    world.rows.set(sweep.number, fakeRow(world, sweep.number, { body: sweep.body, labels: sweep.labels.map((label) => label.name),
+      comments: comments.map((comment, i) => ({ id: i + 1, body: comment.body, createdAt: comment.createdAt, author: comment.author?.login })) }));
+  }
+  const codeRepositoryPulls = new Map<number, ReturnType<typeof pullOf>>();
+  for (const pr of prs) recordPull(world.pulls, codeRepositoryPulls, pr);
+  world.rules.otherRepos.set(AGENT_ORG.repo, codeRepositoryPulls);
+  const before = new Map([...world.rows].map(([number, row]) => [number, row.comments.length]));
+  substituteCodeHost(host);
+  const written = { get all(): string[] { return [...world.rows].flatMap(([number, row]) => row.comments.slice(before.get(number) ?? 0).map((comment) => comment.body)); } };
+  return { world, written };
+}
+
+function recordPull(pulls: Map<number, FakeRowPull>, codeRepositoryPulls: Map<number, ReturnType<typeof pullOf>>, pr: ReturnType<typeof sweepPr>) {
+  const pull = pullOf(pr);
+  pulls.set(pr.number, pull);
+  codeRepositoryPulls.set(pr.number, pull);
 }
 
 test("(4) WIRING: `row-file` refuses the holder of a claimed sweep a follow-up into its area, with nothing created -- and files it for another session, and once the window overran", () => {
