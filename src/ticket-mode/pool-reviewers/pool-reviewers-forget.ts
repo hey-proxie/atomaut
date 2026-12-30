@@ -1,7 +1,9 @@
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
-import { CLAIM_PROBLEM, showStartRefusals } from "./reviewer-look.ts";
-import { rememberReviewers, reviewLabel } from "./reviewer-start-attempts.ts";
+import { CLAIM_PROBLEM } from "./reviewer-look/pull-read.ts";
+import { showStartRefusals } from "./reviewer-look/refusal-card.ts";
+import { reviewLabel } from "./reviewer-start-attempts/fit-wait.ts";
+import { rememberReviewers } from "./reviewer-start-attempts/memory-file.ts";
 
 /**
  * Forgets what the pool `ctx` showed for pull requests no longer on the list `listed`: their reads, review waits, closed refusals and green sightings.

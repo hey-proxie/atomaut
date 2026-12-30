@@ -10,7 +10,7 @@ import { readHolds, writeHolds } from "../merge-holds/store.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import { claimWarningOf } from "../pool-reviewers/pool-reviewers.ts";
+import { claimWarningOf } from "../pool-reviewers/pool-reviewers/board-lines.ts";
 import type { GateLook } from "./missing.types.ts";
 import type { Act, Case } from "./sweep.test.types.ts";
 import { syncReviewerMissing } from "./sweep.ts";

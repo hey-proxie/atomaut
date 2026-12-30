@@ -1,7 +1,8 @@
 import { requestActions, walkActions } from "./answers.ts";
 import type { Context, RequestRowsOf } from "./brief-source.test.support.types.ts";
-import { requestEvent, requestKey } from "./sources/requests.ts";
+import { requestEvent } from "./sources/requests.ts";
 import type { RequestRow } from "./sources/requests.types.ts";
+import { requestKey } from "./sources/requests/request-key.ts";
 import type { Source } from "./watch.types.ts";
 import { walkPosition } from "./watch/walk.ts";
 

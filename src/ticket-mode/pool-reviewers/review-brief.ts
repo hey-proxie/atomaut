@@ -18,7 +18,7 @@ import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage/waiting-for-review.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import type { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
 

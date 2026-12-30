@@ -12,7 +12,7 @@ import { queueNote } from "../board-view/run-reason.ts";
 import { followBoard } from "../followed-pulls/fixture.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
+import { startGreenReviewers } from "../pool-reviewers/pool-reviewers/green-head-pass.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { holdNoteOf } from "./person.ts";

@@ -5,7 +5,8 @@
 import { ESCALATION_IDS } from "../../decisions/escalation.ts";
 import type { Runner } from "../checks.ts";
 import type { PlannedCheck } from "../checks.types.ts";
-import { parseObserve, parseWindow } from "../observe/spec-parsing.ts";
+import { parseObserve } from "../observe/spec-parsing.ts";
+import { parseWindow } from "../observe/spec-parsing/window-text.ts";
 import type { ObserveSpec } from "../observe/watch-model.types.ts";
 import type { CheckFields, CheckInput, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, Written } from "../plan-section.types.ts";
 import { WORK_TITLE_CHARS, workTitleOf } from "../work.ts";

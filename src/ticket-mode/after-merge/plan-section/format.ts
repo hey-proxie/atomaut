@@ -3,7 +3,7 @@
  * What a planner is told of the `## After-merge checks` section: its heading, its rules and its exact shape.
  */
 import { EVIDENCE_CHARS } from "../checks.ts";
-import { OBSERVE_FORMS } from "../observe/spec-parsing.ts";
+import { OBSERVE_FORMS } from "../observe/spec-parsing/observe-forms.ts";
 import { WINDOWED_KINDS } from "../observe/watch-model.ts";
 import { WORK_TITLE_CHARS } from "../work.ts";
 

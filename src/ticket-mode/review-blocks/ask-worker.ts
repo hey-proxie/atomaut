@@ -7,7 +7,7 @@ import { recordTold, setDigest } from "../paperwork/told.ts";
 import type { ToldSet } from "../paperwork/told.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts/memory-file.ts";
 import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { AcceptanceAsk, Asked, Mend } from "./ask-worker.types.ts";
 import { acceptanceRoundLine } from "./block.ts";

@@ -7,7 +7,8 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ACTION_LABELS, buttonData, requestActions, STEPS } from "./answers.ts";
 import { ANSWER_LABEL, harness, harnessFailingOn, lastCommentOf, press, REMINDER_REF, reply, stepsDone } from "./answers/answers-fixture.test.support.ts";
 import { parseButtonData } from "./inbound.ts";
-import { NEEDS_CHAIRMAN, parseChairmanOptions } from "./sources/requests.ts";
+import { NEEDS_CHAIRMAN } from "./sources/requests.ts";
+import { parseChairmanOptions } from "./sources/requests/options-block.ts";
 
 describe("a button press (done-whens 1 and 4)", () => {
   test("writes ONE provenance comment, removes needs:chairman, sets answer:ceo, in that order: the positive control", async () => {

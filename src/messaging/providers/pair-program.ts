@@ -35,7 +35,7 @@ export async function main(argv: string[], { fetch: fetchImpl, home, cwd = proce
     out(USAGE);
     return EXIT.paired;
   }
-  return pairOrReport(siteFor(flags.root, { cwd, env: environment, home }), { fetch: fetchImpl, home, out, err: error, importModule });
+  return pairOrReport(siteFor(flags.root, { cwd, env: environment, home }), { fetch: fetchImpl, env: environment, home, out, err: error, importModule });
 }
 
 function refuseFlags(error: LineWriter, refusal: string): number {
@@ -78,12 +78,12 @@ async function pairOrReport(site: MessagingSite, dependencies: PairDependencies)
  * @param dependencies the ports and writers `main` was given
  */
 async function pairConfigured(site: MessagingSite, dependencies: PairDependencies): Promise<number> {
-  const { fetch: fetchImpl, home, out, err, importModule } = dependencies;
+  const { fetch: fetchImpl, env: environment, home, out, err, importModule } = dependencies;
   const config = hostMessagingConfig({ ...site, home });
   if (!config.enabled) return notPairedSaying(out, `messaging: OFF (${messagingOffPlace(site)}); there is nothing to pair`);
   const { module } = await loadMessagingModule(config.provider, { importModule });
   if (module.pair === undefined) return notPairedSaying(err, `messaging:pair: the messaging plugin ${config.provider} offers no pairing: its chairman file is written another way`);
-  return await module.pair({ tokenFile: config.tokenFile ?? "", chairmanFile: config.chairmanFile ?? "", print: out }, messagingPluginDependencies({ fetch: fetchImpl, home, log: err })) === 0 ? EXIT.paired : EXIT.notPaired;
+  return await module.pair({ tokenFile: config.tokenFile ?? "", chairmanFile: config.chairmanFile ?? "", print: out }, messagingPluginDependencies({ fetch: fetchImpl, env: environment, home, log: err })) === 0 ? EXIT.paired : EXIT.notPaired;
 }
 
 /**

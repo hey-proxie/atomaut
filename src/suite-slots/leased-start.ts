@@ -25,6 +25,8 @@ import { SLOT_ENV, slotDirectory, slotHeldByAncestor } from "./suite-slot-record
 export const STARTED_ENV = "ATOMAUT_LEASED_START";
 
 const STOPPED_EXIT = 130;
+/** An exit status past this is 128 plus the number of the signal that ended the command. */
+const SIGNAL_EXIT_BASE = 128;
 const LOOK_MS = 500;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** How often, and how far apart, a socket that does not answer is tried: a board that restarts is back by then. */
@@ -35,7 +37,7 @@ const REFUSED = "suite-slots: the budget gave this run no lease, so it goes on w
 
 export const isInsideBudget = (environment: NodeJS.ProcessEnv): boolean => environment[RUN_ENV] !== undefined || environment[JOBS_ENV] !== undefined;
 
-/** Have an `rstest run` that is a suite (`named-files.ts`), which `argv` is, start again under a lease and end this process with its status; any other run goes on. */
+/** Have a one-shot rstest run that is a suite (`named-files.ts`), with the word `run` or without, which `argv` is, start again under a lease and end this process with its status; any other run goes on. */
 export async function leaseSuiteRun(argv: readonly string[] = process.argv): Promise<void> {
   if (!isRstestRun(argv) || isNamedFilesRun(argv)) return;
   const status = await startLeased({ name: "suite" });
@@ -44,7 +46,7 @@ export async function leaseSuiteRun(argv: readonly string[] = process.argv): Pro
 
 /**
  * Run the command of `request`, this very command unless one is named, under a lease of the board, and answer its exit status. Null when the caller is to go on itself: it is inside a budget run or a slot, it is on a
- * runner or off Linux, there is no board, or the budget gave nothing.
+ * runner or off Linux, there is no board, or the budget gave nothing and the request names no `refusal`.
  */
 export async function startLeased(request: LeasedStart): Promise<number | null> {
   const { env: environment = process.env, write = toStderr, start = startUnderBudget } = request;
@@ -52,8 +54,9 @@ export async function startLeased(request: LeasedStart): Promise<number | null> 
   if (!wantsLease(environment, request.platform ?? process.platform) || !(await isBoardAnswering(request))) return null;
   const granted = await start(leaseArguments(request), { markerEnv: STARTED_ENV, env: environment });
   if (granted.kind === "ran") return granted.code;
-  write(REFUSED);
-  return null;
+  const { refusal } = request;
+  write(refusal?.said ?? REFUSED);
+  return refusal?.code ?? null;
 }
 
 const toStderr = (text: string): void => void process.stderr.write(text);
@@ -131,14 +134,14 @@ async function startMarked(command: readonly string[], marker: string, { markerE
   return grantedOf({ ...exit, isBusy: waiting.isBusy(), isGranted: await isThere(marker) });
 }
 
-/** How the part under `budget run` went, by its `code`, whether it `isStopped`, `isBusy` or `isGranted`. A stop asked before it had its share is an end, never a reason to run without one. PURE. */
+/** How the part under `budget run` went, by its `code`, whether it `isStopped`, `isBusy` or `isGranted`. A stop before it had its share, asked here, or answered by it as a signal's status (130 is also what a lost output answers), is an end, never a reason to run without one. PURE. */
 export function grantedOf({ code, isStopped, isBusy, isGranted }: Waited): Granted {
   if (isStopped) return { kind: "ran", code: isGranted ? code : STOPPED_EXIT };
   if (isBusy) return { kind: "busy" };
-  return isGranted ? { kind: "ran", code } : { kind: "refused" };
+  return isGranted || code > SIGNAL_EXIT_BASE ? { kind: "ran", code } : { kind: "refused" };
 }
 
-/** The exit code of `child`, which `send` gives the signals this process gets, and whether there was one. */
+/** The exit code of `child`, which `send` gives the signals this process gets, and whether there was one. One that a signal ended answers as a stop, whoever sent it. */
 async function forwardedExit(child: ChildProcess, send: SendSignal): Promise<Readonly<Pick<Waited, "code" | "isStopped">>> {
   let isStopped = false;
   const forward = (signal: NodeJS.Signals): void => {
@@ -146,7 +149,7 @@ async function forwardedExit(child: ChildProcess, send: SendSignal): Promise<Rea
     send(signal);
   };
   for (const signal of SIGNALS) process.on(signal, forward);
-  const code = await new Promise<number>((done) => child.once("exit", (exit) => done(exit ?? 1)));
+  const code = await new Promise<number>((done) => child.once("exit", (exit) => done(exit ?? STOPPED_EXIT)));
   for (const signal of SIGNALS) process.off(signal, forward);
   return { code, isStopped };
 }

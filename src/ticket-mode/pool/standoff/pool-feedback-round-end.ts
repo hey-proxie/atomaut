@@ -3,7 +3,7 @@
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { isStandoffOf } from "../../board-view/stale-block.ts";
 import { lostLine } from "../../outside-calls/outage-lines.ts";
-import { isReviewerLookingAgain } from "../../pool-reviewers/pool-reviewers.ts";
+import { isReviewerLookingAgain } from "../../pool-reviewers/pool-reviewers/head-standing.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";
 import { reviewAtHead } from "../../pr-state-machine/settle-and-review.ts";
 import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";

@@ -5,7 +5,7 @@ import type { Readers } from "./placeholders.types.ts";
 import type { ProviderFactory } from "./providers/plugin.types.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 import type { IncidentReaders } from "./sources/incidents.types.ts";
-import type { Github } from "./sources/readers.types.ts";
+import type { Github } from "./sources/readers/repository.types.ts";
 import type { SummaryReader } from "./sources/summary.types.ts";
 
 /** The reads the watch asks GitHub through: a GET of a REST path, and the reads the summary counts. */
@@ -77,7 +77,7 @@ export type ReaderAndRefusesInput = { github: WatchReader | undefined; refusesAs
 export type ReaderAndRefuses = { reader: WatchReader; refuses: boolean; };
 
 /** What one pass of the watch is asked with. */
-export type WatchArgumentsInput = { refuses: boolean; reader: WatchReader; provider: MessagingProvider; root: string; config: MessagingOn; github: WatchReader | undefined; readers: IncidentReaders | undefined; watchReaders: Readers | undefined; now: () => number; home: string; err: LineWriter; };
+export type WatchArgumentsInput = { refuses: boolean; reader: WatchReader; provider: MessagingProvider; root: string; config: MessagingOn; github: WatchReader | undefined; readers: IncidentReaders | undefined; watchReaders: Readers | undefined; now: () => number; home: string; env: Record<string, string | undefined>; err: LineWriter; };
 
 /** What a provider is built from: its configuration, the providers, the fetch and the error writer. */
 export type BuildProviderInput = { config: MessagingOn; providers: ProviderTable; fetch: typeof fetch; err: LineWriter; };

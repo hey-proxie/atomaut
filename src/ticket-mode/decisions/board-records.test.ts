@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
 import { retryWriter } from "../outside-calls/failed-retry.ts";
-import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
+import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts/rereview-brief.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

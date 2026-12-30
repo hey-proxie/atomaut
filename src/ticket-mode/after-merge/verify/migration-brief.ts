@@ -4,7 +4,7 @@
  */
 import { ESCALATION_IDS } from "../../decisions/escalation.ts";
 import type { CheckRecord } from "../checks.ts";
-import { OBSERVE_FORMS } from "../observe/spec-parsing.ts";
+import { OBSERVE_FORMS } from "../observe/spec-parsing/observe-forms.ts";
 import { PLANNED_EVIDENCE_CHARS, VERIFIER_RECORD_RULE } from "../plan-section/format.ts";
 
 /**

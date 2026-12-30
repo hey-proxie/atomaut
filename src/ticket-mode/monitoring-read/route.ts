@@ -50,7 +50,7 @@ async function storeAnswer(dependencies: MonitoringReadDependencies, kind: Monit
   if (kind === "figures" && monitoringMetrics === undefined) return refuse(404, "this board has no figure store (tickets.monitoring.metrics, docs/guide/monitoring.md)");
   const input = { parameters, now: now(), stores: { logs: monitoringLogs, metrics: monitoringMetrics ?? "", write: "" }, limits: DOOR_LIMITS };
   const { status, body } = await (kind === "lines" ? linesOfStore(input) : figuresRead(input));
-  return status === 200 ? [200, scrubbed(body)] : [status, body];
+  return status === 200 ? [200, await scrubbed(body)] : [status, body];
 }
 
 /** The lines `input` asks for of this host's store, over the window it names. No floor applies: whoever runs on this host can read its store as it is. */
@@ -65,7 +65,7 @@ function linesOfStore(input: StoreInput): Promise<ReadAnswer> {
 /** What the read door at `address` answers to the read `kind` with `parameters`, or why it answers none. */
 async function doorAnswer(address: string, kind: MonitoringReadKind, parameters: URLSearchParams): Promise<Answer> {
   try {
-    return passedOn(await askDoor(address, kind, parameters));
+    return await passedOn(await askDoor(address, kind, parameters));
   } catch (error) {
     if (error instanceof DoorUnread) return refuse(502, error.message);
     throw error;
@@ -73,7 +73,7 @@ async function doorAnswer(address: string, kind: MonitoringReadKind, parameters:
 }
 
 /** The door's answer of `status` and `body` as the board passes it on. */
-function passedOn({ status, body }: DoorAnswer): Answer {
-  if (status === 200) return [200, scrubbed(body)];
+async function passedOn({ status, body }: DoorAnswer): Promise<Answer> {
+  if (status === 200) return [200, await scrubbed(body)];
   return refuse(PASSED_ON.has(status) ? status : 502, safeWords(body["error"]));
 }

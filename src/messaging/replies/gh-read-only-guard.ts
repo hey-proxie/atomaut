@@ -4,7 +4,7 @@
 const ALLOWED_VERBS = new Set(["issue list", "issue view", "pr list"]);
 /** `--label` and `--search` are left out: `gh` sends them as a GitHub search, and no reader builds one. */
 const ALLOWED_FLAGS = new Set(["-R", "--state", "--json", "--limit"]);
-/** The REST paths `gh api` may be given, after `repos/<owner>/<name>/`: the ones `sources/readers.ts` reads, each a listing or a lookup. */
+/** The REST paths `gh api` may be given, after `repos/<owner>/<name>/`: the ones `sources/readers/` reads, each a listing or a lookup. */
 const READ_API_PATH = /^repos\/[\w.-]+\/[\w.-]+\/(pulls|issues|issues\/\d+\/comments|actions\/runs|actions\/workflows\/[\w.-]+\/runs|actions\/runs\/\d+\/jobs|releases|check-runs\/\d+\/annotations)(\?[\w=&.,%:-]*)?$/;
 /** The two lookups the milestones source makes beyond `READ_API_PATH`, after `repos/<owner>/<name>/`: one issue, one pull request. A NUMBER, never a search. */
 const MILESTONE_API_PATH = /^repos\/[\w.-]+\/[\w.-]+\/(issues|pulls)\/\d+$/;
