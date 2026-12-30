@@ -7,7 +7,7 @@ export type PushCheck = Readonly<{ refusal: string | null; unchecked?: string }>
 /** Why a push from the repository at `root` is refused, or null. */
 export type RefusalIn = (root: string) => string | null;
 
-export type Manifest = { scripts?: Record<string, unknown> } | null;
+export type Manifest = { scripts?: Record<string, unknown> };
 
 /** The git the gate asks, held so a test can put another one in its place. */
 export type CheckGitHolder = { git: CheckGit };

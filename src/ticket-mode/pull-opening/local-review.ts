@@ -19,7 +19,7 @@ const firstLine = (error: unknown): string => (Error.isError(error) ? error.mess
  *
  * @param verdict the reviewer's verdict
  */
-const codeOf = (verdict: LocalVerdict): 0 | 1 | 2 => (verdict === "convinced" ? 0 : (verdict === "not convinced" ? 1 : 2));
+const codeOf = (verdict: LocalVerdict | null): 0 | 1 | 2 => (verdict === "convinced" ? 0 : (verdict === "not convinced" ? 1 : 2));
 
 /**
  * THE REVIEW: the worktree's committed diff against `base` is written beside the run's outcome file, the reviewer is asked about it, and its reply and verdict are recorded for this tree at

@@ -13,7 +13,7 @@ export type FolderClaimMiss = Readonly<{ folder: string; holders: readonly Claim
 export type PlannedPaths = Readonly<{ key: string; paths: readonly string[] }>;
 
 /** One row of `claims-given.json` as it is read, before it is checked: any field may be missing. */
-export type ClaimRowCandidate = Readonly<{ key?: unknown; state?: unknown; paths?: unknown }> | null;
+export type ClaimRowCandidate = Readonly<{ key?: unknown; state?: unknown; paths?: unknown }>;
 
 /** What one ticket's plan claims that the stop hook asks its planner to change: folders other tickets write into, and other tickets' own folders. */
 export type ClaimsMiss = Readonly<{ key: string; planDir: string; folders: readonly FolderClaimMiss[]; others: readonly OtherTicketFolder[] }>;

@@ -25,7 +25,7 @@ export type SweepFollowsInput = { urls: readonly string[]; members: readonly Fou
 export type OpenedMember = { url: string; key: string; previous: string | undefined; done: RestackDone | undefined; below: RestackBelow; read: StackMergeFacts };
 
 /** The note that a pull request below was merged. */
-export type MergedNote = { merged: string } | undefined;
+export type MergedNote = { merged: string };
 
 /** What belowOf reads of a member's candidates below it. */
 export type BelowOfInput = { key: string; candidates: readonly string[]; done: Readonly<{ merged: string }> | undefined };

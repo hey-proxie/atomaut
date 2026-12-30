@@ -61,9 +61,9 @@ function heldRefusal(directory: string, refusalIn: RefusalIn): string | null {
 }
 
 /** The manifest at `root`, or null when there is none; one that cannot be parsed throws, which lets the push through out loud. */
-function readManifest(root: string): Manifest {
+function readManifest(root: string): Manifest | null {
   try {
-    return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest;
+    return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest | null;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;

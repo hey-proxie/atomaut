@@ -1,10 +1,10 @@
 // @ts-check
 import { hasReason, missingQuoteAsk, missingReasonAsk, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
-import type { DecisionsJudgment, HeadVerdict, PushedVerdict, Reads, Round } from "./decisions-stop.types.ts";
+import type { DecisionsJudgment, PushedVerdict, Reads, Round } from "./decisions-stop.types.ts";
 
 /**
- * The judgment of a `reviewed` outcome in a round with a record of a change of the Decisions. `reply` is the worker's final message with its outcome file's text, which is what a reply quoting the change is read from. Null when the round is no such round, a pull request was pushed to, or the reply quotes every new line and says why. PURE apart from the reads it is given.
+ * The judgment of a `reviewed` outcome in a round with a record of a change of the Decisions. `reply` is the worker's final message with its outcome file's text, which is what a reply quoting the change is read from. `stands` when the round is no such round, a pull request was pushed to, or the reply quotes every new line and says why. PURE apart from the reads it is given.
  * A round whose brief opens with new lines of the Decisions may end `reviewed` only if it answered them. `needs-human` is the escalation list's and `working` is not an end, so only `reviewed` is judged here.
  * @param ticketDirectory the ticket's folder, where the round's file is
  * @param reply the worker's final message with its outcome file's text
@@ -12,15 +12,15 @@ import type { DecisionsJudgment, HeadVerdict, PushedVerdict, Reads, Round } from
  */
 export function decisionsStop(ticketDirectory: string, reply: string, io: Reads): DecisionsJudgment {
   const file = `${ticketDirectory}/${DECISIONS_ROUND_FILE}`;
-  if (!io.exists(file)) return null;
+  if (!io.exists(file)) return "stands";
   const round = readRound(file, io);
   if (typeof round === "string") return { say: `ticket:hook: ${round}, so the Decisions round's answer was not checked and the stop is ALLOWED.` };
   const result = pushed(round, io);
   if ("unread" in result) return { say: `ticket:hook: ${result.unread} could not be read, so the Decisions round's answer was not checked and the stop is ALLOWED.` };
-  if (result.moved) return null;
+  if (result.moved) return "stands";
   const missed = unquotedLines(round.added, reply);
   if (missed.length > 0) return { ask: missingQuoteAsk(missed), stuck: `on a Decisions round that pushed nothing and does not quote the new lines of the Decisions, so this one is allowed and the board sees a pull request that did not change` };
-  return hasReason(round.added, reply) ? null : { ask: missingReasonAsk, stuck: "on a Decisions round that quotes the new lines but gives no reason, so this one is allowed" };
+  return hasReason(round.added, reply) ? "stands" : { ask: missingReasonAsk, stuck: "on a Decisions round that quotes the new lines but gives no reason, so this one is allowed" };
 }
 
 /**
@@ -32,15 +32,15 @@ export function decisionsStop(ticketDirectory: string, reply: string, io: Reads)
 function pushed(round: Round, { pull }: Reads): PushedVerdict {
   for (const [url, then] of Object.entries(round.heads)) {
     const verdict = compareHead(url, then, pull);
-    if (verdict !== null) return verdict;
+    if ("unread" in verdict || verdict.moved) return verdict;
   }
   return { moved: false };
 }
 
-function compareHead(url: string, then: string | null, pull: Reads["pull"]): HeadVerdict {
+function compareHead(url: string, then: string | null, pull: Reads["pull"]): PushedVerdict {
   const now = pull(url);
   if (now === null || then === null) return { unread: url };
-  return now.head === then ? null : { moved: true };
+  return { moved: now.head !== then };
 }
 
 function readRound(file: string, { read }: Reads): Round | string {

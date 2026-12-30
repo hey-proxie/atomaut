@@ -7,7 +7,7 @@ import type { MemoryFolderPlace } from "./place.types.ts";
 export type InstanceParts = Parameters<typeof boardDependenciesOf>;
 
 /** The place of the memory folders as a reviewer's board is given it. */
-export type ReviewersPlace = MemoryFolderPlace | undefined;
+export type ReviewersPlace = MemoryFolderPlace;
 
 /** The part of a plugins' activation a test stands in for: it reads what the reviewing helpers were built with. */
 export type ActivationStandIn = (providers: unknown, catalog: unknown, options: { deps: { reviewing: { board: () => { memoryFolders?: ReviewersPlace } } } }) => Promise<unknown>;
@@ -19,7 +19,7 @@ export type Activation = (settings: TicketSettings, seams: ActivationSeams) => P
 export type ReviewersRemembered = { heads?: unknown; seen?: unknown };
 
 /** What puts a reviewer's pane in its scope, as a reviewer's board is given it. */
-export type ReviewerScoping = ((label: string, pane: string) => Promise<void>) | undefined;
+export type ReviewerScoping = (label: string, pane: string) => Promise<void>;
 
 /** What a reviewer board holds of the scoping of its panes. */
 export type ReviewersScoped = { scopePane?: ReviewerScoping };

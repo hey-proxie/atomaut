@@ -162,7 +162,7 @@ function conflictRoundOf(entry: Entry, on: ConflictOn): ConflictRound {
  * @param note the pull request's note, when it has one
  * @param url the pull request's address
  */
-function doneFromNote(note: string | undefined, url: string): MergedNote {
+function doneFromNote(note: string | undefined, url: string): MergedNote | undefined {
   const merged = note === undefined || !(isRestackedNote(note) || isEmptyMemberNote(note)) ? null : restackedAfter(note, url);
   return merged === null ? undefined : { merged };
 }

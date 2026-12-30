@@ -22,8 +22,8 @@ export type Dropped = Readonly<{ url: string; cause: "feedback" | "asked"; queue
 /** A dropped round with every pull request of it that merged or could not be read. */
 export type DroppedPulls = Omit<Dropped, "url"> & Readonly<{ urls: readonly string[] }>;
 
-/** The pull request's newest review on its merged head that approves or requests changes, or undefined for none. */
-export type Verdict = PullRecordReview | undefined;
+/** The pull request's newest review on its merged head that approves or requests changes. */
+export type Verdict = PullRecordReview;
 
 /** A dropped round's cause, and the pull request it names. */
 export type NamedDrop = Readonly<{ url: string; cause: Dropped["cause"] }>;
