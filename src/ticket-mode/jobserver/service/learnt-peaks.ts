@@ -1,11 +1,11 @@
 // @ts-check
 /** The learnt peaks: read at the start, added to as runs and commands end, cleared of a waiting shell's (HEY-584), and written to the state directory. */
 import { attemptAsync } from "../../../lib/attempt.ts";
-import { loadPeaks, peakLearner, savePeaks, withPeak } from "../../host-pressure/peaks.ts";
-import type { LearntLease, Peak, Peaks } from "../../host-pressure/peaks.types.ts";
+import { loadPeaks, peakLearner, savePeaks, withPeak } from "../../host-pressure/resource-use/peaks.ts";
+import type { LearntLease, Peak, Peaks } from "../../host-pressure/resource-use/peaks.types.ts";
+import { withoutShellPeaks } from "../../host-pressure/resource-use/shell-peaks.ts";
+import type { DroppedKey } from "../../host-pressure/resource-use/shell-peaks.types.ts";
 import { runKeysOf } from "../../host-pressure/run-keys.ts";
-import { withoutShellPeaks } from "../../host-pressure/shell-peaks.ts";
-import type { DroppedKey } from "../../host-pressure/shell-peaks.types.ts";
 import { keysOfLease } from "../booking.ts";
 import { gigabytes } from "../budget.ts";
 import type { Desk } from "../desk.ts";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { doesDriveFleet, fleetWatch, LOOK_MS, PROTECTED_MS } from "./fleet-drivers.ts";
-import type { RunProcess } from "./run-processes.types.ts";
+import type { RunProcess } from "./host-readings/run-processes.types.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";

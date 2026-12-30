@@ -1,4 +1,4 @@
-import type { Peak } from "../host-pressure/peaks.types.ts";
+import type { Peak } from "../host-pressure/resource-use/peaks.types.ts";
 import type { Ask } from "./index.types.ts";
 
 /** A peak whose command's lease held jobs, so it can be judged by the job. */

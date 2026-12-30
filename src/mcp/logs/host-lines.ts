@@ -7,7 +7,7 @@ import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag
 import { shareWords } from "../../ticket-mode/board-load/words.ts";
 import type { HostRead, PressureRead, ProcessorRead, ServiceRow } from "../../ticket-mode/board-routes/host-route.types.ts";
 import { amountWords, gbWords } from "../../ticket-mode/host-memory/words.ts";
-import { percentOf } from "../../ticket-mode/host-pressure/processor-use.ts";
+import { percentOf } from "../../ticket-mode/host-pressure/host-readings/processor-use.ts";
 import { claudeSaid, limitsSaid } from "../../ticket-mode/review-limits/limit-words.ts";
 import { agoWords } from "../cap.ts";
 import type { FinishedRun, HostLinesOptions, ReadPressure } from "./host-lines.types.ts";

@@ -4,9 +4,9 @@ import { test } from "node:test";
 
 import { conciseBudget } from "../../mcp/host-tools/budget-tool.ts";
 import { budgetSamples } from "../board-figures/budget-figures.ts";
-import { madeHost } from "../host-pressure/lease-trees.test.support.ts";
-import type { MadeHost } from "../host-pressure/lease-trees.test.types.ts";
-import { loadPeaks, savePeaks } from "../host-pressure/peaks.ts";
+import { madeHost } from "../host-pressure/resource-use/lease-trees.test.support.ts";
+import type { MadeHost } from "../host-pressure/resource-use/lease-trees.test.types.ts";
+import { loadPeaks, savePeaks } from "../host-pressure/resource-use/peaks.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import { GB } from "../host-pressure/samples.test.support.ts";

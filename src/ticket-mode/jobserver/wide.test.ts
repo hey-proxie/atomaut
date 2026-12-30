@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { commandKey, withPeak } from "../host-pressure/peaks.ts";
-import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
+import { commandKey, withPeak } from "../host-pressure/resource-use/peaks.ts";
+import type { Peak, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { nextAllowed } from "./booking.ts";
 import { calledBack, calledBy, givingBackOf, givingBackWords } from "./called-back.ts";

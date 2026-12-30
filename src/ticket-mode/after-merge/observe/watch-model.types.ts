@@ -7,7 +7,7 @@ import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RunEventKind } from "../../queue/run-log.types.ts";
 import type { Wait } from "../../wait-on/index.types.ts";
 import type { CheckRecord } from "../checks.ts";
-import type { LoopReadings } from "../loop-hour.types.ts";
+import type { LoopReadings } from "./loop-hour.types.ts";
 
 /** What a spec of the second family adds: whether it passes on nothing happening in its window (`absent`) or on something happening (`present`), and how long the window is. */
 export type Windowed = Readonly<{ pass: PassMode; windowMs: number }>;

@@ -15,13 +15,13 @@ import { present } from "../../lib/present.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
-import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
-import { parseProcessorStat } from "./processor-use.ts";
-import type { ProcessorStat } from "./processor-use.types.ts";
-import { parsePsi } from "./psi.ts";
-import type { Psi } from "./psi.types.ts";
-import { liveProcSeams } from "./run-processes.ts";
-import { isHeldToShare, quotaCores, readRunnable } from "./runnable.ts";
+import { parseProcessorStat } from "./host-readings/processor-use.ts";
+import type { ProcessorStat } from "./host-readings/processor-use.types.ts";
+import { parsePsi } from "./host-readings/psi.ts";
+import type { Psi } from "./host-readings/psi.types.ts";
+import { liveProcSeams } from "./host-readings/run-processes.ts";
+import { isHeldToShare, quotaCores, readRunnable } from "./host-readings/runnable.ts";
+import { CPU_SOME_MARK } from "./marks/cpu-some-mark.ts";
 import type { HostSample, Judged, Resource, Sample, SampleSeams, ScopeSample, ServiceRead, ServiceSample, ServiceWalk, UnitUsage } from "./sample.types.ts";
 
 /** How often the board looks at the host. PSI's `avg10` moves on this scale. */

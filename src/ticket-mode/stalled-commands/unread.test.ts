@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { readRunProcesses } from "../host-pressure/run-processes.ts";
-import type { ProcSeams } from "../host-pressure/run-processes.types.ts";
+import { readRunProcesses } from "../host-pressure/host-readings/run-processes.ts";
+import type { ProcSeams } from "../host-pressure/host-readings/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { Planted } from "./unread.types.ts";
 import { StalledCommands } from "./watch.ts";

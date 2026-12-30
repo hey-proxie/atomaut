@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks/standing.ts";
-import { parkDays } from "../../../src/ticket-mode/after-merge/park.ts";
+import { parkDays } from "../../../src/ticket-mode/after-merge/due/park.ts";
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import type { CheckResult } from "../api/types.ts";
 import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";

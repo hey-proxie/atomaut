@@ -3,8 +3,8 @@ import type { Json } from "../board-routes/local-http.types.ts";
 import type { AfterMergeCheck, TicketCheck } from "../queue-view/board-view.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { Transition } from "./checks.types.ts";
+import type { WaitsFor } from "./due/wait-event.types.ts";
 import type { Written } from "./follow-up.types.ts";
-import type { WaitsFor } from "./wait-event.types.ts";
 
 /** What the routes need of the board: where its state is, and its clock. */
 export type CheckRouteBoard = Readonly<{ stateDir: string; now: () => number }>;

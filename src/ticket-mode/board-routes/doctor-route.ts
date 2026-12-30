@@ -1,6 +1,6 @@
 // @ts-check
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { hostDoctorLines } from "../after-merge/host-doctor.ts";
+import { hostDoctorLines } from "../after-merge/observe/host-doctor.ts";
 import type { DoctorAnswer, DoctorRead, DoctorRun, Ending } from "./doctor-route.types.ts";
 
 /** `run`, shared by the calls that come while it is under way: one doctor at a time, whoever asks. */

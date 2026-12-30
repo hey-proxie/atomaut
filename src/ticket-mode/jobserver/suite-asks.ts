@@ -9,9 +9,9 @@
  * then what is freed is kept for it. One that cannot start while the live leases stay, that has been short of memory for long (`canStart`), or whose memory no lease's end would free, holds nobody back.
  */
 import { present } from "../../lib/present.ts";
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peaks } from "../host-pressure/resource-use/peaks.types.ts";
+import { unleasedServices } from "../host-pressure/resource-use/services.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
-import { unleasedServices } from "../host-pressure/services.ts";
 import { bookedBytes, cutTo, isTakingLearntTotal } from "./booking.ts";
 import { budgetFor, memoryWait, reserveOf } from "./budget.ts";
 import type { Reply, Waiter } from "./desk.types.ts";

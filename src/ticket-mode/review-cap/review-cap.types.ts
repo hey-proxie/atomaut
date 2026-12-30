@@ -1,4 +1,4 @@
-import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
+import type { SliceDirectory } from "../host-pressure/host-readings/run-processes.types.ts";
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
 import type { Scope } from "../jobserver/budget-command.types.ts";
 import type { Ledger, Share } from "../jobserver/index.types.ts";

@@ -3,13 +3,13 @@
  * The end of a check run: its outcome read, and the check closed, parked, delayed, sent to a follow-up or rewritten by it (A11-302).
  */
 
-import { parkCheck } from "../../after-merge/capability.ts";
 import type { ChecksFile } from "../../after-merge/checks.ts";
-import { verdictRunnersOf } from "../../after-merge/journal-runners.ts";
-import { readAgain } from "../../after-merge/read-again.ts";
+import { readAgain } from "../../after-merge/due/read-again.ts";
 import { afterMergeRoute } from "../../after-merge/route.ts";
 import { afterMergeChecksPath, changeChecks } from "../../after-merge/store.ts";
 import type { MigrationEntry, VerifyOutcome } from "../../after-merge/verify.types.ts";
+import { parkCheck } from "../../after-merge/verify/capability.ts";
+import { verdictRunnersOf } from "../../after-merge/verify/journal-runners.ts";
 import { applyMigration } from "../../after-merge/verify/migration-apply.ts";
 import { sendToWork } from "../../after-merge/work.ts";
 import { closeWorkspaceLater } from "../../pool/pool-close.ts";

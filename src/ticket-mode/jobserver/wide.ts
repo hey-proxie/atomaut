@@ -5,7 +5,7 @@
  * A WIDE LEASE is that of a command that may start with more workers than it has cores: its `elastic` record names its `workers`. Its scope's CPU quota holds it to its cores, the board resizes it at each look, and
  * its memory, booked for all the workers from the start, never follows them.
  */
-import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { allowedPerJob, bytesByWorkers, cutTo, isTakingLearntTotal, totalFor } from "./booking.ts";
 import { budgetFor, memoryRoom } from "./budget.ts";
 import { WIDE_LEAST_WORKERS } from "./budget-arguments.ts";

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { loadPeaks } from "../../host-pressure/peaks.ts";
+import { loadPeaks } from "../../host-pressure/resource-use/peaks.ts";
 import { connectJobserver } from "../client.ts";
 import { closedAfter,UNIT_A } from "../desk.test.support.ts";
 import { jobserverSocket } from "../socket.ts";

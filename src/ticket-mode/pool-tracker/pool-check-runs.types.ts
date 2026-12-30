@@ -1,6 +1,6 @@
-import type { CheckRunner } from "../after-merge/capability.types.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
-import type { EvidenceSettings } from "../after-merge/evidence-places.types.ts";
+import type { CheckRunner } from "../after-merge/verify/capability.types.ts";
+import type { EvidenceSettings } from "../after-merge/verify/evidence-places.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 
 /** Says whether a check's change is installed on this host. */

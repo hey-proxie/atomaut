@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 
 import { conciseBudget } from "../../mcp/host-tools/budget-tool.ts";
 import { budgetSamples } from "../board-figures/budget-figures.ts";
-import { loadPeaks } from "../host-pressure/peaks.ts";
+import { loadPeaks } from "../host-pressure/resource-use/peaks.ts";
 import { GB } from "../host-pressure/samples.test.support.ts";
 import { looks, looksUntil, rigOf, whyNoScopes } from "./lease.host.test.support.ts";
 import type { ReadingScopes, Rig } from "./lease.host.types.ts";

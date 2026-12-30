@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
-import { CHECK_RUNNERS, parkCheck } from "../../after-merge/capability.ts";
 import type { CheckRecord } from "../../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../../after-merge/store.ts";
+import { CHECK_RUNNERS, parkCheck } from "../../after-merge/verify/capability.ts";
 import { poolWorkSettled } from "../../pool-settle/pool-settled-fixture.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
 import { writerDirectory } from "../../ticket-source/ticket-paths.ts";

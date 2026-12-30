@@ -6,7 +6,7 @@
  *
  * IT DOES NOT LEARN ITSELF SMALL: a run that used nearly all it had says nothing of its need, so the next one books twice that. A run its quota stopped below that says nothing at all.
  */
-import type { Busiest, Peaks } from "../host-pressure/peaks.types.ts";
+import type { Busiest, Peaks } from "../host-pressure/resource-use/peaks.types.ts";
 import { historyKey, isElasticAsk } from "./booking.ts";
 import { holderLabel } from "./called-back.ts";
 import type { Waiter } from "./desk.types.ts";

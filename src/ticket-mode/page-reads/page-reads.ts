@@ -5,7 +5,7 @@
  * A PAGE DRAWS WITHIN 1 s OVER SSH, and no check reads a clock to say so: what the product decides (the rounds of reads, the bytes, a read that waits for another) is the same on every machine, and the time is computed from it.
  * The table is held from both sides. `ui/src/shell/page-reads.test.tsx` draws each real page and holds the rounds it sends to the table's; `page-timing.test.ts` sends the table's reads to the real board and holds the bytes and the time.
  *
- * THIS IS NOT `after-merge/sidebar-reads.ts`, which lists every read a page sends on opening, whenever it sends it, so the `loop-hour` check knows the page. This lists only what comes BEFORE the draw, and in which order.
+ * THIS IS NOT `after-merge/observe/sidebar-reads.ts`, which lists every read a page sends on opening, whenever it sends it, so the `loop-hour` check knows the page. This lists only what comes BEFORE the draw, and in which order.
  */
 import type { PageName } from "../page-reports/page-reports.ts";
 import type { DrawTime, PageReads, Round } from "./page-reads.types.ts";

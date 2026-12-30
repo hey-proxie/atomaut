@@ -6,7 +6,7 @@
  *
  * A RESERVATION IS GIVEN ONLY WHEN LEASES THAT END CAN SATISFY IT. A lease whose holder is itself waiting for another may never end, since that other may be what it waits on, so a run that holds a lease while it asks again does not stop the host.
  */
-import { unleasedServices } from "../host-pressure/services.ts";
+import { unleasedServices } from "../host-pressure/resource-use/services.ts";
 import { ownToken, reserveOf } from "./budget.ts";
 import type { Asker, Look } from "./index.types.ts";
 import { holderOf, tokensLeft } from "./ledger.ts";

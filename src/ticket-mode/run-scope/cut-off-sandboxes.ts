@@ -9,8 +9,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { signalProcess } from "../host-pressure/run-processes.ts";
-import type { SliceDirectory } from "../host-pressure/run-processes.types.ts";
+import { signalProcess } from "../host-pressure/host-readings/run-processes.ts";
+import type { SliceDirectory } from "../host-pressure/host-readings/run-processes.types.ts";
 import type { Sample } from "../host-pressure/sample.types.ts";
 import { innermostPid, readOr } from "../jobserver/sandbox-pid.ts";
 import type { CutOffSeams } from "./cut-off-sandboxes.types.ts";

@@ -7,9 +7,9 @@ import type { RunEvent } from "../../queue/run-log.types.ts";
 import type { Wait } from "../../wait-on/index.types.ts";
 import { subjectOf, WAIT_ITEM_SEPARATOR } from "../../wait-on/wait-types.ts";
 import { type CheckRecord, type ChecksFile, closeCheck, EVIDENCE_CHARS } from "../checks.ts";
-import { earliestByRepository } from "../stack-merge.ts";
-import type { StackWatch } from "../stack-merge.types.ts";
 import type { CheckInstalled, CiHistorySpec, ObservedCheck, QueueMergeSpec, ReviewSpec, SweepTicketSpec, WakeLogged, WakeSpec } from "./event-checks.types.ts";
+import { earliestByRepository } from "./stack-merge.ts";
+import type { StackWatch } from "./stack-merge.types.ts";
 import { isWindowed, PULL_URL } from "./watch-model.ts";
 import type { ObserveFacts, Watch, WindowedWatch } from "./watch-model.types.ts";
 

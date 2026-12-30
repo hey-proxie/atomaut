@@ -1,7 +1,7 @@
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { CouldHold } from "../jobserver/could-hold.types.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
-import type { Peaks } from "./peaks.types.ts";
+import type { Peaks } from "./resource-use/peaks.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
 import type { PressureState } from "./state.types.ts";
 

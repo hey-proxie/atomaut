@@ -14,7 +14,7 @@ import { inRepository, NOTHING,PULL, REPO, run } from "./overlap-shared-document
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "HEY", project: null, priority: 0 }) as Ticket;
 
 /** The files HEY-290's open pull request changed. */
-const LEARN_MEMORY_PULL = ["docs/guide/services.md", "src/ticket-mode/host-pressure/admission.test.ts", "src/ticket-mode/host-pressure/admission.ts", "src/ticket-mode/host-pressure/peaks.ts", "src/ticket-mode/jobserver/service.test.ts"];
+const LEARN_MEMORY_PULL = ["docs/guide/services.md", "src/ticket-mode/host-pressure/admission.test.ts", "src/ticket-mode/host-pressure/admission.ts", "src/ticket-mode/host-pressure/resource-use/peaks.ts", "src/ticket-mode/jobserver/service.test.ts"];
 const OWN_RENAME_PLAN = inRepository("docs/adr/0025-a-moved-folder-leaves-a-link-at-its-old-path.md", "docs/guide/services.md", "src/install/doctor.test.ts", "src/install/doctor.ts", "src/install/service.ts", "src/mcp/attention/lanes.test.ts", "src/mcp/needs-attention.ts");
 const WRITER_FILING_PLAN = inRepository("docs/guide/ticket-mode.md", "src/mcp/attention/lanes.ts", "src/mcp/needs-attention.ts", "src/ticket-mode/hook.ts");
 const CI_LIMITS_PLAN = inRepository(".github/workflows/ci.yml", "src/install/doctor.test.ts", "plugins/github/code-host/code-host.ts");
