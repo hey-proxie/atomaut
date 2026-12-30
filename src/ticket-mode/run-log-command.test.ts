@@ -30,12 +30,14 @@ const LINE_FINISHED = String.raw`HEY-43 2026-12-20T11:00:00.000Z finished outcom
 const LINE_ACCEPTED = "HEY-600 2026-12-28T09:00:00.000Z wake why=\"finished\" wait=\"ciRun hey-proxie/atomaut#8812\" accepted=true";
 const LINE_REFUSED = "HEY-601 2026-12-26T09:00:00.000Z wake why=\"late\" wait=\"fleetJob fj-12\" pending=\"fleetJob fj-12\" accepted=false refusal=\"no pane\"";
 
-/** A board whose state is in its database, saved as the board saves it, and the host file that names it. It holds no board key. */
-function board(): FixtureBoard {
+const WITH_LOGS: Partial<Queue> = { runLog: LOGS };
+
+/** A board whose state is in its database, saved as the board saves it, and the host file that names it. It holds no board key, and the logs `kept` names. */
+function board(kept: Partial<Queue> = WITH_LOGS): FixtureBoard {
   const directory = temporaryDirectory("ticket-run-log-");
   const state = join(directory, "state");
   mkdirSync(join(state, "tickets"), { recursive: true });
-  openQueueFiles({ path: join(state, "tickets", "queue.json"), max: 1, log: assert.fail }).save({ entries: [], max: 1, paused: false, runLog: LOGS });
+  openQueueFiles({ path: join(state, "tickets", "queue.json"), max: 1, log: assert.fail }).save({ entries: [], max: 1, paused: false, ...kept });
   const host = join(directory, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { atomaut: directory }, stateDir: state }));
   return { host, state };
@@ -131,9 +133,15 @@ function assertTimeRefused(host: string, time: string): void {
   assert.ok(refused.out.includes(`not ${JSON.stringify(time)}`), time);
 }
 
+test("HEY-613: a board that keeps no log at all has no event of a kind, and none for a ticket", () => {
+  const { host } = board({});
+  assert.deepEqual(runLog(host, ["--kind=wake"]), { code: 0, out: "no event matched" });
+  assert.equal(runLog(host, ["HEY-43"]).out, "HEY-43: no run log on this board");
+});
+
 test("HEY-613: a wrong call exits 2 with the usage", () => {
   const { host } = board();
-  for (const commandArguments of [[], ["--since=2026-12-27T00:00:00Z"], ["--json"], ["HEY-1", "HEY-2"], ["HEY-43", "--kind"], ["HEY-43", "--since"], ["HEY-43", "--json=yes"], ["HEY-43", "-x"], ["--kind=wake", "--kind=round"]]) assertRefusedWithUsage(host, commandArguments);
+  for (const commandArguments of [[], ["--since=2026-12-27T00:00:00Z"], ["--json"], ["HEY-1", "HEY-2"], ["HEY-1", "HEY-2", "--kind=wake"], ["HEY-43", "--kind"], ["HEY-43", "--since"], ["HEY-43", "--json=yes"], ["HEY-43", "-x"], ["--kind=wake", "--kind=round"]]) assertRefusedWithUsage(host, commandArguments);
 });
 
 test("HEY-613: an unknown kind lists the kinds a log holds, and a time that is not ISO is named", () => {
@@ -164,7 +172,7 @@ test("HEY-613: a database, queue file or host file that cannot be read says why 
 test("HEY-613: the program prints events on stdout, a refusal on stderr, and refuses an unknown flag", async () => {
   const { host } = board();
   const run = (commandArguments: string[]) => inProcess(asProgram(CLI, commandArguments, runCommand), { ATOMAUT_TICKET_HOST: host });
-  const found = await run(["HEY-43", "--kind=finished"]);
+  const found = await inProcess(asProgram(CLI, ["HEY-43", "--kind=finished"], () => import(CLI.href)), { ATOMAUT_TICKET_HOST: host });
   assert.deepEqual([found.status, found.stdout, found.stderr], [0, `${LINE_FINISHED}\n`, ""]);
   const none = await run(["HEY-999"]);
   assert.deepEqual([none.status, none.stdout, none.stderr], [1, "", "HEY-999: no run log on this board\n"]);
