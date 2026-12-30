@@ -10,10 +10,11 @@ import { forgetActivation, seeded as seededIn } from "../plugins/fakes/pulls/app
 import type { Seed } from "../plugins/fakes/pulls/approved-unqueued-world.types.ts";
 import { seenOf } from "./approved-unqueued.test.support.ts";
 import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
-import {
-  approvalToQueueMinutes, APPROVED_UNQUEUED_KIND, approvedSince, countOf, incidentEvents, isFailingCheck, listingOf, MERGED_WINDOW, P90_TARGET_MINUTES, p90Of, parseKey,
-  PERSIST_DAYS, postApprovedUnqueued, READING_ROW, readReading, renderReading, repositoryP90, streakEnding, UNQUEUED_MINUTES,
-} from "./approved-unqueued-program.ts";
+import { postApprovedUnqueued, UNQUEUED_MINUTES } from "./approved-unqueued-program.ts";
+import { approvalToQueueMinutes, approvedSince, MERGED_WINDOW, P90_TARGET_MINUTES, p90Of, repositoryP90 } from "./approved-unqueued-program/approval-to-queue.ts";
+import { countOf, parseKey, READING_ROW, renderReading } from "./approved-unqueued-program/day-comment.ts";
+import { APPROVED_UNQUEUED_KIND, incidentEvents, PERSIST_DAYS, streakEnding } from "./approved-unqueued-program/persistence.ts";
+import { isFailingCheck, listingOf, readReading } from "./approved-unqueued-program/reading.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-11T12:00:00Z");
