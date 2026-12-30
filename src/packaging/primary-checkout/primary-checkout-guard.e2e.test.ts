@@ -13,7 +13,7 @@ import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { copiedRepository } from "../../lib/test-runs/copied-repository-fixture.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { updatePrimary } from "../../update-primary-program.ts";
+import { updatePrimary } from "../../update-primary/update-primary-program.ts";
 import type { PostCheckoutArguments, Verdict } from "./primary-checkout-guard.e2e.types.ts";
 
 const PRE_COMMIT = join(HOME_CHECKOUT, "scripts/git-hooks/pre-commit");

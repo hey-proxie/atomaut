@@ -2,14 +2,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { leakRefusalReason } from "./lib/leak-patterns.ts";
-import { thrownFields } from "./lib/thrown.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows/record-shapes.types.ts";
-import type { CommentBodyRead } from "./plugins/contracts/code-host-rows-classes.types.ts";
-import { rows } from "./plugins/rows.ts";
-import { REPO } from "./project/project-identity.ts";
-import type { CommentEdit, CommentEditOutcome, CommentReadOptions, EditProposal } from "./tracker-comment.types.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { leakRefusalReason } from "../lib/leak-patterns.ts";
+import { thrownFields } from "../lib/thrown.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows/record-shapes.types.ts";
+import type { CommentBodyRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
+import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import type { CommentEdit, CommentEditOutcome, CommentReadOptions, EditProposal } from "../tracker-comment.types.ts";
 
 /**
  * The code host's own runner, with the buffer a long comment needs. It is what the code host's operations below are run on.
@@ -26,7 +26,7 @@ export const digest = (text: string) =>
 
 export function main() {
   refuseUnknownFlags(["--body-file=", "--expect="],
-    { entry: new URL("tracker-comment.ts", import.meta.url).href, command: "pnpm run tracker:comment" });
+    { entry: new URL("../tracker-comment.ts", import.meta.url).href, command: "pnpm run tracker:comment" });
   const argv = process.argv.slice(2);
   const [mode, idText] = argv;
   const id = Number(idText);

@@ -7,7 +7,7 @@ import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
-import { claimRecordComment } from "../../row-claim-program.ts";
+import { claimRecordComment } from "../../row-claim/row-claim-program.ts";
 import type { Comment, GitAnswer, HostMember, LabelEdit, LabelEditRequest, SaidOptions, World } from "./claim-stalled-fixture.types.ts";
 
 export const MIN = 60_000;

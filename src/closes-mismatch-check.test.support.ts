@@ -4,13 +4,13 @@ import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import type { PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
 import type { ClaimedRowOptions } from "./closes-mismatch-check.test.support.types.ts";
 import type { HeadFixtureOptions } from "./closes-mismatch-check.types.ts";
-import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
+import type { ClaimedRow } from "./closes-mismatch-check/closes-mismatch-check-program.ts";
 import { substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
-import { claimRecordComment } from "./row-claim-program.ts";
+import { claimRecordComment } from "./row-claim/row-claim-program.ts";
 
 export const BRANCH = "agent/a-pull-request-that-4770";
 export const AT = "2026-10-10T09:00:00Z";

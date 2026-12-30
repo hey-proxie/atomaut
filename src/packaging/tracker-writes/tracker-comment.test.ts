@@ -11,7 +11,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { bodyOfCommentRead, digest, editComment, editRefusal, readComment } from "../../tracker-comment-program.ts";
+import { bodyOfCommentRead, digest, editComment, editRefusal, readComment } from "../../tracker-comment/tracker-comment-program.ts";
 import type { RefusedEdit } from "./tracker-comment.types.ts";
 
 afterEach(() => forgetActivation());

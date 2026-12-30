@@ -18,7 +18,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { persistentRoles } from "../../project/project-roles.ts";
 import { clearThenPrompt } from "../../prompt-session/terminal-prompt.ts";
 import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
-import { persistentReason } from "../../row-claim-program.ts";
+import { persistentReason } from "../../row-claim/row-claim-program.ts";
 import { clearBeforeOrder } from "../../ticket-mode/seat-prompt/clear-before-order.test.support.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../ticket-mode/seat-prompt/compact-threshold.ts";
 import { CONTEXT_ACTION, isPersistentRole, keepsContext, overThreshold } from "../../ticket-mode/seat-prompt/context-window.ts";

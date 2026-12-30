@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
-import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp-program.ts";
+import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp/prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { age, DEAD_SESSION, makeRoot, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
 import { leftover, NOTHING_LIVE } from "../prune-temporary/prune-temporary.test.support.ts";

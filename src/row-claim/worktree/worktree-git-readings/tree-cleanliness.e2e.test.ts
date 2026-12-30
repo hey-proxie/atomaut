@@ -9,8 +9,8 @@ import { afterEach,test } from "node:test";
 
 import { fixtureGit } from "../../../lib/git/git-fixture.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
-import { worktreeCleanliness } from "../../../row-claim-program.ts";
 import type { WorktreeWhy } from "../../../work-gate/claim-stalled/clean-tree.types.ts";
+import { worktreeCleanliness } from "../../row-claim-program.ts";
 
 const CLEAN_BRANCH = "agent/clean-respawn-2842";
 

@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import type { ResumeAction } from "./crash-recover.types.ts";
+import { isCrashRecoverEnabled, planPaneActions, recoveredFolders, repairGit, restoreTruncated, resumeCommand, writeFileAtomic } from "./crash-recover/crash-recover-program.ts";
 import { agent, fixture, git, repairing } from "./crash-recover/recovery-fixture.test.support.ts";
 import { lastTurnProfiles } from "./crash-recover/turn-profiles.ts";
-import { isCrashRecoverEnabled, planPaneActions, recoveredFolders, repairGit, restoreTruncated, resumeCommand, writeFileAtomic } from "./crash-recover-program.ts";
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });

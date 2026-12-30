@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { planGuardedInvocation } from "../../bin-program.ts";
+import { planGuardedInvocation } from "../../bin/bin-program.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { guardCopy, GUARDED, isGuarded, OVERRIDE_FLAG } from "./command-guard.ts";
 

@@ -8,7 +8,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { SALVAGE_REF_PREFIX } from "../prune-worktrees-program.ts";
+import { SALVAGE_REF_PREFIX } from "./prune-worktrees-program.ts";
 
 test("#669 MUTATION DIRECTION: `--apply` reaches dryRun -- the heading is `removed`, the word the listing may never print", () => {
   const { root } = buildPrimary();

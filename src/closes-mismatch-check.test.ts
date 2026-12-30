@@ -9,7 +9,7 @@ import { claimedBranchReport, claimedBranchStep } from "./closes-mismatch/claime
 import type { ClaimedRow } from "./closes-mismatch/claimed-branch-reads.types.ts";
 import { BRANCH, claim, claimedWorld, comment, commentsOf, FIXTURE, FIXTURE_DECLARATION, head, NONE,OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "./closes-mismatch-check.test.support.ts";
 import type { CliVerdictOptions, ClosesFacts, LinesVerdict, RunCheckWorld } from "./closes-mismatch-check.types.ts";
-import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main,trackerReposFor } from "./closes-mismatch-check-program.ts";
+import { closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead, main,trackerReposFor } from "./closes-mismatch-check/closes-mismatch-check-program.ts";
 import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "./lib/stand-ins/stand-in-programs.test.support.types.ts";
@@ -20,7 +20,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
-import { claimRecordComment } from "./row-claim-program.ts";
+import { claimRecordComment } from "./row-claim/row-claim-program.ts";
 
 const release = () => comment(claimRecordComment({ session: "worker-4770", released: true }), "2026-10-10T10:00:00Z");
 

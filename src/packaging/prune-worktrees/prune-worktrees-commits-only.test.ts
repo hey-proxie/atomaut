@@ -19,7 +19,7 @@ import { after, test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import type { Primary } from "../../prune-worktrees/prune-worktrees-fixture.types.ts";
-import type { PruneReport } from "../../prune-worktrees-program.ts";
+import type { PruneReport } from "../../prune-worktrees/prune-worktrees-program.ts";
 import type { TreeLocation } from "./prune-worktrees-commits-only.types.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });

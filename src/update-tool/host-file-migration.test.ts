@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { moveAndRestart } from "../update-tool-program.ts";
 import { restoringHostName } from "./host-file-migration.test.support.ts";
 import type { CheckoutCase, Ending, SaidLines, StartProgram } from "./host-file-migration.types.ts";
+import { moveAndRestart } from "./update-tool-program.ts";
 
 test("HEY-475: the migration runs after the checkout and before the restarts, as the checkout's own program", async () => {
   const { events, starts, program, said } = await updated({ ending: { stdout: "moved the file\n", stderr: "a warning\n" } });

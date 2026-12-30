@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { main } from "../gh-ledger-program.ts";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { main } from "./gh-ledger-program.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { host } from "./wrapper-host-fixture.ts";
 

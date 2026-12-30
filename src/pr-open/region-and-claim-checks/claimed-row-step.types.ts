@@ -1,4 +1,4 @@
-import type { ClaimedRow, ClaimedRows } from "../../closes-mismatch-check-program.ts";
+import type { ClaimedRow, ClaimedRows } from "../../closes-mismatch-check/closes-mismatch-check-program.ts";
 import type { CodeRepository } from "../../project/project-config.types.ts";
 import type { CommandRead } from "../index.types.ts";
 import type { PrintLine } from "../region-and-claim-checks.types.ts";

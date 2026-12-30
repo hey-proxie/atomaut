@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isReadBackOwed, kernelFindings, readBack } from "../host-kernel-program.ts";
 import { drainedReboot } from "./drained-reboot.ts";
 import { BOOT, cleanHost, host, HOUR, NOW, ORG, sudoCalls, TICKETS } from "./fake-host.test.support.ts";
+import { isReadBackOwed, kernelFindings, readBack } from "./host-kernel-program.ts";
 import { stillOlderFinding } from "./loop-guard.ts";
 import type { RebootRecord } from "./reboot-record.types.ts";
 import { rebootReport } from "./reboot-report.ts";

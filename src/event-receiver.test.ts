@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, ReceiverHandle, RefusalCase, RefusedStartCase, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
+import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, receiveDelivery, SEEN_LIMIT, serve } from "./event-receiver/event-receiver-program.ts";
 import { handedSocket } from "./event-receiver/socket.ts";
-import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, receiveDelivery, SEEN_LIMIT, serve } from "./event-receiver-program.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
 /** Does nothing: the log a test does not read. */

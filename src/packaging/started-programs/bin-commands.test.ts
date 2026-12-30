@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { commandModules } from "../../../scripts/rstest/command-table.ts";
-import { main, planInvocation } from "../../bin-program.ts";
+import { main, planInvocation } from "../../bin/bin-program.ts";
 import { COMMANDS, DESCRIPTIONS, FIXED_ARGS } from "../../commands.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { printCheck } from "../../messaging/selftest/check-program.ts";

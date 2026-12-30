@@ -39,7 +39,7 @@ import { checkBody } from "../../pulls/pr-open.ts";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { digest, editComment, editRefusal } from "../../tracker-comment-program.ts";
+import { digest, editComment, editRefusal } from "../../tracker-comment/tracker-comment-program.ts";
 import type { Ipv4Octets, NeuteredCheck, PatternEntry, RestorePatterns } from "./tracker-leak-refusal.types.ts";
 
 /** #1604: these subtests read a11ign's own leak pattern, the live `pct exec` bridge, declared in a11ign's `.agent-org/project.json` `leakPatterns` (docs/project-tree-dependency.md, row 1604). The fixture declares none, so the leak is not named there, and the subtests skip. */

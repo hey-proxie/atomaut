@@ -6,8 +6,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, sep } from "node:path";
 import { pipeline } from "node:stream";
 
-import { defaultOut } from "./trace/publish-program/arguments.ts";
-import type { TracePagesHandler, TracePagesOptions } from "./trace-publish-serve.types.ts";
+import { defaultOut } from "../trace/publish-program/arguments.ts";
+import type { TracePagesHandler, TracePagesOptions } from "../trace-publish-serve.types.ts";
 
 export const LOOPBACK = "127.0.0.1";
 /** The port the tailnet mount proxies to. Not 8787 (the event receiver) nor 4318 (the OTel receiver). */

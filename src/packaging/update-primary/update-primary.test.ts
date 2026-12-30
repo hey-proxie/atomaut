@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { GitRunner } from "../../update-primary.types.ts";
-import { updatePrimary } from "../../update-primary-program.ts";
+import { updatePrimary } from "../../update-primary/update-primary-program.ts";
 import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";

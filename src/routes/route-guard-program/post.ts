@@ -3,7 +3,7 @@
  * copied below, and says so, because that file is outside this row's Region.
  */
 import type { PostResult } from "../../decision-confidence-post.types.ts";
-import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC } from "../../decision-confidence-post-program.ts";
+import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC } from "../../decision-confidence-post/decision-confidence-post-program.ts";
 import { createMessenger } from "../../messaging/core.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract/audience.ts";
 import { rows } from "../../plugins/rows.ts";

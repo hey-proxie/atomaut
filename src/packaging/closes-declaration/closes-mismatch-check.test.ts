@@ -15,7 +15,7 @@ import { test } from "node:test";
 import { closesMismatchReport } from "../../closes-mismatch/mismatch-report.ts";
 import { mismatchVerdict, recentClosesSiblings,refusal, REPO_WIDE_WARNING } from "../../closes-mismatch/mismatch-verdict.ts";
 import type { RefusedMismatch } from "../../closes-mismatch-check.types.ts";
-import { main } from "../../closes-mismatch-check-program.ts";
+import { main } from "../../closes-mismatch-check/closes-mismatch-check-program.ts";
 import { asProgram,inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";

@@ -15,7 +15,7 @@ import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
-import { classify, isContentMerged, mergeStatus, parseWorktreeList, workingTreeCleanOf } from "../../prune-worktrees-program.ts";
+import { classify, isContentMerged, mergeStatus, parseWorktreeList, workingTreeCleanOf } from "../../prune-worktrees/prune-worktrees-program.ts";
 
 afterEach(() => forgetActivation());
 

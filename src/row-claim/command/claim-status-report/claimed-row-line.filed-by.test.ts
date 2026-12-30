@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach,test } from "node:test";
 
 import { forgetActivation } from "../../../plugins/active.ts";
-import { filedByLine } from "../../../row-claim-program.ts";
 import { appendFiledBy } from "../../../row-file/issue-body-and-region-checks/filing-arguments.ts";
+import { filedByLine } from "../../row-claim-program.ts";
 
 afterEach(() => forgetActivation());
 

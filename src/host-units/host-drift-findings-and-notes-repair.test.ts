@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
 import { crashRecordsFindings, kdumpFindings, PSTORE_ROOT } from "../host-kernel/crash-preparedness.ts";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings, type HostReads } from "../host-kernel-program.ts";
+import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings as hangConfigFindings, type HostReads } from "../host-kernel/host-kernel-program.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-check/host-finding-repairs.ts";
 import { credentialHelperDrift } from "./host-drift-findings-and-notes/git-identity-notes.ts";
 import { humanLoginOnHost } from "./host-drift-findings-and-notes/host-gh-login-reading.ts";

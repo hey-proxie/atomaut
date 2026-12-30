@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 
 import { testEach } from "../../lib/test-each.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { formatAppliedReport, unverifiedRecords } from "../../prune-worktrees-program.ts";
+import { formatAppliedReport, unverifiedRecords } from "../../prune-worktrees/prune-worktrees-program.ts";
 import type { StatedRefusal } from "./owner-holds.types.ts";
 
 afterEach(() => forgetActivation());

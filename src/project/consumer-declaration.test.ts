@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main } from "../closes-mismatch-check-program.ts";
+import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main } from "../closes-mismatch-check/closes-mismatch-check-program.ts";
 import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";

@@ -1,18 +1,18 @@
 // @ts-check
 
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { rows } from "./plugins/rows.ts";
-import { REPO } from "./project/project-identity.ts";
-import { BLOCKED_LABEL } from "./project/project-vocabulary.ts";
-import type { StartabilityFacts, Verdict } from "./row-reachability.types.ts";
-import { subjectAndRegionFacts } from "./row-reachability/tree-facts.ts";
-import { contendedVerdict, examinedNothing, EXIT, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { rows } from "../plugins/rows.ts";
+import { REPO } from "../project/project-identity.ts";
+import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
+import type { StartabilityFacts, Verdict } from "../row-reachability.types.ts";
+import { subjectAndRegionFacts } from "./tree-facts.ts";
+import { contendedVerdict, examinedNothing, EXIT, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./verdict-lines.ts";
 
 /**
  * Refuses unknown flags here: the cli-flags census test cannot see top-level scripts/, so this file guards its own flags.
  */
 export function main() {
-  refuseUnknownFlags(["--row"], { entry: new URL("row-reachability.ts", import.meta.url).href, command: "node packages/agent-org/src/row-reachability.ts" });
+  refuseUnknownFlags(["--row"], { entry: new URL("../row-reachability.ts", import.meta.url).href, command: "node packages/agent-org/src/row-reachability.ts" });
   const row = rowFromArgv(process.argv.slice(2));
   if (!row) exitWithUsage();
   printVerdict(verdictOf(row));

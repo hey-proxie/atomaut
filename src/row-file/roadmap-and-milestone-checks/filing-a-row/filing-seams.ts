@@ -4,7 +4,7 @@
 import { loadLanes } from "../../../ownership/lane-ownership.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { homeProjectDeclaration } from "../../../project/project-config.ts";
-import { fetchLabels as fetchIssueLabels } from "../../../row-claim-program.ts";
+import { fetchLabels as fetchIssueLabels } from "../../../row-claim/row-claim-program.ts";
 import { defaultRun } from "../../issue-body-and-region-checks/command-run.ts";
 import { roadmapFieldOf, roadmapItemsOf } from "../../roadmap-value-reading.ts";
 import { fetchIssueBoardStatus } from "../../title-kind-and-label-refusals/filing-read-back.ts";

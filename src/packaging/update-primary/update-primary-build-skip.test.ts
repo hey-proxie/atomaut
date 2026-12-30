@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { updatePrimary } from "../../update-primary-program.ts";
+import { updatePrimary } from "../../update-primary/update-primary-program.ts";
 import type { DistributionOptions, PrimaryBody } from "./update-primary-build-skip.types.ts";
 import { buildablePrimary } from "./update-primary-fixture.ts";
 

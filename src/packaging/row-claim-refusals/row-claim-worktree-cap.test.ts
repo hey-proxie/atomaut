@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
-import { WORKTREE_CAP } from "../../row-claim-program.ts";
+import { WORKTREE_CAP } from "../../row-claim/row-claim-program.ts";
 import { claimIn,inScratchRepository } from "./row-claim-worktree-cap.test.support.ts";
 
 test("NEGATIVE CONTROL: a checkout one under the cap is claimed as before -- the tree is made and the claim runs", () => {

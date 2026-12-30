@@ -17,7 +17,7 @@ import type { HostConfig } from "./host/host-config.types.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { loadLanes } from "./ownership/lane-ownership.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
-import { fetchLabels as fetchIssueLabels } from "./row-claim-program.ts";
+import { fetchLabels as fetchIssueLabels } from "./row-claim/row-claim-program.ts";
 import type { BoardRowDependencies } from "./row-file.types.ts";
 import { defaultRun } from "./row-file/issue-body-and-region-checks/command-run.ts";
 import { bodyFromArgv, titleFromArgv } from "./row-file/issue-body-and-region-checks/filing-arguments.ts";

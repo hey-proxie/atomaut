@@ -28,8 +28,8 @@ import type { Act, ClaimAttempt, LogWriter, MoveRecord, NotOnBoardRecord, Reason
 import { claimRow } from "./row-claim/claim-writes/label-claim.ts";
 import { git,withTwoCheckouts } from "./row-claim/claim-writes/row-claim.test.support.ts";
 import { claimWithWorktree } from "./row-claim/claim-writes/worktree-claim.ts";
+import { claimCloneFor,claimLineFor, claimRecordComment, declineRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker, trackerClaimRefusal } from "./row-claim/row-claim-program.ts";
 import { BODY,CLAIM_DEPS, fakeGithub, FIRST_REPO, heldKeyedRow, noGh, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS } from "./row-claim/two-tracker-fake.ts";
-import { claimCloneFor,claimLineFor, claimRecordComment, declineRow, labelSetForClaim, latestCheckFor, moveProjectStatus, NO_BOARD_DECLARED, recordCheck, recordConflict, type Tracker, trackerClaimRefusal } from "./row-claim-program.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -152,7 +152,7 @@ test("the printed line names a keyed row `<key>#<n>` as `check` does, and the fi
 });
 
 test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `runDecline`, and only a non-empty key adds a tracker to a call", () => {
-  const source = ["row-claim-program.ts", "row-claim/command/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
+  const source = ["row-claim/row-claim-program.ts", "row-claim/command/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
   const between = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const claim = between("function claimOrDispatch(", "\n/**");
   assert.match(claim, /\.\.\.\(tracker && \{ tracker \}\)/, "the claim's deps carry the tracker only when there is one");

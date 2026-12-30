@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { updatePrimary } from "../../update-primary-program.ts";
+import { updatePrimary } from "../../update-primary/update-primary-program.ts";
 import { UPDATE_PRIMARY_ARGV } from "../update-primary/update-primary-argv.ts";
 
 test("updatePrimary in the primary calls fetch, then checkout --detach origin/main, then moves the "

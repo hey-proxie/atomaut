@@ -2,12 +2,12 @@
 
 import { existsSync, readFileSync } from "node:fs";
 
-import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
-import { parseRollup, perHour, perHourCallers, renderPerHour, rollupPathOf } from "./gh-ledger/hourly-callers.ts";
-import { parseLedger } from "./gh-ledger/parse-ledger.ts";
-import { readGroups, renderByRead } from "./gh-ledger/read-groups.ts";
-import { renderReport } from "./gh-ledger/top-callers.ts";
-import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
+import type { Asked, CliOptions, Ledger } from "../gh-ledger.types.ts";
+import { parseRollup, perHour, perHourCallers, renderPerHour, rollupPathOf } from "./hourly-callers.ts";
+import { parseLedger } from "./parse-ledger.ts";
+import { readGroups, renderByRead } from "./read-groups.ts";
+import { renderReport } from "./top-callers.ts";
+import { renderByQuery, topQueries } from "./top-queries.ts";
 
 /**
  * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.

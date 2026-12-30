@@ -14,8 +14,8 @@ import { NOT_A_COMMIT } from "../../region-paths/region-section.ts";
 import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
 import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks/region-repository-refusals.ts";
 import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
+import { startability } from "../../row-reachability/row-reachability-program.ts";
 import { subjectAndRegionFacts } from "../../row-reachability/tree-facts.ts";
-import { startability } from "../../row-reachability-program.ts";
 import { COMPLETE_BODY, fileCapturingStderr } from "./row-file-fixture.ts";
 import { testInProject } from "./row-file-fixture/scratch-project-fixture.ts";
 

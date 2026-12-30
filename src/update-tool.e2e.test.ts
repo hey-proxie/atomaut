@@ -15,7 +15,7 @@ import { realWorld } from "./install/update/release-world-real.ts";
 import { withGitSandbox } from "./lib/git/git-sandbox.ts";
 import { liveToolVersion } from "./lib/versions/tool-version.ts";
 import type { CloneScratch } from "./update-tool.types.ts";
-import { updateTool } from "./update-tool-program.ts";
+import { updateTool } from "./update-tool/update-tool-program.ts";
 
 /**
  * git in the directory `directory`, every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).

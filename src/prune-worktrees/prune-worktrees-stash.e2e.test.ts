@@ -8,7 +8,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { pruneWorktrees, workingTreeCleanOf } from "../prune-worktrees-program.ts";
+import { pruneWorktrees, workingTreeCleanOf } from "./prune-worktrees-program.ts";
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 

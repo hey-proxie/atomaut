@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { updateTool } from "../../update-tool-program.ts";
+import { updateTool } from "../../update-tool/update-tool-program.ts";
 
 /**
  * git in a directory, with every `GIT_*` variable stripped so a leaked one cannot reach a real repository.

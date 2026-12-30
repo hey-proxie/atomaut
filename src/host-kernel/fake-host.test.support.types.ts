@@ -1,6 +1,6 @@
 import type * as herdrAgentsModule from "../agents/herdr-agents.ts";
-import type { RebootHost } from "../host-kernel-program.ts";
 import type { TicketReads } from "../install/ticket-drain.types.ts";
+import type { RebootHost } from "./host-kernel-program.ts";
 import type { RebootRecord } from "./reboot-record.types.ts";
 
 /** The fake clock: the time now, and a way to move it forward. */

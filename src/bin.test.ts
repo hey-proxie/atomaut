@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { programEnvironment } from "./bin-program.ts";
+import { programEnvironment } from "./bin/bin-program.ts";
 
 const UNDER_LAUNCHD = { ATOMAUT_REFUSED_EXIT: "0" };
 

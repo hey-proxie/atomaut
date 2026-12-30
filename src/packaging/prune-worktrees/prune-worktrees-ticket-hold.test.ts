@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "../../prune-worktrees/prune-worktrees-program.ts";
 import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
-import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "../../prune-worktrees-program.ts";
 import { isLive, SETTLED } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketWorktreeHold } from "../../ticket-mode/worktree-ready/worktree-hold.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";

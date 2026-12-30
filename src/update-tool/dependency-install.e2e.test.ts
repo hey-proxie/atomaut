@@ -11,9 +11,9 @@ import { test } from "node:test";
 
 import { realWorld } from "../install/update/release-world-real.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { installDependencies, updateTool } from "../update-tool-program.ts";
 import type { HostBody, InstallHost, TreeInstall } from "./dependency-install.e2e.types.ts";
 import type { InstallSpawnOptions } from "./dependency-install.types.ts";
+import { installDependencies, updateTool } from "./update-tool-program.ts";
 
 const packageAt = (version: string): string => JSON.stringify({ name: "tool", version: "1.0.0", dependencies: { dep: `^${version}` } });
 const installedIn = (root: string): string => JSON.parse(readFileSync(join(root, "node_modules", "dep", "package.json"), "utf8")).version;

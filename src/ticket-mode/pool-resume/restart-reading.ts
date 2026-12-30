@@ -4,7 +4,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { writeFileAtomic } from "../../crash-recover-program.ts";
+import { writeFileAtomic } from "../../crash-recover/crash-recover-program.ts";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { readBootId } from "../../install/update/reboot-hold.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";

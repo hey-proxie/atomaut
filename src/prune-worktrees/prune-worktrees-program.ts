@@ -4,43 +4,43 @@
  */
 import { statSync } from "node:fs";
 
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
-import { isInRepository } from "./lib/git/worktree-git.ts";
-import type { WorktreeEntry } from "./lib/git/worktree-git.types.ts";
-import { unverifiedRecords } from "./lib/git/worktree-records.ts";
-import type { PruneAndReportOptions, PruneDependencies, PruneStart, RecoveryOrBucket, RemovalRequest } from "./prune-worktrees.types.ts";
-import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
-import { isFolderGone, takeGoneRegistrations } from "./prune-worktrees/gone-registrations.ts";
-import type { PruneContext, PruneReport, ReportedWorktree, WorktreeGit } from "./prune-worktrees/index.types.ts";
-import { listOpenPulls, openPrHold } from "./prune-worktrees/open-pr-holds.ts";
-import { heldUnlessReleased } from "./prune-worktrees/owner-holds.ts";
-import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
-import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";
-import { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
-import { isOpenPrHoldOn, ticketHoldFrom } from "./prune-worktrees/run-settings.ts";
-import { formatStranded, strandedWork } from "./prune-worktrees/stranded-report.ts";
-import { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";
-import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
-import { rowsClosed } from "./worktree/worktree-removal.ts";
-export { isPrimaryWorktree } from "./lib/git/primary-worktree.ts";
-export { cleanliness, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseWorktreeList, primaryWorktreeOf, workingTreeCleanOf } from "./lib/git/worktree-git.ts";
-export type { WorktreeEntry } from "./lib/git/worktree-git.types.ts";
-export { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/git/worktree-records.ts";
-export { OPEN_PR_HOLD_FLAG } from "./lib/state-files/open-pr-hold-flag.ts";
-export { recoveryFor, trackedStatus } from "./prune-worktrees/dirty-recovery.ts";
-export { recentGitActivity } from "./prune-worktrees/git-activity.ts";
-export type { OpenPulls, PruneContext, PruneReport, Recovery, RecoveryVerdict, ReportedWorktree, StrandedWorktree, WorktreeAssessment } from "./prune-worktrees/index.types.ts";
-export type { WorktreeGit } from "./prune-worktrees/index.types.ts";
-export { listOpenPulls } from "./prune-worktrees/open-pr-holds.ts";
-export { deliveredOwnCommit, heldByOwner } from "./prune-worktrees/owner-holds.ts";
-export { ACTIVITY_WINDOW_MS, CLOSED_ROW_RELEASE_AGE_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS, PULL_LIST_LIMIT } from "./prune-worktrees/prune-limits.ts";
-export { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
-export { isOpenPrHoldOn as openPrHoldOn, ticketHoldFrom } from "./prune-worktrees/run-settings.ts";
-export { SALVAGE_REF_PREFIX, salvageTracked } from "./prune-worktrees/salvage-pins.ts";
-export { formatStranded, strandedWork, trackedChanges } from "./prune-worktrees/stranded-report.ts";
-export { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";
-export { classify, cleanlinessIn, isContentMerged } from "./prune-worktrees/worktree-verdicts.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
+import { isInRepository } from "../lib/git/worktree-git.ts";
+import type { WorktreeEntry } from "../lib/git/worktree-git.types.ts";
+import { unverifiedRecords } from "../lib/git/worktree-records.ts";
+import type { PruneAndReportOptions, PruneDependencies, PruneStart, RecoveryOrBucket, RemovalRequest } from "../prune-worktrees.types.ts";
+import { rowsClosed } from "../worktree/worktree-removal.ts";
+import { recoveryFor, recoveryNote } from "./dirty-recovery.ts";
+import { isFolderGone, takeGoneRegistrations } from "./gone-registrations.ts";
+import type { PruneContext, PruneReport, ReportedWorktree, WorktreeGit } from "./index.types.ts";
+import { listOpenPulls, openPrHold } from "./open-pr-holds.ts";
+import { heldUnlessReleased } from "./owner-holds.ts";
+import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-limits.ts";
+import { claimThenRemove } from "./removal-and-log.ts";
+import { formatAppliedReport, formatDryRunReport } from "./report-text.ts";
+import { isOpenPrHoldOn, ticketHoldFrom } from "./run-settings.ts";
+import { formatStranded, strandedWork } from "./stranded-report.ts";
+import { cliWorktreeGit } from "./worktree-git-cli.ts";
+import { assessWorktree, classify } from "./worktree-verdicts.ts";
+export { isPrimaryWorktree } from "../lib/git/primary-worktree.ts";
+export { cleanliness, detachedMergeStatus, ignoredByAuthority, mergeStatus, parseWorktreeList, primaryWorktreeOf, workingTreeCleanOf } from "../lib/git/worktree-git.ts";
+export type { WorktreeEntry } from "../lib/git/worktree-git.types.ts";
+export { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "../lib/git/worktree-records.ts";
+export { OPEN_PR_HOLD_FLAG } from "../lib/state-files/open-pr-hold-flag.ts";
+export { recoveryFor, trackedStatus } from "./dirty-recovery.ts";
+export { recentGitActivity } from "./git-activity.ts";
+export type { OpenPulls, PruneContext, PruneReport, Recovery, RecoveryVerdict, ReportedWorktree, StrandedWorktree, WorktreeAssessment } from "./index.types.ts";
+export type { WorktreeGit } from "./index.types.ts";
+export { listOpenPulls } from "./open-pr-holds.ts";
+export { deliveredOwnCommit, heldByOwner } from "./owner-holds.ts";
+export { ACTIVITY_WINDOW_MS, CLOSED_ROW_RELEASE_AGE_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS, PULL_LIST_LIMIT } from "./prune-limits.ts";
+export { formatAppliedReport, formatDryRunReport } from "./report-text.ts";
+export { isOpenPrHoldOn as openPrHoldOn, ticketHoldFrom } from "./run-settings.ts";
+export { SALVAGE_REF_PREFIX, salvageTracked } from "./salvage-pins.ts";
+export { formatStranded, strandedWork, trackedChanges } from "./stranded-report.ts";
+export { cliWorktreeGit } from "./worktree-git-cli.ts";
+export { classify, cleanlinessIn, isContentMerged } from "./worktree-verdicts.ts";
 
 /**
  * A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape.
@@ -65,7 +65,7 @@ const VERDICT_BUCKET: Record<"dirty" | "cherry-picked" | "inconclusive" | "activ
  */
 export async function main() {
   refuseUnknownFlags(["--apply"],
-    { entry: new URL("prune-worktrees.ts", import.meta.url).href, command: "node packages/agent-org/src/prune-worktrees.ts" });
+    { entry: new URL("../prune-worktrees.ts", import.meta.url).href, command: "node packages/agent-org/src/prune-worktrees.ts" });
   const isDryRun = !process.argv.includes("--apply");
   const root = rootOf(process.argv);
   if (isInRepository(root)) return pruneAndReport(root, { dryRun: isDryRun });

@@ -16,7 +16,7 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import { CI_BODY_REPORTS, runCiBodyReports } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { measuredSectionReport, mutationRecordReport } from "../../acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
-import { planInvocation } from "../../bin-program.ts";
+import { planInvocation } from "../../bin/bin-program.ts";
 import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

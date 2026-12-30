@@ -14,7 +14,7 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { moveRequestedPrimary, primaryToUpdate } from "../../update-primary-program.ts";
+import { moveRequestedPrimary, primaryToUpdate } from "../../update-primary/update-primary-program.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
 import type { ClonedPrimary, MoveInvocation } from "./update-primary-repository.test.types.ts";
 

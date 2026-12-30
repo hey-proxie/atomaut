@@ -22,7 +22,7 @@ import { withMachineryFlag } from "../../org-health.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
 import { type CanaryState, emptyCanaryState, machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
-import { OPEN_PR_HOLD_FLAG } from "../../prune-worktrees-program.ts";
+import { OPEN_PR_HOLD_FLAG } from "../../prune-worktrees/prune-worktrees-program.ts";
 import { AUTO_UNPARK_FLAG } from "../../queue/unpark-satisfied.ts";
 import { CHAIN_WAIT_FLAG } from "../../work-gate/causes/org-health-chain-wait.ts";
 import { readReenqueueState, REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG } from "../../work-gate/causes/pr-ejected.ts";

@@ -5,11 +5,11 @@ import { createSign, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { AppJwtInput, AppRequest, Call, Declared, DeliverRecentInput, Delivery, Fetch, FunnelFacts, HostDeclaration, JsonNumberContext, NowClock, OutLine, ReadHost, RecentDeliveriesOptions, RegisterWebhookInput, Reply, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
-import { EventTunnelFailure, exitAfter, refusal } from "./event-tunnel/failure.ts";
-import { changeTunnel } from "./event-tunnel/funnel.ts";
-import { REFUSED_EXIT } from "./install/service/refused-exit.ts";
-import { hostExposure } from "./plugins/activation/host-exposure.ts";
+import type { AppJwtInput, AppRequest, Call, Declared, DeliverRecentInput, Delivery, Fetch, FunnelFacts, HostDeclaration, JsonNumberContext, NowClock, OutLine, ReadHost, RecentDeliveriesOptions, RegisterWebhookInput, Reply, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WebhookConfigReply, WebhookReply } from "../event-tunnel.types.ts";
+import { REFUSED_EXIT } from "../install/service/refused-exit.ts";
+import { hostExposure } from "../plugins/activation/host-exposure.ts";
+import { EventTunnelFailure, exitAfter, refusal } from "./failure.ts";
+import { changeTunnel } from "./funnel.ts";
 
 /** GitHub's API. */
 const GITHUB_API = "https://api.github.com";
@@ -44,7 +44,7 @@ export const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, 
 
 /** This process's host declaration. The reader is imported on first need: a usage line needs none. */
 const homeHost = async (): Promise<unknown> => {
-  const { homeHostConfig } = await import("./host/host-config.ts");
+  const { homeHostConfig } = await import("../host/host-config.ts");
   return homeHostConfig();
 };
 

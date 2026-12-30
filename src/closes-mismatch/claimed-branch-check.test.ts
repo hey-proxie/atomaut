@@ -4,7 +4,7 @@ import { afterEach,test } from "node:test";
 
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { AT, BRANCH, claim, claimedWorld, comment, head, NONE, OTHER, OTHER_BRANCH, OTHER_ROWS, row, ROWS } from "../closes-mismatch-check.test.support.ts";
-import { lookupPrHead } from "../closes-mismatch-check-program.ts";
+import { lookupPrHead } from "../closes-mismatch-check/closes-mismatch-check-program.ts";
 import { present } from "../lib/present.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { REPO } from "../project/project-identity.ts";

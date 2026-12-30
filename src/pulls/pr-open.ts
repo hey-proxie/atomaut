@@ -3,7 +3,7 @@
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
 import { gh as ghRead } from "../board/board-data.ts";
-import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check-program.ts";
+import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check/closes-mismatch-check-program.ts";
 import { runForReal } from "../pr-open/body-check-and-verify-stamp.ts";
 import { sendToGitHub, writeError } from "../pr-open/create-send-and-labels.ts";
 import { EXIT_NOTHING_SENT, EXIT_USAGE } from "../pr-open/exit-codes.ts";

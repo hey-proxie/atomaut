@@ -7,7 +7,7 @@ import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { claimRecordComment } from "../row-claim-program.ts";
+import { claimRecordComment } from "../row-claim/row-claim-program.ts";
 import { readDeclarations, WORKER_STATE_DIR } from "./declaration-store.ts";
 import { parseDeclaration, parseMet, splitArguments } from "./declare-parse.ts";
 import type { CountingHost, LoadCount } from "./done-close.types.ts";

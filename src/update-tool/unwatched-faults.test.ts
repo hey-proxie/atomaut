@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { dependencyDrift, installDependencies, updateTool } from "../update-tool-program.ts";
+import { dependencyDrift, installDependencies, updateTool } from "./update-tool-program.ts";
 
 /** A git that answers the status, the tags and HEAD, and records what it was asked. */
 function recordedGit() {

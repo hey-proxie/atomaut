@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { resetFailedUnits } from "../../crash-recover-program.ts";
+import { resetFailedUnits } from "../../crash-recover/crash-recover-program.ts";
 import { REBOOT_ARGV } from "../../host-kernel/drained-reboot.ts";
-import { realRun } from "../../host-kernel-program.ts";
+import { realRun } from "../../host-kernel/host-kernel-program.ts";
 import { defaultSystemctl } from "../../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../../install/service/command-runs.ts";
 import { runShown } from "../../monitoring/install-program.ts";
@@ -19,8 +19,8 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 /** The modules that change a service with a spawn of their own, each of which asks the refusal. */
 const ROUTED = [
-  "src/crash-recover-program.ts",
-  "src/host-kernel-program.ts",
+  "src/crash-recover/crash-recover-program.ts",
+  "src/host-kernel/host-kernel-program.ts",
   "src/host-units/host-drift-findings-and-notes/systemd-unit-state.ts",
   "src/install/service/command-runs.ts",
   "src/monitoring/install-program.ts",

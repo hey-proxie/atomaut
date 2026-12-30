@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { programEnvironment } from "../bin-program.ts";
+import { programEnvironment } from "../bin/bin-program.ts";
 import { COMMANDS } from "../commands.ts";
 import { hostGhConfigDirectory } from "./github-account/gh-config-directory.ts";
 import { hostFilePath, unitHostFile } from "./paths.ts";

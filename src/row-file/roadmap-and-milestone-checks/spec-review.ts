@@ -10,7 +10,7 @@ import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
-import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
+import { fetchLabels as fetchIssueLabels } from "../../row-claim/row-claim-program.ts";
 import { reviewSpec, SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "../../spec-lint/spec-review.ts";
 import type { ReviewVerdict } from "../../spec-lint/spec-review.types.ts";
 import { specBlocksOf } from "../../specs/spec-lint.ts";

@@ -93,6 +93,6 @@ test("the ticket side reaches row mode only through a listed seam, and every lis
 
 test("a change to ticket mode's settings does not reach the row-mode module that reads worktrees", () => {
   const reached = filesReaching(importers, sources, { changed: ["src/ticket-mode/settings/settings-parse.ts"] });
-  assert.ok(reached.has("src/prune-worktrees-program.ts"), "the control: the prune does load them");
-  assert.equal(reached.has("src/row-claim-program.ts"), false);
+  assert.ok(reached.has("src/prune-worktrees/prune-worktrees-program.ts"), "the control: the prune does load them");
+  assert.equal(reached.has("src/row-claim/row-claim-program.ts"), false);
 });

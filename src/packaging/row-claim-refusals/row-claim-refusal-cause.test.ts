@@ -5,7 +5,7 @@ import { after, afterEach, test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { recordClaimRefusal } from "../../row-claim-program.ts";
+import { recordClaimRefusal } from "../../row-claim/row-claim-program.ts";
 import { ghThatRefuses, RATE,refusalOf } from "./row-claim-refusal-cause.test.support.ts";
 
 const SCRATCH = temporaryDirectoryForFile("row-claim-refusal-cause-");
