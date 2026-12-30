@@ -119,7 +119,7 @@ const NOT_A_CLAIM_REFUSAL = new Set(["--answer=<session> needs a session, not an
 const unclassed = (texts: string[], table: typeof CLAIM_REFUSAL_TEXTS = CLAIM_REFUSAL_TEXTS): string[] =>
   texts.filter((text) => !NOT_A_CLAIM_REFUSAL.has(text) && table.every(({ pattern }) => !pattern.test(text)));
 
-const CLAIM_FOLDER_FILES = readdirSync(new URL("../../row-claim/", import.meta.url)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+const CLAIM_FOLDER_FILES = readdirSync(new URL("../../row-claim/", import.meta.url), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
 const ROW_CLAIM_SOURCE = [readFileSync(new URL("../../row-claim-program.ts", import.meta.url), "utf8"), ...CLAIM_FOLDER_FILES.map((name) => readFileSync(new URL(`../../row-claim/${name}`, import.meta.url), "utf8"))].join("\n");
 
 test("every refusal literal row-claim.ts builds is classed beside its kind, so an unlisted one is a red build", () => {
