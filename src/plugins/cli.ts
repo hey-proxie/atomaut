@@ -10,8 +10,9 @@ import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.
 import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
 import type { ChangeInput, Invocation, PluginCliDependencies } from "./cli.types.ts";
 import { writePlan } from "./cli/plan-write.ts";
-import { configLines, planConfig, planDisable, planEnable, planInstall, planUninstall, PluginCommandRefusal } from "./manage.ts";
+import { configLines, planConfig, planDisable, planEnable, planInstall, planUninstall } from "./manage.ts";
 import type { Plan, PlanContext, PlanMaker } from "./manage.types.ts";
+import { PluginCommandRefusal } from "./manage/refusal.ts";
 import type { Catalog } from "./manifest.types.ts";
 import { messagingStateOf } from "./messaging-state.ts";
 import { formatList, viewConcerns } from "./view.ts";

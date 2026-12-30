@@ -9,7 +9,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { Failure } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
-import { messagingReport } from "./manage.ts";
+import { messagingReport } from "./manage/target.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
 import { fallbackOf, siblingsOf } from "./secret-place.ts";

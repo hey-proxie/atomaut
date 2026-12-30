@@ -1,0 +1,8 @@
+/** A refusal of a plugin command, and how one is thrown. */
+
+/** A command the plugin CLI refuses, with the sentence that says why and what to do. */
+export class PluginCommandRefusal extends Error {}
+
+export const refuse = (message: string): never => {
+  throw new PluginCommandRefusal(message);
+};

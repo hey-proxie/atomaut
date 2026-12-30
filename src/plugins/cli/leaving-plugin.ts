@@ -5,8 +5,8 @@ import type { saveEdit } from "../../ticket-mode/settings-view/settings-edit.ts"
 import type { Change } from "../../ticket-mode/settings-view/settings-edit.types.ts";
 import { SettingsEditRefusal } from "../../ticket-mode/settings-view/settings-edit/file-reading.ts";
 import type { Outgoing, SaveOrRestoreInput } from "../cli.types.ts";
-import { PluginCommandRefusal } from "../manage.ts";
 import type { Plan } from "../manage.types.ts";
+import { PluginCommandRefusal } from "../manage/refusal.ts";
 import type { StepResult } from "../manifest.types.ts";
 
 /**

@@ -9,8 +9,8 @@ import { previewEdit, saveEdit } from "../../ticket-mode/settings-view/settings-
 import type { ChangeShown, EditFile } from "../../ticket-mode/settings-view/settings-edit.types.ts";
 import { SettingsEditRefusal } from "../../ticket-mode/settings-view/settings-edit/file-reading.ts";
 import type { Consent, PlanWrite, PluginCliDependencies, Release, WriteOptions, Written } from "../cli.types.ts";
-import { PluginCommandRefusal } from "../manage.ts";
 import type { Plan } from "../manage.types.ts";
+import { PluginCommandRefusal } from "../manage/refusal.ts";
 import { didRemoveSomething, releasePlugin, saveOrRestore,withoutOwnTerminal } from "./leaving-plugin.ts";
 import { loadOutgoing } from "./outgoing.ts";
 

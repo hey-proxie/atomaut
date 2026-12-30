@@ -2,8 +2,9 @@
 import { planContextOf } from "./cli.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
 import { writePlan } from "./cli/plan-write.ts";
-import { planDisable, planEnable, planInstallOrSwitch, planUninstall, PluginCommandRefusal, replacementOf } from "./manage.ts";
+import { planDisable, planEnable, planInstallOrSwitch, planUninstall, replacementOf } from "./manage.ts";
 import type { GivenSettings, PlanContext } from "./manage.types.ts";
+import { PluginCommandRefusal } from "./manage/refusal.ts";
 import type { ActionDone, ActionPlanner, ActionRequest } from "./page-actions.types.ts";
 import { pluginNamed } from "./registry.ts";
 

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { realPluginDependencies } from "../active.ts";
 import type { MachineNamed, Outgoing, OutgoingMachine, ReleaseStep } from "../cli.types.ts";
-import { PluginCommandRefusal } from "../manage.ts";
+import { PluginCommandRefusal } from "../manage/refusal.ts";
 import type { CatalogPlugin, PluginDependencies, PluginModule, PluginSettings } from "../manifest.types.ts";
 import { gateHelpers } from "../reviewing-gate.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "../version.ts";
