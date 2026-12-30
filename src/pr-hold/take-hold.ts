@@ -2,7 +2,7 @@
  * Takes a hold: the labels first, then the disarm under it, and the mark that lets a release re-arm.
  */
 
-import { REARM_LABEL } from "../pulls/pr-hold-state.ts";
+import { REARM_LABEL } from "../pulls/pr-state/pr-hold-state.ts";
 import { disarmAutoMerge, writeRawLabel } from "./auto-merge-steps.ts";
 import { EXIT } from "./command-line.ts";
 import { holdDecision } from "./hold-decision.ts";

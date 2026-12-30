@@ -3,7 +3,7 @@
 import { levelLine } from "../../lib/text/level-line.ts";
 import { firstLine } from "../herdr/herdr-program.ts";
 import { isUnknownToHerdr } from "../herdr/herdr-status.ts";
-import type { IntegrationRead, IntegrationState } from "../herdr-upkeep.types.ts";
+import type { IntegrationRead, IntegrationState } from "./herdr-upkeep.types.ts";
 import type { HerdrUpkeepDependencies, Lines } from "./upkeep-seams.types.ts";
 
 /** The herdr integrations atomaut needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */

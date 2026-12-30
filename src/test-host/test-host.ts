@@ -39,8 +39,8 @@ import { markRunRefused } from "./run-refusal.ts";
 import type { AmendLaidHost, BrowsersEnvironment, LaidHost, LayStep, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 import { dropAgentRunVariables, dropRunVariables, TEST_HOST_LAID_ENV } from "./test-host/run-variables.ts";
 import { changedLine, failOn, watchRun } from "./test-host/sentinel.ts";
-import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
-import type { Git } from "./test-host-project-tree.types.ts";
+import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host/test-host-project-tree.ts";
+import type { Git } from "./test-host/test-host-project-tree.types.ts";
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its

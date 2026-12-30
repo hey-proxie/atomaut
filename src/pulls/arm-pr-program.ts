@@ -10,7 +10,7 @@ import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import type { ArmDecision, ArmOutcome, ArmSeams, ArmTarget, AuthorshipRefusal, FinishArmingInput, LabelAfterArmInput, LabelFailureInput, LineSink } from "./arm-pr.types.ts";
-import { armabilityOf } from "./pr-hold-state.ts";
+import { armabilityOf } from "./pr-state/pr-hold-state.ts";
 export { announceBlocked, deliberateMarker } from "../arm-pr/announce.ts";
 export { armMerge } from "../arm-pr/arm-merge.ts";
 export { blockerVerdict } from "../arm-pr/blocker-verdict.ts";

@@ -1,5 +1,5 @@
 /** What core decides about what a code host reports. */
-import type { PrCheck, PrLabel } from "../../pulls/red-pr.types.ts";
+import type { PrCheck, PrLabel } from "../../pulls/pr-state/red-pr.types.ts";
 import type { ReviewTrust } from "../contracts/code-host/review.types.ts";
 import type { ReviewedPull } from "../contracts/code-host-review-view.types.ts";
 

@@ -20,11 +20,11 @@ import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-s
 import { knownTreeOf, knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
 import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.types.ts";
 import type { ServiceDependencies } from "../service.ts";
-import { main } from "../update-units-program.ts";
 import { FORMAT_VERSION, HOST_MIGRATIONS } from "./host-format.ts";
 import { AGENTS_HOST } from "./host-shapes.test.support.ts";
 import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test.types.ts";
 import { releaseRuleFailures } from "./release-rule.ts";
+import { main } from "./update-units-program.ts";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
 

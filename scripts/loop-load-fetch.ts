@@ -7,7 +7,7 @@ import { syncBuiltinESMExports } from "node:module";
 import type { AddressInfo } from "node:net";
 import { mock } from "node:test";
 
-import { offlineFetch } from "../src/test-host/offline-fetch.ts";
+import { offlineFetch } from "../src/test-host/stand-ins/offline-fetch.ts";
 import type { HostFields, HostTarget, RequestHolder, ResponseHandler } from "./loop-load-fetch.types.ts";
 
 /**

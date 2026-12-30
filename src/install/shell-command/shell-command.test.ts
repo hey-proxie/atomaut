@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { checkCommand, outcomeLines } from "../shell-command-cli-program.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { shimTextFor } from "./launcher.ts";
 import { readShellCommand, realShellDependencies } from "./shell-command.ts";
 import type { CheckOptions, CommandCheck, Confirm, FixCase, ShellContext, ShellDependencies, ShellOptions, WordingCase } from "./shell-command.types.ts";
 import { judgeShellCommand } from "./shell-command/verdict.ts";
+import { checkCommand, outcomeLines } from "./shell-command-cli-program.ts";
 import { fixShellCommand } from "./shell-command-fix.ts";
 import type { FixDependencies } from "./shell-command-fix.types.ts";
 

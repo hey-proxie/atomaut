@@ -2,7 +2,7 @@
  * Gives back a hold the session owns, and re-arms the pull request it disarmed.
  */
 
-import { REARM_LABEL } from "../pulls/pr-hold-state.ts";
+import { REARM_LABEL } from "../pulls/pr-state/pr-hold-state.ts";
 import { rearmAfterRelease } from "./auto-merge-steps.ts";
 import { EXIT } from "./command-line.ts";
 import { writeLabel } from "./hold-writes.ts";

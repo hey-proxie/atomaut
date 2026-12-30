@@ -4,7 +4,6 @@
  */
 
 import { restartChecks } from "../restart-watch/row.ts";
-import { realGit, uncommittedSettingsChecks } from "../settings-uncommitted.ts";
 import { shellContext } from "../shell-command/shell-command/context.ts";
 import { judgeShellCommand } from "../shell-command/shell-command/verdict.ts";
 import { PAIRING_STEPS } from "../terminal.ts";
@@ -34,6 +33,7 @@ import { terminalChecks } from "./rows/terminal-rows.ts";
 import { writerCheck } from "./rows/ticket-writer-row.ts";
 import { uiBuildCheck } from "./rows/ui-build-row.ts";
 import { unknownSettingChecks } from "./rows/unknown-setting-rows.ts";
+import { realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
 
 /**
  * Every check, in the order a person fixes them.

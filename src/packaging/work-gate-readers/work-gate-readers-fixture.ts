@@ -2,7 +2,7 @@
  * What the work-gate readers' tests share: the `decide` they call, with the logins a test org declares, and the skip reason that keeps the tests reading a11ign's own checkout off the fixture project.
  */
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
-import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../../test-host/test-host/test-host-project-tree.ts";
 
 /**
  * #1651: these subtests read a11ign's own checkout -- its roster, its cause plugins, its CI job names, its shipped host units and its role

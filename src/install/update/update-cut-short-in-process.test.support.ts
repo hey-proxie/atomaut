@@ -11,7 +11,7 @@ import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.t
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { byText } from "../../lib/text/by-text.ts";
-import { main } from "../update-units-program.ts";
+import { main } from "../migration/update-units-program.ts";
 import type { OldHost } from "./update-cut-short-fixture.ts";
 import type { Ran } from "./update-cut-short-fixture.types.ts";
 

@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { temporaryDirectory } from "./lib/temporary-fixture.ts";
-import { stateDirectory } from "./messaging/listen-program.ts";
+import { stateDirectory } from "./messaging/listen/listen-program.ts";
 
 const BIN = fileURLToPath(new URL("bin.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;

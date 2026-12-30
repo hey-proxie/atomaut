@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { main } from "../watch-program.ts";
+import { main } from "../watch/watch-program.ts";
 import { goodReads, readOnlyFixture, REPO, unreadGithub } from "./requests-fixture.ts";
 import type { Checkout, Sink } from "./watch-main.types.ts";
 

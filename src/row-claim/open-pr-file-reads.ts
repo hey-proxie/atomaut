@@ -9,7 +9,7 @@ import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.ty
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { holdersOf } from "../pulls/pr-hold-state.ts";
+import { holdersOf } from "../pulls/pr-state/pr-hold-state.ts";
 import { lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import type { BlockersLookupOptions, BlockersOf, ClosedRowsOptions, KeyedRepository, OpenPrEntryInputs, OpenPrFileEntry, OpenPrFileLookupOptions, OpenPrsReaders, PagedFilesReaders } from "./open-pr-file-reads.types.ts";
 

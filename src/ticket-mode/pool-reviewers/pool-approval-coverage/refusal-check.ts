@@ -4,7 +4,7 @@ import { newestPerName, normaliseConclusion } from "../../../ci/newest-check-run
 import type { RollupEntry } from "../../../ci/newest-check-run.types.ts";
 import { holdersOf } from "../../../holds/hold-label.ts";
 import type { ReviewState } from "../../../plugins/contracts/code-host/review.types.ts";
-import { brokenChecks,HOLD_OWN_JOBS } from "../../../pulls/red-pr.ts";
+import { brokenChecks,HOLD_OWN_JOBS } from "../../../pulls/pr-state/red-pr.ts";
 import { HOLDS_NOTHING, REFUSAL_JOB } from "../held-review-checks.ts";
 import type { RefusalCheck, RefusalDetails } from "./refusal-check.types.ts";
 

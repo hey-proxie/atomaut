@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import type { OnboardDependencies } from "../onboard.ts";
 import { onboard } from "../onboard.ts";
-import type { Prompts } from "../prompts.types.ts";
+import type { Prompts } from "../prompts/prompts.types.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";
 import { shellContext } from "../shell-command/shell-command/context.ts";

@@ -8,7 +8,7 @@ import { dirname } from "node:path";
 import type { AppJwtInput, AppRequest, Call, Declared, DeliverRecentInput, Delivery, Fetch, FunnelFacts, HostDeclaration, JsonNumberContext, NowClock, OutLine, ReadHost, RecentDeliveriesOptions, RegisterWebhookInput, Reply, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
 import { EventTunnelFailure, exitAfter, refusal } from "./event-tunnel/failure.ts";
 import { changeTunnel } from "./event-tunnel/funnel.ts";
-import { REFUSED_EXIT } from "./install/refused-exit.ts";
+import { REFUSED_EXIT } from "./install/service/refused-exit.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 
 /** GitHub's API. */

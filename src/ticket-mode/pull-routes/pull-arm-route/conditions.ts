@@ -6,7 +6,7 @@ import { holdersOf } from "../../../holds/hold-label.ts";
 import { isPending,isRed } from "../../../mcp/check-state.ts";
 import type { StackMergeFacts } from "../../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { PullRecord } from "../../../plugins/contracts/code-host-pull-record.types.ts";
-import { HOLD_OWN_JOBS } from "../../../pulls/red-pr.ts";
+import { HOLD_OWN_JOBS } from "../../../pulls/pr-state/red-pr.ts";
 import { REFUSAL_JOB } from "../../pool-reviewers/held-review-checks.ts";
 import type { PullRef } from "../index.types.ts";
 import type { ArmingHost, ConditionsWaiting, HandHeld } from "../pull-arm-route.types.ts";

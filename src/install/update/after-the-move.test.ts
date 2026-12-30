@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostHistoryRows } from "../doctor/doctor-host-history.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
-import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
+import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep/herdr-upkeep.ts";
 import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 import { parseHistory, recordHostCheck } from "../host/host-check-history.ts";
 import type { RunResult } from "../service.ts";

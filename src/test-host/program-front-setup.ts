@@ -7,5 +7,5 @@ import { fileURLToPath } from "node:url";
 
 import type { Front } from "./program-front-setup.types.ts";
 
-const front = new URL("program-front.ts", import.meta.url);
+const front = new URL("stand-ins/program-front.ts", import.meta.url);
 (createRequire(front)(fileURLToPath(front)) as Front).standInFront();

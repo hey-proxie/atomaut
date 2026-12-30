@@ -8,7 +8,7 @@
  * builds it over the gate, and a caller with no gate (doctor, onboard) gets one that refuses by name when asked.
  */
 import { isAtLeastAsNew } from "../ci/newest-check-run.ts";
-import { brokenChecks } from "../pulls/red-pr.ts";
+import { brokenChecks } from "../pulls/pr-state/red-pr.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
 import { doesStartReviewers } from "../ticket-mode/reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../ticket-mode/settings/index.types.ts";

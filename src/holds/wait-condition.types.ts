@@ -1,4 +1,4 @@
-import type { PrLabel } from "../pulls/red-pr.types.ts";
+import type { PrLabel } from "../pulls/pr-state/red-pr.types.ts";
 import type { NpmWait, ReadableWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.types.ts";
 /** A wait that stands although its condition is true. */
 export type StaleWait = { item: WaitItem, wait: ReadableWait | NpmWait | TagWait, setter: string, remove: string[], resolvedAt: number | null };

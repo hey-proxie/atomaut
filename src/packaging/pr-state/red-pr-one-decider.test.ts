@@ -10,7 +10,7 @@ import type { AgentOrgModule } from "./red-pr-one-decider.types.ts";
 
 const ATOMAUT_SRC = fileURLToPath(new URL("../../", import.meta.url));
 /** The decider, which defines red and so cannot be asked to import itself -- excluded in CODE, with the reason beside it. */
-const SELF = "pulls/red-pr.ts";
+const SELF = "pulls/pr-state/red-pr.ts";
 /**
  * Modules that read the rollup and decide something that is NOT "how many PRs are red, or for how long", each with the reason. SHRINK-ONLY:
  * the ceiling is today's length, a stale entry fails below, and a module that starts counting red PRs belongs on `isBrokenRed`, not here.

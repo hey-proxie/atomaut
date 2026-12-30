@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { armedFromApi, ejectionQueryArguments, queueEjectionOf } from "../../pulls/pr-armed-state.ts";
+import { armedFromApi, ejectionQueryArguments, queueEjectionOf } from "../../pulls/pr-state/pr-armed-state.ts";
 
 afterEach(() => forgetActivation());
 

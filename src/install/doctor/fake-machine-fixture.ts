@@ -12,7 +12,7 @@ import type { ReviewerHelpers } from "../../plugins/manifest/reviewer.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
-import type { HerdrStatusFile } from "../herdr-upkeep.ts";
+import type { HerdrStatusFile } from "../herdr-upkeep/herdr-upkeep.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { diagnose } from "./diagnose.ts";

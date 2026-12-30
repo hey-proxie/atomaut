@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { BASE_ENV, RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
-import { TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
+import { TEST_GH_GUARD_ENV } from "../test-host/test-run-gh/test-run-markers.ts";
 import { accountMemoryBase } from "../ticket-mode/memory-folder/place.ts";
 import { assertServiceManagerAllowed, refuseServiceManager, SERVICE_UNITS_ENV } from "./service-manager-under-tests.ts";
 import type { ServiceManagerAsk } from "./service-manager-under-tests.types.ts";

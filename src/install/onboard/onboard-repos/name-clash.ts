@@ -1,6 +1,6 @@
 /** The host file names a repository once: ticked repositories that share a name are asked again. */
 import type { HostRepository } from "../../../plugins/contracts/code-host/repository-picking.types.ts";
-import type { Prompts } from "../../prompts.types.ts";
+import type { Prompts } from "../../prompts/prompts.types.ts";
 import type { HeldRepository, HostStep, PickerDependencies } from "../onboard-repos.types.ts";
 import type { AskedPicks, ClashCandidate, ClashOf } from "./name-clash.types.ts";
 import { isSame } from "./repository-words.ts";

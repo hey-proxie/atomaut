@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
 import { isReleaseTag } from "../lib/versions/release-tag.ts";
-import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
+import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep/herdr-upkeep.ts";
 import { hostSettings } from "./instance-queue.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";

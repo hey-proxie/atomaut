@@ -5,7 +5,7 @@ import { basename, isAbsolute, resolve } from "node:path";
 
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { repositoryCloneArguments } from "../../ticket-port/repository-arguments.ts";
-import { PromptCancelled } from "../prompts.ts";
+import { PromptCancelled } from "../prompts/prompts.ts";
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
 import type { Profile, ProfileRepository } from "./onboard-profile.types.ts";

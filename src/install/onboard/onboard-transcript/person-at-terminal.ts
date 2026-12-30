@@ -1,8 +1,8 @@
 /** The person at the terminal: the real prompts drawn on a screen, each question waited for and answered with the keys a terminal sends. */
 import { PassThrough, Writable } from "node:stream";
 
-import type { clackPrompts as ClackPrompts } from "../../prompts.ts";
-import { Screen } from "../../screen-fixture.ts";
+import type { clackPrompts as ClackPrompts } from "../../prompts/prompts.ts";
+import { Screen } from "../../prompts/screen-fixture.ts";
 import type { Flow, Terminal } from "../onboard-transcript.types.ts";
 import type { AskedQuestion, KeepWaiting } from "./person-at-terminal.types.ts";
 

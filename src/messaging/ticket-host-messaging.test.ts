@@ -28,7 +28,7 @@ import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/setting
 import { parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
 import { MessagingConfigRefusal } from "./config/refusal.ts";
 import { listenerGithub } from "./listen/github-access.ts";
-import { main, stateDirectory } from "./listen-program.ts";
+import { main, stateDirectory } from "./listen/listen-program.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
 import type { ConfigRead, PossiblyAsync, ProjectHost } from "./ticket-host-messaging.types.ts";
 

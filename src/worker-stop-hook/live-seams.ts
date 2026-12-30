@@ -50,7 +50,7 @@ async function workspaceSession(environment: NodeJS.ProcessEnv): Promise<string 
 export async function loadSeamModules() {
   const { stateEntryPath } = await import("../host/host-config.ts");
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  const { ownsPr } = await import("../pulls/pr-ownership.ts");
+  const { ownsPr } = await import("../pulls/pr-state/pr-ownership.ts");
   const { closedRefsOf } = await import("../board-truth-audit/row-readings.ts");
   const { declaredRegionFiles } = await import("../specs/region-paths.ts");
   const { splitRegionEntry } = await import("../region-paths/region-entries.ts");

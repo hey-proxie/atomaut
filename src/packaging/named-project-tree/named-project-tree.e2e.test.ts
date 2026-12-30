@@ -1,6 +1,6 @@
 /**
  * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `ATOMAUT_TEST_PROJECT_TREE` names one, and the run is given a clone
- * of it (`src/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
+ * of it (`src/test-host/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
  * `setupFiles`, and reads what the canary saw and what the run said of the checkout. The writer that goes round the
  * clone is the control: a sentinel that never fires would pass every other case. The same over `node --test` with the preload is
  * `named-project-tree-preload.e2e.test.ts`, and the two real test files that need such a checkout are `named-project-tree-real-files.e2e.test.ts`.

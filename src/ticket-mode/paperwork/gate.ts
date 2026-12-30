@@ -4,7 +4,7 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
-import { isSettledPull } from "../../pulls/settled-pull.ts";
+import { isSettledPull } from "../../pulls/pr-state/settled-pull.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff/rereview-record.ts";

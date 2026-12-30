@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isBrokenRed } from "../../pulls/red-pr.ts";
+import { isBrokenRed } from "../../pulls/pr-state/red-pr.ts";
 
 const check = (name: string, conclusion: string, completedAt: string) => ({ name, conclusion, completedAt });
 const labelled = (labels: string[], checks: ReturnType<typeof check>[]) => ({ number: 2883, labels: labels.map((name) => ({ name })), statusCheckRollup: checks });

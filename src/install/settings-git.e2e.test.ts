@@ -8,11 +8,11 @@ import { test } from "node:test";
 
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { realGit, uncommittedSettingsChecks } from "./doctor/settings-uncommitted.ts";
+import type { GitRead } from "./doctor/settings-uncommitted.types.ts";
 import type { GitDirectoryBody } from "./settings-git.e2e.test.types.ts";
 import { memorySettingsGit } from "./settings-git-memory.test.support.ts";
 import type { SettingsState } from "./settings-git-memory.test.support.types.ts";
-import { realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
-import type { GitRead } from "./settings-uncommitted.types.ts";
 
 const DECLARATION = ".agent-org/project.json";
 const declarationIn = (root: string) => join(root, DECLARATION);

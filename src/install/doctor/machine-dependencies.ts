@@ -36,7 +36,7 @@ import { buildCandidates, findBuild, UI_BUILD_DIR } from "../../ticket-mode/ui-s
 import { readOrganisation, unclonedOf } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";
 import { hostHerdrPlace } from "../herdr/herdr-place.ts";
-import { herdrStatusPath, readHerdrStatus, runHerdr } from "../herdr-upkeep.ts";
+import { herdrStatusPath, readHerdrStatus, runHerdr } from "../herdr-upkeep/herdr-upkeep.ts";
 import { readQueue } from "../instance-queue.ts";
 import { isStandingPair } from "../migration/folder-move.ts";
 import { stateFolders } from "../migration/state-directory-migration.ts";

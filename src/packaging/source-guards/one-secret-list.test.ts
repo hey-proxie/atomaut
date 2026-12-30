@@ -14,7 +14,7 @@ import { toolSources } from "../tool-copy/tool-source.ts";
 /** The files that keep such an expression, and why. */
 const ALLOWED: Record<string, string> = {
   "src/lib/guards/tree-wide-guard-org-side.ts": "picks environment variables by their NAME, to keep the host's from a pull request's tests: it reads no text",
-  "src/messaging/classify.ts": "the grammar of a person's own sentence (`my password is X`), which reads no log line and names no credential's shape",
+  "src/messaging/inbound/classify.ts": "the grammar of a person's own sentence (`my password is X`), which reads no log line and names no credential's shape",
   "src/run-eval/sandbox.ts": "picks environment variables by their NAME, to keep the host's from a worker under test: it reads no text",
   "src/ticket-mode/auto-answers/never.ts": "the subjects of a question that only a person answers: words, not secrets",
   "src/ticket-mode/board-filing/descent/exempt.ts": "the words of a finding that speaks of security: words, not secrets",

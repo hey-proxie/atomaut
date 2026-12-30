@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { checkFromCommandLine, REFUSED } from "./host-tool-cli-program.ts";
+import { checkFromCommandLine, REFUSED } from "./host/host-tool-cli-program.ts";
 
 try {
   process.exitCode = await checkFromCommandLine();

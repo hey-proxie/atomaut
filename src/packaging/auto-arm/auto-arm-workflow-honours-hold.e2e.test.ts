@@ -1,7 +1,7 @@
 /**
  * #3867: THE ARMING STEP MUST NOT ARM A PULL REQUEST THAT CARRIES A `hold:` LABEL.
  *
- * `auto-arm-sweep.ts` and `arm-pr.ts` both read `armabilityOf` (src/pulls/pr-hold-state.ts) and refuse a held PR. The workflow's arming step, the path that
+ * `auto-arm-sweep.ts` and `arm-pr.ts` both read `armabilityOf` (src/pulls/pr-state/pr-hold-state.ts) and refuse a held PR. The workflow's arming step, the path that
  * fires first, once ran `gh pr merge --auto` on the event alone (measured on a11ign/agent-org#311: armed eight seconds after `ready_for_review`, hold on).
  * Since 2026-12-05 the one arming step is `arm-approved`'s (every pull-request event reaches it through `relay`), and it reads the labels from the pull
  * request itself, never from the event, so a hold lifted after the event is seen as lifted and one added after it is seen as held.
@@ -19,7 +19,7 @@ import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
-import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
+import { HOLD_PREFIX } from "../../pulls/pr-state/pr-hold-state.ts";
 import type { Outcome } from "./auto-arm-workflow-honours-hold.e2e.test.types.ts";
 import { armStep } from "./auto-arm-workflow-honours-hold.test.support.ts";
 

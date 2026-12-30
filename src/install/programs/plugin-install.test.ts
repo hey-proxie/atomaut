@@ -7,7 +7,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
-import type { ProgramRunner } from "../gh-account.types.ts";
+import type { ProgramRunner } from "../github-account/gh-account.types.ts";
 import type { RunResult } from "../service.ts";
 import { conventionsWiring, didUpdate } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";

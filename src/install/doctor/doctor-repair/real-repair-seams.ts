@@ -10,7 +10,7 @@ import { spliceJson } from "../../../ticket-mode/settings-view/json-edit.ts";
 import { ensureCloned } from "../../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../../ticket-mode/worktree-ready/worktree.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../../herdr/herdr-install.ts";
-import { reinstallPlugin } from "../../herdr-upkeep.ts";
+import { reinstallPlugin } from "../../herdr-upkeep/herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "../../paths.ts";
 import type { Environment } from "../../paths.types.ts";
 import { ensureBun, realBunDependencies } from "../../programs/bun.ts";

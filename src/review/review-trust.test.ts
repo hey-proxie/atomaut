@@ -20,7 +20,7 @@ import { test } from "node:test";
 
 import type { HostConfig } from "../host/host-config.types.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../pulls/pr-state/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import type { ReviewTrust } from "./review-trust.ts";

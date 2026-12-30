@@ -13,7 +13,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../test-host/test-host/test-host-project-tree.ts";
 import { parseReadingText } from "../ticket-mode/readings/reading.ts";
 import { AFTER_GRACE, COMMENT, read,SCHEDULE_RUN } from "./ci-health-liveness.test.support.ts";
 import * as everyTracker from "./ci-health-liveness.ts";

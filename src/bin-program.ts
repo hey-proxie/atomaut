@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 
 import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
 import { COMMANDS, DESCRIPTIONS, FIXED_ARGS, fixedArgumentsBefore, MODES } from "./commands.ts";
-import { hostGhConfigDirectory } from "./install/gh-config-directory.ts";
+import { hostGhConfigDirectory } from "./install/github-account/gh-config-directory.ts";
 import { hostFilePath, readOrNull } from "./install/paths.ts";
-import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
+import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/service/refused-exit.ts";
 import { guardCopy, type Guarded, isGuarded } from "./install/shell-command/command-guard.ts";
 import { shellContext } from "./install/shell-command/shell-command/context.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
@@ -22,7 +22,7 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /**
- * Runs `atomaut` with `argv`. Under launchd a refusal exits 0, because this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here once for every daemon.
+ * Runs `atomaut` with `argv`. Under launchd a refusal exits 0, because this is the process a tool daemon's plist runs, so the rule of `install/service/refused-exit.ts` is applied here once for every daemon.
  * @param argv what follows `atomaut`
  */
 export async function main(argv: readonly string[]) {

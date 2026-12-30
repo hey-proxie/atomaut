@@ -2,7 +2,7 @@
 import { isAbsolute, join, resolve } from "node:path";
 
 import type { HostRepository } from "../../../plugins/contracts/code-host/repository-picking.types.ts";
-import type { Choice } from "../../prompts.types.ts";
+import type { Choice } from "../../prompts/prompts.types.ts";
 import type { Held, HeldRepository, PickerContext, PickerDependencies, Row } from "../onboard-repos.types.ts";
 import type { CloneOfferContext, CloneResultContext, HeldPickerContext, PlacedRepository, PlannedClone, SplitRepositories } from "./clones.types.ts";
 import { heldKeyOf, heldRepositories, KEPT } from "./held-repositories.ts";

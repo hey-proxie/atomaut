@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 
-import { liveSwitchListener } from "../../install/listener-switch.ts";
+import { liveSwitchListener } from "../../install/listener/listener-switch.ts";
 import type { Secret } from "../../messaging/providers/secret.types.ts";
 import { attentionOf } from "../../plugins/attention.ts";
 import type { PluginCliDependencies } from "../../plugins/cli.types.ts";

@@ -5,9 +5,9 @@
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
 import { openPullsOf, reviewsOf } from "../../ticket-port/approved-unqueued-reads.ts";
 import type { ArmedReadInput, ListedPr, ListingInput, OpenPr, Reading, ReadingInput, ReadOnePr, Run, Unqueued, Unread } from "../approved-unqueued.types.ts";
-import { armedFromApi, armedQueryArguments } from "../pr-armed-state.ts";
-import { holdersOf } from "../pr-hold-state.ts";
-import { isBrokenRed } from "../red-pr.ts";
+import { armedFromApi, armedQueryArguments } from "../pr-state/pr-armed-state.ts";
+import { holdersOf } from "../pr-state/pr-hold-state.ts";
+import { isBrokenRed } from "../pr-state/red-pr.ts";
 import { approvedSince, MINUTE_MS, readRepositoryP90 } from "./approval-to-queue.ts";
 import { utcDay } from "./persistence.ts";
 

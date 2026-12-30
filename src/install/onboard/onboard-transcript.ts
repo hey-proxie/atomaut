@@ -132,7 +132,7 @@ async function loadFlow(): Promise<FlowParts> {
 /** Imports `onboard` and the real prompts, as they are now that TERM is set. */
 async function importFlowParts(): Promise<FlowParts> {
   const onboardModule = await import("../onboard.ts");
-  const promptsModule = await import("../prompts.ts");
+  const promptsModule = await import("../prompts/prompts.ts");
   return { onboard: onboardModule.onboard, clackPrompts: promptsModule.clackPrompts };
 }
 

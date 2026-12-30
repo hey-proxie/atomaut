@@ -2,7 +2,7 @@
 /**
  * This file has no `--allow-held` flag: a PR hold can be handed over with `pnpm run pr:release` and then `pr:hold`, so a flag would be a silent bypass standing in for an action that leaves a record. The escape hatch is taking the hold.
  */
-import { HOLD_PREFIX, holdersOf } from "../pulls/pr-hold-state.ts";
+import { HOLD_PREFIX, holdersOf } from "../pulls/pr-state/pr-hold-state.ts";
 import type { PullNumber } from "./pr-hold-rule.types.ts";
 
 /**

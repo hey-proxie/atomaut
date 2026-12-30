@@ -9,7 +9,7 @@
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
 import type { RollupEntry } from "../../ci/newest-check-run.types.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host/review.types.ts";
-import { brokenChecks } from "../../pulls/red-pr.ts";
+import { brokenChecks } from "../../pulls/pr-state/red-pr.ts";
 import type { CheckVerdict, NamedCheck, Unsettled } from "./check-verdict.types.ts";
 
 const RUNNING: ReadonlySet<string> = new Set(["IN_PROGRESS", "QUEUED", "PENDING", "EXPECTED"]);

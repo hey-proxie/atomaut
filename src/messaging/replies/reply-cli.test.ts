@@ -335,7 +335,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
     const real = commandSource();
     const mutations: [string, string, RegExp][] = [
       ["another provider", `import { createFakeProvider } from "../providers/fake-provider.ts";\n${real}`, /imports \.\.\/providers\/fake-provider\.ts/],
-      ["another reader", `import { createGhReader } from "../watch-program.ts";\n${real}`, /imports \.\.\/watch-program\.ts/],
+      ["another reader", `import { createGhReader } from "../watch/watch-program.ts";\n${real}`, /imports \.\.\/watch\/watch-program\.ts/],
       ["the watcher's reader", real.replace("createGhReaders({ gh,", "createGhReader({ gh,"), /does not build its readers with createGhReaders/],
       ["a local copy of a shared helper", `${real}\nfunction trackerRepository(root) { return root; }\n`, /defines trackerRepository itself/],
       ["its own network call", `${real}\nawait fetch("https://example.com");\n`, /calls the network itself/],

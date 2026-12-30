@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { programEnvironment } from "../bin-program.ts";
 import { COMMANDS } from "../commands.ts";
-import { hostGhConfigDirectory } from "./gh-config-directory.ts";
+import { hostGhConfigDirectory } from "./github-account/gh-config-directory.ts";
 import { hostFilePath, unitHostFile } from "./paths.ts";
 import { type ServiceDependencies, unitFor } from "./service.ts";
 

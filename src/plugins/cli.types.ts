@@ -1,4 +1,4 @@
-import type { SwitchListener } from "../install/listener-switch.types.ts";
+import type { SwitchListener } from "../install/listener/listener-switch.types.ts";
 import type { saveEdit } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
 import type { ImportModule } from "./loader.types.ts";

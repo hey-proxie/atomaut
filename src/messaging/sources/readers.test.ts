@@ -10,7 +10,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { runWatch } from "../watch/pass.ts";
 import { HOST_SOURCES } from "../watch/sources.ts";
-import { assertReadOnlyGh, createGhReader, main } from "../watch-program.ts";
+import { assertReadOnlyGh, createGhReader, main } from "../watch/watch-program.ts";
 import { freshDirectory, healthy, linesLoggedByWatch, NOW, readersFor, REPO, stateFileAged, waitingRow } from "./readers/readers-fixture.test.support.ts";
 import { unreadGithub } from "./requests-fixture.ts";
 

@@ -1,7 +1,7 @@
 // @ts-check
 /** A raw `gh` row or pull request as the wait readers see it. Relative imports only: `work-gate.ts` imports this file before any build. */
 import type { CommentFact, RawWaitRow, WaitItem } from "../holds/wait-condition.types.ts";
-import type { PrLabel } from "../pulls/red-pr.types.ts";
+import type { PrLabel } from "../pulls/pr-state/red-pr.types.ts";
 
 /**
  * @param label a label: a `{ name }` object from `gh --json labels`, or a plain string in a fixture

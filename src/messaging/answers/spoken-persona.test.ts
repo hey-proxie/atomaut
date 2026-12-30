@@ -10,7 +10,7 @@ import { converseFor, createConverse } from "../converse.ts";
 import { buttonOrderText, provenanceText, spokenProvenanceText } from "../converse/order-text.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { listenerDependencies, wireListener } from "../listen-program.ts";
+import { listenerDependencies, wireListener } from "../listen/listen-program.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { ACKNOWLEDGED_LINE, SPOKEN_PERSONA } from "./spoken.ts";
 import type { TextMessage } from "./spoken.types.ts";
@@ -19,7 +19,7 @@ import type { OrderOptions } from "./spoken-persona.types.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const WORDS = "what is ready";
-const LISTENER_SOURCE = readFileSync(fileURLToPath(new URL("../listen-program.ts", import.meta.url)), "utf8");
+const LISTENER_SOURCE = readFileSync(fileURLToPath(new URL("../listen/listen-program.ts", import.meta.url)), "utf8");
 const scratch = mkdtempSync(join(tmpdir(), "spoken-persona-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 

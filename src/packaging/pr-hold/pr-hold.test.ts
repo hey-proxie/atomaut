@@ -14,7 +14,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { holdOverFake,type HoldPull, type HoldRepositorySpec } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
-import { armVerdict, disarmVerdict,REARM_LABEL } from "../../pulls/pr-hold-state.ts";
+import { armVerdict, disarmVerdict,REARM_LABEL } from "../../pulls/pr-state/pr-hold-state.ts";
 import { DISPLACED_NOT_HELD_EXIT,PR } from "./pr-hold.test.support.ts";
 
 test("armVerdict reads the STATE, not the exit code — non-null autoMergeRequest is the only proof", () => {

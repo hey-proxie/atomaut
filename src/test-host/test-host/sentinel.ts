@@ -8,8 +8,8 @@ import { join } from "node:path";
 
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
 import type { ChangedFiles } from "../test-host.types.ts";
-import { namedTreeIn } from "../test-host-project-tree.ts";
 import { TEST_HOST_LAID_ENV, TICKET_HOST_ENV } from "./run-variables.ts";
+import { namedTreeIn } from "./test-host-project-tree.ts";
 
 /**
  * Watch the live host and the named checkout `env` leads to. Returns what names the files that differ now, each once.

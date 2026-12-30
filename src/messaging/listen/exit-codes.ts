@@ -8,12 +8,12 @@
 
 import { parseArgs } from "node:util";
 
-import { REFUSED_EXIT } from "../../install/refused-exit.ts";
+import { REFUSED_EXIT } from "../../install/service/refused-exit.ts";
 import type { LineSink } from "../chats.types.ts";
 import { MessagingConfigRefusal } from "../config/refusal.ts";
 import type { RefusalMarked, Streams } from "../listen.types.ts";
-import { ListenerLockHeld } from "../listener-lock.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
+import { ListenerLockHeld } from "./listener-lock.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
@@ -46,7 +46,7 @@ function refuseFlags(error: unknown, streams: Streams): number {
   return exitRefusing(`messaging:listen: ${error.message}\n${USAGE}`, streams);
 }
 
-/** Says `line`, a refusal, on `err`, and returns its exit code. Under launchd `bin.ts` turns it into 0, so it is not restarted (`install/refused-exit.ts`). */
+/** Says `line`, a refusal, on `err`, and returns its exit code. Under launchd `bin.ts` turns it into 0, so it is not restarted (`install/service/refused-exit.ts`). */
 export function exitRefusing(line: string, { err }: Streams): number {
   return exitSaying(EXIT.refused, err, line);
 }

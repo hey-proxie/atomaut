@@ -3,7 +3,7 @@
  */
 
 import { rows } from "../plugins/rows.ts";
-import { HOLD_PREFIX, holdersOf } from "../pulls/pr-hold-state.ts";
+import { HOLD_PREFIX, holdersOf } from "../pulls/pr-state/pr-hold-state.ts";
 import { WAIT_MARKER } from "../wait-condition/declared-waits.ts";
 import { EXIT } from "./command-line.ts";
 import type { PartialTake, TakeAfterDisplacing } from "./hold-writes.types.ts";

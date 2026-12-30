@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 
 import { MessagingConfigRefusal } from "../../messaging/config/refusal.ts";
-import { isMessagingOn } from "../../messaging/listener-wanted.ts";
+import { isMessagingOn } from "../../messaging/listen/listener-wanted.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import type { ParsedHost } from "./index.types.ts";
 import type { Wanted } from "./seat.types.ts";

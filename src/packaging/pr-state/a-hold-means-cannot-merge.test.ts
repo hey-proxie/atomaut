@@ -50,7 +50,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
-import { armabilityOf, disarmVerdict, HOLD_PREFIX, holdersOf } from "../../pulls/pr-hold-state.ts";
+import { armabilityOf, disarmVerdict, HOLD_PREFIX, holdersOf } from "../../pulls/pr-state/pr-hold-state.ts";
 
 /** A head sha that matches its branch tip -- the clean #294 case, so these tests isolate the hold. */
 const HEAD = "1c81c2076c750203a1b49b152736e1fa57269b68";
@@ -102,8 +102,8 @@ test("ONE PREDICATE, TWO CALLERS -- the hole opened because `is this PR held` wa
   assert.equal(sweepDecision({ labels: ["hold:x"], checkRunCount: 9 }).arm,
     armabilityOf({ labels: ["hold:x"] }).arm);
   assert.match(readTool("pulls/auto-arm-sweep-program.ts"), /from "\.\.\/auto-arm\/sweep-decision\.ts"/);
-  assert.match(readTool("auto-arm/sweep-decision.ts"), /from "\.\.\/pulls\/pr-hold-state\.ts"/);
-  assert.match(readTool("pulls/arm-pr-program.ts"), /from "\.\/pr-hold-state\.ts"/);
+  assert.match(readTool("auto-arm/sweep-decision.ts"), /from "\.\.\/pulls\/pr-state\/pr-hold-state\.ts"/);
+  assert.match(readTool("pulls/arm-pr-program.ts"), /from "\.\/pr-state\/pr-hold-state\.ts"/);
   assert.equal(/labels\.filter\(\(l\) => l\.startsWith\("session:"\)\)/.test(readTool("pulls/auto-arm-sweep-program.ts") + readTool("auto-arm/sweep-decision.ts")),
     false, "the sweep must not carry its own copy of the predicate any more");
 });

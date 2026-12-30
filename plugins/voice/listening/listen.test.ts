@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { createIntentHandler } from "../../../src/messaging/intent.ts";
 import { createLedger } from "../../../src/messaging/ledger/ledger.ts";
+import { createIntentHandler } from "../../../src/messaging/listen/intent.ts";
 import type { TextCarrier } from "../index.types.ts";
 import { FRAME_MS } from "./levels.ts";
 import { TALKED_OVER } from "./listen/forwarding.ts";

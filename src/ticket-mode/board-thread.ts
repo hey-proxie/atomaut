@@ -1,6 +1,6 @@
 // @ts-check
 /** The board thread is the queue's one writer: the request thread forwards each write here whole. */
-import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { REFUSED_EXIT } from "../install/service/refused-exit.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { endingWith } from "../lib/running-work.ts";
 import { withoutKeys } from "../lib/values/without-keys.ts";

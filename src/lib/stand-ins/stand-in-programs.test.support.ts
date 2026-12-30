@@ -1,6 +1,6 @@
 /**
  * Test support: answer the programs a piece of code starts, in this process, so that a test whose stand-in `gh` or `git` only SUPPLIED AN ANSWER starts nothing. The answer is handed in at `node:child_process`
- * itself (`test-host/program-front.ts`), which every route to a program goes through (the plugin's `exec`, `execFileSync` in core), so what a test counts is what the code really asked for.
+ * itself (`test-host/stand-ins/program-front.ts`), which every route to a program goes through (the plugin's `exec`, `execFileSync` in core), so what a test counts is what the code really asked for.
  *
  * STRICT: a program nobody answered fails the run, so nothing starts and nothing is silently refused. What the real program is given (its environment, its time limit) is for an end-to-end test.
  *
@@ -10,7 +10,7 @@ import childProcess from "node:child_process";
 import { basename } from "node:path";
 import { promisify } from "node:util";
 
-import { answerProgramStarts, standInFront } from "../../test-host/program-front.ts";
+import { answerProgramStarts, standInFront } from "../../test-host/stand-ins/program-front.ts";
 import type { Answer, Answered, Asked, CallOutput, CodeUnderTest, FailedToRun, ProgramCall, ProgramOptions, ProgramStart, Restore, StandIn, Standing, SyncCodeUnderTest } from "./stand-in-programs.test.support.types.ts";
 
 /** `node:child_process` as it is at the moment of the call, for the stand-in's own unit test, which may not import it: every call it makes is answered. */
