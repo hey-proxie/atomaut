@@ -151,7 +151,7 @@ test("HEY-27: a release does not cut short the hour between a request's first ru
 });
 
 test("HEY-27: a release that cannot be read asks nothing early: the daily rule alone applies", async () => {
-  const rig = exhaustedGroup({ release: null });
+  const rig = exhaustedGroup({ release: "unreadable" });
   await rig.sweep();
   assert.equal(rig.writers().length, 0);
   rig.advance(SLOW_RETRY_MS);

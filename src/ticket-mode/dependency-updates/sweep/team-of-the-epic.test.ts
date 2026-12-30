@@ -25,7 +25,7 @@ test("A11-267: the team is read from the epic each sweep, so a team the epic mov
   assert.equal(rig.writers()[1].team, "OPS");
 });
 
-async function assertEpicAsksNothing(epic: Ticket | null | "throws", why: RegExp): Promise<void> {
+async function assertEpicAsksNothing(epic: Ticket | "none" | "throws", why: RegExp): Promise<void> {
   const rig = board({ epic });
   await rig.majorAndGroup();
   assert.equal(rig.writers().length, 0, `nothing is asked for: ${String(why)}`);
@@ -35,7 +35,7 @@ async function assertEpicAsksNothing(epic: Ticket | null | "throws", why: RegExp
 }
 
 test("A11-267: an epic the tracker cannot read, does not have, or that names no team asks for nothing, says why once, and the next sweep asks", async () => {
-  for (const [epic, why] of [["throws", /the tracker is down/], [null, /the tracker has no such ticket/], [{ key: DEPENDENCY_EPIC, title: "x", team: "" } as Ticket, /it names no team/]] as const) await assertEpicAsksNothing(epic, why);
+  for (const [epic, why] of [["throws", /the tracker is down/], ["none", /the tracker has no such ticket/], [{ key: DEPENDENCY_EPIC, title: "x", team: "" } as Ticket, /it names no team/]] as const) await assertEpicAsksNothing(epic, why);
 });
 
 test("A11-267: once the epic can be read again, the sweep asks for what it had left, in the epic's team", async () => {
