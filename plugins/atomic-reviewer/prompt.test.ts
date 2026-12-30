@@ -490,6 +490,6 @@ test("HEY-375: a first review and a re-review ask a verdict that asks for change
 });
 
 test("HEY-610: a first review, a reprompt and a re-review say what memory a command of the review is held to and what exit code 137 means", () => {
-  assert.match(MEMORY_RULE, /held to 6 GB plus the memory their `budget run` lease holds, with no swap\. `Killed` or exit code 137 means that a command outgrew it/);
+  assert.match(MEMORY_RULE, /where the board caps a review's memory \(on Linux\), your commands are held to 6 GB plus the memory their `budget run` lease holds, with no swap\. There, `Killed` or exit code 137 means that a command outgrew it/);
   for (const words of [reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, undefined), rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: "r.md", replies: [], doneWhen: null })]) assert.ok(words.includes(MEMORY_RULE));
 });

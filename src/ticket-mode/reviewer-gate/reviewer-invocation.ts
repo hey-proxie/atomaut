@@ -40,14 +40,18 @@ export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
  * @param options.env the environment the inside reviewer is given, if any
  * @param options.cwd the directory the pane opens in
  * @param options.tmpBase the base of the reviewer's private `TMPDIR`, when the board gives it one
+ * @param options.nodeOptions the `NODE_OPTIONS` the pane would have had, the board's own unless given
  */
 export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, options: PaneEnvironmentOptions): Record<string, string> =>
-  ({ ...testRunsIn(options.tmpBase, session), ...REVIEW_HEAP, ...(trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd)) });
+  ({ ...testRunsIn(options.tmpBase, session), ...reviewHeap(options.nodeOptions), ...(trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd)) });
 
 /**
  * The heap of the Node programs a review runs: under the memory cap of its scope (HEY-610) Node 24 lowers its default from 4.2 GB to about 2.2 GB, and `tsc --noEmit` then aborts. It is what `lint:types` asks for.
  */
-const REVIEW_HEAP = { NODE_OPTIONS: "--max-old-space-size=5120" };
+const REVIEW_HEAP = "--max-old-space-size=5120";
+
+/** The `NODE_OPTIONS` of a reviewer's pane: the `inherited` ones, then {@link REVIEW_HEAP}, which wins over a heap among them. PURE but for the board's own. */
+const reviewHeap = (inherited: string | undefined = process.env.NODE_OPTIONS): Record<string, string> => ({ NODE_OPTIONS: [inherited, REVIEW_HEAP].filter(Boolean).join(" ") });
 
 /**
  * Where a test run of the reviewer makes its own directories: in the reviewer's private `TMPDIR`. The run's own default is beside that directory, under `~/.cache`, which the reviewer's sandbox does not let it write,

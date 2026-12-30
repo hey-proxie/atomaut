@@ -23,7 +23,7 @@ import { WHOLE_CHECK_RULE } from "./whole-check-rule.ts";
  */
 
 /** What the reviewer is told of the memory its commands have (HEY-610): the board caps a review's scope, and a command that outgrows the cap is stopped while the review carries on. */
-export const MEMORY_RULE = "**Memory**: your commands are held to 6 GB plus the memory their `budget run` lease holds, with no swap. `Killed` or exit code 137 means that a command outgrew it, and you carry on: "
+export const MEMORY_RULE = "**Memory**: where the board caps a review's memory (on Linux), your commands are held to 6 GB plus the memory their `budget run` lease holds, with no swap. There, `Killed` or exit code 137 means that a command outgrew it, and you carry on: "
   + "run it again alone, under `atomaut budget run` with a `--memory` that fits it, and do not read the stop as a fault of the pull request unless the change is what made it grow.";
 
 /**
