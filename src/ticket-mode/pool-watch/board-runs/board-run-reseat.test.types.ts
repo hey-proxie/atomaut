@@ -1,5 +1,5 @@
-import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolDependencies } from "../../pool/pool-seams.types.ts";
+import type { WriterRun } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** The kinds of run of the board's own. */
 export type Kind = WriterRun["mode"] | "publish";

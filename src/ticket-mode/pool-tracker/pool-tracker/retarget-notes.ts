@@ -5,7 +5,7 @@
 
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { update } from "../../pool/pool-state.ts";
-import { startStackConflictRound } from "../../pool-watch/feedback-rounds.ts";
+import { startStackConflictRound } from "../../pool-watch/feedback-watch/feedback-rounds.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { recordRetargets } from "../../queue/queue-transitions.ts";
 import { isRestackProblemNote } from "../../stacked-pulls/stack-restack.ts";

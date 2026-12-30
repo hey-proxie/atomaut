@@ -1,4 +1,4 @@
-import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { WriterRun } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** The kinds of run without a queue entry that live in a pane. */
 export type Kind = WriterRun["mode"] | "publish";

@@ -8,18 +8,18 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { chooseOnRunPane } from "../pane-screen/pool-pane-input.ts";
-import { readSafetyPrompt, RESUME_SUMMARY } from "../pane-screen/safety-prompt.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { log } from "../pool/pool-state.ts";
-import { readScreen, sendToAgentAsync } from "../pool-resume/agent-pane.ts";
-import { answerMenu, isWatchingBoardRunMenus, MENU_WATCH_MS } from "../pool-resume/resume-menu.ts";
-import type { MenuRun } from "../pool-resume/resume-menu.types.ts";
-import { CARRY_ON_PROMPT } from "../pool-resume/resume-prompt.ts";
-import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import { chooseOnRunPane } from "../../pane-screen/pool-pane-input.ts";
+import { readSafetyPrompt, RESUME_SUMMARY } from "../../pane-screen/safety-prompt.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import type { RunPlace } from "../../pool/pool-paths.types.ts";
+import { log } from "../../pool/pool-state.ts";
+import { readScreen, sendToAgentAsync } from "../../pool-resume/agent-pane.ts";
+import { answerMenu, isWatchingBoardRunMenus, MENU_WATCH_MS } from "../../pool-resume/resume-menu.ts";
+import type { MenuRun } from "../../pool-resume/resume-menu.types.ts";
+import { CARRY_ON_PROMPT } from "../../pool-resume/resume-prompt.ts";
+import { OUTCOME_FILE } from "../../worker-files/worker-files.ts";
+import { isStoppedWorking } from "../run-state.ts";
 import type { BoardRunSeen, MenuState } from "./board-run-menu.types.ts";
-import { isStoppedWorking } from "./run-state.ts";
 
 /** Whether each run waited for its person at the last look before the restart watch began, by run name: a restored session can read `working` before its menu shows, which clears the wait. */
 const waited = new WeakMap<PoolContext, Map<string, boolean>>();

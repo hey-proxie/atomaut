@@ -1,7 +1,7 @@
-import type { Sender } from "../pool-resume/agent-pane.types.ts";
-import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import type { Woke } from "../wait-on/index.types.ts";
-import type { Judged } from "../wait-on/wait-verdict.types.ts";
+import type { Sender } from "../../pool-resume/agent-pane.types.ts";
+import type { Entry, WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
+import type { Woke } from "../../wait-on/index.types.ts";
+import type { Judged } from "../../wait-on/wait-verdict.types.ts";
 
 /** What wakeWorker reads of a run, its note and its judged wait. */
 export type WakeWorkerInput = { entry: Entry; note: WorkingNote; woke: Woke; judged: Judged | null };

@@ -9,10 +9,10 @@
  *
  * WHAT IS REMEMBERED is kept in memory for each pool, and dropped for a run that is no longer listed as working, or whose workspace changed.
  */
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import { runPlace } from "../pool/pool-state.ts";
-import { isUntoldDecline, readPane } from "../pool-resume/pool-decline.ts";
-import type { Listed } from "./run-state.types.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import { runPlace } from "../../pool/pool-state.ts";
+import { isUntoldDecline, readPane } from "../../pool-resume/pool-decline.ts";
+import type { Listed } from "../run-state.types.ts";
 import type { ScreenPane, ScreenPanes, ScreenReads, WorkingLook, WorkingRun } from "./working-screens.types.ts";
 
 /** How long after a pane was last read (or first seen working) it is due to be read again. */

@@ -1,6 +1,6 @@
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { OpenedPane } from "../pool-start/index.types.ts";
-import type { BoardRunLaunch } from "../pool-start/writer-and-publish-starts.types.ts";
+import type { RunPlace } from "../../pool/pool-paths.types.ts";
+import type { OpenedPane } from "../../pool-start/index.types.ts";
+import type { BoardRunLaunch } from "../../pool-start/writer-and-publish-starts.types.ts";
 import type { TakeBack } from "./publish-run.types.ts";
 
 /** A new-ticket, check or publish run as a look read it, with what starting it again needs from its watch. */

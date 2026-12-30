@@ -1,5 +1,5 @@
-import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
-import type { PaneRead } from "../pool-resume/pool-decline.types.ts";
+import type { PanePrompt } from "../../pane-screen/safety-prompt.types.ts";
+import type { PaneRead } from "../../pool-resume/pool-decline.types.ts";
 
 /** What a running run's pane read: the read itself or null, and the dialog in it or null. `lane` is set on a resume menu the board could not answer, which waits for a person. */
 export type RunDialogs = { read: PaneRead | null; prompt: PanePrompt | null; lane?: true };

@@ -1,15 +1,15 @@
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { StaleBlock } from "../board-view/stale-block.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
-import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
-import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
-import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ApprovedPull } from "../queue/run-log.types.ts";
-import type { Mend } from "../review-blocks/ask-worker.types.ts";
+import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
+import type { StaleBlock } from "../../board-view/stale-block.types.ts";
+import type { PoolContext } from "../../pool/pool-context.ts";
+import type { CheckAnswer } from "../../pool-checks/pool-checks.types.ts";
+import type { ForeignReds } from "../../pool-checks/pool-foreign-checks.types.ts";
+import type { QueueAnswer } from "../../pool-merge-queue/pool-merge-queue.types.ts";
+import type { ConflictOn } from "../../queue/queue-conflict-rounds.types.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { ApprovedPull } from "../../queue/run-log.types.ts";
+import type { Mend } from "../../review-blocks/ask-worker.types.ts";
+import type { UrlRead } from "../index.types.ts";
 import type { EndedPull } from "./feedback-flags.types.ts";
-import type { UrlRead } from "./index.types.ts";
 
 /** What one finished run's reads are answered with: the pool, the run's read of its pull requests, the foreign reds, and the records the pass keeps for runs that move on (HEY-194). */
 export type ReadRunPass = Readonly<{ context: PoolContext; scope: string | null; read: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }; foreign: ForeignReds; recorded: string[]; ended: Map<string, EndedPull> }>;

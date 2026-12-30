@@ -1,5 +1,5 @@
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import type { PublishRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { RunPlace } from "../../pool/pool-paths.types.ts";
+import type { PublishRun } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** The publish run's ending: the run as the queue holds it, where its files live, and its status. */
 export type PublishEnd = { publish: PublishRun; place: RunPlace; seen: string; quick: boolean };

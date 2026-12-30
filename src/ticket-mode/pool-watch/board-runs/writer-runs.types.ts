@@ -1,4 +1,4 @@
-import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { RunPlace } from "../../pool/pool-paths.types.ts";
 
 /** The status of a new-ticket run as a look read it, and whether the look was quick. */
 export type WriterMissedRead = Readonly<{ seen: string | undefined; quick: boolean }>;

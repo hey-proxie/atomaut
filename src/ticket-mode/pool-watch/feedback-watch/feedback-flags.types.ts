@@ -1,6 +1,6 @@
-import type { PoolContext } from "../pool/pool-context.ts";
-import type { Noted } from "../queue/queue-decision-verdict.types.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../../pool/pool-context.ts";
+import type { Noted } from "../../queue/queue-decision-verdict.types.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** Writes the handed-back record of a run into the queue. */
 export type HandedBackRecord = (queue: Queue, entry: Entry, at: number) => Queue;

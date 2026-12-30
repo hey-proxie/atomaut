@@ -1,7 +1,7 @@
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
-import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
+import type { CheckAnswer } from "../../pool-checks/pool-checks.types.ts";
+import type { QueueAnswer } from "../../pool-merge-queue/pool-merge-queue.types.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** The checks and the queue answers a pass made without a round. */
 export type RecordWithoutRoundInput = { checks: CheckAnswer; removals: QueueAnswer };

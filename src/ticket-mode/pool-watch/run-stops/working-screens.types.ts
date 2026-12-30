@@ -1,5 +1,5 @@
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** What is remembered of a working run's pane: its workspace, when it was last read (or first seen) and whether that read showed a prompt. */
 export type ScreenPane = { workspace: string; readAt: number; shown: boolean };

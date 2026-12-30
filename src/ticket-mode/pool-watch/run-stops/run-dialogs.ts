@@ -1,18 +1,18 @@
 /** A running run's start and safety dialogs, answered without holding the loop, and a new-ticket run's start dialog answered the same way. */
 // @ts-check
 
-import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { runPlace, wasJustLooked } from "../pool/pool-state.ts";
-import { declineSafetyPrompt, readPane } from "../pool-resume/pool-decline.ts";
-import type { PaneRead } from "../pool-resume/pool-decline.types.ts";
-import { dialogGone, isHeldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
-import { answerResumeMenu, noResumeMenu, watchesResumeMenu } from "../pool-resume/resume-menu.ts";
-import { didAnswerStartDialog } from "../pool-start/pool-start.ts";
+import type { PanePrompt } from "../../pane-screen/safety-prompt.types.ts";
+import type { PoolContext } from "../../pool/pool-context.types.ts";
+import type { RunPlace } from "../../pool/pool-paths.types.ts";
+import { runPlace, wasJustLooked } from "../../pool/pool-state.ts";
+import { declineSafetyPrompt, readPane } from "../../pool-resume/pool-decline.ts";
+import type { PaneRead } from "../../pool-resume/pool-decline.types.ts";
+import { dialogGone, isHeldForPass, restartOnDialog } from "../../pool-resume/pool-dialog-restart.ts";
+import { answerResumeMenu, noResumeMenu, watchesResumeMenu } from "../../pool-resume/resume-menu.ts";
+import { didAnswerStartDialog } from "../../pool-start/pool-start.ts";
+import { isStillRunning } from "../run-state.ts";
+import type { RunWatch } from "../run-state.types.ts";
 import type { RunDialogs, SeenPane, ShownPane } from "./run-dialogs.types.ts";
-import { isStillRunning } from "./run-state.ts";
-import type { RunWatch } from "./run-state.types.ts";
 import { isPromptBehindWorking } from "./working-screens.ts";
 
 
