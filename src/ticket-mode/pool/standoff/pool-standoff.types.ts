@@ -1,6 +1,6 @@
 import type { Reply } from "../../../plugins/contracts/code-host/review.types.ts";
 import type { Verdict } from "../../../review/review-verdict.types.ts";
-import type { Decided } from "../../queue/queue-standoff.types.ts";
+import type { Decided } from "../../queue/review/queue-standoff.types.ts";
 import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import type { ReviewerPort,ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import type { PoolContext } from "../pool-context.ts";

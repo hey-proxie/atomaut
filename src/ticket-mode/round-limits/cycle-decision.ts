@@ -2,7 +2,7 @@
 /**
  * Nothing here reads a file: the caller reads the files and passes their text in.
  */
-import { isTicketKey } from "../queue/queue-cap.ts";
+import { isTicketKey } from "../queue/rounds/queue-cap.ts";
 import { doesBreakAnEdgeOf } from "../queue/waits/queue-cycle.ts";
 import type { CycleDecision, CycleEdge } from "../queue/waits/queue-cycle.types.ts";
 import type { CycleEdgesFields, CycleLinkFields } from "./cycle-decision.types.ts";

@@ -8,12 +8,12 @@ import { resolve } from "node:path";
 
 import type { AdoptedTree, AdoptedTreeClaim, KeptBranch, NewTreeClaim, WorktreeClaim, WorktreeClaimOptions, WorktreeClaimRun } from "../../row-claim.types.ts";
 import { stampWorktree, worktreeOwner } from "../../worktree/worktree-owner-program.ts";
-import { declineRow, withLandedWrites } from "../claim-release-and-decline.ts";
 import { defaultExec, defaultRun,WORKTREE_CAP } from "../claim-runners-and-vocabulary.ts";
 import type { ClaimOutcome } from "../claim-runners-and-vocabulary.types.ts";
-import { installLockedDependencies, takenBack, undoCreatedWorktree } from "../claim-worktree-creation.ts";
-import { branchTaking, worktreeTargetReason } from "../worktree-git-readings.ts";
-import { liveWorktreeCount, worktreeCapReason } from "../worktree-git-readings/worktree-cap.ts";
+import { installLockedDependencies, takenBack, undoCreatedWorktree } from "../worktree/claim-worktree-creation.ts";
+import { branchTaking, worktreeTargetReason } from "../worktree/worktree-git-readings.ts";
+import { liveWorktreeCount, worktreeCapReason } from "../worktree/worktree-git-readings/worktree-cap.ts";
+import { declineRow, withLandedWrites } from "./claim-release-and-decline.ts";
 import { claimRow } from "./label-claim.ts";
 
 /**

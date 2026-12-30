@@ -10,8 +10,8 @@ import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { RESULT_KINDS } from "../../board-view/view-types-and-filters.ts";
 import type { Continues, Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { find, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
-import { planReadOf } from "../queue-ticket-text.ts";
 import { logEvent } from "../run-log.ts";
+import { planReadOf } from "../ticket-reads/queue-ticket-text.ts";
 import type { Continuation, CountedStep, MergedStepRef, NextPartRun, NextStepRun, NextStepStart, QueuedContinuation, QueuedNextStep } from "./queue-next-step.types.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
 

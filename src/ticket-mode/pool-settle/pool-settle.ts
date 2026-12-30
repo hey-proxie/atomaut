@@ -12,9 +12,9 @@ import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } fro
 import { settlePlanFolder } from "../pool-ticket-text/plan-file-reading.ts";
 import { claimPlanFolder } from "../pool-ticket-text/plan-folder.ts";
 import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-text.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
 import type { Entry, Outcome, WorkingOutcome, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { noteWorking } from "../queue/queue-transitions/working-note.ts";
+import { isCapPlanner } from "../queue/rounds/queue-cap.ts";
 import { recordCurrentStep } from "../queue/steps/queue-run-detail.ts";
 import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
 import { writtenStep } from "../ticket-source/outcome.ts";

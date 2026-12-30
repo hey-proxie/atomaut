@@ -8,8 +8,8 @@
 import { isOnOpenPull } from "../board-view/open-pull-rounds.ts";
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { isQueuedRound } from "../queue/queue-round-pulls.ts";
 import { runOf } from "../queue/queue-transitions.ts";
+import { isQueuedRound } from "../queue/rounds/queue-round-pulls.ts";
 import type { IsPassed, KeyOf, OrderReading, StartKind } from "./order.types.ts";
 
 /** How long a run waits to count one level higher, and again for each such time after it. */

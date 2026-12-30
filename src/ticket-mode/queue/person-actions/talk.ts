@@ -2,7 +2,7 @@ import { isParked } from "../../board-view/crashed-blockers.ts";
 import { runActions } from "../../board-view/pull-status-and-notes/run-actions.ts";
 import { type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
 import { talkRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
-import { loggedPersonRound } from "../queue-person-round.ts";
+import { loggedPersonRound } from "../rounds/queue-person-round.ts";
 import { logEvent } from "../run-log.ts";
 import type { TalkFailure } from "../run-log.types.ts";
 

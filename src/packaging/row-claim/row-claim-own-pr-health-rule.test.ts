@@ -6,7 +6,7 @@
  */
 /**
  * RULE: DOES THE CLAIMING SESSION ALREADY HOLD A ROW IN BUILD? -- B2, #476, rewritten by #989. See
- * `packages/agent-org/src/row-claim/own-pr-health-rule.ts` for the full account.
+ * `packages/agent-org/src/row-claim/held-row/own-pr-health-rule.ts` for the full account.
  *
  * The predicate it replaces asked whether the session's own PR was OPEN AT ALL, so a PR that was green and
  * waiting only on its reviewer blocked its author from starting anything -- #988 was green from 07:46Z and
@@ -19,9 +19,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { inBuildReason } from "../../row-claim/own-pr-health-rule.ts";
-import { lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
-import { lookupClosingPrHealth } from "../../row-claim/own-pr-health-rule/row-pulls.ts";
+import { inBuildReason } from "../../row-claim/held-row/own-pr-health-rule.ts";
+import { lookupOtherHeldIssues, lookupRowShape } from "../../row-claim/held-row/own-pr-health-rule/held-row-facts.ts";
+import { lookupClosingPrHealth } from "../../row-claim/held-row/own-pr-health-rule/row-pulls.ts";
 import { dependenciesOf,fakeWorld, heldRow, inBuild } from "../row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());

@@ -9,9 +9,9 @@ import { isParked } from "../board-view/crashed-blockers.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { amend, dismiss, enqueue, isLive, leaveBatch, PLAN_BATCH_MAX, type Queue, refuseParents, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";
-import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
 import { finish, markResumed, markRunning, markStarting, observe, park, pauseQueue, publishDone, queuePublish, recordBlockers, recordPullStates, recordRepos, recordTrackerStates, resumeQueue, setMax, unpark, unreadBlockerKeys, unsettledKeys } from "../queue/queue-transitions.ts";
 import { batchPlanDone, planDone } from "../queue/queue-transitions/plan-done.ts";
+import { recordBlockerDeclared } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
 import { nextStarts } from "./queue/starts.ts";
 

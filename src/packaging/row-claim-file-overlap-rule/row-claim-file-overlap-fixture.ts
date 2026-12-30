@@ -1,6 +1,6 @@
 /**
  * RULE: DOES THIS ROW'S OWN REGION OVERLAP AN OPEN PR'S ACTUAL FILES? -- B4, #462. See
- * `packages/agent-org/src/row-claim/file-overlap-rule.ts` for the full account -- it found its first real collision
+ * `packages/agent-org/src/row-claim/overlap/file-overlap-rule.ts` for the full account -- it found its first real collision
  * before it was built (two sessions independently avoiding `.github/workflows/auto-arm.yml`), and the
  * gate is usually silent (4 open PRs, 23 files, ZERO pairwise overlap, measured 2026-09-08T04:48:51Z), so
  * ITS OWN ACCEPTANCE MUST BE A CONSTRUCTED OVERLAP -- passing by never firing proves nothing.
@@ -40,9 +40,9 @@ for (const directory of TRACKED_DIRS) {
 after(standInForFile(trackedProjectStandIn(PROJECT)));
 process.chdir(PROJECT);
 
-export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
-export const { lookupMyRegionFiles } = await import("../../row-claim/file-overlap-rule/region-reads.ts");
-export const { lookupIssueBody } = await import("../../row-claim/template-fields-rule.ts");
+export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupOpenPrFiles } = await import("../../row-claim/overlap/file-overlap-rule.ts");
+export const { lookupMyRegionFiles } = await import("../../row-claim/overlap/file-overlap-rule/region-reads.ts");
+export const { lookupIssueBody } = await import("../../row-claim/eligibility/template-fields-rule.ts");
 export const { declaredRegionFiles } = await import("../../specs/region-paths.ts");
 export const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 export const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");

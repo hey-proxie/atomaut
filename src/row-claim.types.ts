@@ -1,8 +1,8 @@
-import type { postBlockedByNoteIfAny } from "./row-claim/claim-decision-and-label-writes.ts";
-import type { moveProjectStatus } from "./row-claim/claim-project-status.ts";
-import type { declineRow } from "./row-claim/claim-release-and-decline.ts";
 import type { defaultExec, defaultRun } from "./row-claim/claim-runners-and-vocabulary.ts";
 import type { IssueClaim, Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
+import type { postBlockedByNoteIfAny } from "./row-claim/claim-writes/claim-decision-and-label-writes.ts";
+import type { moveProjectStatus } from "./row-claim/claim-writes/claim-project-status.ts";
+import type { declineRow } from "./row-claim/claim-writes/claim-release-and-decline.ts";
 import type { claimRow } from "./row-claim/claim-writes/label-claim.ts";
 import type { runBatch } from "./work-gate/reads/read-memo-and-exit/first-wave-batch.ts";
 

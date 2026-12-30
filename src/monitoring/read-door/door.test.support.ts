@@ -8,7 +8,7 @@ import { after } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { AnswerBody, Answered, Asked, Reply, Rig, RigOptions, StandIn, StoredLine, StoredMetric } from "./door.test.types.ts";
 import { createReadDoor } from "./door.ts";
-import { FLOOR_FILE } from "./floor.ts";
+import { FLOOR_FILE } from "./log-reads/floor.ts";
 
 export const NOW = Date.parse("2026-12-29T12:00:00.000Z");
 export const ago = (ms: number): string => new Date(NOW - ms).toISOString();

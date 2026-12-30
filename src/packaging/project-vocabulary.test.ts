@@ -15,10 +15,10 @@
  *      their reasons, and since #3232 the invariant is judged against the base the change merges into:
  *      a hit this change ADDS must be declared, and one it removes passes (`lib/test-runs/pin-ratchet.ts`).
  *   3. a SECOND project's vocabulary, run through the same reader, changes what `row-file.ts` refuses (a
- *      milestone it does not have, a label outside its set), what `row-claim/runner-rule.ts`'s lane rule
+ *      milestone it does not have, a label outside its set), what `row-claim/eligibility/runner-rule.ts`'s lane rule
  *      reads, and, with an empty `resources` list, what `acceptance-commands.ts` would let an Acceptance
  *      run -- through the injectable seams those three files now carry for exactly this reason, mirroring
- *      `row-claim/file-overlap-rule.ts`'s own `deps` pattern. This is what "project-agnostic" means and the
+ *      `row-claim/overlap/file-overlap-rule.ts`'s own `deps` pattern. This is what "project-agnostic" means and the
  *      only thing that shows the reader is not a11ign's constants in a trench coat.
  *   4. each field is REFUSED naming it when missing or mistyped, never answered with a11ign's value.
  *
@@ -43,7 +43,7 @@ import {
   LANES_FILE_PATH, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL, OUT_OF_RELEASE_MILESTONE, parseVocabulary, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
   STARTED_LABEL,
 } from "../project/project-vocabulary.ts";
-import { laneReason } from "../row-claim/runner-rule.ts";
+import { laneReason } from "../row-claim/eligibility/runner-rule.ts";
 import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals/release-declaration.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
@@ -164,7 +164,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/idle-fill/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (A11-559), not the backlog label"),
   ...nonVocabulary("ticket-mode/unblocked/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (HEY-171), not the backlog label"),
   ...nonVocabulary("plugins/conformance/tracker/ticket-shape.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, which the contract suite expects of labelled() (A11-559), not the backlog label"),
-  ...nonVocabulary("ticket-mode/queue/queue-round-pulls.ts", ['"started"'], "the kind of a run's `started` event in its log, read to find the round that never started (HEY-196), not a board label"),
+  ...nonVocabulary("ticket-mode/queue/rounds/queue-round-pulls.ts", ['"started"'], "the kind of a run's `started` event in its log, read to find the round that never started (HEY-196), not a board label"),
   ...nonVocabulary("ticket-mode/start-order/kept-slot.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see that it has not started since it was planned (HEY-276), not a board label"),
   ...nonVocabulary("ticket-mode/board-routes/run-changes-route.ts", ['"started"'], "the same run event, one of the kinds the route answers as news, not a board label"),
   ...nonVocabulary("ticket-mode/ticket-process/pass.ts", ['"started"'], "the step of a `ticket-process` event in the run log, that a ticket's process was started (HEY-261), not a board label"),

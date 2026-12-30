@@ -8,10 +8,10 @@
 import { refusal } from "../../monitoring/read-door/answers.ts";
 import { windowOf } from "../../monitoring/read-door/asked.ts";
 import type { ReadAnswer, StoreInput } from "../../monitoring/read-door/door.types.ts";
-import { figuresRead } from "../../monitoring/read-door/figures.ts";
+import { figuresRead } from "../../monitoring/read-door/figures/figures.ts";
 import { DOOR_LIMITS } from "../../monitoring/read-door/limits.ts";
-import { linesAsk } from "../../monitoring/read-door/lines-ask.ts";
-import { storedLines } from "../../monitoring/read-door/stored-lines.ts";
+import { linesAsk } from "../../monitoring/read-door/log-reads/lines-ask.ts";
+import { storedLines } from "../../monitoring/read-door/log-reads/stored-lines.ts";
 import type { Answer } from "../board-routes/index.types.ts";
 import { askDoor, DoorUnread } from "./door-client.ts";
 import type { DoorAnswer } from "./door-client.types.ts";

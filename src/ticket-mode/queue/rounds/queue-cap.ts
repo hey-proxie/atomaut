@@ -1,0 +1,125 @@
+// @ts-check
+/**
+ * The round cap is not on the escalation list: a run at its cap goes to the planner, and a person is reached only by a `needs-human` outcome that names an item of that list.
+ */
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { isAwaitingDeclaration } from "../../board-view/declaration-wait.ts";
+import { isAwaitingNextPass } from "../../board-view/plan-steps/after-merge.ts";
+import { workStatus } from "../../board-view/pull-status-and-notes/status-and-holds.ts";
+import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue-entries-and-outcomes.ts";
+import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
+import { logEvent, shortReason } from "../run-log.ts";
+import type { CapDecisionAt, CapPlannerFeedback, OpenTicketWait, TicketWaitEndAt, WaitingInput } from "./queue-cap.types.ts";
+
+/** The most times the board asks the planner about one run at its round cap and lets it start one more round (A11-343): past it the planner may only mark the run as waiting on a ticket, or escalate. */
+export const MAX_CAP_PLANS = 3;
+
+/** The ticket keys the board reads: a team prefix, a dash and a number. */
+const TICKET_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
+
+/**
+ * Whether `text` names a ticket as the tracker keys one. PURE.
+ * @param text the text to test
+ */
+export const isTicketKey = (text: string): boolean => TICKET_KEY.test(text);
+
+/**
+ * Whether `entry` is the planner's round at the round cap: a review round that starts as the planner. PURE.
+ * @param entry the run to test
+ */
+export const isCapPlanner = (entry: Entry): boolean => entry.capRound !== undefined && entry.review !== undefined;
+
+/**
+ * `queue` with `round` at its end, in place of the run's entry: a round goes to the back of the queue. PURE.
+ * @param queue the queue the round goes into
+ * @param round the run's round, which replaces its entry
+ */
+const queuedLast = (queue: Queue, round: Entry): Queue => ({ ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== round.ticket.key), round] });
+
+/**
+ * A finished run at its cap is routed to the planner (A11-343): a review round of the same pull requests that carries the feedback that reached the cap, counts toward no cap (`rounds` is carried as it is), and starts as the planner and not as the
+ * worker resumed. The run's log says so, and no Needs-you note is written. PURE.
+ * @param queue the queue the run is in
+ * @param entry the finished run at its cap
+ * @param options the feedback that reached the cap, and the time of the routing
+ * @param options.feedback the feedback that reached the cap
+ * @param options.now the time of the routing
+ */
+export function capPlannerRound(queue: Queue, entry: Entry, { feedback, now }: CapPlannerFeedback): Queue {
+  const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, rounds: entry.rounds ?? 0, capRound: { latest: feedback }, capPlans: (entry.capPlans ?? 0) + 1 };
+  return logEvent(queuedLast(queue, round), entry.ticket.key, { at: now, body: { kind: "round", cause: "cap-planner", reason: shortReason(feedback) } });
+}
+
+/**
+ * The feedback of the worker's round that follows the planner's decision: what reached the cap, then what the planner decided. PURE.
+ * @param latest the feedback that reached the cap
+ * @param reason the planner's Decision, in words
+ */
+const afterDecision = (latest: string, reason: string): string =>
+  `${latest}\n\nThe board's own rounds for this run had run out, so the planner decided before this round. It recorded this Decision:\n\n${reason.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}\n\nAnswer the feedback above with that Decision.`;
+
+/**
+ * The planner's round for a run at its cap ended having decided (A11-343), and the run has finished. `round`: the run goes back on the queue as one more round of the worker, which carries the feedback and the Decision, and counts toward no cap.
+ * `waiting`: the run is marked as waiting on the ticket the planner named. Either way the planner's round is over. A run that is not the planner's round at its cap is left alone. The worker's round it starts counts toward no cap, as a stand-off's rounds do: it answers the planner's decision, and the planner is asked again only when the feedback comes again. PURE.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param options what the planner decided, and when
+ * @param options.decision what the planner decided
+ * @param options.now the time of the decision
+ */
+export function capDecided(queue: Queue, key: string, { decision, now }: CapDecisionAt): Queue {
+  const entry = find(queue, key);
+  const cap = entry?.capRound;
+  if (entry === undefined || cap === undefined || entry.phase !== "finished") return queue;
+  if (decision.decision === "waiting") return markedWaiting({ queue, key, entry, decision, now });
+  const without = withoutKeys(entry, "capRound");
+  const round: Entry = { ...reviewRound(without, openPulls(without), now), feedback: afterDecision(cap.latest, decision.reason), rounds: entry.rounds ?? 0 };
+  const decided = logEvent(queuedLast(queue, round), key, { at: now, body: { kind: "cap", step: "decided", detail: shortReason(decision.reason) ?? "no reason given" } });
+  return logEvent(decided, key, { at: now, body: { kind: "round", cause: "cap-round", reason: shortReason(cap.latest) } });
+}
+
+function markedWaiting({ queue, key, entry, decision, now }: WaitingInput): Queue {
+  const without = withoutKeys(entry, "capRound");
+  const waiting = replace(queue, key, () => ({ ...without, waitingOnTicket: { key: decision.ticket, reason: decision.reason, since: now } }));
+  return logEvent(waiting, key, { at: now, body: { kind: "cap", step: "waiting", detail: `${decision.ticket}: ${shortReason(decision.reason) ?? "no reason given"}` } });
+}
+
+/**
+ * The ticket a run waits on has ended its part (A11-343): its pull request merged, or the tracker completed or canceled it (`why` says which). The wait is dropped and the run goes back on the queue as a round of the worker, which says what happened and
+ * counts toward no cap. A run that does not wait on a ticket is left alone. PURE.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param options what ended the wait, and when
+ * @param options.why what ended the wait, in words
+ * @param options.now the time the wait ended
+ */
+export function ticketWaitEnded(queue: Queue, key: string, { why, now }: TicketWaitEndAt): Queue {
+  const entry = find(queue, key);
+  const wait = entry?.waitingOnTicket;
+  if (entry === undefined || wait === undefined || !isWaiting(entry)) return queue;
+  const without = withoutKeys(entry, "waitingOnTicket");
+  const feedback = `${wait.key} ${why}, and the board marked this run as waiting on it (${wait.reason.trim()}). Check the pull requests again: re-run what was red, and answer what is still open.`;
+  const round: Entry = { ...reviewRound(without, openPulls(without), now), feedback, rounds: entry.rounds ?? 0 };
+  const logged = logEvent(queuedLast(queue, round), key, { at: now, body: { kind: "cap", step: "resumed", detail: `${wait.key} ${why}` } });
+  return logEvent(logged, key, { at: now, body: { kind: "round", cause: "wait-ended", reason: shortReason(feedback) } });
+}
+
+/**
+ * Whether `entry` is a finished run that reads Waiting on a ticket: a run its tracker or its pull requests settled does not, whatever it was marked, and neither does one that waits between passes of a repeating step (HEY-140) or for the read of its merged pull requests (HEY-408). PURE.
+ * @param entry the run to test
+ */
+const isWaiting = (entry: Entry): boolean => entry.phase === "finished" && workStatus(entry) === "waiting" && !isAwaitingNextPass(entry) && !isAwaitingDeclaration(entry);
+
+/**
+ * The finished runs that wait on a ticket (a run the tracker or its pull requests settled waits on none), with the ticket they wait on and since when. PURE.
+ * @param queue the queue to read
+ */
+export const ticketWaits = (queue: Queue): readonly OpenTicketWait[] => {
+  const waits: OpenTicketWait[] = [];
+  for (const entry of queue.entries) {
+    if (entry.waitingOnTicket !== undefined && isWaiting(entry)) waits.push({ key: entry.ticket.key, on: entry.waitingOnTicket.key, since: entry.waitingOnTicket.since });
+  }
+  return waits;
+};

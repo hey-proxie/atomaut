@@ -9,7 +9,7 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { update } from "../../pool/pool-state.ts";
 import { findingsOf } from "../../pool-ticket-text/pool-ticket-text/blocker-findings.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordBriefed, recordFindingsGiven } from "../../queue/queue-ticket-text.ts";
+import { recordBriefed, recordFindingsGiven } from "../../queue/ticket-reads/queue-ticket-text.ts";
 import { readTicketComments } from "../../ticket-source/ticket-comments.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";

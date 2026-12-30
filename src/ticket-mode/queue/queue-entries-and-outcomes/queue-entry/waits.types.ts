@@ -1,6 +1,6 @@
 /** Part of a queue entry (`../queue-entry.types.ts`): what a run waits on behind other runs, its review rounds and what was published of it. Types only. */
 import type { ReviewWait } from "../../../review-waits/review-waits.types.ts";
-import type { FindingRounds } from "../../queue-finding-rounds.types.ts";
+import type { FindingRounds } from "../../rounds/queue-finding-rounds.types.ts";
 import type { WorkingNote } from "../run-outcome.types.ts";
 
 /** The fields of a queue entry for what a run waits on behind other runs, its review rounds and what was published of it. */

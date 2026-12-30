@@ -5,7 +5,7 @@ import { isStepPaused } from "../../board-view/step-stack.ts";
 import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
 import { find, replace, SETTLED } from "../queue-entries-and-outcomes.ts";
 import { reviewRound } from "../queue-entries-and-outcomes/resumed-rounds.ts";
-import { hasRoundsLeft } from "../queue-round-cap.ts";
+import { hasRoundsLeft } from "../rounds/queue-round-cap.ts";
 import { logEvent, shortReason } from "../run-log.ts";
 import type { StackedStep, UnansweredStep } from "./queue-stacked-step.types.ts";
 export { isStepPaused as stepPaused } from "../../board-view/step-stack.ts";

@@ -5,7 +5,7 @@ import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { heldBy } from "../../pool/standoff/pool-standoff/rereview-record.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordReviewerRefusal } from "../../queue/queue-reviewer-refusal.ts";
+import { recordReviewerRefusal } from "../../queue/review/queue-reviewer-refusal.ts";
 
 /** How many refusals in a row, for the same reason, ask a person (A11-241): the first is said on the pull request's own line, the second is Needs you. */
 const REFUSED_TWICE = 2;

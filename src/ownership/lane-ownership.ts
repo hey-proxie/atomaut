@@ -122,7 +122,7 @@ function laneRefusalText(author: string, lane: Lane, touched: string[]): string 
 }
 
 /**
- * The lanes, read from the file `ceo` owns. The data stays even though no CI check refuses on it: `row-file.ts` and `row-claim/runner-rule.ts` read the same file, so a lane is still a recorded fact about who owns a path.
+ * The lanes, read from the file `ceo` owns. The data stays even though no CI check refuses on it: `row-file.ts` and `row-claim/eligibility/runner-rule.ts` read the same file, so a lane is still a recorded fact about who owns a path.
  * It is READ, NEVER INLINED: a copy would be a second spelling of the ruling, and the two would drift. A file that is absent or malformed answers null, never "nothing has a lane": a check that answers clear because it could not find its own rules is worse than no check.
  *
  * @param path the lanes file, by default the project's own

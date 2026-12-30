@@ -18,8 +18,8 @@ import { closeReplaced, doesBoardOwnRun, isAnsweredByPerson, isReplaceable } fro
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { find, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
 import { unpark } from "../queue/queue-transitions.ts";
+import { movedRecordsOf } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
-import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { recordDecisionVerdict } from "../queue/review/queue-decision-verdict.ts";
 import { DECISION_NOTE_CHARS, decisionNoteOf, decisionVerdictNote, isDecisionVerdictNote } from "./decision-verdict.ts";
 import type { RecordedPulls } from "./decision-verdict.types.ts";
 

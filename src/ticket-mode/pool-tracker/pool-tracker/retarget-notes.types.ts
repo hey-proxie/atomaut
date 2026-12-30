@@ -1,6 +1,6 @@
 import type { StackMergeFacts } from "../../../plugins/contracts/code-host/merge-queue.types.ts";
 import type { FoundMember } from "../../pool-base-merge/pool-found-stack.types.ts";
-import type { ConflictOn } from "../../queue/queue-conflict-rounds.types.ts";
+import type { ConflictOn } from "../../queue/rounds/queue-conflict-rounds.types.ts";
 import type { Notes, RestackSayer } from "../pool-tracker.types.ts";
 
 /** The inputs of the decision of a run's notes, and the notes recorded before: its open pull requests, its stack members and the bases swept. */

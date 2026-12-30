@@ -7,9 +7,9 @@ import { join } from "node:path";
 
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { runPlace, update } from "../pool/pool-state.ts";
-import { isPlannersRound } from "../queue/queue-decisions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { recordBriefed, recordPlannerRead } from "../queue/queue-ticket-text.ts";
+import { isPlannersRound } from "../queue/rounds/queue-decisions.ts";
+import { recordBriefed, recordPlannerRead } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { PreparedRun, RunFolders } from "./pool-prepare.types.ts";

@@ -3,7 +3,7 @@ import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { planFiles, plannedAgainstIn } from "../pool-ticket-text/plan-file-reading.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
+import type { PlannedAgainst } from "../queue/ticket-reads/queue-ticket-text.types.ts";
 
 /**
  * The stamp of the plan of a next step, which keeps none on its run, when a file the plan names is gone (HEY-444): read from the plan's files. Undefined for any other run.

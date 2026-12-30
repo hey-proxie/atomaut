@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * A leaf on purpose: importing it from `row-reachability.ts` would pull that file's package specifier (`@a11ign/screenreader-fleet/cli-flags`) into `row-claim.ts`'s pre-install import graph, which `pre-install-import-graph.test.ts` checks.
- * `row-claim/file-overlap-rule.ts` and `row-reachability.ts` both read Regions through this module, so a row's Region means the same files to both tools.
+ * `row-claim/overlap/file-overlap-rule.ts` and `row-reachability.ts` both read Regions through this module, so a row's Region means the same files to both tools.
  * Here: which files a Region declares, what in it was not declared, and the tree's folders that a path in prose starts with. The section, the labelled fields and
  * what one entry covers are read in `../region-paths/` (`region-section.ts`, `labeled-section.ts`, `region-entries.ts`).
  * Every git call here runs with `sandboxGitEnvironment`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.

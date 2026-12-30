@@ -13,8 +13,8 @@ import type { QueueAnswer } from "../../pool-merge-queue/pool-merge-queue.types.
 import { headCommitsOf, pullFilesOf, pullHeadsOf } from "../../pool-settle/pool-settle.ts";
 import { keepQueueHeads, recordQueueHeads } from "../../queue/merge/queue-merge-queue.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../../queue/queue-pull-heads.ts";
 import { keepCheckHeads, recordCheckHeads, recordPullFiles } from "../../queue/queue-transitions.ts";
+import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../../queue/review/queue-pull-heads.ts";
 import type { UrlRead } from "../index.types.ts";
 import { mergeFlowOf } from "../merge-flow.ts";
 import { finishedNow } from "../run-state.ts";

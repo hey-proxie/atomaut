@@ -2,8 +2,8 @@
  * The secret check a board passes every answer through once more (HEY-592), with the door's own functions over the one list of patterns, so that a store host's own answers are covered too. PURE.
  * @module
  */
+import { isSecretSeries } from "../../monitoring/read-door/figures/secret-series.ts";
 import { hasSecretIn, judged, shortenedCut } from "../../monitoring/read-door/hidden.ts";
-import { isSecretSeries } from "../../monitoring/read-door/secret-series.ts";
 import type { ErrorsRead } from "../failure-alerts/errors.types.ts";
 import type { ReadBody } from "./scrub.types.ts";
 

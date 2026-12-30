@@ -6,7 +6,7 @@
 import { decisionsWithoutAutomatic } from "../../../auto-answers/entry.ts";
 import { planDecisions } from "../../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry } from "../../../queue/queue-entries-and-outcomes.ts";
-import { standoffRound } from "../../../queue/queue-standoff.ts";
+import { standoffRound } from "../../../queue/review/queue-standoff.ts";
 import { disputedDecision } from "../../../round-limits/standoff-dispute.ts";
 import { standoffPlannerFeedback, standoffWorkerFeedback } from "../../../round-limits/standoff-words.ts";
 import type { PoolContext } from "../../pool-context.types.ts";

@@ -8,10 +8,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { refusal } from "./answers.ts";
 import { iso } from "./asked.ts";
 import type { AskedPath, Door, DoorOptions, ReadAnswer, ReadInput, ReadLog, ReadRequest } from "./door.types.ts";
-import { errorsRead } from "./errors-read.ts";
-import { figuresRead } from "./figures.ts";
+import { figuresRead } from "./figures/figures.ts";
 import { DOOR_LIMITS, READS_AT_ONCE } from "./limits.ts";
-import { linesRead } from "./lines-read.ts";
+import { errorsRead } from "./log-reads/errors-read.ts";
+import { linesRead } from "./log-reads/lines-read.ts";
 import { passOn } from "./pass-on.ts";
 import { PROBE_PATH } from "./probe-path.ts";
 import { slotsOf } from "./slots.ts";

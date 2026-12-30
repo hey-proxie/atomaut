@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { inBuildReason } from "../../row-claim/own-pr-health-rule.ts";
-import { lookupHeldRows } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
+import { inBuildReason } from "../../row-claim/held-row/own-pr-health-rule.ts";
+import { lookupHeldRows } from "../../row-claim/held-row/own-pr-health-rule/held-row-facts.ts";
 import { crossRef,delivered, fleet } from "./declared-delivery.test.support.ts";
 import { dependenciesOf,fakeWorld, heldRow, inBuild } from "./own-pr-health-fixture.ts";
 

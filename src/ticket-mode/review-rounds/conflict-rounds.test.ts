@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
-import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictRound, feedbackRound, hasRoundsLeft, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/rounds/queue-conflict-rounds.ts";
 import type { ReasonedEntry } from "./conflict-rounds.types.ts";
 
 const URL_A = "https://github.com/a11ign/agent-org/pull/21";

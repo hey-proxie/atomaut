@@ -11,7 +11,7 @@
  * #3541 (the `(10)` tests): A CLAIMED ROW THAT HOLDS NO CODE STOPS RESERVING ITS REGION -- by a `no-code-left` label the holder sets, and
  * because the prose around a fenced Region declares nothing. The control for both is (1)/(9): the same rows without the label, or with the
  * file inside the fence, DO shelve, so the emptiness asserted below is read against a non-empty answer in the same test.
- * `../../row-claim/file-overlap-rule.ts` is imported after the host file is set, so the acceptance command as written, with no `$ATOMAUT_HOST`, runs, and a project changing its declaration cannot move this file's verdict.
+ * `../../row-claim/overlap/file-overlap-rule.ts` is imported after the host file is set, so the acceptance command as written, with no `$ATOMAUT_HOST`, runs, and a project changing its declaration cannot move this file's verdict.
  * A read refused for a limit is remembered for the life of the process, so the reset before each test keeps the tests apart.
  */
 import assert from "node:assert/strict";
@@ -42,8 +42,8 @@ const { REGION_FIXTURE_TREE, standInProjectTree } = await import("../../region-p
 standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
-const { claimedRegionOverlapReason } = await import("../../row-claim/file-overlap-rule.ts");
-const { claimedRegionsOf, lookupClaimedRegions } = await import("../../row-claim/file-overlap-rule/region-reads.ts");
+const { claimedRegionOverlapReason } = await import("../../row-claim/overlap/file-overlap-rule.ts");
+const { claimedRegionsOf, lookupClaimedRegions } = await import("../../row-claim/overlap/file-overlap-rule/region-reads.ts");
 const { forgetRefusedReads } = await import("../../ticket-port/rows-by-label.ts");
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());

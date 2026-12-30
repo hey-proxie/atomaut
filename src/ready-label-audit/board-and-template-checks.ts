@@ -5,7 +5,7 @@ import { fetchBoardItems } from "../board-snapshot/board-items-read.ts";
 import { PROJECT_NUMBER } from "../board-snapshot/board-project.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
-import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../row-claim/template-fields-rule.ts";
+import { missingTemplateFields, REQUIRED_FIELDS, templateFieldsReason } from "../row-claim/eligibility/template-fields-rule.ts";
 import type { BoardItemStatus, StatusLabelDisagreement, UnclaimableReadyRow } from "./board-and-template-checks.types.ts";
 import type { LabelledIssue, ReadyRowWithBody } from "./index.types.ts";
 import { fetchOpenIssuesChecked } from "./tracker-walk.ts";

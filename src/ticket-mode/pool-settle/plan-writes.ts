@@ -17,11 +17,11 @@ import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.
 import { withMoves } from "../pool-ticket-text/after-merge-move/ticket-rewrite.ts";
 import { currentPlanOf } from "../pool-ticket-text/plan-file-reading.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
-import { recordAnswer } from "../queue/queue-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { recordStampedPlan } from "../queue/queue-ticket-text.ts";
-import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import { planDone } from "../queue/queue-transitions/plan-done.ts";
+import { recordAnswer } from "../queue/ticket-reads/queue-answer.ts";
+import { recordStampedPlan } from "../queue/ticket-reads/queue-ticket-text.ts";
+import type { PlannedAgainst } from "../queue/ticket-reads/queue-ticket-text.types.ts";
 import { recordPlanBlockers } from "../queue/waits/queue-plan-blockers.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";

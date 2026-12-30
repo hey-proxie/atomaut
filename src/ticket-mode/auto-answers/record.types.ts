@@ -1,5 +1,5 @@
-import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { AutoAnswer } from "../queue/ticket-reads/auto-answer-record.types.ts";
 
 /** One automatic answer as the record keeps it, for both kinds: its ticket, its sources by their labels, and when a person overruled it. */
 export type KeptAnswer = Readonly<Pick<AutoAnswer, "question" | "answer" | "confidence" | "at" | "pull" | "overruledAt">> & Readonly<{ key: string; sources: readonly string[] }>;

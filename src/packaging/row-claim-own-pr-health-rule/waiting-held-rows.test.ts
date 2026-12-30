@@ -7,9 +7,9 @@ import { afterEach, test } from "node:test";
 import { present } from "../../lib/present.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { type FakeRow, fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { inBuildReason } from "../../row-claim/own-pr-health-rule.ts";
-import { lookupHeldRows } from "../../row-claim/own-pr-health-rule/held-row-facts.ts";
-import { isInBuild } from "../../row-claim/own-pr-health-rule/in-build.ts";
+import { inBuildReason } from "../../row-claim/held-row/own-pr-health-rule.ts";
+import { lookupHeldRows } from "../../row-claim/held-row/own-pr-health-rule/held-row-facts.ts";
+import { isInBuild } from "../../row-claim/held-row/own-pr-health-rule/in-build.ts";
 import { dependenciesOf, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());

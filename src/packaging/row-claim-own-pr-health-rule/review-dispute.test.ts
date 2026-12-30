@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import { disputeAtHead,inBuildReason, unansweredRefusal } from "../../row-claim/own-pr-health-rule.ts";
+import { disputeAtHead,inBuildReason, unansweredRefusal } from "../../row-claim/held-row/own-pr-health-rule.ts";
 import { DISPUTED_HEAD } from "./own-pr-health-fixture.ts";
 import { disputedRow } from "./review-dispute.test.support.ts";
 

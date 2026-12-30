@@ -9,7 +9,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
 import { type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { queuedRounds } from "../queue/queue-round-pulls.ts";
+import { queuedRounds } from "../queue/rounds/queue-round-pulls.ts";
 import type { Approval } from "./approved-rounds.types.ts";
 
 /**

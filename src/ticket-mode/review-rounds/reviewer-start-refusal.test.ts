@@ -20,7 +20,7 @@ import { reasonOf } from "../board-view/run-reason.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
+import { recordReviewerRefusal } from "../queue/review/queue-reviewer-refusal.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";

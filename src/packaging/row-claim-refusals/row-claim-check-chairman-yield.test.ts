@@ -40,8 +40,8 @@ after(standInForFile(({ file, args }) => (file === "gh" ? (appendFileSync(STUB_L
 const { reportB4, sessionEligibility } = await import("../../row-claim-program.ts");
 const { forgetActivation } = await import("../../plugins/active.ts");
 const { holdYieldWorld } = await import("../../plugins/fakes/rows/yield-world.test.support.ts");
-const { lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
-const { lookupClaimedRegions } = await import("../../row-claim/file-overlap-rule/region-reads.ts");
+const { lookupOpenPrFiles } = await import("../../row-claim/overlap/file-overlap-rule.ts");
+const { lookupClaimedRegions } = await import("../../row-claim/overlap/file-overlap-rule/region-reads.ts");
 const { CHAIRMAN_LOGINS } = await import("../../work-gate/vocabulary.ts");
 
 const TRACKER = "a11ign/a11ign";

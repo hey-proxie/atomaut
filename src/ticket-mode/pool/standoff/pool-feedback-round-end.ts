@@ -8,7 +8,7 @@ import { readEach } from "../../pool-settle/pool-reads.ts";
 import { reviewAtHead } from "../../pr-state-machine/settle-and-review.ts";
 import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { Finding } from "../../queue/queue-finding-rounds.types.ts";
+import type { Finding } from "../../queue/rounds/queue-finding-rounds.types.ts";
 import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { replyAuthorsOf, standingBlock } from "../../reviewer-port/reviewer-port.ts";
 import { stoppedRoundStop } from "../../round-limits/feedback-round-end.ts";

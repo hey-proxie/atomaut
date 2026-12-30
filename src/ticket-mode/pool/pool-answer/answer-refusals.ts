@@ -5,9 +5,9 @@
 
 import { isParked } from "../../board-view/crashed-blockers.ts";
 import { isBadName,WHO_CHARS } from "../../decisions/answer-decision.ts";
-import type { AutoAnswer } from "../../queue/auto-answer-record.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../../queue/queue-entries-and-outcomes.ts";
+import type { AutoAnswer } from "../../queue/ticket-reads/auto-answer-record.types.ts";
 import type { Answer } from "../pool-answer.types.ts";
 import type { OverrulableEntry } from "./answer-refusals.types.ts";
 

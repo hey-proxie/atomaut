@@ -43,10 +43,10 @@ function releaseMove(repository: SyntheticRepository, rule: string): void {
 async function guardInTool(prefix: string) {
   const { root, commit } = syntheticRepository();
   writeGuard(root, prefix);
-  const base = commit(`${prefix}src/row-claim.ts`, 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n');
+  const base = commit(`${prefix}src/row-claim.ts`, 'import { inBuildReason } from "./row-claim/held-row/own-pr-health-rule.ts";\nexport { inBuildReason };\n');
   setRef(root, "refs/remotes/origin/main", base);
   const guard = await importFresh(join(root, prefix, "src/row-claim/stale-rule-guard.ts"), `fixture=${encodeURIComponent(root)}`);
-  return { root, commit, base, guard, rule: `${prefix}src/row-claim/own-pr-health-rule.ts` };
+  return { root, commit, base, guard, rule: `${prefix}src/row-claim/held-row/own-pr-health-rule.ts` };
 }
 
 /**
@@ -56,7 +56,7 @@ async function guardInTool(prefix: string) {
  */
 function writeGuard(root: string, prefix: string): void {
   const files = GUARD_FILES.map((relativePath): [string, string] => [relativePath, readFileSync(join(TOOL_ROOT, relativePath), "utf8")]);
-  for (const [relativePath, text] of [...files, ["src/row-claim/own-pr-health-rule.ts", "export const inBuildReason = () => null;\n"] as [string, string]]) {
+  for (const [relativePath, text] of [...files, ["src/row-claim/held-row/own-pr-health-rule.ts", "export const inBuildReason = () => null;\n"] as [string, string]]) {
     mkdirSync(dirname(join(root, prefix, relativePath)), { recursive: true });
     writeFileSync(join(root, prefix, relativePath), text);
   }
@@ -73,7 +73,7 @@ test("#3041: a guard in the STANDALONE layout (`<root>/src/row-claim/`) derives 
     const reason = guard.staleRuleReason();
     assert.ok(reason, "the checkout is one commit behind on a rule module and must say so");
     assert.match(reason, /1 COMMIT\(S\) BEHIND/);
-    assert.match(reason, /src\/row-claim\/own-pr-health-rule\.ts/, "naming what moved");
+    assert.match(reason, /src\/row-claim\/held-row\/own-pr-health-rule\.ts/, "naming what moved");
     assert.doesNotMatch(reason, /ENOENT|packages\/agent-org/, "and nothing of the monorepo's layout");
   });
 });
@@ -84,6 +84,6 @@ test("#3041: a guard in the MONOREPO layout (`<root>/packages/agent-org/src/row-
     assert.equal(guard.staleRuleReason(), null, "the PASS is reachable here too");
     releaseMove({ root, commit }, rule);
     detach(root, base);
-    assert.match(guard.staleRuleReason(), /packages\/agent-org\/src\/row-claim\/own-pr-health-rule\.ts/);
+    assert.match(guard.staleRuleReason(), /packages\/agent-org\/src\/row-claim\/held-row\/own-pr-health-rule\.ts/);
   });
 });

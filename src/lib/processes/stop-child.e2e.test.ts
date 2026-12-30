@@ -6,14 +6,14 @@ import { isGroupStopped, isRunning, stopChild } from "./stop-child.ts";
 import type { LeaderWithProgram, TestChildOptions } from "./stop-child.types.ts";
 
 /**
- * Starts a node process that runs until stopped (ignoring SIGTERM when asked), stops it with `graceMs`, and returns the signal it died of.
+ * Starts a node process that runs until stopped (ignoring SIGTERM when asked), waits until it says it is ready, stops it with `graceMs`, and returns the signal it died of.
  * @param graceMs how long the child gets after SIGTERM before it is killed
  * @param options the child's options
  * @param options.ignoreTerm whether the child ignores SIGTERM
  */
 async function signalThatStopped(graceMs: number, { ignoreTerm = false }: TestChildOptions = {}): Promise<NodeJS.Signals | null> {
-  const child = spawn(process.execPath, ["-e", `${ignoreTerm ? "process.on('SIGTERM', () => {});" : ""} setInterval(() => {}, 1000);`], { stdio: "ignore" });
-  await new Promise((done) => setTimeout(done, 200));
+  const child = spawn(process.execPath, ["-e", `${ignoreTerm ? "process.on('SIGTERM', () => {});" : ""} console.log("ready"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "ignore"] });
+  await new Promise((done) => child.stdout.once("data", done));
   await stopChild(child, graceMs);
   return child.signalCode;
 }
