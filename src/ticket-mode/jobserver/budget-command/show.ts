@@ -2,19 +2,19 @@
 /** `atomaut budget [--json]`: what may be used now and who holds or waits for it, in words or as JSON. */
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { unleasedHolderWords } from "../../../suite-slots/unleased-holders.ts";
+import { learntLineWords } from "../booking/learnt-cores.ts";
+import { bookedLine } from "../booking/lease-memory.ts";
 import { BYTES_PER_GB, gigabytes } from "../budget.ts";
 import type { Answered } from "../budget-command.types.ts";
-import { NOT_ANSWERING, onConnection } from "../budget-share.ts";
-import { givingBackWords } from "../called-back.ts";
-import { holderWords, smallWords } from "../elastic.ts";
-import { heldBackWords } from "../held-back.ts";
-import { idleCoresWords } from "../idle-cores.ts";
 import type { BudgetRequest, CommandDependencies } from "../index.types.ts";
-import { learntLineWords } from "../learnt-cores.ts";
-import { bookedLine } from "../lease-memory.ts";
-import { lentLineWords } from "../loans.ts";
-import { parkedWords } from "../parking.ts";
-import { waitingLine } from "../waiting.ts";
+import { givingBackWords } from "../resizing/called-back.ts";
+import { holderWords, smallWords } from "../resizing/elastic.ts";
+import { heldBackWords } from "../resizing/held-back.ts";
+import { idleCoresWords } from "../resizing/idle-cores.ts";
+import { lentLineWords } from "../resizing/loans.ts";
+import { NOT_ANSWERING, onConnection } from "../share/budget-share.ts";
+import { parkedWords } from "../waiting/parking.ts";
+import { waitingLine } from "../waiting/waiting.ts";
 
 /** `atomaut budget`, over `dependencies`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
 export async function show(dependencies: CommandDependencies, { json }: BudgetRequest): Promise<number> {

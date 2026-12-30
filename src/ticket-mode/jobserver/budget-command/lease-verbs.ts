@@ -1,9 +1,9 @@
 // @ts-check
 /** `budget acquire`, `budget release` and `budget share`: the verbs that take, give back or resize a lease and run no command. */
 import { attemptAsync } from "../../../lib/attempt.ts";
-import { LOCAL_LEASE, onConnection, shareOf } from "../budget-share.ts";
-import { isUnderRun, shareVerb } from "../budget-share-verb.ts";
 import type { BudgetRequest, CommandDependencies } from "../index.types.ts";
+import { LOCAL_LEASE, onConnection, shareOf } from "../share/budget-share.ts";
+import { isUnderRun, shareVerb } from "../share/budget-share-verb.ts";
 import { askOf, namedWait } from "./lease-ask.ts";
 import { refused, usage } from "./replies.ts";
 import { shareWords } from "./share-words.ts";

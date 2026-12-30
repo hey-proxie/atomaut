@@ -5,12 +5,12 @@ import { test } from "node:test";
 import { present } from "../../lib/present.ts";
 import type { ScopeSample } from "../host-pressure/sample.types.ts";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { fullJobs } from "./booking/ledger.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { MadeDesk } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
-import type { BeforeLook, MovedWorld, StartedIdle, Step, Stepping } from "./idle-cores.test.types.ts";
 import type { Ask, Lease } from "./index.types.ts";
-import { fullJobs } from "./ledger.ts";
+import type { BeforeLook, MovedWorld, StartedIdle, Step, Stepping } from "./resizing/idle-cores.test.types.ts";
 
 const LOOK_MS = 5000;
 const MINUTE = 60_000;

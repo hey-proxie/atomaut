@@ -9,11 +9,11 @@ import type { Socket } from "node:net";
 import { attempt, messageOf } from "../../../lib/attempt.ts";
 import type { Desk } from "../desk.ts";
 import type { Message } from "../index.types.ts";
-import { readLines, sendLine } from "../lines.ts";
-import type { HostPidOf } from "../sandbox-pid.types.ts";
 import type { Call, CallHandler, Held, LineHandler, Serving } from "../socket.types.ts";
+import { readLines, sendLine } from "./lines.ts";
 import { OPS } from "./ops.ts";
 import { isPid } from "./request-parts.ts";
+import type { HostPidOf } from "./sandbox-pid.types.ts";
 
 const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, stopped, release, heartbeat, park, resume or suite";
 

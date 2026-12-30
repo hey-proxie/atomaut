@@ -3,7 +3,7 @@ import type { Server, Socket } from "node:net";
 import type { Desk } from "./desk.ts";
 import type { Pending } from "./desk.types.ts";
 import type { Ask, Message } from "./index.types.ts";
-import type { HostPidOf } from "./sandbox-pid.types.ts";
+import type { HostPidOf } from "./socket/sandbox-pid.types.ts";
 import type { Gate } from "./socket/settle-gate.ts";
 
 /** A jobserver's listening socket, and how to close it: its listener, and the close that ends its connections. */

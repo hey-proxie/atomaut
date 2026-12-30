@@ -6,7 +6,7 @@ export const GB = 1024 ** 3;
 /** Stall figures of `some` and `full` percent over the last 10 seconds. */
 export const stall = (some: number = 0, full: number = 0): HostSample["psi"]["cpu"] => ({ some: { avg10: some, avg60: some }, full: { avg10: full, avg60: full } });
 
-/** What a made-up host keeps free (HEY-249, `jobserver/floor.ts`): a test states the memory it has to give as an amount over it. */
+/** What a made-up host keeps free (HEY-249, `jobserver/booking/floor.ts`): a test states the memory it has to give as an amount over it. */
 export const FLOOR = 4 * GB;
 
 /** The memory of the made-up host. */

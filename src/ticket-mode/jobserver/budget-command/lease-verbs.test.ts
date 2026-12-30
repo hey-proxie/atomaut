@@ -5,9 +5,9 @@ import { test } from "node:test";
 
 import { command, GB, silentBoard } from "../budget-command.test.support.ts";
 import { main } from "../budget-command.ts";
-import { NOT_ANSWERING } from "../budget-share.ts";
-import { connectJobserver } from "../client.ts";
 import { until } from "../desk.test.support.ts";
+import { NOT_ANSWERING } from "../share/budget-share.ts";
+import { connectJobserver } from "../socket/client.ts";
 import { BOOKED_PEAKS, HEY436, LOCAL, SHORT, UNDER } from "./budget-hosts.test.support.ts";
 
 test("HEY-143: acquire prints a lease that stays, and release gives it back", async () => {

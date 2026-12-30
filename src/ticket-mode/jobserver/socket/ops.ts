@@ -1,12 +1,12 @@
 // @ts-check
 /** What each op of the socket asks of the desk, and what it answers over its connection. */
-import { idleLeases } from "../idle-cores.ts";
+import { learntLines } from "../booking/learnt-cores.ts";
 import type { HoldAsk, Message, ShareAsk, StoppedAsk, WaitingAsk } from "../index.types.ts";
-import { learntLines } from "../learnt-cores.ts";
-import { sendLine } from "../lines.ts";
-import { lentLines } from "../loans.ts";
-import { parkedIn } from "../parking.ts";
+import { idleLeases } from "../resizing/idle-cores.ts";
+import { lentLines } from "../resizing/loans.ts";
 import type { Call, CallHandler } from "../socket.types.ts";
+import { parkedIn } from "../waiting/parking.ts";
+import { sendLine } from "./lines.ts";
 import { askOf, HOLD_PARTS, isPid, partsOf, SHARE_PARTS, STOPPED_PARTS, textOf } from "./request-parts.ts";
 
 /** Each op, answered over its connection. */

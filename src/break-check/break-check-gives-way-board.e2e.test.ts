@@ -10,10 +10,10 @@ import { present } from "../lib/present.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots-program.ts";
-import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { asked as askedOf, closedAfter, madeUpDesk } from "../ticket-mode/jobserver/desk.test.support.ts";
-import { readLines, sendLine } from "../ticket-mode/jobserver/lines.ts";
 import { jobserverSocket, serveJobserver } from "../ticket-mode/jobserver/socket.ts";
+import { connectJobserver } from "../ticket-mode/jobserver/socket/client.ts";
+import { readLines, sendLine } from "../ticket-mode/jobserver/socket/lines.ts";
 import { leaseOf, slotOf } from "./give-way-board.ts";
 import { assertLines, bareRepository, checked, faultsFile, restoreAfterEach } from "./own-forms.e2e.test.support.ts";
 

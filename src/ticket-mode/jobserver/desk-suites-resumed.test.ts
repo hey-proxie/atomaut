@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { lease } from "../board-figures/budget-figures.test.support.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Waiter } from "./desk.types.ts";
-import type { ResumedAsk } from "./desk-suites.test.types.ts";
-import { markedResumed } from "./desk-suites.ts";
+import type { ResumedAsk } from "./desk/desk-suites.test.types.ts";
+import { markedResumed } from "./desk/desk-suites.ts";
 import type { Lease } from "./index.types.ts";
 
 /** The marked leases for a waiter that asks, as a `suite` or not, to book the lease `id` again, on a ledger of `held`. */

@@ -4,8 +4,8 @@ import { isOpenPullRound } from "../../ticket-mode/board-view/open-pull-rounds.t
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts";
 import { openPulls, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
+import { holderWords } from "../../ticket-mode/jobserver/resizing/elastic.ts";
 import { isSlotFree } from "../../ticket-mode/queue/waits/slot-free-wait.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { countsOf } from "../attention/lanes.ts";

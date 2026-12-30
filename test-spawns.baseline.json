@@ -20,7 +20,7 @@
     "src/ticket-mode/host-pressure/ramp.host.test.ts",
     "src/ticket-mode/instance-health/blocking-ledger.test.ts",
     "src/ticket-mode/instance-health/health-route.test.ts",
-    "src/ticket-mode/jobserver/command-cap.host.test.ts",
+    "src/ticket-mode/jobserver/leased-command/command-cap.host.test.ts",
     "src/ticket-mode/jobserver/memory-replay.host.test.ts",
     "src/ticket-mode/request-threads/request-thread-load.test.ts",
     "src/ticket-mode/run-environment/legacy-temporary.test.ts",

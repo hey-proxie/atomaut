@@ -11,8 +11,8 @@ import { scopeWatch } from "../src/ticket-mode/host-pressure/resource-use/scope-
 import { liveSampleSeams, takeSample } from "../src/ticket-mode/host-pressure/sample.ts";
 import type { Sample, ScopeSample } from "../src/ticket-mode/host-pressure/sample.types.ts";
 import { BYTES_PER_GB, gigabytes, reserveOf } from "../src/ticket-mode/jobserver/budget.ts";
-import { onConnection } from "../src/ticket-mode/jobserver/budget-share.ts";
-import { liveShareSeams } from "../src/ticket-mode/jobserver/share-seams.ts";
+import { onConnection } from "../src/ticket-mode/jobserver/share/budget-share.ts";
+import { liveShareSeams } from "../src/ticket-mode/jobserver/share/share-seams.ts";
 import { hostSettingsOf } from "../src/ticket-mode/worktree-command.ts";
 import type { CpuTimes, Figure, HostUseSeams, Reading, Row, Settings, Watch } from "./host-use.types.ts";
 

@@ -7,9 +7,9 @@ import { hasFeatures } from "../../plugins/has-features.ts";
 import { command, GB } from "./budget-command.test.support.ts";
 import { main } from "./budget-command.ts";
 import { liveDependencies } from "./budget-host.ts";
-import { sliceOf } from "./command-cap.ts";
 import { UNIT_A } from "./desk.test.support.ts";
 import type { CommandDependencies } from "./index.types.ts";
+import { sliceOf } from "./leased-command/command-cap.ts";
 
 const SCOPE = `${UNIT_A}-cmd-771.scope`;
 const NO_PEAK = `LoadState=loaded\nActiveState=failed\nResult=oom-kill\nMemoryPeak=[not set]\nMemoryMax=${4 * GB}\n`;

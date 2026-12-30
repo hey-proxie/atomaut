@@ -2,15 +2,15 @@ import type { ReasonNow } from "../../suite-slots/suite-slot-wait-report.types.t
 import type { UnleasedHolder } from "../../suite-slots/unleased-holders.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
-import type { GivingBack } from "./called-back.types.ts";
-import type { CheckoutReads } from "./command-key.types.ts";
-import type { HeldBack } from "./held-back.types.ts";
-import type { CoresUsed, IdleCores } from "./idle-cores.types.ts";
-import type { Learnt, LearntLine } from "./learnt-cores.types.ts";
-import type { LeaseMemory } from "./lease-memory.types.ts";
-import type { LentLine, LoanSeen } from "./loans.types.ts";
-import type { RecentUse } from "./memory-return.types.ts";
-import type { ParkedWords } from "./parking.types.ts";
+import type { Learnt, LearntLine } from "./booking/learnt-cores.types.ts";
+import type { LeaseMemory } from "./booking/lease-memory.types.ts";
+import type { CheckoutReads } from "./leased-command/command-key.types.ts";
+import type { GivingBack } from "./resizing/called-back.types.ts";
+import type { HeldBack } from "./resizing/held-back.types.ts";
+import type { CoresUsed, IdleCores } from "./resizing/idle-cores.types.ts";
+import type { LentLine, LoanSeen } from "./resizing/loans.types.ts";
+import type { RecentUse } from "./resizing/memory-return.types.ts";
+import type { ParkedWords } from "./waiting/parking.types.ts";
 
 /** What `budget` was asked by its arguments: the flags, the words that are none, and the command after `--`. */
 export type BudgetRequest = Readonly<{ wide?: boolean; suite?: boolean; ownJobs?: boolean; name?: string; jobs?: number; minJobs?: number; memoryBytes?: number; running?: number; wait: boolean; single: boolean; elastic: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;

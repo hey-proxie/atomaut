@@ -12,7 +12,7 @@ import type { MadeCheck, World } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
 import type { Reasoned } from "./desk.types.ts";
 import type { Lease, ShareAsk } from "./index.types.ts";
-import { waitingStarts } from "./waiting-starts.ts";
+import { waitingStarts } from "./waiting/waiting-starts.ts";
 
 const CANDIDATE = { role: "round", keys: ["run:round:atomaut"] };
 

@@ -1,15 +1,15 @@
 // @ts-check
 /** What those who wait are owed of the cores that leases hold: the jobs owed, and what is called back for them (HEY-526, HEY-528). It changes nothing. */
-import { calledBy, NONE_CALLED } from "../called-back.ts";
-import type { CalledBack } from "../called-back.types.ts";
+import { shortReason } from "../booking/floor.ts";
+import { learntWanted } from "../booking/learnt-cores.ts";
+import { loansReturned } from "../booking/ledger.ts";
 import type { Waiter } from "../desk.types.ts";
-import { leastNow, sizedOn } from "../desk-sizing.ts";
-import { shortReason } from "../floor.ts";
-import { claimantsOn } from "../gives-way.ts";
 import type { Lease, Look, Wanted } from "../index.types.ts";
-import { learntWanted } from "../learnt-cores.ts";
-import { loansReturned } from "../ledger.ts";
-import { cutAsk, owedBy } from "../wide.ts";
+import { calledBy, NONE_CALLED } from "../resizing/called-back.ts";
+import type { CalledBack } from "../resizing/called-back.types.ts";
+import { cutAsk, owedBy } from "../resizing/wide.ts";
+import { claimantsOn } from "../waiting/gives-way.ts";
+import { leastNow, sizedOn } from "./desk-sizing.ts";
 import type { OwedParts } from "./owed.types.ts";
 
 export class Owed {

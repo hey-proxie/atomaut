@@ -10,14 +10,14 @@ import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/resource-use/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { shareOf } from "./budget-share.ts";
-import { connectJobserver,JobserverUnreachable } from "./client.ts";
 import { closedAfter, socketStateDirectory, UNIT_A, UNIT_B, until } from "./desk.test.support.ts";
 import type { Ask } from "./index.types.ts";
 import { isProcessLive, Jobserver, serviceOfProcess, unitOfProcess } from "./service.ts";
 import type { Host } from "./service.types.ts";
 import { ENTRY, keysOfQueue, made, QUEUE, seams } from "./service/made-host.test.support.ts";
+import { shareOf } from "./share/budget-share.ts";
 import { jobserverSocket } from "./socket.ts";
+import { connectJobserver,JobserverUnreachable } from "./socket/client.ts";
 
 /** A `/proc` cgroup file that says `path`, for a process. */
 const cgroup = (path: string) => () => `0::${path}\n`;

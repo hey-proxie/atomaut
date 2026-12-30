@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { present } from "../../../lib/present.ts";
 import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
-import { bookedBytes } from "../../jobserver/booking.ts";
+import { bookedBytes } from "../../jobserver/booking/booking.ts";
 import type { ScopeSample } from "../sample.types.ts";
 import { GB, hostSample, scopeSample } from "../samples.test.support.ts";
 import { COMMANDS_KEPT, expectedPeak, expectedPerJob, isUnknownKind, learntKey, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";

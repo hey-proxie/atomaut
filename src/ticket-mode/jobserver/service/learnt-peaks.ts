@@ -6,11 +6,11 @@ import type { LearntLease, Peak, Peaks } from "../../host-pressure/resource-use/
 import { withoutShellPeaks } from "../../host-pressure/resource-use/shell-peaks.ts";
 import type { DroppedKey } from "../../host-pressure/resource-use/shell-peaks.types.ts";
 import { runKeysOf } from "../../host-pressure/run-keys.ts";
-import { keysOfLease } from "../booking.ts";
+import { keysOfLease } from "../booking/booking.ts";
+import { sizedJobs } from "../booking/ledger.ts";
 import { gigabytes } from "../budget.ts";
 import type { Desk } from "../desk.ts";
 import type { Ask, Lease } from "../index.types.ts";
-import { sizedJobs } from "../ledger.ts";
 import type { JobserverOptions, Learner, PeakOptions } from "../service.types.ts";
 import { firstLine } from "./first-line.ts";
 

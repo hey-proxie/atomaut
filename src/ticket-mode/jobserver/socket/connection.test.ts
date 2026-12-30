@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readlinkSync } from "node:fs";
 import { test } from "node:test";
 
-import { connectJobserver,JobserverUnreachable } from "../client.ts";
 import { asked, closedAfter, UNIT_A, until } from "../desk.test.support.ts";
+import { connectJobserver,JobserverUnreachable } from "./client.ts";
 import { leaseOf, raw, served, servedSandboxed } from "./served-desk.test.support.ts";
 
 test("HEY-143: closing a connection gives back its leases, but not a detached one", async () => {

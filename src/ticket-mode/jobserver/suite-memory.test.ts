@@ -4,11 +4,11 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { FLOOR, GB } from "../host-pressure/samples.test.support.ts";
+import { ADDED_WORKER_BYTES } from "./booking/worker-memory.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
 import type { AskedDesk, MadeDesk } from "./desk.test.support.types.ts";
 import type { Lease } from "./index.types.ts";
-import { isHelpedByCores } from "./waiting.ts";
-import { ADDED_WORKER_BYTES } from "./worker-memory.ts";
+import { isHelpedByCores } from "./waiting/waiting.ts";
 
 /** What the desk keeps back of the memory available, past its floor. */
 const RESERVE_GB = 2 * GB;

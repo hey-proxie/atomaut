@@ -3,10 +3,10 @@ import { createServer, type Socket } from "node:net";
 
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import type { Host, Run, Seen, SilentBoard } from "./budget-command.test.support.types.ts";
-import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, socketPath, UNIT_A } from "./desk.test.support.ts";
 import type { CommandDependencies, ShareSeams } from "./index.types.ts";
 import { serveJobserver } from "./socket.ts";
+import { connectJobserver } from "./socket/client.ts";
 
 export const GB = 1024 ** 3;
 

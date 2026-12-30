@@ -2,7 +2,7 @@
 import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { verbatimArguments } from "../ticket-mode/jobserver/command-cap.ts";
+import { verbatimArguments } from "../ticket-mode/jobserver/leased-command/command-cap.ts";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory, treeOfCopy } from "./copies.ts";
 import { gaveWayNotes, tallyOf } from "./give-way.ts";

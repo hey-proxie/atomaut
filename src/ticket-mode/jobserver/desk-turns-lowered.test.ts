@@ -4,9 +4,9 @@ import { test } from "node:test";
 
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { Judging, Waiter } from "./desk.types.ts";
-import { heldBackFor } from "./desk-turns.ts";
+import { heldBackFor } from "./desk/desk-turns.ts";
 import type { Lease } from "./index.types.ts";
-import { SUITE_PASSED_MS } from "./suite-asks.ts";
+import { SUITE_PASSED_MS } from "./waiting/suite-asks.ts";
 
 /** A suite that waits since `since` to book the lease of the process `pid` again, with 8 GB. */
 const suite = (pid: number, since: number): Waiter => ({ ask: { pid, name: "sw", suite: true }, asker: { unit: null, pid }, reply: () => true, since, service: null, patience: { from: since, passedAt: since }, resumes: { id: String(pid), wanted: { jobs: 1, memoryBytes: 8 * GB } } });

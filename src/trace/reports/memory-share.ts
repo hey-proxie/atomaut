@@ -14,9 +14,9 @@ import { stateEntryPath } from "../../host/host-config.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { BYTES_PER_GB, gigabytes } from "../../ticket-mode/jobserver/budget.ts";
 import { JOBS_ENV, RUN_ENV } from "../../ticket-mode/jobserver/budget-arguments.ts";
-import { LOCAL_LEASE, shareOf } from "../../ticket-mode/jobserver/budget-share.ts";
 import type { Share } from "../../ticket-mode/jobserver/index.types.ts";
-import { liveShareSeams } from "../../ticket-mode/jobserver/share-seams.ts";
+import { LOCAL_LEASE, shareOf } from "../../ticket-mode/jobserver/share/budget-share.ts";
+import { liveShareSeams } from "../../ticket-mode/jobserver/share/share-seams.ts";
 import { ticketStateDirectoryOf } from "../../ticket-mode/jobserver/ticket-state-directory.ts";
 import type { Held, History, NeedInput, PeakRecord, PutOff, TraceJob, TraceShareDependencies } from "./memory-share.types.ts";
 

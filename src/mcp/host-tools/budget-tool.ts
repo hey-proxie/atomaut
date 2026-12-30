@@ -5,10 +5,10 @@
  * FOR THE PERSON'S SESSION. The hook refuses every tool of this server to a run, so a worker asks `atomaut budget`, which speaks to the jobserver's socket.
  */
 import type { BudgetView, LeaseRead } from "../../ticket-mode/board-routes/budget-route.types.ts";
+import { useWords } from "../../ticket-mode/jobserver/booking/lease-memory.ts";
 import { gigabytes } from "../../ticket-mode/jobserver/budget.ts";
-import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
-import { useWords } from "../../ticket-mode/jobserver/lease-memory.ts";
-import { waitingLine } from "../../ticket-mode/jobserver/waiting.ts";
+import { holderWords } from "../../ticket-mode/jobserver/resizing/elastic.ts";
+import { waitingLine } from "../../ticket-mode/jobserver/waiting/waiting.ts";
 import { actionTool } from "../action-tools/action-tool.ts";
 import { detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";

@@ -4,11 +4,11 @@ import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { freeMemory, freeTokens } from "./booking/ledger.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 import type { World } from "./desk.test.support.types.ts";
 import type { Desk } from "./desk.ts";
 import type { Lease, ShareAsk } from "./index.types.ts";
-import { freeMemory, freeTokens } from "./ledger.ts";
 
 const BUSY = { state: "busy", why: "load", quiet: 0 } as const;
 const CALM = { state: "calm", why: "nothing is stalling", quiet: 0 } as const;

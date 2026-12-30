@@ -4,7 +4,7 @@ import { span } from "../../suite-slots/suite-slots-program.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { reserveOf } from "../jobserver/budget.ts";
-import { SUITE_LEAST_CORES } from "../jobserver/suite-asks.ts";
+import { SUITE_LEAST_CORES } from "../jobserver/waiting/suite-asks.ts";
 import type { Look, ReadingTime, SlotReading, SlotsReading } from "./figures.types.ts";
 
 const MS_PER_SECOND = 1000;

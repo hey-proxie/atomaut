@@ -10,13 +10,13 @@ import type { ReasonNow } from "../../suite-slots/suite-slot-wait-report.types.t
 import { oneLine, recordWait, SLOT_DIR_MODE, slotDirectory, WAIT_POLL_MS, WAIT_REPORT_MS } from "../../suite-slots/suite-slots-program.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
-import { sliceOf } from "./command-cap.ts";
-import { liveCheckoutReads } from "./command-key.ts";
 import type { CommandDependencies, EndWait, LeaseAnswered } from "./index.types.ts";
-import { runInterruptibly } from "./interrupted-command.ts";
-import type { Output } from "./interrupted-command.types.ts";
-import { UNWATCHED } from "./output-loss.ts";
-import { liveShareSeams } from "./share-seams.ts";
+import { sliceOf } from "./leased-command/command-cap.ts";
+import { liveCheckoutReads } from "./leased-command/command-key.ts";
+import { runInterruptibly } from "./leased-command/interrupted-command.ts";
+import type { Output } from "./leased-command/interrupted-command.types.ts";
+import { UNWATCHED } from "./leased-command/output-loss.ts";
+import { liveShareSeams } from "./share/share-seams.ts";
 
 const PROBE_MS = 10_000;
 

@@ -11,11 +11,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { liveSampleSeams, takeSample } from "../ticket-mode/host-pressure/sample.ts";
 import { pressureState } from "../ticket-mode/host-pressure/state.ts";
+import { floorOf, shortReason } from "../ticket-mode/jobserver/booking/floor.ts";
 import { BYTES_PER_GB, gigabytes, reserveOf } from "../ticket-mode/jobserver/budget.ts";
-import { floorOf, shortReason } from "../ticket-mode/jobserver/floor.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
-import { suiteLeast } from "../ticket-mode/jobserver/suite-asks.ts";
 import { ticketStateDirectoryOf } from "../ticket-mode/jobserver/ticket-state-directory.ts";
+import { suiteLeast } from "../ticket-mode/jobserver/waiting/suite-asks.ts";
 import type { LocalFacts } from "./local-admission.types.ts";
 import type { Asking, HostLook } from "./parked-lease.types.ts";
 import { holdersIn, isThere,waitersIn } from "./suite-slot-record.ts";
