@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { present } from "../../lib/present.ts";
-import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
-import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, type Entry, find, type Queue, replace } from "./queue-entries-and-outcomes.ts";
+import { present } from "../../../lib/present.ts";
+import { finishedWith, ticketOf } from "../../pull-reading/kept-pulls-fixture.ts";
+import { emptyQueue } from "../../queue-store/queue.ts";
+import { enqueue, type Entry, find, type Queue, replace } from "../queue-entries-and-outcomes.ts";
+import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS } from "../queue-transitions.ts";
 import { bodyAnswersBlock, canRereview, canRereviewDecision, countRereview, rereviewAtCap } from "./queue-rereview.ts";
-import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
 
 const KEY = "A11-253";
 const URL = "https://github.com/a11ign/a11ign.github.io/pull/3";

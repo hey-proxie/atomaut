@@ -3,15 +3,15 @@
  * The three types sit apart from the queue so each of those modules stays within the public API a module may have.
  */
 
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import { moveKey } from "../board-view/moved-paths.ts";
-import type { ReplanMove } from "../board-view/moved-paths.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { find, replace } from "./queue-entries-and-outcomes.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import { moveKey } from "../../board-view/moved-paths.ts";
+import type { ReplanMove } from "../../board-view/moved-paths.types.ts";
+import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
+import type { Entry, Queue } from "../queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue-entries-and-outcomes.ts";
+import { logEvent } from "../run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import type { DeclaredPull, LearnedPull, PlannedAgainst, Replan, TicketChange, TicketChangeRead } from "./queue-ticket-text.types.ts";
-import { logEvent } from "./run-log.ts";
 
 /**
  * Record what each queued run's attached plan says of the text it was planned against, for each run whose plan was read: its stamp, or `null` for a plan with none, which is never read as

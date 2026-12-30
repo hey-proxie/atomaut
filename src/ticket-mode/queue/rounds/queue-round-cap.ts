@@ -1,6 +1,6 @@
 // @ts-check
 /** The cap on the board's own rounds. Pure: it does no I/O. */
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** The most review rounds the board starts on its own, on new feedback, between two of a person's approvals. */
 export const MAX_FEEDBACK_ROUNDS = 3;

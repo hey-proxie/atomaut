@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { recordBlockAsked } from "../../queue/queue-pull-heads.ts";
+import { recordBlockAsked } from "../../queue/review/queue-pull-heads.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";

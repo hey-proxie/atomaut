@@ -2,8 +2,8 @@
 /**
  * What the board has read of the repository a run's project names: the repository, that it names none, or nothing yet. PURE.
  */
-import { withoutKeys } from "../../lib/values/without-keys.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /**
  * The fields a run holds once its project was read.

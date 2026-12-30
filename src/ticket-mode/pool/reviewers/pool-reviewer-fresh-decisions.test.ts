@@ -14,7 +14,7 @@ import { boardLogOf } from "../../board-log/board-log-capture.ts";
 import { decisionRoute } from "../../decisions/decision-route.ts";
 import { decisionLanded } from "../../pool-ticket-text/pool-decisions-change.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
-import { ticketTextRead } from "../../queue/queue-held-text.ts";
+import { ticketTextRead } from "../../queue/ticket-reads/queue-held-text.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { herdrName } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";

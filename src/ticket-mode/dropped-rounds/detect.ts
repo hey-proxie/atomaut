@@ -4,7 +4,7 @@
  * On 2026-12-22 #2603 merged while the round a decision had queued for it waited. The round was dropped, the ticket completed, and nothing said the decision was never met. Derived from the log's `round-dropped` and `merged` events, so a
  * restart loses nothing. A round for red checks, a conflict or the board's own planner stays silent: a merge settles it. So does a Decisions round the reviewer's approval settled (HEY-325).
  *
- * The second source (HEY-348) is a held decision, a change of the Decisions no round could start for, that a merge passed or a dismissal left with no run: from the log's `decision-held`, `merged` and `dismissed` events (`../queue/held-decisions.ts`).
+ * The second source (HEY-348) is a held decision, a change of the Decisions no round could start for, that a merge passed or a dismissal left with no run: from the log's `decision-held`, `merged` and `dismissed` events (`../queue/rounds/held-decisions.ts`).
  *
  * @module
  */
@@ -12,9 +12,9 @@ import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { heldDecisionsOf } from "../queue/held-decisions.ts";
-import type { HeldDecision } from "../queue/held-decisions.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { heldDecisionsOf } from "../queue/rounds/held-decisions.ts";
+import type { HeldDecision } from "../queue/rounds/held-decisions.types.ts";
 import type { RoundCause, RunEvent } from "../queue/run-log.types.ts";
 import type { Asked, Dropped, HeldBoard, Round, SignalItem, WhereOf } from "./detect.types.ts";
 

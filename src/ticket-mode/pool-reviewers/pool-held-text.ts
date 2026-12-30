@@ -2,7 +2,7 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { ticketTextRead } from "../queue/queue-held-text.ts";
+import { ticketTextRead } from "../queue/ticket-reads/queue-held-text.ts";
 import type { TrackerText } from "./pool-held-text.types.ts";
 
 

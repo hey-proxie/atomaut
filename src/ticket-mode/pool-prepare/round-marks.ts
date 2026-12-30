@@ -5,8 +5,8 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { isCapPlanner } from "../queue/queue-cap.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { isCapPlanner } from "../queue/rounds/queue-cap.ts";
 import { CAP_PLANNER_FILE } from "../round-limits/cap-files.ts";
 import { CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { bodyHash } from "../round-limits/standoff-body-hash.ts";

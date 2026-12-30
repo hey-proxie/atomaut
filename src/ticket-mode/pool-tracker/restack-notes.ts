@@ -7,9 +7,9 @@ import { applyRestackOutcome, settleWithoutRestack } from "../pool-base-merge/po
 import type { MemberRestack } from "../pool-base-merge/pool-restack-close.types.ts";
 import { restackMembers } from "../pool-base-merge/pool-restack-members.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
-import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
-import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { isConflictRoundLeft } from "../queue/rounds/queue-conflict-rounds.ts";
+import type { ConflictAt, ConflictOn } from "../queue/rounds/queue-conflict-rounds.types.ts";
 import { isMergeable } from "../stacked-pulls/stack-rebase.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound, RestackBelow } from "../stacked-pulls/stack-restack.types.ts";

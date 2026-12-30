@@ -1,7 +1,7 @@
 // @ts-check
-import { isReviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
-import type { ReviewerNoteAt } from "./index.types.ts";
-import { type Queue } from "./queue-entries-and-outcomes.ts";
+import { isReviewerDialogNote } from "../../board-view/reviewer-dialog-note.ts";
+import type { ReviewerNoteAt } from "../index.types.ts";
+import { type Queue } from "../queue-entries-and-outcomes.ts";
 import { recordHandedBackNote } from "./queue-pull-heads.ts";
 
 /**

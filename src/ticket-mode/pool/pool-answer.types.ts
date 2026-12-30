@@ -1,6 +1,6 @@
 import type { Ticket } from "../../plugins/contracts/tracker-records.types.ts";
-import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { AutoAnswer } from "../queue/ticket-reads/auto-answer-record.types.ts";
 
 /** What the route is given: the answer, and the name the entry is headed with when the person gives one. */
 export type Answer = Readonly<{ answer: string; who?: string }>;

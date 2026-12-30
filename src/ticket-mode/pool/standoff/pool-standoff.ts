@@ -5,8 +5,8 @@ import { basename, join } from "node:path";
 
 import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { decisionUnrecorded, plannerDecided, workerRoundEnded } from "../../queue/queue-standoff.ts";
-import type { Decided, PlannerDecision } from "../../queue/queue-standoff.types.ts";
+import { decisionUnrecorded, plannerDecided, workerRoundEnded } from "../../queue/review/queue-standoff.ts";
+import type { Decided, PlannerDecision } from "../../queue/review/queue-standoff.types.ts";
 import type { ReviewerPort } from "../../reviewer-port/reviewer-port.ts";
 import { parseStandoffDecision } from "../../round-limits/standoff-decision.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";

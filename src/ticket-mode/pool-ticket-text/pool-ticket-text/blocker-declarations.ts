@@ -11,7 +11,7 @@ import { log, messageOf, update } from "../../pool/pool-state.ts";
 import type { PassReader } from "../../pool-tracker/merged-description.types.ts";
 import { declaredByBlockerPull } from "../../queue/merge/queue-declarations.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordBlockerDeclared } from "../../queue/queue-ticket-text.ts";
+import { recordBlockerDeclared } from "../../queue/ticket-reads/queue-ticket-text.ts";
 import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 import type { DeclarationRequest, UndeclaredPull } from "./blocker-declarations.types.ts";
 

@@ -9,7 +9,7 @@ import type { Verdict } from "../../../../review/review-verdict.types.ts";
 import { isSamePull } from "../../../board-view/pull-url.ts";
 import { pullsOf } from "../../../board-view/view-types-and-filters.ts";
 import type { Entry } from "../../../queue/queue-entries-and-outcomes.ts";
-import { recordRereview } from "../../../queue/queue-standoff.ts";
+import { recordRereview } from "../../../queue/review/queue-standoff.ts";
 import { hasLogEvent } from "../../../queue/run-log.ts";
 import { isSamePullMoved } from "../../../repo-moves/moves.ts";
 import { isRereviewComment, rereviewComment } from "../../../round-limits/standoff-words.ts";

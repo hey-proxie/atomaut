@@ -5,8 +5,8 @@ import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../bri
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { readLine } from "../brief-text/brief-ticket-text.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
-import { MAX_CAP_PLANS } from "../queue/queue-cap.ts";
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
+import { MAX_CAP_PLANS } from "../queue/rounds/queue-cap.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";

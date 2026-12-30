@@ -10,8 +10,8 @@ import type { PoolContext } from "../../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../../pool/pool-state.ts";
 import type { PassReader } from "../../pool-tracker/merged-description.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { recordFindingsUnread, recordLearned } from "../../queue/queue-ticket-text.ts";
-import type { Learned } from "../../queue/queue-ticket-text.types.ts";
+import { recordFindingsUnread, recordLearned } from "../../queue/ticket-reads/queue-ticket-text.ts";
+import type { Learned } from "../../queue/ticket-reads/queue-ticket-text.types.ts";
 import { saveFindings } from "../findings-file.ts";
 import type { FindingRequest, FoundFinding, MergedBlockerPull } from "./blocker-findings.types.ts";
 

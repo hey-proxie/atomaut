@@ -13,13 +13,13 @@ import { boardStopReason, ESCALATION_ITEMS, OFF_LIST_PREFIX } from "../decisions
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
-import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import { enqueue, type Entry, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { countedFindings, MAX_ROUNDS_PER_FINDING } from "../queue/queue-finding-rounds.ts";
-import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
-import { rereviewAtCap } from "../queue/queue-rereview.ts";
-import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { checkRound, feedbackRound, finish, markRunning, markStarting, MAX_FEEDBACK_ROUNDS, observe } from "../queue/queue-transitions.ts";
+import { recordDecisionVerdict } from "../queue/review/queue-decision-verdict.ts";
+import { recordStaleBlock } from "../queue/review/queue-pull-heads.ts";
+import { rereviewAtCap } from "../queue/review/queue-rereview.ts";
+import { recordReviewerRefusal } from "../queue/review/queue-reviewer-refusal.ts";
+import { countedFindings, MAX_ROUNDS_PER_FINDING } from "../queue/rounds/queue-finding-rounds.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 

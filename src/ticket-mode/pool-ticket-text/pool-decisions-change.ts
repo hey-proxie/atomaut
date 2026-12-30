@@ -10,10 +10,10 @@ import { isAskingForWork, isLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
-import { clearDecisionsPending, decisionsRound, doesAwaitDecisionsPlace, holdSessionDecision, isPlannersRound } from "../queue/queue-decisions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketTextRead } from "../queue/queue-held-text.ts";
+import { clearDecisionsPending, decisionsRound, doesAwaitDecisionsPlace, holdSessionDecision, isPlannersRound } from "../queue/rounds/queue-decisions.ts";
+import { ticketTextRead } from "../queue/ticket-reads/queue-held-text.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { DecisionsMarkSource } from "./pool-decisions-change.types.ts";
 

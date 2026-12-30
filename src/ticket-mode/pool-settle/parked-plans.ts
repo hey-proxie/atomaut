@@ -14,8 +14,8 @@ import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { hasSendBacksLeft } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { type Entry, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
-import { movedRecordsOf } from "../queue/queue-ticket-text.ts";
 import { unpark } from "../queue/queue-transitions.ts";
+import { movedRecordsOf } from "../queue/ticket-reads/queue-ticket-text.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import type { RefusedOnRelease } from "./parked-plans.types.ts";

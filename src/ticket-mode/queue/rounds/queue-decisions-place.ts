@@ -3,7 +3,7 @@
  * module: where a Decisions round waits in the queue (HEY-135) -- ahead of every queued run that is not one, since a queued round whose pull requests merge is dropped (`queue-round-pulls.ts`). A round behind the runs queued before the change waited for a
  * slot until the merge (A11-254). PURE.
  */
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** Whether `entry` is a Decisions round that has not started. PURE. */
 const isWaitingDecisionsRound = (entry: Entry): boolean => entry.phase === "queued" && entry.decisions === true;

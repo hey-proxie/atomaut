@@ -1,5 +1,5 @@
-import type { Verdict } from "../../review/review-verdict.types.ts";
-import type { Entry } from "./queue-entries-and-outcomes.ts";
+import type { Verdict } from "../../../review/review-verdict.types.ts";
+import type { Entry } from "../queue-entries-and-outcomes.ts";
 
 /** What a re-review that the verdict door refused came to: the pull request and head, the reviewer's block the worker answered (null when its text was not read), the verdict the re-reviewer wrote, its file as it wrote it, and the worker's replies on the pull request (null when none was read). */
 export type RereviewResult = Readonly<{ url: string; head: string; blockAt?: string; review: string | null; verdict: Verdict; reasons: string; reply: string | null; decisions: string | null }>;

@@ -10,7 +10,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { APP_LOGIN, reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketTextRead } from "../queue/queue-held-text.ts";
+import { ticketTextRead } from "../queue/ticket-reads/queue-held-text.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { realOriginRun, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port/clone-repositories.ts";
 import type { BlockedBoardOptions, Said } from "./pull-review-route-fixture.types.ts";
