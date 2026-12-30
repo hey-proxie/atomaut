@@ -2,7 +2,7 @@
 import { test } from "node:test";
 
 import { NEEDS_JQ } from "../door-stale-head/stale-head-cases-fixture.ts";
-import { assertMutantsBreakTheirCases, READING_MUTANTS } from "../door-stale-head/stale-head-cases-fixture/mutants.ts";
+import { assertMutantsBreakTheirCases, READING_MUTANTS } from "../door-stale-head/stale-head-cases-fixture/mutants-fixture.ts";
 
 test("each mutant breaks exactly the cases that guard its place, and the cases pass on the real door", { skip: NEEDS_JQ }, () => {
   assertMutantsBreakTheirCases(READING_MUTANTS);

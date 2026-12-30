@@ -2,8 +2,6 @@
  * Tests for the warnings a filing prints for a corpus-reading Acceptance, a quoted test count, and a command that is not a real command.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
-import { testInProject } from "./row-file-fixture/scratch-project.ts";
-
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
@@ -13,6 +11,7 @@ import { appendFiledBy } from "../../row-file/issue-body-and-region-checks/filin
 import { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning } from "../../row-file/issue-body-and-region-checks/filing-warnings.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks/filing-a-row.ts";
 import { afterRun, capturingWrites, happyDependencies, RELEASE } from "./row-file-fixture.ts";
+import { testInProject } from "./row-file-fixture/scratch-project-fixture.ts";
 
 afterEach(() => forgetActivation());
 

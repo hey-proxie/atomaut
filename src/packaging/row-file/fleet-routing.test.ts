@@ -3,7 +3,6 @@
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import "./declared-project.test.support.ts";
-import { testInProject } from "./row-file-fixture/scratch-project.ts";
 
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
@@ -17,6 +16,7 @@ import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks
 import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks/filing-refusals.ts";
 import { startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { COMPLETE_BODY, fileCapturingStderr } from "./row-file-fixture.ts";
+import { testInProject } from "./row-file-fixture/scratch-project-fixture.ts";
 
 afterEach(() => forgetActivation());
 

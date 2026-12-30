@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { DoorCase, DoorCopy, DoorRun, DoorScenario, Review, ReviewPlacement } from "../door/door-refuses-stale-head.types.ts";
-import { runDoor } from "./stale-head-cases-fixture/door-run.ts";
+import { runDoor } from "./stale-head-cases-fixture/door-run-fixture.ts";
 import { MOVED_ON, REVIEWED, REVIEWED_PLUS_MAIN } from "./stale-head-fixture.ts";
 
 export const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");

@@ -14,8 +14,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { CASES, CASES_WITHOUT_JQ, DOOR, EXIT_HEAD_MOVED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED, mendedOpener, MISTYPED, mistyped, mistypedFile, NEEDS_JQ, openerNaming, posted, reviewAt } from "../door-stale-head/stale-head-cases-fixture.ts";
-import { runDoor } from "../door-stale-head/stale-head-cases-fixture/door-run.ts";
-import { assertMutantsBreakTheirCases, UNREADABLE_MUTANTS } from "../door-stale-head/stale-head-cases-fixture/mutants.ts";
+import { runDoor } from "../door-stale-head/stale-head-cases-fixture/door-run-fixture.ts";
+import { assertMutantsBreakTheirCases, UNREADABLE_MUTANTS } from "../door-stale-head/stale-head-cases-fixture/mutants-fixture.ts";
 import { MOVED_ON, REVIEWED } from "../door-stale-head/stale-head-fixture.ts";
 import type { DoorRun } from "./door-refuses-stale-head.types.ts";
 
