@@ -3,7 +3,7 @@
  * private key block is one thing in all of them, from its BEGIN line to its END line, or to the end of the text when it has no END. PURE.
  * @module
  */
-import { secretPatterns } from "./journal.ts";
+import { isSecretMatch, secretPatterns } from "./journal.ts";
 import type { Compiled, Held, SecretFree, SecretSpan, SecretWords } from "./secret-text.types.ts";
 
 /** The pattern whose group `edge` says where a private key block starts and ends. */
@@ -12,7 +12,7 @@ const BLOCK = "private-key";
 const held: Held = {};
 
 /** Whether `line`, judged alone, holds a secret. */
-export const hasSecret = (line: string): boolean => list().patterns.some(({ regex }) => regex.test(line));
+export const hasSecret = (line: string): boolean => list().patterns.some(({ regex }) => isSecretMatch(regex, line));
 
 /** The list, read on the first call and not at import: a module that only may hide a secret, such as the ledger, must load where no file of the list is read. */
 function list(): Compiled {
@@ -36,10 +36,11 @@ export function withoutSecretLines(text: string): SecretFree {
   return { text: kept.join("\n"), left: lines.length - kept.length };
 }
 
-/** For each of `lines`, whether it holds a secret or is part of a private key block. */
+/** For each of `lines`, whether it holds a secret or is part of a private key block. No pattern matches an empty line, and none is run on one: a text of nothing but line ends would run every pattern on each. */
 export function secretLines(lines: readonly string[]): boolean[] {
   let isInKey = false;
   return lines.map((line) => {
+    if (line === "") return isInKey;
     const isHidden = isInKey || hasSecret(line);
     const edge = line.matchAll(list().edges).toArray().at(-1)?.groups?.edge;
     if (edge !== undefined) isInKey = edge === "BEGIN";
@@ -71,8 +72,17 @@ export function firstSecretStart(text: string): number | null {
 
 /** Every secret of `text`: each match of each pattern, and each private key block. */
 function spansOf(text: string): SecretSpan[] {
-  const shapes = list().shapes.flatMap(({ name, regex }) => text.matchAll(new RegExp(regex.source, `${regex.flags}g`)).map((match) => spanOf(name, match)).toArray());
+  const shapes = list().shapes.flatMap(({ name, regex }) => matchesOf(name, regex, text));
   return [...blocksOf(text), ...shapes];
+}
+
+/** The span of each match of `regex`, the pattern `pattern`, in `text`. A text it cannot be run on is one secret from end to end, as {@link isSecretMatch} has it. */
+function matchesOf(pattern: string, regex: RegExp, text: string): SecretSpan[] {
+  try {
+    return text.matchAll(new RegExp(regex.source, `${regex.flags}g`)).map((match) => spanOf(pattern, match)).toArray();
+  } catch {
+    return [{ pattern, start: 0, end: text.length, kept: "" }];
+  }
 }
 
 /** The span of one `match` of the pattern `pattern`, without the blank space around it, and without the group `tail` that ends it. */

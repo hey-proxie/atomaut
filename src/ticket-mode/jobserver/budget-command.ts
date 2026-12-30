@@ -34,9 +34,11 @@ import { holderWords, smallWords } from "./elastic.ts";
 import { heldBackWords } from "./held-back.ts";
 import { idleCoresWords } from "./idle-cores.ts";
 import type { Ask, BudgetRequest, CommandDependencies, LeaseAsk, NextAllowed, Share, ShareTold, StoppedAsk } from "./index.types.ts";
+import type { StopRest } from "./interrupted-command.types.ts";
 import { bookedCoresWords, learntLineWords } from "./learnt-cores.ts";
 import { bookedLine } from "./lease-memory.ts";
 import { oneProcessCommand, pastWrappers } from "./one-process.ts";
+import { watchOutput } from "./output-loss.ts";
 import { parkedWords } from "./parking.ts";
 import { waitingLine } from "./waiting.ts";
 import { isBreakCheck, isYielding, YIELDING_PROPERTIES } from "./yielding.ts";
@@ -71,7 +73,8 @@ const TERMINATED_EXIT = 143;
 /** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
 export async function runFromShell(argv: readonly string[]): Promise<void> {
   refuseUnknownFlags(FLAGS, { entry: new URL("../../commands/ticket-mode/jobserver/budget-cli.ts", import.meta.url).href, command: "atomaut budget", argv: [...ownArguments(argv)] });
-  process.exitCode = await main(argv);
+  const isRunning = ownArguments(argv).find((each) => !each.startsWith("-")) === "run";
+  process.exitCode = await main(argv, liveDependencies(process.env, isRunning ? watchOutput() : undefined));
 }
 
 /** The command on `argv` over `dependencies`; answers its exit code. */
@@ -376,10 +379,15 @@ async function runHeld(dependencies: CommandDependencies, share: Share, shared: 
   const cap = scope?.isCapped === true ? capArguments(share.isLimitBooked === true ? share.memoryBytes : capOf(share.memoryBytes)) : [];
   const argv = scope === null ? command : scoped(scope, [...cap, ...quotaArguments(ask, share.workers ?? share.jobs), ...weightArguments(shared)], command);
   const oomBefore = sliceOomCount(dependencies);
-  const ended = await dependencies.run(argv, environment);
+  const ended = await dependencies.run(argv, environment, stopOf(dependencies, scope));
   const code = (await isTerminatedForMemory(dependencies, scope, ended)) ? KILLED_EXIT : ended;
   if (code === KILLED_EXIT) dependencies.err(await killedWords(dependencies, share, { ...shared, oomBefore, isTerminated: code !== ended }));
   return code;
+}
+
+/** What kills, over `dependencies`, what an interrupt left in `scope`: one that is gone, or a manager that refuses, leaves nothing more to do. */
+function stopOf(dependencies: CommandDependencies, scope: Scope | null): StopRest | undefined {
+  return scope === null ? undefined : () => attemptAsync(() => dependencies.systemctl(["kill", "--signal=SIGKILL", scope.name]));
 }
 
 /** Whether the command that `ended` in `scope` was ended by the SIGTERM of a stop for memory, read over `dependencies`. */

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { jobserverSocket } from "../ticket-mode/jobserver/socket.ts";
 import type { HostChanges } from "./leased-start.test.types.ts";
-import { leaseSuiteRun, STARTED_ENV, startLeased } from "./leased-start.ts";
+import { grantedOf, leaseSuiteRun, STARTED_ENV, startLeased } from "./leased-start.ts";
 import type { LeasedStart } from "./leased-start.types.ts";
 
 const COMMAND = ["node", "check.ts"];
@@ -94,6 +94,18 @@ test("a budget that gives no share leaves the run to go on without a lease, in o
   const run = host({ granted: { kind: "refused" } });
   assert.equal(await startLeased(run.request), null);
   assert.deepEqual(run.said, ["suite-slots: the budget gave this run no lease, so it goes on without one\n"]);
+});
+
+test("a run that needs a lease says why and answers its own status when the budget gives none", async () => {
+  const run = host({ granted: { kind: "refused" }, refusal: { said: "needs a lease\n", code: 3 } });
+  assert.equal(await startLeased(run.request), 3);
+  assert.deepEqual(run.said, ["needs a lease\n"]);
+});
+
+test("a budget run that answers a signal's status before it started the command was stopped, and no run goes on without a lease; another status is a refusal", () => {
+  const seen = { isStopped: false, isBusy: false, isGranted: false };
+  for (const code of [129, 130, 137, 143]) assert.deepEqual(grantedOf({ ...seen, code }), { kind: "ran", code });
+  for (const code of [1, 2, 127, 128]) assert.deepEqual(grantedOf({ ...seen, code }), { kind: "refused" });
 });
 
 test("the run that was started under the budget says it started, once, and no process after it", async () => {
