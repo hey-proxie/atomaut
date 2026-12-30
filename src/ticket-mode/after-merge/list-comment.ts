@@ -14,8 +14,9 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type ChecksFile } from "./checks.ts";
 import { namedOwner, runnerPhrase } from "./checks/runners.ts";
 import { recordsOfListed } from "./checks/seeding.ts";
-import { canComment, seedListedChecks } from "./sweep.ts";
+import { seedListedChecks } from "./sweep.ts";
 import type { CommentingContext } from "./sweep.types.ts";
+import { canComment } from "./sweep/close-posts.ts";
 
 /**
  * List the After-merge checks of each run of `context` that is due them ({@link afterMergeDue}: merged, or with nothing but them left, A11-173, HEY-385): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
