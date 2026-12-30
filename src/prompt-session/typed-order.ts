@@ -1,5 +1,5 @@
 /** An order typed into its seat, idle or working, and what is recorded of it. */
-import { ORG_SESSION } from "../agents/herdr-agents.ts";
+import { ORG_SESSION } from "../herdr-agents/org-session.ts";
 import { attempt } from "../lib/attempt.ts";
 import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";

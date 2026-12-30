@@ -33,12 +33,17 @@ const liveGh: Gh = (commandArguments) => rows().runnerWith({ timeoutMs: 20_000, 
  * @param environment the variables the hook was started with
  */
 async function sessionOf(argv: string[], environment: NodeJS.ProcessEnv): Promise<string | null> {
-  let session = sessionFlag(argv);
-  if (session === null) {
-    const { resolveSender, defaultRun } = await import("../sessions/prompt-session-program.ts");
-    session = resolveSender(defaultRun, environment.HERDR_WORKSPACE_ID);
-  }
-  return session;
+  return sessionFlag(argv) ?? await workspaceSession(environment);
+}
+
+/**
+ * The sender of the herdr workspace the hook was started in.
+ * @param environment the variables the hook was started with
+ */
+async function workspaceSession(environment: NodeJS.ProcessEnv): Promise<string | null> {
+  const { defaultRun } = await import("../sessions/prompt-session-program.ts");
+  const { resolveSender } = await import("../prompt-session/sender-identity.ts");
+  return resolveSender(defaultRun, environment.HERDR_WORKSPACE_ID);
 }
 
 /** Imported in this order, which is the order the modules load in. */

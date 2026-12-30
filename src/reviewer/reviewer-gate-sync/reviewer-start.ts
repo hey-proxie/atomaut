@@ -1,5 +1,7 @@
 /** Starting a reviewer instance: its pane in its checkout, and the codex in it. */
-import { closedNote, herdrRun, openPane } from "../../agents/herdr-agents.ts";
+import { herdrRun } from "../../agents/herdr-agents.ts";
+import { closedNote } from "../../herdr-agents/close-workspace.ts";
+import { openPane } from "../../herdr-agents/open-pane.ts";
 import { OUTSIDE } from "../../review/review-trust.ts";
 import { paneEnvironment, reviewerToStart, startInvocation, startRefusal } from "../../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { mintedRefusal } from "../../ticket-mode/reviewer-gate/reviewer-start-steps.ts";

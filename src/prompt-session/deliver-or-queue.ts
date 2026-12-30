@@ -1,9 +1,9 @@
 /** Whether an order is typed now or queued, and the class of each order that went. */
 import { dirname } from "node:path";
 
-import { ORG_SESSION } from "../agents/herdr-agents.ts";
 import type { SessionOption } from "../agents/herdr-agents.types.ts";
-import { isLeadSeat } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { ORG_SESSION } from "../herdr-agents/org-session.ts";
+import { isLeadSeat } from "../ticket-mode/seat-prompt/handoff-queue/lead-seats.ts";
 import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 import { allowanceRefusal, pausedNow, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";

@@ -6,15 +6,17 @@
  */
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-/** The reviewer's own model and effort (`cause-declaration.ts`, `draft-awaiting-verdict`): the eval measures the reviewer, not another model. */
+import { TOOL_ROOT } from "../../install/paths.ts";
+import { toolEntryOf } from "../../install/tool-copy/tool-versions.ts";
+
+/** The reviewer's own model and effort (`cause-declaration/pull-request-causes.ts`, `draft-awaiting-verdict`): the eval measures the reviewer, not another model. */
 export const REVIEWER_MODEL = "gpt-5.6-luna";
 
 export const REVIEWER_EFFORT = "medium";
 
-/** The skill AS THE REPOSITORY SHIPS IT, which the eval puts in the reviewed tree's `.agents/skills/` (Codex reads a project's skills there, probed 2026-10-13), so the proof is of the file in this checkout and never of whichever copy `host:install` last wrote. */
-export const SKILL_SOURCE = fileURLToPath(new URL("../../skills/row-review/", import.meta.url));
+/** Through `current` on an installed tool, since a review outlives the version folder its command started in (HEY-597). The skill AS THE REPOSITORY SHIPS IT, which the eval puts in the reviewed tree's `.agents/skills/` (Codex reads a project's skills there, probed 2026-10-13), so the proof is of the file in this checkout and never of whichever copy `host:install` last wrote. */
+export const SKILL_SOURCE = `${join(toolEntryOf(TOOL_ROOT), "src", "skills", "row-review")}/`;
 
 const SKILL_FILES = ["SKILL.md", "LICENSE"];
 
