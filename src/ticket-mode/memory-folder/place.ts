@@ -3,7 +3,7 @@
  * A host with no `/dev/shm`, or one that is not a writable tmpfs, has no place, and everything is as it was.
  */
 import { createHash } from "node:crypto";
-import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { homedir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -11,15 +11,16 @@ import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
 import { privateBase } from "../../test-host/private-temporary.ts";
-import type { InstalledFile, MemoryFolderPlace, MemoryPlaceGiven, MemoryPlaceSeams } from "./place.types.ts";
+import type { MemoryFolderPlace, MemoryPlaceGiven, MemoryPlaceSeams } from "./place.types.ts";
 
 const SHARED_MEMORY = "/dev/shm";
 
 /** `statfs`'s type of a tmpfs. */
 const TMPFS = 0x01_02_19_94;
 
-/** The preload's files, the one Node is told to load first. Each is installed at the same path, as `.cjs`. */
-const PRELOAD_FILES = ["preload.ts", "preload/folder-plan.ts", "preload/links.ts"];
+/** The file Node is told to load, and the files it requires. Each is installed at the same path, as `.cjs`. */
+const PRELOAD = "preload.ts";
+const REQUIRED_BY_PRELOAD = ["preload/folder-plan.ts", "preload/links.ts"];
 
 const PRELOAD_SOURCES = fileURLToPath(new URL(".", import.meta.url));
 
@@ -93,32 +94,32 @@ export function ensureMemoryBase(base: string, uid: number = process.getuid?.() 
 }
 
 /**
- * The preload, copied under the state directory as JavaScript, its types stripped, in a folder named by its content. The folder is written beside its name and renamed, so no process finds a part of it, and an older one is never
- * removed: a live run may name it, and a missing `--require` file stops every `node` command of that run. Answers the file to require.
+ * The preload, copied under the state directory as JavaScript, its types stripped, in a folder named by its content. The file Node loads is written last, so where it is, those it requires are too. An older one is never removed: a live
+ * run may name it, and a missing `--require` file stops every `node` command of that run. Answers the file to require.
  * @param stateDirectory the board's state directory
  * @param sources the folder the preload's source files are in
  */
 export function installPreload(stateDirectory: string, sources: string = PRELOAD_SOURCES): string {
-  const files = PRELOAD_FILES.map((file) => ({ name: file.replace(/\.ts$/, ".cjs"), text: stripTypeScriptTypes(readFileSync(join(sources, file), "utf8")) }));
+  const files = [...REQUIRED_BY_PRELOAD, PRELOAD].map((file) => ({ name: installedName(file), text: stripTypeScriptTypes(readFileSync(join(sources, file), "utf8")) }));
   const hash = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16);
   const folder = join(stateDirectory, "preloads", `memory-folder-${hash}`);
-  if (!existsSync(folder)) writeWhole(folder, files);
-  return join(folder, files[0].name);
+  const preload = join(folder, installedName(PRELOAD));
+  if (existsSync(preload)) return preload;
+  for (const { name, text } of files) writeWhole(join(folder, name), text);
+  return preload;
 }
 
+/** The name the source `file` is installed by. PURE. */
+const installedName = (file: string): string => file.replace(/\.ts$/, ".cjs");
+
 /**
- * Writes `files` in `folder`, which is there with all of them or not at all. Another process that made the same folder first is no failure: its files are the same.
- * @param folder the folder to make
- * @param files the names and texts of its files
+ * Writes `text` beside `path` and renames it, so no process reads half of it. Another process that writes the same file at the same time writes the same text.
+ * @param path the file
+ * @param text what it holds
  */
-function writeWhole(folder: string, files: readonly InstalledFile[]): void {
-  const scratch = `${folder}.${process.pid}`;
-  for (const { name, text } of files) {
-    mkdirSync(dirname(join(scratch, name)), { recursive: true });
-    writeFileSync(join(scratch, name), text);
-  }
-  const renamed = attempt(() => renameSync(scratch, folder));
-  if (renamed.ok) return;
-  rmSync(scratch, { recursive: true, force: true });
-  if (!existsSync(folder)) throw renamed.error;
+function writeWhole(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const scratch = `${path}.${process.pid}`;
+  writeFileSync(scratch, text);
+  renameSync(scratch, path);
 }

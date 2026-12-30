@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { userInfo } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { present } from "../../lib/present.ts";
@@ -33,7 +33,7 @@ test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the p
     const source = readFileSync(new URL(`${file}.ts`, import.meta.url), "utf8");
     assert.equal(readFileSync(join(folder, `${file}.cjs`), "utf8"), stripTypeScriptTypes(source), file);
   }
-  assert.deepEqual(readdirSync(join(stateDirectory, "preloads")), [basename(folder)], "nothing is left of the writing");
+  assert.deepEqual([readdirSync(folder), readdirSync(join(folder, "preload"))].map((names) => names.toSorted()), [["preload", "preload.cjs"], ["folder-plan.cjs", "links.cjs"]], "nothing is left of the writing");
   assert.deepEqual(said, []);
 });
 
@@ -113,11 +113,14 @@ test("HEY-487: the account's memory base is named by its user id under /dev/shm"
   assert.equal(accountMemoryBase(7, "/shm"), "/shm/atomaut-7");
 });
 
-test("a preload that cannot be put in place is thrown, and nothing is left of the writing", () => {
+test("a preload whose writing was cut short is written again: the file Node loads is the last", () => {
   const stateDirectory = temporaryDirectory("memory-state-");
-  const folder = dirname(installPreload(stateDirectory));
-  rmSync(folder, { recursive: true });
-  symlinkSync("/nonexistent-preload", folder);
-  assert.throws(() => installPreload(stateDirectory), /ENOTDIR|EEXIST|ENOENT/);
-  assert.deepEqual(readdirSync(join(stateDirectory, "preloads")), [basename(folder)]);
+  const preload = installPreload(stateDirectory);
+  const required = join(dirname(preload), "preload/links.cjs");
+  const whole = readFileSync(required, "utf8");
+  rmSync(preload);
+  rmSync(required);
+  assert.equal(installPreload(stateDirectory), preload);
+  assert.deepEqual([existsSync(preload), readFileSync(required, "utf8")], [true, whole]);
+  assert.ok(statSync(preload).mtimeMs >= statSync(required).mtimeMs);
 });
