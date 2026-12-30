@@ -8,7 +8,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { closedRowsOf, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict, testsFirstEditReasons, testsFirstFlagOf, testsFirstOf } from "../../pulls/merge-guard.ts";
-import { claimRow, testsFirstClaimReason } from "../../row-claim-program.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
+import { testsFirstClaimReason } from "../../row-claim-program.ts";
 import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests-first.types.ts";
 
 const ROW = 5109;

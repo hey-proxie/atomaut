@@ -23,7 +23,8 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimRecordComment, claimWithWorktree } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import type { BranchSeed, ClaimInOptions, ClaimReason, Refusal, ScratchAct } from "./row-claim-existing-branch.types.ts";
 
 const ROW = 1285;

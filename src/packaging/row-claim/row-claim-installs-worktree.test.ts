@@ -23,7 +23,8 @@ import { fileURLToPath } from "node:url";
 
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimLineFor, claimWithWorktree } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { claimLineFor } from "../../row-claim-program.ts";
 import type { ClaimInScenario, Exec, InstallOutcome, RecordedCommand, RecorderOptions, RepositoryOptions } from "./row-claim-installs-worktree.types.ts";
 
 const ROW = 871;

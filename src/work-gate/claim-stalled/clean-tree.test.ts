@@ -9,7 +9,8 @@ import { afterEach, test } from "node:test";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimWithWorktree, implicitAdoptSession, predecessorGoneReading, worktreeCleanliness } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { implicitAdoptSession, predecessorGoneReading, worktreeCleanliness } from "../../row-claim-program.ts";
 import { WT } from "./claim-stalled-fixture.ts";
 import type { ImplicitAdoptRule, RefusedClaim, WhyOf } from "./clean-tree.types.ts";
 

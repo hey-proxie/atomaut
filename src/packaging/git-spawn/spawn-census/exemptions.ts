@@ -32,8 +32,8 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
     'passes the string "git" to `onlyResolves()`, a local predicate standing in for the injected '
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "
     + "and has no node:child_process import at all (the project's own #446, trunk red 2026-09-08T08:00:30Z)",
-  "src/row-claim-program.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
+  "src/row-claim/claim-writes/worktree-claim.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `../claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/claim-worktree-creation.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '

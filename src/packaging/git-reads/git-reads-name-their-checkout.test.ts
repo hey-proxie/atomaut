@@ -119,7 +119,7 @@ const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/specs/region-paths.ts", call: '"ls-files", "--"', kind: "session", reason: "`trackedFilesUnder` is the default of `directoryReservations`, whose only caller is `row-file`, run in the author's worktree" },
   { file: "src/worktree/rescue-hunk.ts", call: '"git", commandArguments', kind: "session", reason: "the `rescue:hunk` CLI reads and writes the tree it is run in; no importer" },
   { file: "src/worktree/rescue-hunk.ts", call: '"merge-file"', kind: "param", reason: "`merge-file` works on absolute temp-directory paths and reads no repository" },
-  { file: "src/row-claim-program.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: an author runs it from their own worktree" },
+  { file: "src/row-claim/claim-writes/worktree-claim.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: an author runs it from their own worktree" },
   { file: "src/row-claim/claim-worktree-creation.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: an author runs it from their own worktree" },
   { file: "src/row-claim/claim-worktree-removal.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: an author runs it from their own worktree" },
   { file: "src/row-claim/worktree-git-readings/git-refs.ts", call: '"git"', kind: "param", reason: "the caller's `run` (default `defaultRun`) sets no `cwd` because the SPAWNER does: an author runs it from their own worktree" },

@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
-import { claimRow } from "../row-claim-program.ts";
+import { claimRow } from "../row-claim/claim-writes/label-claim.ts";
 
 afterEach(() => forgetActivation());
 

@@ -11,7 +11,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { ReasonRecord } from "../../row-claim.types.ts";
-import { claimRow } from "../../row-claim-program.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 
 const ROW = 2378;
 const MINE = "worker-4";

@@ -20,9 +20,9 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { standInProjectTree } from "../../region-paths/project-tree.test.support.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { type ClaimHome, openClaimHome, runRowClaim } from "../../row-claim/command-in-process.test.support.ts";
 import { oneRowReason } from "../../row-claim/runner-rule.ts";
-import { claimRow } from "../../row-claim-program.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import type { ClaimCommandOptions, ClaimFakeOptions, ClaimInstance } from "./row-claim-one-row.types.ts";
 

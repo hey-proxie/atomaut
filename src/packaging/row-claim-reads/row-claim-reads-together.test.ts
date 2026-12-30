@@ -24,7 +24,8 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import type { Act, GhAnswer, GhCall, SaidAloud } from "../../row-claim.types.ts";
-import { CLAIM_LABEL, claimRow } from "../../row-claim-program.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
+import { CLAIM_LABEL } from "../../row-claim-program.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import type { FailedChild, RowFakeOptions, StderrRestore } from "./row-claim-reads-together.types.ts";
 
@@ -269,8 +270,8 @@ test("a refusal BEFORE the write is still a refusal, with nothing written", () =
 });
 
 test("THE WIRING: the claim reads its pre-write checks through the gate's seam and reads the labels outside it", () => {
-  const source = readFileSync(resolve(here, "row-claim-program.ts"), "utf8");
-  assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\/work-gate\/reads\/read-memo-and-exit\/first-wave-batch\.ts"/);
+  const source = readFileSync(resolve(here, "row-claim/claim-writes/label-claim.ts"), "utf8");
+  assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\.\/\.\.\/work-gate\/reads\/read-memo-and-exit\/first-wave-batch\.ts"/);
   assert.match(source, /batch = defaultBatchFor\(run\)/);
   assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
   const writer = source.slice(source.indexOf("\nfunction writeRowLabels("), source.indexOf("\nfunction completeClaim("));

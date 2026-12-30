@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimWithWorktree, WORKTREE_CAP } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { WORKTREE_CAP } from "../../row-claim-program.ts";
 import type { WorktreeListing, WorktreeScenario } from "./row-claim-worktree-cap.types.ts";
 
 const ROW = 1036;

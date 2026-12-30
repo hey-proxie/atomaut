@@ -13,7 +13,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimLineFor, claimWithWorktree, worktreeTargetReason } from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { claimLineFor, worktreeTargetReason } from "../../row-claim-program.ts";
 import type { RefusedClaim } from "../index.types.ts";
 import type { Probe, ProbeBody, ReplacedTipClaim } from "./row-claim-merged-branch.types.ts";
 

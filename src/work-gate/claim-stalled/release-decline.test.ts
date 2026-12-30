@@ -8,10 +8,8 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { forgetActivation } from "../../plugins/active.ts";
-import {
-  adoptFor, claimRecordComment, claimWithWorktree, declineRow, implicitAdoptSession, predecessorGoneReading, predecessorLivenessUnknown, recordPredecessorGone,
-  worktreeFlagsReason, worktreeTargetReason,
-} from "../../row-claim-program.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { adoptFor, claimRecordComment, declineRow, implicitAdoptSession, predecessorGoneReading, predecessorLivenessUnknown, recordPredecessorGone, worktreeFlagsReason, worktreeTargetReason } from "../../row-claim-program.ts";
 import { BRANCH, NO_STATUS, NOOP_RECORD_GONE, RECORD, releaseBoard, WT } from "./claim-stalled-fixture.ts";
 import type { AdoptOver, ClaimDependencies, ReasonOf, ReasonOver, RuleOver } from "./release-decline.types.ts";
 

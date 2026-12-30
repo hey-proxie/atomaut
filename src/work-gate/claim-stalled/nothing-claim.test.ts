@@ -10,7 +10,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
-import { claimRow } from "../../row-claim-program.ts";
+import { claimRow } from "../../row-claim/claim-writes/label-claim.ts";
 import { ago, BRANCH, claim, claimNothing, iso, released, WORKTREE } from "./claim-stalled-fixture.ts";
 import type { ClaimTargets } from "./nothing-claim.types.ts";
 
