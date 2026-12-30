@@ -6,6 +6,7 @@ import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { present } from "../../lib/present.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { memoryEnvironment } from "./environment.ts";
@@ -33,7 +34,7 @@ test("HEY-487: a writable tmpfs gets a base of mode 700 for this user, and the p
     const source = readFileSync(new URL(`${file}.ts`, import.meta.url), "utf8");
     assert.equal(readFileSync(join(folder, `${file}.cjs`), "utf8"), stripTypeScriptTypes(source), file);
   }
-  assert.deepEqual([readdirSync(folder), readdirSync(join(folder, "preload"))].map((names) => names.toSorted()), [["preload", "preload.cjs"], ["folder-plan.cjs", "links.cjs"]], "nothing is left of the writing");
+  assert.deepEqual([readdirSync(folder), readdirSync(join(folder, "preload"))].map((names) => names.toSorted(compareCodeUnits)), [["preload", "preload.cjs"], ["folder-plan.cjs", "links.cjs"]], "nothing is left of the writing");
   assert.deepEqual(said, []);
 });
 
