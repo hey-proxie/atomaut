@@ -35,7 +35,7 @@ import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLoca
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import type { BodyReportsOptions, ChangesetOptions, ContextInputs, DiffNames, LocalReviewStepInputs, PreReviewReport, RegionCheckInputs, RegionFilesInputs, RegionVerdictInputs, StepCheck, StepVerdict, TicketChecks, TicketChecksInputs, TicketContext, TicketEnvironment, TicketPlaceInputs, TicketReadDependencies, TicketRegion, TrackerOpener } from "./pr-open-ticket.types.ts";
 import { stackedBaseCheck } from "./stacked-base-check.ts";
-import type { BranchPullsReader, StackedBaseField } from "./stacked-base-check.types.ts";
+import type { StackedBaseField, StackedBaseReaders } from "./stacked-base-check.types.ts";
 export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 /**
@@ -50,8 +50,9 @@ export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
  * @param dependencies.exists whether a file exists
  * @param dependencies.read reads the local review's record
  * @param dependencies.pulls reads a branch's pull requests, for a tree built on another branch
+ * @param dependencies.head reads a pull request's head, for the same tree
  */
-export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read, pulls }: TicketReadDependencies): Promise<TicketContext> {
+export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read, pulls, head }: TicketReadDependencies): Promise<TicketContext> {
   const key = environment[TICKET_ENV.key] ?? "";
   const branch = environment[TICKET_ENV.branch] ?? "";
   if (branch === "") throw new Error(`${TICKET_ENV.branch} is unset, so the branch the ticket's worktrees are made on is not known`);
@@ -61,25 +62,26 @@ export async function readTicketContext(environment: TicketEnvironment, { settin
   if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
   const region = await regionOf(tracker, ticket, host.plan);
   const tree = gitOrNull(git, ["rev-parse", "--show-toplevel"]);
-  return withStackedBase(contextOf({ key, branch, host, tracker, region, tree, exists, read }), host, pulls);
+  return withStackedBase(contextOf({ key, branch, host, tracker, region, tree, exists, read }), host, { pulls, head });
 }
 
-/** `context` with the base `stack-base.json` under `host` records for this tree's repository, whose pull requests `pulls` reads (HEY-567). */
-async function withStackedBase(context: TicketContext, host: TicketSettings, pulls?: BranchPullsReader): Promise<TicketContext> {
-  return { ...context, ...(await stackedBaseIn(context, host, pulls)) };
+/** `context` with the base `stack-base.json` under `host` records for this tree's repository, read by `readers` (HEY-567). */
+async function withStackedBase(context: TicketContext, host: TicketSettings, readers: Partial<StackedBaseReaders>): Promise<TicketContext> {
+  return { ...context, ...(await stackedBaseIn(context, host, readers)) };
 }
 
-/** The recorded base, or nothing: `host` and the `key` locate the record, and one of another repository than `treeKey` says nothing of this tree. `pulls` reads its pull requests, the code host's by default. */
-async function stackedBaseIn({ key, treeKey }: TicketContext, host: TicketSettings, pulls?: BranchPullsReader): Promise<StackedBaseField> {
+/** The recorded base, or nothing: `host` and the `key` locate the record, and one of another repository than `treeKey` says nothing of this tree. `pulls` and `head` are the code host's unless given. */
+async function stackedBaseIn({ key, treeKey }: TicketContext, host: TicketSettings, { pulls, head }: Partial<StackedBaseReaders>): Promise<StackedBaseField> {
   const record = await readStackBase(stackBaseFile(host, key));
   if (record === null || record.repo !== treeKey) return {};
-  return { stackBase: { branch: record.branch, sha: record.sha, pulls: pulls ?? await codeHostPulls() } };
+  const codeHost = await codeHostReaders();
+  return { stackBase: { branch: record.branch, sha: record.sha, pulls: pulls ?? codeHost.pulls, head: head ?? codeHost.head } };
 }
 
 /** Imported only when a tree has a recorded base: the module reads the project's identity as it loads, which `ticket:paperwork`, a reader of this file, does not need. */
-async function codeHostPulls(): Promise<BranchPullsReader> {
-  const { defaultBranchPulls } = await import("../../pr-open/git-and-row-reads.ts");
-  return defaultBranchPulls;
+async function codeHostReaders(): Promise<StackedBaseReaders> {
+  const { defaultBranchPulls, defaultPrHead } = await import("../../pr-open/git-and-row-reads.ts");
+  return { pulls: defaultBranchPulls, head: defaultPrHead };
 }
 
 /**
