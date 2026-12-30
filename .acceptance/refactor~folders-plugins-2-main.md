@@ -1,0 +1,8 @@
+Files of `src/plugins`, `plugins/linear` move into folders named for what they do. Only paths change, and with them the order of import lines, which the linter sorts by path. No re-export is left at an old path. This is the second of two. Files found by path stay: `plugins/linear/index.ts` (the manifest's entry), `connectors.ts` (it reads the `package.json` beside it) and `registry.ts` (it works out the checkout's root from its own place). `check-child.ts` and `program-thread-worker.ts` are started by the files beside them, and move with them. `health-read.test.ts` moves and is left out of the acceptance command, because it needs an unlocked Keychain on a Mac. The suite of this pull request's checks runs it. No test is removed or renamed.
+
+Acceptance:
+
+```bash
+set -euo pipefail
+node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts plugins/linear/calls/call-log.test.ts plugins/linear/tickets/archive.test.ts plugins/linear/tickets/run-filing.test.ts plugins/linear/tickets/team-label.test.ts plugins/linear/tickets/tracker-writes.test.ts src/plugins/health-report/attention.test.ts src/plugins/health-report/health.test.ts src/plugins/health-report/stored-secrets.test.ts src/plugins/management/cli-bundled-plugins.test.ts src/plugins/management/cli-install-commands.test.ts src/plugins/management/cli-listener.test.ts src/plugins/management/cli-messaging.test.ts src/plugins/management/cli-tailscale-release.test.ts src/plugins/management/cli.test.ts src/plugins/management/cli/outgoing.test.ts src/plugins/management/manage-reviewer.test.ts src/plugins/management/messaging-state.test.ts src/plugins/management/page-actions.test.ts src/plugins/management/view-messaging-key.test.ts
+```
