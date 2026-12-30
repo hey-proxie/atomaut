@@ -4,5 +4,5 @@ Step 3 of 3 of HEY-610. The board holds a review's scope to 6 GB with no swap, p
 
 Acceptance:
 ```bash
-A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/review-cap/review-cap.test.ts src/ticket-mode/review-cap/review-stop.test.ts src/ticket-mode/run-scope/scope.test.ts src/ticket-mode/reviewer-gate/reviewer-invocation.test.ts plugins/atomic-reviewer/prompt.test.ts
+A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/review-cap/review-cap.test.ts src/ticket-mode/review-cap/review-stop.test.ts src/ticket-mode/review-cap/caps-handed.test.ts src/ticket-mode/run-scope/scope.test.ts src/ticket-mode/reviewer-gate/reviewer-invocation.test.ts plugins/atomic-reviewer/prompt.test.ts
 ```
