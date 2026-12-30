@@ -1,12 +1,12 @@
 /**
- * Where the sessions' memory folders are and the preload that sends small folders into them (HEY-487, ADR 0037): `/dev/shm/atomaut-<uid>`, and `<state>/preloads/memory-folder-<hash>.cjs`.
+ * Where the sessions' memory folders are and the preload that sends small folders into them (HEY-487, ADR 0037): `/dev/shm/atomaut-<uid>`, and `<state>/preloads/memory-folder-<hash>/preload.cjs`.
  * A host with no `/dev/shm`, or one that is not a writable tmpfs, has no place, and everything is as it was.
  */
 import { createHash } from "node:crypto";
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { homedir, userInfo } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { attempt } from "../../lib/attempt.ts";
@@ -18,7 +18,11 @@ const SHARED_MEMORY = "/dev/shm";
 /** `statfs`'s type of a tmpfs. */
 const TMPFS = 0x01_02_19_94;
 
-const PRELOAD_SOURCE = fileURLToPath(new URL("preload.ts", import.meta.url));
+/** The file Node is told to load, and the files it requires. Each is installed at the same path, as `.cjs`. */
+const PRELOAD = "preload.ts";
+const REQUIRED_BY_PRELOAD = ["preload/folder-plan.ts", "preload/links.ts"];
+
+const PRELOAD_SOURCES = fileURLToPath(new URL(".", import.meta.url));
 
 /**
  * The base of the account's own memory folders, where a test run of a session may also keep its run root.
@@ -90,19 +94,32 @@ export function ensureMemoryBase(base: string, uid: number = process.getuid?.() 
 }
 
 /**
- * The preload, copied under the state directory as JavaScript, its types stripped, and named by its content. It is written beside its name and renamed, so no process reads half of it, and an older one is never removed: a live run may name it, and a missing
- * `--require` file stops every `node` command of that run.
+ * The preload, copied under the state directory as JavaScript, its types stripped, in a folder named by its content. The file Node loads is written last, so where it is, those it requires are too. An older one is never removed: a live
+ * run may name it, and a missing `--require` file stops every `node` command of that run. Answers the file to require.
  * @param stateDirectory the board's state directory
- * @param source the preload's source file
+ * @param sources the folder the preload's source files are in
  */
-export function installPreload(stateDirectory: string, source: string = PRELOAD_SOURCE): string {
-  const text = stripTypeScriptTypes(readFileSync(source, "utf8"));
-  const directory = join(stateDirectory, "preloads");
-  const path = join(directory, `memory-folder-${createHash("sha256").update(text).digest("hex").slice(0, 16)}.cjs`);
-  if (existsSync(path)) return path;
-  mkdirSync(directory, { recursive: true });
+export function installPreload(stateDirectory: string, sources: string = PRELOAD_SOURCES): string {
+  const files = [...REQUIRED_BY_PRELOAD, PRELOAD].map((file) => ({ name: installedName(file), text: stripTypeScriptTypes(readFileSync(join(sources, file), "utf8")) }));
+  const hash = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16);
+  const folder = join(stateDirectory, "preloads", `memory-folder-${hash}`);
+  const preload = join(folder, installedName(PRELOAD));
+  if (existsSync(preload)) return preload;
+  for (const { name, text } of files) writeWhole(join(folder, name), text);
+  return preload;
+}
+
+/** The name the source `file` is installed by. PURE. */
+const installedName = (file: string): string => file.replace(/\.ts$/, ".cjs");
+
+/**
+ * Writes `text` beside `path` and renames it, so no process reads half of it. Another process that writes the same file at the same time writes the same text.
+ * @param path the file
+ * @param text what it holds
+ */
+function writeWhole(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
   const scratch = `${path}.${process.pid}`;
   writeFileSync(scratch, text);
   renameSync(scratch, path);
-  return path;
 }

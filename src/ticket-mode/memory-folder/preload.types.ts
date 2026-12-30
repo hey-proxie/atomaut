@@ -13,6 +13,23 @@ export type Preload = Readonly<{
   roomRefusal: (folder: string, reads: RoomReads) => string | null;
 }>;
 
+/** What `preload/folder-plan.ts` exports: the decision between memory and the drive. */
+export type FolderPlan = Readonly<{
+  folderNamed: (environment: Environment, name: string) => string;
+  liveReads: RoomReads;
+  movedFor: (place: Place, prefix: unknown) => string | null;
+  movedPrefix: (prefix: unknown, environment: Environment) => string | null;
+  roomRefusal: (folder: string, reads: RoomReads) => string | null;
+}>;
+
+/** What `preload/links.ts` exports: the link under TMPDIR of a folder in memory. */
+export type Links = Readonly<{
+  asPromised: (links: LinkCalls) => LinkCalls["promises"];
+  failureOf: (act: ActLater) => Promise<Error | null>;
+  linkedLater: (environment: Environment, calls: LinkCalls["promises"], made: unknown) => Promise<unknown>;
+  linkedNow: (place: Place, made: unknown) => unknown;
+}>;
+
 /** What the preload reads of the memory folder and the host before it makes a folder. */
 export type RoomReads = Readonly<{ isFolder: (folder: string) => boolean; freeShare: (folder: string) => number; availableBytes: () => number; isFull: (folder: string) => boolean }>;
 
