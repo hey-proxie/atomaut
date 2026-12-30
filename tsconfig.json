@@ -49,7 +49,7 @@
     // `// @ts-check`, and what is left after `inferFromUsage` is fixture shapes fitted to the first call (`never[]` where a later call pushes a string, a stub missing a field the next one has). Measured
     // 2026-10-09 with `tsc --noEmit`: 451 errors in these 31 files. Fix a file, delete its line.
     "src/messaging/asks/ask-ceo.test.ts",
-    "src/messaging/classify.test.ts",
+    "src/messaging/inbound/classify.test.ts",
     "src/messaging/core.test.ts",
     "src/messaging/answers/correct.test.ts",
     "src/messaging/forme-button.test.ts",

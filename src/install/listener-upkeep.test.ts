@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { listenerWanted } from "../messaging/listener-wanted.ts";
+import { listenerWanted } from "../messaging/listen/listener-wanted.ts";
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
 import { keepListener } from "./listener-upkeep.ts";
 import type { ListenerReach } from "./listener-upkeep.types.ts";

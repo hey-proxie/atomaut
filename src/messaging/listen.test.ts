@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { FlagRun } from "./listen.types.ts";
 import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createInbound, createIntentHandler, environment, EXIT, github, main, messageUpdate, nextDirectory, notReached, pressUpdate, recordingQueue, scratch, tellingWhenUndelivered, USAGE, verifyApproval } from "./listen/listen-fixture.test.support.ts";
 
-const SOURCE = readFileSync(fileURLToPath(new URL("listen-program.ts", import.meta.url)), "utf8");
+const SOURCE = readFileSync(fileURLToPath(new URL("listen/listen-program.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
 
 /** A project root and home with messaging on, and the two secret files `listen` reads. */

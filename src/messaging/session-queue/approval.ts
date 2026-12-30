@@ -2,7 +2,7 @@
  * What an ask needs before it is written: the chairman's own OK, used once, and three fields that hold no credential.
  */
 
-import { classifyText,VERDICT } from "../classify.ts";
+import { classifyText,VERDICT } from "../inbound/classify.ts";
 import type { LedgerLine } from "../ledger/ledger.types.ts";
 import { checkMessage } from "../ledger/record-program.ts";
 import type { ApprovalCheck, ApprovalResult, RefusalInput } from "../session-queue.types.ts";

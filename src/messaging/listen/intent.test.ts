@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { INTENT_KINDS } from "../providers/provider-contract.ts";
+import type { Intent } from "../providers/provider-contract.types.ts";
 import { createIntentHandler } from "./intent.ts";
 import type { SeatStop, SpeechInterrupt } from "./intent.types.ts";
-import { INTENT_KINDS } from "./providers/provider-contract.ts";
-import type { Intent } from "./providers/provider-contract.types.ts";
 
 
 const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
@@ -79,7 +79,7 @@ test("a kind outside the three is written as malformed and has no other effect",
 
 test("the module imports nothing that reaches the liaison's queue", () => {
   const queued = /from "[^"]*\/(converse|answers|session-queue(?:-program)?)(\/[\w-]+)?\.ts"/;
-  assert.match('from "./answers/liaison-order.ts"', queued, "a part of one of them is one of them");
+  assert.match('from "../answers/liaison-order.ts"', queued, "a part of one of them is one of them");
   assert.match(read("./listen-program.ts"), queued, "the control: the scan finds such an import where there is one");
   assert.doesNotMatch(read("./intent.ts"), queued);
 });

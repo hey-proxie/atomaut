@@ -2,7 +2,7 @@ import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import type { RestDocuments, WorldSeed } from "./github-over-world.test.support.types.ts";
-import { createGhReader } from "./watch-program.ts";
+import { createGhReader } from "./watch/watch-program.ts";
 
 /**
  * The fake's operations ignore the `run` the reader hands them; the plugin's own tests hold how `gh api <path>` is built and read.

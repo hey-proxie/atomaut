@@ -6,10 +6,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
-import { isObject } from "../ticket-mode/settings-view/json-value.ts";
-import { parseMessagingConfig, parseTicketHostMessaging } from "./config.ts";
-import { PROJECT_FILE } from "./config/refusal.ts";
+import { hasBareShape, hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
+import { isObject } from "../../ticket-mode/settings-view/json-value.ts";
+import { parseMessagingConfig, parseTicketHostMessaging } from "../config.ts";
+import { PROJECT_FILE } from "../config/refusal.ts";
 import type { HostWithPrimary, ListenerWanted, PrimaryFolders, TicketOnlyHost, WantedSite } from "./listener-wanted.types.ts";
 
 /**

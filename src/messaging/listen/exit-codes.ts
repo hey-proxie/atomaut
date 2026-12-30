@@ -12,8 +12,8 @@ import { REFUSED_EXIT } from "../../install/refused-exit.ts";
 import type { LineSink } from "../chats.types.ts";
 import { MessagingConfigRefusal } from "../config/refusal.ts";
 import type { RefusalMarked, Streams } from "../listen.types.ts";
-import { ListenerLockHeld } from "../listener-lock.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
+import { ListenerLockHeld } from "./listener-lock.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 

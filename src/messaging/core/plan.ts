@@ -3,11 +3,11 @@
  */
 
 import type { Config, HoldDown, OpenState, Plan, PlanSite, PlanTiming, ReminderSite } from "../core.types.ts";
-import { planAbandonment } from "../give-up.ts";
 import type { KeyRecord } from "../ledger/ledger.types.ts";
 import { AUDIENCE } from "../providers/provider-contract/audience.ts";
 import { stateFingerprint } from "../watch/event.ts";
 import type { MessagingEvent } from "../watch/event.types.ts";
+import { planAbandonment } from "./give-up.ts";
 
 /**
  * What to do about one observed event. Pure: the same inputs always give the same plan.

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { stateDirectory } from "../listen-program.ts";
+import { stateDirectory } from "../listen/listen-program.ts";
 import { selftestLedgerPath } from "../selftest/selftest-ledger.ts";
 import { defaultQueuePath } from "../session-queue-program.ts";
 import { defaultLedgerPath } from "./ledger-path.ts";

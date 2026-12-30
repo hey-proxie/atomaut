@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { classifyText } from "./classify.ts";
+import { classifyText } from "./inbound/classify.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";

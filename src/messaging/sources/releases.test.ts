@@ -11,7 +11,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { runWatch } from "../watch/pass.ts";
 import { RELEASES } from "../watch/sources.ts";
-import { assertReadOnlyGh, declaredCodeRepos } from "../watch-program.ts";
+import { assertReadOnlyGh, declaredCodeRepos } from "../watch/watch-program.ts";
 import { baselineKey, firstSentence, observeReleases, releaseKey, seenKeys } from "./releases.ts";
 import type { NextNumber, ReadOf } from "./releases.types.ts";
 import { unreadGithub } from "./requests-fixture.ts";

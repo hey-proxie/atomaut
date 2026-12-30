@@ -4,7 +4,7 @@
  * @module
  */
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { listenerWanted } from "../messaging/listener-wanted.ts";
+import { listenerWanted } from "../messaging/listen/listener-wanted.ts";
 import { hostFilePath } from "./paths.ts";
 import type { ConventionsUpdate } from "./programs/plugin-install.types.ts";
 import { didUnloadLaunchdService, type ServiceDependencies } from "./service.ts";

@@ -3,10 +3,10 @@
  * No other kind has such a policy: an ask or an incident is never dropped.
  * @module
  */
+import { STATUS } from "../ledger/ledger.ts";
+import type { KeyRecord } from "../ledger/ledger.types.ts";
+import type { MessagingEvent } from "../watch/event.types.ts";
 import type { Abandonment, GiveUpDecision, GiveUpEffects, GiveUpPlan } from "./give-up.types.ts";
-import { STATUS } from "./ledger/ledger.ts";
-import type { KeyRecord } from "./ledger/ledger.types.ts";
-import type { MessagingEvent } from "./watch/event.types.ts";
 
 const HOUR_MS = 3_600_000;
 

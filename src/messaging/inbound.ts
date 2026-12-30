@@ -1,7 +1,7 @@
-import { classifyText,VERDICT } from "./classify.ts";
 import type { Accepted, ChairmanIds, ChatSeen, Facts, Handled, InboundBook, InboundBookSite, InboundPorts, VerdictLine, VerdictRecord } from "./inbound.types.ts";
 import { parseButtonData } from "./inbound/button-data.ts";
 import { CHAT_SEEN, chatNotice, chatsSeen } from "./inbound/chat-notices.ts";
+import { classifyText,VERDICT } from "./inbound/classify.ts";
 import { DROP_REASON } from "./inbound/drop-reason.ts";
 import { acceptEvent } from "./inbound/event-identity.ts";
 import { acceptUpdate } from "./inbound/update-identity.ts";

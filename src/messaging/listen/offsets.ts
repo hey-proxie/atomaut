@@ -1,8 +1,8 @@
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { attempt } from "../lib/attempt.ts";
-import type { LineSink } from "./chats.types.ts";
+import { attempt } from "../../lib/attempt.ts";
+import type { LineSink } from "../chats.types.ts";
 import type { OffsetRecord, OffsetStore, OffsetStoreOptions } from "./offsets.types.ts";
 
 const OFFSET_FILE_MODE = 0o600;

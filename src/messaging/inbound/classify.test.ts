@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { classifyText, REASON, REPLIES, VERDICT } from "./classify.ts";
 
 const charOf = (codePoint: number) => String.fromCodePoint(codePoint);

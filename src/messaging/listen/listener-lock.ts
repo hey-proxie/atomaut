@@ -5,7 +5,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { attempt } from "../lib/attempt.ts";
+import { attempt } from "../../lib/attempt.ts";
 import type { HeldLock, LockFailure, LockHolder, LockOptions, LockOwner, LockTaker, Processes } from "./listener-lock.types.ts";
 
 const LOCK_FILE_MODE = 0o600;

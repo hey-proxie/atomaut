@@ -3,10 +3,10 @@
  */
 
 import type { ConfigOverrides } from "../core.types.ts";
-import type { GiveUp } from "../give-up.ts";
-import { RELEASE_GIVE_UP } from "../give-up.ts";
 import { AUDIENCE } from "../providers/provider-contract/audience.ts";
-import { DEFAULT_RATE } from "../rate-limit.ts";
+import type { GiveUp } from "./give-up.ts";
+import { RELEASE_GIVE_UP } from "./give-up.ts";
+import { DEFAULT_RATE } from "./rate-limit.ts";
 
 const MINUTE_MS = 60_000;
 

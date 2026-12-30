@@ -14,7 +14,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { normalizeEvent } from "../watch/event.ts";
 import { runWatch } from "../watch/pass.ts";
 import { MILESTONES } from "../watch/sources.ts";
-import { assertReadOnlyGh } from "../watch-program.ts";
+import { assertReadOnlyGh } from "../watch/watch-program.ts";
 import type { IssueAnswer } from "./answers.types.ts";
 import { BASELINE_KEY, milestoneKey, MilestonesRefusal, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 import type { NextNumber, NumberQuery, ReadersWorld, RepositoryQuery } from "./milestones.types.ts";

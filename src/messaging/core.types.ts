@@ -2,11 +2,11 @@ import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import type { DigestEntry, DigestPart } from "./answers/digest-text.types.ts";
 import type { createAsks } from "./asks/asks.ts";
 import type { resolveConfig } from "./core/config.ts";
-import type { GiveUpPlan } from "./give-up.types.ts";
+import type { GiveUpPlan } from "./core/give-up.types.ts";
+import type { createRateLimiter } from "./core/rate-limit.ts";
 import type { createLedger, foldLedger } from "./ledger/ledger.ts";
 import type { KeyRecord, LedgerLine } from "./ledger/ledger.types.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
-import type { createRateLimiter } from "./rate-limit.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
 
 /** What the plan reads: the resolved numbers, and whether the provider keeps the asks' record (it can edit AND pin, so an ask is listed and need not be reminded). */

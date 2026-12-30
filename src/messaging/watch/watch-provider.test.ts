@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 import type { PostedBody } from "../../../plugins/telegram/wire.types.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { main } from "../watch-program.ts";
+import { main } from "./watch-program.ts";
 import type { FetchInit, HostOptions, LabelQuery, WorldPaths } from "./watch-provider.types.ts";
 
 const REPO = "a11ign/a11ign";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { assertReadOnlyGh } from "../../watch-program.ts";
+import { assertReadOnlyGh } from "../../watch/watch-program.ts";
 import { readFixRow } from "./fix-rows.ts";
 import { commentsPath, DOWN, fakeGithub, INCIDENTS, KEY, readersFor, REPO } from "./readers-fixture.test.support.ts";
 

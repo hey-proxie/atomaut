@@ -2,8 +2,8 @@
 
 import { homedir } from "node:os";
 
-import { listenerWanted } from "../../messaging/listener-wanted.ts";
-import type { ListenerWanted } from "../../messaging/listener-wanted.types.ts";
+import { listenerWanted } from "../../messaging/listen/listener-wanted.ts";
+import type { ListenerWanted } from "../../messaging/listen/listener-wanted.types.ts";
 import { stateDirectoryOfHostFile } from "../../ticket-mode/jobserver/ticket-state-directory.ts";
 import { previewEdit, saveEdit } from "../../ticket-mode/settings-view/settings-edit.ts";
 import type { ChangeShown, EditFile } from "../../ticket-mode/settings-view/settings-edit.types.ts";

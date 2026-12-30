@@ -2,7 +2,7 @@
  * HEY-69: what was queued for a working seat is delivered when the seat is free. The drain waits for the seat (`herdr agent wait`, a child the listener does
  * not block on) and then delivers that seat's entries through `ticket-mode/seat-prompt/seat-delivery.ts`: its batching, keep-or-clear and drop.
  *
- * One call is one attempt. The listener asks again every minute (`messaging/listen-program.ts`), so an order outlives a seat that is busy for longer than one wait, a
+ * One call is one attempt. The listener asks again every minute (`messaging/listen/listen-program.ts`), so an order outlives a seat that is busy for longer than one wait, a
  * seat out of allowance, and a restart of the listener. A call with nothing queued ends at once.
  */
 import { dirname, join } from "node:path";

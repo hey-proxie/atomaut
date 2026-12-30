@@ -3,13 +3,13 @@ import type { Decision, Effects, EventRead, LedgerWriterSite, LimiterSite, Messe
 import { kindOf, resolveConfig } from "./core/config.ts";
 import { deliver } from "./core/deliver.ts";
 import { flushAnnouncements, flushAsks, heldAnnouncements, isAnnouncement } from "./core/digests.ts";
+import { giveUp } from "./core/give-up.ts";
 import { planNotification } from "./core/plan.ts";
-import { giveUp } from "./give-up.ts";
+import { createRateLimiter } from "./core/rate-limit.ts";
 import { HALF } from "./ledger/audit.ts";
 import type { createLedger } from "./ledger/ledger.ts";
 import { applyLine, deliveredTimestamps, deliveryLine, describeError, foldLedger,STATUS } from "./ledger/ledger.ts";
 import type { LedgerLine } from "./ledger/ledger.types.ts";
-import { createRateLimiter } from "./rate-limit.ts";
 import { normalizeEvent } from "./watch/event.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
 

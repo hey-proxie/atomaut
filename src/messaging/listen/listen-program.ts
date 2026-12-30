@@ -23,36 +23,36 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { hostFilePath } from "../install/paths.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
-import { interruptSession } from "../sessions/interrupt-session-program.ts";
-import { createAnswers } from "./answers.ts";
-import type { GithubWriter } from "./answers.types.ts";
-import { speaking } from "./answers/spoken.ts";
-import { doesTicketHostSetMessaging, hostMessagingConfig,TICKET_HOST_SETS_MESSAGING } from "./config.ts";
-import type { MessagingOn } from "./config.types.ts";
-import { converseFor,RECIPIENT } from "./converse.ts";
-import { createInbound } from "./inbound.ts";
+import { hostFilePath } from "../../install/paths.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
+import { interruptSession } from "../../sessions/interrupt-session-program.ts";
+import { createAnswers } from "../answers.ts";
+import type { GithubWriter } from "../answers.types.ts";
+import { speaking } from "../answers/spoken.ts";
+import { doesTicketHostSetMessaging, hostMessagingConfig,TICKET_HOST_SETS_MESSAGING } from "../config.ts";
+import type { MessagingOn } from "../config.types.ts";
+import { converseFor,RECIPIENT } from "../converse.ts";
+import { createInbound } from "../inbound.ts";
+import { createLedger } from "../ledger/ledger.ts";
+import { defaultLedgerPath, isAccountDeclared, readChairman } from "../ledger/state.ts";
+import type { AcceptedHandler, AnswerWiring, Chairman, ConversePorts, ListenerWiringSite, MainDependencies, OutgoingMessage, PollingStart, StopFunction } from "../listen.types.ts";
+import type { Readers } from "../placeholders.types.ts";
+import { messagingListener } from "../providers/plugin.ts";
+import type { MessagingProvider } from "../providers/provider-contract.types.ts";
+import { listenUntilReplaced, loadedRoot } from "../watch/release-watch.ts";
+import { EXIT, exitForFlags, exitRefusing, exitSaying, reportFailure } from "./exit-codes.ts";
+import { clearKeyboardOf, createForwarder } from "./forwarder.ts";
+import { listenerGithub, NO_ACCOUNT, verifyingReaders } from "./github-access.ts";
 import { createIntentHandler } from "./intent.ts";
-import { createLedger } from "./ledger/ledger.ts";
-import { defaultLedgerPath, isAccountDeclared, readChairman } from "./ledger/state.ts";
-import type { AcceptedHandler, AnswerWiring, Chairman, ConversePorts, ListenerWiringSite, MainDependencies, OutgoingMessage, PollingStart, StopFunction } from "./listen.types.ts";
-import { EXIT, exitForFlags, exitRefusing, exitSaying, reportFailure } from "./listen/exit-codes.ts";
-import { clearKeyboardOf, createForwarder } from "./listen/forwarder.ts";
-import { listenerGithub, NO_ACCOUNT, verifyingReaders } from "./listen/github-access.ts";
-import { startNoticeRetries } from "./listen/notice-retries.ts";
-import { retryQueuedEveryMinute } from "./listen/queued-retry.ts";
-import { tellingWhenUndelivered } from "./listen/undelivered.ts";
 import { acquireLock } from "./listener-lock.ts";
+import { startNoticeRetries } from "./notice-retries.ts";
 import { createOffsetStore } from "./offsets.ts";
-import type { Readers } from "./placeholders.types.ts";
-import { messagingListener } from "./providers/plugin.ts";
-import type { MessagingProvider } from "./providers/provider-contract.types.ts";
-import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
+import { retryQueuedEveryMinute } from "./queued-retry.ts";
+import { tellingWhenUndelivered } from "./undelivered.ts";
 
-export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./listen/notice-retries.ts";
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
+export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./notice-retries.ts";
 const LOCK_FILE = "listener.lock";
 const OFFSET_FILE = "offset.json";
 /**
@@ -79,7 +79,7 @@ const DEFAULT_DEPS = () => ({
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
   interruptSeat: () => interruptSession({ label: RECIPIENT }),
-  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined, entry: process.argv[1] as string | undefined, loaded: loadedRoot(import.meta.url),
+  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined, entry: process.argv[1] as string | undefined, loaded: loadedRoot(new URL("../listen.ts", import.meta.url).href),
 });
 
 async function listen(dependencies: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {

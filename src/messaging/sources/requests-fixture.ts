@@ -1,6 +1,6 @@
 // @ts-check
 import type { WatchReader } from "../watch.types.ts";
-import { READ_METHODS } from "../watch-program.ts";
+import { READ_METHODS } from "../watch/watch-program.ts";
 import type { BriefOptions, FixtureIssue, ReadsByName } from "./requests-fixture.types.ts";
 import type { IssuesLabelledQuery } from "./summary.types.ts";
 

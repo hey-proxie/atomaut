@@ -5,15 +5,15 @@ import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { readUnitsDeclaration, stateEntryPath } from "../host/host-config.ts";
-import { settingsRootOf } from "../lib/state-files/settings-root.ts";
-import { completionPath } from "../lib/state-files/tick-completion.ts";
-import type { LineSink } from "./chats.types.ts";
+import { readUnitsDeclaration, stateEntryPath } from "../../host/host-config.ts";
+import { settingsRootOf } from "../../lib/state-files/settings-root.ts";
+import { completionPath } from "../../lib/state-files/tick-completion.ts";
+import type { LineSink } from "../chats.types.ts";
+import { describeError } from "../ledger/ledger.ts";
+import { defaultLedgerPath, trackerRepository } from "../ledger/state.ts";
+import { GH_TIMEOUT_MS } from "../replies/gh-reader.ts";
+import { createReaders } from "../sources/readers.ts";
 import type { HostReadersNeed } from "./host-readers.types.ts";
-import { describeError } from "./ledger/ledger.ts";
-import { defaultLedgerPath, trackerRepository } from "./ledger/state.ts";
-import { GH_TIMEOUT_MS } from "./replies/gh-reader.ts";
-import { createReaders } from "./sources/readers.ts";
 
 const execFileAsync = promisify(execFile);
 
