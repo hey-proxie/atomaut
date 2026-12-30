@@ -9,7 +9,7 @@ import "../../worktree/worktree-removal-log.ts";
 import { cloneOfKey } from "../../project/clone-of-key.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { reviewerInstance } from "../../review/review-attribution.ts";
+import { reviewerInstance } from "../../review/review-attribution/reviewer-instance.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
 import type { ReviewCloneAnswer, ReviewRefusal, ReviewRepositoryRootAnswer, ReviewTreeLocation } from "./review-checkout.types.ts";
 

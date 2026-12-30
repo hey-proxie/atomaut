@@ -419,8 +419,9 @@ function unknownRoster(error: unknown): null {
  * The queue file `prompt:session` resolves from no `--ledger`: asked of `handoff-queue.ts`, so the file's name is defined once, there.
  */
 export async function realQueue(seatSession: SeatSession = homeSeatSession): Promise<QueuePort> {
-  const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session-program.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
-  const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
+  const [{ defaultRun }, { promptOrQueue }, { EXIT }, { attributed }, { STANCE }, { NOT_QUEUED_PREFIX }, wake, { drainWhenFree }] = await Promise.all([
+    import("../sessions/prompt-session-program.ts"), import("../prompt-session/deliver-or-queue.ts"), import("../prompt-session/exit-codes.ts"), import("../prompt-session/sender-identity.ts"),
+    import("../prompt-session/stance-declaration.ts"), import("../prompt-session/queue-depth-refusals.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
   const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
 }

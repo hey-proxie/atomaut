@@ -9,7 +9,7 @@ import type { BoardClient } from "../board/board-client.types.ts";
 import { readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueue } from "../board/board-reads.ts";
 import type { ChecksHereRead } from "../check-here/check-here.types.ts";
 import { askErrors } from "../logs/errors-tool.ts";
-import { settled, within } from "../read-tools.ts";
+import { settled, within } from "../read-tools/settled-reads.ts";
 import type { CheckInReads, CheckInWindow, Part } from "./check-in-reads.types.ts";
 
 /** The longest one source is waited for. The sources are read at once, so the whole call answers in about this long. */

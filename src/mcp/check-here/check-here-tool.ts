@@ -6,8 +6,8 @@
 import { MAX_HERE_RUNS, MAX_MINUTES } from "../../ticket-mode/check-here/routes.ts";
 import { HERE_DEFAULT_MINUTES } from "../../ticket-mode/check-here/settle.ts";
 import { RESULT_CHARS } from "../../ticket-mode/check-here/text.ts";
-import { actionTool, CHANGES } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { actionTool, CHANGES } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import type { BoardClient } from "../board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, keyArgument, objectSchema, optionalPositive, textArgument } from "../tool-arguments.ts";
