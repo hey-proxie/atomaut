@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../../failures/failure-ledger.ts";
 import { forgetActivation, type Seed, seeded as seededIn } from "../../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
 import { seenOf } from "../../pulls/approved-unqueued.test.support.ts";
-import { APPROVED_UNQUEUED_KIND, type MergedPr, type OpenPr, postApprovedUnqueued, READING_ROW, type ReviewRead } from "../../pulls/approved-unqueued-program.ts";
+import { type MergedPr, type OpenPr, postApprovedUnqueued, type ReviewRead } from "../../pulls/approved-unqueued-program.ts";
+import { READING_ROW } from "../../pulls/approved-unqueued-program/day-comment.ts";
+import { APPROVED_UNQUEUED_KIND } from "../../pulls/approved-unqueued-program/persistence.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-11T12:00:00Z");

@@ -42,7 +42,8 @@ const { REGION_FIXTURE_TREE, standInProjectTree } = await import("../../region-p
 standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
-const { claimedRegionOverlapReason, claimedRegionsOf, lookupClaimedRegions } = await import("../../row-claim/file-overlap-rule.ts");
+const { claimedRegionOverlapReason } = await import("../../row-claim/file-overlap-rule.ts");
+const { claimedRegionsOf, lookupClaimedRegions } = await import("../../row-claim/file-overlap-rule/region-reads.ts");
 const { forgetRefusedReads } = await import("../../ticket-port/rows-by-label.ts");
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());

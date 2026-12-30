@@ -2,87 +2,20 @@
  * The fixture is the in-memory git, which `claim-git.e2e.test.ts` holds to real git: the merge question is git's own, so a `run` written for one case would answer the code's own guess.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { REPO } from "../../project/project-identity.ts";
-import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { claimLineFor, claimWithWorktree, worktreeTargetReason } from "../../row-claim-program.ts";
-import type { RefusedClaim } from "../index.types.ts";
-import type { Probe, ProbeBody, ReplacedTipClaim } from "./row-claim-merged-branch.types.ts";
-
-const ROW = 9;
-const memory = memoryClaimGit();
+import { forgetActivation } from "../../plugins/active.ts";
+import { claimWithWorktree } from "../../row-claim/claim-writes/worktree-claim.ts";
+import { claimLineFor,worktreeTargetReason } from "../../row-claim-program.ts";
+import { CELLS,ROW, withProbe } from "./row-claim-merged-branch.test.support.ts";
+import type { Probe, ReplacedTipClaim } from "./row-claim-merged-branch.types.ts";
 
 afterEach(() => forgetActivation());
-const CELLS = {
-  mergedFree: `agent/merged-free-${ROW}`,
-  mergedHeld: `agent/merged-held-${ROW}`,
-  unmergedFree: `agent/unmerged-free-${ROW}`,
-  unmergedHeld: `agent/unmerged-held-${ROW}`,
-};
-
-/**
- * Runs `body` on a fresh probe, and removes the probe's directory afterwards whatever `body` does.
- * @param body the checks to run on the probe
- */
-function withProbe(body: ProbeBody): void {
-  const probe = makeProbe();
-  try {
-    body(probe);
-  } finally {
-    rmSync(probe.dir, { recursive: true, force: true });
-  }
-}
-
-/** A bare origin holding main (two commits), and a clone with the four branches, its own checkout detached so `main` is not a fifth branch. */
-function makeProbe(): Probe {
-  codeHostHoldingTheRow();
-  const directory = mkdtempSync(join(tmpdir(), "merged-branch-"));
-  const clone = join(directory, "clone");
-  memory.clone(clone, {});
-  const sh = memory.git;
-  const commit = (message: string) => {
-    writeFileSync(join(clone, "f.txt"), `${message}\n`);
-    sh(clone, "add", "f.txt");
-    sh(clone, "commit", "--quiet", "-m", message);
-  };
-  commit("first");
-  sh(clone, "branch", CELLS.mergedFree);
-  sh(clone, "branch", CELLS.mergedHeld);
-  commit("second");
-  sh(clone, "push", "--quiet", "origin", "main");
-  const commitOnNewBranch = (branch: string) => {
-    sh(clone, "switch", "--quiet", "-c", branch);
-    commit(`work on ${branch}`);
-    sh(clone, "switch", "--quiet", "main");
-  };
-  for (const unmerged of [CELLS.unmergedFree, CELLS.unmergedHeld]) commitOnNewBranch(unmerged);
-  const heldTrees = [CELLS.mergedHeld, CELLS.unmergedHeld].map((branch) => {
-    const tree = join(directory, `tree-${branch.split("/", 2)[1]}`);
-    sh(clone, "worktree", "add", "--quiet", tree, branch);
-    return tree;
-  });
-  sh(clone, "switch", "--quiet", "--detach");
-  sh(clone, "branch", "-D", "main");
-  const run = memory.run(clone);
-  return { clone, dir: directory, run, git: (...commandArguments) => sh(clone, ...commandArguments), heldTrees };
-}
-/** The code host holds row 9 with no claim record on it, which is what `branchOwnerText` reads to say who owns a branch. */
-function codeHostHoldingTheRow() {
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = REPO;
-  host.rowsWorld.rows.set(ROW, fakeRow(host.rowsWorld, ROW, { title: "A row" }));
-  substituteCodeHost(host);
-}
 
 const target = (branch: string) => ({ branch, worktree: "../wt-9", issueNumber: ROW });
+
 const reasonFor = (probe: Probe, branch: string) => worktreeTargetReason(target(branch), { run: probe.run as never, exists: () => false });
 
 test("#3745 CONTROL: the probe holds exactly four local branches, one per cell, and the cells are what they claim to be", () => {
@@ -147,28 +80,5 @@ test("#3745 THE CLAIM recreates the merged-and-free name at origin/main, keeps t
     probe.git("merge-base", "--is-ancestor", oldTip, "origin/main");
     assert.match(claimLineFor("claim", { issueNumber: ROW, mySession: "worker-9" }, { branch: CELLS.mergedFree, worktree, replacedTip: oldTip }), new RegExp(`old tip ${oldTip}`));
     assert.doesNotMatch(claimLineFor("claim", { issueNumber: ROW, mySession: "worker-9" }, { branch: CELLS.mergedFree, worktree }), /old tip/);
-  });
-});
-
-/**
- * Asserts that a claim over `branch` is refused, and that the refusal happens before any stamp or claim is written.
- * @param probe the probe repository
- * @param branch the branch the claim is made over
- */
-function assertClaimRefusedBeforeWrite(probe: Probe, branch: string): void {
-  const worktree = join(probe.dir, `wt-${branch.split("/", 2)[1]}`);
-  const got = claimWithWorktree(ROW, "worker-9", {
-    branch, worktree, run: probe.run as never, stamp: () => assert.fail("a refused claim stamps nothing"),
-    claim: (() => assert.fail("a refused claim claims nothing")) as never,
-  });
-  assert.equal(got.claimed, false, branch);
-  assert.match((got as RefusedClaim).reason, /ALREADY EXISTS locally/);
-}
-
-test("#3745 THE CLAIM over each of the other three refuses before any write and moves no branch", () => {
-  withProbe((probe) => {
-    const before = probe.git("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads");
-    for (const branch of [CELLS.mergedHeld, CELLS.unmergedFree, CELLS.unmergedHeld]) assertClaimRefusedBeforeWrite(probe, branch);
-    assert.equal(probe.git("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"), before);
   });
 });

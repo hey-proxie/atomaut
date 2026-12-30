@@ -10,7 +10,7 @@ import { NO_BOARD_DECLARED } from "./claim-project-status.ts";
 import { reportFailure } from "./claim-refusal-and-check-logs.ts";
 import { declineRow } from "./claim-release-and-decline.ts";
 import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import { trackerFor } from "./claim-status-report.ts";
+import { trackerFor } from "./claim-status-report/tracker-lookup.ts";
 import { adoptFor, claimCloneFor, worktreeFlagsReason } from "./claim-worktree-creation.ts";
 
 /**

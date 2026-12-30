@@ -1,132 +1,29 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, afterEach, test } from "node:test";
+import { after,afterEach, test } from "node:test";
 
-import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
+import { FAILURE_LEDGER_FILE,parseFailureLedger } from "../failures/failure-ledger.ts";
 import { present } from "../lib/present.ts";
 import { forgetActivation, seeded as seededIn } from "../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
 import type { Seed } from "../plugins/fakes/pulls/approved-unqueued-world.types.ts";
 import { seenOf } from "./approved-unqueued.test.support.ts";
-import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
-import {
-  approvalToQueueMinutes, APPROVED_UNQUEUED_KIND, approvedSince, countOf, incidentEvents, isFailingCheck, listingOf, MERGED_WINDOW, P90_TARGET_MINUTES, p90Of, parseKey,
-  PERSIST_DAYS, postApprovedUnqueued, READING_ROW, readReading, renderReading, repositoryP90, streakEnding, UNQUEUED_MINUTES,
-} from "./approved-unqueued-program.ts";
+import { postApprovedUnqueued,UNQUEUED_MINUTES } from "./approved-unqueued-program.ts";
+import { MERGED_WINDOW,P90_TARGET_MINUTES } from "./approved-unqueued-program/approval-to-queue.ts";
+import { ago, merged, MIN,NOW, pr, REPO } from "./approved-unqueued-program/approved-unqueued.test.support.ts";
+import { countOf, parseKey,READING_ROW, renderReading } from "./approved-unqueued-program/day-comment.ts";
+import { APPROVED_UNQUEUED_KIND,PERSIST_DAYS } from "./approved-unqueued-program/persistence.ts";
+import { readReading } from "./approved-unqueued-program/reading.ts";
 
-const MIN = 60_000;
-const NOW = Date.parse("2026-10-11T12:00:00Z");
-const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();
-const REPO = "o/home";
 const OTHER = "o/other";
-
-const approvedAgo = (minutes: number): ReviewRead[] => [{ state: "APPROVED", submittedAt: ago(minutes) }];
-/**
- * An approved, undrafted, unheld, green pull request that was approved `minutes` ago: the fixture every case starts from.
- * @param over the fields that replace the defaults
- * @param minutes how many minutes before NOW the pull request was approved
- */
-const pr = (over: Partial<OpenPr> = {}, minutes = 16): OpenPr => ({
-  repo: REPO, number: 7, title: "a change", isDraft: false, reviewDecision: "APPROVED", labels: [], reviews: approvedAgo(minutes),
-  statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }], ...over,
-});
-const list = (candidate: OpenPr, { armed = false }: ListOptions = {}) => listingOf({ pr: candidate, approvedAt: Date.parse(candidate.reviews?.[0].submittedAt as string), armed, now: NOW });
 
 test("the named constants are the row's figures", () => {
   assert.deepEqual([UNQUEUED_MINUTES, P90_TARGET_MINUTES, MERGED_WINDOW, PERSIST_DAYS, READING_ROW], [15, 5, 40, 2, 928]);
 });
 
-test("an approved, unarmed, undrafted pull request older than 15 minutes is listed with reason `not armed`", () => {
-  const row = list(pr());
-  assert.equal(row?.reason, "not armed");
-  assert.equal(row?.waitingMinutes, 16);
-});
-
-test("one inside 15 minutes is not listed, and exactly 15 is not; one minute more is", () => {
-  assert.equal(list(pr({}, 14)), null);
-  assert.equal(list(pr({}, 15)), null);
-  assert.equal(list(pr({}, 15.5))?.reason, "not armed");
-});
-
-test("a held one is listed with reason `hold` naming its holder", () => {
-  const row = list(pr({ labels: [{ name: "hold:worker-4970" }, { name: "session:worker-1" }] }));
-  assert.equal(row?.reason, "hold");
-  assert.deepEqual(row?.holders, ["worker-4970"]);
-});
-
-test("a draft is listed with reason `draft`, and a hold on it does not change that", () => {
-  assert.equal(list(pr({ isDraft: true }))?.reason, "draft");
-  assert.equal(list(pr({ isDraft: true, labels: ["hold:worker-1"] }))?.reason, "draft");
-});
-
-test("a failing check is `failing check`; a superseded failed run, a pending one and a green one are `not armed`", () => {
-  const red = { name: "gate", status: "COMPLETED", conclusion: "FAILURE", completedAt: ago(10) };
-  assert.equal(list(pr({ statusCheckRollup: [red] }))?.reason, "failing check");
-  const superseded = pr({ statusCheckRollup: [{ ...red, completedAt: ago(30) }, { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", completedAt: ago(5) }] });
-  assert.equal(list(superseded)?.reason, "not armed");
-  const holdsOwn = { name: "deliberateRefusals", status: "COMPLETED", conclusion: "FAILURE", completedAt: ago(10) };
-  assert.equal(isFailingCheck({ statusCheckRollup: [holdsOwn] }), true);
-  assert.equal(isFailingCheck({ labels: [{ name: "hold:worker-1" }], statusCheckRollup: [holdsOwn] }), false);
-  assert.equal(isFailingCheck({ statusCheckRollup: [{ ...red, conclusion: "SUCCESS" }] }), false);
-});
-
-test("an armed one is not listed; the same pull request unarmed is", () => {
-  assert.equal(list(pr(), { armed: true }), null);
-  assert.equal(list(pr(), { armed: false })?.reason, "not armed");
-});
-
-test("the approval clock starts at the first approval after the last refusal, and a second approver does not restart it", () => {
-  const at = (minutes: number, state: string): ReviewRead => ({ state, submittedAt: ago(minutes) });
-  assert.equal(approvedSince([at(50, "APPROVED"), at(20, "APPROVED")]), NOW - 50 * MIN);
-  assert.equal(approvedSince([at(50, "APPROVED"), at(40, "CHANGES_REQUESTED"), at(20, "APPROVED")]), NOW - 20 * MIN);
-  assert.equal(approvedSince([at(50, "APPROVED"), at(40, "DISMISSED")]), null);
-  assert.equal(approvedSince([at(50, "COMMENTED")]), null);
-  assert.equal(approvedSince([{ state: "APPROVED", submitted_at: ago(30) }]), NOW - 30 * MIN);
-});
-
-test("the p90 is the nearest-rank value, always one that was measured", () => {
-  assert.equal(p90Of([]), null);
-  assert.equal(p90Of([7]), 7);
-  assert.equal(p90Of([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 9);
-  assert.equal(p90Of([10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 50]), 10);
-});
-
-const merged = (number: number, { approvedMin, queuedMin, mergedMin = (queuedMin ?? 0) - 1 }: MergedFixture): MergedPr => ({
-  number, mergedAt: ago(mergedMin),
-  reviews: approvedMin === undefined ? [] : [{ state: "APPROVED", submittedAt: ago(approvedMin) }],
-  queuedAt: queuedMin === null ? [] : [ago(queuedMin)],
-});
-
-test("approval-to-queue is measured from the approval to the first queue entry, and what cannot be measured is not a number", () => {
-  assert.equal(approvalToQueueMinutes(merged(1, { approvedMin: 100, queuedMin: 93 })), 7);
-  assert.equal(approvalToQueueMinutes(merged(2, { approvedMin: 100, queuedMin: null })), null);
-  assert.equal(approvalToQueueMinutes(merged(3, { queuedMin: 90 })), null);
-  assert.equal(approvalToQueueMinutes({ number: 4, mergedAt: ago(96), reviews: approvedAgo(90), queuedAt: [ago(95)] }), null);
-  assert.equal(approvalToQueueMinutes({ number: 5, mergedAt: ago(101), reviews: approvedAgo(100), queuedAt: [ago(100)] }), 0);
-});
-
-test("the p90 is computed over approval-to-queue and compared against 5 minutes", () => {
-  const within = Array.from({ length: 10 }, (_unused, at) => merged(at + 1, { approvedMin: 200 - at * 10, queuedMin: 200 - at * 10 - 3 }));
-  const reading = repositoryP90(REPO, within);
-  assert.deepEqual([reading.p90Minutes, reading.overTarget, reading.measured, reading.of], [3, false, 10, 10]);
-  const slow = [...within.slice(0, 8), merged(98, { approvedMin: 300, queuedMin: 280 }), merged(99, { approvedMin: 300, queuedMin: 270 })];
-  const over = repositoryP90(REPO, slow);
-  assert.equal(over.p90Minutes, 20);
-  assert.equal(over.overTarget, true);
-  assert.equal(repositoryP90(REPO, [merged(1, { approvedMin: 20, queuedMin: 15 })]).overTarget, false);
-  assert.equal(repositoryP90(REPO, []).overTarget, null);
-});
-
-test("only the newest 40 by merge time are in the p90, whatever order they were read in", () => {
-  const old = Array.from({ length: 10 }, (_unused, at) => merged(100 + at, { approvedMin: 5000, queuedMin: 4000, mergedMin: 3999 }));
-  const recent = Array.from({ length: 40 }, (_unused, at) => merged(at + 1, { approvedMin: 300 - at, queuedMin: 297 - at, mergedMin: 296 - at }));
-  const reading = repositoryP90(REPO, [...old, ...recent]);
-  assert.equal(reading.of, 40);
-  assert.equal(reading.p90Minutes, 3);
-});
-
 afterEach(() => forgetActivation());
+
 const seeded = (world: Seed = {}) => seededIn({ repo: REPO, now: NOW, readingRow: READING_ROW }, world);
 
 test("a reading lists the unarmed ones, asks for arming only past the threshold, and never for a draft", () => {
@@ -179,37 +76,19 @@ test("the comment's first line is its key, and it round-trips", () => {
   assert.equal(parseKey("an ordinary comment"), null);
 });
 
-const counts = (entries: [string, number | null][]) => new Map(entries);
-
-test("a count above 0 on two consecutive days files one incident citing both days; a count of 0 between them resets it", () => {
-  const events = incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-10", 2], ["2026-10-11", 1]]), repo: REPO });
-  assert.equal(events.length, 1);
-  assert.equal(events[0].classKey, APPROVED_UNQUEUED_KIND);
-  assert.match(events[0].ref, /2026-10-10=2/);
-  assert.match(events[0].ref, /2026-10-11=1/);
-  assert.deepEqual(incidentEvents({ day: "2026-10-12", counts: counts([["2026-10-10", 2], ["2026-10-11", 0], ["2026-10-12", 1]]), repo: REPO }), []);
-  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-10", 0], ["2026-10-11", 1]]), repo: REPO }), []);
-});
-
-test("a third day of the same wait is not a second incident; a gap, or an unread day, is not a streak", () => {
-  const three = counts([["2026-10-09", 1], ["2026-10-10", 1], ["2026-10-11", 1]]);
-  assert.equal(streakEnding("2026-10-11", three), 3);
-  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: three, repo: REPO }), []);
-  assert.equal(incidentEvents({ day: "2026-10-10", counts: three, repo: REPO }).length, 1);
-  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-09", 3], ["2026-10-11", 1]]), repo: REPO }), []);
-  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-10", null], ["2026-10-11", 1]]), repo: REPO }), []);
-  assert.equal(streakEnding("2026-10-11", counts([["2026-10-11", 1]])), 1);
-});
-
 const dayBody = (day: string, count: number) => `<!-- approved-unqueued: ${day} count=${count} -->\nthe day's reading`;
+
 /** A private directory for the failure ledger, removed after the file's tests (an `rmSync` of each path this file made). */
 const made: string[] = [];
+
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
+
 const scratch = (): string => {
   const directory = mkdtempSync(join(tmpdir(), "approved-unqueued-"));
   made.push(directory);
   return directory;
 };
+
 const ledgerIn = (directory: string) => {
   try {
     return parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8"));

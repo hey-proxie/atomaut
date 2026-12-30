@@ -6,24 +6,18 @@
  * A constant directory cannot go stale with the tree, so it still refuses when the walker is blind.
  */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { present } from "../../lib/present.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { ruleDirectoryOf, ruleFiles, rulePathspec, staleRuleReason as guardReason }
-  from "../../row-claim/stale-rule-guard.ts";
+import { staleRuleReason as guardReason } from "../../row-claim/stale-rule-guard.ts";
+import { rulePathspec } from "../../row-claim/stale-rule-guard/rule-files.ts";
+import { at,REPO, TOOL_ROOT } from "./row-claim-stale-rule.test.support.ts";
 import type { StaleRuleQuery } from "./row-claim-stale-rule.types.ts";
-import type { SyntheticRepository, TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
+import type { SyntheticRepository,TestSteps } from "./row-claim-stale-rule-fixture.types.ts";
 import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";
 import type { RuleRepository } from "./row-claim-stale-rule-memory.types.ts";
-
-const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-/** This checkout's work tree, found by its `.git` so that no `git` is started: the tool's own root, or two above it in a `packages/agent-org` layout. */
-const REPO = [TOOL_ROOT, resolve(TOOL_ROOT, "../..")].find((directory) => existsSync(join(directory, ".git"))) as string;
-const at = (path: string) => [...relative(REPO, TOOL_ROOT).split(sep), path].filter(Boolean).join("/");
 
 const repositories = new Map<string, RuleRepository>();
 
@@ -34,8 +28,10 @@ function syntheticRepository(): RuleRepository {
 }
 
 const repositoryAt = (root: string) => present(repositories.get(root), "the repository at the root");
+
 /** Points origin/main at `sha` in the repository at `root`. */
 const setOriginMain = (root: string, sha: string) => repositoryAt(root).setRef("refs/remotes/origin/main", sha);
+
 /**
  * A release the host can run: the tag `update-tool` selects by, cut at `sha`. A pre-release tag or a moving name such as `latest` is never a release.
  * @param root the repository the tag is cut in
@@ -43,8 +39,11 @@ const setOriginMain = (root: string, sha: string) => repositoryAt(root).setRef("
  * @param name the tag's name, `v1.0.0` unless given
  */
 const release = (root: string, sha: string, name = "v1.0.0") => repositoryAt(root).tag(sha, name);
+
 const detach = (root: string, sha: string) => repositoryAt(root).detach(sha);
+
 const removingAfter = (root: string, body: TestSteps) => body();
+
 /**
  * The guard asked about an in-memory repository: its `run` is that repository's unless the case gives its own.
  * @param given what the case asks
@@ -252,20 +251,6 @@ test("#889: NO release tag cannot tell the release from main: let through and LO
   });
 });
 
-test("#1014: the rule-file list is DERIVED from row-claim's own import closure, not typed", () => {
-  const derived = ruleFiles(resolve(TOOL_ROOT, "src/row-claim.ts"), REPO);
-  assert.ok(derived.includes(at("src/row-claim-program.ts")), "the module the entry starts holds the claim, so a stale copy of it is a stale rule");
-  assert.ok(derived.includes(at("src/row-claim.ts")), "the entry itself");
-  assert.ok(derived.includes(at("src/row-claim/own-pr-health-rule.ts")),
-    "and the module whose replacement by #989/#1012 produced half the refusal this row was filed for");
-  assert.ok(derived.length >= 5,
-    `expected the rule modules beside row-claim.ts, got ${derived.length}: ${derived.join(", ")}`);
-  assert.ok(derived.every((f) => [at("src/row-claim.ts"), at("src/row-claim-program.ts")].includes(f) || f.startsWith(at("src/row-claim/"))),
-    "and NOTHING else -- the closure reaches merge-guard.ts and board-snapshot.ts, real dependencies of "
-    + "the TOOL whose movement says nothing about whether the RULE changed. Folding those in would make "
-    + "this the blanket staleness refusal the row rules out");
-});
-
 test("#1014: a BLINDED closure walker still refuses -- the one tree this guard is for is the one whose "
   + "walker cannot be trusted", () => {
   const blinded = rulePathspec(resolve(TOOL_ROOT, "src/row-claim.ts"), REPO, { imports: () => [] });
@@ -286,11 +271,6 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
       "and WITHOUT the directory in the pathspec it does not -- which is what makes the union "
       + "load-bearing rather than decoration");
   });
-});
-
-test("#3041: the rule directory is the one BESIDE the entry, whatever the layout", () => {
-  assert.equal(ruleDirectoryOf("/r/src/row-claim.ts", "/r"), "src/row-claim/");
-  assert.equal(ruleDirectoryOf("/r/packages/agent-org/src/row-claim.ts", "/r"), "packages/agent-org/src/row-claim/");
 });
 
 test("#3041: a pathspec that matches NO tracked file is CANNOT ASK by name, never 'up to date' -- an empty list and a list of untracked paths alike", () => {

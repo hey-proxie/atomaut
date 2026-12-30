@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { applyClosurePlan, closesNoneOwnRow, closingComment, type ClosureBasis, fileVerifyRowsFor, main, planClosesNone } from "../../close-rows-for-merged-pr.ts";
+import { closesNoneOwnRow, closingComment, type ClosureBasis, fileVerifyRowsFor, main, planClosesNone } from "../../close-rows-for-merged-pr.ts";
+import { applyClosurePlan } from "../../close-rows-for-merged-pr/apply-closure-plan.ts";
 import { closeOnePr } from "../../close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";

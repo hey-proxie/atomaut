@@ -10,14 +10,14 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import { fetchReadyIssueNumbers } from "../../board-snapshot/ready-rows/ready-issue-numbers.ts";
-import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
+import { mergedPrsInWindow } from "../../close-rows-sweep/merged-pull-window.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule.ts";
+import { lookupClaimedRegions } from "../../row-claim/file-overlap-rule/region-reads.ts";
 import { readClosedRows } from "../../trace/reports/haiku-tier-report-program/closed-rows.ts";
 import type { AskedRead, HeldRow, MergedRecorder } from "./no-search-reads.types.ts";
 

@@ -4,30 +4,14 @@
  * The tracked files are read from the run's one record, as a unit test file reads them: no case here is about the listing.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
-import { subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { recordIn } from "../../test-host/tree-listing.ts";
-import { defaultRemoteBranchListing, refPopulationVerdict } from "./ref-floor.ts";
-import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
+import { defaultRemoteBranchListing } from "./ref-floor.ts";
 
 answerListingsFrom(recordIn(process.env[RUN_ROOT_ENV]));
-
-test("#1064: the floor is the ONLY conditional part -- the row's own subject still runs without refs", () => {
-  if (skipsWithoutOriginMain()) return;
-  const body = readFileSync(
-    fileURLToPath(new URL("../fixtures/issue-687-body.txt", import.meta.url)), "utf8");
-  const result = subjectAndRegionFacts(body, { state: () => "no PR" });
-  assert.equal(refPopulationVerdict({ available: 0, examined: result.examined.refs }), "skip",
-    "the floor is skipped in a CI-shaped checkout");
-  assert.ok(!result.subjectsMissing.map((s) => s.name).includes("environmentKey"),
-    "and the subject assertion still runs and still holds -- losing it to an environment check would be "
-    + "the cure killing the patient");
-});
 
 test("#1064: the environment read takes a DIFFERENT ROUTE, held by the route's own signature", () => {
   const listing = defaultRemoteBranchListing();

@@ -12,7 +12,7 @@ import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.t
 export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/work-gate(\.ts|\/)/, /^src\/row-claim(\.ts|\/)/, /^src\/claim-[^/]+\.ts$/,
   /^src\/work-tick[^/]*\.ts$/, /^host\/work-tick\./,
-  /^src\/pulls\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)(-program)?\.ts$/, /^src\/commands\/pulls\//, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
+  /^src\/pulls\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)(-program)?(\.ts$|\/)/, /^src\/pr-hold\//, /^src\/commands\/pulls\//, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
   /^src\/release-[^/]+\.ts$/, /^src\/update-tool(-program)?(\.ts$|\/)/, /^\.github\/workflows\/release\.yml$/,
   /^src\/host\/host-config\.ts$/, /^src\/host-config\//, /^host\/gh$/,
   /^src\/(org-health|pulls\/pr-open|lib\/git\/diff-base)\.ts$/, /^src\/pulls\/pr-open\//,
