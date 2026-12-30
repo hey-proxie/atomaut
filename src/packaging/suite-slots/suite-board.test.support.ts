@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { HostLook } from "../../suite-slots/parked-lease.types.ts";
-import { SLOT_DIR_ENV } from "../../suite-slots/suite-slot-record.ts";
+import { SLOT_DIR_ENV } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { hostSample } from "../../ticket-mode/host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk, socketStateDirectory } from "../../ticket-mode/jobserver/desk.test.support.ts";
 import { jobserverSocket, serveJobserver } from "../../ticket-mode/jobserver/socket.ts";

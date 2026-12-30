@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { IDLE_ENDS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { MetricsStore } from "./publish.test.types.ts";

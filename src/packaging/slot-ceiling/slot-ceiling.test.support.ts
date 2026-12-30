@@ -6,7 +6,7 @@ import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
+import { OVERRUNS_LOG } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { noBoard } from "../suite-slots/suite-board.test.support.ts";
 import type { Condition, FreshDirectory } from "./slot-ceiling.test.support.types.ts";

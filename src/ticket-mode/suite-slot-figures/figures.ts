@@ -1,5 +1,5 @@
 /** The figures of the suite slots (HEY-506), beside `atomaut_cores_*`, and the line for a run ended idle. PURE. No ticket key is in a label. */
-import { NAMED_RUN } from "../../suite-slots/suite-slot-record.ts";
+import { NAMED_RUN } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { span } from "../../suite-slots/suite-slots-program.ts";
 import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";

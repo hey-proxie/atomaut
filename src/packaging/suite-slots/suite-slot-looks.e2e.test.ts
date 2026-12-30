@@ -15,7 +15,7 @@ import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { needsProc } from "../../lib/test-runs/needs-proc.ts";
 import { holdSuiteSlot } from "../../suite-slots/suite-slot-hold-program.ts";
 import { SlotLooks } from "../../suite-slots/suite-slot-looks.ts";
-import { lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { lockFileOf } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { runUnderSlot, SLOT_DIR_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { environment, freshIn, killAll, pause, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";

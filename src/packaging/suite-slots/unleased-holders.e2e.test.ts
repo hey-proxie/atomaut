@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { hasFeatures } from "../../plugins/has-features.ts";
-import { holdersIn, lockFileOf } from "../../suite-slots/suite-slot-record.ts";
+import { holdersIn } from "../../suite-slots/suite-slot-record.ts";
+import { lockFileOf } from "../../suite-slots/suite-slot-record/slot-folder.ts";
 import { unleasedHoldersIn } from "../../suite-slots/unleased-holders.ts";
 import { liveDependencies } from "../../ticket-mode/jobserver/budget-host.ts";
 import { environment, freshIn, killAll, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
