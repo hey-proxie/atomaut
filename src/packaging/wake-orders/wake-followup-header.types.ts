@@ -1,4 +1,4 @@
-import type { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session-program.ts";
+import type { clearThenPrompt as settlingClearThenPrompt } from "../../prompt-session/terminal-prompt.ts";
 
 /** The arguments of one `clearThenPrompt` call that the header tests make. */
 export type ClearThenPromptCall = {

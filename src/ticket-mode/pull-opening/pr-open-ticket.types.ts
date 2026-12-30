@@ -7,7 +7,7 @@ import type { StepPaths } from "../plan-claims/step-region.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { GitSync } from "./index.types.ts";
 import type { LocalReviewRecord, TextReader } from "./local-review-record.types.ts";
-import type { BranchPullsReader, StackedBase } from "./stacked-base-check.types.ts";
+import type { BranchPullsReader, PullHeadReader, StackedBase } from "./stacked-base-check.types.ts";
 
 /** A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. */
 export type TicketContext = Readonly<{
@@ -71,6 +71,8 @@ export type TicketReadDependencies = Readonly<{
   read?: TextReader;
   /** Reads a branch's pull requests from the code host, uncached. */
   pulls?: BranchPullsReader;
+  /** Reads a pull request's head from the code host, uncached. */
+  head?: PullHeadReader;
 }>;
 
 /** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */

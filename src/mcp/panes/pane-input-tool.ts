@@ -7,8 +7,8 @@
  */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../../ticket-mode/pane-screen/pane-input-limits.ts";
 import type { PaneTyped } from "../../ticket-mode/pane-screen/pool-pane-input.types.ts";
-import { actionTool, DESTROYS } from "../action-tools.ts";
-import type { ActionDependencies } from "../action-tools.types.ts";
+import { actionTool, DESTROYS } from "../action-tools/action-tool.ts";
+import type { ActionDependencies } from "../action-tools/action-tool.types.ts";
 import { newestLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema } from "../tool-arguments.ts";

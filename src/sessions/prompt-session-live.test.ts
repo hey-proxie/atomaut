@@ -11,9 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { promptOrQueue } from "../prompt-session/deliver-or-queue.ts";
+import { EXIT } from "../prompt-session/exit-codes.ts";
+import { LIVE_SEATS } from "../prompt-session/live-seats.ts";
+import { directRecordPath } from "../prompt-session/order-records.ts";
+import { resolveSender } from "../prompt-session/sender-identity.ts";
+import { STANCE } from "../prompt-session/stance-declaration.ts";
+import { PROMPT_REFUSED_PREFIX, promptWithContext } from "../prompt-session/terminal-prompt.ts";
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import type { LiveOrderOptions } from "./prompt-session-live.types.ts";
-import { directRecordPath, EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, promptOrQueue, promptWithContext, resolveSender, STANCE } from "./prompt-session-program.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

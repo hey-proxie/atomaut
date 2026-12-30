@@ -13,7 +13,7 @@
  */
 import { REPO_FILE_MAX_BYTES } from "../../plugins/contracts/code-host-repository-path.ts";
 import type { RepositoryPathEntry, RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
-import { actionTool } from "../action-tools.ts";
+import { actionTool } from "../action-tools/action-tool.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "../cap.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
 import { DETAIL_SCHEMA, isDetailWanted, objectSchema, optionalText, textArgument } from "../tool-arguments.ts";

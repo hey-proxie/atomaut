@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { recordedInputs } from "../../src/review/review-eval.ts";
-import type { RecordedCase } from "../../src/review/review-eval.types.ts";
+import { recordedInputs } from "../../src/review/review-eval/review-inputs.ts";
+import type { RecordedCase } from "../../src/review/review-eval/review-inputs.types.ts";
 import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
 import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
 import { CHOSEN_SET_RULE, DECLARED_GAP_FINDING, DECLARED_GAP_RULE } from "./declared-gap-rule.ts";

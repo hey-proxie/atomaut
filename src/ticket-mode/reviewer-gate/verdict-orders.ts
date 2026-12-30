@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
 import type { Named, RollupEntry } from "../../ci/newest-check-run.types.ts";
 import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project/project-config.ts";
-import { subjectMention } from "../../review/review-attribution.ts";
+import { subjectMention } from "../../review/review-attribution/seat-names.ts";
 import { equivalentHeads } from "../../review/review-verdict.ts";
 import type { CheckedRollup, OrderedPull, ReviewHeads, VerdictPromptOptions } from "./verdict-orders.types.ts";
 

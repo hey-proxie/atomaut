@@ -7,8 +7,8 @@ import type { QueueRead } from "../board/board-reads.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
-import { readTool } from "../read-tools.ts";
-import type { ReadDependencies } from "../read-tools.types.ts";
+import { readTool } from "../read-tools/read-tool.ts";
+import type { ReadDependencies } from "../read-tools/read-tool.types.ts";
 import { DETAIL_SCHEMA, isDetailWanted, KEY_SCHEMA, keyArgument, objectSchema, optionalPositive } from "../tool-arguments.ts";
 import type { Arguments } from "../tool-arguments.types.ts";
 
