@@ -6,7 +6,7 @@
  * its own cores reads as a busy host (HEY-451). The board keeps looking and has the share; this caller waits {@link LONE_GAP_MS} and reads that one file again. Only that file: what is held, its `cpu some` and the
  * load are the first look's.
  *
- * THE WAIT IS PAID ONLY WHEN THE SHARE CAN CHANGE WHAT IS SAID: a quiet host, one that cannot be read and one without `/proc/stat` answer at once.
+ * THE WAIT IS PAID ONLY WHEN THE LOAD IS PAST THE CORES OR `cpu some` IS AT ITS MARK: the share changes nothing else. A quiet host, one that cannot be read and one without `/proc/stat` answer at once.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -18,7 +18,7 @@ import type { HostSample, Sample, SampleSeams } from "./sample.types.ts";
 /** The time between the two readings: about 3200 ticks on 16 cores, so the share is precise. */
 export const LONE_GAP_MS = 2000;
 
-/** The host as `seams` read it now, with the share of its processors in use over a `pause` when that can change its judgement. Never rejects while `takeSample` does not. */
+/** The host as `seams` read it now, with the share of its processors in use over a `pause` when that can change its judgement. Never rejects, as `takeSample` does not. */
 export async function takeLoneSample(seams: SampleSeams, pause: Pause = sleep): Promise<Sample> {
   const sample = await takeSample(seams);
   if ("unavailable" in sample || sample.processors === undefined || !isContended(sample, sample.psi.cpu.some.avg10)) return sample;
