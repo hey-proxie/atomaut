@@ -1,7 +1,7 @@
 // @ts-check
 /** Imports nothing from the pool, on purpose: the pool imports the brief builder's files, so the rule cannot live with the pool without a cycle. */
 import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
-import { blockedByIn } from "../ticket-source/ticket-references.ts";
+import { blockedByIn } from "../ticket-source/ticket-references/reference-lines.ts";
 
 /** The plan section the planner names the tickets its work waits on in. */
 const BLOCKED_BY_HEADING = "## Blocked by";

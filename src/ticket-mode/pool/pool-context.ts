@@ -38,7 +38,7 @@ import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 import { sharedFleetReads } from "../wait-on/fleet-reads.ts";
 import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
-import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
+import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read/fleet-client.ts";
 import { FirstPass } from "./first-pass.ts";
 import { OwnLogin } from "./own-login.ts";
 import type { Clock, PoolContext, QueueStore, Reseat } from "./pool-context.types.ts";

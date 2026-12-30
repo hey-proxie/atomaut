@@ -119,6 +119,6 @@ export const COMMAND_SUPPLIED_BY_OPERATOR: Record<string, string> = {
   "src/codex-drift/ask-codex.ts": "the daemon program is the path codex app-server daemon reports for its own managed binary, run as reported; it is codex's own output, not a git spawn",
   "src/ticket-mode/fleet-boxes/read.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `status --json`; scrubbing GIT_* from it would change the client's own environment",
   "src/ticket-mode/fleet-trial-waits/call.ts": "the fleet client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default), run with `trial ...`; scrubbing GIT_* from it would change the client's own environment",
-  "src/ticket-mode/wait-on/wait-read.ts": "the fleet job service's client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default); scrubbing GIT_* from it would change the client's own environment",
+  "src/ticket-mode/wait-on/wait-read/fleet-client.ts": "the fleet job service's client is `tickets.fleetCommand`, the argv the operator names in the host file (`fleet` by default); scrubbing GIT_* from it would change the client's own environment",
   "src/suite-slots/suite-slots-program.ts": "the `run -- <command>` argv is the command the operator types after `--`; scrubbing it would change the operator's own environment",
 };

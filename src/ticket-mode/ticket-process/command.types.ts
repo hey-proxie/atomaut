@@ -14,15 +14,6 @@ export type Verb = (call: Call) => Promise<number>;
 /** A process to start: its folder, and what is recorded of it. */
 export type Startable = Readonly<{ dir: string; spec: ProcessSpec }>;
 
-/** How stopping a unit came out: whether it lived, and what its supervisor said of having to kill it, or "". */
-export type Stopping = Readonly<{ wasLive: boolean; killed: string }>;
-
-/** Work done while the ticket's processes are locked: it answers what it does. */
-export type Task<T> = () => Promise<T>;
-
-/** What a unit's start arguments are read at: the time, and the environment the caller's shell gives. */
-export type UnitArgumentsOptions = Readonly<{ now: number; env: NodeJS.ProcessEnv }>;
-
 /** The options of one run of the command in a test: what the machine, the start and the environment are changed to. */
 export type RunOptions = Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }>;
 

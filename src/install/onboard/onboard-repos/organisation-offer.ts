@@ -1,5 +1,5 @@
 /** The question after the pick: may the board clone the rest of the chosen repositories' organisations by itself. */
-import { organisationsAmong } from "../../../ticket-mode/worktree-ready/org-repos.ts";
+import { organisationsAmong } from "../../../ticket-mode/worktree-ready/org-repos/organisation-answers.ts";
 import type { Held, PickerDependencies } from "../onboard-repos.types.ts";
 import { surroundingsOf } from "../onboard-surroundings.ts";
 import { heldOf } from "./held-repositories.ts";

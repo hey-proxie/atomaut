@@ -2,7 +2,7 @@
 import type { ReviewClosing } from "../../plugins/contracts/reviewer.types.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import { declaredRemains } from "../queue/queue-entries-and-outcomes.ts";
-import { doesSayCompletesOnMerge, doesSayNothingRemain } from "../ticket-source/ticket-references.ts";
+import { doesSayCompletesOnMerge, doesSayNothingRemain } from "../ticket-source/ticket-references/partial-line.ts";
 import type { ClosingWordInput } from "./closing-word.types.ts";
 
 /** A pull request whose body names no step is a one-step ticket's. */
