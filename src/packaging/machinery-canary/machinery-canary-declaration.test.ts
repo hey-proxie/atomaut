@@ -36,6 +36,7 @@ test("#5100 (4b) THE DECLARATION'S EDGES: `Flag: none` needs a reason, signals c
     "the canary and its own enforcement are machinery (their tests are not, and a sibling that merely shares the prefix is not)");
   assert.deepEqual(machineryFilesIn(["src/host/host-config.ts", "src/host-config/unit-templates.ts"]).length, 2, "the host settings and their parts");
   assert.deepEqual(machineryFilesIn(["src/pulls/pr-open/checks-before-send.ts"]).length, 1, "the enforcement's own checks, split out of pr-open.ts");
+  assert.deepEqual(machineryFilesIn(["src/pulls/merge-queue/refusal.ts", "src/pr-hold/take-hold.ts"]).length, 2, "the parts of the merge queue and of the hold command are as much arming as the files they came from");
   assert.deepEqual(machineryFilesIn(["src/lib/git/diff-base.ts"]), ["src/lib/git/diff-base.ts"], "the base the enforcement reads its diff against is part of it, though it lives outside pr-open.ts (HEY-131)");
   assert.match(String(machineryRefusal({ ok: true, files: ["src/org-health.ts"] }, "no lines at all")), /Flag:/, "a change to the canary itself opens with the three lines, as any machinery change does");
   assert.equal(machineryRefusal({ ok: true, files: ["docs/x.md", "src/board.ts"] }, "no lines at all"), null, "a change with no machinery in it is not asked");
