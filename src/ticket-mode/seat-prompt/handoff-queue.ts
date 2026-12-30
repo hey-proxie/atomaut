@@ -158,7 +158,7 @@ function addToBacklog(bySession: Map<string, BacklogRow>, handoff: BacklogHandof
  * @param order the queued order as read, or any value
  */
 export function declaresDecision(order: unknown): boolean {
-  return (order as QueueLineRead)?.decision === true;
+  return (order as QueueLineRead | null)?.decision === true;
 }
 
 /**
@@ -167,7 +167,7 @@ export function declaresDecision(order: unknown): boolean {
  *  @returns the id this line retires, or `null` if it queues one
  */
 export function deliveredId(entry: unknown): string | null {
-  const id = (entry as QueueLineRead)?.delivered;
+  const id = (entry as QueueLineRead | null)?.delivered;
   return typeof id === "string" ? id : null;
 }
 
@@ -177,7 +177,7 @@ export function deliveredId(entry: unknown): string | null {
  *  @returns the id this line retires as DROPPED, or `null`
  */
 export function droppedId(entry: unknown): string | null {
-  const id = (entry as QueueLineRead)?.dropped;
+  const id = (entry as QueueLineRead | null)?.dropped;
   return typeof id === "string" ? id : null;
 }
 

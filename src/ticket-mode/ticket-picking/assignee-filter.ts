@@ -34,7 +34,7 @@ export const NO_VIEWER = "The tracker could not say whose key this board reads w
  * @param pickDefault the setting's default scope
  * @param viewer the signed-in person, or null when the tracker could not say
  */
-export function defaultScope(pickDefault: string, viewer: Viewer): string {
+export function defaultScope(pickDefault: string, viewer: Viewer | null): string {
   return pickDefault === "you" && viewer !== null ? YOU : ANYONE;
 }
 
@@ -66,7 +66,7 @@ export function scopeChips(tickets: readonly Owned[], scope: string, options: Sc
  * @param tickets the tickets the list holds
  * @param viewer the signed-in person, or null when the tracker could not say
  */
-function peopleOfTickets(tickets: readonly Owned[], viewer: Viewer): Map<string, PersonCount> {
+function peopleOfTickets(tickets: readonly Owned[], viewer: Viewer | null): Map<string, PersonCount> {
   const people = new Map<string, PersonCount>();
   for (const { assignee } of tickets) {
     if (!assignee || assignee.id === viewer?.id) continue;
@@ -80,7 +80,7 @@ function peopleOfTickets(tickets: readonly Owned[], viewer: Viewer): Map<string,
  * @param held who holds the open tickets, as the instance counts them
  * @param viewer the signed-in person, or null when the tracker could not say
  */
-function peopleOfHeld(held: Held, viewer: Viewer): Map<string, PersonCount> {
+function peopleOfHeld(held: Held, viewer: Viewer | null): Map<string, PersonCount> {
   const people = new Map<string, PersonCount>();
   for (const person of held.people) if (person.id !== viewer?.id) people.set(person.id, { name: person.name, count: person.count });
   return people;
@@ -105,7 +105,7 @@ function othersOf(people: Map<string, PersonCount>, scope: string): ScopeChip[] 
  * @param scope the chosen scope
  * @param viewer the signed-in person, or null when the tracker could not say
  */
-export function isInScope(ticket: Owned, scope: string, viewer: Viewer): boolean {
+export function isInScope(ticket: Owned, scope: string, viewer: Viewer | null): boolean {
   if (scope === ANYONE) return true;
   if (scope === UNASSIGNED) return !ticket.assignee;
   if (scope === YOU) return viewer !== null && ticket.assignee?.id === viewer.id;
@@ -132,7 +132,7 @@ export function scopeWord(scope: string, chips: readonly ScopeChip[], open: stri
  * @param scope the chosen scope
  * @param viewer the signed-in person, or null when the tracker could not say
  */
-export function scopeEmptyText(scope: string, viewer: Viewer): string | null {
+export function scopeEmptyText(scope: string, viewer: Viewer | null): string | null {
   if (scope === YOU && viewer !== null) {
     return `No open tickets are assigned to ${viewer.name}, whose key this board reads the tracker with. The Assignee row shows Anyone and Unassigned, and each other person with an open ticket. ${PICK_SETTING}`;
   }

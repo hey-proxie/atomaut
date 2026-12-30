@@ -78,7 +78,7 @@ function realFile(file: string): string | null {
  * `index.html`, `<path>.html`, then, for a path that is not an asset, the nearest page above it. Null is a 404. PURE over the files it reads. A path that leaves the build is never served:
  * it is decoded and normalised, and a result outside the build's root, or whose real path (after symlinks) is, is not found.
  */
-export function locate(root: string, path: string): Located {
+export function locate(root: string, path: string): Located | null {
   const text = decoded(path);
   if (text === null) return null;
   const realRoot = realpathSync(root);
@@ -99,8 +99,8 @@ export function locate(root: string, path: string): Located {
  * @param paths.asked the request's path without its leading slashes
  * @param paths.inBuild the request's path in the build, normalised
  */
-function firstServedFile({ realRoot, target, asked, inBuild }: ServedFileParts): Located {
-  const served = (file: string | null, relative: string): Located => (file !== null && isWithin(realRoot, file) ? { file, relative } : null);
+function firstServedFile({ realRoot, target, asked, inBuild }: ServedFileParts): Located | null {
+  const served = (file: string | null, relative: string): Located | null => (file !== null && isWithin(realRoot, file) ? { file, relative } : null);
   return served(realFile(target), inBuild)
     ?? served(realFile(join(target, "index.html")), posix.join(inBuild, "index.html"))
     ?? (asked === "" ? null : served(realFile(`${target}.html`), `${inBuild}.html`));
@@ -120,7 +120,7 @@ export function isAssetPath(path: string): boolean {
  * @param root the build's root folder
  * @param relative the request's path in the build
  */
-function nearestPage(root: string, relative: string): Located {
+function nearestPage(root: string, relative: string): Located | null {
   for (let directory = posix.dirname(relative); ; directory = posix.dirname(directory)) {
     const page = pageIn(root, directory);
     if (page !== null || directory === ".") return page;
@@ -132,7 +132,7 @@ function nearestPage(root: string, relative: string): Located {
  * @param root the build's root folder
  * @param directory the directory, from the build's root
  */
-function pageIn(root: string, directory: string): Located {
+function pageIn(root: string, directory: string): Located | null {
   const file = realFile(join(root, directory, "index.html"));
   return file !== null && isWithin(root, file) ? { file, relative: posix.join(directory, "index.html") } : null;
 }
