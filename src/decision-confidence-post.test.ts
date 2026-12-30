@@ -9,7 +9,7 @@ import type { Answer, ChatOptions, Delivery, MessengerDelivery, MessengerProvide
 import {
   CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, postConfidenceReading, questionsOverTheLine, renderConfidencePost, TRACKER_EPIC,
 } from "./decision-confidence-post-program.ts";
-import { confidenceReading } from "./decisions/provider-confidence-program.ts";
+import { confidenceReading } from "./decisions/provider-confidence-program/confidence-reading.ts";
 import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { createFakeProvider } from "./messaging/providers/fake-provider.ts";

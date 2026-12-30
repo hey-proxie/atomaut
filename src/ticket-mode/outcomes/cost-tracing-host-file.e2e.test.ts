@@ -31,6 +31,7 @@ const ENTRY_POINTS = [
   "ticket-mode/pool/pool.ts",
   "install/doctor.ts",
   "install/doctor/doctor-repair.ts",
+  "install/doctor/doctor-repair/real-repair-seams.ts",
 ] as const;
 
 

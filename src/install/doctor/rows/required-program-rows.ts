@@ -8,7 +8,7 @@ import { COREPACK_FIXES, TOOL_PNPM_VERSION } from "../../programs/pnpm.ts";
 import type { PnpmRunner } from "../../programs/pnpm.types.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { programRepair } from "../doctor-repair.ts";
+import { programRepair } from "../doctor-repair/repair-makers.ts";
 import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 

@@ -4,8 +4,8 @@ import { dirname, join, resolve } from "node:path";
 
 import { currentLink } from "../tool-copy/tool-versions.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
-import { tilde } from "./shell-command.ts";
 import type { ShellReading } from "./shell-command.types.ts";
+import { tilde } from "./shell-command/verdict.ts";
 import type { CommentedLinesInput, DefinedReading, DefinitionToComment, Edit, FixDependencies, FixResult, LineSpan } from "./shell-command-fix.types.ts";
 
 const FILE_MODE = 0o644;

@@ -13,6 +13,7 @@ import { lostBeforeThisStart } from "../../queue/queue-readopt.ts";
 import { heldName } from "../../repo-holds/holds.ts";
 import { readTicketComments } from "../../ticket-source/ticket-comments.ts";
 import { briefText } from "../../worker-files/worker-files.ts";
+import { toolCommandOf } from "../pool-pin.ts";
 import type { GatheredRun } from "../pool-prepare.types.ts";
 import { lessonsFor } from "./brief-lessons.ts";
 
@@ -23,10 +24,10 @@ import { lessonsFor } from "./brief-lessons.ts";
  * @param run The run as gatherRun read it.
  */
 export async function workerBrief(context: PoolContext, entry: Entry, run: GatheredRun): Promise<string> {
-  const { hook, settings, source, store } = context;
+  const { settings, source, store } = context;
   const { ticket, folder, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
-  const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`; const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
-  const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
+  const tool = toolCommandOf(context); const worktreeCommand = `${tool} ticket:worktree`; const prOpenCommand = `${tool} pr:open`;
+  const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${tool} ticket:review-local` } : {};
   const snapshot = store.get(); const lessonRepos = [repositoryOf(entry), ...entry.repos];
   return briefText({ ticket, folder, ticketDir: directory, attachments, parent: parent ?? undefined, blockers: entry.blockers,
     stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack !== undefined && { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues !== undefined && { continues: entry.continues }), ...(entry.stepBase !== undefined && { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),

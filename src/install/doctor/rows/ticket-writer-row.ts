@@ -10,7 +10,7 @@ import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugin
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { Edit } from "../../../ticket-mode/settings-view/json-edit.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { guardedRepair } from "../doctor-repair.ts";
+import { guardedRepair } from "../doctor-repair/repair-makers.ts";
 import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { fixOf } from "./claude-plugin-rows.ts";

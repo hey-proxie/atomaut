@@ -18,8 +18,10 @@ import type { EvalEntry } from "../run-eval/set.types.ts";
 import { buildSource, runShellWorker } from "../run-eval/shell-worker-fixture.ts";
 import { runPath, storeRun } from "../run-eval/store.ts";
 import type { StoredRun } from "../run-eval/store.types.ts";
+import { barMain } from "../run-eval/stored-runs-commands.ts";
+import { evaluateTicket } from "../run-eval/ticket-evaluation.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
-import { barMain, evaluateTicket, main, type StoreOptions } from "./run-eval.ts";
+import { main, type StoreOptions } from "./run-eval.ts";
 import type { EndToEndOverrides, RunEvalDependencies, WorldCalls } from "./run-eval.types.ts";
 
 const git: Git = (arguments_, cwd) => fixtureGit(cwd, ...arguments_);

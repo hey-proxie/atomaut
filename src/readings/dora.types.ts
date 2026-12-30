@@ -1,6 +1,8 @@
 import type { cloneReader } from "../dora/clone-ancestry.ts";
 import type { DeclaredClones, MergedPr, MetricBlock, Readers, Release, Repository } from "../dora/index.types.ts";
-import type { dora, measureRepository, measureScope, readScope } from "./dora.ts";
+import type { dora } from "./dora.ts";
+import type { measureRepository } from "./dora/repository-reading.ts";
+import type { measureScope, readScope } from "./dora/scope-measures.ts";
 
 /** The blocks of a repository's reading that a metric is read from. */
 export type DoraBlock = "deploymentFrequency" | "leadTime" | "promotionLeadTime" | "qualified" | "changeFailure" | "restore";

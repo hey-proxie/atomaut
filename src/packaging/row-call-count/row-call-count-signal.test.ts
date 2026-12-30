@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { claudeTurns } from "../../accounts/token-audit.ts";
+import { claudeTurns } from "../../accounts/token-audit/transcript-turns.ts";
 
 /**
  * A transcript naming `session` (via the wake prompt's own words), one call per given timestamp.

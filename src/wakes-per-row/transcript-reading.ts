@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 
-import { sessionOf as sessionOfOrder } from "../accounts/token-audit.ts";
+import { sessionOf as sessionOfOrder } from "../accounts/token-audit/transcript-turns.ts";
 import { isMostlyUnreadable, scanRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import type { ScannedLines } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import type { Transcript } from "./index.types.ts";

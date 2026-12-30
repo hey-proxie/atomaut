@@ -19,11 +19,12 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("../worker-state/declaration-store.ts");
 const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
-const { MAX_REFUSALS, STOP_HOOK_BOUND_KIND, STOP_HOOK_DIR, claimedRowOf, main, pullsOfRepository, runHook } = await import("./worker-stop-hook.ts");
+const { MAX_REFUSALS, STOP_HOOK_DIR, main, runHook } = await import("./worker-stop-hook.ts");
+const { STOP_HOOK_BOUND_KIND } = await import("../worker-stop-hook/refusal.ts");
+const { pullsOfRepository } = await import("../worker-stop-hook/live-seams.ts");
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 const { fakeRow } = await import("../plugins/fakes/code-host-rows.ts");
-const { fakePull } = await import("../plugins/fakes/pulls/code-host-pulls.ts");
 
 afterEach(() => forgetActivation());
 
@@ -368,26 +369,6 @@ test("a row whose Region names only its own tracker reads that one repository, a
   const result = runHook(OFF, { ...seams(directory), regionRepos: () => [REPO], prs: listing(read, {}) });
   assert.equal(result.code, 2, "refused: nothing of the row is open anywhere");
   assert.deepEqual(read, [REPO], "the own tracker is the only repository read");
-});
-
-test("claimedRowOf: the first tracker's row, another tracker's, and the names that are none", () => {
-  assert.deepEqual(claimedRowOf("worker-4202", TRACKERS), { key: "", row: 4202, repo: "a11ign/a11ign" });
-  assert.deepEqual(claimedRowOf(SESSION, TRACKERS), { key: "agent-org", row: 853, repo: REPO });
-  assert.equal(claimedRowOf("worker-capture-2407", TRACKERS), null, "an undeclared key");
-  assert.equal(claimedRowOf("worker-agent-org", TRACKERS), null, "no row number");
-  assert.equal(claimedRowOf("worker-agent-org-7-853", TRACKERS), null, "a key that ends in digits parses two ways, so it is none");
-});
-
-test("the pull requests of a repository are listed in any state, each stamped with the repository it was listed from", () => {
-  const host = createFakeCodeHost();
-  host.rowsWorld.repo = REPO;
-  fakePull(host.rowsWorld, 901, { headRefName: "agent/a-stop-hook-in-agent-org-853", title: "A Stop hook", labels: [`session:${SESSION}`], body: "Closes #853" });
-  fakePull(host.rowsWorld, 902, { headRefName: "agent/merged", merged: true, mergedAt: "2026-10-11T08:00:00Z" });
-  substituteCodeHost(host);
-  const listed = pullsOfRepository(REPO, () => { throw new Error("the listing runs on the code host's rows, not on the hook's program"); });
-  assert.deepEqual(listed.map((pr) => [pr.number, pr.state, pr.repo]), [[901, "OPEN", REPO], [902, "MERGED", REPO]]);
-  assert.deepEqual(listed[0].labels, [{ name: `session:${SESSION}` }]);
-  assert.equal(listed[0].body, "Closes #853");
 });
 
 test("a listing the code host cannot make throws, and the hook then ALLOWS the stop and says the pull requests could not be read", () => {

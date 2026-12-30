@@ -11,7 +11,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { closedNote, firstLine, herdrRun, openPane } from "../agents/herdr-agents.ts";
+import { firstLine, herdrRun } from "../agents/herdr-agents.ts";
+import { closedNote } from "../herdr-agents/close-workspace.ts";
+import { openPane } from "../herdr-agents/open-pane.ts";
 import type { AppIdentity } from "../host/host-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";

@@ -9,7 +9,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { LONG_RUNNING_TEMPLATES, readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
+import { readUnitsDeclaration, templateValues } from "../../host/host-config.ts";
+import { LONG_RUNNING_TEMPLATES, renderTemplate } from "../../host-config/unit-templates.ts";
 import { SHIPPED_DIR, shippedUnits, TOOL_ENTRIES, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hostVariableAsRun } from "../../host-units/unit-host-variable.ts";
 import { unclassifiedEntries } from "../../host-units/unit-writes.ts";

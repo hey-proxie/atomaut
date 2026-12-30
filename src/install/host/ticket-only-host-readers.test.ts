@@ -13,7 +13,7 @@ import type { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
-import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
+import { decisionSwitchesPath } from "../../decision-provider/project-files.ts";
 import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/state-files/settings-root.ts";

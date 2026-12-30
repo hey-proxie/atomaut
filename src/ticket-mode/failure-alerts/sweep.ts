@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board's side of the monitoring stack (HEY-289), once for each tracker refresh: the alerts firing in Grafana and the failed units (HEY-330, `units-down/`) replace the `failure-alerts` list of the board's
- * signals, and the board's counts of its calls to other services are sent to the store. With no `tickets.monitoring` it makes no request, and lists only its own host's failed units.
+ * signals, and the board's counts of its calls to other services are sent to the store. A board that reads the store through the read door says once per start whether it can (HEY-592). With no `tickets.monitoring` it makes no request, and lists only its own host's failed units.
  * @module
  */
 import { hostname } from "node:os";
@@ -9,6 +9,7 @@ import { hostname } from "node:os";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { loopHoldRecord } from "../loop-holds/record.ts";
+import { sayStoreRead } from "../monitoring-read/start-line.ts";
 import { CALL_SERVICES } from "../outside-calls/call-outcomes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.types.ts";
@@ -28,6 +29,7 @@ const SOURCE = "failure-alerts";
 /** Since when each part of a board's stack has failed, so that a failure is logged once and its hour is counted. A restart forgets it, and starts the hour again. */
 const unreadSince = new WeakMap<Board, number>();
 const unsent = new WeakSet<Board>();
+const readSaid = new WeakSet<Board>();
 
 /**
  * Write the board's alert items and failed units, say which of its host's failed units are gone, and send its counts.
@@ -35,7 +37,15 @@ const unsent = new WeakSet<Board>();
  */
 export async function syncFailureAlerts(context: Board): Promise<void> {
   const { monitoring } = context.settings;
-  await Promise.all([syncItems(context, monitoring), sayGoneUnits(context), sendCounts(context, monitoring)]);
+  await Promise.all([syncItems(context, monitoring), sayGoneUnits(context), sendCounts(context, monitoring), sayOnceRead(context, monitoring)]);
+}
+
+/** At the first refresh of `context`'s board, say whether it can read through the door: only with `metrics` and no `logs` in `monitoring` is there one to read. */
+async function sayOnceRead(context: Board, monitoring: MonitoringSettings | null): Promise<void> {
+  const { logs = null, metrics = null } = monitoring ?? {};
+  if (logs !== null || metrics === null || readSaid.has(context)) return;
+  readSaid.add(context);
+  await sayStoreRead({ address: metrics, now: context.now() });
 }
 
 /** Write the items of `context`'s board, with the stack `monitoring` names. One failure is one item: an alert that says a unit listed as failed has failed is left out. */

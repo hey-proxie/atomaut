@@ -6,7 +6,8 @@ import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { parseHostConfig, renderTemplate, templateValues } from "../../host/host-config.ts";
+import { parseHostConfig, templateValues } from "../../host/host-config.ts";
+import { renderTemplate } from "../../host-config/unit-templates.ts";
 import { SHIPPED_DIR, toolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
 import { toolNodeModules } from "../tool-copy/tool-node-modules.ts";
