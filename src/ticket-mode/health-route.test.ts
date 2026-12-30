@@ -21,7 +21,8 @@ import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
-import { createBoard, intervalMs } from "./server.ts";
+import { createBoard } from "./server.ts";
+import { intervalMs } from "./server/serving/timers.ts";
 import { parseTicketSettings } from "./settings/settings-parse.ts";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2013, maxMs: 2020, windowMs: 60_000, sinceStartMaxMs: 6680, at: 1_761_400_000_000 };

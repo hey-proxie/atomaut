@@ -14,11 +14,12 @@ import { markWriterRunning, markWriterStarting, queueWriter, writerFailed } from
 import type { QueueView } from "./queue-view/queue-view.ts";
 import type { ConfigView, WritersView } from "./read-routes.ts";
 import type { TicketView } from "./read-routes.types.ts";
-import { dependencyUpdatesOf, STOPPED_BEFORE_QUEUEING } from "./server.ts";
+import { STOPPED_BEFORE_QUEUEING } from "./server.ts";
 import type { FiledTicket, PlacedRun, SentQueueWriters, SentWriters } from "./server.types.ts";
 import { board, inProgress, KEY, planningBoard, ticket, trackerClaimedBy } from "./server/board-fixture.ts";
 import type { QueueChildrenView } from "./server/queue-requests.types.ts";
 import type { ChoiceView } from "./server/saved-choice.types.ts";
+import { dependencyUpdatesOf } from "./server/serving/queue-sweeps.ts";
 
 test("A11-129: /api/terminal-run says whether a worker link's terminal is a run's now, a run that has ended, or none the board holds", async () => {
   const served = board({ port: 4747, ticketSettings: WRITER });
