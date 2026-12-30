@@ -19,7 +19,11 @@ import type { Accepted } from "./listen-fixture.test.support.types.ts";
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
-export const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("../listen-program.ts");
+export const { retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, ROOM_CHAIRMAN, roomChairman } = await import("../listen-program.ts");
+export const { clearKeyboardOf, createForwarder } = await import("./forwarder.ts");
+export const { tellingWhenUndelivered } = await import("./undelivered.ts");
+export const { verifyingReaders } = await import("./github-access.ts");
+export const { EXIT, USAGE } = await import("./exit-codes.ts");
 export const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("../watch/release-watch.ts");
 export const { createConverse, notReached } = await import("../converse.ts");
 export const { createInbound } = await import("../inbound.ts");
@@ -32,7 +36,7 @@ export const { realProcesses } = await import("../../../plugins/voice/seams.ts")
 export const { createFakeProvider } = await import("../providers/fake-provider.ts");
 export const { createIntentHandler } = await import("../intent.ts");
 export const { checkMessage } = await import("../ledger/record-program.ts");
-export const { verifyApproval } = await import("../session-queue-program.ts");
+export const { verifyApproval } = await import("../session-queue/approval.ts");
 export const { TICKET_ONLY_CHECKOUT } = await import("../config.ts");
 
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });

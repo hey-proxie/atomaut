@@ -5,27 +5,21 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../install/paths.ts";
-import { classifyText, VERDICT } from "./classify.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
+import { hostMessagingConfig, messagingOffPlace, messagingSiteOf } from "./config.ts";
+import { MessagingConfigRefusal } from "./config/refusal.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
-import type { LedgerLine } from "./ledger/ledger.types.ts";
-import { checkMessage } from "./ledger/record-program.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
-import type { ApprovalCheck, ApprovalResult, Ask, AskState, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, RefusalInput, Reply, SessionQueueDependencies, StatusInput } from "./session-queue.types.ts";
+import type { Ask, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, Reply, SessionQueueDependencies } from "./session-queue.types.ts";
+import { refusalOf, secretProblem } from "./session-queue/approval.ts";
+import { outcomes, QUEUE_DIRECTION, statusLine } from "./session-queue/ledger-fold.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 export const QUEUE_FILE = "chairman-session-queue.jsonl";
-/** The ledger's direction for what happens to an ask, and for a read of the queue. */
-export const QUEUE_DIRECTION = "queue";
 /** The closed schema of an ask, in the order it is written. Pinned by the test: a field added here is a field the chairman's session has not been told about. */
 export const ASK_FIELDS = Object.freeze(["id", "askedAt", "approvedByMessage", "what", "why", "resultWanted"]);
-/** The step `answers.ts` writes for a "Do it for me" press. */
-export const FORME_STEP = "forme";
 const FILE_MODE = 0o600;
 const GROUP_AND_OTHER = 0o077;
 const ID_BYTES = 3;
-const MAX_FIELD = 1000;
-const TEXT_FIELDS = Object.freeze(["what", "why", "resultWanted"]);
 
 const DEFAULT_DEPS = () => ({
   root: process.cwd(), env: process.env as Record<string, string | undefined>, home: homedir(), now: Date.now, stdin: readStdin,
@@ -143,94 +137,6 @@ function closeAsk(desk: Desk, { id, result, handFix }: Closing): Reply {
   if (secret !== null) return { outcome: "refused", say: `--result: ${secret}` };
   desk.ledger.append({ direction: QUEUE_DIRECTION, op: "done", id, result, handFix });
   return { outcome: "done", say: `${id} done${handFix ? " (a hand-fix, counted in the measure)" : ""}. The liaison tells the chairman.` };
-}
-
-/**
- * What has happened to each ask, folded from the ledger. Take and done are ledger lines with no key, so the notification fold never reads them, and the queue file is never rewritten while the chairman's session reads it.
- * @param lines the ledger lines, queue lines among them
- */
-function outcomes(lines: LedgerLine[]): Map<string, AskState> {
-  const folded = new Map<string, AskState>();
-  for (const line of lines) {
-    if (line.direction === QUEUE_DIRECTION && typeof line.id === "string") folded.set(line.id, stateAfter(folded.get(line.id) ?? { taken: false, done: null }, line));
-  }
-  return folded;
-}
-
-function stateAfter(state: AskState, line: LedgerLine): AskState {
-  return { taken: state.taken || line.op === "take", done: line.op === "done" ? line : state.done };
-}
-
-/**
- * The liaison's status line. It never says the session is up, because that is not observable: it says what the file and the ledger show.
- * @param input the asks and the ledger lines the status is read from
- * @param input.asks every ask in the queue file
- * @param input.lines the delivery ledger lines
- */
-export function statusLine({ asks, lines }: StatusInput): string {
-  const seen = outcomes(lines);
-  const open = asks.filter((ask) => (seen.get(ask.id)?.done ?? null) === null);
-  const read = lastRead(lines);
-  const count = `${open.length} open`;
-  if (read === null) return `${count}; the chairman's session has never read the queue`;
-  return open.some((ask) => Date.parse(ask.askedAt) > Date.parse(read)) ? `${count}; not read since ${read}` : `${count}; last read ${read}`;
-}
-
-/**
- * When the chairman's session last ran `list` or `take`, or null if it never has.
- * @param lines the delivery ledger lines
- */
-export function lastRead(lines: LedgerLine[]): string | null {
-  const reads = lines.filter((line) => line.direction === QUEUE_DIRECTION && line.op === "read");
-  return reads.length === 0 ? null : reads.at(-1)?.ts ?? null;
-}
-
-/**
- * The field's refusal, or null when its text is one the classifier would pass on as not a secret. Only a secret verdict refuses here: the classifier's deletion and spending verdicts are about what the chat may pass on, and the chairman's own session may do either with his OK.
- * @param text the text of one field
- */
-function secretProblem(text: string): string | null {
-  const verdict = classifyText(text);
-  return verdict.verdict === VERDICT.drop || verdict.verdict === VERDICT.withhold ? "it holds something shaped like a credential, so nothing was written; ask without it" : null;
-}
-
-/**
- * Why the ask is refused, or null. A ref that already has an ask is refused, so one OK cannot be replayed into a second ask.
- * @param input what the ask is checked against
- * @param input.lines the delivery ledger lines
- * @param input.asks the asks already in the queue file
- * @param input.fields the ask's what, why and result-wanted text
- * @param input.ref the message ref of the chairman's OK
- * @param input.words the chairman's own words from stdin
- */
-function refusalOf({ lines, asks, fields, ref, words }: RefusalInput): string | null {
-  for (const name of TEXT_FIELDS) {
-    const problem = fieldProblem(name, fields[name]);
-    if (problem !== null) return problem;
-  }
-  const approval = verifyApproval(lines, { ref, words });
-  if (!approval.ok) return approval.why;
-  return asks.some((ask) => ask.approvedByMessage === ref) ? `message ${ref} already has an ask: one OK is one ask, so ask the chairman again` : null;
-}
-
-function fieldProblem(name: string, value: string): string | null {
-  if (typeof value !== "string" || value.trim() === "") return `--${name === "resultWanted" ? "result-wanted" : name} is required`;
-  if (value.length > MAX_FIELD) return `--${name} is over ${MAX_FIELD} characters; one line says what, why and what result is wanted`;
-  const secret = secretProblem(value);
-  return secret === null ? null : `--${name}: ${secret}`;
-}
-
-/**
- * Is `ref` the chairman's OK? A press is a ledger line; a message needs his words. A press is not an answer, so it leaves the row's label alone.
- * @param lines the delivery ledger lines
- * @param check the OK being checked
- * @param check.ref the message ref the OK names
- * @param check.words the chairman's own words from stdin
- */
-export function verifyApproval(lines: LedgerLine[], { ref, words }: ApprovalCheck): ApprovalResult {
-  const hasButtonAnswer = lines.some((line) => line.direction === "answer" && line.step === FORME_STEP && line.via === "button" && line.messageRef === ref);
-  if (hasButtonAnswer) return { ok: true };
-  return checkMessage(lines, { ref, text: words });
 }
 
 /** Why the file, or the directory it sits in, is not private to its owner, or null: a queue anyone can read is not the chairman's. A loose directory is refused and not repaired: it is shared with the ledger and is not this module's to re-mode.

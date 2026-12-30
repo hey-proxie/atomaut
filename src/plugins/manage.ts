@@ -1,5 +1,4 @@
 // @ts-check
-
 import { DEFAULT_PROVIDER, isActive } from "../ticket-mode/providers/providers.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";

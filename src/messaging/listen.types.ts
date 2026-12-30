@@ -114,3 +114,6 @@ export type Read = () => Promise<unknown>;
 
 /** What a send through the forwarder's provider answers with, cut to the ref the reply is remembered under. */
 export type SendAnswer = { messageRef?: string };
+
+/** The host a listener runs on, as far as its GitHub writer asks: the checkout, and the environment that may declare an account. */
+export type ListenerHost = { root: string; env: Record<string, string | undefined> };

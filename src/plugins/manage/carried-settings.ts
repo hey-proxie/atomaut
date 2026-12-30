@@ -1,6 +1,6 @@
 /** Which settings of a block are a plugin's to take with it, and which are the concern's or core's and stay. */
 
-import { CORE_MESSAGING_SETTINGS } from "../../messaging/config.ts";
+import { CORE_MESSAGING_SETTINGS } from "../../messaging/config/key.ts";
 import { concernSettingsOf } from "../../ticket-mode/providers/providers.ts";
 import { blockOf } from "../concerns.ts";
 import type { Target } from "../manage.types.ts";
