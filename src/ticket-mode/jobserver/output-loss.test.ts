@@ -1,11 +1,14 @@
 /** HEY-610: what tells that `budget run` lost its output. The streams are stood in for, and no program is started. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { FailingStream, WriteFailed } from "./interrupted-command.types.ts";
 import { watchOutput } from "./output-loss.ts";
 
 const ignore: WriteFailed = () => {};
+/** Long enough for the readers to be looked for twice. */
+const TWO_LOOKS_MS = 1200;
 
 function assertAbandonedOnce(code: string): void {
   const { done, failWith } = watched();
@@ -44,14 +47,13 @@ test("what takes over is done in place of abandoning, and at once when the outpu
   assert.deepEqual(late.done, ["abandoned", "ended"]);
 });
 
-test("a look that finds no reader left abandons the run, once, and a look that finds one does nothing", (context) => {
-  context.mock.timers.enable({ apis: ["setInterval"] });
+test("a look that finds no reader left abandons the run, once, and a look that finds one does nothing", async () => {
   let isGone = false;
   const done: string[] = [];
   watchOutput({ streams: [], isReaderGone: () => isGone, abandon: () => void done.push("abandoned") });
-  context.mock.timers.tick(500);
+  await sleep(TWO_LOOKS_MS);
   assert.deepEqual(done, []);
   isGone = true;
-  context.mock.timers.tick(5000);
+  await sleep(TWO_LOOKS_MS);
   assert.deepEqual(done, ["abandoned"]);
 });
